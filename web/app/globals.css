@@ -10,7 +10,6 @@
   --on-blue:   #fff;
   --green:     #15803d;
   --green-lt:  #f0fdf4;
-  --green-md:  #bbf7d0;
   --red:       #dc2626;
   --red-lt:    #fef2f2;
   --red-md:    #fecaca;
@@ -42,7 +41,6 @@
     --on-blue:   #0b1220;
     --green:     #4ade80;
     --green-lt:  #0f2a1b;
-    --green-md:  #166534;
     --red:       #f87171;
     --red-lt:    #2c1417;
     --red-md:    #991b1b;
@@ -201,7 +199,6 @@ code {
   border: 1px solid;
 }
 .badgeBlue    { color: var(--blue);  background: var(--blue-lt);  border-color: var(--blue-md); }
-.badgeGreen   { color: var(--green); background: var(--green-lt); border-color: var(--green-md); }
 .badgeNeutral { color: var(--ink-4); background: var(--surface-2); border-color: var(--line); }
 
 /* Status dot */

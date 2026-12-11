@@ -105,11 +105,11 @@ export default function LandingPage({ turnstileSiteKey }: { turnstileSiteKey: st
                 </h1>
                 <p className="heroSub">
                   NQL is a typed query language built for structured and semi-structured data.
-                  Scalars, structs, and arrays are first-class values that can be arbitrarily nested.
+                  Scalars, structs, and arrays are first-class values that can be arbitrarily composed.
                 </p>
                 <div className="heroActions">
-                  <a href="#playground" className="btn btnPrimary">Try the playground</a>
-                  <a href="/language" className="btn btnGhost">Language tour</a>
+                  <a href="/language" className="btn btnPrimary">Language tour</a>
+                  <a href="#playground" className="btn btnGhost">Try the playground</a>
                   <a
                     href="https://github.com/skurella/nql"
                     target="_blank"
@@ -124,7 +124,6 @@ export default function LandingPage({ turnstileSiteKey }: { turnstileSiteKey: st
               <div className="fadeUp" style={{ transitionDelay: "80ms" }}>
                 <div className="heroCodeMeta">
                   <span className="heroCodeLabel">Lifetime spend per customer</span>
-                  <span className={"badge badgeGreen"}>No cross-product</span>
                 </div>
                 <Tabs tabs={[
                   { label: "NQL", panel: <NqlHeroExample /> },
@@ -136,10 +135,8 @@ export default function LandingPage({ turnstileSiteKey }: { turnstileSiteKey: st
                   )},
                 ]} />
                 <p className="prose heroNote">
-                  First-class nesting support allows NQL to access semantic relationships in the data
-                  model. The projection operator compiles
-                  each path to an independent correlated sub-scan. The correct SQL equivalent requires
-                  writing out the IDs and explicit subqueries.
+                  First-class nesting support allows NQL to express semantic relationships in the data
+                  model, leading to more natural queries.
                 </p>
               </div>
             </div>
