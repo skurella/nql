@@ -1,8 +1,8 @@
 import pytest
 
 from nql.errors import ExecutionError
-from nql.functions.builtins import LIST_FUNCTIONS
 from nql.functions.declarations import AggregateFunction, ScalarAggregateFunction
+from nql.functions.default_catalog import LIST_FUNCTIONS
 from nql.functions.kernels import AggregateSignature
 from nql.functions.signatures import Signature
 from nql.types.cardinality import Axis
@@ -22,7 +22,7 @@ NON_NUMERIC_ELEMENTS: list[ElementType] = [
 
 
 def _aggregate(name: str) -> AggregateFunction:
-    """The built-in aggregate called `name`."""
+    """The default function catalog's aggregate called `name`."""
     function = LIST_FUNCTIONS[name]
     assert isinstance(function, AggregateFunction)
     return function

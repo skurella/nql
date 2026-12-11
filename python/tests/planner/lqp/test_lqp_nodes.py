@@ -4,8 +4,8 @@ from collections.abc import Callable
 
 import pytest
 
-from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.declarations import AggregateFunction
+from nql.functions.default_catalog import FUNCTION_CATALOG
 from nql.functions.kernels import (
     AggregateSignature,
     BinaryApply,
@@ -29,7 +29,7 @@ def _over(
 ) -> tuple[AggregateSignature, lqp.LQPNode]:
     """The signature of the aggregate `name` for the elements of `operand`'s
     list along axis `depth`, and `operand`, as `AggregateNode` takes them."""
-    function = LIST_FUNCTIONS[name]
+    function = FUNCTION_CATALOG.function(name)
     assert isinstance(function, AggregateFunction)
     cardinality = operand.output_type.cardinality
     element = relative_field_type(operand.output_type, cardinality[: depth + 1])
@@ -42,7 +42,7 @@ def _over(
 
 def _single_for(element: NqlType) -> AggregateSignature:
     """`single`'s signature for `element`."""
-    function = LIST_FUNCTIONS["single"]
+    function = FUNCTION_CATALOG.function("single")
     assert isinstance(function, AggregateFunction)
     match function.signature_for(element, TYPE_CATALOG):
         case AggregateSignature() as signature:
@@ -71,7 +71,7 @@ def _two_lists(first: Axis, second: Axis, *cardinality: Axis) -> NqlType:
 
 
 def _sum() -> AggregateFunction:
-    function = LIST_FUNCTIONS["sum"]
+    function = FUNCTION_CATALOG.function("sum")
     assert isinstance(function, AggregateFunction)
     return function
 
@@ -86,13 +86,13 @@ def _int_to_float() -> Conversion:
 def _binary_signature(
     name: str, left: ElementType, right: ElementType
 ) -> Signature[BinaryOp, BinaryApply]:
-    signature = declared_signature(BINARY_OPS[name].signatures, (left, right))
+    signature = declared_signature(FUNCTION_CATALOG.binary_operator(name).signatures, (left, right))
     assert signature is not None
     return signature
 
 
 def _unary_signature(name: str, operand: ElementType) -> Signature[UnaryOp, UnaryApply]:
-    signature = declared_signature(UNARY_OPS[name].signatures, (operand,))
+    signature = declared_signature(FUNCTION_CATALOG.unary_operator(name).signatures, (operand,))
     assert signature is not None
     return signature
 
@@ -475,7 +475,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.BinaryExprNode(
             NqlType(INT, optional=False),
             _undeclared_signature(
-                BINARY_OPS["+"],
+                FUNCTION_CATALOG.binary_operator("+"),
                 Signature((INT, INT), INT, _binary_signature("+", INT, INT).apply),
             ),
             ints(),
@@ -511,7 +511,8 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.UnaryExprNode(
             NqlType(BOOL, optional=False),
             _undeclared_signature(
-                UNARY_OPS["not"], Signature((BOOL,), BOOL, _unary_signature("not", BOOL).apply)
+                FUNCTION_CATALOG.unary_operator("not"),
+                Signature((BOOL,), BOOL, _unary_signature("not", BOOL).apply),
             ),
             bools(),
         ),
