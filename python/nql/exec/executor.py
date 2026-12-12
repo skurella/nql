@@ -5,7 +5,7 @@ from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
 from nql.functions.kernels import AggregateSignature, attempt, per_element
 from nql.planner import lqp
-from nql.types.type import NqlType, struct_element
+from nql.types.type import NqlType, cardinality_of, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
 
 
@@ -262,7 +262,7 @@ class Executor:
                     return {name: self._value(child) for name, child in fields}
                 input_value = self._value(input_node)
                 columns = {name: self._value(child) for name, child in fields}
-                return _project(input_value, columns, len(node.output_type.cardinality))
+                return _project(input_value, columns, len(cardinality_of(node.output_type)))
             case lqp.ListLiteralNode(elements=elements, depth=depth):
                 return _apply_per_row(
                     depth, _list_of, *(self._value(element) for element in elements)
@@ -271,7 +271,7 @@ class Executor:
                 return _field_access(
                     self._value(producer),
                     field_name,
-                    len(producer.output_type.cardinality),
+                    len(cardinality_of(producer.output_type)),
                 )
             case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth):
                 producer_value = self._value(producer)
@@ -280,7 +280,7 @@ class Executor:
                     producer_value,
                     donor_value,
                     zip_depth,
-                    len(donor.output_type.cardinality) - zip_depth,
+                    len(cardinality_of(donor.output_type)) - zip_depth,
                 )
             case lqp.FilterNode(input=input_node, predicate=predicate):
                 input_value = self._value(input_node)
@@ -288,7 +288,7 @@ class Executor:
                 return _filter(
                     input_value,
                     predicate_value,
-                    len(predicate.output_type.cardinality) - 1,
+                    len(cardinality_of(predicate.output_type)) - 1,
                 )
             case lqp.GroupByNode(input=input_node, key=key_node, output_type=output_type):
                 input_value = self._value(input_node)
@@ -296,13 +296,13 @@ class Executor:
                     input_value,
                     self._value(key_node),
                     _group_dropped_fields(input_node.output_type, output_type),
-                    len(output_type.cardinality) - 1,
+                    len(cardinality_of(output_type)) - 1,
                 )
             case lqp.FlattenNode(input=input_node, output_type=output_type):
                 return _flatten(
                     self._value(input_node),
-                    len(output_type.cardinality) - 1,
-                    len(input_node.output_type.cardinality),
+                    len(cardinality_of(output_type)) - 1,
+                    len(cardinality_of(input_node.output_type)),
                 )
             case lqp.BinaryExprNode(signature=signature, left=left, right=right):
                 return signature.apply(self._value(left), self._value(right))
@@ -317,14 +317,14 @@ class Executor:
                 return per_element(conversion.apply)(self._value(operand))
             case lqp.CoalesceNode(value=value, fallback=fallback):
                 return _apply_per_row(
-                    len(node.output_type.cardinality),
+                    len(cardinality_of(node.output_type)),
                     _coalesce,
                     self._value(value),
                     self._value(fallback),
                 )
             case lqp.HasValueNode(operand=operand):
                 return _apply_per_row(
-                    len(node.output_type.cardinality),
+                    len(cardinality_of(node.output_type)),
                     _has_value,
                     self._value(operand),
                 )

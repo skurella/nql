@@ -14,7 +14,7 @@ from nql.types.cardinality import Axis
 from nql.types.catalog import Conversion, TypeCatalog
 from nql.types.default_catalog import FLOAT, INT, TEXT, DefaultTypeCatalog
 from nql.types.element import FieldDef, PrimitiveType, StructType
-from nql.types.type import NqlType
+from nql.types.type import NqlType, cardinality_of, element_kind, element_of, wrap
 from nql.values import Value
 from tests.catalogs import build_casts_catalog, table_alignment
 from tests.conftest import AnnotationChecker, AnnotationErrorChecker
@@ -33,10 +33,12 @@ def test_group_by_rejects_value_key_conflict(
     catalog = SchemaCatalog()
     catalog.register(
         "rows",
-        NqlType(
-            StructType(fields=(FieldDef("value", NqlType(INT, optional=False)),)),
-            cardinality=(Axis(table_alignment(), optional=False),),
-            optional=False,
+        wrap(
+            NqlType(
+                StructType(fields=(FieldDef("value", NqlType(INT, optional=False)),)),
+                optional=False,
+            ),
+            (Axis(table_alignment(), optional=False),),
         ),
         [{"value": 1}],
     )
@@ -50,7 +52,7 @@ def test_filter_mints_fresh_alignment_for_filtered_axis(
     builder = Builder(catalog)
     result_type = builder.build(node).output_type
     input_type = catalog.get_type("students")
-    assert result_type.cardinality[0] is not input_type.cardinality[0]
+    assert cardinality_of(result_type)[0].alignment is not cardinality_of(input_type)[0].alignment
 
 
 def test_nested_filter_preserves_outer_alignment_and_mints_inner_alignment(
@@ -65,8 +67,8 @@ def test_nested_filter_preserves_outer_alignment_and_mints_inner_alignment(
     assert isinstance(bracket, ast.Bracket)
     lectures = bracket.operand
     input_type = builder.type_of(lectures)
-    assert result_type.cardinality[0] is input_type.cardinality[0]
-    assert result_type.cardinality[1] is not input_type.cardinality[1]
+    assert cardinality_of(result_type)[0].alignment is cardinality_of(input_type)[0].alignment
+    assert cardinality_of(result_type)[1].alignment is not cardinality_of(input_type)[1].alignment
 
 
 def test_chained_filter_preserves_outer_axis_and_remints_inner_each_step(
@@ -84,14 +86,14 @@ def test_chained_filter_preserves_outer_axis_and_remints_inner_each_step(
     lectures = inner_filter.operand
     inner_result = builder.type_of(inner_filter)
     pre_filter = builder.type_of(lectures)
-    assert pre_filter.cardinality[0] is inner_result.cardinality[0]
-    assert inner_result.cardinality[0] is outer_result.cardinality[0]
-    inner_axes = {
-        pre_filter.cardinality[1],
-        inner_result.cardinality[1],
-        outer_result.cardinality[1],
+    assert cardinality_of(pre_filter)[0].alignment is cardinality_of(inner_result)[0].alignment
+    assert cardinality_of(inner_result)[0].alignment is cardinality_of(outer_result)[0].alignment
+    inner_alignments = {
+        cardinality_of(pre_filter)[1].alignment,
+        cardinality_of(inner_result)[1].alignment,
+        cardinality_of(outer_result)[1].alignment,
     }
-    assert len(inner_axes) == 3
+    assert len(inner_alignments) == 3
 
 
 def test_catalog_name_resolves_to_registered_type(parser: Parser, catalog: SchemaCatalog) -> None:
@@ -122,42 +124,41 @@ def _repeated_alignment_catalog() -> SchemaCatalog:
     session_alignment = table_alignment()
     lab_alignment = table_alignment()
     record_alignment = table_alignment()
-    module_session_type = NqlType(
-        StructType(fields=(FieldDef("number", NqlType(INT, optional=False)),)),
-        cardinality=(Axis(session_alignment, optional=False),),
-        optional=False,
+    module_session_type = wrap(
+        NqlType(
+            StructType(fields=(FieldDef("number", NqlType(INT, optional=False)),)), optional=False
+        ),
+        (Axis(session_alignment, optional=False),),
     )
-    module_type = NqlType(
-        StructType(fields=(FieldDef("sessions", module_session_type),)),
-        cardinality=(Axis(module_alignment, optional=False),),
-        optional=False,
+    module_type = wrap(
+        NqlType(StructType(fields=(FieldDef("sessions", module_session_type),)), optional=False),
+        (Axis(module_alignment, optional=False),),
     )
-    lab_record_type = NqlType(
-        StructType(fields=(FieldDef("id", NqlType(INT, optional=False)),)),
-        cardinality=(Axis(record_alignment, optional=False),),
-        optional=False,
+    lab_record_type = wrap(
+        NqlType(StructType(fields=(FieldDef("id", NqlType(INT, optional=False)),)), optional=False),
+        (Axis(record_alignment, optional=False),),
     )
-    lab_session_type = NqlType(
-        StructType(fields=(FieldDef("records", lab_record_type),)),
-        cardinality=(Axis(session_alignment, optional=False),),
-        optional=False,
+    lab_session_type = wrap(
+        NqlType(StructType(fields=(FieldDef("records", lab_record_type),)), optional=False),
+        (Axis(session_alignment, optional=False),),
     )
-    lab_type = NqlType(
-        StructType(fields=(FieldDef("sessions", lab_session_type),)),
-        cardinality=(Axis(lab_alignment, optional=False),),
-        optional=False,
+    lab_type = wrap(
+        NqlType(StructType(fields=(FieldDef("sessions", lab_session_type),)), optional=False),
+        (Axis(lab_alignment, optional=False),),
     )
     catalog.register(
         "courses",
-        NqlType(
-            StructType(
-                fields=(
-                    FieldDef("modules", module_type),
-                    FieldDef("labs", lab_type),
-                )
+        wrap(
+            NqlType(
+                StructType(
+                    fields=(
+                        FieldDef("modules", module_type),
+                        FieldDef("labs", lab_type),
+                    )
+                ),
+                optional=False,
             ),
-            cardinality=(Axis(course_alignment, optional=False),),
-            optional=False,
+            (Axis(course_alignment, optional=False),),
         ),
         [],
     )
@@ -222,9 +223,9 @@ def test_coalesce_casts_an_optional_fallback(parser: Parser) -> None:
     fallback = plan.fallback
     assert isinstance(fallback, lqp.CastNode)
     assert fallback.conversion.target == FLOAT
-    assert fallback.output_type.optional
-    assert plan.output_type.element == FLOAT
-    assert plan.output_type.optional
+    assert element_of(fallback.output_type).optional
+    assert element_kind(plan.output_type) == FLOAT
+    assert element_of(plan.output_type).optional
 
 
 def test_coalesce_where_each_side_converts_to_the_other_is_ambiguous(parser: Parser) -> None:

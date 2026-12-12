@@ -21,7 +21,7 @@ def _raise(_value: Value) -> Value:
 def test_kernel_that_raises_is_an_assertion_failure() -> None:
     """A kernel must give an error value; one that raises ExecutionError
     instead would raise even where the result does not need its value."""
-    int_type = NqlType(INT, (), optional=False)
+    int_type = NqlType(INT, optional=False)
     operand = lqp.LiteralNode(int_type, 1)
     raising_signature: Signature[UnaryOp, UnaryApply] = Signature((INT,), INT, _raise)
     # Declaring the operator binds the signature to it.

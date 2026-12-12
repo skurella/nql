@@ -11,7 +11,7 @@ from nql.planner.lqp.format import TypeFormatter
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.span import Span
 from nql.tooling.schema_display import describe_type
-from nql.types.type import NqlType
+from nql.types.type import cardinality_of, element_of
 
 
 def _nql_literal(value: int | float | str | bool) -> str:
@@ -103,7 +103,7 @@ class _PlanGraphVisitor(LQPVisitor[int]):
             case lqp.AggregateNode(signature=signature):
                 kind, detail = "aggregate", signature.declared_by.name
             case lqp.CastNode():
-                target = NqlType(node.output_type.element, optional=node.output_type.optional)
+                target = element_of(node.output_type)
                 kind, detail = "cast", self._type_formatter.format(target)
             case lqp.CoalesceNode():
                 kind = "coalesce"
@@ -127,7 +127,7 @@ class _PlanGraphVisitor(LQPVisitor[int]):
             case _:
                 pass
         entry["type"] = self._type_formatter.format(node.output_type)
-        entry["alignments"] = self._type_formatter.alignment_names(node.output_type.cardinality)
+        entry["alignments"] = self._type_formatter.alignment_names(cardinality_of(node.output_type))
         # The same formatter names the tree's alignments, so they match the edges.
         entry["type_tree"] = describe_type("", node.output_type, self._type_formatter)
         span = self._source_span(node) if self._source_span is not None else None
