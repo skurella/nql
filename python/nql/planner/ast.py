@@ -108,16 +108,17 @@ class BinaryExpr(Node):
     LQP builder looks it up in the `FunctionCatalog`, as a scalar function
     of two arguments."""
 
-    op: str  # "+", "-", "*", "/", "//", "%"
+    op: str  # "+", "-", "*", "/", "//", "%", a comparison, "and", "or"
     left: Expression
     right: Expression
 
 
 @dataclass(eq=False)
 class UnaryExpr(Node):
-    """A prefix expression — currently only unary minus."""
+    """A prefix expression: unary minus or `not`. `op` is looked up in the
+    `FunctionCatalog`, as a scalar function of one argument."""
 
-    op: str  # "-"
+    op: str  # "-", "not"
     operand: Expression
 
 

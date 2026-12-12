@@ -340,6 +340,7 @@ def test_a_scalar_function_called_by_name_applies_pointwise(
         ("neg(1, 2)", "function 'neg' takes 1 argument, got 2"),
         ("sub(1, 2, 3)", "function 'sub' takes 1 or 2 arguments, got 3"),
         ("neg(x: 1)", "function 'neg' has no parameter 'x'"),
+        ("neg(x: 1, x: 2)", "duplicate argument 'x'"),
         ("neg(rows.code)", "unary 'neg' not supported for this type"),
     ],
 )
@@ -349,3 +350,20 @@ def test_a_scalar_function_called_by_name_checks_its_arguments(
     builder = Builder(build_casts_catalog(), functions=_functions_with_scalar_calls())
     with pytest.raises(AnnotationError, match=message):
         builder.build(parser.parse(source))
+
+
+def test_an_operator_without_a_signature_for_its_operands_is_unknown(parser: Parser) -> None:
+    """A catalog whose `-` only subtracts has no unary `-`."""
+    minus = ScalarFunction(
+        "-", (Signature((INT, INT), INT, _subtract),), takes_null_and_error_elements=False
+    )
+    functions = FunctionCatalog({"-": minus})
+    with pytest.raises(AnnotationError, match="unknown unary operator '-'"):
+        _build("-1", parser, functions=functions)
+    assert isinstance(_build("2 - 1", parser, functions=functions), lqp.BinaryExprNode)
+
+
+def test_not_with_parentheses_is_the_operator(parser: Parser) -> None:
+    plan = _build("not(true)", parser)
+    assert isinstance(plan, lqp.UnaryExprNode)
+    assert plan.signature.declared_by is default_catalog.SCALAR_FUNCTIONS["not"]

@@ -99,7 +99,7 @@ class Argument:
 
 
 class Call(ABC):
-    """A call of a list function, as the function's `build` sees it: the
+    """A call of a function, as the function's `build` sees it: the
     call's span and context K, the type catalog, and its arguments, each
     built when the function asks for it, in the scoping its parameter
     declares. A function asks for each argument the call gives exactly
@@ -166,7 +166,7 @@ class Call(ABC):
     @abstractmethod
     def set_span(self, node: lqp.LQPNode, span: Span) -> None:
         """Shows `node`, which the function built, as coming from `span` of
-        the query. A node the function built and leaves without a span
+        the query. A node a list function built and leaves without a span
         shows the call's."""
 
     @abstractmethod

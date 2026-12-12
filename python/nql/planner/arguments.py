@@ -12,12 +12,7 @@ def bind_arguments(node: ast.Call, function: ListFunction) -> dict[str, ast.Expr
     a named parameter the call leaves out. Checks, in this order, for a
     duplicate named argument, a named argument the function does not
     have, and the number of positional arguments."""
-    # Check for duplicate named arguments.
-    seen: set[str] = set()
-    for named_arg in node.named_args:
-        if named_arg.name in seen:
-            raise AnnotationError(f"duplicate argument {named_arg.name!r}", named_arg.span)
-        seen.add(named_arg.name)
+    _check_unique_named_arguments(node)
 
     # Check that each named argument names a named parameter.
     named_parameter_names = {parameter.name for parameter in function.named_parameters}
@@ -56,6 +51,7 @@ def bind_arguments(node: ast.Call, function: ListFunction) -> dict[str, ast.Expr
 def bind_scalar_arguments(node: ast.Call, function: ScalarFunction) -> None:
     """Checks a call of a scalar function by name: its arguments are
     positional, as many as one of its signatures has parameters."""
+    _check_unique_named_arguments(node)
     if node.named_args:
         named_arg = node.named_args[0]
         raise AnnotationError(
@@ -69,6 +65,15 @@ def bind_scalar_arguments(node: ast.Call, function: ScalarFunction) -> None:
             f" got {len(node.args)}",
             node.span,
         )
+
+
+def _check_unique_named_arguments(node: ast.Call) -> None:
+    """No named argument is given twice."""
+    seen: set[str] = set()
+    for named_arg in node.named_args:
+        if named_arg.name in seen:
+            raise AnnotationError(f"duplicate argument {named_arg.name!r}", named_arg.span)
+        seen.add(named_arg.name)
 
 
 def _default_argument(default: Default, span: Span) -> ast.Expression:

@@ -66,6 +66,19 @@ def _choice(
             return no_signature
 
 
+def test_only_signatures_with_as_many_parameters_as_arguments_are_considered() -> None:
+    """`-` has a signature of one parameter beside those of two; a call of
+    one argument considers only the former."""
+    type_catalog = _type_catalog((INT, FLOAT))
+    negation: Signature[ScalarOp, ScalarApply] = Signature((FLOAT,), FLOAT, _negate)
+    match choose_signature((*_arithmetic(INT), negation), (INT,), type_catalog):
+        case SignatureChoice(signature=signature, conversions=conversions):
+            assert signature is negation
+            assert [None if c is None else c.target for c in conversions] == [FLOAT]
+        case NoSignature():
+            raise AssertionError("no signature chosen")
+
+
 def test_an_exact_match_wins_over_a_conversion() -> None:
     type_catalog = _type_catalog((INT, FLOAT))
     assert _choice(_arithmetic(INT, FLOAT), (INT, INT), type_catalog) == ((INT, INT), (None, None))

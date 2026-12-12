@@ -304,23 +304,28 @@ class Builder:
     def _visit_binary_expr(self, node: ast.BinaryExpr, scope: Scope) -> lqp.LQPNode:
         """`left op right`: a call of the scalar function the catalog has
         for the symbol, with two arguments (`ScalarFunction.build`)."""
-        function = self._operator(node.op, node.span)
+        function = self._operator(node.op, 2, node.span)
         return self._scalar_call(function, (node.left, node.right), node.span, scope)
 
     def _visit_unary_expr(self, node: ast.UnaryExpr, scope: Scope) -> lqp.LQPNode:
         """`op operand`: a call of the scalar function the catalog has for
         the symbol, with one argument."""
-        function = self._operator(node.op, node.span)
+        function = self._operator(node.op, 1, node.span)
         return self._scalar_call(function, (node.operand,), node.span, scope)
 
-    def _operator(self, symbol: str, span: Span) -> ScalarFunction:
+    def _operator(self, symbol: str, arity: int, span: Span) -> ScalarFunction:
         """The scalar function the catalog has for an operator's symbol or
-        keyword."""
+        keyword, with a signature for `arity` operands (`-` has both)."""
+        kind = "unary operator" if arity == 1 else "operator"
         match self._functions.function(symbol):
             case ScalarFunction() as function:
-                return function
+                pass
             case _:
-                raise AnnotationError(f"unknown operator {symbol!r}", span)
+                raise AnnotationError(f"unknown {kind} {symbol!r}", span)
+        arities = {len(signature.parameters) for signature in function.signatures}
+        if arity not in arities:
+            raise AnnotationError(f"unknown {kind} {symbol!r}", span)
+        return function
 
     def _scalar_call(
         self,
@@ -548,15 +553,6 @@ class Builder:
         assert context.input is not None
         return self._lift(stored, context.input, zip_depth, span)
 
-    def _converted(
-        self, operand: lqp.LQPNode, conversion: Conversion | None, span: Span
-    ) -> lqp.LQPNode:
-        """`operand` cast by `conversion` (`_cast`), or `operand`
-        itself where a signature takes it as it is."""
-        if conversion is None:
-            return operand
-        return self._cast(operand, conversion, span)
-
     def _cast(self, operand: lqp.LQPNode, conversion: Conversion, span: Span) -> lqp.CastNode:
         """`operand` converted by `conversion`, an implicit cast whose source
         is `span`, the operand as the query writes it at this use. The cast
@@ -575,13 +571,13 @@ class Builder:
         self._spans[cast] = span
         return cast
 
-    def _lift_operand(self, operand: lqp.LQPNode, other: lqp.LQPNode, span: Span) -> lqp.LQPNode:
-        """`operand` lifted to `other` when it is shorter: it is one value per
+    def _lift_operand(self, producer: lqp.LQPNode, donor: lqp.LQPNode, span: Span) -> lqp.LQPNode:
+        """`producer` lifted to `donor` when it is shorter: it is one value per
         row of the context, so it is zipped with all its axes."""
-        operand_depth = len(cardinality_of(operand.output_type))
-        if operand_depth >= len(cardinality_of(other.output_type)):
-            return operand
-        return self._lift(operand, other, operand_depth, span)
+        producer_depth = len(cardinality_of(producer.output_type))
+        if producer_depth >= len(cardinality_of(donor.output_type)):
+            return producer
+        return self._lift(producer, donor, producer_depth, span)
 
     def _lift(
         self, producer: lqp.LQPNode, donor: lqp.LQPNode, zip_depth: int, span: Span
@@ -607,10 +603,11 @@ class Builder:
         """
         A call resolves its name before its arguments, so the first unknown
         function in source order is reported. The arguments are checked
-        against the function's parameters (`bind_arguments`) before any is
-        visited. The function then types the call and builds its node
-        (`Function.build`), asking for each argument when it needs it;
-        the builder builds it in the scoping its parameter declares.
+        against the function's parameters (`bind_arguments`, or for a
+        scalar function `bind_scalar_arguments`) before any is visited.
+        The function then types the call and builds its node
+        (`Function.build`), asking for each argument when it needs it; the
+        builder builds it in the scoping its parameter declares.
         """
         # Resolve the function. An operator spelled as a keyword is reached
         # only as an operator: `and(a, b)` calls no function.
