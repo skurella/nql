@@ -1,0 +1,13 @@
+[package]
+name = "nql"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# The core (`syntax`, `types`, `plan`) is always built; each feature adds a module.
+[features]
+default = []
+exec = []
+std = []
+tooling = []
