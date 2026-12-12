@@ -6,13 +6,11 @@ from typing import Any
 import pytest
 
 from nql.functions.declarations import AggregateFunction
-from nql.functions.default_catalog import FUNCTION_CATALOG
+from nql.functions.default_catalog import FUNCTION_CATALOG, SCALAR_FUNCTIONS
 from nql.functions.kernels import (
     AggregateSignature,
-    BinaryApply,
-    BinaryOp,
-    UnaryApply,
-    UnaryOp,
+    ScalarApply,
+    ScalarOp,
 )
 from nql.functions.signatures import Signature
 from nql.planner import lqp
@@ -51,14 +49,14 @@ def _int_to_float() -> Conversion:
 
 def _binary_signature(
     name: str, left: ElementType, right: ElementType
-) -> Signature[BinaryOp, BinaryApply]:
-    signature = declared_signature(FUNCTION_CATALOG.binary_operator(name).signatures, (left, right))
+) -> Signature[ScalarOp, ScalarApply]:
+    signature = declared_signature(SCALAR_FUNCTIONS[name].signatures, (left, right))
     assert signature is not None
     return signature
 
 
-def _unary_signature(name: str, operand: ElementType) -> Signature[UnaryOp, UnaryApply]:
-    signature = declared_signature(FUNCTION_CATALOG.unary_operator(name).signatures, (operand,))
+def _unary_signature(name: str, operand: ElementType) -> Signature[ScalarOp, ScalarApply]:
+    signature = declared_signature(SCALAR_FUNCTIONS[name].signatures, (operand,))
     assert signature is not None
     return signature
 

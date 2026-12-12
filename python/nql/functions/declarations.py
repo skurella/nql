@@ -1,6 +1,8 @@
-"""The declarations of list functions: their parameters, and how each is
-typed and builds its LQP node. The LQP builder types a call through them;
-what a node holds for the executor is in `nql.functions.kernels`."""
+"""The declarations of the functions a query calls: list functions, with
+their parameters, and scalar functions, the operators among them; and how
+each call is typed and builds its LQP node. The LQP builder types a call
+through them; what a node holds for the executor is in
+`nql.functions.kernels`."""
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -8,7 +10,13 @@ from enum import Enum
 from typing import ClassVar
 
 from nql.errors import AnnotationError, UnsupportedError, singleton_message
-from nql.functions.kernels import Aggregate, AggregateApply, AggregateSignature
+from nql.functions.kernels import (
+    Aggregate,
+    AggregateApply,
+    AggregateSignature,
+    ScalarApply,
+    ScalarOp,
+)
 from nql.functions.signatures import (
     NoSignature,
     Signature,
@@ -20,7 +28,7 @@ from nql.functions.signatures import (
 from nql.planner import lqp
 from nql.span import Span
 from nql.types.alignments import with_fresh_first_lists
-from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
+from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 from nql.types.catalog import Conversion, TypeCatalog
 from nql.types.element import BOOL, FieldDef, PrimitiveType, StructType
 from nql.types.type import (
@@ -122,6 +130,18 @@ class Call(ABC):
         it."""
 
     @abstractmethod
+    def positional_arguments(self) -> tuple[Argument, ...]:
+        """Each positional argument of a scalar function's call, in order,
+        built in the call's scope: an operator's operands, or the arguments
+        a call by name writes."""
+
+    @abstractmethod
+    def lift(self, producer: lqp.LQPNode, donor: lqp.LQPNode, span: Span) -> lqp.LQPNode:
+        """`producer` lifted to `donor` when it is shorter: it is one value
+        per row of the context, so it is zipped with all its axes; the lift's
+        source is `span`. Otherwise `producer` itself."""
+
+    @abstractmethod
     def cast(self, operand: lqp.LQPNode, conversion: Conversion, span: Span) -> lqp.CastNode:
         """`operand` converted by `conversion`, a cast whose source is
         `span`; a function casts an argument whose signature takes it
@@ -156,22 +176,136 @@ class Call(ABC):
 
 
 @dataclass(frozen=True)
-class ListFunction(ABC):
-    """A function that takes its input whole at its enclosing context K. Each
-    subclass is one way the planner and executor handle such a function, and
-    declares the parameters all its instances share: positional ones, passed
-    by position only, then named ones.
+class Function(ABC):
+    """A function a query calls, by its name or, for an operator, by its
+    symbol or keyword (`+`, `and`). Each subclass is one way the planner and
+    executor handle a function.
 
     `build` types a call and builds its LQP node. It asks the call for each
     argument when it needs it, so it decides the order of its checks."""
 
     name: str
 
+    @abstractmethod
+    def build(self, call: Call) -> lqp.LQPNode: ...
+
+
+@dataclass(frozen=True)
+class ListFunction(Function):
+    """A function that takes its input whole at its enclosing context K: an
+    aggregate, `group`, `flatten` or `has_value`. Each subclass declares the
+    parameters all its instances share: positional ones, passed by position
+    only, then named ones."""
+
     positional_parameters: ClassVar[tuple[Parameter, ...]]
     named_parameters: ClassVar[tuple[NamedParameter, ...]] = ()
 
-    @abstractmethod
-    def build(self, call: Call) -> lqp.LQPNode: ...
+
+@dataclass(frozen=True)
+class ScalarFunction(Function, ScalarOp):
+    """A function applied pointwise to single values, at most one of its
+    arguments a list in each row of the context K, lifted as an operator's
+    operand is (docs/language/operators.md). The operators other than `??`
+    are scalar functions. Its arguments are positional, as many as one of
+    its signatures has parameters; `build` chooses the signature by the
+    arguments' element types and builds a `UnaryExprNode` for one argument,
+    a `BinaryExprNode` for two."""
+
+    def build(self, call: Call) -> lqp.LQPNode:
+        arguments = call.positional_arguments()
+        kinds = tuple(element_kind(argument.lqp.output_type) for argument in arguments)
+        # The error texts name an operator, as every scalar function is one.
+        match arguments:
+            case (_,):
+                what, types = f"unary '{self.name}'", "this type"
+            case _:
+                what, types = f"operator '{self.name}'", "these types"
+        match choose_signature(self.signatures, kinds, call.type_catalog):
+            case NoSignature.NONE_FITS:
+                raise AnnotationError(f"{what} not supported for {types}", call.span)
+            case NoSignature.TIE:
+                raise AnnotationError(
+                    f"{what} is ambiguous for {types}:"
+                    " several signatures need the same number of conversions",
+                    call.span,
+                )
+            case SignatureChoice(signature=signature, conversions=conversions):
+                pass
+        # Each argument the signature converts is cast first, so one that is
+        # lifted below is converted once per row of the context.
+        converted = tuple(
+            _converted(call, argument, conversion)
+            for argument, conversion in zip(arguments, conversions, strict=True)
+        )
+        match converted:
+            case (operand,):
+                return lqp.UnaryExprNode(
+                    output_type=wrap(
+                        NqlType(
+                            signature.result, optional=element_of(operand.output_type).optional
+                        ),
+                        cardinality_of(operand.output_type),
+                    ),
+                    signature=signature,
+                    operand=operand,
+                )
+            case (left, right):
+                return self._build_binary(call, signature, left, right, arguments)
+            case _:
+                raise AssertionError(f"{self.name}: {len(converted)} arguments")
+
+    def _build_binary(
+        self,
+        call: Call,
+        signature: Signature[ScalarOp, ScalarApply],
+        left: lqp.LQPNode,
+        right: lqp.LQPNode,
+        arguments: tuple[Argument, ...],
+    ) -> lqp.LQPNode:
+        """Both operands start with the context K. At least one must be at
+        exactly K, one value per row; it is lifted to the other. Two operands
+        that are both lists in each row are a type error: which of their
+        elements pair is not decided by their cardinalities."""
+        left_argument, right_argument = arguments
+        depth = len(call.context)
+        assert same_cardinality(cardinality_of(left.output_type)[:depth], call.context)
+        assert same_cardinality(cardinality_of(right.output_type)[:depth], call.context)
+        left_is_list = len(cardinality_of(left.output_type)) > depth
+        right_is_list = len(cardinality_of(right.output_type)) > depth
+        if left_is_list and right_is_list:
+            raise AnnotationError(
+                f"operator '{self.name}' cannot be applied between two lists;"
+                " write it inside a value projection, e.g. items.(count * price)",
+                call.span,
+            )
+        cardinality = cardinality_of(left.output_type if left_is_list else right.output_type)
+        # The shorter operand is one value per row of the context: pair it
+        # with those rows.
+        lifted_left = call.lift(left, right, left_argument.span)
+        lifted_right = call.lift(right, lifted_left, right_argument.span)
+        return lqp.BinaryExprNode(
+            # A null operand gives null. The lifted operands share their axes,
+            # so only the element can differ.
+            output_type=wrap(
+                NqlType(
+                    signature.result,
+                    optional=element_of(lifted_left.output_type).optional
+                    or element_of(lifted_right.output_type).optional,
+                ),
+                cardinality,
+            ),
+            signature=signature,
+            left=lifted_left,
+            right=lifted_right,
+        )
+
+
+def _converted(call: Call, argument: Argument, conversion: Conversion | None) -> lqp.LQPNode:
+    """`argument` cast by `conversion`, or as it is where its signature takes
+    it unconverted; the cast's source is the argument."""
+    if conversion is None:
+        return argument.lqp
+    return call.cast(argument.lqp, conversion, argument.span)
 
 
 @dataclass(frozen=True)
@@ -263,7 +397,7 @@ class ScalarAggregateFunction(AggregateFunction):
     optional_result: bool = field(kw_only=True)
 
     def __post_init__(self) -> None:
-        check_signatures(self.name, self.signatures, 1)
+        check_signatures(self.name, self.signatures, frozenset({1}))
         bind_signatures(self, self.signatures)
 
     def signature_for(

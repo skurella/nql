@@ -8,7 +8,7 @@ that is one, otherwise null for a null element; `and` and `or` take them
 import pytest
 
 from nql.catalog import SchemaCatalog
-from nql.functions.default_catalog import FUNCTION_CATALOG
+from nql.functions.default_catalog import SCALAR_FUNCTIONS
 from nql.planner import lqp
 from nql.types.cardinality import Axis
 from nql.types.default_catalog import INT
@@ -43,7 +43,7 @@ def _operand_type(name: str, depth: int) -> NqlType:
 def _binary(name: str, depth: int, left: Value, right: Value) -> Value:
     """`left name right`, where the operands have `depth` axes."""
     element = _ELEMENTS[name]
-    operator = FUNCTION_CATALOG.binary_operator(name)
+    operator = SCALAR_FUNCTIONS[name]
     (signature,) = [s for s in operator.signatures if s.parameters == (element, element)]
     operand_type = _operand_type(name, depth)
     catalog = SchemaCatalog()
@@ -61,7 +61,7 @@ def _binary(name: str, depth: int, left: Value, right: Value) -> Value:
 def _unary(name: str, depth: int, operand: Value) -> Value:
     """`name operand`, where the operand has `depth` axes."""
     element = _ELEMENTS[name]
-    operator = FUNCTION_CATALOG.unary_operator(name)
+    operator = SCALAR_FUNCTIONS[name]
     (signature,) = [s for s in operator.signatures if s.parameters == (element,)]
     operand_type = _operand_type(name, depth)
     catalog = SchemaCatalog()

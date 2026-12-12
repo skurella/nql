@@ -1,6 +1,6 @@
 import pytest
 
-from nql.functions.kernels import BinaryApply, BinaryOp, UnaryApply, UnaryOp
+from nql.functions.kernels import ScalarApply, ScalarOp
 from nql.functions.signatures import (
     NoSignature,
     Signature,
@@ -23,9 +23,9 @@ def _negate(a: Value) -> Value:
 
 
 def test_a_signature_with_the_wrong_number_of_parameters_is_rejected() -> None:
-    with pytest.raises(AssertionError, match=r"takes 1 parameter\(s\), not 2"):
-        signature: Signature[UnaryOp, UnaryApply] = Signature((INT,), INT, _negate)
-        check_signatures("-", (signature,), 2)
+    with pytest.raises(AssertionError, match=r"takes 1 parameter\(s\), not one of \[2\]"):
+        signature: Signature[ScalarOp, ScalarApply] = Signature((INT,), INT, _negate)
+        check_signatures("-", (signature,), frozenset({2}))
 
 
 # --- choose_signature ---------------------------------------------------------
@@ -47,12 +47,12 @@ def _type_catalog(*implicit: tuple[PrimitiveType, PrimitiveType]) -> TypeCatalog
     )
 
 
-def _arithmetic(*types: PrimitiveType) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
+def _arithmetic(*types: PrimitiveType) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
     return tuple(Signature((t, t), t, _add) for t in types)
 
 
 def _choice(
-    signatures: tuple[Signature[BinaryOp, BinaryApply], ...],
+    signatures: tuple[Signature[ScalarOp, ScalarApply], ...],
     arguments: tuple[PrimitiveType, PrimitiveType],
     type_catalog: TypeCatalog,
 ) -> tuple[tuple[PrimitiveType, ...], tuple[PrimitiveType | None, ...]] | NoSignature:
@@ -111,7 +111,7 @@ def test_several_signatures_with_the_fewest_conversions_tie() -> None:
 
 
 def test_a_choice_converts_to_its_parameters() -> None:
-    signature: Signature[BinaryOp, BinaryApply] = Signature((INT, INT), INT, _add)
+    signature: Signature[ScalarOp, ScalarApply] = Signature((INT, INT), INT, _add)
     with pytest.raises(AssertionError, match="a conversion to float for a parameter int"):
         SignatureChoice(signature, (Conversion(INT8, FLOAT, implicit=True, apply=_convert), None))
     with pytest.raises(AssertionError, match="1 conversions for parameters"):

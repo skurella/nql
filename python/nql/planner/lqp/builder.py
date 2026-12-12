@@ -3,11 +3,17 @@ from typing import assert_never
 from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError, UnsupportedError
 from nql.functions import default_catalog as default_function_catalog
-from nql.functions import signatures
 from nql.functions.catalog import FunctionCatalog
-from nql.functions.declarations import Argument, Call, Parameter, Scoping
+from nql.functions.declarations import (
+    Argument,
+    Call,
+    ListFunction,
+    Parameter,
+    ScalarFunction,
+    Scoping,
+)
 from nql.planner import ast, lqp
-from nql.planner.arguments import bind_arguments
+from nql.planner.arguments import bind_arguments, bind_scalar_arguments
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BoundNameFrame,
@@ -23,7 +29,7 @@ from nql.planner.scope import (
 )
 from nql.span import Span
 from nql.types import default_catalog
-from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
+from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
 from nql.types.catalog import Conversion, TypeCatalog
 from nql.types.element import BOOL, FieldDef, StructType
 from nql.types.type import (
@@ -296,102 +302,94 @@ class Builder:
         return self._field_accesses[key]
 
     def _visit_binary_expr(self, node: ast.BinaryExpr, scope: Scope) -> lqp.LQPNode:
-        """Both operands start with the context `K`. At least one must be at
-        exactly `K`, one value per row; it is lifted to the other. Two
-        operands that are both lists in each row are a type error: which of
-        their elements pair is not decided by their cardinalities.
-
-        The operator's signature is chosen by the operands' element types
-        (`signatures.choose_signature`), and an operand it converts gets an
-        implicit cast before the lift, so it is converted once per row of
-        `K`; a literal or name lifted to `K` where it is read is cast after
-        that lift."""
-        left = self.visit(node.left, scope)
-        right = self.visit(node.right, scope)
-        left_type = left.output_type
-        right_type = right.output_type
-        operator = self._functions.binary_operator(node.op)
-        match signatures.choose_signature(
-            operator.signatures,
-            (element_kind(left_type), element_kind(right_type)),
-            self._type_catalog,
-        ):
-            case signatures.NoSignature.NONE_FITS:
-                raise AnnotationError(
-                    f"operator '{node.op}' not supported for these types", node.span
-                )
-            case signatures.NoSignature.TIE:
-                raise AnnotationError(
-                    f"operator '{node.op}' is ambiguous for these types:"
-                    " several signatures need the same number of conversions",
-                    node.span,
-                )
-            case signatures.SignatureChoice(signature=signature, conversions=conversions):
-                pass
-        left_conversion, right_conversion = conversions
-        depth = len(scope.context.cardinality)
-        assert same_cardinality(cardinality_of(left_type)[:depth], scope.context.cardinality)
-        assert same_cardinality(cardinality_of(right_type)[:depth], scope.context.cardinality)
-        left_is_list = len(cardinality_of(left_type)) > depth
-        right_is_list = len(cardinality_of(right_type)) > depth
-        if left_is_list and right_is_list:
-            raise AnnotationError(
-                f"operator '{node.op}' cannot be applied between two lists;"
-                " write it inside a value projection, e.g. items.(count * price)",
-                node.span,
-            )
-        cardinality = cardinality_of(left_type) if left_is_list else cardinality_of(right_type)
-        # Each operand the signature converts is cast first, so one that is
-        # lifted below is converted once per row of the context.
-        converted_left = self._converted(left, left_conversion, node.left.span)
-        converted_right = self._converted(right, right_conversion, node.right.span)
-        # The shorter operand is one value per row of the context: pair it
-        # with those rows.
-        lifted_left = self._lift_operand(converted_left, converted_right, node.left.span)
-        lifted_right = self._lift_operand(converted_right, lifted_left, node.right.span)
-        return lqp.BinaryExprNode(
-            # A null operand gives null. The lifted operands share their axes,
-            # so only the element can differ.
-            output_type=wrap(
-                NqlType(
-                    signature.result,
-                    optional=element_of(lifted_left.output_type).optional
-                    or element_of(lifted_right.output_type).optional,
-                ),
-                cardinality,
-            ),
-            signature=signature,
-            left=lifted_left,
-            right=lifted_right,
-        )
+        """`left op right`: a call of the scalar function the catalog has
+        for the symbol, with two arguments (`ScalarFunction.build`)."""
+        function = self._operator(node.op, node.span)
+        return self._scalar_call(function, (node.left, node.right), node.span, scope)
 
     def _visit_unary_expr(self, node: ast.UnaryExpr, scope: Scope) -> lqp.LQPNode:
-        operand = self.visit(node.operand, scope)
-        operand_type = operand.output_type
-        operator = self._functions.unary_operator(node.op)
-        match signatures.choose_signature(
-            operator.signatures, (element_kind(operand_type),), self._type_catalog
-        ):
-            case signatures.NoSignature.NONE_FITS:
-                raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
-            case signatures.NoSignature.TIE:
-                raise AnnotationError(
-                    f"unary '{node.op}' is ambiguous for this type:"
-                    " several signatures need the same number of conversions",
-                    node.span,
+        """`op operand`: a call of the scalar function the catalog has for
+        the symbol, with one argument."""
+        function = self._operator(node.op, node.span)
+        return self._scalar_call(function, (node.operand,), node.span, scope)
+
+    def _operator(self, symbol: str, span: Span) -> ScalarFunction:
+        """The scalar function the catalog has for an operator's symbol or
+        keyword."""
+        match self._functions.function(symbol):
+            case ScalarFunction() as function:
+                return function
+            case _:
+                raise AnnotationError(f"unknown operator {symbol!r}", span)
+
+    def _scalar_call(
+        self,
+        function: ScalarFunction,
+        arguments: tuple[ast.Expression, ...],
+        span: Span,
+        scope: Scope,
+    ) -> lqp.LQPNode:
+        """A call of a scalar function, its arguments built in order in
+        `scope` when the function asks for them. Every node it builds besides
+        its result has a span: casts and lifts take their argument's, and
+        `visit` records the result's."""
+        builder = self
+
+        class _ScalarCall(Call):
+            """The call as `function.build` sees it."""
+
+            @property
+            def span(self) -> Span:
+                return span
+
+            @property
+            def context(self) -> Cardinality:
+                return scope.context.cardinality
+
+            @property
+            def type_catalog(self) -> TypeCatalog:
+                return builder._type_catalog
+
+            def positional_arguments(self) -> tuple[Argument, ...]:
+                return tuple(
+                    Argument(builder.visit(argument, scope), argument.span)
+                    for argument in arguments
                 )
-            case signatures.SignatureChoice(signature=signature, conversions=conversions):
-                pass
-        (conversion,) = conversions
-        converted_operand = self._converted(operand, conversion, node.operand.span)
-        return lqp.UnaryExprNode(
-            output_type=wrap(
-                NqlType(signature.result, optional=element_of(operand_type).optional),
-                cardinality_of(operand_type),
-            ),
-            signature=signature,
-            operand=converted_operand,
-        )
+
+            def cast(
+                self, operand: lqp.LQPNode, conversion: Conversion, span: Span
+            ) -> lqp.CastNode:
+                return builder._cast(operand, conversion, span)
+
+            def lift(self, producer: lqp.LQPNode, donor: lqp.LQPNode, span: Span) -> lqp.LQPNode:
+                return builder._lift_operand(producer, donor, span)
+
+            def argument(self, name: str) -> Argument:
+                raise AssertionError(f"a scalar function has no parameter {name!r}")
+
+            def uses_default_argument(self, name: str) -> bool:
+                raise AssertionError(f"a scalar function has no parameter {name!r}")
+
+            def apply_argument(
+                self,
+                name: str,
+                to: lqp.LQPNode,
+                *,
+                it: lqp.LQPNode | None = None,
+            ) -> lqp.ProjectionNode:
+                raise AssertionError(f"a scalar function has no parameter {name!r}")
+
+            def set_span(self, node: lqp.LQPNode, span: Span) -> None:
+                builder._spans[node] = span
+
+            def function_span(self, name: str, field: str) -> Span:
+                raise AssertionError(f"a scalar function has no parameter {name!r}")
+
+        result = function.build(_ScalarCall())
+        # Every argument is built, so its errors are reported and it has a
+        # type to show.
+        assert all(id(argument) in self._built for argument in arguments)
+        return result
 
     def _visit_coalesce(self, node: ast.Coalesce, scope: Scope) -> lqp.LQPNode:
         """`x ?? fallback` (docs/language/resolving-optional-values.md): per
@@ -611,13 +609,23 @@ class Builder:
         function in source order is reported. The arguments are checked
         against the function's parameters (`bind_arguments`) before any is
         visited. The function then types the call and builds its node
-        (`ListFunction.build`), asking for each argument when it needs it;
+        (`Function.build`), asking for each argument when it needs it;
         the builder builds it in the scoping its parameter declares.
         """
-        # Resolve the function.
-        function = self._functions.function(node.name)
-        if function is None:
+        # Resolve the function. An operator spelled as a keyword is reached
+        # only as an operator: `and(a, b)` calls no function.
+        if node.name in ast.KEYWORD_OPERATORS:
             raise AnnotationError(f"unknown function {node.name!r}", node.span)
+        match self._functions.function(node.name):
+            case None:
+                raise AnnotationError(f"unknown function {node.name!r}", node.span)
+            case ScalarFunction() as scalar_function:
+                bind_scalar_arguments(node, scalar_function)
+                return self._scalar_call(scalar_function, tuple(node.args), node.span, scope)
+            case ListFunction() as function:
+                pass
+            case function:
+                raise AssertionError(f"{function.name}: an unknown kind of function")
         arguments: dict[str, ast.Expression] = bind_arguments(node, function)
         parameters: dict[str, Parameter] = {
             parameter.name: parameter
@@ -659,6 +667,12 @@ class Builder:
                 self, operand: lqp.LQPNode, conversion: Conversion, span: Span
             ) -> lqp.CastNode:
                 return builder._cast(operand, conversion, span)
+
+            def positional_arguments(self) -> tuple[Argument, ...]:
+                raise AssertionError("a list function asks for its arguments by name")
+
+            def lift(self, producer: lqp.LQPNode, donor: lqp.LQPNode, span: Span) -> lqp.LQPNode:
+                raise AssertionError("a list function lifts no argument")
 
             def uses_default_argument(self, name: str) -> bool:
                 return name not in given_parameters

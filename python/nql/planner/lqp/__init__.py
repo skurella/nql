@@ -4,10 +4,8 @@ from dataclasses import dataclass
 
 from nql.functions.kernels import (
     AggregateSignature,
-    BinaryApply,
-    BinaryOp,
-    UnaryApply,
-    UnaryOp,
+    ScalarApply,
+    ScalarOp,
 )
 from nql.functions.signatures import Signature
 from nql.types.alignments import alignments_of, first_lists
@@ -433,7 +431,7 @@ class BinaryExprNode(AbstractLQPNode):
     the operands' element types are its parameters, and the output's
     element type is its result."""
 
-    signature: Signature[BinaryOp, BinaryApply]
+    signature: Signature[ScalarOp, ScalarApply]
     left: LQPNode
     right: LQPNode
 
@@ -482,7 +480,7 @@ class UnaryExprNode(AbstractLQPNode):
     the operand's element type is its parameter, and the output's element
     type is its result."""
 
-    signature: Signature[UnaryOp, UnaryApply]
+    signature: Signature[ScalarOp, ScalarApply]
     operand: LQPNode
 
     def __post_init__(self) -> None:
