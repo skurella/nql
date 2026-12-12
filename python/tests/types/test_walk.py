@@ -3,7 +3,7 @@ from nql.types import walk
 from nql.types.cardinality import Axis
 from nql.types.default_catalog import INT, TEXT
 from nql.types.element import FieldDef, PrimitiveType, StructType
-from nql.types.type import NqlType
+from nql.types.type import NqlType, cardinality_of, element_kind, wrap
 from tests.catalogs import table_alignment
 
 
@@ -12,12 +12,12 @@ def _axis() -> Axis:
 
 
 def _ints(*axes: Axis) -> NqlType:
-    return NqlType(INT, axes, optional=False)
+    return wrap(axes, NqlType(INT, optional=False))
 
 
 def _record(*axes: Axis, **fields: NqlType) -> NqlType:
     struct = StructType(fields=tuple(FieldDef(name, t) for name, t in fields.items()))
-    return NqlType(struct, axes, optional=False)
+    return wrap(axes, NqlType(struct, optional=False))
 
 
 def _sample_record() -> NqlType:
@@ -53,7 +53,7 @@ def test_a_walk_enters_each_type_before_its_fields_and_leaves_after() -> None:
 
 def test_a_walk_gives_leave_the_fields_results_in_order_and_none_for_a_primitive() -> None:
     def leave(here: NqlType, fields: dict[str, str]) -> str:
-        match here.element:
+        match element_kind(here):
             case PrimitiveType(name=name):
                 assert fields == {}
                 return name
@@ -72,7 +72,7 @@ def test_a_rewrite_does_not_enter_a_replaced_type_and_rebuilds_the_others() -> N
 
     def replace(here: NqlType) -> NqlType | None:
         visited.append(formatter.format(here))
-        match here.cardinality:
+        match cardinality_of(here):
             case ():
                 return None
             case _:

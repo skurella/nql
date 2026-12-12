@@ -4,7 +4,7 @@ from nql.exec.executor import Executor
 from nql.planner import lqp
 from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP
 from nql.types.element import BOOL, PrimitiveType, StructType
-from nql.types.type import NqlType, is_optional_at
+from nql.types.type import NqlType, cardinality_of, element_kind, is_optional_at
 from nql.values import ErrorValue, Value
 
 __test__ = False
@@ -33,7 +33,7 @@ def _check(value: Value, nql_type: NqlType, level: int) -> str | None:
         if is_optional_at(nql_type, level):
             return None
         return f"null at level {level} of a non-optional"
-    if level < len(nql_type.cardinality):
+    if level < len(cardinality_of(nql_type)):
         if not isinstance(value, list):
             return f"expected a list at level {level}, got {value!r}"
         for item in value:
@@ -41,7 +41,7 @@ def _check(value: Value, nql_type: NqlType, level: int) -> str | None:
             if problem is not None:
                 return problem
         return None
-    match nql_type.element:
+    match element_kind(nql_type):
         case StructType(fields=fields):
             if not isinstance(value, dict) or list(value) != [f.name for f in fields]:
                 return f"expected struct with {[f.name for f in fields]}, got {value!r}"

@@ -140,11 +140,11 @@ def catalog_types() -> dict[str, Type]:
     """The university catalog's entries, as generator types."""
     from nql.types import default_catalog, walk
     from nql.types.element import PrimitiveType, StructType
-    from nql.types.type import NqlType
+    from nql.types.type import NqlType, cardinality_of, element_kind
 
     def convert(nql_type: NqlType) -> Type:
         def leave(here: NqlType, fields: dict[str, Type]) -> Type:
-            match here.element:
+            match element_kind(here):
                 case default_catalog.INT:
                     converted: Type = ANY_INT
                 case default_catalog.TEXT:
@@ -153,7 +153,7 @@ def catalog_types() -> dict[str, Type]:
                     converted = Scalar("other")
                 case StructType():
                     converted = Struct(tuple(fields.items()))
-            for _ in here.cardinality:
+            for _ in cardinality_of(here):
                 converted = List(converted)
             return converted
 

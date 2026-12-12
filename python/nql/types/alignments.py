@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from nql.types import walk
 from nql.types.cardinality import Alignment, Axis, Minted
-from nql.types.type import NqlType
+from nql.types.type import NqlType, cardinality_of, element_of, wrap
 
 
 def alignments_of(nql_type: NqlType) -> list[Alignment]:
@@ -12,7 +12,7 @@ def alignments_of(nql_type: NqlType) -> list[Alignment]:
     fields' types, recursively."""
 
     def leave(here: NqlType, fields: dict[str, list[Alignment]]) -> list[Alignment]:
-        own = [axis.alignment for axis in here.cardinality]
+        own = [axis.alignment for axis in cardinality_of(here)]
         return [*own, *(alignment for found in fields.values() for alignment in found)]
 
     return walk.type(nql_type, leave)
@@ -25,7 +25,7 @@ def first_lists(nql_type: NqlType) -> list[NqlType]:
     inside a first list are not first lists."""
 
     def leave(here: NqlType, fields: dict[str, list[NqlType]]) -> list[NqlType]:
-        match here.cardinality:
+        match cardinality_of(here):
             case ():
                 # Not a list: its first lists are those its fields hold.
                 return [first for found in fields.values() for first in found]
@@ -44,13 +44,13 @@ def with_fresh_first_lists(nql_type: NqlType, origin: Minted) -> NqlType:
     fresh: dict[Alignment, Alignment] = {}
 
     def replace(here: NqlType) -> NqlType | None:
-        match here.cardinality:
+        match cardinality_of(here):
             case (first, *rest):
                 # A first list: a fresh alignment, one per alignment it had.
                 if first.alignment not in fresh:
                     fresh[first.alignment] = Alignment(origin)
                 axis = Axis(fresh[first.alignment], optional=first.optional)
-                return NqlType(here.element, (axis, *rest), optional=here.optional)
+                return wrap((axis, *rest), element_of(here))
             case _:
                 # Not a list: rebuilt from its fields.
                 return None

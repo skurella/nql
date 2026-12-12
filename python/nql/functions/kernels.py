@@ -107,7 +107,7 @@ class Aggregate(ABC):
         self, element: NqlType, type_catalog: TypeCatalog
     ) -> AggregateSignature | str:
         """The aggregate's signature for `element`, the type of one element of
-        the folded list relative to it, or a message saying why there is
+        the folded list, or a message saying why there is
         none. The signature's `element` is the one it takes: `element` itself,
         or, where `element` must be converted first by a conversion
         `type_catalog` declares implicit (`avg` of ints), the type it is
@@ -118,11 +118,10 @@ class Aggregate(ABC):
 class AggregateSignature:
     """An aggregate's signature for one type of element, which
     `Aggregate.signature_for` gives and an `AggregateNode` holds: the
-    aggregate that declares it, the type of one element it folds, relative
-    to the folded list (after an implicit cast where there is one), the type
-    of the result, one per row of the enclosing context, and the
-    implementation. Unlike a declared `Signature` it holds
-    whole types: the element may be a list, a struct or optional (`count`),
+    aggregate that declares it, the type of one element it folds (after an
+    implicit cast where there is one), the type of the result, one per row
+    of the enclosing context, and the implementation. Unlike a declared
+    `Signature` it holds whole types: the element may be a list, a struct or optional (`count`),
     and the result says whether it is optional (`min` of an empty list)."""
 
     declared_by: Aggregate

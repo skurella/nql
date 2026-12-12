@@ -27,13 +27,17 @@ from nql.types.catalog import Conversion, TypeCatalog
 from nql.types.element import BOOL, FieldDef, StructType
 from nql.types.type import (
     NqlType,
+    cardinality_of,
     common_type,
     effective_field_type,
+    element_kind,
+    element_of,
     is_optional_at,
     present_at,
     relative_field_type,
-    same_element,
+    same_kind,
     struct_element,
+    wrap,
 )
 
 
@@ -203,7 +207,7 @@ class Builder:
         of the element it is applied to."""
         source = self.visit(node.source, scope)
         context_depth = len(scope.context.cardinality)
-        is_list = len(source.output_type.cardinality) > context_depth
+        is_list = len(cardinality_of(source.output_type)) > context_depth
         body_context = self._step_context(
             source, context_depth + 1 if is_list else context_depth, node.source.span
         )
@@ -221,7 +225,7 @@ class Builder:
 
         # The operand must be a list in each row of `K`, of a kind filters
         # support.
-        if len(operand.output_type.cardinality) <= context_depth:
+        if len(cardinality_of(operand.output_type)) <= context_depth:
             raise AnnotationError(
                 "filter requires a list, but what it follows is a single value", node.operand.span
             )
@@ -251,11 +255,11 @@ class Builder:
         is all of its cardinality, and otherwise a donor, a projection
         without fields at that cardinality, one `{}` per row, so each field of
         the element is a list."""
-        cardinality = input_lqp.output_type.cardinality
+        cardinality = cardinality_of(input_lqp.output_type)
         if depth == len(cardinality):
             return Context(input_lqp)
         donor = lqp.ProjectionNode(
-            output_type=NqlType(StructType(fields=()), cardinality[:depth], optional=False),
+            output_type=wrap(cardinality[:depth], NqlType(StructType(fields=()), optional=False)),
             fields=(),
             input=input_lqp,
         )
@@ -265,9 +269,9 @@ class Builder:
     def _visit_field_access(self, node: ast.FieldAccess, obj: lqp.LQPNode) -> lqp.LQPNode:
         """The step `.name` applied to `obj`."""
         obj_type = obj.output_type
-        if not isinstance(obj_type.element, StructType):
+        obj_struct = element_kind(obj_type)
+        if not isinstance(obj_struct, StructType):
             raise AnnotationError("cannot access field on non-struct type", node.span)
-        obj_struct = obj_type.element
         if not obj_struct.has_field(node.name):
             raise AnnotationError(f"no field {node.name!r}", node.span)
         return self._field_access(obj, node.name)
@@ -305,7 +309,9 @@ class Builder:
         right_type = right.output_type
         operator = self._functions.binary_operator(node.op)
         match signatures.choose_signature(
-            operator.signatures, (left_type.element, right_type.element), self._type_catalog
+            operator.signatures,
+            (element_kind(left_type), element_kind(right_type)),
+            self._type_catalog,
         ):
             case signatures.NoSignature.NONE_FITS:
                 raise AnnotationError(
@@ -321,17 +327,17 @@ class Builder:
                 pass
         left_conversion, right_conversion = conversions
         depth = len(scope.context.cardinality)
-        assert same_cardinality(left_type.cardinality[:depth], scope.context.cardinality)
-        assert same_cardinality(right_type.cardinality[:depth], scope.context.cardinality)
-        left_is_list = len(left_type.cardinality) > depth
-        right_is_list = len(right_type.cardinality) > depth
+        assert same_cardinality(cardinality_of(left_type)[:depth], scope.context.cardinality)
+        assert same_cardinality(cardinality_of(right_type)[:depth], scope.context.cardinality)
+        left_is_list = len(cardinality_of(left_type)) > depth
+        right_is_list = len(cardinality_of(right_type)) > depth
         if left_is_list and right_is_list:
             raise AnnotationError(
                 f"operator '{node.op}' cannot be applied between two lists;"
                 " write it inside a value projection, e.g. items.(count * price)",
                 node.span,
             )
-        cardinality = left_type.cardinality if left_is_list else right_type.cardinality
+        cardinality = cardinality_of(left_type) if left_is_list else cardinality_of(right_type)
         # Each operand the signature converts is cast first, so one that is
         # lifted below is converted once per row of the context.
         converted_left = self._converted(left, left_conversion, node.left.span)
@@ -343,10 +349,13 @@ class Builder:
         return lqp.BinaryExprNode(
             # A null operand gives null. The lifted operands share their axes,
             # so only the element can differ.
-            output_type=NqlType(
-                signature.result,
+            output_type=wrap(
                 cardinality,
-                optional=lifted_left.output_type.optional or lifted_right.output_type.optional,
+                NqlType(
+                    signature.result,
+                    optional=element_of(lifted_left.output_type).optional
+                    or element_of(lifted_right.output_type).optional,
+                ),
             ),
             signature=signature,
             left=lifted_left,
@@ -358,7 +367,7 @@ class Builder:
         operand_type = operand.output_type
         operator = self._functions.unary_operator(node.op)
         match signatures.choose_signature(
-            operator.signatures, (operand_type.element,), self._type_catalog
+            operator.signatures, (element_kind(operand_type),), self._type_catalog
         ):
             case signatures.NoSignature.NONE_FITS:
                 raise AnnotationError(f"unary '{node.op}' not supported for this type", node.span)
@@ -373,8 +382,9 @@ class Builder:
         (conversion,) = conversions
         converted_operand = self._converted(operand, conversion, node.operand.span)
         return lqp.UnaryExprNode(
-            output_type=NqlType(
-                signature.result, operand_type.cardinality, optional=operand_type.optional
+            output_type=wrap(
+                cardinality_of(operand_type),
+                NqlType(signature.result, optional=element_of(operand_type).optional),
             ),
             signature=signature,
             operand=converted_operand,
@@ -399,8 +409,8 @@ class Builder:
         mismatch = AnnotationError(
             "'??' fallback must have the type of the value on its left", node.fallback.span
         )
-        value_is_list = len(value_type.cardinality) > depth
-        fallback_is_list = len(fallback_type.cardinality) > depth
+        value_is_list = len(cardinality_of(value_type)) > depth
+        fallback_is_list = len(cardinality_of(fallback_type)) > depth
 
         # One value and a list never match.
         if value_is_list != fallback_is_list:
@@ -412,9 +422,9 @@ class Builder:
 
         # The element: the same on both sides, or the side whose element
         # converts to the other's by an implicit conversion is cast.
-        value_element = value_type.element
-        fallback_element = fallback_type.element
-        if not same_element(value_element, fallback_element):
+        value_element = element_kind(value_type)
+        fallback_element = element_kind(fallback_type)
+        if not same_kind(value_element, fallback_element):
             to_fallback = self._type_catalog.implicit_conversion(value_element, fallback_element)
             to_value = self._type_catalog.implicit_conversion(fallback_element, value_element)
             match to_fallback, to_value:
@@ -430,10 +440,12 @@ class Builder:
                 case _:
                     raise mismatch
         return lqp.CoalesceNode(
-            output_type=NqlType(
-                fallback.output_type.element,
-                value_type.cardinality,
-                optional=fallback_type.optional,
+            output_type=wrap(
+                cardinality_of(value_type),
+                NqlType(
+                    element_kind(fallback.output_type),
+                    optional=element_of(fallback_type).optional,
+                ),
             ),
             value=value,
             fallback=fallback,
@@ -481,9 +493,7 @@ class Builder:
         # One list per row of `K`, holding their common type.
         list_axis = Axis(Alignment(Minted.LITERAL), optional=False)
         return lqp.ListLiteralNode(
-            output_type=NqlType(
-                common.element, (*context, list_axis, *common.cardinality), optional=common.optional
-            ),
+            output_type=wrap((*context, list_axis), common),
             elements=tuple(elements),
             depth=len(context),
         )
@@ -520,7 +530,7 @@ class Builder:
                 stored = resolution
         zip_depth = len(resolution_context)
         assert zip_depth <= len(scope.context.cardinality)
-        assert zip_depth <= len(stored.output_type.cardinality)
+        assert zip_depth <= len(cardinality_of(stored.output_type))
         self._spans.setdefault(stored, node.span)
         return self._lift_to_context(stored, zip_depth, scope.context, node.span)
 
@@ -553,8 +563,9 @@ class Builder:
         operand's is."""
         operand_type = operand.output_type
         cast = lqp.CastNode(
-            output_type=NqlType(
-                conversion.target, operand_type.cardinality, optional=operand_type.optional
+            output_type=wrap(
+                cardinality_of(operand_type),
+                NqlType(conversion.target, optional=element_of(operand_type).optional),
             ),
             operand=operand,
             conversion=conversion,
@@ -566,8 +577,8 @@ class Builder:
     def _lift_operand(self, operand: lqp.LQPNode, other: lqp.LQPNode, span: Span) -> lqp.LQPNode:
         """`operand` lifted to `other` when it is shorter: it is one value per
         row of the context, so it is zipped with all its axes."""
-        operand_depth = len(operand.output_type.cardinality)
-        if operand_depth >= len(other.output_type.cardinality):
+        operand_depth = len(cardinality_of(operand.output_type))
+        if operand_depth >= len(cardinality_of(other.output_type)):
             return operand
         return self._lift(operand, other, operand_depth, span)
 
@@ -577,13 +588,13 @@ class Builder:
         """`producer` zipped with the first `zip_depth` axes of `donor` and
         broadcast over the rest; its source is `span`."""
         producer_type = producer.output_type
-        output_cardinality = donor.output_type.cardinality + producer_type.cardinality[zip_depth:]
+        output_cardinality = (
+            cardinality_of(donor.output_type) + cardinality_of(producer_type)[zip_depth:]
+        )
         lift = lqp.LiftNode(
             # A lift repeats values: the element is optional where the
             # producer's is.
-            output_type=NqlType(
-                producer_type.element, output_cardinality, optional=producer_type.optional
-            ),
+            output_type=wrap(output_cardinality, element_of(producer_type)),
             producer=producer,
             donor=donor,
             zip_depth=zip_depth,
@@ -724,7 +735,7 @@ class Builder:
         elements of `input_lqp`, the last axis of `context`, with `p`
         evaluated once per row of `context`."""
         input_type = input_lqp.output_type
-        input_cardinality = input_type.cardinality
+        input_cardinality = cardinality_of(input_type)
         depth = len(context.cardinality)
 
         self._record_binder(node.binder, input_lqp)
@@ -733,27 +744,26 @@ class Builder:
         predicate_type = predicate.output_type
         # The predicate starts with the context's axes; it must be one bool
         # per row of them, not a list per row.
-        if len(predicate_type.cardinality) != depth:
+        if len(cardinality_of(predicate_type)) != depth:
             raise AnnotationError(
                 "filter predicate has incompatible cardinality: it's a list for each element",
                 node.expr.span,
             )
-        if predicate_type.element != BOOL:
+        if element_kind(predicate_type) != BOOL:
             raise AnnotationError("filter predicate must be bool", node.expr.span)
-        if predicate_type.optional:
+        if element_of(predicate_type).optional:
             raise AnnotationError("filter predicate must be bool, not bool?", node.expr.span)
         # Output cardinality contract is documented on lqp.FilterNode.
         return lqp.FilterNode(
             # The filter keeps the elements as they are, and the filtered list
             # may be null where the input's is.
-            output_type=NqlType(
-                input_type.element,
+            output_type=wrap(
                 (
                     *input_cardinality[: depth - 1],
                     Axis(Alignment(Minted.ROWS), optional=input_cardinality[depth - 1].optional),
                     *input_cardinality[depth:],
                 ),
-                optional=input_type.optional,
+                element_of(input_type),
             ),
             input=input_lqp,
             predicate=predicate,
@@ -807,7 +817,7 @@ class Builder:
         depth = len(context.cardinality)
         if any(axis.optional for axis in context.cardinality) or is_optional_at(input_type, depth):
             raise UnsupportedError("steps on an optional value are not supported yet", span)
-        if any(axis.optional for axis in input_type.cardinality[depth + 1 :]):
+        if any(axis.optional for axis in cardinality_of(input_type)[depth + 1 :]):
             raise UnsupportedError("steps on a list of optional lists are not supported yet", span)
 
     @staticmethod
@@ -845,9 +855,9 @@ class Builder:
         nothing (docs/implementation/scope.md). `*` expands the fields of the innermost
         bound value, what `it` or the binder names.
 
-        Fields are stored relative to the context by dropping its axes: in
-        context `(K,)`, a field `name: text @ (K,)` stores as `text @ ()`, and
-        a nested field `orders: {...} @ (K, B)` as `{...} @ (B,)`.
+        A field's type is its value's type under the context's list levels:
+        in context `(K,)`, a field `name: text @ (K,)` has type `text`, and a
+        nested field `orders: {...} @ (K, B)` has type `{...} @ (B,)`.
 
         Returns the struct's projection and, per output field, the span of
         the field that produced it."""
@@ -874,10 +884,10 @@ class Builder:
                     bound_frame = innermost_bound_frame(scope)
                     if bound_frame is None:
                         raise AnnotationError("'*' has nothing to expand", field.span)
-                    star_type = bound_frame.input_lqp.output_type
-                    if not isinstance(star_type.element, StructType):
+                    star_struct = element_kind(bound_frame.input_lqp.output_type)
+                    if not isinstance(star_struct, StructType):
                         raise AnnotationError("'*' needs a struct to expand", field.span)
-                    for field_def in star_type.element.fields:
+                    for field_def in star_struct.fields:
                         if field_def.name in seen:
                             continue
                         access = self._field_access(bound_frame.input_lqp, field_def.name)
@@ -888,8 +898,8 @@ class Builder:
                         raise AnnotationError(f"duplicate field {name!r}", field.span)
                     add(name, self.visit(expr, field_scope), field.span)
 
-        output_type = NqlType(
-            StructType(fields=tuple(out_fields)), input_cardinality, optional=False
+        output_type = wrap(
+            input_cardinality, NqlType(StructType(fields=tuple(out_fields)), optional=False)
         )
         projection = lqp.ProjectionNode(
             output_type=output_type,

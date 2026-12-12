@@ -6,17 +6,19 @@ from nql.types.alignments import (
 from nql.types.cardinality import Alignment, Axis, Minted
 from nql.types.default_catalog import INT
 from nql.types.element import FieldDef, StructType
-from nql.types.type import NqlType
+from nql.types.type import NqlType, cardinality_of, wrap
 from tests.catalogs import table_alignment
 
 
 def test_alignments_of_reads_axes_then_struct_fields() -> None:
     outer = Axis(table_alignment(), optional=False)
     inner = Axis(table_alignment(), optional=True)
-    rows = NqlType(
-        StructType(fields=(FieldDef("xs", NqlType(INT, (inner,), optional=False)),)),
+    rows = wrap(
         (outer,),
-        optional=False,
+        NqlType(
+            StructType(fields=(FieldDef("xs", wrap((inner,), NqlType(INT, optional=False))),)),
+            optional=False,
+        ),
     )
     assert alignments_of(rows) == [outer.alignment, inner.alignment]
 
@@ -26,19 +28,21 @@ def _axis(*, optional: bool = False) -> Axis:
 
 
 def _ints(*cardinality: Axis, optional: bool = False) -> NqlType:
-    return NqlType(INT, cardinality, optional=optional)
+    return wrap(cardinality, NqlType(INT, optional=optional))
 
 
 def _struct_type(*cardinality: Axis, optional: bool = False, **fields: NqlType) -> NqlType:
-    return NqlType(
-        StructType(fields=tuple(FieldDef(name, t) for name, t in fields.items())),
+    return wrap(
         cardinality,
-        optional=optional,
+        NqlType(
+            StructType(fields=tuple(FieldDef(name, t) for name, t in fields.items())),
+            optional=optional,
+        ),
     )
 
 
 def _first_alignments(nql_type: NqlType) -> list[Alignment]:
-    return [first.cardinality[0].alignment for first in first_lists(nql_type)]
+    return [cardinality_of(first)[0].alignment for first in first_lists(nql_type)]
 
 
 def test_a_list_is_its_own_first_list() -> None:
@@ -46,9 +50,9 @@ def test_a_list_is_its_own_first_list() -> None:
     assert first_lists(_ints(a, b)) == [_ints(a, b)]
     assert first_lists(_ints()) == []
     fresh = with_fresh_first_lists(_ints(a, b), Minted.PICKED)
-    assert fresh.cardinality[0].alignment.origin is Minted.PICKED
-    assert fresh.cardinality[0].optional
-    assert fresh.cardinality[1] is b
+    assert cardinality_of(fresh)[0].alignment.origin is Minted.PICKED
+    assert cardinality_of(fresh)[0].optional
+    assert cardinality_of(fresh)[1] == b  # the inner axis keeps its alignment and flag
 
 
 def test_a_struct_has_a_first_list_on_each_path() -> None:

@@ -6,6 +6,7 @@ from nql.catalog import SchemaCatalog
 from nql.planner import ast, lqp
 from nql.types.cardinality import Cardinality, same_cardinality
 from nql.types.element import StructType
+from nql.types.type import cardinality_of, element_kind
 
 
 @dataclass(frozen=True)
@@ -27,7 +28,7 @@ class Context:
     @property
     def cardinality(self) -> Cardinality:
         """`K`: the cardinality of `input`, or `()` without one."""
-        return () if self.input is None else self.input.output_type.cardinality
+        return () if self.input is None else cardinality_of(self.input.output_type)
 
 
 @dataclass
@@ -68,7 +69,7 @@ class InputFrame:
     input_lqp: lqp.LQPNode
 
     def lookup(self, name: str) -> InputField | None:
-        match self.input_lqp.output_type.element:
+        match element_kind(self.input_lqp.output_type):
             case StructType() as input_struct if input_struct.has_field(name):
                 return InputField(self.input_lqp, name)
             case _:
@@ -140,7 +141,7 @@ class Scope:
             match frame:
                 case InputFrame(input_lqp=input_lqp):
                     assert same_cardinality(
-                        input_lqp.output_type.cardinality[: len(context.cardinality)],
+                        cardinality_of(input_lqp.output_type)[: len(context.cardinality)],
                         context.cardinality,
                     ), "an input frame's input must start with its context"
                 case _:

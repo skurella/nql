@@ -23,7 +23,7 @@ class NqlType:
     optional=True)`, and `list(int)?` is `NqlType(default_catalog.INT,
     (Axis(A, optional=True),), optional=False)`. In `nql/`, compare
     alignments, axes, cardinalities and types with `same_alignment`,
-    `same_axis`, `same_cardinality`, `same_element` and `same_type`, so that
+    `same_axis`, `same_cardinality`, `same_kind` and `same_type`, so that
     what makes two alignments the same is decided in one place."""
 
     element: ElementType
@@ -32,15 +32,49 @@ class NqlType:
 
 
 def struct_element(t: NqlType) -> StructType:
-    """The element of `t`, which must be a struct."""
-    assert isinstance(t.element, StructType)
-    return t.element
+    """The struct under all of `t`'s outer list levels, which must be one."""
+    kind = element_kind(t)
+    assert isinstance(kind, StructType)
+    return kind
+
+
+# --- The axis view ----------------------------------------------------------
+
+
+def cardinality_of(nql_type: NqlType) -> Cardinality:
+    """The axes of `nql_type`'s outer list levels, outermost first."""
+    return nql_type.cardinality
+
+
+def element_of(nql_type: NqlType) -> NqlType:
+    """`nql_type` under all its outer list levels: not a list."""
+    return NqlType(nql_type.element, optional=nql_type.optional)
+
+
+def element_kind(nql_type: NqlType) -> ElementType:
+    """The primitive or struct under all of `nql_type`'s outer list levels."""
+    return nql_type.element
+
+
+def strip(nql_type: NqlType, depth: int) -> NqlType:
+    """`nql_type` under its first `depth` list levels; it has at least
+    `depth`."""
+    assert 0 <= depth <= len(nql_type.cardinality), f"depth {depth} is past {nql_type}"
+    return NqlType(nql_type.element, nql_type.cardinality[depth:], optional=nql_type.optional)
+
+
+def wrap(cardinality: Cardinality, nql_type: NqlType) -> NqlType:
+    """`nql_type` inside one list level per axis of `cardinality`, outermost
+    first: `strip`'s inverse."""
+    return NqlType(
+        nql_type.element, (*cardinality, *nql_type.cardinality), optional=nql_type.optional
+    )
 
 
 # --- Comparing and composing types ----------------------------------------
 
 
-def same_element(
+def same_kind(
     a: ElementType, b: ElementType, *, alignments: bool = True, optional: bool = True
 ) -> bool:
     """Equal scalars, or structs with the same field names in order and the
@@ -61,7 +95,7 @@ def same_type(a: NqlType, b: NqlType, *, alignments: bool = True, optional: bool
     element. Without `alignments`, their alignments, struct fields' included,
     may differ; without `optional`, so may whether each list level, the
     element and each struct field are optional."""
-    if not same_element(a.element, b.element, alignments=alignments, optional=optional):
+    if not same_kind(a.element, b.element, alignments=alignments, optional=optional):
         return False
     if not same_cardinality(a.cardinality, b.cardinality, alignments=alignments, optional=optional):
         return False

@@ -25,11 +25,15 @@ from nql.types.catalog import Conversion, TypeCatalog
 from nql.types.element import BOOL, FieldDef, PrimitiveType, StructType
 from nql.types.type import (
     NqlType,
+    cardinality_of,
     effective_field_type,
+    element_kind,
+    element_of,
     is_optional_at,
     is_optional_from,
-    relative_field_type,
+    strip,
     struct_element,
+    wrap,
 )
 
 
@@ -204,7 +208,7 @@ class AggregateFunction(ListFunction, Aggregate):
         operand = argument.lqp
         operand_type = operand.output_type
         cardinality = call.context
-        if len(operand_type.cardinality) <= len(cardinality):
+        if len(cardinality_of(operand_type)) <= len(cardinality):
             raise AnnotationError(
                 f"aggregate '{self.name}' operand has nothing to fold"
                 " beneath the enclosing context",
@@ -217,10 +221,8 @@ class AggregateFunction(ListFunction, Aggregate):
                 f"aggregate '{self.name}' of an optional list is not supported yet", call.span
             )
 
-        # The type of one element of the folded list, relative to it.
-        element = relative_field_type(
-            operand_type, operand_type.cardinality[: len(cardinality) + 1]
-        )
+        # The type of one element of the folded list.
+        element = strip(operand_type, len(cardinality) + 1)
 
         # The aggregate's signature for that element folds the operand, cast
         # where the signature takes the element converted.
@@ -229,9 +231,9 @@ class AggregateFunction(ListFunction, Aggregate):
                 raise AnnotationError(message, call.span)
             case AggregateSignature() as signature:
                 pass
-        if signature.element.element != element.element:
+        if element_kind(signature.element) != element_kind(element):
             conversion = call.type_catalog.implicit_conversion(
-                element.element, signature.element.element
+                element_kind(element), element_kind(signature.element)
             )
             assert conversion is not None, (
                 f"no implicit conversion from {element} to {signature.element}"
@@ -244,11 +246,7 @@ class AggregateFunction(ListFunction, Aggregate):
         # its axes after K.
         output_per_row = with_fresh_first_lists(signature.result, Minted.PICKED)
         return lqp.AggregateNode(
-            output_type=NqlType(
-                output_per_row.element,
-                (*cardinality, *output_per_row.cardinality),
-                optional=output_per_row.optional,
-            ),
+            output_type=wrap(cardinality, output_per_row),
             signature=signature,
             operand=operand,
         )
@@ -273,7 +271,7 @@ class ScalarAggregateFunction(AggregateFunction):
     ) -> AggregateSignature | str:
         # The declared signature for the element type, with the fewest
         # implicit conversions.
-        match choose_signature(self.signatures, (element.element,), type_catalog):
+        match choose_signature(self.signatures, (element_kind(element),), type_catalog):
             case NoSignature.NONE_FITS:
                 return f"aggregate '{self.name}' not supported for this type"
             case NoSignature.TIE:
@@ -284,12 +282,12 @@ class ScalarAggregateFunction(AggregateFunction):
             case SignatureChoice(signature=declared):
                 pass
         # Each element is a scalar that is not optional.
-        if element.cardinality:
+        if cardinality_of(element):
             return (
                 f"aggregate '{self.name}' takes a list of scalar elements, but each element here"
                 f" is a list; flatten first: {self.name}(flatten(...))"
             )
-        if element.optional:
+        if element_of(element).optional:
             return f"aggregate '{self.name}' takes a list of elements that are not optional"
         (parameter,) = declared.parameters
         return AggregateSignature(
@@ -373,10 +371,10 @@ class GroupFunction(ListFunction):
         in scope as lists (docs/language/group.md)."""
         input_lqp = call.argument("input").lqp
         input_type = input_lqp.output_type
-        if not isinstance(input_type.element, StructType):
+        input_struct = element_kind(input_type)
+        if not isinstance(input_struct, StructType):
             raise AnnotationError("group requires a struct", call.span)
-        input_struct = input_type.element
-        input_cardinality = input_type.cardinality
+        input_cardinality = cardinality_of(input_type)
         if len(input_cardinality) <= len(call.context):
             raise AnnotationError(singleton_message("group", call.context), call.span)
         if len(input_cardinality) > len(call.context) + 1:
@@ -425,10 +423,12 @@ class GroupFunction(ListFunction):
         # The group node keeps the key whole, next to `value`, whose rows drop
         # the fields the key carries.
         key_names = {key_field.name for key_field in key_struct.fields}
-        value_type = NqlType(
-            StructType(fields=tuple(f for f in input_struct.fields if f.name not in key_names)),
-            cardinality=(Axis(Alignment(Minted.VALUE), optional=False),),
-            optional=False,
+        value_type = wrap(
+            (Axis(Alignment(Minted.VALUE), optional=False),),
+            NqlType(
+                StructType(fields=tuple(f for f in input_struct.fields if f.name not in key_names)),
+                optional=False,
+            ),
         )
         # The groups partition the input's elements, once per row of the
         # context.
@@ -440,7 +440,7 @@ class GroupFunction(ListFunction):
             )
         )
         group_lqp = lqp.GroupByNode(
-            output_type=NqlType(group_struct, cardinality=output_cardinality, optional=False),
+            output_type=wrap(output_cardinality, NqlType(group_struct, optional=False)),
             input=input_lqp,
             key=key_lqp,
         )
@@ -507,10 +507,11 @@ class GroupFunction(ListFunction):
                     )
                 call.set_span(into_access, call.function_span("into", into_name))
         return lqp.ProjectionNode(
-            output_type=NqlType(
-                StructType(fields=(*key_struct.fields, *into_struct.fields)),
+            output_type=wrap(
                 output_cardinality,
-                optional=False,
+                NqlType(
+                    StructType(fields=(*key_struct.fields, *into_struct.fields)), optional=False
+                ),
             ),
             fields=(*key_field_lqps, *into_field_lqps),
             input=group_lqp,
@@ -536,7 +537,7 @@ class FlattenFunction(ListFunction):
         input_lqp = call.argument("input").lqp
         input_type = input_lqp.output_type
         context = call.context
-        if len(input_type.cardinality) - len(context) < 2:
+        if len(cardinality_of(input_type)) - len(context) < 2:
             raise AnnotationError(
                 "flatten input has nothing to flatten beneath the enclosing context;"
                 " it needs a nested list",
@@ -548,10 +549,8 @@ class FlattenFunction(ListFunction):
             raise UnsupportedError("flatten of an optional list is not supported yet", call.span)
         return lqp.FlattenNode(
             # Concatenating keeps the elements as they are.
-            output_type=NqlType(
-                input_type.element,
-                (*context, Axis(Alignment(Minted.ROWS), optional=False)),
-                optional=input_type.optional,
+            output_type=wrap(
+                (*context, Axis(Alignment(Minted.ROWS), optional=False)), element_of(input_type)
             ),
             input=input_lqp,
         )
@@ -571,6 +570,6 @@ class HasValueFunction(ListFunction):
         if not is_optional_at(operand.output_type, len(call.context)):
             raise AnnotationError("has_value needs an optional value", call.span)
         return lqp.HasValueNode(
-            output_type=NqlType(BOOL, call.context, optional=False),
+            output_type=wrap(call.context, NqlType(BOOL, optional=False)),
             operand=operand,
         )

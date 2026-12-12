@@ -6,7 +6,7 @@ from nql.planner.lqp.format import TypeFormatter
 from nql.types.cardinality import Axis
 from nql.types.default_catalog import INT
 from nql.types.element import FieldDef, StructType
-from nql.types.type import NqlType
+from nql.types.type import NqlType, wrap
 from tests.catalogs import table_alignment
 
 
@@ -25,23 +25,23 @@ def test_optional_levels_are_marked(
     axes: tuple[bool, ...], element_optional: bool, text: str
 ) -> None:
     cardinality = tuple(Axis(table_alignment(), optional=optional) for optional in axes)
-    nql_type = NqlType(INT, cardinality, optional=element_optional)
+    nql_type = wrap(cardinality, NqlType(INT, optional=element_optional))
     assert TypeFormatter().format(nql_type) == text
 
 
 def test_struct_fields_mark_their_own_optional_levels() -> None:
-    field = NqlType(INT, (Axis(table_alignment(), optional=True),), optional=True)
+    field = wrap((Axis(table_alignment(), optional=True),), NqlType(INT, optional=True))
     struct = NqlType(StructType(fields=(FieldDef("a", field),)), optional=True)
     assert TypeFormatter().format(struct) == "{a: int? @ (A?,)}?"
 
 
 def test_alignments_are_named_outermost_first_then_by_field() -> None:
     def ints_list() -> NqlType:
-        return NqlType(INT, (Axis(table_alignment(), optional=False),), optional=False)
+        return wrap((Axis(table_alignment(), optional=False),), NqlType(INT, optional=False))
 
     def struct_list(**fields: NqlType) -> NqlType:
         struct = StructType(fields=tuple(FieldDef(name, t) for name, t in fields.items()))
-        return NqlType(struct, (Axis(table_alignment(), optional=False),), optional=False)
+        return wrap((Axis(table_alignment(), optional=False),), NqlType(struct, optional=False))
 
     nested = struct_list(a=struct_list(b=ints_list()), c=ints_list())
     assert TypeFormatter().format(nested) == "{a: {b: int @ (C,)} @ (B,), c: int @ (D,)} @ (A,)"
