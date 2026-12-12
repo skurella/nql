@@ -97,7 +97,7 @@ rather than repeat it. Start with the two lists of invariants,
 
 | Page | What it says |
 | --- | --- |
-| [Cardinality](implementation/cardinality.md) | Every LQP type is an element at a cardinality, a stack of axes; a struct's field types are stored relative to the struct. |
+| [Cardinality](implementation/cardinality.md) | List types nest as struct types do; a type's cardinality is the axes of its outer list levels, and a field's type excludes its struct's list levels. |
 | [Alignments](implementation/alignments.md) | An alignment marks where one list level of a value comes from: a catalog entry, or the operator that minted it. |
 | [Lifts](implementation/lifts.md) | A value is paired by position with the leading axes of its context and broadcast over the rest, always through an explicit `LiftNode`. |
 | [Operator cardinality](implementation/operator-cardinality.md) | The cardinality of each operator's result, given its inputs'. |
@@ -116,7 +116,7 @@ rather than repeat it. Start with the two lists of invariants,
 | [NQL is not SQL](implementation/nql-is-not-sql.md) | NQL's values nest, so the conventions of SQL planners do not decide the shape of its plan. |
 | [Single-tier or two-tier](implementation/single-tier-or-two-tier.md) | The two plan shapes that were considered, side by side: where a scalar expression such as `b + 2` lives. |
 | [Rewrites compared](implementation/rewrites-compared.md) | Column pruning, CSE, predicate pushdown, projection elimination, equality saturation and execution under the single-tier and the two-tier design. |
-| [Alternatives to cardinality](implementation/cardinality-alternatives.md) | Three designs considered instead of a cardinality on every type: a separate `TableType`, a `ColumnType<T, A>` wrapper and a column-major runtime. |
+| [Alternatives to cardinality](implementation/cardinality-alternatives.md) | Designs considered instead of nested list types with a cardinality read from every type: a separate `TableType`, a `ColumnType<T, A>` wrapper, an element at a stored cardinality and a column-major runtime. |
 
 ## Directions
 

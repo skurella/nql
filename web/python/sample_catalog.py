@@ -2,9 +2,9 @@
 queries against. stage-assets stages it next to the nql package."""
 
 from nql.catalog import SchemaCatalog
-from nql.types.cardinality import Alignment, Axis, CatalogEntry
+from nql.types.cardinality import Alignment, CatalogEntry
 from nql.types.default_catalog import FLOAT, INT, TEXT
-from nql.types.element import FieldDef, StructType
+from nql.types.element import FieldDef, ListType, StructType
 from nql.types.type import NqlType
 from nql.values import Value
 
@@ -72,56 +72,76 @@ def make_catalog():
     # ── customers (with nested orders → items + shipments) ──────────
     items_align = Alignment(CatalogEntry("customers.orders.items"))
     item_type = NqlType(
-        StructType(
-            fields=(
-                FieldDef("name", NqlType(TEXT, optional=False)),
-                FieldDef("quantity", NqlType(INT, optional=False)),
-                FieldDef("price", NqlType(FLOAT, optional=False)),
-                FieldDef("discount", NqlType(FLOAT, optional=True)),
-            )
+        ListType(
+            items_align,
+            NqlType(
+                StructType(
+                    fields=(
+                        FieldDef("name", NqlType(TEXT, optional=False)),
+                        FieldDef("quantity", NqlType(INT, optional=False)),
+                        FieldDef("price", NqlType(FLOAT, optional=False)),
+                        FieldDef("discount", NqlType(FLOAT, optional=True)),
+                    )
+                ),
+                optional=False,
+            ),
         ),
-        cardinality=(Axis(items_align, optional=False),),
         optional=False,
     )
     shipments_align = Alignment(CatalogEntry("customers.orders.shipments"))
     shipment_type = NqlType(
-        StructType(
-            fields=(
-                FieldDef("carrier", NqlType(TEXT, optional=False)),
-                FieldDef("cost", NqlType(FLOAT, optional=False)),
-            )
+        ListType(
+            shipments_align,
+            NqlType(
+                StructType(
+                    fields=(
+                        FieldDef("carrier", NqlType(TEXT, optional=False)),
+                        FieldDef("cost", NqlType(FLOAT, optional=False)),
+                    )
+                ),
+                optional=False,
+            ),
         ),
-        cardinality=(Axis(shipments_align, optional=False),),
         optional=False,
     )
     orders_align = Alignment(CatalogEntry("customers.orders"))
     order_type = NqlType(
-        StructType(
-            fields=(
-                FieldDef("created", NqlType(TEXT, optional=False)),
-                FieldDef("status", NqlType(TEXT, optional=False)),
-                FieldDef("items", item_type),
-                FieldDef("shipments", shipment_type),
-            )
+        ListType(
+            orders_align,
+            NqlType(
+                StructType(
+                    fields=(
+                        FieldDef("created", NqlType(TEXT, optional=False)),
+                        FieldDef("status", NqlType(TEXT, optional=False)),
+                        FieldDef("items", item_type),
+                        FieldDef("shipments", shipment_type),
+                    )
+                ),
+                optional=False,
+            ),
         ),
-        cardinality=(Axis(orders_align, optional=False),),
         optional=False,
     )
     customers_align = Alignment(CatalogEntry("customers"))
     catalog.register(
         "customers",
         NqlType(
-            StructType(
-                fields=(
-                    FieldDef("id", NqlType(INT, optional=False)),
-                    FieldDef("name", NqlType(TEXT, optional=False)),
-                    FieldDef("email", NqlType(TEXT, optional=False)),
-                    FieldDef("country", NqlType(TEXT, optional=False)),
-                    FieldDef("phone", NqlType(TEXT, optional=True)),
-                    FieldDef("orders", order_type),
-                )
+            ListType(
+                customers_align,
+                NqlType(
+                    StructType(
+                        fields=(
+                            FieldDef("id", NqlType(INT, optional=False)),
+                            FieldDef("name", NqlType(TEXT, optional=False)),
+                            FieldDef("email", NqlType(TEXT, optional=False)),
+                            FieldDef("country", NqlType(TEXT, optional=False)),
+                            FieldDef("phone", NqlType(TEXT, optional=True)),
+                            FieldDef("orders", order_type),
+                        )
+                    ),
+                    optional=False,
+                ),
             ),
-            cardinality=(Axis(customers_align, optional=False),),
             optional=False,
         ),
         CUSTOMERS,

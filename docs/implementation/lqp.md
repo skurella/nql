@@ -32,7 +32,7 @@ The LQP is an **operator graph**:
   the producer is a singleton struct it reads one field; when the
   producer is a table (struct with non-empty cardinality), it
   extracts the corresponding column. The dispatch falls out of
-  the producer's `output_type.cardinality`.
+  the cardinality of the producer's `output_type`.
 - References never reach into a producer's interior in any case.
 - This makes "what does this node consume from each input?" a
   *local* question, which is the precondition for column-flow
@@ -153,7 +153,7 @@ assemble one report per customer. Every child already starts with the
 `ProjectionNode`'s cardinality: a name or literal is lifted where it is read
 ([lifts](lifts.md)). This isn't a
 retreat from "no row-context marker"; the executor still reads the depth of the rows from
-`output_type.cardinality`.
+the cardinality of its `output_type`.
 
 A struct literal takes the context's input as its input edge, and as
 the donor of its lifts, only when the struct literal itself has
