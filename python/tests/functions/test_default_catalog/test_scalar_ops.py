@@ -117,6 +117,13 @@ def test_equality_resolves_same_scalar_kind(op_name: str) -> None:
     assert declared_result(op, StructType(fields=()), StructType(fields=())) is None
 
 
+@pytest.mark.parametrize("op_name", ["and", "or"])
+def test_and_or_resolve_only_bools(op_name: str) -> None:
+    op = FUNCTION_CATALOG.binary_operator(op_name)
+    assert declared_result(op, BOOL, BOOL) == BOOL
+    assert declared_result(op, BOOL, INT) is None
+
+
 # --- signatures: unary --------------------------------------------------------
 
 
@@ -129,6 +136,12 @@ def test_negation_preserves_numeric_scalar_kind() -> None:
 @pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
 def test_negation_rejects_non_numeric(element: ElementType) -> None:
     assert declared_result(FUNCTION_CATALOG.unary_operator("-"), element) is None
+
+
+def test_not_resolves_only_bool() -> None:
+    op = FUNCTION_CATALOG.unary_operator("not")
+    assert declared_result(op, BOOL) == BOOL
+    assert declared_result(op, INT) is None
 
 
 # --- apply: error values ------------------------------------------------------
@@ -145,6 +158,17 @@ def test_error_value_operand_wins_over_null() -> None:
     assert add(None, error) == error
     assert add(error, None) == error
     assert _unary_apply("-", INT)(error) == error
+
+
+@pytest.mark.parametrize(("op_name", "deciding"), [("and", False), ("or", True)])
+def test_deciding_side_drops_error_on_either_side(op_name: str, deciding: bool) -> None:
+    error = ErrorValue("division by zero")
+    apply = _binary_apply(op_name, BOOL, BOOL)
+    assert apply(deciding, error) is deciding
+    assert apply(error, deciding) is deciding
+    assert apply(not deciding, error) == error
+    assert apply(error, not deciding) == error
+    assert apply(None, error) == error
 
 
 # --- apply: one implementation per signature ----------------------------------
