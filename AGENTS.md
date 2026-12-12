@@ -28,6 +28,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - When the owner asks for more detail on a proposal, rewrite it as design documentation of just the proposal: describe each component thoroughly (its purpose, what it holds, what it gives, who creates it and who reads it) before the examples, rather than appending examples and discussion to one-line descriptions. The owner: "take ownership of presenting the information in an approachable way."
 - When presenting decisions, mark which are language semantics and which are implementation choices, and keep the latter out of the spec: which error is raised when several reach the result is the implementation's choice.
 - Say whether each part of a message is a recommendation, a decision for the owner, or context. Ask only about what is being discussed now: don't end each reply with a summary of every pending decision, and don't re-ask a deferred decision in every message. Remember the rest yourself and bring it back at key events (a prototype built, the other decisions made, a PR merged) so it isn't lost, and don't assume an answer unless told to. Help the owner stay focused.
+- Put a decision to the owner only when the same message explains it fully, in plain terms. Otherwise decide it yourself and say so in the PR. The owner: "Either tell me more or don't bother writing such cryptic messages."
 - Number items consistently across replies: if a numbered list was started since the owner's last message, continue its numbering or use a different scheme, never a second list from 1.
 - When showing the owner a review of docs, go file by file, precise rather than long.
 - When reconciling a design doc with `main`, distinguish a divergence from a gap. For a divergence, show the same query, its verified result on `main`, and the result the doc calls for. A gap is a feature that has yet to land. Keep its direction unless there is a concrete problem. Identify any proposal of your own and explain why it is needed.
@@ -179,6 +180,10 @@ These apply to every agent that prepares a PR:
 - **Keep named intermediates.** Don't inline a well-named
   intermediate variable to save a line; but a local that only renames
   an attribute adds nothing, so inline it.
+- **Review the diff, not only the result.** Before pushing, read the
+  PR's diff against `origin/main`, not only the code it leaves: after
+  rework, a change can end up equivalent to what it replaced, and it
+  then comes out of the diff. Changes that improve the code stay.
 - **Code style the owner asks for in review.** Prefer `match` on a
   declaration's kind over identity or `isinstance` chains. Assert what
   a value is, not what it isn't. Keep facts recorded about the same
