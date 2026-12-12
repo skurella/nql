@@ -34,9 +34,10 @@ on. The invariants of the language are in
    of the query, built inside an enclosing context `K`, has a
    cardinality that starts with `K`. A node under a `LiftNode` need
    not. [Lifts](lifts.md#pairing-by-position)
-6. **Field types are relative.** A struct's field types are relative
-   to the struct, and reading a field composes cardinalities
-   (`C ++ R`). [Cardinality](cardinality.md#relative-field-type)
+6. **Field types exclude the struct's list levels.** A struct's field
+   types do not include the list levels the struct is under, and reading
+   a field puts its type under them (`C ++ R`).
+   [Cardinality](cardinality.md#field-type)
 7. **Alignments decide no pairing.** Alignments are never compared to
    decide which rows pair; the scope decides (`zip_depth`).
    Alignments compare by object identity. A reference mints nothing,

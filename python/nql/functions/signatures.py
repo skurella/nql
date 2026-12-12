@@ -41,17 +41,6 @@ def bind_signatures[Declarer, Apply](
         object.__setattr__(signature, "declared_by", declarer)
 
 
-def matching_signature[Declarer, Apply](
-    signatures: tuple[Signature[Declarer, Apply], ...], arguments: tuple[ElementType, ...]
-) -> Signature[Declarer, Apply] | None:
-    """The signature declared for exactly these argument element types, or
-    None."""
-    for signature in signatures:
-        if signature.parameters == arguments:
-            return signature
-    return None
-
-
 @dataclass(frozen=True)
 class SignatureChoice[Declarer, Apply]:
     """The signature chosen for a call, and per argument the conversion

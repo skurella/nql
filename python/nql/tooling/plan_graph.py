@@ -11,6 +11,7 @@ from nql.planner.lqp.format import TypeFormatter
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.span import Span
 from nql.tooling.schema_display import describe_type
+from nql.types.type import cardinality_of, element_of
 
 
 def _nql_literal(value: int | float | str | bool) -> str:
@@ -35,8 +36,8 @@ def lqp_graph(
     Node ids, types and alignment names match `format_lqp`'s `%N` lines: the
     same post-order walk, each shared node emitted once. `alignments` names the
     output type's cardinality, outermost first; empty for a singleton.
-    A lift also carries its `zip_depth`, an assert_present and a list_literal
-    their `depth`, and a coalesce its `to_float`.
+    A lift also carries its `zip_depth`, and an assert_present and a
+    list_literal their `depth`.
     `type_tree` is the output type as a schema-style tree. With `source_span`
     (e.g. `Builder.source_span`), nodes carry the `span` of query text they
     came from. Pass the `type_formatter` given to `format_lqp` to share its
@@ -101,6 +102,9 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind, detail = "unary_expr", signature.declared_by.name
             case lqp.AggregateNode(signature=signature):
                 kind, detail = "aggregate", signature.declared_by.name
+            case lqp.CastNode():
+                target = element_of(node.output_type)
+                kind, detail = "cast", self._type_formatter.format(target)
             case lqp.CoalesceNode():
                 kind = "coalesce"
             case lqp.HasValueNode():
@@ -120,12 +124,10 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 entry["zip_depth"] = zip_depth
             case lqp.AssertPresentNode(depth=depth) | lqp.ListLiteralNode(depth=depth):
                 entry["depth"] = depth
-            case lqp.CoalesceNode(to_float=to_float):
-                entry["to_float"] = to_float
             case _:
                 pass
         entry["type"] = self._type_formatter.format(node.output_type)
-        entry["alignments"] = self._type_formatter.alignment_names(node.output_type.cardinality)
+        entry["alignments"] = self._type_formatter.alignment_names(cardinality_of(node.output_type))
         # The same formatter names the tree's alignments, so they match the edges.
         entry["type_tree"] = describe_type("", node.output_type, self._type_formatter)
         span = self._source_span(node) if self._source_span is not None else None

@@ -1,4 +1,4 @@
-"""The element of an NQL type: a primitive or a struct."""
+"""What an NQL type is: a primitive, a struct or a list."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from nql.types.cardinality import Alignment
     from nql.types.type import NqlType
 
 
@@ -46,4 +47,17 @@ class StructType:
         raise KeyError(name)
 
 
+@dataclass(frozen=True)
+class ListType:
+    """A list: the alignment of its lists (docs/implementation/alignments.md),
+    and the type of each item it holds: its immediate children."""
+
+    alignment: Alignment
+    item: NqlType
+
+
+# What a type is, apart from whether it may be null.
+type Kind = ScalarType | StructType | ListType
+
+# What is under all of a type's list levels.
 type ElementType = ScalarType | StructType

@@ -77,7 +77,8 @@ output   : struct{tag: int} @ (A,)
 ```
 
 The LQP contains a lift from `int @ ()` to `int @ (A,)`. The output field
-is still stored as `int @ ()` relative to the output table.
+still has type `int @ ()`: a field's type does not include the output
+table's list level.
 
 In the LQP, a lift has a producer edge and a donor edge. The producer is
 the value being materialized at a new effective cardinality. The donor

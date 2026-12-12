@@ -7,7 +7,7 @@ from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.types import walk
 from nql.types.cardinality import Alignment, Cardinality
 from nql.types.element import PrimitiveType, StructType
-from nql.types.type import NqlType
+from nql.types.type import NqlType, cardinality_of, element_kind, element_of
 
 
 class TypeFormatter:
@@ -21,16 +21,16 @@ class TypeFormatter:
 
         # Names the alignments outermost first, before the fields'.
         def enter(here: NqlType) -> None:
-            self.alignment_names(here.cardinality)
+            self.alignment_names(cardinality_of(here))
 
         def leave(here: NqlType, fields: dict[str, str]) -> str:
-            cardinality = self._format_cardinality(here.cardinality)
-            match here.element:
+            cardinality = self._format_cardinality(cardinality_of(here))
+            match element_kind(here):
                 case PrimitiveType(name=name):
                     base = name
                 case StructType():
                     base = "{" + ", ".join(f"{name}: {text}" for name, text in fields.items()) + "}"
-            if here.optional:
+            if element_of(here).optional:
                 base += "?"
             return base + cardinality
 
@@ -112,8 +112,11 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"unary_expr {signature.declared_by.name} {self.visit(operand)}"
             case lqp.AggregateNode(signature=signature, operand=operand):
                 expr = f"aggregate {signature.declared_by.name} {self.visit(operand)}"
-            case lqp.CoalesceNode(value=value, fallback=fallback, to_float=to_float):
-                expr = f"coalesce {self.visit(value)} {self.visit(fallback)} to_float {to_float}"
+            case lqp.CastNode(operand=operand):
+                target = element_of(node.output_type)
+                expr = f"cast {self.visit(operand)} to {self._type_formatter.format(target)}"
+            case lqp.CoalesceNode(value=value, fallback=fallback):
+                expr = f"coalesce {self.visit(value)} {self.visit(fallback)}"
             case lqp.HasValueNode(operand=operand):
                 expr = f"has_value {self.visit(operand)}"
             case lqp.AssertPresentNode(operand=operand, depth=depth):

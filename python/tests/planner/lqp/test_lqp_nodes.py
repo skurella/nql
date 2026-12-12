@@ -4,8 +4,8 @@ from collections.abc import Callable
 
 import pytest
 
-from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
 from nql.functions.declarations import AggregateFunction
+from nql.functions.default_catalog import FUNCTION_CATALOG
 from nql.functions.kernels import (
     AggregateSignature,
     BinaryApply,
@@ -13,13 +13,15 @@ from nql.functions.kernels import (
     UnaryApply,
     UnaryOp,
 )
-from nql.functions.signatures import Signature, bind_signatures, matching_signature
+from nql.functions.signatures import Signature, bind_signatures
 from nql.planner import lqp
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
-from nql.types.default_catalog import FLOAT, INT
+from nql.types.catalog import Conversion
+from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
 from nql.types.element import BOOL, ElementType, FieldDef, StructType
-from nql.types.type import NqlType, relative_field_type
+from nql.types.type import NqlType, cardinality_of, relative_field_type, wrap
 from tests.catalogs import table_alignment
+from tests.functions.signature_lookup import declared_signature
 
 
 def _over(
@@ -27,11 +29,11 @@ def _over(
 ) -> tuple[AggregateSignature, lqp.LQPNode]:
     """The signature of the aggregate `name` for the elements of `operand`'s
     list along axis `depth`, and `operand`, as `AggregateNode` takes them."""
-    function = LIST_FUNCTIONS[name]
+    function = FUNCTION_CATALOG.function(name)
     assert isinstance(function, AggregateFunction)
-    cardinality = operand.output_type.cardinality
+    cardinality = cardinality_of(operand.output_type)
     element = relative_field_type(operand.output_type, cardinality[: depth + 1])
-    match function.signature_for(element):
+    match function.signature_for(element, TYPE_CATALOG):
         case AggregateSignature() as signature:
             return signature, operand
         case str(message):
@@ -40,9 +42,9 @@ def _over(
 
 def _single_for(element: NqlType) -> AggregateSignature:
     """`single`'s signature for `element`."""
-    function = LIST_FUNCTIONS["single"]
+    function = FUNCTION_CATALOG.function("single")
     assert isinstance(function, AggregateFunction)
-    match function.signature_for(element):
+    match function.signature_for(element, TYPE_CATALOG):
         case AggregateSignature() as signature:
             return signature
         case str(message):
@@ -56,34 +58,43 @@ def _picked() -> Axis:
 
 def _two_lists(first: Axis, second: Axis, *cardinality: Axis) -> NqlType:
     """A struct with two list fields, at `cardinality`."""
-    return NqlType(
-        StructType(
-            fields=(
-                FieldDef("xs", NqlType(INT, (first,), optional=False)),
-                FieldDef("ys", NqlType(INT, (second,), optional=False)),
-            )
+    return wrap(
+        NqlType(
+            StructType(
+                fields=(
+                    FieldDef("xs", wrap(NqlType(INT, optional=False), (first,))),
+                    FieldDef("ys", wrap(NqlType(INT, optional=False), (second,))),
+                )
+            ),
+            optional=False,
         ),
-        cardinality=cardinality,
-        optional=False,
+        cardinality,
     )
 
 
 def _sum() -> AggregateFunction:
-    function = LIST_FUNCTIONS["sum"]
+    function = FUNCTION_CATALOG.function("sum")
     assert isinstance(function, AggregateFunction)
     return function
+
+
+def _int_to_float() -> Conversion:
+    """The default type catalog's conversion from int to float."""
+    conversion = TYPE_CATALOG.conversion(INT, FLOAT)
+    assert conversion is not None
+    return conversion
 
 
 def _binary_signature(
     name: str, left: ElementType, right: ElementType
 ) -> Signature[BinaryOp, BinaryApply]:
-    signature = matching_signature(BINARY_OPS[name].signatures, (left, right))
+    signature = declared_signature(FUNCTION_CATALOG.binary_operator(name).signatures, (left, right))
     assert signature is not None
     return signature
 
 
 def _unary_signature(name: str, operand: ElementType) -> Signature[UnaryOp, UnaryApply]:
-    signature = matching_signature(UNARY_OPS[name].signatures, (operand,))
+    signature = declared_signature(FUNCTION_CATALOG.unary_operator(name).signatures, (operand,))
     assert signature is not None
     return signature
 
@@ -98,7 +109,7 @@ def _undeclared_signature[Declarer: BinaryOp | UnaryOp, Apply](
 
 def _aggregate_signature(function: AggregateFunction, element: ElementType) -> AggregateSignature:
     """`function`'s signature for an element of type `element`."""
-    match function.signature_for(NqlType(element, optional=False)):
+    match function.signature_for(NqlType(element, optional=False), TYPE_CATALOG):
         case AggregateSignature() as signature:
             return signature
         case str(message):
@@ -110,21 +121,15 @@ b = Axis(table_alignment(), optional=False)
 
 
 def ints(*cardinality: Axis) -> lqp.ScanNode:
-    return lqp.ScanNode(
-        output_type=NqlType(INT, cardinality=cardinality, optional=False), key="ints"
-    )
+    return lqp.ScanNode(output_type=wrap(NqlType(INT, optional=False), cardinality), key="ints")
 
 
 def floats(*cardinality: Axis) -> lqp.ScanNode:
-    return lqp.ScanNode(
-        output_type=NqlType(FLOAT, cardinality=cardinality, optional=False), key="floats"
-    )
+    return lqp.ScanNode(output_type=wrap(NqlType(FLOAT, optional=False), cardinality), key="floats")
 
 
 def bools(*cardinality: Axis) -> lqp.ScanNode:
-    return lqp.ScanNode(
-        output_type=NqlType(BOOL, cardinality=cardinality, optional=False), key="bools"
-    )
+    return lqp.ScanNode(output_type=wrap(NqlType(BOOL, optional=False), cardinality), key="bools")
 
 
 def rows(*cardinality: Axis) -> lqp.ScanNode:
@@ -132,23 +137,24 @@ def rows(*cardinality: Axis) -> lqp.ScanNode:
 
 
 def row_type(cardinality: Cardinality) -> NqlType:
-    return NqlType(
-        StructType(fields=(FieldDef("x", NqlType(INT, optional=False)),)),
-        cardinality=cardinality,
-        optional=False,
+    return wrap(
+        NqlType(StructType(fields=(FieldDef("x", NqlType(INT, optional=False)),)), optional=False),
+        cardinality,
     )
 
 
 def group_type(cardinality: Cardinality) -> NqlType:
-    return NqlType(
-        StructType(
-            fields=(
-                FieldDef("key", row_type(())),
-                FieldDef("value", row_type((Axis(table_alignment(), optional=False),))),
-            )
+    return wrap(
+        NqlType(
+            StructType(
+                fields=(
+                    FieldDef("key", row_type(())),
+                    FieldDef("value", row_type((Axis(table_alignment(), optional=False),))),
+                )
+            ),
+            optional=False,
         ),
-        cardinality=cardinality,
-        optional=False,
+        cardinality,
     )
 
 
@@ -163,7 +169,7 @@ def literal_axis(*, optional: bool = False) -> Axis:
 
 
 def empty_struct(cardinality: Cardinality) -> NqlType:
-    return NqlType(StructType(fields=()), cardinality=cardinality, optional=False)
+    return wrap(NqlType(StructType(fields=()), optional=False), cardinality)
 
 
 def key_at(*cardinality: Axis) -> lqp.ProjectionNode:
@@ -173,9 +179,7 @@ def key_at(*cardinality: Axis) -> lqp.ProjectionNode:
         fields=(
             (
                 "x",
-                lqp.FieldAccessNode(
-                    NqlType(INT, cardinality=cardinality, optional=False), source, "x"
-                ),
+                lqp.FieldAccessNode(wrap(NqlType(INT, optional=False), cardinality), source, "x"),
             ),
         ),
         input=source if cardinality else None,
@@ -185,7 +189,7 @@ def key_at(*cardinality: Axis) -> lqp.ProjectionNode:
 VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "binary_operands_differ": (
         lambda: lqp.BinaryExprNode(
-            NqlType(INT, cardinality=(a,), optional=False),
+            wrap(NqlType(INT, optional=False), (a,)),
             _binary_signature("+", INT, INT),
             ints(a),
             ints(),
@@ -194,7 +198,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "binary_operands_at_different_alignments": (
         lambda: lqp.BinaryExprNode(
-            NqlType(INT, cardinality=(a,), optional=False),
+            wrap(NqlType(INT, optional=False), (a,)),
             _binary_signature("+", INT, INT),
             ints(a),
             ints(b),
@@ -292,12 +296,14 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "group_value_reuses_input_alignment": (
         lambda: lqp.GroupByNode(
-            NqlType(
-                StructType(
-                    fields=(FieldDef("key", row_type(())), FieldDef("value", row_type((a,))))
+            wrap(
+                NqlType(
+                    StructType(
+                        fields=(FieldDef("key", row_type(())), FieldDef("value", row_type((a,))))
+                    ),
+                    optional=False,
                 ),
-                cardinality=(Axis(table_alignment(), optional=False),),
-                optional=False,
+                (Axis(table_alignment(), optional=False),),
             ),
             rows(a),
             key_at(a),
@@ -324,7 +330,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "flatten_changes_element": (
         lambda: lqp.FlattenNode(
-            NqlType(INT, (Axis(table_alignment(), optional=False),), optional=False),
+            wrap(NqlType(INT, optional=False), (Axis(table_alignment(), optional=False),)),
             rows(a, b),
         ),
         "differs from input element",
@@ -363,15 +369,17 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "group_output_spliced": (
         lambda: lqp.GroupByNode(
-            NqlType(
-                StructType(
-                    fields=(
-                        FieldDef("x", NqlType(INT, optional=False)),
-                        FieldDef("value", row_type((Axis(table_alignment(), optional=False),))),
-                    )
+            wrap(
+                NqlType(
+                    StructType(
+                        fields=(
+                            FieldDef("x", NqlType(INT, optional=False)),
+                            FieldDef("value", row_type((Axis(table_alignment(), optional=False),))),
+                        )
+                    ),
+                    optional=False,
                 ),
-                cardinality=(b,),
-                optional=False,
+                (b,),
             ),
             rows(a),
             key_at(a),
@@ -380,15 +388,17 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "group_key_differs_from_key_element": (
         lambda: lqp.GroupByNode(
-            NqlType(
-                StructType(
-                    fields=(
-                        FieldDef("key", NqlType(INT, optional=False)),
-                        FieldDef("value", row_type((Axis(table_alignment(), optional=False),))),
-                    )
+            wrap(
+                NqlType(
+                    StructType(
+                        fields=(
+                            FieldDef("key", NqlType(INT, optional=False)),
+                            FieldDef("value", row_type((Axis(table_alignment(), optional=False),))),
+                        )
+                    ),
+                    optional=False,
                 ),
-                cardinality=(b,),
-                optional=False,
+                (b,),
             ),
             rows(a),
             key_at(a),
@@ -397,12 +407,14 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "group_value_not_a_list": (
         lambda: lqp.GroupByNode(
-            NqlType(
-                StructType(
-                    fields=(FieldDef("key", row_type(())), FieldDef("value", row_type(()))),
+            wrap(
+                NqlType(
+                    StructType(
+                        fields=(FieldDef("key", row_type(())), FieldDef("value", row_type(()))),
+                    ),
+                    optional=False,
                 ),
-                cardinality=(b,),
-                optional=False,
+                (b,),
             ),
             rows(a),
             key_at(a),
@@ -411,22 +423,28 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "group_value_field_not_in_input": (
         lambda: lqp.GroupByNode(
-            NqlType(
-                StructType(
-                    fields=(
-                        FieldDef("key", row_type(())),
-                        FieldDef(
-                            "value",
-                            NqlType(
-                                StructType(fields=(FieldDef("y", NqlType(INT, optional=False)),)),
-                                (Axis(table_alignment(), optional=False),),
-                                optional=False,
+            wrap(
+                NqlType(
+                    StructType(
+                        fields=(
+                            FieldDef("key", row_type(())),
+                            FieldDef(
+                                "value",
+                                wrap(
+                                    NqlType(
+                                        StructType(
+                                            fields=(FieldDef("y", NqlType(INT, optional=False)),)
+                                        ),
+                                        optional=False,
+                                    ),
+                                    (Axis(table_alignment(), optional=False),),
+                                ),
                             ),
                         ),
                     ),
+                    optional=False,
                 ),
-                cardinality=(b,),
-                optional=False,
+                (b,),
             ),
             rows(a),
             key_at(a),
@@ -435,7 +453,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "aggregate_keeps_operand_cardinality": (
         lambda: lqp.AggregateNode(
-            NqlType(INT, cardinality=(a,), optional=False),
+            wrap(NqlType(INT, optional=False), (a,)),
             _aggregate_signature(_sum(), INT),
             ints(a),
         ),
@@ -443,7 +461,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "aggregate_output_not_operand_prefix": (
         lambda: lqp.AggregateNode(
-            NqlType(INT, cardinality=(b,), optional=False),
+            wrap(NqlType(INT, optional=False), (b,)),
             _aggregate_signature(_sum(), INT),
             ints(a),
         ),
@@ -466,7 +484,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.BinaryExprNode(
             NqlType(INT, optional=False),
             _undeclared_signature(
-                BINARY_OPS["+"],
+                FUNCTION_CATALOG.binary_operator("+"),
                 Signature((INT, INT), INT, _binary_signature("+", INT, INT).apply),
             ),
             ints(),
@@ -502,7 +520,8 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.UnaryExprNode(
             NqlType(BOOL, optional=False),
             _undeclared_signature(
-                UNARY_OPS["not"], Signature((BOOL,), BOOL, _unary_signature("not", BOOL).apply)
+                FUNCTION_CATALOG.unary_operator("not"),
+                Signature((BOOL,), BOOL, _unary_signature("not", BOOL).apply),
             ),
             bools(),
         ),
@@ -517,12 +536,14 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     # `single` gives one element: its first lists get fresh alignments,
     # minted as picked, sharing exactly where the element's lists did.
     "single_keeps_the_element_list_alignment": (
-        lambda: lqp.AggregateNode(NqlType(INT, (b,), optional=False), *_over("single", ints(a, b))),
+        lambda: lqp.AggregateNode(
+            wrap(NqlType(INT, optional=False), (b,)), *_over("single", ints(a, b))
+        ),
         "AggregateNode does not mint a fresh alignment",
     ),
     "single_renames_to_an_alignment_minted_as_rows": (
         lambda: lqp.AggregateNode(
-            NqlType(INT, (fresh(),), optional=False), *_over("single", ints(a, b))
+            wrap(NqlType(INT, optional=False), (fresh(),)), *_over("single", ints(a, b))
         ),
         "AggregateNode list is not minted as picked",
     ),
@@ -544,21 +565,21 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "single_output_longer_than_its_operand": (
         lambda: lqp.AggregateNode(
-            NqlType(INT, (a, _picked(), b), optional=False), *_over("single", ints(a))
+            wrap(NqlType(INT, optional=False), (a, _picked(), b)), *_over("single", ints(a))
         ),
         "leaves nothing of operand",
     ),
     "single_keeps_a_picked_alignment_of_its_operand": (
         lambda: (
             lambda kept: lqp.AggregateNode(
-                NqlType(INT, (kept,), optional=False), *_over("single", ints(a, kept))
+                wrap(NqlType(INT, optional=False), (kept,)), *_over("single", ints(a, kept))
             )
         )(_picked()),
         "AggregateNode does not mint a fresh alignment",
     ),
     "single_changes_whether_a_list_may_be_null": (
         lambda: lqp.AggregateNode(
-            NqlType(INT, (Axis(Alignment(Minted.PICKED), optional=True),), optional=False),
+            wrap(NqlType(INT, optional=False), (Axis(Alignment(Minted.PICKED), optional=True),)),
             *_over("single", ints(a, b)),
         ),
         "is not its signature's result",
@@ -568,8 +589,8 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "single_output_has_an_alignment_from_elsewhere": (
         lambda: (
             lambda elsewhere: lqp.AggregateNode(
-                NqlType(INT, (_picked(), elsewhere), optional=False),
-                _single_for(NqlType(INT, (b, elsewhere), optional=False)),
+                wrap(NqlType(INT, optional=False), (_picked(), elsewhere)),
+                _single_for(wrap(NqlType(INT, optional=False), (b, elsewhere))),
                 ints(a, b, b),
             )
         )(Axis(table_alignment(), optional=False)),
@@ -577,52 +598,55 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "single_changes_an_alignment_inside_a_first_list": (
         lambda: lqp.AggregateNode(
-            NqlType(INT, (_picked(), fresh()), optional=False), *_over("single", ints(a, b, b))
+            wrap(NqlType(INT, optional=False), (_picked(), fresh())),
+            *_over("single", ints(a, b, b)),
         ),
         "changes an alignment inside a first list",
     ),
     "list_literal_without_elements": (
-        lambda: lqp.ListLiteralNode(NqlType(INT, (literal_axis(),), optional=False), (), 0),
+        lambda: lqp.ListLiteralNode(wrap(NqlType(INT, optional=False), (literal_axis(),)), (), 0),
         "has no elements",
     ),
     "list_literal_element_not_at_its_context": (
         lambda: lqp.ListLiteralNode(
-            NqlType(INT, (a, literal_axis()), optional=False), (ints(b),), 1
+            wrap(NqlType(INT, optional=False), (a, literal_axis())), (ints(b),), 1
         ),
         "does not start with its context",
     ),
     "list_literal_elements_of_different_shapes": (
         lambda: lqp.ListLiteralNode(
-            NqlType(INT, (literal_axis(),), optional=False), (ints(), ints(a)), 0
+            wrap(NqlType(INT, optional=False), (literal_axis(),)), (ints(), ints(a)), 0
         ),
         "have no common type",
     ),
     "list_literal_optional_list": (
         lambda: lqp.ListLiteralNode(
-            NqlType(INT, (literal_axis(optional=True),), optional=False), (ints(),), 0
+            wrap(NqlType(INT, optional=False), (literal_axis(optional=True),)), (ints(),), 0
         ),
         "list is optional",
     ),
     "list_literal_element_optional_where_no_element_is": (
-        lambda: lqp.ListLiteralNode(NqlType(INT, (literal_axis(),), optional=True), (ints(),), 0),
+        lambda: lqp.ListLiteralNode(
+            wrap(NqlType(INT, optional=True), (literal_axis(),)), (ints(),), 0
+        ),
         "not its elements' common type",
     ),
     "list_literal_inner_list_optional_where_no_element_is": (
         lambda: lqp.ListLiteralNode(
-            NqlType(INT, (literal_axis(), literal_axis(optional=True)), optional=False),
+            wrap(NqlType(INT, optional=False), (literal_axis(), literal_axis(optional=True))),
             (ints(a),),
             0,
         ),
         "not its elements' common type",
     ),
     "list_literal_axis_minted_as_rows": (
-        lambda: lqp.ListLiteralNode(NqlType(INT, (fresh(),), optional=False), (ints(),), 0),
+        lambda: lqp.ListLiteralNode(wrap(NqlType(INT, optional=False), (fresh(),)), (ints(),), 0),
         "not minted as literal",
     ),
     "list_literal_keeps_an_element_alignment": (
         lambda: (
             lambda inner: lqp.ListLiteralNode(
-                NqlType(INT, (literal_axis(), inner), optional=False), (ints(inner),), 0
+                wrap(NqlType(INT, optional=False), (literal_axis(), inner)), (ints(inner),), 0
             )
         )(literal_axis()),
         "does not mint a fresh alignment",
@@ -630,7 +654,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "list_literal_mints_one_alignment_for_two_axes": (
         lambda: (
             lambda axis: lqp.ListLiteralNode(
-                NqlType(INT, (axis, axis), optional=False), (ints(a),), 0
+                wrap(NqlType(INT, optional=False), (axis, axis)), (ints(a),), 0
             )
         )(literal_axis()),
         "one alignment for two axes",
@@ -638,16 +662,22 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "list_literal_keeps_an_alignment_inside_a_struct_field": (
         lambda: (
             lambda inner: lqp.ListLiteralNode(
-                NqlType(
-                    StructType(fields=(FieldDef("xs", NqlType(INT, (inner,), optional=False)),)),
+                wrap(
+                    NqlType(
+                        StructType(
+                            fields=(FieldDef("xs", wrap(NqlType(INT, optional=False), (inner,))),)
+                        ),
+                        optional=False,
+                    ),
                     (literal_axis(),),
-                    optional=False,
                 ),
                 (
                     lqp.ScanNode(
                         NqlType(
                             StructType(
-                                fields=(FieldDef("xs", NqlType(INT, (inner,), optional=False)),)
+                                fields=(
+                                    FieldDef("xs", wrap(NqlType(INT, optional=False), (inner,))),
+                                )
                             ),
                             optional=False,
                         ),
@@ -658,6 +688,30 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             )
         )(literal_axis()),
         "does not mint a fresh alignment",
+    ),
+    "cast_changes_the_cardinality": (
+        lambda: lqp.CastNode(
+            wrap(NqlType(FLOAT, optional=False), (b,)), ints(a), _int_to_float(), False
+        ),
+        "differs from operand",
+    ),
+    "cast_output_element_is_not_the_conversions_target": (
+        lambda: lqp.CastNode(
+            wrap(NqlType(INT, optional=False), (a,)), ints(a), _int_to_float(), False
+        ),
+        "does not give its output",
+    ),
+    "cast_conversion_does_not_take_its_operand": (
+        lambda: lqp.CastNode(
+            wrap(NqlType(FLOAT, optional=False), (a,)), rows(a), _int_to_float(), False
+        ),
+        "does not take its operand",
+    ),
+    "cast_if_before_explicit_casts": (
+        lambda: lqp.CastNode(
+            wrap(NqlType(FLOAT, optional=True), (a,)), ints(a), _int_to_float(), True
+        ),
+        "cast_if comes with explicit casts",
     ),
 }
 
@@ -678,7 +732,7 @@ def test_single_renames_lists_that_share_an_alignment_to_one() -> None:
 
 def test_single_keeps_the_context_and_renames_the_element_list() -> None:
     node = lqp.AggregateNode(
-        NqlType(INT, (a, _picked(), b), optional=False), *_over("single", ints(a, b, b, b), 1)
+        wrap(NqlType(INT, optional=False), (a, _picked(), b)), *_over("single", ints(a, b, b, b), 1)
     )
     assert node.context_depth == 1
 
@@ -698,10 +752,10 @@ def test_list_literal_is_optional_where_an_element_is() -> None:
     # `[xs, ys]` at the top level, for `xs: list(int)` and `ys: list(int?)?`:
     # a list of optional lists of optional ints, with fresh alignments.
     optional_ints = lqp.ScanNode(
-        NqlType(INT, (Axis(table_alignment(), optional=True),), optional=True), "ys"
+        wrap(NqlType(INT, optional=True), (Axis(table_alignment(), optional=True),)), "ys"
     )
     lqp.ListLiteralNode(
-        NqlType(INT, (literal_axis(), literal_axis(optional=True)), optional=True),
+        wrap(NqlType(INT, optional=True), (literal_axis(), literal_axis(optional=True))),
         (ints(a), optional_ints),
         0,
     )
@@ -710,19 +764,21 @@ def test_list_literal_is_optional_where_an_element_is() -> None:
 def test_context_depth_with_a_repeated_alignment() -> None:
     at_top = lqp.AggregateNode(NqlType(INT, optional=False), *_over("count", ints(a, a)))
     assert at_top.context_depth == 0
-    per_row = lqp.AggregateNode(NqlType(INT, (a,), optional=False), *_over("count", ints(a, a), 1))
+    per_row = lqp.AggregateNode(
+        wrap(NqlType(INT, optional=False), (a,)), *_over("count", ints(a, a), 1)
+    )
     assert per_row.context_depth == 1
     picked = lqp.AggregateNode(
-        NqlType(INT, (_picked(),), optional=False), *_over("single", ints(a, a))
+        wrap(NqlType(INT, optional=False), (_picked(),)), *_over("single", ints(a, a))
     )
     assert picked.context_depth == 0
 
 
 def test_single_keeps_an_optional_first_list_optional() -> None:
     optional_lists = lqp.ScanNode(
-        NqlType(INT, (a, Axis(table_alignment(), optional=True)), optional=False), key="t"
+        wrap(NqlType(INT, optional=False), (a, Axis(table_alignment(), optional=True))), key="t"
     )
     lqp.AggregateNode(
-        NqlType(INT, (Axis(Alignment(Minted.PICKED), optional=True),), optional=False),
+        wrap(NqlType(INT, optional=False), (Axis(Alignment(Minted.PICKED), optional=True),)),
         *_over("single", optional_lists),
     )

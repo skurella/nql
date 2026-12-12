@@ -7,7 +7,7 @@ from nql.planner import lqp
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
 from nql.types.default_catalog import INT
 from nql.types.element import BOOL, FieldDef, StructType
-from nql.types.type import NqlType
+from nql.types.type import NqlType, wrap
 from nql.values import Value
 
 
@@ -24,15 +24,15 @@ KEEPS: Value = [True, False, False]
 
 
 def rows_type(cardinality: Cardinality) -> NqlType:
-    return NqlType(ROW, cardinality, optional=False)
+    return wrap(NqlType(ROW, optional=False), cardinality)
 
 
 def bools_type(cardinality: Cardinality) -> NqlType:
-    return NqlType(BOOL, cardinality, optional=False)
+    return wrap(NqlType(BOOL, optional=False), cardinality)
 
 
 def empty_struct(cardinality: Cardinality) -> NqlType:
-    return NqlType(StructType(fields=()), cardinality, optional=False)
+    return wrap(NqlType(StructType(fields=()), optional=False), cardinality)
 
 
 def _executor() -> tuple[Executor, lqp.ScanNode, lqp.ScanNode]:
