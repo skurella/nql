@@ -1,1 +1,1 @@
-//! The default catalogs: types, conversions, operators and functions.
+//! The default catalogs: types, conversions, operators, aggregates and functions.
