@@ -1,13 +1,8 @@
-"""The functions and operators of the default function catalog, in two kinds.
-
-Declared per primitive type, for the default type catalog
-(`nql/types/default_catalog.py`): the arithmetic and comparison operators,
-`=` and `!=` (with their `bool` signature), unary `-`, and `sum`, `min`, `max`
-and `avg`. Another type catalog would come with its own.
-
-The language's own: `count`, `group`, `flatten` and `has_value`, whose typing
-is about lists and presence, and `and`, `or`, `not`, `any` and `all`, declared
-only on the language's `bool`.
+"""The default function catalog: every operator the LQP builder looks up in
+a function catalog (all but `??`), declared on `bool` and on the default
+type catalog's types (`nql/types/default_catalog.py`), and the functions
+`count`, `single`, `sum`, `min`, `max`, `avg`, `any`, `all`, `group`,
+`flatten` and `has_value`. `FUNCTION_CATALOG` holds them all.
 
 Each signature has its own implementation, built from the operation its
 types share and the Python class of its parameters' values (`_typed`,
@@ -19,6 +14,7 @@ from collections.abc import Callable
 from typing import Any, cast, overload
 
 from nql.errors import ExecutionError
+from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import (
     CountFunction,
     FlattenFunction,
@@ -312,3 +308,6 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
     "flatten": FlattenFunction("flatten"),
     "has_value": HasValueFunction("has_value"),
 }
+
+# What the LQP builder uses when given no function catalog.
+FUNCTION_CATALOG = FunctionCatalog(LIST_FUNCTIONS, BINARY_OPS, UNARY_OPS)
