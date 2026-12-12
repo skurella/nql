@@ -7,7 +7,7 @@ name = "nql"
 version = "0.0.0"
 
 [[package]]
-name = "nql-cli"
+name = "nql-conformance"
 version = "0.0.0"
 dependencies = [
  "nql",

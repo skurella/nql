@@ -12,7 +12,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
   - `cardinality.md`, `alignments.md` and `lifts.md` — **authoritative spec** for alignment, cardinality and lifts.
 - `docs/directions/` — direction docs (type `direction`): dated designs that guide upcoming work.
 - `python/` — the authoritative implementation. Python commands run from there.
-- `rust/` — the Rust port, built on the `rust-port` branch: a Cargo workspace of `nql`, `nql-cli` and `nql-wasm`. Rust commands run from there; the plan is `docs/directions/2026-12-09-rust-port.md`, the module layout and dependency rule are in `rust/crates/nql/src/lib.rs`.
+- `rust/` — the Rust port, built on the `rust-port` branch: a Cargo workspace of `nql`, `nql-conformance` and `nql-wasm`. Rust commands run from there; the plan is `docs/directions/2026-12-09-rust-port.md`, the module layout and dependency rule are in `rust/crates/nql/src/lib.rs`.
 - `web/` — the site and playground; see `web/AGENTS.md`.
 
 ## Collaboration discipline
