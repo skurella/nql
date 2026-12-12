@@ -436,7 +436,7 @@ Run the checks, read the result, then push:
 cd python && uv run ruff check . ../web/python && uv run ruff format --check . ../web/python && uv run pyright && uv run pytest -q -n auto
 ```
 
-For Rust, from `rust/` (`--locked` on all but `fmt`), the `rust` CI job runs these and also lints with `--features exec`, `std` and `tooling` each alone:
+For Rust, from `rust/` (`--locked` on all but `fmt`), the `rust` CI job runs these and also lints with `--features exec`, `stdlib` and `tooling` each alone:
 
 ```sh
 cargo fmt --all --check
@@ -464,7 +464,7 @@ runs Rust. One that changes only
 `python/`, `rust/`, `.md` files and the playground snapshot (`web/tests/playground-snapshots.test.mjs.snapshot`)
 skips the site build and the browser smoke test, but still runs the
 web unit tests and typecheck. A draft PR also skips the build and
-smoke test until it is marked ready. Pushes to `main` run every test.
+smoke test until it is marked ready. Pushes to `main` and `rust-port` run every test.
 `pr-ok` is the single required check: add every new job except
 `deploy-web` to its `needs`.
 

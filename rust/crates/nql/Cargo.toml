@@ -9,5 +9,5 @@ license.workspace = true
 [features]
 default = []
 exec = []
-std = []
+stdlib = []
 tooling = []

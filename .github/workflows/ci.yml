@@ -2,14 +2,15 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, rust-port]
   pull_request:
     # ready_for_review: a draft's browser tests run once it is marked ready.
     types: [opened, synchronize, reopened, ready_for_review]
 
 jobs:
-  # What a pull request or a push to main changes. Pull requests skip tests by
-  # it; on main every test runs and only the deploy is skipped for docs.
+  # What a pull request or a push to main or rust-port changes. Pull requests
+  # skip tests by it; on a push every test runs and only the deploy is skipped
+  # for docs.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -53,7 +54,7 @@ jobs:
 
   web:
     needs: changes
-    # Doc-only and Rust-only PRs skip it. On main, or if `changes` fails, it runs.
+    # Doc-only and Rust-only PRs skip it. On a push, or if `changes` fails, it runs.
     if: ${{ !cancelled() && (github.event_name == 'push' || (needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.rust_only != 'true')) }}
     runs-on: ubuntu-latest
     env:
@@ -249,13 +250,13 @@ jobs:
       - name: Lint with every feature
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
-      # The core alone: a core module that used `std`, `exec` or `tooling` would not compile.
+      # The core alone: a core module that used `stdlib`, `exec` or `tooling` would not compile.
       - name: Lint the core
         run: cargo clippy -p nql --all-targets --no-default-features --locked -- -D warnings
 
       - name: Lint each feature alone
         run: |
-          for feature in exec std tooling; do
+          for feature in exec stdlib tooling; do
             cargo clippy -p nql --all-targets --no-default-features --features "$feature" --locked -- -D warnings
           done
 

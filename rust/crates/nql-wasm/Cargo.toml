@@ -9,4 +9,4 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-nql = { path = "../nql", features = ["exec", "std", "tooling"] }
+nql = { path = "../nql", features = ["exec", "stdlib", "tooling"] }
