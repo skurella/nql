@@ -50,10 +50,10 @@ class StructType:
 @dataclass(frozen=True)
 class ListType:
     """A list: the alignment of its lists (docs/implementation/alignments.md),
-    and the type of each element it holds."""
+    and the type of each item it holds: its immediate children."""
 
     alignment: Alignment
-    element: NqlType
+    item: NqlType
 
 
 # What a type is, apart from whether it may be null.

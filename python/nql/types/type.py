@@ -48,7 +48,7 @@ def cardinality_of(nql_type: NqlType) -> Cardinality:
     here = nql_type
     while isinstance(here.kind, ListType):
         axes.append(Axis(here.kind.alignment, optional=here.optional))
-        here = here.kind.element
+        here = here.kind.item
     return tuple(axes)
 
 
@@ -56,7 +56,7 @@ def element_of(nql_type: NqlType) -> NqlType:
     """`nql_type` under all its outer list levels: not a list."""
     here = nql_type
     while isinstance(here.kind, ListType):
-        here = here.kind.element
+        here = here.kind.item
     return here
 
 
@@ -65,8 +65,8 @@ def element_kind(nql_type: NqlType) -> ElementType:
     here = nql_type
     while True:
         match here.kind:
-            case ListType(element=element):
-                here = element
+            case ListType(item=item):
+                here = item
             case PrimitiveType() | StructType() as kind:
                 return kind
 
@@ -78,7 +78,7 @@ def strip(nql_type: NqlType, depth: int) -> NqlType:
     here = nql_type
     for _ in range(depth):
         assert isinstance(here.kind, ListType), f"depth {depth} is past {nql_type}"
-        here = here.kind.element
+        here = here.kind.item
     return here
 
 
@@ -95,33 +95,32 @@ def wrap(nql_type: NqlType, cardinality: Cardinality) -> NqlType:
 
 
 def same_kind(a: Kind, b: Kind, *, alignments: bool = True, optional: bool = True) -> bool:
-    """Lists with the same alignment and element type, structs with the same
+    """Lists with the same alignment and item type, structs with the same
     field names in order and field types, or the same primitive. Types are
     compared as `same_type` compares them."""
     match a, b:
-        case ListType(alignment=a_alignment, element=a_element), ListType(
-            alignment=b_alignment, element=b_element
+        case ListType(alignment=a_alignment, item=a_item), ListType(
+            alignment=b_alignment, item=b_item
         ):
-            if alignments and not same_alignment(a_alignment, b_alignment):
+            alignment_differs = alignments and not same_alignment(a_alignment, b_alignment)
+            if alignment_differs:
                 return False
-            return same_type(a_element, b_element, alignments=alignments, optional=optional)
+            return same_type(a_item, b_item, alignments=alignments, optional=optional)
         case StructType(fields=a_fields), StructType(fields=b_fields):
             if len(a_fields) != len(b_fields):
                 return False
-            return all(
-                _same_field(x, y, alignments=alignments, optional=optional)
-                for x, y in zip(a_fields, b_fields, strict=True)
-            )
+            for a_field, b_field in zip(a_fields, b_fields, strict=True):
+                if a_field.name != b_field.name:
+                    return False
+                if not same_type(
+                    a_field.field_type, b_field.field_type, alignments=alignments, optional=optional
+                ):
+                    return False
+            return True
         case PrimitiveType(), PrimitiveType():
             return a == b
         case _:
             return False
-
-
-def _same_field(a: FieldDef, b: FieldDef, *, alignments: bool, optional: bool) -> bool:
-    if a.name != b.name:
-        return False
-    return same_type(a.field_type, b.field_type, alignments=alignments, optional=optional)
 
 
 def same_type(a: NqlType, b: NqlType, *, alignments: bool = True, optional: bool = True) -> bool:
@@ -156,9 +155,9 @@ def _common_kind(kinds: Sequence[Kind], origin: Minted) -> Kind:
     `?`: a list with a fresh alignment, or a struct, of the common types."""
     match kinds[0]:
         case ListType():
-            # A fresh alignment, then the elements' common type.
-            elements = [kind.element for kind in kinds if isinstance(kind, ListType)]
-            return ListType(Alignment(origin), _common_type(elements, origin))
+            # A fresh alignment, then the items' common type.
+            items = [kind.item for kind in kinds if isinstance(kind, ListType)]
+            return ListType(Alignment(origin), _common_type(items, origin))
         case StructType(fields=fields):
             # Each field's common type.
             structs = [kind for kind in kinds if isinstance(kind, StructType)]
