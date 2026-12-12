@@ -11,7 +11,8 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
   - `lqp.md` — **authoritative spec** for the LQP shape (single-tier DAG with access nodes for destructuring); what each node holds is in its docstring. Read this before touching the `nql/planner/lqp/` package or `executor.py`.
   - `cardinality.md`, `alignments.md` and `lifts.md` — **authoritative spec** for alignment, cardinality and lifts.
 - `docs/directions/` — direction docs (type `direction`): dated designs that guide upcoming work.
-- `python/` — the only implementation. Python commands run from there.
+- `python/` — the authoritative implementation. Python commands run from there.
+- `rust/` — the Rust port, built on the `rust-port` branch: a Cargo workspace of `nql`, `nql-conformance` and `nql-wasm`. Rust commands run from there; the plan is `docs/directions/2026-12-09-rust-port.md`, the module layout and dependency rule are in `rust/crates/nql/src/lib.rs`.
 - `web/` — the site and playground; see `web/AGENTS.md`.
 
 ## Collaboration discipline
@@ -435,6 +436,18 @@ Run the checks, read the result, then push:
 cd python && uv run ruff check . ../web/python && uv run ruff format --check . ../web/python && uv run pyright && uv run pytest -q -n auto
 ```
 
+For Rust, from `rust/` (`--locked` on all but `fmt`), the `rust` CI job runs these and also lints with `--features exec`, `stdlib` and `tooling` each alone:
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo clippy -p nql --all-targets --no-default-features --locked -- -D warnings
+cargo test --workspace --all-features --locked
+cargo test -p nql --no-default-features --locked
+cargo build -p nql-wasm --target wasm32-unknown-unknown --locked
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps --locked
+```
+
 A Python change that alters what any query plans, returns or types
 also runs `npm run test:update-snapshots` in `web/` (it restages the
 Python first) and commits the snapshot diff: the playground snapshot
@@ -443,12 +456,15 @@ without it the web tests fail in CI.
 
 CI is file-selective; the `changes` job in `.github/workflows/ci.yml`
 classifies a PR's files. The `docs` job always runs: it checks the
-docs collection with `tools/check_docs.py` and `mdbase validate`. A PR
-that changes only `.md` files skips the Python and web jobs. One that changes only `python/`, `.md` files and
-the playground snapshot (`web/tests/playground-snapshots.test.mjs.snapshot`)
+docs collection with `tools/check_docs.py` and `mdbase validate`. The
+`rust` job builds and tests `rust/`. A PR that changes only `.md` files
+skips the Python, web and Rust jobs, and one that changes only `rust/`
+and `.md` files skips the Python and web jobs, until the playground
+runs Rust. One that changes only
+`python/`, `rust/`, `.md` files and the playground snapshot (`web/tests/playground-snapshots.test.mjs.snapshot`)
 skips the site build and the browser smoke test, but still runs the
 web unit tests and typecheck. A draft PR also skips the build and
-smoke test until it is marked ready. Pushes to `main` run every test.
+smoke test until it is marked ready. Pushes to `main` and `rust-port` run every test.
 `pr-ok` is the single required check: add every new job except
 `deploy-web` to its `needs`.
 

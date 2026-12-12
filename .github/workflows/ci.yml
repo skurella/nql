@@ -2,19 +2,21 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, rust-port]
   pull_request:
     # ready_for_review: a draft's browser tests run once it is marked ready.
     types: [opened, synchronize, reopened, ready_for_review]
 
 jobs:
-  # What a pull request or a push to main changes. Pull requests skip tests by
-  # it; on main every test runs and only the deploy is skipped for docs.
+  # What a pull request or a push to main or rust-port changes. Pull requests
+  # skip tests by it; on a push every test runs and only the deploy is skipped
+  # for docs.
   changes:
     runs-on: ubuntu-latest
     outputs:
       docs_only: ${{ steps.classify.outputs.docs_only }}
       python_only: ${{ steps.classify.outputs.python_only }}
+      rust_only: ${{ steps.classify.outputs.rust_only }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -42,14 +44,18 @@ jobs:
           }
           docs_only=$(only '\.md$')
           # A Python change that alters what a query shows updates the playground snapshot.
-          python_only=$(only '^python/|\.md$|^web/tests/playground-snapshots\.test\.mjs\.snapshot$')
+          # rust/ counts with Python until "The playground runs Rust": catch-ups change both.
+          python_only=$(only '^python/|^rust/|\.md$|^web/tests/playground-snapshots\.test\.mjs\.snapshot$')
+          # Neither the Python nor the web job tests Rust, until the playground runs it.
+          rust_only=$(only '^rust/|\.md$')
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
           echo "python_only=$python_only" >> "$GITHUB_OUTPUT"
+          echo "rust_only=$rust_only" >> "$GITHUB_OUTPUT"
 
   web:
     needs: changes
-    # Doc-only PRs skip it. On main, or if `changes` fails, it runs.
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.docs_only != 'true') }}
+    # Doc-only and Rust-only PRs skip it. On a push, or if `changes` fails, it runs.
+    if: ${{ !cancelled() && (github.event_name == 'push' || (needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.rust_only != 'true')) }}
     runs-on: ubuntu-latest
     env:
       # Building the site and the smoke test run on pushes and on ready PRs
@@ -187,7 +193,7 @@ jobs:
 
   python:
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.docs_only != 'true') }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || (needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.rust_only != 'true')) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -214,6 +220,59 @@ jobs:
 
       - name: Test
         run: uv run pytest -n auto --cov=nql --cov-report=term-missing
+
+  rust:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.docs_only != 'true') }}
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TERM_COLOR: always
+    defaults:
+      run:
+        working-directory: rust
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installs what rust/rust-toolchain.toml names, with its components and target.
+      - name: Install the pinned toolchain
+        run: |
+          rustup toolchain install
+          rustup show active-toolchain
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Lint with every feature
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+      # The core alone: a core module that used `stdlib`, `exec` or `tooling` would not compile.
+      - name: Lint the core
+        run: cargo clippy -p nql --all-targets --no-default-features --locked -- -D warnings
+
+      - name: Lint each feature alone
+        run: |
+          for feature in exec stdlib tooling; do
+            cargo clippy -p nql --all-targets --no-default-features --features "$feature" --locked -- -D warnings
+          done
+
+      - name: Test with every feature
+        run: cargo test --workspace --all-features --locked
+
+      - name: Test the core
+        run: cargo test -p nql --no-default-features --locked
+
+      - name: Build for WebAssembly
+        run: cargo build -p nql-wasm --target wasm32-unknown-unknown --locked
+
+      - name: Document
+        run: cargo doc --workspace --all-features --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
 
   # Cheap, so it runs on every change: code cites doc paths too.
   docs:
@@ -256,7 +315,7 @@ jobs:
   # pass. Pull requests only; on `main` `python` and `web` gate the deploy.
   # It needs every job except deploy-web.
   pr-ok:
-    needs: [changes, python, web, docs]
+    needs: [changes, python, web, docs, rust]
     if: ${{ always() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     steps:

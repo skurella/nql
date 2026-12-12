@@ -1,0 +1,9 @@
+[package]
+name = "nql-conformance"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+nql = { path = "../nql", features = ["exec", "stdlib", "tooling"] }

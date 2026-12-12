@@ -1,0 +1,6 @@
+# Pinned so that a new stable's lints cannot fail `clippy -D warnings` in CI.
+[toolchain]
+channel = "1.97.0"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]
