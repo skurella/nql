@@ -69,7 +69,9 @@ per row.
 
 ### What a dynamic value allows before a cast (Decided)
 
-`dynamic` is a new element type. Write `d` for a value of it.
+`dynamic` is a new kind of type, beside primitives, structs and lists, and
+any level of a type may be it: a list of dynamic values is `list(dynamic)`.
+Write `d` for a value of it.
 
 | Option | Rule |
 |---|---|
@@ -124,8 +126,8 @@ fresh alignment.
 | `events.(it.tags.(it!::text) = "vip")` | raises on row 1 | annotation error: the left side is `dynamic?` | `[[false, true], true, null, []]`: `=` is pointwise in some rows only |
 | `events.(it.tags.(it!::text = "vip"))` | raises on row 1 | `[[false, true], true, null, []]` of type `list(dynamic?)` | same values, no type for them |
 
-Why letting the data decide is inconsistent, not only costly: an
-`NqlType` gives one cardinality per node, and these rules read it to
+Why letting the data decide is inconsistent, not only costly: a
+node's type fixes its cardinality, and these rules read it to
 decide what a query means (each checked on `main` at 32d3db5):
 
 | Rule | What data-decided cardinality would need |
@@ -382,8 +384,8 @@ checked by a test.
   looser than `>=` and the query is a type error.
 - **Assumption 3 has costs on a list of dynamic values.** After the
   distribution, the step's result is one dynamic value per element, so
-  `events.user.{n: name::?text}` is `dynamic? @ (A,)`, where without it
-  the step walked `events` and gave `{n: text?} @ (A,)`. A null or
+  `events.user.{n: name::?text}` is `list(dynamic?)`, where without it
+  the step walked `events` and gave `list(struct{n: text?})`. A null or
   non-array field value is a single value, which a step skips and a
   filter cannot drop from the outer list: `count(events.user[has_value(it)])`
   is 4 (the typed analogue gives 3), and `events.user.(name::?text ?? "-")`
