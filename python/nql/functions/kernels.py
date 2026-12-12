@@ -7,13 +7,12 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import cast, overload
 
 from nql.errors import ExecutionError
 from nql.functions.signatures import Signature, bind_signatures, check_signatures
 from nql.types.catalog import TypeCatalog
 from nql.types.type import NqlType
-from nql.values import ErrorValue, Value, error_among
+from nql.values import ErrorValue, Value
 
 
 def attempt(compute: Callable[[], Value]) -> Value:
@@ -28,34 +27,6 @@ def attempt(compute: Callable[[], Value]) -> Value:
         return ErrorValue("operand or result too large for a float")
 
 
-@overload
-def per_element(scalar: Callable[[Value], Value]) -> Callable[[Value], Value]: ...
-@overload
-def per_element(scalar: Callable[[Value, Value], Value]) -> Callable[[Value, Value], Value]: ...
-def per_element(scalar: Callable[..., Value]) -> Callable[..., Value]:
-    """Applies a scalar function pointwise over operands of the same
-    cardinality: lists are walked in parallel, and the function is called
-    on the scalars at each position. The LQP lifts an operand that is one
-    value per row to the others, so operands are either all lists or all
-    scalars. An operand that is an error value gives that error, a list as
-    a whole or an element; otherwise a null operand gives null. A scalar
-    function signals a failure by raising ExecutionError (or Python's
-    OverflowError), which gives an error value."""
-
-    def wrapped(*operands: Value) -> Value:
-        if (error := error_among(operands)) is not None:
-            return error
-        if any(operand is None for operand in operands):
-            return None
-        if all(isinstance(operand, list) for operand in operands):
-            lists = cast(list[list[Value]], operands)
-            return [wrapped(*elements) for elements in zip(*lists, strict=True)]
-        assert not any(isinstance(operand, list) for operand in operands)
-        return attempt(lambda: scalar(*operands))
-
-    return wrapped
-
-
 type BinaryApply = Callable[[Value, Value], Value]
 type UnaryApply = Callable[[Value], Value]
 type AggregateApply = Callable[[list[Value]], Value]
@@ -65,10 +36,18 @@ type AggregateApply = Callable[[list[Value]], Value]
 class BinaryOp:
     """A binary operator, declared by the signatures of the pairs of
     element types it applies to. The result cardinality is decided
-    separately, by the LQP builder."""
+    separately, by the LQP builder. The implementation of a signature takes
+    one element per operand, never a list: the executor applies it
+    pointwise. `takes_null_and_error_elements` says whether it gets elements
+    that are null or error values and decides itself what they mean, as
+    `and` and `or` do (`null or true` is `true`); otherwise an element that
+    is an error value gives that error, and else a null element gives null.
+    An implementation that raises ExecutionError or OverflowError gives an
+    error value."""
 
     name: str
     signatures: tuple[Signature[BinaryOp, BinaryApply], ...]
+    takes_null_and_error_elements: bool = field(kw_only=True)
 
     def __post_init__(self) -> None:
         check_signatures(self.name, self.signatures, 2)
@@ -79,10 +58,13 @@ class BinaryOp:
 class UnaryOp:
     """A unary operator, declared by the signatures of the element types it
     applies to. The result has the operand's cardinality, which the LQP
-    builder applies."""
+    builder applies. The implementation of a signature takes one element,
+    never a list, and `takes_null_and_error_elements` says whether it gets
+    elements that are null or error values, as for `BinaryOp`."""
 
     name: str
     signatures: tuple[Signature[UnaryOp, UnaryApply], ...]
+    takes_null_and_error_elements: bool = field(kw_only=True)
 
     def __post_init__(self) -> None:
         check_signatures(self.name, self.signatures, 1)

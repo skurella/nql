@@ -7,9 +7,10 @@ behaviour change every difference is accounted for (AGENTS.md: "A semantic
 change reports a before/after comparison").
 
 The queries are the test corpus (every short string literal under
-`tests/`, run on the university catalog, and the families of `tests/queries.py`
-whose catalog is the optional or the casts one, each run on its catalog as
-the tests run them) plus queries generated at random, with a fixed seed:
+`tests/`, run on the university catalog, and the families and equivalence
+lists of `tests/queries.py` whose catalog is the optional or the casts one,
+each run on its catalog as the tests run them) plus queries generated at
+random, with a fixed seed:
 
 - over the university catalog's schema: projections, value projections,
   filters, pipes, `group` with `by:` and `into:`, `single`, struct literals,
@@ -86,28 +87,24 @@ type Query = tuple[Catalog, str]
 
 def family_queries(casts: bool) -> list[Query]:
     """The queries the tests run on the optional catalog and, with `casts`,
-    on the casts catalog: every family of `tests/queries.py` whose catalog
+    on the casts catalog: every entry of `tests.queries.CORPUS` whose catalog
     is one of them, each on its own catalog."""
     from tests import queries
-    from tests.catalogs import (
-        build_casts_catalog,
-        build_optional_catalog,
-        build_university_catalog,
-    )
 
     # The university catalog's queries come from the corpus.
-    names: dict[Callable[[], Any], Catalog | None] = {
-        build_university_catalog: None,
-        build_optional_catalog: "optional",
-        build_casts_catalog: "casts" if casts else None,
-    }
     found: set[Query] = set()
-    for family in queries.FAMILIES:
-        assert family.catalog in names, (
-            f"querydiff does not know the catalog of {family.queries[0]!r}"
-        )
-        if (name := names[family.catalog]) is not None:
-            found.update(on_catalog(name, family.queries))
+    for entry in queries.CORPUS:
+        match entry.catalog.name:
+            case "university":
+                pass
+            case "casts" if not casts:
+                pass
+            case "optional" | "casts" as name:
+                found.update(on_catalog(name, entry.queries))
+            case name:
+                raise AssertionError(
+                    f"querydiff does not know the catalog {name!r} of {entry.name!r}"
+                )
     return sorted(found)
 
 
@@ -762,8 +759,9 @@ def check_imports(queries: list[Query]) -> None:
     """Fail clearly when the revision being run lacks a module this script
     reads (it needs the `nql/planner/lqp` package, #102 or later, for the
     optional catalog's queries `tests/optional_catalog.py`, #122, and for
-    the casts catalog's queries `build_casts_catalog`). A base without the
-    casts catalog is found only when its own run starts."""
+    the casts catalog's queries `CATALOGS` with a casts entry, or
+    `build_casts_catalog` before it). A base without the casts catalog is
+    found only when its own run starts."""
     modules = [
         "nql.planner.lqp.builder",
         "nql.planner.lqp.format",
@@ -782,17 +780,27 @@ def check_imports(queries: list[Query]) -> None:
         sys.exit(f"querydiff: this revision lacks a module it reads: {error}")
     on_casts = any(catalog == "casts" for catalog, _ in queries)
     if on_casts and not (
-        has_catalogs and hasattr(importlib.import_module("tests.catalogs"), "build_casts_catalog")
+        has_catalogs and has_casts_catalog(importlib.import_module("tests.catalogs"))
     ):
         sys.exit(
             "querydiff: this revision has no casts catalog; leave out its queries with --no-casts"
         )
 
 
+def has_casts_catalog(catalogs: Any) -> bool:
+    """Whether the revision's `tests.catalogs` has the casts catalog."""
+    if hasattr(catalogs, "CATALOGS"):
+        return "casts" in catalogs.CATALOGS
+    return hasattr(catalogs, "build_casts_catalog")
+
+
 def build_catalog(catalog: Catalog) -> Any:
-    """The catalog a query runs on, from the revision being run."""
+    """The catalog a query runs on, from the revision being run: through
+    `CATALOGS` where it has one, else by the builders of older bases."""
     if importlib.util.find_spec("tests.catalogs") is not None:
         catalogs: Any = importlib.import_module("tests.catalogs")
+        if hasattr(catalogs, "CATALOGS"):
+            return catalogs.CATALOGS[catalog].build()
         match catalog:
             case "university":
                 return catalogs.build_university_catalog()

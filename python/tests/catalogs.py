@@ -1,7 +1,9 @@
 """The catalogs the tests run queries on. Each `build_*_catalog` takes no
-arguments and builds its catalog once, so a family in tests/queries.py can
-carry the catalog its queries run on as its builder."""
+arguments and builds its catalog once. A `Catalog` gives one a name; each
+family and equivalence list in tests/queries.py holds the `Catalog` its
+queries run on, and `CATALOGS` finds one by name."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache
 
@@ -481,3 +483,18 @@ def build_casts_catalog() -> SchemaCatalog:
         ],
     )
     return catalog
+
+
+@dataclass(frozen=True)
+class Catalog:
+    """A catalog the corpus runs on: its name, and its builder."""
+
+    name: str
+    build: Callable[[], SchemaCatalog]
+
+
+UNIVERSITY = Catalog("university", build_university_catalog)
+OPTIONAL = Catalog("optional", build_optional_catalog)
+CASTS = Catalog("casts", build_casts_catalog)
+
+CATALOGS: dict[str, Catalog] = {catalog.name: catalog for catalog in (UNIVERSITY, OPTIONAL, CASTS)}

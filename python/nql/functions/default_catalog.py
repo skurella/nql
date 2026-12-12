@@ -31,7 +31,6 @@ from nql.functions.kernels import (
     BinaryOp,
     UnaryApply,
     UnaryOp,
-    per_element,
 )
 from nql.functions.signatures import Signature
 from nql.types.default_catalog import FLOAT, INT, TEXT
@@ -44,9 +43,9 @@ def _typed(value_class: type, operation: Callable[[Any], Value]) -> UnaryApply: 
 @overload
 def _typed(value_class: type, operation: Callable[[Any, Any], Value]) -> BinaryApply: ...
 def _typed(value_class: type, operation: Callable[..., Value]) -> Callable[..., Value]:
-    """`operation` applied pointwise (`per_element`) to operands that are
-    values of `value_class`, the Python class of its signature's parameter
-    types: `int` for `int`, `bool` for `bool`."""
+    """`operation` of one element per operand, each a value of
+    `value_class`, the Python class of its signature's parameter types:
+    `int` for `int`, `bool` for `bool`."""
 
     def checked(*operands: Value) -> Value:
         for operand in operands:
@@ -55,7 +54,7 @@ def _typed(value_class: type, operation: Callable[..., Value]) -> Callable[..., 
             )
         return operation(*operands)
 
-    return per_element(checked)
+    return checked
 
 
 def _typed_fold(value_class: type, fold: Callable[[list[Value]], Value]) -> AggregateApply:
@@ -89,26 +88,26 @@ def _apply_mod(a: Value, b: Value) -> Value:
 
 
 def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
-    """`and` (`deciding` false) or `or` (`deciding` true), pointwise, in
-    SQL's three-valued logic: a side equal to `deciding` gives it whatever
-    the other side is, even an error value; otherwise an error value on
-    either side gives that error, and a null side gives null
-    (docs/language/operators.md). A list that is an error value or null as a whole gives
-    that, since its elements are unknown."""
+    """`and` (`deciding` false) or `or` (`deciding` true) of one element per
+    side, in SQL's three-valued logic: a side equal to `deciding` gives it
+    whatever the other side is, even an error value; otherwise an error value
+    on either side gives that error, and a null side gives null
+    (docs/language/operators.md)."""
 
-    def wrapped(a: Value, b: Value) -> Value:
-        if isinstance(a, list) and isinstance(b, list):
-            return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
-        if a is deciding or b is deciding:
+    def apply(left: Value, right: Value) -> Value:
+        if any(side is deciding for side in (left, right)):
             return deciding
-        if (error := error_among((a, b))) is not None:
+        if (error := error_among((left, right))) is not None:
             return error
-        if a is None or b is None:
+        if left is None:
             return None
-        assert type(a) is bool and type(b) is bool
+        if right is None:
+            return None
+        assert type(left) is bool
+        assert type(right) is bool
         return not deciding
 
-    return wrapped
+    return apply
 
 
 def _arithmetic_signatures(
@@ -143,9 +142,9 @@ def _equality_signatures(
 
 
 BINARY_OPS: dict[str, BinaryOp] = {
-    "+": BinaryOp("+", _arithmetic_signatures(operator.add)),
-    "-": BinaryOp("-", _arithmetic_signatures(operator.sub)),
-    "*": BinaryOp("*", _arithmetic_signatures(operator.mul)),
+    "+": BinaryOp("+", _arithmetic_signatures(operator.add), takes_null_and_error_elements=False),
+    "-": BinaryOp("-", _arithmetic_signatures(operator.sub), takes_null_and_error_elements=False),
+    "*": BinaryOp("*", _arithmetic_signatures(operator.mul), takes_null_and_error_elements=False),
     # Two ints divide into a float, exactly rounded: `7 / 2` is `3.5`.
     "/": BinaryOp(
         "/",
@@ -153,18 +152,31 @@ BINARY_OPS: dict[str, BinaryOp] = {
             Signature((INT, INT), FLOAT, _typed(int, _apply_div)),
             Signature((FLOAT, FLOAT), FLOAT, _typed(float, _apply_div)),
         ),
+        takes_null_and_error_elements=False,
     ),
-    "//": BinaryOp("//", (Signature((INT, INT), INT, _typed(int, _apply_floordiv)),)),
+    "//": BinaryOp(
+        "//",
+        (Signature((INT, INT), INT, _typed(int, _apply_floordiv)),),
+        takes_null_and_error_elements=False,
+    ),
     # Floored, like `//`, so `a = (a // b) * b + a % b` holds for ints.
-    "%": BinaryOp("%", _arithmetic_signatures(_apply_mod)),
-    "=": BinaryOp("=", _equality_signatures(operator.eq)),
-    "!=": BinaryOp("!=", _equality_signatures(operator.ne)),
-    "<": BinaryOp("<", _comparison_signatures(operator.lt)),
-    "<=": BinaryOp("<=", _comparison_signatures(operator.le)),
-    ">": BinaryOp(">", _comparison_signatures(operator.gt)),
-    ">=": BinaryOp(">=", _comparison_signatures(operator.ge)),
-    "and": BinaryOp("and", (Signature((BOOL, BOOL), BOOL, _logical(deciding=False)),)),
-    "or": BinaryOp("or", (Signature((BOOL, BOOL), BOOL, _logical(deciding=True)),)),
+    "%": BinaryOp("%", _arithmetic_signatures(_apply_mod), takes_null_and_error_elements=False),
+    "=": BinaryOp("=", _equality_signatures(operator.eq), takes_null_and_error_elements=False),
+    "!=": BinaryOp("!=", _equality_signatures(operator.ne), takes_null_and_error_elements=False),
+    "<": BinaryOp("<", _comparison_signatures(operator.lt), takes_null_and_error_elements=False),
+    "<=": BinaryOp("<=", _comparison_signatures(operator.le), takes_null_and_error_elements=False),
+    ">": BinaryOp(">", _comparison_signatures(operator.gt), takes_null_and_error_elements=False),
+    ">=": BinaryOp(">=", _comparison_signatures(operator.ge), takes_null_and_error_elements=False),
+    "and": BinaryOp(
+        "and",
+        (Signature((BOOL, BOOL), BOOL, _logical(deciding=False)),),
+        takes_null_and_error_elements=True,
+    ),
+    "or": BinaryOp(
+        "or",
+        (Signature((BOOL, BOOL), BOOL, _logical(deciding=True)),),
+        takes_null_and_error_elements=True,
+    ),
 }
 
 UNARY_OPS: dict[str, UnaryOp] = {
@@ -174,8 +186,13 @@ UNARY_OPS: dict[str, UnaryOp] = {
             Signature((INT,), INT, _typed(int, operator.neg)),
             Signature((FLOAT,), FLOAT, _typed(float, operator.neg)),
         ),
+        takes_null_and_error_elements=False,
     ),
-    "not": UnaryOp("not", (Signature((BOOL,), BOOL, _typed(bool, operator.not_)),)),
+    "not": UnaryOp(
+        "not",
+        (Signature((BOOL,), BOOL, _typed(bool, operator.not_)),),
+        takes_null_and_error_elements=False,
+    ),
 }
 
 

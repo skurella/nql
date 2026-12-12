@@ -70,19 +70,19 @@ def _indent(text: str) -> str:
 
 type QueryTest = Callable[[str, Any], None]
 
-# The families that have a snapshot test.
-tested: set[Queries] = set()
+# The snapshot test of each family that has one.
+tested: dict[Queries, QueryTest] = {}
 
 
 def query_test(family: Queries) -> QueryTest:
     """The snapshot test of one family of tests/queries.py."""
-    assert family not in tested, f"two snapshot tests for the family of {family.queries[0]!r}"
-    tested.add(family)
+    assert family not in tested, f"two snapshot tests for the family {family.name!r}"
 
-    catalog = family.catalog()
+    catalog = family.catalog.build()
 
     @pytest.mark.parametrize("source", family.queries)
     def test(source: str, snapshot: Any) -> None:
         assert describe(source, catalog) == snapshot
 
+    tested[family] = test
     return test

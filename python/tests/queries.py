@@ -1,34 +1,68 @@
-"""The test queries, by family. Each family's `Queries` names the catalog
-its queries run on (tests/catalogs.py); its snapshot test is
-tests/planner/snapshot/test_<family>.py. An `_EQUIVALENCES` list pairs
-queries on the university catalog that must give the same type, plan and
-result (or the same type and result, as its comment says)."""
+"""The test queries: families, each run on its catalog (tests/catalogs.py)
+and snapshot-tested in tests/planner/snapshot/test_<name>.py, and equivalence
+lists, whose pairs must agree as their kind says. `CORPUS` holds both, in
+the order this file defines them."""
 
-from collections.abc import Callable
 from dataclasses import dataclass
+from enum import Enum
 
-from nql.catalog import SchemaCatalog
-from tests.catalogs import build_casts_catalog, build_optional_catalog, build_university_catalog
+from tests.catalogs import CASTS, OPTIONAL, UNIVERSITY, Catalog
 
 
 @dataclass(frozen=True, eq=False)
 class Queries:
-    """Queries and the catalog they run on. Each family adds itself to
-    `FAMILIES` when it is made."""
+    """A family: queries and the catalog they run on. Its snapshot test is
+    `test_<name>` in tests/planner/snapshot/test_<name>.py. Adds itself to
+    `CORPUS` when it is made."""
 
-    catalog: Callable[[], SchemaCatalog]
+    name: str
+    catalog: Catalog
     queries: list[str]
 
     def __post_init__(self) -> None:
-        FAMILIES.append(self)
+        register(self)
 
 
-# Every family, in the order this file defines them.
-FAMILIES: list[Queries] = []
+class EquivalenceKind(Enum):
+    """What the two queries of each pair of an equivalence list share."""
+
+    TYPE_PLAN_AND_RESULT = "same type, plan and result"
+    TYPE_AND_RESULT = "same type and result"
+
+
+@dataclass(frozen=True, eq=False)
+class Equivalences:
+    """Pairs of queries on `catalog` that share what `kind` says. Adds itself
+    to `CORPUS` when it is made."""
+
+    name: str
+    kind: EquivalenceKind
+    catalog: Catalog
+    pairs: list[tuple[str, str]]
+
+    def __post_init__(self) -> None:
+        register(self)
+
+    @property
+    def queries(self) -> list[str]:
+        """Each query of the pairs once, in order."""
+        return list(dict.fromkeys(query for pair in self.pairs for query in pair))
+
+
+# Every family and equivalence list, in the order this file defines them.
+CORPUS: list[Queries | Equivalences] = []
+
+
+def register(entry: Queries | Equivalences) -> None:
+    """Add `entry` to `CORPUS`. The playground snapshot and the corpus
+    exporter key entries by name, so a name is used once."""
+    assert all(other.name != entry.name for other in CORPUS), f"name {entry.name!r} used twice"
+    CORPUS.append(entry)
 
 
 VALUE_CONSTRUCTION_QUERIES = Queries(
-    build_university_catalog,
+    "values",
+    UNIVERSITY,
     [
         "42",
         "0",
@@ -78,7 +112,8 @@ VALUE_CONSTRUCTION_QUERIES = Queries(
 
 
 SCALAR_EXPRESSION_QUERIES = Queries(
-    build_university_catalog,
+    "scalar_expressions",
+    UNIVERSITY,
     [
         "1 + 2",
         "1 + 2.0",
@@ -160,7 +195,8 @@ SCALAR_EXPRESSION_QUERIES = Queries(
 
 
 FILTER_QUERIES = Queries(
-    build_university_catalog,
+    "filter",
+    UNIVERSITY,
     [
         "students[cohort >= 2024]",
         "students[cohort >= 2024].{name}",
@@ -194,7 +230,8 @@ FILTER_QUERIES = Queries(
 
 
 GROUP_BY_QUERIES = Queries(
-    build_university_catalog,
+    "group_by",
+    UNIVERSITY,
     [
         "group(results, by: {student_name})",
         "group(results, by: {student_name}).{student_name, value}",
@@ -347,7 +384,8 @@ GROUP_BY_QUERIES = Queries(
 
 
 FLATTEN_QUERIES = Queries(
-    build_university_catalog,
+    "flatten",
+    UNIVERSITY,
     [
         # `flatten` concatenates every axis of its input past the enclosing
         # context into one list, with a fresh alignment.
@@ -396,7 +434,8 @@ FLATTEN_QUERIES = Queries(
 
 
 AGGREGATE_QUERIES = Queries(
-    build_university_catalog,
+    "aggregates",
+    UNIVERSITY,
     [
         "count(students)",
         "count(students.cohort)",
@@ -549,7 +588,8 @@ AGGREGATE_QUERIES = Queries(
 
 
 ACCESS_AND_PROJECTION_QUERIES = Queries(
-    build_university_catalog,
+    "access_and_projection",
+    UNIVERSITY,
     [
         "{x: 1}.x",
         '{name: "Alice"}.name',
@@ -608,7 +648,8 @@ ACCESS_AND_PROJECTION_QUERIES = Queries(
 
 
 SCOPE_QUERIES = Queries(
-    build_university_catalog,
+    "scope",
+    UNIVERSITY,
     [
         # `.` associates to the right, but in `x.s.t` the step `t` does not see
         # the names of `x`'s element; in `x.(s.t)` it does.
@@ -673,7 +714,8 @@ SCOPE_QUERIES = Queries(
 
 
 NESTED_CARDINALITY_QUERIES = Queries(
-    build_university_catalog,
+    "nested_cardinality",
+    UNIVERSITY,
     [
         # An error raises only where the result needs it, at every depth.
         "degrees.(years.(modules[false].(credits + year // 0)))",
@@ -734,7 +776,8 @@ NESTED_CARDINALITY_QUERIES = Queries(
 
 
 IT_QUERIES = Queries(
-    build_university_catalog,
+    "it",
+    UNIVERSITY,
     [
         # A projection over a table: `it` is the current row.
         "students.{name, s: it}",
@@ -810,7 +853,8 @@ IT_QUERIES = Queries(
 
 
 PIPE_QUERIES = Queries(
-    build_university_catalog,
+    "pipe",
+    UNIVERSITY,
     [
         # `it` is the piped value as a whole, all list levels included.
         "students | count(it)",
@@ -877,97 +921,125 @@ PIPE_QUERIES = Queries(
 # Piped queries and their prefix forms: each pair has the same type, LQP
 # and result. Each pipe body uses `it` once; a second use would share the
 # input's LQP where the prefix form builds it twice.
-PIPE_EQUIVALENCES = [
-    ("students | group(it, by: {cohort}) | count(it)", "count(group(students, by: {cohort}))"),
-    ("count(students | it)", "count(students)"),
-    ("group(students, by: {c: cohort | it})", "group(students, by: {c: cohort})"),
-    ("courses.{x: lectures | title}", "courses.{x: title}"),
-    ("students[it | it.cohort > 2023]", "students[it.cohort > 2023]"),
-    ("students.{x: it | it.name}", "students.{x: it.name}"),
-    ("(students | it).{name}", "students.{name}"),
-    ("courses.{x: {a: title} | it}", "courses.{x: {a: title}}"),
-    ("courses.{x: lectures | ls => {a: count(ls)}}", "courses.{x: {a: count(lectures)}}"),
-    (
-        "courses.{n: lectures | count(it) + count(labs)}",
-        "courses.{n: count(lectures) + count(labs)}",
-    ),
-    ("courses.{x: lectures | it[week > 1]}", "courses.{x: lectures[week > 1]}"),
-    ("courses.{x: lectures | group(it, by: {week})}", "courses.{x: group(lectures, by: {week})}"),
-    ("students | count(it) > 1 or false", "count(students) > 1 or false"),
-    ("students | count(it)", "count(students)"),
-    ("courses.lectures | count(it)", "count(courses.lectures)"),
-    ("courses.{n: lectures | count(it)}", "courses.{n: count(lectures)}"),
-    ("students | group(it, by: {cohort})", "group(students, by: {cohort})"),
-    ("students | group(it)", "group(students)"),
-    ("degrees[years | count(it) > 0]", "degrees[count(years) > 0]"),
-    ("42 | it + 1", "42 + 1"),
-    ("term.weeks | it * 2", "term.weeks * 2"),
-    ("students | it.{s: it, n: name}", "students.{s: it, n: name}"),
-    ("count(courses | it.lectures.week)", "count(courses.lectures.week)"),
-]
+PIPE_EQUIVALENCES = Equivalences(
+    "pipe_equivalences",
+    EquivalenceKind.TYPE_PLAN_AND_RESULT,
+    UNIVERSITY,
+    [
+        ("students | group(it, by: {cohort}) | count(it)", "count(group(students, by: {cohort}))"),
+        ("count(students | it)", "count(students)"),
+        ("group(students, by: {c: cohort | it})", "group(students, by: {c: cohort})"),
+        ("courses.{x: lectures | title}", "courses.{x: title}"),
+        ("students[it | it.cohort > 2023]", "students[it.cohort > 2023]"),
+        ("students.{x: it | it.name}", "students.{x: it.name}"),
+        ("(students | it).{name}", "students.{name}"),
+        ("courses.{x: {a: title} | it}", "courses.{x: {a: title}}"),
+        ("courses.{x: lectures | ls => {a: count(ls)}}", "courses.{x: {a: count(lectures)}}"),
+        (
+            "courses.{n: lectures | count(it) + count(labs)}",
+            "courses.{n: count(lectures) + count(labs)}",
+        ),
+        ("courses.{x: lectures | it[week > 1]}", "courses.{x: lectures[week > 1]}"),
+        (
+            "courses.{x: lectures | group(it, by: {week})}",
+            "courses.{x: group(lectures, by: {week})}",
+        ),
+        ("students | count(it) > 1 or false", "count(students) > 1 or false"),
+        ("students | count(it)", "count(students)"),
+        ("courses.lectures | count(it)", "count(courses.lectures)"),
+        ("courses.{n: lectures | count(it)}", "courses.{n: count(lectures)}"),
+        ("students | group(it, by: {cohort})", "group(students, by: {cohort})"),
+        ("students | group(it)", "group(students)"),
+        ("degrees[years | count(it) > 0]", "degrees[count(years) > 0]"),
+        ("42 | it + 1", "42 + 1"),
+        ("term.weeks | it * 2", "term.weeks * 2"),
+        ("students | it.{s: it, n: name}", "students.{s: it, n: name}"),
+        ("count(courses | it.lectures.week)", "count(courses.lectures.week)"),
+    ],
+)
 
 
 # Pairs with the same type and result whose LQPs differ: the piped form
 # reads the input once and shares it.
-PIPE_RESULT_EQUIVALENCES = [
-    (
-        "term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}",
-        "{a: term.name, w: term.weeks, d: term.weeks * 2}",
-    ),
-]
+PIPE_RESULT_EQUIVALENCES = Equivalences(
+    "pipe_result_equivalences",
+    EquivalenceKind.TYPE_AND_RESULT,
+    UNIVERSITY,
+    [
+        (
+            "term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}",
+            "{a: term.name, w: term.weeks, d: term.weeks * 2}",
+        ),
+    ],
+)
 
 
 # `into:` queries and their projection forms over the group: each pair has
 # the same type and result. The LQPs differ: `group` puts the keys before
 # `into:`'s fields with a projection of its own.
-GROUP_INTO_EQUIVALENCES = [
-    (
-        "group(results, by: {student_name}, into: {n: count(it), total: sum(it.grade)})",
-        "group(results, by: {student_name})"
-        ".{student_name, n: count(value), total: sum(value.grade)}",
-    ),
-    (
-        "group(results, by: {passed: grade >= 90}, into: {who: it.student_name})",
-        "group(results, by: {passed: grade >= 90}).{passed, who: value.student_name}",
-    ),
-    (
-        "group(students.{cohort}, into: {n: count(it)})",
-        "group(students.{cohort}).{cohort, n: count(value)}",
-    ),
-    ("group(staff, by: {}, into: {n: count(it)})", "group(staff, by: {}).{n: count(value)}"),
-    (
-        "group(results, by: {student_name}, into: {})",
-        "group(results, by: {student_name}).{student_name}",
-    ),
-    (
-        "group(results, by: {student_name}, into: {who: it.{s: student_name}})",
-        "group(results, by: {student_name}).{student_name, who: value.{s: student_name}}",
-    ),
-    (
-        "courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}",
-        "courses.{weeks: group(lectures, by: {late: week > 1}).{late, t: value.title}}",
-    ),
-    (
-        "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
-        "group(results, by: {student_name}).{student_name, x: value.{d: grade - avg(value.grade)}}",
-    ),
-]
+GROUP_INTO_EQUIVALENCES = Equivalences(
+    "group_into_projection_equivalences",
+    EquivalenceKind.TYPE_AND_RESULT,
+    UNIVERSITY,
+    [
+        (
+            "group(results, by: {student_name}, into: {n: count(it), total: sum(it.grade)})",
+            "group(results, by: {student_name})"
+            ".{student_name, n: count(value), total: sum(value.grade)}",
+        ),
+        (
+            "group(results, by: {passed: grade >= 90}, into: {who: it.student_name})",
+            "group(results, by: {passed: grade >= 90}).{passed, who: value.student_name}",
+        ),
+        (
+            "group(students.{cohort}, into: {n: count(it)})",
+            "group(students.{cohort}).{cohort, n: count(value)}",
+        ),
+        ("group(staff, by: {}, into: {n: count(it)})", "group(staff, by: {}).{n: count(value)}"),
+        (
+            "group(results, by: {student_name}, into: {})",
+            "group(results, by: {student_name}).{student_name}",
+        ),
+        (
+            "group(results, by: {student_name}, into: {who: it.{s: student_name}})",
+            "group(results, by: {student_name}).{student_name, who: value.{s: student_name}}",
+        ),
+        (
+            "courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}",
+            "courses.{weeks: group(lectures, by: {late: week > 1}).{late, t: value.title}}",
+        ),
+        (
+            "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
+            "group(results, by: {student_name})"
+            ".{student_name, x: value.{d: grade - avg(value.grade)}}",
+        ),
+    ],
+)
 
 
 # Writing the default `into:` gives the same type and result as leaving it
 # out; the LQPs differ by the `into:` projections.
-GROUP_INTO_RESULT_EQUIVALENCES = [
-    ("group(results, by: {student_name}, into: {value: it})", "group(results, by: {student_name})"),
-    ("group(staff, into: {value: it})", "group(staff)"),
-    (
-        "courses.{x: group(lectures, by: {late: week > 1}, into: {value: it})}",
-        "courses.{x: group(lectures, by: {late: week > 1})}",
-    ),
-]
+GROUP_INTO_RESULT_EQUIVALENCES = Equivalences(
+    "group_into_default_equivalences",
+    EquivalenceKind.TYPE_AND_RESULT,
+    UNIVERSITY,
+    [
+        (
+            "group(results, by: {student_name}, into: {value: it})",
+            "group(results, by: {student_name})",
+        ),
+        ("group(staff, into: {value: it})", "group(staff)"),
+        (
+            "courses.{x: group(lectures, by: {late: week > 1}, into: {value: it})}",
+            "courses.{x: group(lectures, by: {late: week > 1})}",
+        ),
+    ],
+)
 
 
 VALUE_PROJECTION_QUERIES = Queries(
-    build_university_catalog,
+    "value_projection",
+    UNIVERSITY,
     [
         # `x.(e)` is `e` per element of `x`: over a table, a single struct, a
         # scalar list, a nested path.
@@ -1040,7 +1112,8 @@ VALUE_PROJECTION_QUERIES = Queries(
 
 
 BINDER_QUERIES = Queries(
-    build_university_catalog,
+    "binder",
+    UNIVERSITY,
     [
         # `name =>` names the element of a `.( )` body or a bracket's
         # expression, or a pipe's left side, in place of `it`; the element's
@@ -1176,23 +1249,29 @@ BINDER_QUERIES = Queries(
 
 
 # A binder gives the same type, plan and result as `it` in its place.
-BINDER_EQUIVALENCES = [
-    (
-        "group(results, by: {student_name}, into: {g => n: count(g)})",
-        "group(results, by: {student_name}, into: {n: count(it)})",
-    ),
-    (
-        "group(results, by: {student_name}, into: {g => n: count(g), m: max(g.grade)})",
-        "group(results, by: {student_name}, into: {n: count(it), m: max(it.grade)})",
-    ),
-    ("group(results, by: {r => k: r.grade})", "group(results, by: {k: it.grade})"),
-    ("courses.{c => x: c.title}", "courses.{x: it.title}"),
-]
+BINDER_EQUIVALENCES = Equivalences(
+    "binder_equivalences",
+    EquivalenceKind.TYPE_PLAN_AND_RESULT,
+    UNIVERSITY,
+    [
+        (
+            "group(results, by: {student_name}, into: {g => n: count(g)})",
+            "group(results, by: {student_name}, into: {n: count(it)})",
+        ),
+        (
+            "group(results, by: {student_name}, into: {g => n: count(g), m: max(g.grade)})",
+            "group(results, by: {student_name}, into: {n: count(it), m: max(it.grade)})",
+        ),
+        ("group(results, by: {r => k: r.grade})", "group(results, by: {k: it.grade})"),
+        ("courses.{c => x: c.title}", "courses.{x: it.title}"),
+    ],
+)
 
 
 # Optional values (`T?`, docs/language/optional-values.md).
 OPTIONAL_QUERIES = Queries(
-    build_optional_catalog,
+    "optional",
+    OPTIONAL,
     [
         # Scalar operators carry null, per element.
         "mark + 1",
@@ -1531,7 +1610,8 @@ OPTIONAL_QUERIES = Queries(
 
 
 CAST_QUERIES = Queries(
-    build_casts_catalog,
+    "casts",
+    CASTS,
     [
         # Ints and floats mixed: what implicit and explicit casts change or
         # must keep.
@@ -1670,7 +1750,8 @@ CAST_QUERIES = Queries(
 
 
 LIST_LITERAL_QUERIES = Queries(
-    build_casts_catalog,
+    "list_literals",
+    CASTS,
     [
         # Elements in the written order; a bracket after a literal filters it.
         "[1, 2, 3]",
@@ -1771,7 +1852,8 @@ LIST_LITERAL_QUERIES = Queries(
 
 
 ERROR_QUERIES = Queries(
-    build_university_catalog,
+    "errors",
+    UNIVERSITY,
     [
         "{x: 1, x: 2}",
         "{x: 1}.y",
