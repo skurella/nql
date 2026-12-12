@@ -184,7 +184,7 @@ def effective_field_type(field_type: NqlType, struct_type: NqlType) -> NqlType:
     its inverse when the struct is not optional."""
     struct = element_of(struct_type)
     read = NqlType(field_type.kind, optional=field_type.optional or struct.optional)
-    return wrap(cardinality_of(struct_type), read)
+    return wrap(read, cardinality_of(struct_type))
 
 
 def relative_field_type(value_type: NqlType, struct_cardinality: Cardinality) -> NqlType:
@@ -221,4 +221,4 @@ def present_at(nql_type: NqlType, depth: int) -> NqlType:
     """`nql_type` with the value `depth` levels in present: the list along
     axis `depth`, or past the last axis the element, is not optional."""
     here = strip(nql_type, depth)
-    return wrap(cardinality_of(nql_type)[:depth], NqlType(here.kind, optional=False))
+    return wrap(NqlType(here.kind, optional=False), cardinality_of(nql_type)[:depth])
