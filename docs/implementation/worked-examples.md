@@ -29,7 +29,7 @@ BinaryExpr(age, Lift(Lit(2)), *) : int @ (A,)  # both inputs are @ (A,)
 Projection            : struct{name: text, doubled: int} @ (A,)
 ```
 
-The struct projection output stores relative field types. That is why the final
+The struct projection output's field types do not include its list level. That is why the final
 type is `struct{name: text, doubled: int} @ (A,)`, not
 `struct{name: text @ (A,), doubled: int @ (A,)} @ (A,)`.
 

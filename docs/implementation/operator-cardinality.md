@@ -12,8 +12,8 @@ operators. Not all operators exist yet.
 | Operator | Cardinality rule | Notes |
 | --- | --- | --- |
 | Scan | `() -> (A,)` | A is the catalog-stored alignment for the table; shared across all references to that catalog entry. |
-| Field access | `struct{f: T @ R} @ C -> T @ (C ++ R)` | Composes producer and relative field cardinality. |
-| Struct projection `x.{…}` | the cardinality of `x` up to its immediate elements | Fields are stored relative to the result's cardinality. Carries an explicit `input` edge when its cardinality is non-empty. |
+| Field access | `struct{f: T @ R} @ C -> T @ (C ++ R)` | The field's type under the producer's list levels. |
+| Struct projection `x.{…}` | the cardinality of `x` up to its immediate elements | Each field's type is its value's type without the result's list levels. Carries an explicit `input` edge when its cardinality is non-empty. |
 | Projection `x.(e)` | the cardinality of `x` up to its immediate elements, followed by the axes of `e` | No node of its own: the LQP of `e`. |
 | Lift | `producer @ C -> producer @ (donor.cardinality ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest. Donor's value is read only for shape. [Lifts](lifts.md#pairing-by-position) says where the builder inserts one. |
 | Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists are an annotation error. |
