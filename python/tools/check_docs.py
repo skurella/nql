@@ -35,7 +35,7 @@ README_ROW = re.compile(r"\| (?:(\S+) \| )?\[(.*?)\]\(([^)]+)\) \| (.*?) \|(?: (
 CITED_PATH = re.compile(r"(?<![\w-]/)(?<![\w-])docs/[\w./-]+\.md")
 # A Markdown file named in backticks by a rules file, perhaps without its folder.
 NAMED_PAGE = re.compile(r"`([\w./-]*\w\.md)`")
-CITING_SUFFIXES = {".py", ".lark", ".md", ".ts", ".tsx", ".mjs", ".yml", ".json"}
+CITING_SUFFIXES = {".py", ".lark", ".md", ".ts", ".tsx", ".mjs", ".yml", ".json", ".rs", ".toml"}
 
 
 class Loader(yaml.SafeLoader):
