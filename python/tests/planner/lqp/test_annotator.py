@@ -34,11 +34,11 @@ def test_group_by_rejects_value_key_conflict(
     catalog.register(
         "rows",
         wrap(
-            (Axis(table_alignment(), optional=False),),
             NqlType(
                 StructType(fields=(FieldDef("value", NqlType(INT, optional=False)),)),
                 optional=False,
             ),
+            (Axis(table_alignment(), optional=False),),
         ),
         [{"value": 1}],
     )
@@ -125,31 +125,30 @@ def _repeated_alignment_catalog() -> SchemaCatalog:
     lab_alignment = table_alignment()
     record_alignment = table_alignment()
     module_session_type = wrap(
-        (Axis(session_alignment, optional=False),),
         NqlType(
             StructType(fields=(FieldDef("number", NqlType(INT, optional=False)),)), optional=False
         ),
+        (Axis(session_alignment, optional=False),),
     )
     module_type = wrap(
-        (Axis(module_alignment, optional=False),),
         NqlType(StructType(fields=(FieldDef("sessions", module_session_type),)), optional=False),
+        (Axis(module_alignment, optional=False),),
     )
     lab_record_type = wrap(
-        (Axis(record_alignment, optional=False),),
         NqlType(StructType(fields=(FieldDef("id", NqlType(INT, optional=False)),)), optional=False),
+        (Axis(record_alignment, optional=False),),
     )
     lab_session_type = wrap(
-        (Axis(session_alignment, optional=False),),
         NqlType(StructType(fields=(FieldDef("records", lab_record_type),)), optional=False),
+        (Axis(session_alignment, optional=False),),
     )
     lab_type = wrap(
-        (Axis(lab_alignment, optional=False),),
         NqlType(StructType(fields=(FieldDef("sessions", lab_session_type),)), optional=False),
+        (Axis(lab_alignment, optional=False),),
     )
     catalog.register(
         "courses",
         wrap(
-            (Axis(course_alignment, optional=False),),
             NqlType(
                 StructType(
                     fields=(
@@ -159,6 +158,7 @@ def _repeated_alignment_catalog() -> SchemaCatalog:
                 ),
                 optional=False,
             ),
+            (Axis(course_alignment, optional=False),),
         ),
         [],
     )

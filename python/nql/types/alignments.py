@@ -50,7 +50,7 @@ def with_fresh_first_lists(nql_type: NqlType, origin: Minted) -> NqlType:
                 if first.alignment not in fresh:
                     fresh[first.alignment] = Alignment(origin)
                 axis = Axis(fresh[first.alignment], optional=first.optional)
-                return wrap((axis, *rest), element_of(here))
+                return wrap(element_of(here), (axis, *rest))
             case _:
                 # Not a list: rebuilt from its fields.
                 return None

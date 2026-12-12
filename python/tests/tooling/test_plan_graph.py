@@ -131,7 +131,7 @@ def test_shared_formatter_keeps_names_across_outputs(catalog: SchemaCatalog) -> 
     formatter = TypeFormatter()
     seed = table_alignment()
     assert (
-        formatter.format(wrap((Axis(seed, optional=False),), NqlType(INT, optional=False)))
+        formatter.format(wrap(NqlType(INT, optional=False), (Axis(seed, optional=False),)))
         == "int @ (A,)"
     )
     text = format_lqp(root, type_formatter=formatter)

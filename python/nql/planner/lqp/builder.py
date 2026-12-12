@@ -259,7 +259,7 @@ class Builder:
         if depth == len(cardinality):
             return Context(input_lqp)
         donor = lqp.ProjectionNode(
-            output_type=wrap(cardinality[:depth], NqlType(StructType(fields=()), optional=False)),
+            output_type=wrap(NqlType(StructType(fields=()), optional=False), cardinality[:depth]),
             fields=(),
             input=input_lqp,
         )
@@ -350,12 +350,12 @@ class Builder:
             # A null operand gives null. The lifted operands share their axes,
             # so only the element can differ.
             output_type=wrap(
-                cardinality,
                 NqlType(
                     signature.result,
                     optional=element_of(lifted_left.output_type).optional
                     or element_of(lifted_right.output_type).optional,
                 ),
+                cardinality,
             ),
             signature=signature,
             left=lifted_left,
@@ -383,8 +383,8 @@ class Builder:
         converted_operand = self._converted(operand, conversion, node.operand.span)
         return lqp.UnaryExprNode(
             output_type=wrap(
-                cardinality_of(operand_type),
                 NqlType(signature.result, optional=element_of(operand_type).optional),
+                cardinality_of(operand_type),
             ),
             signature=signature,
             operand=converted_operand,
@@ -441,11 +441,11 @@ class Builder:
                     raise mismatch
         return lqp.CoalesceNode(
             output_type=wrap(
-                cardinality_of(value_type),
                 NqlType(
                     element_kind(fallback.output_type),
                     optional=element_of(fallback_type).optional,
                 ),
+                cardinality_of(value_type),
             ),
             value=value,
             fallback=fallback,
@@ -493,7 +493,7 @@ class Builder:
         # One list per row of `K`, holding their common type.
         list_axis = Axis(Alignment(Minted.LITERAL), optional=False)
         return lqp.ListLiteralNode(
-            output_type=wrap((*context, list_axis), common),
+            output_type=wrap(common, (*context, list_axis)),
             elements=tuple(elements),
             depth=len(context),
         )
@@ -564,8 +564,8 @@ class Builder:
         operand_type = operand.output_type
         cast = lqp.CastNode(
             output_type=wrap(
-                cardinality_of(operand_type),
                 NqlType(conversion.target, optional=element_of(operand_type).optional),
+                cardinality_of(operand_type),
             ),
             operand=operand,
             conversion=conversion,
@@ -594,7 +594,7 @@ class Builder:
         lift = lqp.LiftNode(
             # A lift repeats values: the element is optional where the
             # producer's is.
-            output_type=wrap(output_cardinality, element_of(producer_type)),
+            output_type=wrap(element_of(producer_type), output_cardinality),
             producer=producer,
             donor=donor,
             zip_depth=zip_depth,
@@ -758,12 +758,12 @@ class Builder:
             # The filter keeps the elements as they are, and the filtered list
             # may be null where the input's is.
             output_type=wrap(
+                element_of(input_type),
                 (
                     *input_cardinality[: depth - 1],
                     Axis(Alignment(Minted.ROWS), optional=input_cardinality[depth - 1].optional),
                     *input_cardinality[depth:],
                 ),
-                element_of(input_type),
             ),
             input=input_lqp,
             predicate=predicate,
@@ -899,7 +899,7 @@ class Builder:
                     add(name, self.visit(expr, field_scope), field.span)
 
         output_type = wrap(
-            input_cardinality, NqlType(StructType(fields=tuple(out_fields)), optional=False)
+            NqlType(StructType(fields=tuple(out_fields)), optional=False), input_cardinality
         )
         projection = lqp.ProjectionNode(
             output_type=output_type,

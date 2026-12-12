@@ -63,7 +63,7 @@ def strip(nql_type: NqlType, depth: int) -> NqlType:
     return NqlType(nql_type.element, nql_type.cardinality[depth:], optional=nql_type.optional)
 
 
-def wrap(cardinality: Cardinality, nql_type: NqlType) -> NqlType:
+def wrap(nql_type: NqlType, cardinality: Cardinality) -> NqlType:
     """`nql_type` inside one list level per axis of `cardinality`, outermost
     first: `strip`'s inverse."""
     return NqlType(

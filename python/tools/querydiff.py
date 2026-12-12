@@ -184,7 +184,7 @@ def strip(t: Type, depth: int) -> Type:
     return t
 
 
-def wrap(depth: int, t: Type) -> Type:
+def wrap(t: Type, depth: int) -> Type:
     """A step's result, with `t` per element at `depth`."""
     for _ in range(depth):
         t = List(t)
@@ -407,12 +407,12 @@ class Generator:
         if kind == 2:
             binder, inner = self.bind(env, element)
             struct = f"{{{binder}{self.fields(inner, depth - 1, element_fields(element))}}}"
-            return f"{source}.{struct}", wrap(step_depth, Struct(()))
+            return f"{source}.{struct}", wrap(Struct(()), step_depth)
         # A value projection.
         if kind == 3:
             binder, inner = self.bind(env, element)
             text, value_type = self.expression(inner, depth - 1)
-            return f"{source}.({binder}{text})", wrap(step_depth, value_type)
+            return f"{source}.({binder}{text})", wrap(value_type, step_depth)
         # A filter: of the list the source's last step gives per element,
         # or of the source as a whole.
         if kind == 4 and (filtered := self.filter(env, source, t, step_depth, depth)):
@@ -497,7 +497,7 @@ class Generator:
         if kind == 0:
             binder, inner = self.bind(env, element)
             text, value_type = self.expression(inner, depth - 1)
-            result = wrap(step_depth, value_type)
+            result = wrap(value_type, step_depth)
             return f"{source}.({binder}{text})", result, next_depth(result, step_depth)
         if kind == 1:
             filtered = self.filter(env, source, t, step_depth, depth)
@@ -509,7 +509,7 @@ class Generator:
             binder, inner = self.bind(env, element)
             text, value_type = self.expression(inner, depth - 1)
             # The projection gives one struct per element; `.m` reads its field.
-            result = wrap(step_depth, value_type)
+            result = wrap(value_type, step_depth)
             return f"{source}.{{{binder}m: {text}}}.m", result, next_depth(result, step_depth)
         fields = fields_of(t)
         if not fields:

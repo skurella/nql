@@ -54,8 +54,8 @@ def rows(*alignments: Alignment) -> lqp.ScanNode:
 
 def row_type(cardinality: Cardinality) -> NqlType:
     return wrap(
-        cardinality,
         NqlType(StructType(fields=(FieldDef("x", NqlType(INT, optional=False)),)), optional=False),
+        cardinality,
     )
 
 
@@ -63,7 +63,7 @@ def filtered(source: lqp.LQPNode) -> lqp.FilterNode:
     """`source` filtered on its last axis, minting a fresh alignment."""
     cardinality = cardinality_of(source.output_type)
     predicate = lqp.ScanNode(
-        output_type=wrap(cardinality, NqlType(BOOL, optional=False)), key="keep"
+        output_type=wrap(NqlType(BOOL, optional=False), cardinality), key="keep"
     )
     return lqp.FilterNode(
         output_type=row_type((*cardinality[:-1], axis(Alignment(Minted.ROWS)))),
@@ -100,7 +100,7 @@ def test_minting_nodes_mint_alignments_of_their_kind(
 def test_a_filter_rejects_a_catalog_alignment_as_its_rows() -> None:
     source = rows(table_alignment())
     predicate = lqp.ScanNode(
-        output_type=wrap(cardinality_of(source.output_type), NqlType(BOOL, optional=False)),
+        output_type=wrap(NqlType(BOOL, optional=False), cardinality_of(source.output_type)),
         key="keep",
     )
     with pytest.raises(AssertionError, match="not minted as rows"):

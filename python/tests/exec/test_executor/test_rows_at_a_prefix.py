@@ -24,15 +24,15 @@ KEEPS: Value = [True, False, False]
 
 
 def rows_type(cardinality: Cardinality) -> NqlType:
-    return wrap(cardinality, NqlType(ROW, optional=False))
+    return wrap(NqlType(ROW, optional=False), cardinality)
 
 
 def bools_type(cardinality: Cardinality) -> NqlType:
-    return wrap(cardinality, NqlType(BOOL, optional=False))
+    return wrap(NqlType(BOOL, optional=False), cardinality)
 
 
 def empty_struct(cardinality: Cardinality) -> NqlType:
-    return wrap(cardinality, NqlType(StructType(fields=()), optional=False))
+    return wrap(NqlType(StructType(fields=()), optional=False), cardinality)
 
 
 def _executor() -> tuple[Executor, lqp.ScanNode, lqp.ScanNode]:

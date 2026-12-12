@@ -23,19 +23,19 @@ from tests.catalogs import table_alignment
 
 
 def _struct_at(cardinality: Cardinality, *, optional: bool = False) -> NqlType:
-    return wrap(cardinality, NqlType(StructType(fields=()), optional=optional))
+    return wrap(NqlType(StructType(fields=()), optional=optional), cardinality)
 
 
 def test_effective_field_type_of_a_field_at_the_struct_is_the_struct_cardinality() -> None:
     axis = Axis(table_alignment(), optional=False)
     assert same_type(
         effective_field_type(NqlType(INT, optional=False), _struct_at((axis,))),
-        wrap((axis,), NqlType(INT, optional=False)),
+        wrap(NqlType(INT, optional=False), (axis,)),
     )
 
 
 def test_effective_field_type_in_a_singleton_struct_is_the_field_type() -> None:
-    nql_type = wrap((Axis(table_alignment(), optional=False),), NqlType(INT, optional=True))
+    nql_type = wrap(NqlType(INT, optional=True), (Axis(table_alignment(), optional=False),))
     assert same_type(effective_field_type(nql_type, _struct_at(())), nql_type)
 
 
@@ -44,8 +44,8 @@ def test_effective_field_type_concatenates_without_absorbing_a_shared_prefix() -
     # `courses.{nested: courses}` does: the axes are not merged.
     axis = Axis(table_alignment(), optional=False)
     assert same_type(
-        effective_field_type(wrap((axis,), NqlType(INT, optional=False)), _struct_at((axis,))),
-        wrap((axis, axis), NqlType(INT, optional=False)),
+        effective_field_type(wrap(NqlType(INT, optional=False), (axis,)), _struct_at((axis,))),
+        wrap(NqlType(INT, optional=False), (axis, axis)),
     )
 
 
@@ -60,11 +60,11 @@ def test_a_field_of_an_optional_struct_is_optional() -> None:
 def test_a_list_field_of_an_optional_struct_is_an_optional_list() -> None:
     # `transcript: {marks: list(int?)}?` gives `transcript.marks: list(int?)?`.
     marks_alignment = table_alignment()
-    marks = wrap((Axis(marks_alignment, optional=False),), NqlType(INT, optional=True))
+    marks = wrap(NqlType(INT, optional=True), (Axis(marks_alignment, optional=False),))
     transcript = _struct_at((), optional=True)
     assert same_type(
         effective_field_type(marks, transcript),
-        wrap((Axis(marks_alignment, optional=True),), NqlType(INT, optional=True)),
+        wrap(NqlType(INT, optional=True), (Axis(marks_alignment, optional=True),)),
     )
 
 
@@ -73,17 +73,17 @@ def test_a_field_of_optional_struct_elements_is_optional_past_the_list() -> None
     rows_axis = Axis(table_alignment(), optional=False)
     assert same_type(
         effective_field_type(NqlType(INT, optional=False), _struct_at((rows_axis,), optional=True)),
-        wrap((rows_axis,), NqlType(INT, optional=True)),
+        wrap(NqlType(INT, optional=True), (rows_axis,)),
     )
 
 
 def test_relative_field_type_drops_the_leading_axes() -> None:
     outer_axis = Axis(table_alignment(), optional=False)
     inner_axis = Axis(table_alignment(), optional=True)
-    nql_type = wrap((outer_axis, inner_axis), NqlType(INT, optional=True))
+    nql_type = wrap(NqlType(INT, optional=True), (outer_axis, inner_axis))
     assert same_type(
         relative_field_type(nql_type, (outer_axis,)),
-        wrap((inner_axis,), NqlType(INT, optional=True)),
+        wrap(NqlType(INT, optional=True), (inner_axis,)),
     )
     assert same_type(relative_field_type(nql_type, ()), nql_type)
 
@@ -104,7 +104,7 @@ def _struct(*fields: tuple[str, NqlType]) -> NqlType:
         _struct(
             (
                 "x",
-                wrap((Axis(table_alignment(), optional=False),), NqlType(INT, optional=False)),
+                wrap(NqlType(INT, optional=False), (Axis(table_alignment(), optional=False),)),
             )
         ),
         _struct(("x", NqlType(INT, optional=True))),
@@ -120,27 +120,27 @@ def test_same_type_compares_struct_fields_by_name_and_type(other: NqlType) -> No
 def test_same_type_compares_cardinalities_and_whether_the_element_may_be_null() -> None:
     axis = Axis(table_alignment(), optional=False)
     assert same_type(
-        wrap((axis,), NqlType(INT, optional=False)), wrap((axis,), NqlType(INT, optional=False))
+        wrap(NqlType(INT, optional=False), (axis,)), wrap(NqlType(INT, optional=False), (axis,))
     )
     assert not same_type(
-        wrap((axis,), NqlType(INT, optional=False)),
-        wrap((Axis(table_alignment(), optional=False),), NqlType(INT, optional=False)),
+        wrap(NqlType(INT, optional=False), (axis,)),
+        wrap(NqlType(INT, optional=False), (Axis(table_alignment(), optional=False),)),
     )
     assert not same_type(NqlType(INT, optional=False), NqlType(INT, optional=True))
 
 
 def test_optional_at_reads_the_list_at_that_level_or_the_element() -> None:
     nql_type = wrap(
-        (Axis(table_alignment(), optional=False), Axis(table_alignment(), optional=True)),
         NqlType(INT, optional=False),
+        (Axis(table_alignment(), optional=False), Axis(table_alignment(), optional=True)),
     )
     assert [is_optional_at(nql_type, depth) for depth in range(3)] == [False, True, False]
 
 
 def test_optional_from_looks_at_that_level_and_deeper() -> None:
     nql_type = wrap(
-        (Axis(table_alignment(), optional=True), Axis(table_alignment(), optional=False)),
         NqlType(INT, optional=False),
+        (Axis(table_alignment(), optional=True), Axis(table_alignment(), optional=False)),
     )
     assert is_optional_from(nql_type, 0)
     assert not is_optional_from(nql_type, 1)
@@ -150,7 +150,7 @@ def test_optional_from_looks_at_that_level_and_deeper() -> None:
 def _ints_in(name: str, *, list_optional: bool, element_optional: bool) -> NqlType:
     """A struct whose one field `name` is a list of ints with a catalog alignment."""
     field_type = wrap(
-        (Axis(table_alignment(), optional=list_optional),), NqlType(INT, optional=element_optional)
+        NqlType(INT, optional=element_optional), (Axis(table_alignment(), optional=list_optional),)
     )
     return NqlType(StructType(fields=(FieldDef(name, field_type),)), optional=False)
 
@@ -181,7 +181,7 @@ def test_same_type_without_alignments_or_optional_compares_names_and_levels() ->
     )
     assert not same_type(
         NqlType(INT, optional=False),
-        wrap((Axis(table_alignment(), optional=False),), NqlType(INT, optional=False)),
+        wrap(NqlType(INT, optional=False), (Axis(table_alignment(), optional=False),)),
         alignments=False,
         optional=False,
     )
@@ -227,7 +227,7 @@ def _int_in_lists(*axes_optional: bool, optional: bool) -> NqlType:
     """An int under one list level per flag, outermost first; each flag says
     whether that level's list may be null."""
     axes = tuple(Axis(table_alignment(), optional=flag) for flag in axes_optional)
-    return wrap(axes, NqlType(INT, optional=optional))
+    return wrap(NqlType(INT, optional=optional), axes)
 
 
 @pytest.mark.parametrize(
@@ -240,7 +240,7 @@ def _int_in_lists(*axes_optional: bool, optional: bool) -> NqlType:
     ids=["int", "list(int)?", "list(list(int?)?)"],
 )
 def test_wrap_of_the_cardinality_and_element_is_the_type(nql_type: NqlType) -> None:
-    assert same_type(wrap(cardinality_of(nql_type), element_of(nql_type)), nql_type)
+    assert same_type(wrap(element_of(nql_type), cardinality_of(nql_type)), nql_type)
 
 
 def test_element_of_is_the_type_under_every_list_level() -> None:
@@ -254,7 +254,7 @@ def test_element_of_is_the_type_under_every_list_level() -> None:
 def test_strip_removes_the_first_levels(depth: int) -> None:
     nql_type = _int_in_lists(False, True, optional=True)
     stripped = strip(nql_type, depth)
-    assert same_type(wrap(cardinality_of(nql_type)[:depth], stripped), nql_type)
+    assert same_type(wrap(stripped, cardinality_of(nql_type)[:depth]), nql_type)
     assert len(cardinality_of(stripped)) == 2 - depth
 
 
@@ -262,6 +262,6 @@ def test_wrap_puts_the_cardinality_outside_the_type_s_own_levels() -> None:
     outer = Axis(table_alignment(), optional=True)
     inner = Axis(table_alignment(), optional=False)
     assert same_type(
-        wrap((outer,), wrap((inner,), NqlType(TEXT, optional=False))),
-        wrap((outer, inner), NqlType(TEXT, optional=False)),
+        wrap(wrap(NqlType(TEXT, optional=False), (inner,)), (outer,)),
+        wrap(NqlType(TEXT, optional=False), (outer, inner)),
     )

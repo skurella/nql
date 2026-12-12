@@ -14,12 +14,12 @@ def test_list_literal_gives_null_for_a_null_list_in_its_context() -> None:
     # today: steps on a list of optional lists are not supported yet.
     cardinality = (Axis(table_alignment(), optional=False), Axis(table_alignment(), optional=True))
     catalog = SchemaCatalog()
-    catalog.register("xss", wrap(cardinality, NqlType(INT, optional=False)), [[1, 2], None, []])
-    xss = lqp.ScanNode(output_type=wrap(cardinality, NqlType(INT, optional=False)), key="xss")
+    catalog.register("xss", wrap(NqlType(INT, optional=False), cardinality), [[1, 2], None, []])
+    xss = lqp.ScanNode(output_type=wrap(NqlType(INT, optional=False), cardinality), key="xss")
     pairs = lqp.ListLiteralNode(
         output_type=wrap(
-            (*cardinality, Axis(Alignment(Minted.LITERAL), optional=False)),
             NqlType(INT, optional=False),
+            (*cardinality, Axis(Alignment(Minted.LITERAL), optional=False)),
         ),
         elements=(xss, xss),
         depth=2,

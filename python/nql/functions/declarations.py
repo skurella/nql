@@ -246,7 +246,7 @@ class AggregateFunction(ListFunction, Aggregate):
         # its axes after K.
         output_per_row = with_fresh_first_lists(signature.result, Minted.PICKED)
         return lqp.AggregateNode(
-            output_type=wrap(cardinality, output_per_row),
+            output_type=wrap(output_per_row, cardinality),
             signature=signature,
             operand=operand,
         )
@@ -424,11 +424,11 @@ class GroupFunction(ListFunction):
         # the fields the key carries.
         key_names = {key_field.name for key_field in key_struct.fields}
         value_type = wrap(
-            (Axis(Alignment(Minted.VALUE), optional=False),),
             NqlType(
                 StructType(fields=tuple(f for f in input_struct.fields if f.name not in key_names)),
                 optional=False,
             ),
+            (Axis(Alignment(Minted.VALUE), optional=False),),
         )
         # The groups partition the input's elements, once per row of the
         # context.
@@ -440,7 +440,7 @@ class GroupFunction(ListFunction):
             )
         )
         group_lqp = lqp.GroupByNode(
-            output_type=wrap(output_cardinality, NqlType(group_struct, optional=False)),
+            output_type=wrap(NqlType(group_struct, optional=False), output_cardinality),
             input=input_lqp,
             key=key_lqp,
         )
@@ -508,10 +508,10 @@ class GroupFunction(ListFunction):
                 call.set_span(into_access, call.function_span("into", into_name))
         return lqp.ProjectionNode(
             output_type=wrap(
-                output_cardinality,
                 NqlType(
                     StructType(fields=(*key_struct.fields, *into_struct.fields)), optional=False
                 ),
+                output_cardinality,
             ),
             fields=(*key_field_lqps, *into_field_lqps),
             input=group_lqp,
@@ -550,7 +550,7 @@ class FlattenFunction(ListFunction):
         return lqp.FlattenNode(
             # Concatenating keeps the elements as they are.
             output_type=wrap(
-                (*context, Axis(Alignment(Minted.ROWS), optional=False)), element_of(input_type)
+                element_of(input_type), (*context, Axis(Alignment(Minted.ROWS), optional=False))
             ),
             input=input_lqp,
         )
@@ -570,6 +570,6 @@ class HasValueFunction(ListFunction):
         if not is_optional_at(operand.output_type, len(call.context)):
             raise AnnotationError("has_value needs an optional value", call.span)
         return lqp.HasValueNode(
-            output_type=wrap(call.context, NqlType(BOOL, optional=False)),
+            output_type=wrap(NqlType(BOOL, optional=False), call.context),
             operand=operand,
         )

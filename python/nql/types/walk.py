@@ -48,6 +48,6 @@ def rewrite(nql_type: NqlType, replace: Callable[[NqlType], NqlType | None]) -> 
             case StructType(fields=fields):
                 rewritten = tuple(FieldDef(f.name, rewrite_type(f.field_type)) for f in fields)
                 struct = NqlType(StructType(fields=rewritten), optional=element_of(here).optional)
-                return wrap(cardinality_of(here), struct)
+                return wrap(struct, cardinality_of(here))
 
     return rewrite_type(nql_type)

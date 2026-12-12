@@ -32,12 +32,12 @@ def _cast_ints(axes: tuple[Axis, ...], value: Value, *, optional: bool = False) 
     """`value`, of type `int` at `axes`, cast to float by the default type
     catalog."""
     catalog = SchemaCatalog()
-    catalog.register("xs", wrap(axes, NqlType(INT, optional=optional)), value)
+    catalog.register("xs", wrap(NqlType(INT, optional=optional), axes), value)
     operand = lqp.ScanNode(output_type=catalog.get_type("xs"), key="xs")
     conversion = TYPE_CATALOG.conversion(INT, FLOAT)
     assert conversion is not None
     cast = lqp.CastNode(
-        output_type=wrap(axes, NqlType(FLOAT, optional=optional)),
+        output_type=wrap(NqlType(FLOAT, optional=optional), axes),
         operand=operand,
         conversion=conversion,
         cast_if=False,

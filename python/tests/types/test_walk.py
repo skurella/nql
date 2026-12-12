@@ -12,12 +12,12 @@ def _axis() -> Axis:
 
 
 def _ints(*axes: Axis) -> NqlType:
-    return wrap(axes, NqlType(INT, optional=False))
+    return wrap(NqlType(INT, optional=False), axes)
 
 
 def _record(*axes: Axis, **fields: NqlType) -> NqlType:
     struct = StructType(fields=tuple(FieldDef(name, t) for name, t in fields.items()))
-    return wrap(axes, NqlType(struct, optional=False))
+    return wrap(NqlType(struct, optional=False), axes)
 
 
 def _sample_record() -> NqlType:

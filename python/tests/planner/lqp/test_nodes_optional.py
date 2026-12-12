@@ -73,20 +73,20 @@ def _aggregate_signature(function: AggregateFunction, element: ElementType) -> A
 
 
 def ints(*axes: Axis, optional: bool = False) -> lqp.ScanNode:
-    return lqp.ScanNode(output_type=wrap(axes, NqlType(INT, optional=optional)), key="ints")
+    return lqp.ScanNode(output_type=wrap(NqlType(INT, optional=optional), axes), key="ints")
 
 
 def floats(*axes: Axis, optional: bool = False) -> lqp.ScanNode:
-    return lqp.ScanNode(output_type=wrap(axes, NqlType(FLOAT, optional=optional)), key="floats")
+    return lqp.ScanNode(output_type=wrap(NqlType(FLOAT, optional=optional), axes), key="floats")
 
 
 def bools(*axes: Axis, optional: bool = False) -> lqp.ScanNode:
-    return lqp.ScanNode(output_type=wrap(axes, NqlType(BOOL, optional=optional)), key="bools")
+    return lqp.ScanNode(output_type=wrap(NqlType(BOOL, optional=optional), axes), key="bools")
 
 
 def _row(*axes: Axis, optional: bool = False) -> NqlType:
     x = FieldDef("x", NqlType(INT, optional=False))
-    return wrap(axes, NqlType(StructType(fields=(x,)), optional=optional))
+    return wrap(NqlType(StructType(fields=(x,)), optional=optional), axes)
 
 
 def rows(*axes: Axis, optional: bool = False) -> lqp.ScanNode:
@@ -94,7 +94,7 @@ def rows(*axes: Axis, optional: bool = False) -> lqp.ScanNode:
 
 
 def _int(*axes: Axis, optional: bool = False) -> NqlType:
-    return wrap(axes, NqlType(INT, optional=optional))
+    return wrap(NqlType(INT, optional=optional), axes)
 
 
 VIOLATIONS: dict[str, Callable[[], object]] = {
@@ -157,13 +157,13 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
     ),
     "coalesce_element_differs": lambda: lqp.CoalesceNode(_int(), bools(optional=True), bools()),
     "cast_optional_element_to_a_present_one": lambda: lqp.CastNode(
-        wrap((_axis(a),), NqlType(FLOAT, optional=False)),
+        wrap(NqlType(FLOAT, optional=False), (_axis(a),)),
         ints(_axis(a), optional=True),
         _int_to_float(),
         cast_if=False,
     ),
     "cast_present_element_to_an_optional_one": lambda: lqp.CastNode(
-        wrap((_axis(a),), NqlType(FLOAT, optional=True)),
+        wrap(NqlType(FLOAT, optional=True), (_axis(a),)),
         ints(_axis(a)),
         _int_to_float(),
         cast_if=False,
@@ -179,7 +179,7 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         NqlType(BOOL, optional=True), ints(optional=True)
     ),
     "has_value_output_off_context": lambda: lqp.HasValueNode(
-        wrap((_axis(b),), NqlType(BOOL, optional=False)), ints(_axis(a), optional=True)
+        wrap(NqlType(BOOL, optional=False), (_axis(b),)), ints(_axis(a), optional=True)
     ),
     "assert_present_operand_not_optional": lambda: lqp.AssertPresentNode(_int(), ints(), depth=0),
     "assert_present_keeps_optional": lambda: lqp.AssertPresentNode(

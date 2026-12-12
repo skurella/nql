@@ -13,10 +13,10 @@ def test_describe_marks_each_list_level_in_registration_order(snapshot: Any) -> 
     catalog = SchemaCatalog()
     catalog.register("department", NqlType(TEXT, optional=False), "Engineering")
     lines = wrap(
-        (Axis(table_alignment(), optional=False),),
         NqlType(
             StructType(fields=(FieldDef("price", NqlType(FLOAT, optional=False)),)), optional=False
         ),
+        (Axis(table_alignment(), optional=False),),
     )
     address = NqlType(
         StructType(fields=(FieldDef("city", NqlType(TEXT, optional=False)),)), optional=False
@@ -24,7 +24,6 @@ def test_describe_marks_each_list_level_in_registration_order(snapshot: Any) -> 
     catalog.register(
         "orders",
         wrap(
-            (Axis(table_alignment(), optional=False),),
             NqlType(
                 StructType(
                     fields=(
@@ -34,24 +33,25 @@ def test_describe_marks_each_list_level_in_registration_order(snapshot: Any) -> 
                         FieldDef(
                             "tags",
                             wrap(
-                                (Axis(table_alignment(), optional=False),),
                                 NqlType(TEXT, optional=False),
+                                (Axis(table_alignment(), optional=False),),
                             ),
                         ),
                         FieldDef(
                             "grid",
                             wrap(
+                                NqlType(INT, optional=False),
                                 (
                                     Axis(table_alignment(), optional=False),
                                     Axis(table_alignment(), optional=False),
                                 ),
-                                NqlType(INT, optional=False),
                             ),
                         ),
                     )
                 ),
                 optional=False,
             ),
+            (Axis(table_alignment(), optional=False),),
         ),
         [],
     )

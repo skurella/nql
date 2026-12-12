@@ -13,14 +13,14 @@ def test_lift_follows_zip_depth_when_an_alignment_repeats() -> None:
     # value, repeated); cardinalities alone cannot tell the two apart.
     s = table_alignment()
     catalog = SchemaCatalog()
-    catalog.register("xs", wrap((Axis(s, optional=False),), NqlType(INT, optional=False)), [1, 2])
+    catalog.register("xs", wrap(NqlType(INT, optional=False), (Axis(s, optional=False),)), [1, 2])
     xs = lqp.ScanNode(
-        output_type=wrap((Axis(s, optional=False),), NqlType(INT, optional=False)),
+        output_type=wrap(NqlType(INT, optional=False), (Axis(s, optional=False),)),
         key="xs",
     )
     whole_column = lqp.LiftNode(
         output_type=wrap(
-            (Axis(s, optional=False), Axis(s, optional=False)), NqlType(INT, optional=False)
+            NqlType(INT, optional=False), (Axis(s, optional=False), Axis(s, optional=False))
         ),
         producer=xs,
         donor=xs,
@@ -28,7 +28,7 @@ def test_lift_follows_zip_depth_when_an_alignment_repeats() -> None:
     )
     own_value = lqp.LiftNode(
         output_type=wrap(
-            (Axis(s, optional=False), Axis(s, optional=False)), NqlType(INT, optional=False)
+            NqlType(INT, optional=False), (Axis(s, optional=False), Axis(s, optional=False))
         ),
         producer=xs,
         donor=whole_column,

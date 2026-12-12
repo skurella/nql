@@ -46,7 +46,6 @@ def test_group_by_empty_input_executes(source: str, parser: Parser) -> None:
     catalog.register(
         "empty_results",
         wrap(
-            (Axis(table_alignment(), optional=False),),
             NqlType(
                 StructType(
                     fields=(
@@ -56,6 +55,7 @@ def test_group_by_empty_input_executes(source: str, parser: Parser) -> None:
                 ),
                 optional=False,
             ),
+            (Axis(table_alignment(), optional=False),),
         ),
         [],
     )
@@ -72,7 +72,6 @@ def test_group_by_composite_keys_compare_by_value(parser: Parser) -> None:
     catalog.register(
         "rows",
         wrap(
-            (Axis(table_alignment(), optional=False),),
             NqlType(
                 StructType(
                     fields=(
@@ -92,13 +91,14 @@ def test_group_by_composite_keys_compare_by_value(parser: Parser) -> None:
                         FieldDef(
                             "tags",
                             wrap(
-                                (Axis(tag_alignment, optional=False),), NqlType(INT, optional=False)
+                                NqlType(INT, optional=False), (Axis(tag_alignment, optional=False),)
                             ),
                         ),
                     )
                 ),
                 optional=False,
             ),
+            (Axis(table_alignment(), optional=False),),
         ),
         [
             {"id": 1, "m": {"a": 1, "b": 2.0}, "tags": [1, 2]},

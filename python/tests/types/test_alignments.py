@@ -14,11 +14,11 @@ def test_alignments_of_reads_axes_then_struct_fields() -> None:
     outer = Axis(table_alignment(), optional=False)
     inner = Axis(table_alignment(), optional=True)
     rows = wrap(
-        (outer,),
         NqlType(
-            StructType(fields=(FieldDef("xs", wrap((inner,), NqlType(INT, optional=False))),)),
+            StructType(fields=(FieldDef("xs", wrap(NqlType(INT, optional=False), (inner,))),)),
             optional=False,
         ),
+        (outer,),
     )
     assert alignments_of(rows) == [outer.alignment, inner.alignment]
 
@@ -28,16 +28,16 @@ def _axis(*, optional: bool = False) -> Axis:
 
 
 def _ints(*cardinality: Axis, optional: bool = False) -> NqlType:
-    return wrap(cardinality, NqlType(INT, optional=optional))
+    return wrap(NqlType(INT, optional=optional), cardinality)
 
 
 def _struct_type(*cardinality: Axis, optional: bool = False, **fields: NqlType) -> NqlType:
     return wrap(
-        cardinality,
         NqlType(
             StructType(fields=tuple(FieldDef(name, t) for name, t in fields.items())),
             optional=optional,
         ),
+        cardinality,
     )
 
 
