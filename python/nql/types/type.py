@@ -107,16 +107,11 @@ def same_kind(a: Kind, b: Kind, *, alignments: bool = True, optional: bool = Tru
                 return False
             return same_type(a_item, b_item, alignments=alignments, optional=optional)
         case StructType(fields=a_fields), StructType(fields=b_fields):
-            if len(a_fields) != len(b_fields):
-                return False
-            for a_field, b_field in zip(a_fields, b_fields, strict=True):
-                if a_field.name != b_field.name:
-                    return False
-                if not same_type(
-                    a_field.field_type, b_field.field_type, alignments=alignments, optional=optional
-                ):
-                    return False
-            return True
+            return len(a_fields) == len(b_fields) and all(
+                x.name == y.name
+                and same_type(x.field_type, y.field_type, alignments=alignments, optional=optional)
+                for x, y in zip(a_fields, b_fields, strict=True)
+            )
         case PrimitiveType(), PrimitiveType():
             return a == b
         case _:
@@ -156,11 +151,11 @@ def _common_kind(kinds: Sequence[Kind], origin: Minted) -> Kind:
     match kinds[0]:
         case ListType():
             # A fresh alignment, then the items' common type.
-            items = [kind.item for kind in kinds if isinstance(kind, ListType)]
+            items = [_list(kind).item for kind in kinds]
             return ListType(Alignment(origin), _common_type(items, origin))
         case StructType(fields=fields):
             # Each field's common type.
-            structs = [kind for kind in kinds if isinstance(kind, StructType)]
+            structs = [_struct(kind) for kind in kinds]
             return StructType(
                 fields=tuple(
                     FieldDef(
@@ -172,6 +167,16 @@ def _common_kind(kinds: Sequence[Kind], origin: Minted) -> Kind:
             )
         case primitive:
             return primitive
+
+
+def _list(kind: Kind) -> ListType:
+    assert isinstance(kind, ListType)
+    return kind
+
+
+def _struct(kind: Kind) -> StructType:
+    assert isinstance(kind, StructType)
+    return kind
 
 
 def effective_field_type(field_type: NqlType, struct_type: NqlType) -> NqlType:
