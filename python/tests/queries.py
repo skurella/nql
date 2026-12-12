@@ -20,7 +20,7 @@ class Queries:
     queries: list[str]
 
     def __post_init__(self) -> None:
-        CORPUS.append(self)
+        register(self)
 
 
 class EquivalenceKind(Enum):
@@ -41,7 +41,7 @@ class Equivalences:
     pairs: list[tuple[str, str]]
 
     def __post_init__(self) -> None:
-        CORPUS.append(self)
+        register(self)
 
     @property
     def queries(self) -> list[str]:
@@ -51,6 +51,13 @@ class Equivalences:
 
 # Every family and equivalence list, in the order this file defines them.
 CORPUS: list[Queries | Equivalences] = []
+
+
+def register(entry: Queries | Equivalences) -> None:
+    """Add `entry` to `CORPUS`. The playground snapshot and the corpus
+    exporter key entries by name, so a name is used once."""
+    assert all(other.name != entry.name for other in CORPUS), f"name {entry.name!r} used twice"
+    CORPUS.append(entry)
 
 
 VALUE_CONSTRUCTION_QUERIES = Queries(

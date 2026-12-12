@@ -1,6 +1,7 @@
 """The catalogs the tests run queries on. Each `build_*_catalog` takes no
-arguments and builds its catalog once. `CATALOGS` names them, so a family in
-tests/queries.py carries the `Catalog` its queries run on."""
+arguments and builds its catalog once. A `Catalog` gives one a name; each
+family and equivalence list in tests/queries.py holds the `Catalog` its
+queries run on, and `CATALOGS` finds one by name."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
