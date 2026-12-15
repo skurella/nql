@@ -28,10 +28,12 @@ optional type of a type:
 
 ```
 int               -- the type int, "int" in JSON
-int?              -- the type int?; (int?)? is int? too
+int?              -- the type int?
 {t: int, u: text?}
 ```
 
 A type name resolves after every other name, the catalog's included
 ([names](names.md#resolution)), so a field or table named `text` hides
-the type `text`. `?` applies to a type: `1?` is an annotation error.
+the type `text`. `?` applies to a type: `1?` is an annotation error. A
+type is optional at most once, so `?` on an optional type, as in
+`(int?)?`, is an execution error.

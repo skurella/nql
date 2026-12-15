@@ -155,7 +155,8 @@ def test_optional_type_resolves_only_types() -> None:
 def test_optional_type_of_a_type_and_of_an_optional_type() -> None:
     optional = _unary_apply("?", TYPE)
     assert optional(TypeValue(INT, optional=False)) == TypeValue(INT, optional=True)
-    assert optional(TypeValue(INT, optional=True)) == TypeValue(INT, optional=True)
+    with pytest.raises(ExecutionError, match="type 'int\\?' is already optional"):
+        optional(TypeValue(INT, optional=True))
 
 
 # --- apply: failures and null and error elements ------------------------------

@@ -17,7 +17,7 @@ struct(name: text, address: struct(street: text)?)   -- address is optional, nam
 
 `T?` admits every value of `T` and one more value, `null`. A value is present
 when it is not null. There is no `null` literal. Any type can be optional: a primitive, a struct or a
-list. `T??` is `T?`. An optional field still belongs to its struct when its
+list, and a type is optional at most once. An optional field still belongs to its struct when its
 value is null; looking up an undeclared field remains an annotation error.
 
 The position of `?` matters. Suppose `transcript` has type
@@ -65,7 +65,8 @@ For `x: T?`, the steps `x.f`, `x.{…}`, `x.(e)` and `x[p]` skip null. Each is
 typed like the step on a present `T`, and inside a body `it` (or the binder)
 has the type `T`. If the step gives `U`, the result is `U?`, and a null `x`
 gives null. In a chain, `customer.address.city` is `text?` when `customer` or
-`address` is optional, because `T??` is `T?`.
+`address` is optional: the step on an optional value gives a value that is
+optional once.
 
 On a list that is not optional, `.{…}`, `.(e)` and `[p]` bind `it` to each
 element as it is, null included, so `it` may be optional. A bare field name

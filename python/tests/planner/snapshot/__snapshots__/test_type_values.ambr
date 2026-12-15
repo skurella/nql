@@ -1,4 +1,20 @@
 # serializer version: 1
+# name: test_type_values[(int?)?]
+  '''
+  query: (int?)?
+  ast:
+    unary_expr ? @0:7
+      unary_expr ? @1:5
+        name_ref "int" @1:4
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = unary_expr ? %0 : type
+    %2 = unary_expr ? %1 : type
+  execution error:
+    type 'int?' is already optional
+  '''
+# ---
 # name: test_type_values[1 | int => int]
   '''
   query: 1 | int => int
@@ -61,6 +77,26 @@
     ]
   '''
 # ---
+# name: test_type_values[[int, text?]?]
+  '''
+  query: [int, text?]?
+  ast:
+    unary_expr ? @0:13
+      list_literal @0:12
+        name_ref "int" @1:4
+        unary_expr ? @6:11
+          name_ref "text" @6:10
+  type: type @ (A,)
+  plan:
+    %0 = literal int : type
+    %1 = literal text : type
+    %2 = unary_expr ? %1 : type
+    %3 = list_literal [%0, %2] depth 0 : type @ (A,)
+    %4 = unary_expr ? %3 : type @ (A,)
+  execution error:
+    type 'text?' is already optional
+  '''
+# ---
 # name: test_type_values[[int, text?]]
   '''
   query: [int, text?]
@@ -106,6 +142,28 @@
     %0 = literal bool : type
   result:
     "bool"
+  '''
+# ---
+# name: test_type_values[count([int, text?]?)]
+  '''
+  query: count([int, text?]?)
+  ast:
+    call "count" @0:20
+      unary_expr ? @6:19
+        list_literal @6:18
+          name_ref "int" @7:10
+          unary_expr ? @12:17
+            name_ref "text" @12:16
+  type: int
+  plan:
+    %0 = literal int : type
+    %1 = literal text : type
+    %2 = unary_expr ? %1 : type
+    %3 = list_literal [%0, %2] depth 0 : type @ (A,)
+    %4 = unary_expr ? %3 : type @ (A,)
+    %5 = aggregate count %4 : int
+  result:
+    2
   '''
 # ---
 # name: test_type_values[count([int, text])]
@@ -164,8 +222,8 @@
     %0 = literal int : type
     %1 = unary_expr ? %0 : type
     %2 = unary_expr ? %1 : type
-  result:
-    "int?"
+  execution error:
+    type 'int?' is already optional
   '''
 # ---
 # name: test_type_values[int!]

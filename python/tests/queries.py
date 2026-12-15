@@ -1862,8 +1862,12 @@ TYPE_VALUE_QUERIES = Queries(
         "bool",
         "timestamp",
         "int?",
-        "int ? ?",
         "bool?",
+        # A type is optional at most once.
+        "(int?)?",
+        "int ? ?",
+        "[int, text?]?",
+        "count([int, text?]?)",
         "{t: int, u: text?}",
         "{int}",
         "{int?}",

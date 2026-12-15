@@ -36,4 +36,4 @@ postfix operator with the precedence of a step; `mark!=0` is
 `people.age!` is `(people.age)!`, an annotation error since the list is
 never null; write `people.(age!)`. The postfix `?` of a
 [type](primitives.md#types-as-values) binds the same way. The lexer takes
-the longest match, so `int??` is `int ??`; write `(int?)?`.
+the longest match, so `int??` is `int ??`, a parse error.
