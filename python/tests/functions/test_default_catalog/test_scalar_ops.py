@@ -4,8 +4,8 @@ import pytest
 
 from nql.errors import ExecutionError
 from nql.functions import default_catalog
-from nql.functions.default_catalog import FUNCTION_CATALOG
-from nql.functions.kernels import BinaryOp, UnaryOp
+from nql.functions.default_catalog import SCALAR_FUNCTIONS
+from nql.functions.kernels import ScalarOp
 from nql.functions.signatures import (
     NoSignature,
     SignatureChoice,
@@ -25,7 +25,7 @@ NON_NUMERIC_ELEMENTS: list[ElementType] = [
 
 
 def _chosen(
-    operator: BinaryOp | UnaryOp, *elements: ElementType
+    operator: ScalarOp, *elements: ElementType
 ) -> tuple[tuple[PrimitiveType, ...], tuple[str | None, ...]] | NoSignature:
     """The parameters of the signature chosen for `elements` with the default
     type catalog, and per argument the name of the type it is converted to."""
@@ -40,11 +40,11 @@ def _chosen(
 
 
 def _binary_apply(name: str, left: ElementType, right: ElementType) -> Callable[..., Value]:
-    return declared_apply(FUNCTION_CATALOG.binary_operator(name), left, right)
+    return declared_apply(SCALAR_FUNCTIONS[name], left, right)
 
 
 def _unary_apply(name: str, operand: ElementType) -> Callable[..., Value]:
-    return declared_apply(FUNCTION_CATALOG.unary_operator(name), operand)
+    return declared_apply(SCALAR_FUNCTIONS[name], operand)
 
 
 # --- signatures: binary -------------------------------------------------------
@@ -52,41 +52,41 @@ def _unary_apply(name: str, operand: ElementType) -> Callable[..., Value]:
 
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "%"])
 def test_arithmetic_resolves_numeric_element_types(op_name: str) -> None:
-    op = FUNCTION_CATALOG.binary_operator(op_name)
+    op = SCALAR_FUNCTIONS[op_name]
     assert declared_result(op, INT, INT) == INT
     assert declared_result(op, FLOAT, FLOAT) == FLOAT
 
 
 def test_division_always_resolves_to_float() -> None:
-    op = FUNCTION_CATALOG.binary_operator("/")
+    op = SCALAR_FUNCTIONS["/"]
     assert declared_result(op, INT, INT) == FLOAT
     assert declared_result(op, FLOAT, FLOAT) == FLOAT
 
 
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "%", "<", "<=", ">", ">=", "=", "!="])
 def test_no_operator_declares_an_int_float_mix(op_name: str) -> None:
-    op = FUNCTION_CATALOG.binary_operator(op_name)
+    op = SCALAR_FUNCTIONS[op_name]
     assert declared_result(op, INT, FLOAT) is None
     assert declared_result(op, FLOAT, INT) is None
 
 
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "%", "<", "<=", ">", ">=", "=", "!="])
 def test_an_int_beside_a_float_is_converted(op_name: str) -> None:
-    op = FUNCTION_CATALOG.binary_operator(op_name)
+    op = SCALAR_FUNCTIONS[op_name]
     assert _chosen(op, INT, FLOAT) == ((FLOAT, FLOAT), ("float", None))
     assert _chosen(op, FLOAT, INT) == ((FLOAT, FLOAT), (None, "float"))
 
 
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "%", "<", "<=", ">", ">=", "=", "!="])
 def test_two_ints_take_the_int_signature(op_name: str) -> None:
-    assert _chosen(FUNCTION_CATALOG.binary_operator(op_name), INT, INT) == (
+    assert _chosen(SCALAR_FUNCTIONS[op_name], INT, INT) == (
         (INT, INT),
         (None, None),
     )
 
 
 def test_floor_division_resolves_only_ints() -> None:
-    op = FUNCTION_CATALOG.binary_operator("//")
+    op = SCALAR_FUNCTIONS["//"]
     assert declared_result(op, INT, INT) == INT
     assert declared_result(op, INT, FLOAT) is None
     assert declared_result(op, FLOAT, INT) is None
@@ -97,19 +97,19 @@ def test_floor_division_resolves_only_ints() -> None:
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "//", "%", "<", "<=", ">", ">="])
 @pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
 def test_arithmetic_and_ordering_reject_non_numeric(op_name: str, element: ElementType) -> None:
-    assert declared_result(FUNCTION_CATALOG.binary_operator(op_name), element, INT) is None
-    assert declared_result(FUNCTION_CATALOG.binary_operator(op_name), INT, element) is None
+    assert declared_result(SCALAR_FUNCTIONS[op_name], element, INT) is None
+    assert declared_result(SCALAR_FUNCTIONS[op_name], INT, element) is None
 
 
 @pytest.mark.parametrize("op_name", ["<", "<=", ">", ">="])
 def test_ordering_resolves_to_bool(op_name: str) -> None:
-    assert declared_result(FUNCTION_CATALOG.binary_operator(op_name), INT, INT) == BOOL
-    assert declared_result(FUNCTION_CATALOG.binary_operator(op_name), FLOAT, FLOAT) == BOOL
+    assert declared_result(SCALAR_FUNCTIONS[op_name], INT, INT) == BOOL
+    assert declared_result(SCALAR_FUNCTIONS[op_name], FLOAT, FLOAT) == BOOL
 
 
 @pytest.mark.parametrize("op_name", ["=", "!="])
 def test_equality_resolves_same_scalar_kind(op_name: str) -> None:
-    op = FUNCTION_CATALOG.binary_operator(op_name)
+    op = SCALAR_FUNCTIONS[op_name]
     assert declared_result(op, TEXT, TEXT) == BOOL
     assert declared_result(op, BOOL, BOOL) == BOOL
     assert declared_result(op, INT, INT) == BOOL
@@ -121,7 +121,7 @@ def test_equality_resolves_same_scalar_kind(op_name: str) -> None:
 
 @pytest.mark.parametrize("op_name", ["and", "or"])
 def test_and_or_resolve_only_bools(op_name: str) -> None:
-    op = FUNCTION_CATALOG.binary_operator(op_name)
+    op = SCALAR_FUNCTIONS[op_name]
     assert declared_result(op, BOOL, BOOL) == BOOL
     assert declared_result(op, BOOL, INT) is None
 
@@ -130,18 +130,18 @@ def test_and_or_resolve_only_bools(op_name: str) -> None:
 
 
 def test_negation_preserves_numeric_scalar_kind() -> None:
-    op = FUNCTION_CATALOG.unary_operator("-")
+    op = SCALAR_FUNCTIONS["-"]
     assert declared_result(op, INT) == INT
     assert declared_result(op, FLOAT) == FLOAT
 
 
 @pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
 def test_negation_rejects_non_numeric(element: ElementType) -> None:
-    assert declared_result(FUNCTION_CATALOG.unary_operator("-"), element) is None
+    assert declared_result(SCALAR_FUNCTIONS["-"], element) is None
 
 
 def test_not_resolves_only_bool() -> None:
-    op = FUNCTION_CATALOG.unary_operator("not")
+    op = SCALAR_FUNCTIONS["not"]
     assert declared_result(op, BOOL) == BOOL
     assert declared_result(op, INT) is None
 
@@ -158,8 +158,8 @@ def test_a_failing_operator_raises() -> None:
 
 
 def test_only_and_and_or_take_null_and_error_elements() -> None:
-    operators = (*default_catalog.BINARY_OPS.values(), *default_catalog.UNARY_OPS.values())
-    takers = {operator.name for operator in operators if operator.takes_null_and_error_elements}
+    functions = default_catalog.SCALAR_FUNCTIONS.values()
+    takers = {function.name for function in functions if function.takes_null_and_error_elements}
     assert takers == {"and", "or"}
 
 

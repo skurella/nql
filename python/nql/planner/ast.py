@@ -97,22 +97,28 @@ class FieldAccess(Node):
     name: str
 
 
+# The operators the grammar spells as keywords. As a call's name, `and(a, b)`,
+# a keyword names no function.
+KEYWORD_OPERATORS = frozenset({"and", "or", "not"})
+
+
 @dataclass(eq=False)
 class BinaryExpr(Node):
-    """An infix arithmetic expression. `op` is the source operator symbol;
-    the LQP builder looks it up in the `FunctionCatalog` to find the typing
-    rule."""
+    """An infix expression. `op` is the operator's symbol or keyword; the
+    LQP builder looks it up in the `FunctionCatalog`, as a scalar function
+    of two arguments."""
 
-    op: str  # "+", "-", "*", "/", "//", "%"
+    op: str  # "+", "-", "*", "/", "//", "%", a comparison, "and", "or"
     left: Expression
     right: Expression
 
 
 @dataclass(eq=False)
 class UnaryExpr(Node):
-    """A prefix expression — currently only unary minus."""
+    """A prefix expression: unary minus or `not`. `op` is looked up in the
+    `FunctionCatalog`, as a scalar function of one argument."""
 
-    op: str  # "-"
+    op: str  # "-", "not"
     operand: Expression
 
 

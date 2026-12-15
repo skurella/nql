@@ -77,16 +77,19 @@ def choose_signature[Declarer, Apply](
     arguments: tuple[ElementType, ...],
     type_catalog: TypeCatalog,
 ) -> SignatureChoice[Declarer, Apply] | NoSignature:
-    """The signature for a call whose arguments have these element types. A
-    signature fits when each argument is its parameter's type or converts to
-    it by one conversion declared implicit; chains are not followed. Of those
-    that fit, the one needing the fewest conversions in total is chosen, so
-    an exact match wins; several with the fewest are a tie."""
+    """The signature for a call whose arguments have these element types,
+    among those with as many parameters as there are arguments (`-` has
+    signatures of one and of two). A signature fits when each argument is
+    its parameter's type or converts to it by one conversion declared
+    implicit; chains are not followed. Of those that fit, the one needing
+    the fewest conversions in total is chosen, so an exact match wins;
+    several with the fewest are a tie."""
+    candidates = [
+        signature for signature in signatures if len(signature.parameters) == len(arguments)
+    ]
+    assert candidates, f"no signature takes {len(arguments)} argument(s)"
     fits: list[SignatureChoice[Declarer, Apply]] = []
-    for signature in signatures:
-        assert len(signature.parameters) == len(arguments), (
-            f"signature {signature.parameters} for {len(arguments)} argument(s)"
-        )
+    for signature in candidates:
         conversions: list[Conversion | None] = []
         for argument, parameter in zip(arguments, signature.parameters, strict=True):
             if argument == parameter:
@@ -111,13 +114,14 @@ def choose_signature[Declarer, Apply](
 
 
 def check_signatures[Declarer, Apply](
-    owner: str, signatures: tuple[Signature[Declarer, Apply], ...], arity: int
+    owner: str, signatures: tuple[Signature[Declarer, Apply], ...], arities: frozenset[int]
 ) -> None:
-    """Each signature has `arity` parameters, and no two have the same."""
+    """Each signature has a number of parameters in `arities`, and no two
+    have the same parameters."""
     for signature in signatures:
-        assert len(signature.parameters) == arity, (
+        assert len(signature.parameters) in arities, (
             f"{owner}: signature {signature.parameters} takes"
-            f" {len(signature.parameters)} parameter(s), not {arity}"
+            f" {len(signature.parameters)} parameter(s), not one of {sorted(arities)}"
         )
     parameters = [signature.parameters for signature in signatures]
     assert len(parameters) == len(set(parameters)), f"{owner}: a signature is declared twice"

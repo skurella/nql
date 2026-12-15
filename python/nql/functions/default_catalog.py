@@ -1,8 +1,9 @@
-"""The default function catalog: every operator the LQP builder looks up in
-a function catalog (all but `??`), declared on `bool` and on the default
-type catalog's types (`nql/types/default_catalog.py`), and the functions
-`count`, `single`, `sum`, `min`, `max`, `avg`, `any`, `all`, `group`,
-`flatten` and `has_value`. `FUNCTION_CATALOG` holds them all.
+"""The default function catalog: the scalar functions, which are the
+operators other than `??` (`SCALAR_FUNCTIONS`), declared on `bool` and on
+the default type catalog's types (`nql/types/default_catalog.py`); and the
+list functions `count`, `single`, `sum`, `min`, `max`, `avg`, `any`, `all`,
+`group`, `flatten` and `has_value` (`LIST_FUNCTIONS`). `FUNCTION_CATALOG`
+holds them all.
 
 Each signature has its own implementation, built from the operation its
 types share and the Python class of its parameters' values (`_typed`,
@@ -22,15 +23,14 @@ from nql.functions.declarations import (
     HasValueFunction,
     ListFunction,
     ScalarAggregateFunction,
+    ScalarFunction,
     SingleFunction,
 )
 from nql.functions.kernels import (
     Aggregate,
     AggregateApply,
-    BinaryApply,
-    BinaryOp,
-    UnaryApply,
-    UnaryOp,
+    ScalarApply,
+    ScalarOp,
 )
 from nql.functions.signatures import Signature
 from nql.types.default_catalog import FLOAT, INT, TEXT
@@ -39,10 +39,10 @@ from nql.values import Value, error_among
 
 
 @overload
-def _typed(value_class: type, operation: Callable[[Any], Value]) -> UnaryApply: ...
+def _typed(value_class: type, operation: Callable[[Any], Value]) -> ScalarApply: ...
 @overload
-def _typed(value_class: type, operation: Callable[[Any, Any], Value]) -> BinaryApply: ...
-def _typed(value_class: type, operation: Callable[..., Value]) -> Callable[..., Value]:
+def _typed(value_class: type, operation: Callable[[Any, Any], Value]) -> ScalarApply: ...
+def _typed(value_class: type, operation: Callable[..., Value]) -> ScalarApply:
     """`operation` of one element per operand, each a value of
     `value_class`, the Python class of its signature's parameter types:
     `int` for `int`, `bool` for `bool`."""
@@ -112,7 +112,7 @@ def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
 
 def _arithmetic_signatures(
     operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
+) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
     """Two ints give an int, two floats a float."""
     return (
         Signature((INT, INT), INT, _typed(int, operation)),
@@ -122,7 +122,7 @@ def _arithmetic_signatures(
 
 def _comparison_signatures(
     operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
+) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
     """Two ints or two floats give a bool."""
     return (
         Signature((INT, INT), BOOL, _typed(int, operation)),
@@ -132,7 +132,7 @@ def _comparison_signatures(
 
 def _equality_signatures(
     operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
+) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
     """Two ints, two floats, two texts or two bools give a bool."""
     return (
         *_comparison_signatures(operation),
@@ -141,12 +141,25 @@ def _equality_signatures(
     )
 
 
-BINARY_OPS: dict[str, BinaryOp] = {
-    "+": BinaryOp("+", _arithmetic_signatures(operator.add), takes_null_and_error_elements=False),
-    "-": BinaryOp("-", _arithmetic_signatures(operator.sub), takes_null_and_error_elements=False),
-    "*": BinaryOp("*", _arithmetic_signatures(operator.mul), takes_null_and_error_elements=False),
+SCALAR_FUNCTIONS: dict[str, ScalarFunction] = {
+    "+": ScalarFunction(
+        "+", _arithmetic_signatures(operator.add), takes_null_and_error_elements=False
+    ),
+    # Subtraction, and negation with one operand.
+    "-": ScalarFunction(
+        "-",
+        (
+            *_arithmetic_signatures(operator.sub),
+            Signature((INT,), INT, _typed(int, operator.neg)),
+            Signature((FLOAT,), FLOAT, _typed(float, operator.neg)),
+        ),
+        takes_null_and_error_elements=False,
+    ),
+    "*": ScalarFunction(
+        "*", _arithmetic_signatures(operator.mul), takes_null_and_error_elements=False
+    ),
     # Two ints divide into a float, exactly rounded: `7 / 2` is `3.5`.
-    "/": BinaryOp(
+    "/": ScalarFunction(
         "/",
         (
             Signature((INT, INT), FLOAT, _typed(int, _apply_div)),
@@ -154,41 +167,44 @@ BINARY_OPS: dict[str, BinaryOp] = {
         ),
         takes_null_and_error_elements=False,
     ),
-    "//": BinaryOp(
+    "//": ScalarFunction(
         "//",
         (Signature((INT, INT), INT, _typed(int, _apply_floordiv)),),
         takes_null_and_error_elements=False,
     ),
     # Floored, like `//`, so `a = (a // b) * b + a % b` holds for ints.
-    "%": BinaryOp("%", _arithmetic_signatures(_apply_mod), takes_null_and_error_elements=False),
-    "=": BinaryOp("=", _equality_signatures(operator.eq), takes_null_and_error_elements=False),
-    "!=": BinaryOp("!=", _equality_signatures(operator.ne), takes_null_and_error_elements=False),
-    "<": BinaryOp("<", _comparison_signatures(operator.lt), takes_null_and_error_elements=False),
-    "<=": BinaryOp("<=", _comparison_signatures(operator.le), takes_null_and_error_elements=False),
-    ">": BinaryOp(">", _comparison_signatures(operator.gt), takes_null_and_error_elements=False),
-    ">=": BinaryOp(">=", _comparison_signatures(operator.ge), takes_null_and_error_elements=False),
-    "and": BinaryOp(
+    "%": ScalarFunction(
+        "%", _arithmetic_signatures(_apply_mod), takes_null_and_error_elements=False
+    ),
+    "=": ScalarFunction(
+        "=", _equality_signatures(operator.eq), takes_null_and_error_elements=False
+    ),
+    "!=": ScalarFunction(
+        "!=", _equality_signatures(operator.ne), takes_null_and_error_elements=False
+    ),
+    "<": ScalarFunction(
+        "<", _comparison_signatures(operator.lt), takes_null_and_error_elements=False
+    ),
+    "<=": ScalarFunction(
+        "<=", _comparison_signatures(operator.le), takes_null_and_error_elements=False
+    ),
+    ">": ScalarFunction(
+        ">", _comparison_signatures(operator.gt), takes_null_and_error_elements=False
+    ),
+    ">=": ScalarFunction(
+        ">=", _comparison_signatures(operator.ge), takes_null_and_error_elements=False
+    ),
+    "and": ScalarFunction(
         "and",
         (Signature((BOOL, BOOL), BOOL, _logical(deciding=False)),),
         takes_null_and_error_elements=True,
     ),
-    "or": BinaryOp(
+    "or": ScalarFunction(
         "or",
         (Signature((BOOL, BOOL), BOOL, _logical(deciding=True)),),
         takes_null_and_error_elements=True,
     ),
-}
-
-UNARY_OPS: dict[str, UnaryOp] = {
-    "-": UnaryOp(
-        "-",
-        (
-            Signature((INT,), INT, _typed(int, operator.neg)),
-            Signature((FLOAT,), FLOAT, _typed(float, operator.neg)),
-        ),
-        takes_null_and_error_elements=False,
-    ),
-    "not": UnaryOp(
+    "not": ScalarFunction(
         "not",
         (Signature((BOOL,), BOOL, _typed(bool, operator.not_)),),
         takes_null_and_error_elements=False,
@@ -327,4 +343,4 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
 }
 
 # What the LQP builder uses when given no function catalog.
-FUNCTION_CATALOG = FunctionCatalog(LIST_FUNCTIONS, BINARY_OPS, UNARY_OPS)
+FUNCTION_CATALOG = FunctionCatalog({**SCALAR_FUNCTIONS, **LIST_FUNCTIONS})

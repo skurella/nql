@@ -1,7 +1,7 @@
 """Binding a call's arguments to the parameters of the function it calls."""
 
 from nql.errors import AnnotationError
-from nql.functions.declarations import Default, ListFunction
+from nql.functions.declarations import Default, ListFunction, ScalarFunction
 from nql.planner import ast
 from nql.span import Span
 
@@ -12,12 +12,7 @@ def bind_arguments(node: ast.Call, function: ListFunction) -> dict[str, ast.Expr
     a named parameter the call leaves out. Checks, in this order, for a
     duplicate named argument, a named argument the function does not
     have, and the number of positional arguments."""
-    # Check for duplicate named arguments.
-    seen: set[str] = set()
-    for named_arg in node.named_args:
-        if named_arg.name in seen:
-            raise AnnotationError(f"duplicate argument {named_arg.name!r}", named_arg.span)
-        seen.add(named_arg.name)
+    _check_unique_named_arguments(node)
 
     # Check that each named argument names a named parameter.
     named_parameter_names = {parameter.name for parameter in function.named_parameters}
@@ -51,6 +46,34 @@ def bind_arguments(node: ast.Call, function: ListFunction) -> dict[str, ast.Expr
         else:
             arguments[parameter.name] = _default_argument(parameter.default, node.span)
     return arguments
+
+
+def bind_scalar_arguments(node: ast.Call, function: ScalarFunction) -> None:
+    """Checks a call of a scalar function by name: its arguments are
+    positional, as many as one of its signatures has parameters."""
+    _check_unique_named_arguments(node)
+    if node.named_args:
+        named_arg = node.named_args[0]
+        raise AnnotationError(
+            f"function {node.name!r} has no parameter {named_arg.name!r}", named_arg.span
+        )
+    counts = sorted({len(signature.parameters) for signature in function.signatures})
+    if len(node.args) not in counts:
+        plural = "" if counts == [1] else "s"
+        raise AnnotationError(
+            f"function {node.name!r} takes {' or '.join(map(str, counts))} argument{plural},"
+            f" got {len(node.args)}",
+            node.span,
+        )
+
+
+def _check_unique_named_arguments(node: ast.Call) -> None:
+    """No named argument is given twice."""
+    seen: set[str] = set()
+    for named_arg in node.named_args:
+        if named_arg.name in seen:
+            raise AnnotationError(f"duplicate argument {named_arg.name!r}", named_arg.span)
+        seen.add(named_arg.name)
 
 
 def _default_argument(default: Default, span: Span) -> ast.Expression:
