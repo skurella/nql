@@ -30,6 +30,13 @@ def test_a_signature_with_the_wrong_number_of_parameters_is_rejected() -> None:
         check_signatures("-", (signature,), frozenset({2}))
 
 
+def test_a_signature_names_each_parameter_once() -> None:
+    with pytest.raises(AssertionError, match="parameter names"):
+        Signature((INT, INT), INT, _add, parameter_names=("left",))
+    with pytest.raises(AssertionError, match="repeat a name"):
+        Signature((INT, INT), INT, _add, parameter_names=("left", "left"))
+
+
 # --- choose_signature ---------------------------------------------------------
 
 INT8 = PrimitiveType("int8")

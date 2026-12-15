@@ -501,7 +501,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         ),
         "does not take its arguments",
     ),
-    "scalar_function_without_arguments": (
+    "function_without_arguments": (
         lambda: lqp.FunctionNode(NqlType(INT, optional=False), _unary_signature("-", INT), ()),
         "has no arguments",
     ),
