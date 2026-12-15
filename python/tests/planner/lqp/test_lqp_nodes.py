@@ -186,37 +186,32 @@ def key_at(*cardinality: Axis) -> lqp.ProjectionNode:
 
 VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "binary_operands_differ": (
-        lambda: lqp.BinaryExprNode(
+        lambda: lqp.FunctionNode(
             wrap(NqlType(INT, optional=False), (a,)),
             _binary_signature("+", INT, INT),
-            ints(a),
-            ints(),
+            (ints(a), ints()),
         ),
-        "BinaryExprNode left",
+        "FunctionNode argument",
     ),
     "binary_operands_at_different_alignments": (
-        lambda: lqp.BinaryExprNode(
+        lambda: lqp.FunctionNode(
             wrap(NqlType(INT, optional=False), (a,)),
             _binary_signature("+", INT, INT),
-            ints(a),
-            ints(b),
+            (ints(a), ints(b)),
         ),
-        "BinaryExprNode left",
+        "FunctionNode argument",
     ),
     "binary_output_differs": (
-        lambda: lqp.BinaryExprNode(
-            NqlType(INT, optional=False),
-            _binary_signature("+", INT, INT),
-            ints(a),
-            ints(a),
+        lambda: lqp.FunctionNode(
+            NqlType(INT, optional=False), _binary_signature("+", INT, INT), (ints(a), ints(a))
         ),
-        "BinaryExprNode left",
+        "FunctionNode argument",
     ),
     "unary_output_differs": (
-        lambda: lqp.UnaryExprNode(
-            NqlType(INT, optional=False), _unary_signature("-", INT), ints(a)
+        lambda: lqp.FunctionNode(
+            NqlType(INT, optional=False), _unary_signature("-", INT), (ints(a),)
         ),
-        "UnaryExprNode operand",
+        "FunctionNode argument",
     ),
     "field_access_drops_producer_level": (
         lambda: lqp.FieldAccessNode(NqlType(INT, optional=False), rows(a), "x"),
@@ -479,55 +474,65 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     # Equal to one of `+`'s signatures, but not one of them.
     "binary_signature_its_operator_does_not_declare": (
-        lambda: lqp.BinaryExprNode(
+        lambda: lqp.FunctionNode(
             NqlType(INT, optional=False),
             _undeclared_signature(
                 SCALAR_FUNCTIONS["+"],
-                Signature((INT, INT), INT, _binary_signature("+", INT, INT).apply),
+                Signature(
+                    (INT, INT),
+                    INT,
+                    _binary_signature("+", INT, INT).apply,
+                    parameter_names=("left", "right"),
+                ),
             ),
-            ints(),
-            ints(),
+            (ints(), ints()),
         ),
         "is not one of",
     ),
     "binary_signature_does_not_take_its_operands": (
-        lambda: lqp.BinaryExprNode(
-            NqlType(INT, optional=False),
-            _binary_signature("+", INT, INT),
-            ints(),
-            floats(),
+        lambda: lqp.FunctionNode(
+            NqlType(INT, optional=False), _binary_signature("+", INT, INT), (ints(), floats())
         ),
-        "does not take its operands",
+        "does not take its arguments",
+    ),
+    "signature_takes_more_arguments_than_given": (
+        lambda: lqp.FunctionNode(
+            NqlType(INT, optional=False), _binary_signature("+", INT, INT), (ints(),)
+        ),
+        "does not take its arguments",
+    ),
+    "function_without_arguments": (
+        lambda: lqp.FunctionNode(NqlType(INT, optional=False), _unary_signature("-", INT), ()),
+        "has no arguments",
     ),
     "binary_output_element_is_not_the_signature_result": (
-        lambda: lqp.BinaryExprNode(
-            NqlType(FLOAT, optional=False),
-            _binary_signature("+", INT, INT),
-            ints(),
-            ints(),
+        lambda: lqp.FunctionNode(
+            NqlType(FLOAT, optional=False), _binary_signature("+", INT, INT), (ints(), ints())
         ),
         "is not its signature's result",
     ),
     "unary_signature_does_not_take_its_operand": (
-        lambda: lqp.UnaryExprNode(
-            NqlType(FLOAT, optional=False), _unary_signature("-", FLOAT), ints()
+        lambda: lqp.FunctionNode(
+            NqlType(FLOAT, optional=False), _unary_signature("-", FLOAT), (ints(),)
         ),
-        "does not take its operand",
+        "does not take its arguments",
     ),
     "unary_signature_its_operator_does_not_declare": (
-        lambda: lqp.UnaryExprNode(
+        lambda: lqp.FunctionNode(
             NqlType(BOOL, optional=False),
             _undeclared_signature(
                 SCALAR_FUNCTIONS["not"],
-                Signature((BOOL,), BOOL, _unary_signature("not", BOOL).apply),
+                Signature(
+                    (BOOL,), BOOL, _unary_signature("not", BOOL).apply, parameter_names=("operand",)
+                ),
             ),
-            bools(),
+            (bools(),),
         ),
         "is not one of",
     ),
     "unary_output_element_is_not_the_signature_result": (
-        lambda: lqp.UnaryExprNode(
-            NqlType(FLOAT, optional=False), _unary_signature("-", INT), ints()
+        lambda: lqp.FunctionNode(
+            NqlType(FLOAT, optional=False), _unary_signature("-", INT), (ints(),)
         ),
         "is not its signature's result",
     ),

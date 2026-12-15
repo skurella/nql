@@ -25,14 +25,16 @@ def test_an_operator_implementation_that_raises_gives_an_error_value(
 ) -> None:
     int_type = NqlType(INT, optional=False)
     operand = lqp.LiteralNode(int_type, 1)
-    raising_signature: Signature[ScalarOp, ScalarApply] = Signature((INT,), INT, _raise)
+    raising_signature: Signature[ScalarOp, ScalarApply] = Signature(
+        (INT,), INT, _raise, parameter_names=("operand",)
+    )
     # Declaring the operator binds the signature to it.
     ScalarOp(
         "raise",
         (raising_signature,),
         takes_null_and_error_elements=takes_null_and_error_elements,
     )
-    node = lqp.UnaryExprNode(int_type, raising_signature, operand)
+    node = lqp.FunctionNode(int_type, raising_signature, (operand,))
     assert RawExecutor(SchemaCatalog()).raw_value(node) == ErrorValue("raised directly")
 
 

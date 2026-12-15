@@ -279,7 +279,7 @@
     %7 = literal 5 : int
     %8 = lift %7 to %0 zip_depth 0 : int @ (A,)
     %9 = lift %8 to %6 zip_depth 1 : int @ (A, D)
-    %10 = binary_expr + %6 %9 : int @ (A, D)
+    %10 = function + %6 %9 : int @ (A, D)
     %11 = projection from %0 {grades: %3, curved: %10} : {grades: int @ (D,), curved: int @ (D,)} @ (A,)
     %12 = projection from %0 {all_results: %11} : {all_results: {grades: int @ (D,), curved: int @ (D,)}} @ (A,)
   result:
@@ -1089,7 +1089,7 @@
     %2 = field_access %1 "week" : int @ (A, B)
     %3 = lift %2 to %1 zip_depth 1 : int @ (A, B, B)
     %4 = lift %2 to %3 zip_depth 2 : int @ (A, B, B)
-    %5 = binary_expr + %4 %3 : int @ (A, B, B)
+    %5 = function + %4 %3 : int @ (A, B, B)
     %6 = projection from %0 {p: %2, q: %5} : {p: int @ (B,), q: int @ (B, B)} @ (A,)
   result:
     [
@@ -1188,7 +1188,7 @@
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
     %2 = field_access %1 "week" : int @ (A, B)
-    %3 = binary_expr + %2 %2 : int @ (A, B)
+    %3 = function + %2 %2 : int @ (A, B)
     %4 = projection from %0 {q: %3} : {q: int @ (B,)} @ (A,)
   result:
     [
@@ -1518,7 +1518,7 @@
     %3 = field_access %2 "title" : text @ (A, A)
     %4 = literal 'VLSI Design' : text
     %5 = lift %4 to %2 zip_depth 0 : text @ (A, A)
-    %6 = binary_expr = %3 %5 : bool @ (A, A)
+    %6 = function = %3 %5 : bool @ (A, A)
     %7 = filter %2 by %6 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)
     %8 = projection from %0 {x: %7} : {x: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)} @ (A,)
   result:
@@ -1719,7 +1719,7 @@
     %5 = lift %4 to %1 zip_depth 0 : {name: text, cohort: int} @ (A, B, D)
     %6 = field_access %5 "name" : text @ (A, B, D)
     %7 = lift %3 to %6 zip_depth 2 : text @ (A, B, D)
-    %8 = binary_expr = %7 %6 : bool @ (A, B, D)
+    %8 = function = %7 %6 : bool @ (A, B, D)
     %9 = projection from %1 {y: %8} : {y: bool @ (D,)} @ (A, B)
     %10 = projection from %0 {x: %9} : {x: {y: bool @ (D,)} @ (B,)} @ (A,)
   result:
@@ -2039,7 +2039,7 @@
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
     %1 = field_access %0 "cohort" : int @ (A,)
-    %2 = binary_expr + %1 %1 : int @ (A,)
+    %2 = function + %1 %1 : int @ (A,)
   result:
     [
       4048,
@@ -2082,7 +2082,7 @@
     %6 = field_access %3 "current" : {name: text, cohort: int} @ (A,)
     %7 = field_access %6 "cohort" : int @ (A,)
     %8 = lift %7 to %5 zip_depth 1 : int @ (A, A)
-    %9 = binary_expr - %5 %8 : int @ (A, A)
+    %9 = function - %5 %8 : int @ (A, A)
     %10 = projection from %3 {d: %9} : {d: int @ (A,)} @ (A,)
   result:
     [
@@ -2164,7 +2164,7 @@
     %3 = lift %2 to %0 zip_depth 0 : {name: text, cohort: int} @ (A, A)
     %4 = field_access %3 "name" : text @ (A, A)
     %5 = lift %1 to %3 zip_depth 1 : text @ (A, A)
-    %6 = binary_expr = %4 %5 : bool @ (A, A)
+    %6 = function = %4 %5 : bool @ (A, A)
     %7 = filter %3 by %6 : {name: text, cohort: int} @ (A, B)
     %8 = projection from %0 {n: %1, m: %7} : {n: text, m: {name: text, cohort: int} @ (B,)} @ (A,)
   result:
@@ -2260,7 +2260,7 @@
     %3 = lift %2 to %0 zip_depth 0 : {student_name: text, course_title: text, grade: int} @ (A, B)
     %4 = field_access %3 "student_name" : text @ (A, B)
     %5 = lift %1 to %3 zip_depth 1 : text @ (A, B)
-    %6 = binary_expr = %4 %5 : bool @ (A, B)
+    %6 = function = %4 %5 : bool @ (A, B)
     %7 = filter %3 by %6 : {student_name: text, course_title: text, grade: int} @ (A, C)
     %8 = aggregate count %7 : int @ (A,)
     %9 = projection from %0 {name: %1, n: %8} : {name: text, n: int} @ (A,)
@@ -2476,7 +2476,7 @@
     %3 = lift %2 to %0 zip_depth 0 : {name: text, cohort: int} @ (A, A)
     %4 = field_access %3 "cohort" : int @ (A, A)
     %5 = aggregate sum %4 : int @ (A,)
-    %6 = binary_expr / %1 %5 : float @ (A,)
+    %6 = function / %1 %5 : float @ (A,)
     %7 = projection from %0 {share: %6} : {share: float} @ (A,)
   result:
     [

@@ -37,12 +37,12 @@ works an example.
 ## Exact inputs
 
 Multi-input scalar operators require exact cardinality at their LQP
-inputs. `BinaryExprNode(+, l, r)` is allowed only when `l.output_type`
+inputs. `FunctionNode(+, l, r)` is allowed only when `l.output_type`
 and `r.output_type` have the same cardinality. Its result has that same
 cardinality.
 
 Users still get the expected behavior for expressions like `age * 2`,
-but not because `BinaryExprNode` performs hidden cardinality widening:
+but not because `FunctionNode` performs hidden cardinality widening:
 inside `K`, the operand at exactly `K` is lifted to the other. Two
 operands that are both lists in each row are an error
 ([operators](../language/operators.md#at-most-one-list-operand)).
