@@ -290,6 +290,11 @@ later one replaces keeps its number.
     marked input is ascending. A struct projection reads fields, so it
     drops the direction too (`desc(transactions).{ts}`), as the owner
     noted.
+25. **Decided. `<` and `sort` share one order.** The type catalog says
+    which primitives are ordered and how; `<`, `<=`, `>` and `>=` work on
+    every ordered primitive (so `"Z" < "a"` and `false < true` are `true`),
+    and `sort` uses the same order, adding null last and structs field by
+    field. This lands first, as its own PR.
 
 ## Open questions
 
