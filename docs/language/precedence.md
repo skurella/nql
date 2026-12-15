@@ -9,7 +9,7 @@ status: implemented
 
 | Precedence (tightest first) | Operators and constructs |
 |---|---|
-| 1 | Path steps, function calls, postfix brackets `[ ]` and `!` |
+| 1 | Path steps, function calls, postfix brackets `[ ]`, `!` and `?` |
 | 2 | Unary `-` |
 | 3 | `*`, `/`, `//`, `%` |
 | 4 | `+`, `-` |
@@ -34,4 +34,6 @@ so `mark > avg(marks) ?? 0` is `mark > (avg(marks) ?? 0)`. `!` is a
 postfix operator with the precedence of a step; `mark!=0` is
 `mark != 0`. Unlike a step, `!` applies to everything before it:
 `people.age!` is `(people.age)!`, an annotation error since the list is
-never null; write `people.(age!)`.
+never null; write `people.(age!)`. The postfix `?` of a
+[type](primitives.md#types-as-values) binds the same way. The lexer takes
+the longest match, so `int??` is `int ??`, a parse error.

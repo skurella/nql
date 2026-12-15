@@ -18,6 +18,7 @@ status: partial
 | [List literal](lists.md#list-literals) | `[e1, e2, …]` | in the written order; a `[` after an expression is a filter |
 | [Pipe](pipe.md) | `x \| expr` | `it` is the whole of `x` |
 | [Binder](it-and-binders.md) | `T.{t => fields}`, `T.(t => expr)`, `T[t => cond]`, `x \| xs => expr`, `group(T, by: {t => …}, into: {g => …})`; a struct literal takes none | names the element (the pipe's left side, or what a function applies its argument to) instead of `it`; a nested step reaches it as `t` |
+| [Type](primitives.md#types-as-values) | `int`, `expr?` | a type name's value is the type; `?` gives the optional type |
 | [Null assert](resolving-optional-values.md) | `expr!` | `T?` → `T`; execution error if null |
 | [Null coalesce](resolving-optional-values.md) | `expr ?? default` | `T?` → `T` (`T?` if the default is optional); substitute default if null |
 | [Null check](resolving-optional-values.md) | `has_value(expr)` | `T?` → `bool`; true if present |

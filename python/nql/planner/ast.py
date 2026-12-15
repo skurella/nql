@@ -115,10 +115,11 @@ class BinaryExpr(Node):
 
 @dataclass(eq=False)
 class UnaryExpr(Node):
-    """A prefix expression: unary minus or `not`. `op` is looked up in the
-    `FunctionCatalog`, as a scalar function of one argument."""
+    """An operator with one operand: prefix `-` and `not`, and postfix `?`.
+    `op` is looked up in the `FunctionCatalog`, as a scalar function of one
+    argument."""
 
-    op: str  # "-", "not"
+    op: str  # "-", "not", "?"
     operand: Expression
 
 

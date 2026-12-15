@@ -1,9 +1,9 @@
 """The default function catalog: the scalar functions, which are the
-operators other than `??` (`SCALAR_FUNCTIONS`), declared on `bool` and on
-the default type catalog's types (`nql/types/default_catalog.py`); and the
-list functions `count`, `single`, `sum`, `min`, `max`, `avg`, `any`, `all`,
-`group`, `flatten` and `has_value` (`LIST_FUNCTIONS`). `FUNCTION_CATALOG`
-holds them all.
+operators other than `??` and `!` (`SCALAR_FUNCTIONS`), declared on the
+language's types, `bool` and `type`, and on the default type catalog's types
+(`nql/types/default_catalog.py`); and the list functions `count`, `single`,
+`sum`, `min`, `max`, `avg`, `any`, `all`, `group`, `flatten` and `has_value`
+(`LIST_FUNCTIONS`). `FUNCTION_CATALOG` holds them all.
 
 Each signature has its own implementation, built from the operation its
 types share and the Python class of its parameters' values (`_typed`,
@@ -34,8 +34,8 @@ from nql.functions.kernels import (
 )
 from nql.functions.signatures import Signature
 from nql.types.default_catalog import FLOAT, INT, TEXT
-from nql.types.element import BOOL, PrimitiveType
-from nql.values import Value, error_among
+from nql.types.element import BOOL, TYPE, PrimitiveType
+from nql.values import TypeValue, Value, error_among
 
 
 @overload
@@ -141,6 +141,14 @@ def _equality_signatures(
     )
 
 
+def _optional(type_value: TypeValue) -> Value:
+    """The optional type of a type that is not optional: `int?` of `int`. A
+    type is optional at most once, so `?` of `int?` raises."""
+    if type_value.optional:
+        raise ExecutionError(f"type '{type_value}' is already optional")
+    return TypeValue(type_value.kind, optional=True)
+
+
 SCALAR_FUNCTIONS: dict[str, ScalarFunction] = {
     "+": ScalarFunction(
         "+", _arithmetic_signatures(operator.add), takes_null_and_error_elements=False
@@ -207,6 +215,11 @@ SCALAR_FUNCTIONS: dict[str, ScalarFunction] = {
     "not": ScalarFunction(
         "not",
         (Signature((BOOL,), BOOL, _typed(bool, operator.not_)),),
+        takes_null_and_error_elements=False,
+    ),
+    "?": ScalarFunction(
+        "?",
+        (Signature((TYPE,), TYPE, _typed(TypeValue, _optional)),),
         takes_null_and_error_elements=False,
     ),
 }

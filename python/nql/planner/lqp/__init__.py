@@ -17,7 +17,7 @@ from nql.types.cardinality import (
     same_cardinality,
 )
 from nql.types.catalog import Conversion
-from nql.types.element import BOOL, StructType
+from nql.types.element import BOOL, TYPE, StructType
 from nql.types.type import (
     NqlType,
     cardinality_of,
@@ -33,6 +33,7 @@ from nql.types.type import (
     same_type,
     strip,
 )
+from nql.values import Scalar, TypeValue
 
 
 @dataclass(eq=False)
@@ -42,10 +43,18 @@ class AbstractLQPNode:
 
 @dataclass(eq=False)
 class LiteralNode(AbstractLQPNode):
-    value: int | float | str | bool
+    """One value: a literal, such as `3`, or the type a type name names,
+    such as `int`."""
+
+    value: Scalar | TypeValue
 
     def __post_init__(self) -> None:
         assert not element_of(self.output_type).optional, "LiteralNode output is optional"
+        holds_a_type = isinstance(self.value, TypeValue)
+        has_type_type = element_kind(self.output_type) == TYPE
+        assert holds_a_type == has_type_type, (
+            f"LiteralNode {self.value!r} does not have type {element_kind(self.output_type)}"
+        )
 
 
 @dataclass(eq=False)

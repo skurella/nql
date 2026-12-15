@@ -5,8 +5,10 @@ from dataclasses import dataclass, field
 from nql.catalog import SchemaCatalog
 from nql.planner import ast, lqp
 from nql.types.cardinality import Cardinality, same_cardinality
-from nql.types.element import StructType
-from nql.types.type import cardinality_of, element_kind
+from nql.types.catalog import TypeCatalog
+from nql.types.element import BOOL, TYPE, StructType
+from nql.types.type import NqlType, cardinality_of, element_kind
+from nql.values import TypeValue
 
 
 @dataclass(frozen=True)
@@ -95,20 +97,29 @@ class BoundNameFrame:
 
 
 @dataclass
-class SchemaFrame:
-    """Root frame backed by a SchemaCatalog. Sits at the bottom of the initial
-    scope and is checked last, so local bindings always shadow catalog names.
-    A catalog name resolves to a `ScanNode`, a fresh one per lookup."""
+class CatalogFrame:
+    """Root frame at the bottom of the initial scope, so local bindings
+    shadow its names: the schema catalog's tables, then the names of the
+    primitive types, `bool` and the type catalog's, so a table hides a type
+    of its name. A table resolves to a `ScanNode` and a type name to a
+    `LiteralNode` whose value is the type, a fresh one per lookup."""
 
     _catalog: SchemaCatalog
+    _type_catalog: TypeCatalog
 
     def lookup(self, name: str) -> lqp.LQPNode | None:
         if name in self._catalog:
             return lqp.ScanNode(output_type=self._catalog.get_type(name), key=name)
+        for primitive in (BOOL, *self._type_catalog.primitives):
+            if primitive.name == name:
+                return lqp.LiteralNode(
+                    output_type=NqlType(TYPE, optional=False),
+                    value=TypeValue(primitive, optional=False),
+                )
         return None
 
 
-type Frame = OutputFrame | InputFrame | BoundNameFrame | SchemaFrame
+type Frame = OutputFrame | InputFrame | BoundNameFrame | CatalogFrame
 
 
 @dataclass(frozen=True)
@@ -122,10 +133,10 @@ class Scope:
     records: tuple[tuple[Context, Frame], ...]
 
     @staticmethod
-    def root(catalog: SchemaCatalog) -> Scope:
-        """The scope a query starts in: the catalog's tables, in the context
-        `()`."""
-        return Scope(((Context(None), SchemaFrame(catalog)),))
+    def root(catalog: SchemaCatalog, type_catalog: TypeCatalog) -> Scope:
+        """The scope a query starts in: the catalog's tables and the type
+        names, in the context `()`."""
+        return Scope(((Context(None), CatalogFrame(catalog, type_catalog)),))
 
     @property
     def context(self) -> Context:

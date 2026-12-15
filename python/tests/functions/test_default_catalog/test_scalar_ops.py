@@ -12,8 +12,8 @@ from nql.functions.signatures import (
     choose_signature,
 )
 from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP, TYPE_CATALOG
-from nql.types.element import BOOL, ElementType, PrimitiveType, StructType
-from nql.values import ErrorValue, Value
+from nql.types.element import BOOL, TYPE, ElementType, PrimitiveType, StructType
+from nql.values import ErrorValue, TypeValue, Value
 from tests.functions.signature_lookup import declared_apply, declared_result
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [
@@ -144,6 +144,19 @@ def test_not_resolves_only_bool() -> None:
     op = SCALAR_FUNCTIONS["not"]
     assert declared_result(op, BOOL) == BOOL
     assert declared_result(op, INT) is None
+
+
+def test_optional_type_resolves_only_types() -> None:
+    op = SCALAR_FUNCTIONS["?"]
+    assert declared_result(op, TYPE) == TYPE
+    assert declared_result(op, INT) is None
+
+
+def test_optional_type_of_a_type_and_of_an_optional_type() -> None:
+    optional = _unary_apply("?", TYPE)
+    assert optional(TypeValue(INT, optional=False)) == TypeValue(INT, optional=True)
+    with pytest.raises(ExecutionError, match="type 'int\\?' is already optional"):
+        optional(TypeValue(INT, optional=True))
 
 
 # --- apply: failures and null and error elements ------------------------------

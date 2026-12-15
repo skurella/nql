@@ -12,16 +12,18 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class PrimitiveType:
-    """A primitive type: `bool`, which the language declares, or one a type
-    catalog declares (`nql/types/catalog.py`). Two primitives are the same
-    exactly when their names are: a type catalog's names are unique and
-    never `bool`."""
+    """A primitive type: `bool` or `type`, which the language declares, or
+    one a type catalog declares (`nql/types/catalog.py`). Two primitives are
+    the same exactly when their names are: a type catalog's names are unique
+    and never the language's."""
 
     name: str
 
 
-# The one primitive the language declares: a filter's predicate needs it.
+# The primitives the language declares. A filter's predicate is a `bool`;
+# a value of type `type` is a type, such as the value of the name `int`.
 BOOL = PrimitiveType("bool")
+TYPE = PrimitiveType("type")
 
 # The type of a cast target and of a conversion's ends.
 type ScalarType = PrimitiveType

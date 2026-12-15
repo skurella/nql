@@ -82,12 +82,16 @@ PARSE_ERROR_QUERIES = [
     "-- only a comment",
     "sum(  -- unfinished",
     "{x: 1}\n-- a comment\n{x}",
-    # `!` is postfix, and `??` needs two sides.
+    # `!` and `?` are postfix, and `??` needs two sides: the lexer takes
+    # the longest match, so `int??` is `int ??`.
     "!five",
     "r5!{f}",
     "five!(1)",
+    "?int",
     "five ?? ?? 0",
     "five ? ? 0",
+    "int??",
+    "int???",
 ]
 
 # --- Literals ----------------------------------------------------------------
@@ -296,6 +300,16 @@ def test_parse_boolean_expression(ast_matches_snapshot: Callable[[str], bool], s
         "five!=5",
         "five!!=5",
         "five ! = 5",
+        # `?` binds like `!`, and `int? ?? x` needs the space between `?` and
+        # `??`.
+        "int?",
+        "rows.mark?",
+        "-int?",
+        "f(x)?",
+        "x?.a",
+        "x?!",
+        "int ? ?",
+        "int? ?? x",
     ],
 )
 def test_parse_optional_operators(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:

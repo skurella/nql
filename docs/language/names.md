@@ -1,7 +1,7 @@
 ---
 type: language
 title: "Names"
-summary: "A bare name resolves nearest first, the catalog last, and denotes the whole value it resolves to."
+summary: "A bare name resolves nearest first, then the catalog, then the type names, and denotes the whole value it resolves to."
 status: implemented
 ---
 
@@ -20,10 +20,11 @@ A name resolves nearest first. Inside a struct projection `x.{…}` that is: a
 field written earlier in the struct; then the bound name (`it`, or a
 [binder's](it-and-binders.md) name); then a field of the current
 element; then whatever the name means where the projection is written,
-outward through each enclosing construct; and the catalog last. The
-first that has the name wins, so a name written in the query shadows a
-catalog table of the same name. A name found nowhere is an annotation
-error.
+outward through each enclosing construct; then the catalog; and the
+names of the primitive types ([types as values](primitives.md#types-as-values))
+last. The first that has the name wins, so a name written in the query
+shadows a catalog table of the same name, and either hides a type of
+that name. A name found nowhere is an annotation error.
 
 In the example below, each race has a nested table field named
 `results`:
