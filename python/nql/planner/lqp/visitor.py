@@ -12,9 +12,9 @@ class Slot(NamedTuple):
     """One slot of an LQP node: the `attribute`, the name of the node's
     dataclass field holding the slot (`"fields"` for every projection field,
     `"elements"` for every list literal element, `"arguments"` for every
-    argument of a scalar function), the slot's `role` (a projection field's
-    name, a list literal element's or an argument's index, otherwise the
-    attribute),
+    argument of a function), the slot's `role` (a projection field's name, a
+    list literal element's index, the name of an argument's parameter,
+    otherwise the attribute),
     and the `child` node in it."""
 
     attribute: str
@@ -44,9 +44,10 @@ def _slots(node: lqp.LQPNode) -> tuple[Slot, ...]:
             return (Slot("input", "input", input_node), Slot("key", "key", key_node))
         case lqp.FlattenNode(input=input_node):
             return (Slot("input", "input", input_node),)
-        case lqp.ScalarFunctionNode(arguments=arguments):
+        case lqp.FunctionNode(signature=signature, arguments=arguments):
             return tuple(
-                Slot("arguments", str(index), argument) for index, argument in enumerate(arguments)
+                Slot("arguments", name, argument)
+                for name, argument in zip(signature.parameter_names, arguments, strict=True)
             )
         case lqp.CoalesceNode(value=value, fallback=fallback):
             return (Slot("value", "value", value), Slot("fallback", "fallback", fallback))

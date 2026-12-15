@@ -329,7 +329,7 @@ class Executor:
                     len(cardinality_of(output_type)) - 1,
                     len(cardinality_of(input_node.output_type)),
                 )
-            case lqp.ScalarFunctionNode(signature=signature, arguments=arguments):
+            case lqp.FunctionNode(signature=signature, arguments=arguments):
                 argument_values = [self._value(argument) for argument in arguments]
                 return _pointwise(
                     len(cardinality_of(node.output_type)),

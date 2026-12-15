@@ -17,7 +17,7 @@ an edge, and where a computation like `a + 1` lives in the graph.
 The LQP is an **operator graph**:
 
 - An LQP node is an **operator** producing a single value. The
-  value's *type* may be scalar (a literal, a scalar `ScalarFunction`)
+  value's *type* may be scalar (a literal, a scalar `Function`)
   or complex (a struct with several fields, or a table — a struct
   whose own type carries non-empty cardinality, materialized as a
   list of row-shaped values).
@@ -56,7 +56,7 @@ struct constructors, struct projections, scans, filters and lifts
 — is a top-level LQP node in one DAG. There is no separate
 "expression" tier nested inside operators.
 
-**One node kind, one DAG.** `LiteralNode`, `ScalarFunctionNode`,
+**One node kind, one DAG.** `LiteralNode`, `FunctionNode`,
 `ProjectionNode`, etc. are all peers in the same
 graph; references between them are direct edges.
 
@@ -70,13 +70,13 @@ flowchart BT
     Struct["Struct"]
     Lit2["Lit(2)"]
     AccessA["FieldAccess(a)"]
-    Call["ScalarFunction +"]
+    Call["Function +"]
     Proj["Projection"]
 
     Lit1 -- "a:" --> Struct
     Struct -- "input" --> AccessA
-    AccessA -- "0" --> Call
-    Lit2 -- "1" --> Call
+    AccessA -- "left" --> Call
+    Lit2 -- "right" --> Call
     AccessA -- "b:" --> Proj
     Call -- "c:" --> Proj
 
@@ -88,7 +88,7 @@ flowchart BT
     class AccessA access
 ```
 
-[How names become edges](name-lowering.md) says why `Call.arguments[0]` and
+[How names become edges](name-lowering.md) says why `Function.left` and
 `Proj.b:` point at one shared node.
 
 Properties of this design:
@@ -97,14 +97,14 @@ Properties of this design:
   is poke-able from the outside.
 - Sharing is *possible* across the whole query — two struct projections
   that both compute `a + 2` off the same struct *can* share the
-  same `ScalarFunction` node (and the same `FieldAccess(a)`
+  same `Function` node (and the same `FieldAccess(a)`
   underneath it). In today's builder a name lowers to the node it
   resolved to, so references to a sibling field or to a bound name
   share that node ([how names become edges](name-lowering.md) says
   which field reads do); a name that needs a lift gets its own
   `LiftNode` over that node at each reference. Expressions are
   never compared: a textually-repeated `a + 2` lowers to two separate
-  `ScalarFunction`s, and each read of a catalog name is its own `ScanNode`; a future CSE pass would coalesce
+  `Function`s, and each read of a catalog name is its own `ScanNode`; a future CSE pass would coalesce
   structurally-equal subtrees. The point for the design is that
   single-tier *allows* cross-operator sharing without restructuring
   — two-tier doesn't, regardless of pass.
@@ -118,14 +118,14 @@ planners does not settle the choice.
 
 ## Behavior is type-directed
 
-A `ScalarFunction(+, lhs, rhs)`
+A `Function(+, lhs, rhs)`
 doesn't carry a row-context marker; its behavior is decided by
 the *types* of its inputs. Today's dispatch is strict: at least one
 operand must be one value per row of the enclosing context `K`; two
 operands that are both lists in each row are an annotation error.
 Broadcasting the per-row operand over the other is represented by an
 explicit `LiftNode` (`zip_depth = len(K)`) inserted by the LQP builder,
-so the ScalarFunction node itself still only sees matching cardinalities —
+so the Function node itself still only sees matching cardinalities —
 keeping the dispatch table small.
 The builder's type inference is the dispatch table.
 
@@ -222,7 +222,7 @@ of `{a: 1}.{b: a, c: b + 2}` above:
   directly. Here that rewrites
   `FieldAccess(Projection{a: Lit(1)}, "a")` to `Lit(1)`,
   collapsing both the access and the dependence on the struct literal's `ProjectionNode`.
-- *Constant folding*: `ScalarFunction(+, Lit(1), Lit(2)) → Lit(3)`.
+- *Constant folding*: `Function(+, Lit(1), Lit(2)) → Lit(3)`.
 - *Projection elimination*: a passthrough struct projection whose
   fields are all single-source can be replaced by its input.
 

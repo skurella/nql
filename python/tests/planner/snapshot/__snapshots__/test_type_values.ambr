@@ -9,8 +9,8 @@
   type: type
   plan:
     %0 = literal int : type
-    %1 = scalar_function ? %0 : type
-    %2 = scalar_function ? %1 : type
+    %1 = function ? %0 : type
+    %2 = function ? %1 : type
   execution error:
     type 'int?' is already optional
   '''
@@ -64,7 +64,7 @@
     %3 = literal bool : type
     %4 = list_literal [%2, %3] depth 0 : type @ (B,)
     %5 = list_literal [%1, %4] depth 0 : type @ (C, D)
-    %6 = scalar_function ? %5 : type @ (C, D)
+    %6 = function ? %5 : type @ (C, D)
   result:
     [
       [
@@ -90,9 +90,9 @@
   plan:
     %0 = literal int : type
     %1 = literal text : type
-    %2 = scalar_function ? %1 : type
+    %2 = function ? %1 : type
     %3 = list_literal [%0, %2] depth 0 : type @ (A,)
-    %4 = scalar_function ? %3 : type @ (A,)
+    %4 = function ? %3 : type @ (A,)
   execution error:
     type 'text?' is already optional
   '''
@@ -109,7 +109,7 @@
   plan:
     %0 = literal int : type
     %1 = literal text : type
-    %2 = scalar_function ? %1 : type
+    %2 = function ? %1 : type
     %3 = list_literal [%0, %2] depth 0 : type @ (A,)
   result:
     [
@@ -127,7 +127,7 @@
   type: type
   plan:
     %0 = literal bool : type
-    %1 = scalar_function ? %0 : type
+    %1 = function ? %0 : type
   result:
     "bool?"
   '''
@@ -158,9 +158,9 @@
   plan:
     %0 = literal int : type
     %1 = literal text : type
-    %2 = scalar_function ? %1 : type
+    %2 = function ? %1 : type
     %3 = list_literal [%0, %2] depth 0 : type @ (A,)
-    %4 = scalar_function ? %3 : type @ (A,)
+    %4 = function ? %3 : type @ (A,)
     %5 = aggregate count %4 : int
   result:
     2
@@ -220,8 +220,8 @@
   type: type
   plan:
     %0 = literal int : type
-    %1 = scalar_function ? %0 : type
-    %2 = scalar_function ? %1 : type
+    %1 = function ? %0 : type
+    %2 = function ? %1 : type
   execution error:
     type 'int?' is already optional
   '''
@@ -262,7 +262,7 @@
   type: type
   plan:
     %0 = literal int : type
-    %1 = scalar_function ? %0 : type
+    %1 = function ? %0 : type
   result:
     "int?"
   '''
@@ -305,7 +305,7 @@
     %0 = literal float : type
     %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %2 = lift %0 to %1 zip_depth 0 : type @ (A,)
-    %3 = scalar_function ? %2 : type @ (A,)
+    %3 = function ? %2 : type @ (A,)
   result:
     [
       "float?",
@@ -400,10 +400,10 @@
     %2 = field_access %1 "mark" : int @ (A,)
     %3 = literal 1000 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
-    %5 = scalar_function > %2 %4 : bool @ (A,)
+    %5 = function > %2 %4 : bool @ (A,)
     %6 = filter %1 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
     %7 = lift %0 to %6 zip_depth 0 : type @ (B,)
-    %8 = scalar_function ? %7 : type @ (B,)
+    %8 = function ? %7 : type @ (B,)
   result:
     []
   '''
@@ -471,7 +471,7 @@
     %0 = literal int : type
     %1 = projection {a: %0} : {a: type}
     %2 = field_access %1 "a" : type
-    %3 = scalar_function ? %2 : type
+    %3 = function ? %2 : type
   result:
     "int?"
   '''
@@ -537,7 +537,7 @@
   plan:
     %0 = literal int : type
     %1 = literal text : type
-    %2 = scalar_function ? %1 : type
+    %2 = function ? %1 : type
     %3 = projection {t: %0, u: %2} : {t: type, u: type}
   result:
     {

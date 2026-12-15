@@ -208,7 +208,7 @@ class ScalarFunction(Function, ScalarOp):
     operand is (docs/language/operators.md). The operators other than `??`
     are scalar functions. Its arguments are positional, as many as one of
     its signatures has parameters; `build` chooses the signature by the
-    arguments' element types and builds a `ScalarFunctionNode`."""
+    arguments' element types and builds a `FunctionNode`."""
 
     def build(self, call: Call) -> lqp.LQPNode:
         arguments = call.positional_arguments()
@@ -238,7 +238,7 @@ class ScalarFunction(Function, ScalarOp):
         )
         match converted:
             case (operand,):
-                return lqp.ScalarFunctionNode(
+                return lqp.FunctionNode(
                     output_type=wrap(
                         NqlType(
                             signature.result, optional=element_of(operand.output_type).optional
@@ -282,7 +282,7 @@ class ScalarFunction(Function, ScalarOp):
         # with those rows.
         lifted_left = call.lift(left, right, left_argument.span)
         lifted_right = call.lift(right, lifted_left, right_argument.span)
-        return lqp.ScalarFunctionNode(
+        return lqp.FunctionNode(
             # A null operand gives null. The lifted operands share their axes,
             # so only the element can differ.
             output_type=wrap(

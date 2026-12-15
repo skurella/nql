@@ -20,7 +20,7 @@ customer.{doubled: age * 2}
 ```
 
 `age * 2` would need to know it is inside a struct projection over a table in order to
-run per row. That conflicts with single-tier LQP, where `ScalarFunctionNode`
+run per row. That conflicts with single-tier LQP, where `FunctionNode`
 is a peer node with its own output type. Cardinality keeps the row
 context on the expression's type instead.
 

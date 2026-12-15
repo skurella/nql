@@ -49,7 +49,7 @@ def _binary(name: str, depth: int, left: Value, right: Value) -> Value:
     catalog = SchemaCatalog()
     catalog.register("left", operand_type, left)
     catalog.register("right", operand_type, right)
-    node = lqp.ScalarFunctionNode(
+    node = lqp.FunctionNode(
         output_type=wrap(NqlType(signature.result, optional=True), _AXES[:depth]),
         signature=signature,
         arguments=(
@@ -68,7 +68,7 @@ def _unary(name: str, depth: int, operand: Value) -> Value:
     operand_type = _operand_type(name, depth)
     catalog = SchemaCatalog()
     catalog.register("operand", operand_type, operand)
-    node = lqp.ScalarFunctionNode(
+    node = lqp.FunctionNode(
         output_type=wrap(NqlType(signature.result, optional=True), _AXES[:depth]),
         signature=signature,
         arguments=(lqp.ScanNode(output_type=operand_type, key="operand"),),

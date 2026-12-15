@@ -434,7 +434,7 @@ class ScanNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
-class ScalarFunctionNode(AbstractLQPNode):
+class FunctionNode(AbstractLQPNode):
     """A call of a scalar function, such as `left + right` or `-operand`,
     through `signature`, the one of the function's signatures the LQP
     builder chose (the function is its `declared_by`): the arguments'
@@ -445,21 +445,20 @@ class ScalarFunctionNode(AbstractLQPNode):
     arguments: tuple[LQPNode, ...]
 
     def __post_init__(self) -> None:
-        assert self.arguments, "ScalarFunctionNode has no arguments"
+        assert self.arguments, "FunctionNode has no arguments"
         # The signature is one of the function's, takes the arguments'
         # elements and types the output.
         function = self.signature.declared_by
         assert any(signature is self.signature for signature in function.signatures), (
-            f"ScalarFunctionNode signature {self.signature.parameters}"
-            f" is not one of {function.name}'s"
+            f"FunctionNode signature {self.signature.parameters} is not one of {function.name}'s"
         )
         argument_elements = tuple(element_kind(argument.output_type) for argument in self.arguments)
         assert argument_elements == self.signature.parameters, (
-            f"ScalarFunctionNode signature {self.signature.parameters}"
+            f"FunctionNode signature {self.signature.parameters}"
             f" does not take its arguments {argument_elements}"
         )
         assert element_kind(self.output_type) == self.signature.result, (
-            "ScalarFunctionNode output element is not its signature's result"
+            "FunctionNode output element is not its signature's result"
         )
         # The arguments and the output share their axes, and the output is
         # optional where an argument is.
@@ -467,12 +466,12 @@ class ScalarFunctionNode(AbstractLQPNode):
         for index, argument in enumerate(self.arguments):
             argument_cardinality = cardinality_of(argument.output_type)
             assert same_cardinality(argument_cardinality, output_cardinality), (
-                f"ScalarFunctionNode argument {index} {argument_cardinality}"
+                f"FunctionNode argument {index} {argument_cardinality}"
                 f" differs from output {output_cardinality}"
             )
         any_optional = any(element_of(argument.output_type).optional for argument in self.arguments)
         assert element_of(self.output_type).optional == any_optional, (
-            "ScalarFunctionNode output is not optional exactly where an argument is"
+            "FunctionNode output is not optional exactly where an argument is"
         )
 
 
@@ -682,7 +681,7 @@ type LQPNode = (
     | FilterNode
     | GroupByNode
     | FlattenNode
-    | ScalarFunctionNode
+    | FunctionNode
     | AggregateNode
     | ScanNode
     | CastNode

@@ -25,7 +25,7 @@ FieldAccess(name)     : text @ (A,)
 FieldAccess(age)      : int @ (A,)
 Lit(2)                : int @ ()
 Lift(Lit(2))          : int @ (A,)
-ScalarFunction(*, age, Lift(Lit(2))) : int @ (A,)  # both inputs are @ (A,)
+Function(*, age, Lift(Lit(2))) : int @ (A,)  # both inputs are @ (A,)
 Projection            : struct{name: text, doubled: int} @ (A,)
 ```
 

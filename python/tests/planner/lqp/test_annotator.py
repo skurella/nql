@@ -243,8 +243,10 @@ def test_a_tie_between_operator_signatures_is_ambiguous(parser: Parser) -> None:
     """With `int -> float` and `int -> decimal` both implicit,
     `1 + 1` fits `+` on floats and on decimals alike."""
     float_and_decimal: tuple[Signature[ScalarOp, ScalarApply], ...] = (
-        Signature((FLOAT, FLOAT), FLOAT, _identity_binary),
-        Signature((_DECIMAL, _DECIMAL), _DECIMAL, _identity_binary),
+        Signature((FLOAT, FLOAT), FLOAT, _identity_binary, parameter_names=("left", "right")),
+        Signature(
+            (_DECIMAL, _DECIMAL), _DECIMAL, _identity_binary, parameter_names=("left", "right")
+        ),
     )
     functions = FunctionCatalog(
         {"+": ScalarFunction("+", float_and_decimal, takes_null_and_error_elements=False)}
@@ -253,7 +255,7 @@ def test_a_tie_between_operator_signatures_is_ambiguous(parser: Parser) -> None:
     with pytest.raises(AnnotationError, match="operator '\\+' is ambiguous for these types"):
         _build("1 + 1", parser, functions=functions, type_catalog=type_catalog)
     plan = _build("1 + 1.5", parser, functions=functions, type_catalog=type_catalog)
-    assert isinstance(plan, lqp.ScalarFunctionNode)
+    assert isinstance(plan, lqp.FunctionNode)
     assert plan.signature.parameters == (FLOAT, FLOAT)
 
 
@@ -268,11 +270,11 @@ def test_minus_is_one_function_of_one_or_two_arguments(parser: Parser) -> None:
     minus = default_catalog.SCALAR_FUNCTIONS["-"]
     assert {len(signature.parameters) for signature in minus.signatures} == {1, 2}
     negation = _build("-1", parser)
-    assert isinstance(negation, lqp.ScalarFunctionNode)
+    assert isinstance(negation, lqp.FunctionNode)
     assert negation.signature.declared_by is minus
     assert len(negation.arguments) == 1
     subtraction = _build("2 - 1", parser)
-    assert isinstance(subtraction, lqp.ScalarFunctionNode)
+    assert isinstance(subtraction, lqp.FunctionNode)
     assert subtraction.signature.declared_by is minus
     assert len(subtraction.arguments) == 2
 
@@ -303,11 +305,16 @@ def _functions_with_scalar_calls() -> FunctionCatalog:
     """The default catalog, and `neg` and `sub`: scalar functions called by
     name, `sub` with one argument (negation) or two."""
     neg = ScalarFunction(
-        "neg", (Signature((INT,), INT, _negate),), takes_null_and_error_elements=False
+        "neg",
+        (Signature((INT,), INT, _negate, parameter_names=("operand",)),),
+        takes_null_and_error_elements=False,
     )
     sub = ScalarFunction(
         "sub",
-        (Signature((INT,), INT, _negate), Signature((INT, INT), INT, _subtract)),
+        (
+            Signature((INT,), INT, _negate, parameter_names=("operand",)),
+            Signature((INT, INT), INT, _subtract, parameter_names=("left", "right")),
+        ),
         takes_null_and_error_elements=False,
     )
     return FunctionCatalog(
@@ -357,15 +364,17 @@ def test_a_scalar_function_called_by_name_checks_its_arguments(
 def test_an_operator_without_a_signature_for_its_operands_is_unknown(parser: Parser) -> None:
     """A catalog whose `-` only subtracts has no unary `-`."""
     minus = ScalarFunction(
-        "-", (Signature((INT, INT), INT, _subtract),), takes_null_and_error_elements=False
+        "-",
+        (Signature((INT, INT), INT, _subtract, parameter_names=("left", "right")),),
+        takes_null_and_error_elements=False,
     )
     functions = FunctionCatalog({"-": minus})
     with pytest.raises(AnnotationError, match="unknown unary operator '-'"):
         _build("-1", parser, functions=functions)
-    assert isinstance(_build("2 - 1", parser, functions=functions), lqp.ScalarFunctionNode)
+    assert isinstance(_build("2 - 1", parser, functions=functions), lqp.FunctionNode)
 
 
 def test_not_with_parentheses_is_the_operator(parser: Parser) -> None:
     plan = _build("not(true)", parser)
-    assert isinstance(plan, lqp.ScalarFunctionNode)
+    assert isinstance(plan, lqp.FunctionNode)
     assert plan.signature.declared_by is default_catalog.SCALAR_FUNCTIONS["not"]

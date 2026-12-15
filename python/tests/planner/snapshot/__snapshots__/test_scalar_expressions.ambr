@@ -10,7 +10,7 @@
   plan:
     %0 = literal 'hello' : text
     %1 = literal 'world' : text
-    %2 = scalar_function != %0 %1 : bool
+    %2 = function != %0 %1 : bool
   result:
     true
   '''
@@ -26,7 +26,7 @@
   plan:
     %0 = literal 'hello' : text
     %1 = literal 'world' : text
-    %2 = scalar_function = %0 %1 : bool
+    %2 = function = %0 %1 : bool
   result:
     false
   '''
@@ -44,9 +44,9 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 2 : int
-    %2 = scalar_function + %0 %1 : int
+    %2 = function + %0 %1 : int
     %3 = literal 3 : int
-    %4 = scalar_function * %2 %3 : int
+    %4 = function * %2 %3 : int
   result:
     9
   '''
@@ -66,11 +66,11 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 2 : int
-    %2 = scalar_function < %0 %1 : bool
+    %2 = function < %0 %1 : bool
     %3 = literal 3 : int
     %4 = literal 1 : int
-    %5 = scalar_function > %3 %4 : bool
-    %6 = scalar_function and %2 %5 : bool
+    %5 = function > %3 %4 : bool
+    %6 = function and %2 %5 : bool
   result:
     true
   '''
@@ -87,8 +87,8 @@
   plan:
     %0 = literal 2 : int
     %1 = literal 3 : int
-    %2 = scalar_function + %0 %1 : int
-    %3 = scalar_function - %2 : int
+    %2 = function + %0 %1 : int
+    %3 = function - %2 : int
   result:
     -5
   '''
@@ -105,8 +105,8 @@
   plan:
     %0 = literal 7 : int
     %1 = literal 3 : int
-    %2 = scalar_function % %0 %1 : int
-    %3 = scalar_function - %2 : int
+    %2 = function % %0 %1 : int
+    %3 = function - %2 : int
   result:
     -1
   '''
@@ -120,7 +120,7 @@
   type: float
   plan:
     %0 = literal 1.0 : float
-    %1 = scalar_function - %0 : float
+    %1 = function - %0 : float
   result:
     -1.0
   '''
@@ -134,7 +134,7 @@
   type: int
   plan:
     %0 = literal 1 : int
-    %1 = scalar_function - %0 : int
+    %1 = function - %0 : int
   result:
     -1
   '''
@@ -148,7 +148,7 @@
   type: int
   plan:
     %0 = literal 5 : int
-    %1 = scalar_function - %0 : int
+    %1 = function - %0 : int
   result:
     -5
   '''
@@ -165,10 +165,10 @@
   type: int
   plan:
     %0 = literal 7 : int
-    %1 = scalar_function - %0 : int
+    %1 = function - %0 : int
     %2 = literal 3 : int
-    %3 = scalar_function - %2 : int
-    %4 = scalar_function % %1 %3 : int
+    %3 = function - %2 : int
+    %4 = function % %1 %3 : int
   result:
     -1
   '''
@@ -184,9 +184,9 @@
   type: int
   plan:
     %0 = literal 7 : int
-    %1 = scalar_function - %0 : int
+    %1 = function - %0 : int
     %2 = literal 3 : int
-    %3 = scalar_function % %1 %2 : int
+    %3 = function % %1 %2 : int
   result:
     2
   '''
@@ -203,10 +203,10 @@
   type: int
   plan:
     %0 = literal 7 : int
-    %1 = scalar_function - %0 : int
+    %1 = function - %0 : int
     %2 = literal 2 : int
-    %3 = scalar_function - %2 : int
-    %4 = scalar_function // %1 %3 : int
+    %3 = function - %2 : int
+    %4 = function // %1 %3 : int
   result:
     3
   '''
@@ -222,9 +222,9 @@
   type: int
   plan:
     %0 = literal 7 : int
-    %1 = scalar_function - %0 : int
+    %1 = function - %0 : int
     %2 = literal 2 : int
-    %3 = scalar_function // %1 %2 : int
+    %3 = function // %1 %2 : int
   result:
     -4
   '''
@@ -240,10 +240,10 @@
   type: float
   plan:
     %0 = literal 7.5 : float
-    %1 = scalar_function - %0 : float
+    %1 = function - %0 : float
     %2 = literal 2 : int
     %3 = cast %2 to float : float
-    %4 = scalar_function % %1 %3 : float
+    %4 = function % %1 %3 : float
   result:
     0.5
   '''
@@ -269,7 +269,7 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 2 : int
-    %2 = scalar_function != %0 %1 : bool
+    %2 = function != %0 %1 : bool
   result:
     true
   '''
@@ -286,7 +286,7 @@
     %0 = literal 1 : int
     %1 = cast %0 to float : float
     %2 = literal 2.0 : float
-    %3 = scalar_function + %1 %2 : float
+    %3 = function + %1 %2 : float
   result:
     3.0
   '''
@@ -302,7 +302,7 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 2 : int
-    %2 = scalar_function + %0 %1 : int
+    %2 = function + %0 %1 : int
   result:
     3
   '''
@@ -321,8 +321,8 @@
     %0 = literal 1 : int
     %1 = literal 7 : int
     %2 = literal 4 : int
-    %3 = scalar_function % %1 %2 : int
-    %4 = scalar_function + %0 %3 : int
+    %3 = function % %1 %2 : int
+    %4 = function + %0 %3 : int
   result:
     4
   '''
@@ -348,7 +348,7 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 2 : int
-    %2 = scalar_function - %0 %1 : int
+    %2 = function - %0 %1 : int
   result:
     -1
   '''
@@ -364,7 +364,7 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 1 : int
-    %2 = scalar_function / %0 %1 : float
+    %2 = function / %0 %1 : float
   result:
     1.0
   '''
@@ -384,11 +384,11 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 2 : int
-    %2 = scalar_function < %0 %1 : bool
+    %2 = function < %0 %1 : bool
     %3 = literal 3 : int
     %4 = literal 4 : int
-    %5 = scalar_function > %3 %4 : bool
-    %6 = scalar_function or %2 %5 : bool
+    %5 = function > %3 %4 : bool
+    %6 = function or %2 %5 : bool
   result:
     true
   '''
@@ -404,7 +404,7 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 2 : int
-    %2 = scalar_function < %0 %1 : bool
+    %2 = function < %0 %1 : bool
   result:
     true
   '''
@@ -421,7 +421,7 @@
     %0 = literal 1 : int
     %1 = cast %0 to float : float
     %2 = literal 1.0 : float
-    %3 = scalar_function = %1 %2 : bool
+    %3 = function = %1 %2 : bool
   result:
     true
   '''
@@ -437,7 +437,7 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 1 : int
-    %2 = scalar_function = %0 %1 : bool
+    %2 = function = %0 %1 : bool
   result:
     true
   '''
@@ -454,7 +454,7 @@
     %0 = literal 1.0 : float
     %1 = literal 2 : int
     %2 = cast %1 to float : float
-    %3 = scalar_function + %0 %2 : float
+    %3 = function + %0 %2 : float
   result:
     3.0
   '''
@@ -470,7 +470,7 @@
   plan:
     %0 = literal 10 : int
     %1 = literal 3 : int
-    %2 = scalar_function - %0 %1 : int
+    %2 = function - %0 %1 : int
   result:
     7
   '''
@@ -488,8 +488,8 @@
     %0 = literal 10 : int
     %1 = cast %0 to float : float
     %2 = literal 4.0 : float
-    %3 = scalar_function - %2 : float
-    %4 = scalar_function / %1 %3 : float
+    %3 = function - %2 : float
+    %4 = function / %1 %3 : float
   result:
     -2.5
   '''
@@ -506,7 +506,7 @@
     %0 = literal 10 : int
     %1 = cast %0 to float : float
     %2 = literal 4.0 : float
-    %3 = scalar_function / %1 %2 : float
+    %3 = function / %1 %2 : float
   result:
     2.5
   '''
@@ -523,7 +523,7 @@
     %0 = literal 10.0 : float
     %1 = literal 4 : int
     %2 = cast %1 to float : float
-    %3 = scalar_function / %0 %2 : float
+    %3 = function / %0 %2 : float
   result:
     2.5
   '''
@@ -541,9 +541,9 @@
   plan:
     %0 = literal 100 : int
     %1 = literal 5 : int
-    %2 = scalar_function // %0 %1 : int
+    %2 = function // %0 %1 : int
     %3 = literal 2 : int
-    %4 = scalar_function // %2 %3 : int
+    %4 = function // %2 %3 : int
   result:
     10
   '''
@@ -559,7 +559,7 @@
   plan:
     %0 = literal 11 : int
     %1 = literal 2 : int
-    %2 = scalar_function / %0 %1 : float
+    %2 = function / %0 %1 : float
   result:
     5.5
   '''
@@ -577,9 +577,9 @@
   plan:
     %0 = literal 2 : int
     %1 = literal 3 : int
-    %2 = scalar_function * %0 %1 : int
+    %2 = function * %0 %1 : int
     %3 = literal 1 : int
-    %4 = scalar_function + %2 %3 : int
+    %4 = function + %2 %3 : int
   result:
     7
   '''
@@ -595,7 +595,7 @@
   plan:
     %0 = literal 2 : int
     %1 = literal 3 : int
-    %2 = scalar_function * %0 %1 : int
+    %2 = function * %0 %1 : int
   result:
     6
   '''
@@ -613,9 +613,9 @@
   plan:
     %0 = literal 2 : int
     %1 = literal 7 : int
-    %2 = scalar_function * %0 %1 : int
+    %2 = function * %0 %1 : int
     %3 = literal 4 : int
-    %4 = scalar_function % %2 %3 : int
+    %4 = function % %2 %3 : int
   result:
     2
   '''
@@ -631,7 +631,7 @@
   plan:
     %0 = literal 2 : int
     %1 = literal 2 : int
-    %2 = scalar_function <= %0 %1 : bool
+    %2 = function <= %0 %1 : bool
   result:
     true
   '''
@@ -647,7 +647,7 @@
   plan:
     %0 = literal 3 : int
     %1 = literal 2 : int
-    %2 = scalar_function > %0 %1 : bool
+    %2 = function > %0 %1 : bool
   result:
     true
   '''
@@ -664,8 +664,8 @@
   plan:
     %0 = literal 7 : int
     %1 = literal 3 : int
-    %2 = scalar_function - %1 : int
-    %3 = scalar_function % %0 %2 : int
+    %2 = function - %1 : int
+    %3 = function % %0 %2 : int
   result:
     -2
   '''
@@ -682,7 +682,7 @@
     %0 = literal 7 : int
     %1 = cast %0 to float : float
     %2 = literal 2.5 : float
-    %3 = scalar_function % %1 %2 : float
+    %3 = function % %1 %2 : float
   result:
     2.0
   '''
@@ -700,9 +700,9 @@
   plan:
     %0 = literal 7 : int
     %1 = literal 3 : int
-    %2 = scalar_function % %0 %1 : int
+    %2 = function % %0 %1 : int
     %3 = literal 2 : int
-    %4 = scalar_function % %2 %3 : int
+    %4 = function % %2 %3 : int
   result:
     1
   '''
@@ -718,7 +718,7 @@
   plan:
     %0 = literal 7 : int
     %1 = literal 3 : int
-    %2 = scalar_function % %0 %1 : int
+    %2 = function % %0 %1 : int
   result:
     1
   '''
@@ -736,9 +736,9 @@
   plan:
     %0 = literal 7 : int
     %1 = literal 4 : int
-    %2 = scalar_function % %0 %1 : int
+    %2 = function % %0 %1 : int
     %3 = literal 2 : int
-    %4 = scalar_function * %2 %3 : int
+    %4 = function * %2 %3 : int
   result:
     6
   '''
@@ -756,10 +756,10 @@
   plan:
     %0 = literal 7 : int
     %1 = literal 2 : int
-    %2 = scalar_function / %0 %1 : float
+    %2 = function / %0 %1 : float
     %3 = literal 3 : int
     %4 = cast %3 to float : float
-    %5 = scalar_function % %2 %4 : float
+    %5 = function % %2 %4 : float
   result:
     0.5
   '''
@@ -775,7 +775,7 @@
   plan:
     %0 = literal 7 : int
     %1 = literal 2 : int
-    %2 = scalar_function / %0 %1 : float
+    %2 = function / %0 %1 : float
   result:
     3.5
   '''
@@ -792,8 +792,8 @@
   plan:
     %0 = literal 7 : int
     %1 = literal 2 : int
-    %2 = scalar_function - %1 : int
-    %3 = scalar_function // %0 %2 : int
+    %2 = function - %1 : int
+    %3 = function // %0 %2 : int
   result:
     -4
   '''
@@ -811,9 +811,9 @@
   plan:
     %0 = literal 7 : int
     %1 = literal 2 : int
-    %2 = scalar_function // %0 %1 : int
+    %2 = function // %0 %1 : int
     %3 = literal 3 : int
-    %4 = scalar_function % %2 %3 : int
+    %4 = function % %2 %3 : int
   result:
     0
   '''
@@ -835,13 +835,13 @@
   plan:
     %0 = literal 7 : int
     %1 = literal 2 : int
-    %2 = scalar_function // %0 %1 : int
+    %2 = function // %0 %1 : int
     %3 = literal 2 : int
-    %4 = scalar_function * %2 %3 : int
+    %4 = function * %2 %3 : int
     %5 = literal 7 : int
     %6 = literal 2 : int
-    %7 = scalar_function % %5 %6 : int
-    %8 = scalar_function + %4 %7 : int
+    %7 = function % %5 %6 : int
+    %8 = function + %4 %7 : int
   result:
     7
   '''
@@ -857,7 +857,7 @@
   plan:
     %0 = literal 7 : int
     %1 = literal 2 : int
-    %2 = scalar_function // %0 %1 : int
+    %2 = function // %0 %1 : int
   result:
     3
   '''
@@ -874,7 +874,7 @@
     %0 = literal 7.5 : float
     %1 = literal 2 : int
     %2 = cast %1 to float : float
-    %3 = scalar_function % %0 %2 : float
+    %3 = function % %0 %2 : float
   result:
     1.5
   '''
@@ -896,7 +896,7 @@
     %1 = field_access %0 "distinction_mark" : int
     %2 = scan 'grading' : {pass_mark: int, distinction_mark: int}
     %3 = field_access %2 "pass_mark" : int
-    %4 = scalar_function - %1 %3 : int
+    %4 = function - %1 %3 : int
   result:
     20
   '''
@@ -918,7 +918,7 @@
     %1 = field_access %0 "pass_mark" : int
     %2 = scan 'grading' : {pass_mark: int, distinction_mark: int}
     %3 = field_access %2 "distinction_mark" : int
-    %4 = scalar_function + %1 %3 : int
+    %4 = function + %1 %3 : int
   result:
     120
   '''
@@ -935,8 +935,8 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 1 : int
-    %2 = scalar_function = %0 %1 : bool
-    %3 = scalar_function not %2 : bool
+    %2 = function = %0 %1 : bool
+    %3 = function not %2 : bool
   result:
     false
   '''
@@ -955,10 +955,10 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 1 : int
-    %2 = scalar_function = %0 %1 : bool
-    %3 = scalar_function not %2 : bool
+    %2 = function = %0 %1 : bool
+    %3 = function not %2 : bool
     %4 = literal False : bool
-    %5 = scalar_function and %3 %4 : bool
+    %5 = function and %3 %4 : bool
   result:
     false
   '''
@@ -975,8 +975,8 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 2 : int
-    %2 = scalar_function = %0 %1 : bool
-    %3 = scalar_function not %2 : bool
+    %2 = function = %0 %1 : bool
+    %3 = function not %2 : bool
   result:
     true
   '''
@@ -991,8 +991,8 @@
   type: bool
   plan:
     %0 = literal True : bool
-    %1 = scalar_function not %0 : bool
-    %2 = scalar_function not %1 : bool
+    %1 = function not %0 : bool
+    %2 = function not %1 : bool
   result:
     true
   '''
@@ -1008,9 +1008,9 @@
   type: bool
   plan:
     %0 = literal True : bool
-    %1 = scalar_function not %0 : bool
+    %1 = function not %0 : bool
     %2 = literal True : bool
-    %3 = scalar_function or %1 %2 : bool
+    %3 = function or %1 %2 : bool
   result:
     true
   '''
@@ -1024,7 +1024,7 @@
   type: bool
   plan:
     %0 = literal True : bool
-    %1 = scalar_function not %0 : bool
+    %1 = function not %0 : bool
   result:
     false
   '''
@@ -1044,7 +1044,7 @@
     %1 = field_access %0 "grade" : int @ (A,)
     %2 = literal 90 : int
     %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
-    %4 = scalar_function > %1 %3 : bool @ (A,)
+    %4 = function > %1 %3 : bool @ (A,)
   result:
     [
       true,
@@ -1072,7 +1072,7 @@
     %1 = field_access %0 "grade" : int @ (A,)
     %2 = literal 5 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = scalar_function + %1 %3 : int @ (A,)
+    %4 = function + %1 %3 : int @ (A,)
     %5 = projection from %0 {adjusted: %4} : {adjusted: int} @ (A,)
   result:
     [
@@ -1111,7 +1111,7 @@
     %1 = field_access %0 "grade" : int @ (A,)
     %2 = literal 10 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = scalar_function // %1 %3 : int @ (A,)
+    %4 = function // %1 %3 : int @ (A,)
     %5 = projection from %0 {grade: %1, q: %4} : {grade: int, q: int} @ (A,)
   result:
     [
@@ -1154,7 +1154,7 @@
     %1 = field_access %0 "grade" : int @ (A,)
     %2 = literal 10 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = scalar_function % %1 %3 : int @ (A,)
+    %4 = function % %1 %3 : int @ (A,)
     %5 = projection from %0 {grade: %1, r: %4} : {grade: int, r: int} @ (A,)
   result:
     [
@@ -1192,7 +1192,7 @@
     %1 = field_access %0 "cohort" : int @ (A,)
     %2 = literal 2024 : int
     %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
-    %4 = scalar_function >= %1 %3 : bool @ (A,)
+    %4 = function >= %1 %3 : bool @ (A,)
   result:
     [
       true,
@@ -1215,7 +1215,7 @@
     %0 = scan 'term' : {name: text, weeks: int}
     %1 = field_access %0 "weeks" : int
     %2 = literal 2 : int
-    %3 = scalar_function * %1 %2 : int
+    %3 = function * %1 %2 : int
   result:
     24
   '''
@@ -1231,7 +1231,7 @@
   plan:
     %0 = literal True : bool
     %1 = literal False : bool
-    %2 = scalar_function = %0 %1 : bool
+    %2 = function = %0 %1 : bool
   result:
     false
   '''
@@ -1257,7 +1257,7 @@
   plan:
     %0 = literal True : bool
     %1 = literal False : bool
-    %2 = scalar_function and %0 %1 : bool
+    %2 = function and %0 %1 : bool
   result:
     false
   '''
@@ -1273,7 +1273,7 @@
   plan:
     %0 = literal True : bool
     %1 = literal False : bool
-    %2 = scalar_function or %0 %1 : bool
+    %2 = function or %0 %1 : bool
   result:
     true
   '''
@@ -1311,7 +1311,7 @@
     %1 = projection {x: %0} : {x: int}
     %2 = field_access %1 "x" : int
     %3 = literal 2 : int
-    %4 = scalar_function * %2 %3 : int
+    %4 = function * %2 %3 : int
   result:
     6
   '''

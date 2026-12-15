@@ -504,7 +504,7 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 1 : int
-    %2 = scalar_function + %0 %1 : int
+    %2 = function + %0 %1 : int
     %3 = projection {a: %0, b: %2} : {a: int, b: int}
   result:
     {
@@ -530,7 +530,7 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 1 : int
-    %2 = scalar_function + %0 %1 : int
+    %2 = function + %0 %1 : int
     %3 = projection {c: %2} : {c: int}
     %4 = projection {a: %0, b: %3} : {a: int, b: {c: int}}
   result:
@@ -691,7 +691,7 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 2 : int
-    %2 = scalar_function + %0 %1 : int
+    %2 = function + %0 %1 : int
     %3 = projection {min: %0, max: %1, avg: %2} : {min: int, max: int, avg: int}
   result:
     {

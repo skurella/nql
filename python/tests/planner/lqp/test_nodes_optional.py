@@ -96,10 +96,10 @@ def _int(*axes: Axis, optional: bool = False) -> NqlType:
 
 
 VIOLATIONS: dict[str, Callable[[], object]] = {
-    "unary_drops_optional": lambda: lqp.ScalarFunctionNode(
+    "unary_drops_optional": lambda: lqp.FunctionNode(
         _int(), _unary_signature("-", INT), (ints(optional=True),)
     ),
-    "binary_drops_optional": lambda: lqp.ScalarFunctionNode(
+    "binary_drops_optional": lambda: lqp.FunctionNode(
         _int(), _binary_signature("+", INT, INT), (ints(optional=True), ints())
     ),
     "field_access_drops_optional": lambda: lqp.FieldAccessNode(_int(), rows(optional=True), "x"),

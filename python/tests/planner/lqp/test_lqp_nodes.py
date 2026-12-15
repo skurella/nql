@@ -186,32 +186,32 @@ def key_at(*cardinality: Axis) -> lqp.ProjectionNode:
 
 VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "binary_operands_differ": (
-        lambda: lqp.ScalarFunctionNode(
+        lambda: lqp.FunctionNode(
             wrap(NqlType(INT, optional=False), (a,)),
             _binary_signature("+", INT, INT),
             (ints(a), ints()),
         ),
-        "ScalarFunctionNode argument",
+        "FunctionNode argument",
     ),
     "binary_operands_at_different_alignments": (
-        lambda: lqp.ScalarFunctionNode(
+        lambda: lqp.FunctionNode(
             wrap(NqlType(INT, optional=False), (a,)),
             _binary_signature("+", INT, INT),
             (ints(a), ints(b)),
         ),
-        "ScalarFunctionNode argument",
+        "FunctionNode argument",
     ),
     "binary_output_differs": (
-        lambda: lqp.ScalarFunctionNode(
+        lambda: lqp.FunctionNode(
             NqlType(INT, optional=False), _binary_signature("+", INT, INT), (ints(a), ints(a))
         ),
-        "ScalarFunctionNode argument",
+        "FunctionNode argument",
     ),
     "unary_output_differs": (
-        lambda: lqp.ScalarFunctionNode(
+        lambda: lqp.FunctionNode(
             NqlType(INT, optional=False), _unary_signature("-", INT), (ints(a),)
         ),
-        "ScalarFunctionNode argument",
+        "FunctionNode argument",
     ),
     "field_access_drops_producer_level": (
         lambda: lqp.FieldAccessNode(NqlType(INT, optional=False), rows(a), "x"),
@@ -474,59 +474,64 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     # Equal to one of `+`'s signatures, but not one of them.
     "binary_signature_its_operator_does_not_declare": (
-        lambda: lqp.ScalarFunctionNode(
+        lambda: lqp.FunctionNode(
             NqlType(INT, optional=False),
             _undeclared_signature(
                 SCALAR_FUNCTIONS["+"],
-                Signature((INT, INT), INT, _binary_signature("+", INT, INT).apply),
+                Signature(
+                    (INT, INT),
+                    INT,
+                    _binary_signature("+", INT, INT).apply,
+                    parameter_names=("left", "right"),
+                ),
             ),
             (ints(), ints()),
         ),
         "is not one of",
     ),
     "binary_signature_does_not_take_its_operands": (
-        lambda: lqp.ScalarFunctionNode(
+        lambda: lqp.FunctionNode(
             NqlType(INT, optional=False), _binary_signature("+", INT, INT), (ints(), floats())
         ),
         "does not take its arguments",
     ),
     "signature_takes_more_arguments_than_given": (
-        lambda: lqp.ScalarFunctionNode(
+        lambda: lqp.FunctionNode(
             NqlType(INT, optional=False), _binary_signature("+", INT, INT), (ints(),)
         ),
         "does not take its arguments",
     ),
     "scalar_function_without_arguments": (
-        lambda: lqp.ScalarFunctionNode(
-            NqlType(INT, optional=False), _unary_signature("-", INT), ()
-        ),
+        lambda: lqp.FunctionNode(NqlType(INT, optional=False), _unary_signature("-", INT), ()),
         "has no arguments",
     ),
     "binary_output_element_is_not_the_signature_result": (
-        lambda: lqp.ScalarFunctionNode(
+        lambda: lqp.FunctionNode(
             NqlType(FLOAT, optional=False), _binary_signature("+", INT, INT), (ints(), ints())
         ),
         "is not its signature's result",
     ),
     "unary_signature_does_not_take_its_operand": (
-        lambda: lqp.ScalarFunctionNode(
+        lambda: lqp.FunctionNode(
             NqlType(FLOAT, optional=False), _unary_signature("-", FLOAT), (ints(),)
         ),
         "does not take its arguments",
     ),
     "unary_signature_its_operator_does_not_declare": (
-        lambda: lqp.ScalarFunctionNode(
+        lambda: lqp.FunctionNode(
             NqlType(BOOL, optional=False),
             _undeclared_signature(
                 SCALAR_FUNCTIONS["not"],
-                Signature((BOOL,), BOOL, _unary_signature("not", BOOL).apply),
+                Signature(
+                    (BOOL,), BOOL, _unary_signature("not", BOOL).apply, parameter_names=("operand",)
+                ),
             ),
             (bools(),),
         ),
         "is not one of",
     ),
     "unary_output_element_is_not_the_signature_result": (
-        lambda: lqp.ScalarFunctionNode(
+        lambda: lqp.FunctionNode(
             NqlType(FLOAT, optional=False), _unary_signature("-", INT), (ints(),)
         ),
         "is not its signature's result",

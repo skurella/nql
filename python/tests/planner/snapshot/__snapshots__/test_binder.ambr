@@ -43,7 +43,7 @@
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %1 = aggregate count %0 : int
     %2 = literal 1 : int
-    %3 = scalar_function + %1 %2 : int
+    %3 = function + %1 %2 : int
   result:
     4
   '''
@@ -939,7 +939,7 @@
     %2 = field_access %1 "week" : int @ (A, B)
     %3 = literal 1 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
-    %5 = scalar_function > %2 %4 : bool @ (A, B)
+    %5 = function > %2 %4 : bool @ (A, B)
     %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
     %7 = field_access %6 "title" : text @ (A, D)
   result:
@@ -1642,7 +1642,7 @@
     %2 = field_access %1 "week" : int @ (A, B)
     %3 = literal 2 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
-    %5 = scalar_function * %2 %4 : int @ (A, B)
+    %5 = function * %2 %4 : int @ (A, B)
   result:
     [
       [
@@ -1731,7 +1731,7 @@
     %2 = field_access %1 "week" : int @ (A, B)
     %3 = literal 1 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
-    %5 = scalar_function > %2 %4 : bool @ (A, B)
+    %5 = function > %2 %4 : bool @ (A, B)
     %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
     %7 = field_access %6 "title" : text @ (A, D)
   result:
@@ -3437,7 +3437,7 @@
     %9 = field_access %8 "grade" : int @ (B, C, C)
     %10 = aggregate max %9 : int? @ (B, C)
     %11 = assert_present %10 depth 2 : int @ (B, C)
-    %12 = scalar_function = %7 %11 : bool @ (B, C)
+    %12 = function = %7 %11 : bool @ (B, C)
     %13 = filter %6 by %12 : {course_title: text, grade: int} @ (B, D)
     %14 = field_access %13 "course_title" : text @ (B, D)
     %15 = projection from %4 {top: %14} : {top: text @ (D,)} @ (B,)
@@ -3506,7 +3506,7 @@
     %10 = field_access %9 "grade" : int @ (B, C, C)
     %11 = cast %10 to float : float @ (B, C, C)
     %12 = aggregate avg %11 : float? @ (B, C)
-    %13 = scalar_function - %8 %12 : float? @ (B, C)
+    %13 = function - %8 %12 : float? @ (B, C)
     %14 = projection from %6 {d: %13} : {d: float?} @ (B, C)
     %15 = projection from %4 {x: %14} : {x: {d: float?} @ (C,)} @ (B,)
     %16 = field_access %15 "x" : {d: float?} @ (B, C)
@@ -3836,7 +3836,7 @@
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
     %1 = aggregate count %0 : int
     %2 = literal 1 : int
-    %3 = scalar_function + %1 %2 : int
+    %3 = function + %1 %2 : int
   result:
     5
   '''
@@ -3961,12 +3961,12 @@
     %3 = field_access %2 "grade" : int @ (A, A)
     %4 = lift %0 to %2 zip_depth 1 : {student_name: text, course_title: text, grade: int} @ (A, A)
     %5 = field_access %4 "grade" : int @ (A, A)
-    %6 = scalar_function > %3 %5 : bool @ (A, A)
+    %6 = function > %3 %5 : bool @ (A, A)
     %7 = filter %2 by %6 : {student_name: text, course_title: text, grade: int} @ (A, B)
     %8 = aggregate count %7 : int @ (A,)
     %9 = literal 1 : int
     %10 = lift %9 to %0 zip_depth 0 : int @ (A,)
-    %11 = scalar_function + %8 %10 : int @ (A,)
+    %11 = function + %8 %10 : int @ (A,)
     %12 = projection from %0 {row: %0, rank: %11} : {row: {student_name: text, course_title: text, grade: int}, rank: int} @ (A,)
   result:
     [
@@ -4023,7 +4023,7 @@
     %1 = field_access %0 "grade" : int @ (A,)
     %2 = literal 90 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = scalar_function > %1 %3 : bool @ (A,)
+    %4 = function > %1 %3 : bool @ (A,)
     %5 = filter %0 by %4 : {student_name: text, course_title: text, grade: int} @ (B,)
   result:
     [
@@ -4058,7 +4058,7 @@
     %1 = field_access %0 "grade" : int @ (A,)
     %2 = literal 90 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = scalar_function > %1 %3 : bool @ (A,)
+    %4 = function > %1 %3 : bool @ (A,)
     %5 = filter %0 by %4 : {student_name: text, course_title: text, grade: int} @ (B,)
     %6 = field_access %5 "student_name" : text @ (B,)
   result:
@@ -4091,12 +4091,12 @@
     %1 = field_access %0 "grade" : int @ (A,)
     %2 = literal 90 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = scalar_function > %1 %3 : bool @ (A,)
+    %4 = function > %1 %3 : bool @ (A,)
     %5 = filter %0 by %4 : {student_name: text, course_title: text, grade: int} @ (B,)
     %6 = field_access %5 "grade" : int @ (B,)
     %7 = literal 93 : int
     %8 = lift %7 to %5 zip_depth 0 : int @ (B,)
-    %9 = scalar_function > %6 %8 : bool @ (B,)
+    %9 = function > %6 %8 : bool @ (B,)
     %10 = filter %5 by %9 : {student_name: text, course_title: text, grade: int} @ (C,)
   result:
     [
@@ -4145,7 +4145,7 @@
     %1 = field_access %0 "grade" : int @ (A,)
     %2 = literal 90 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = scalar_function > %1 %3 : bool @ (A,)
+    %4 = function > %1 %3 : bool @ (A,)
     %5 = filter %0 by %4 : {student_name: text, course_title: text, grade: int} @ (B,)
   result:
     [
@@ -4195,7 +4195,7 @@
     %4 = field_access %3 "student_name" : text @ (A, B)
     %5 = lift %0 to %3 zip_depth 1 : {name: text, cohort: int} @ (A, B)
     %6 = field_access %5 "name" : text @ (A, B)
-    %7 = scalar_function = %4 %6 : bool @ (A, B)
+    %7 = function = %4 %6 : bool @ (A, B)
     %8 = filter %3 by %7 : {student_name: text, course_title: text, grade: int} @ (A, C)
     %9 = field_access %8 "grade" : int @ (A, C)
     %10 = projection from %0 {name: %1, best: %9} : {name: text, best: int @ (C,)} @ (A,)
