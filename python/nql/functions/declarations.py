@@ -396,6 +396,7 @@ class ScalarAggregateFunction(AggregateFunction):
 
     def __post_init__(self) -> None:
         check_signatures(self.name, self.signatures, frozenset({1}))
+
         # Each signature names its parameter as the aggregate does.
         operand_names = tuple(parameter.name for parameter in self.positional_parameters)
         for signature in self.signatures:

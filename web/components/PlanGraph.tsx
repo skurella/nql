@@ -179,6 +179,7 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
     alignments: string[];
     role: string | null;
   };
+
   // A function's roles, its parameters' names, tell its arguments apart;
   // one argument needs none, as for a unary operator.
   const inputCounts = new Map<number, number>();

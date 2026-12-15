@@ -446,6 +446,7 @@ class FunctionNode(AbstractLQPNode):
 
     def __post_init__(self) -> None:
         assert self.arguments, "FunctionNode has no arguments"
+
         # The signature is one of the function's, takes the arguments'
         # elements and types the output.
         function = self.signature.declared_by
@@ -460,6 +461,7 @@ class FunctionNode(AbstractLQPNode):
         assert element_kind(self.output_type) == self.signature.result, (
             "FunctionNode output element is not its signature's result"
         )
+
         # The arguments and the output share their axes, and the output is
         # optional where an argument is.
         output_cardinality = cardinality_of(self.output_type)
