@@ -69,8 +69,9 @@ per row.
 
 ### What a dynamic value allows before a cast (Decided)
 
-`dynamic` is a new kind of type, beside primitives, structs and lists, and
-any level of a type may be it: a list of dynamic values is `list(dynamic)`.
+`dynamic` is one more primitive of the type catalog, and so, like `int`,
+a name whose value is the type ([types as values](../language/primitives.md#types-as-values)).
+Any level of a type may be it: a list of dynamic values is `list(dynamic)`.
 Write `d` for a value of it.
 
 | Option | Rule |
@@ -258,9 +259,13 @@ The order of the fallback against other frames is **Punted**. Two
 orders are on the table:
 
 - **Catalog names win**: the element is consulted after every frame,
-  the catalog included. Adding a catalog entry, or an enclosing field,
-  can change what a bare name inside a dynamic step means. Cost: one
-  extra pass in `resolve`.
+  the catalog and the type names included. Type names must come before
+  the element, since a cast's target is an expression
+  ([types as values](../language/primitives.md#types-as-values)): if the
+  element came first, `events.(age!::int)` would read `int` as a field of
+  the event. Adding a catalog entry, or an enclosing field, can change
+  what a bare name inside a dynamic step means. Cost: one extra pass in
+  `resolve`.
 - **Siblings, then the element, then enclosing frames**: the fields
   already built in the innermost struct (the siblings of the field being
   defined) win; then the dynamic element; then the other enclosing frames
@@ -269,7 +274,9 @@ orders are on the table:
   `{cutoff: 2, report: {late: events[it.id!::int > cutoff]}}`. Read
   statically, this order lets the element claim every name that is not a
   sibling, so `cutoff` is `it.cutoff : dynamic?` and the comparison is an
-  annotation error. Read at run time, "the element's field if it has one,
+  annotation error; type names are claimed too, so `int` in
+  `events.(age!::int)` would be `it.int` and no cast inside a dynamic step
+  could name a type. Read at run time, "the element's field if it has one,
   else the enclosing name" needs a node that chooses per row, whose type
   is `dynamic?` because one branch is dynamic, so the query would need
   `cutoff!::int`. Cost: a new choosing node in the LQP and the executor,
@@ -341,7 +348,8 @@ checked by a test.
    [cardinality](../implementation/cardinality.md) are unchanged. A filter that drops a
    single non-array value gives null.
 5. **The order of the name fallback.** Catalog names win: the dynamic
-   element is consulted after every frame.
+   element is consulted after every frame. The prototype predates type
+   names; they too must come before the element.
 6. **`entries(x)`**, a new function: the fields of a dynamic object, per
    element of `x`, as a list of `{key: text, value: dynamic?}`; null for
    anything that is not an object. It is how an object used as a map is
