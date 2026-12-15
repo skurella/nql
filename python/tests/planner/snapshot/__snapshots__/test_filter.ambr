@@ -31,7 +31,7 @@
     %7 = field_access %6 "count" : int @ (A,)
     %8 = literal 2 : int
     %9 = lift %8 to %6 zip_depth 0 : int @ (A,)
-    %10 = binary_expr > %7 %9 : bool @ (A,)
+    %10 = scalar_function > %7 %9 : bool @ (A,)
     %11 = filter %6 by %10 : {name: text, count: int} @ (E,)
   result:
     [
@@ -59,7 +59,7 @@
     %1 = field_access %0 "cohort" : int @ (A,)
     %2 = literal 2024 : int
     %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
-    %4 = binary_expr >= %1 %3 : bool @ (A,)
+    %4 = scalar_function >= %1 %3 : bool @ (A,)
     %5 = filter %1 by %4 : int @ (B,)
   result:
     [
@@ -93,7 +93,7 @@
     %4 = field_access %3 "c" : int @ (A,)
     %5 = literal 2024 : int
     %6 = lift %5 to %3 zip_depth 0 : int @ (A,)
-    %7 = binary_expr >= %4 %6 : bool @ (A,)
+    %7 = scalar_function >= %4 %6 : bool @ (A,)
     %8 = filter %3 by %7 : {n: text, c: int} @ (B,)
   result:
     [
@@ -129,7 +129,7 @@
     %2 = field_access %1 "week" : int @ (A, B)
     %3 = literal 1 : int
     %4 = lift %3 to %2 zip_depth 0 : int @ (A, B)
-    %5 = binary_expr > %2 %4 : bool @ (A, B)
+    %5 = scalar_function > %2 %4 : bool @ (A, B)
     %6 = filter %2 by %5 : int @ (A, D)
   result:
     [
@@ -171,7 +171,7 @@
     %2 = field_access %1 "week" : int @ (A, B)
     %3 = literal 1 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
-    %5 = binary_expr > %2 %4 : bool @ (A, B)
+    %5 = scalar_function > %2 %4 : bool @ (A, B)
     %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
     %7 = field_access %6 "title" : text @ (A, D)
     %8 = projection from %6 {title: %7} : {title: text} @ (A, D)
@@ -222,7 +222,7 @@
     %2 = field_access %1 "week" : int @ (A, B)
     %3 = literal 1 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
-    %5 = binary_expr > %2 %4 : bool @ (A, B)
+    %5 = scalar_function > %2 %4 : bool @ (A, B)
     %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
   result:
     [
@@ -284,7 +284,7 @@
     %4 = field_access %3 "week" : int @ (A, B)
     %5 = literal 1 : int
     %6 = lift %5 to %3 zip_depth 0 : int @ (A, B)
-    %7 = binary_expr > %4 %6 : bool @ (A, B)
+    %7 = scalar_function > %4 %6 : bool @ (A, B)
     %8 = filter %3 by %7 : {week: int, title: text} @ (A, D)
   result:
     [
@@ -350,7 +350,7 @@
     %3 = field_access %2 "week" : int @ (A, B)
     %4 = literal 1 : int
     %5 = lift %4 to %2 zip_depth 0 : int @ (A, B)
-    %6 = binary_expr > %3 %5 : bool @ (A, B)
+    %6 = scalar_function > %3 %5 : bool @ (A, B)
     %7 = filter %2 by %6 : {week: int, title: text} @ (A, D)
     %8 = field_access %7 "title" : text @ (A, D)
     %9 = projection from %7 {title: %8} : {title: text} @ (A, D)
@@ -417,7 +417,7 @@
     %3 = field_access %2 "week" : int @ (A, B)
     %4 = literal 1 : int
     %5 = lift %4 to %2 zip_depth 0 : int @ (A, B)
-    %6 = binary_expr > %3 %5 : bool @ (A, B)
+    %6 = scalar_function > %3 %5 : bool @ (A, B)
     %7 = filter %2 by %6 : {week: int, title: text} @ (A, D)
     %8 = projection from %0 {title: %1, lectures: %7} : {title: text, lectures: {week: int, title: text} @ (D,)} @ (A,)
   result:
@@ -486,10 +486,10 @@
     %1 = field_access %0 "cohort" : int @ (A,)
     %2 = literal 2 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = binary_expr % %1 %3 : int @ (A,)
+    %4 = scalar_function % %1 %3 : int @ (A,)
     %5 = literal 0 : int
     %6 = lift %5 to %0 zip_depth 0 : int @ (A,)
-    %7 = binary_expr = %4 %6 : bool @ (A,)
+    %7 = scalar_function = %4 %6 : bool @ (A,)
     %8 = filter %0 by %7 : {name: text, cohort: int} @ (B,)
     %9 = field_access %8 "name" : text @ (B,)
     %10 = projection from %8 {name: %9} : {name: text} @ (B,)
@@ -523,12 +523,12 @@
     %1 = field_access %0 "cohort" : int @ (A,)
     %2 = literal 2024 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = binary_expr >= %1 %3 : bool @ (A,)
+    %4 = scalar_function >= %1 %3 : bool @ (A,)
     %5 = field_access %0 "name" : text @ (A,)
     %6 = literal 'Ada' : text
     %7 = lift %6 to %0 zip_depth 0 : text @ (A,)
-    %8 = binary_expr != %5 %7 : bool @ (A,)
-    %9 = binary_expr and %4 %8 : bool @ (A,)
+    %8 = scalar_function != %5 %7 : bool @ (A,)
+    %9 = scalar_function and %4 %8 : bool @ (A,)
     %10 = filter %0 by %9 : {name: text, cohort: int} @ (B,)
   result:
     [
@@ -563,13 +563,13 @@
     %1 = field_access %0 "cohort" : int @ (A,)
     %2 = literal 2024 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = binary_expr >= %1 %3 : bool @ (A,)
+    %4 = scalar_function >= %1 %3 : bool @ (A,)
     %5 = filter %0 by %4 : {name: text, cohort: int} @ (B,)
     %6 = field_access %5 "name" : text @ (B,)
     %7 = field_access %5 "cohort" : int @ (B,)
     %8 = literal 1 : int
     %9 = lift %8 to %5 zip_depth 0 : int @ (B,)
-    %10 = binary_expr + %7 %9 : int @ (B,)
+    %10 = scalar_function + %7 %9 : int @ (B,)
     %11 = projection from %5 {name: %6, next_cohort: %10} : {name: text, next_cohort: int} @ (B,)
   result:
     [
@@ -604,7 +604,7 @@
     %1 = field_access %0 "cohort" : int @ (A,)
     %2 = literal 2024 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = binary_expr >= %1 %3 : bool @ (A,)
+    %4 = scalar_function >= %1 %3 : bool @ (A,)
     %5 = filter %0 by %4 : {name: text, cohort: int} @ (B,)
     %6 = field_access %5 "name" : text @ (B,)
     %7 = projection from %5 {name: %6} : {name: text} @ (B,)
@@ -638,12 +638,12 @@
     %1 = field_access %0 "cohort" : int @ (A,)
     %2 = literal 2024 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = binary_expr >= %1 %3 : bool @ (A,)
+    %4 = scalar_function >= %1 %3 : bool @ (A,)
     %5 = filter %0 by %4 : {name: text, cohort: int} @ (B,)
     %6 = field_access %5 "name" : text @ (B,)
     %7 = literal 'Ada' : text
     %8 = lift %7 to %5 zip_depth 0 : text @ (B,)
-    %9 = binary_expr = %6 %8 : bool @ (B,)
+    %9 = scalar_function = %6 %8 : bool @ (B,)
     %10 = filter %5 by %9 : {name: text, cohort: int} @ (C,)
   result:
     [
@@ -669,7 +669,7 @@
     %1 = field_access %0 "cohort" : int @ (A,)
     %2 = literal 2024 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = binary_expr >= %1 %3 : bool @ (A,)
+    %4 = scalar_function >= %1 %3 : bool @ (A,)
     %5 = filter %0 by %4 : {name: text, cohort: int} @ (B,)
   result:
     [
@@ -704,7 +704,7 @@
     %1 = field_access %0 "name" : text @ (A,)
     %2 = literal 'Ada' : text
     %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
-    %4 = binary_expr = %1 %3 : bool @ (A,)
+    %4 = scalar_function = %1 %3 : bool @ (A,)
     %5 = filter %0 by %4 : {name: text, cohort: int} @ (B,)
     %6 = field_access %5 "cohort" : int @ (B,)
     %7 = projection from %5 {cohort: %6} : {cohort: int} @ (B,)
@@ -732,8 +732,8 @@
     %1 = field_access %0 "cohort" : int @ (A,)
     %2 = literal 2024 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = binary_expr < %1 %3 : bool @ (A,)
-    %5 = unary_expr not %4 : bool @ (A,)
+    %4 = scalar_function < %1 %3 : bool @ (A,)
+    %5 = scalar_function not %4 : bool @ (A,)
     %6 = filter %0 by %5 : {name: text, cohort: int} @ (B,)
   result:
     [
@@ -766,8 +766,8 @@
     %1 = field_access %0 "cohort" : int @ (A,)
     %2 = literal 2024 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = binary_expr = %1 %3 : bool @ (A,)
-    %5 = unary_expr not %4 : bool @ (A,)
+    %4 = scalar_function = %1 %3 : bool @ (A,)
+    %5 = scalar_function not %4 : bool @ (A,)
     %6 = filter %0 by %5 : {name: text, cohort: int} @ (B,)
     %7 = field_access %6 "name" : text @ (B,)
   result:
@@ -823,7 +823,7 @@
     %1 = field_access %0 "cohort" : int @ (A,)
     %2 = literal 2024 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = binary_expr >= %1 %3 : bool @ (A,)
+    %4 = scalar_function >= %1 %3 : bool @ (A,)
     %5 = filter %0 by %4 : {name: text, cohort: int} @ (B,)
     %6 = projection {filtered: %5} : {filtered: {name: text, cohort: int} @ (B,)}
   result:
@@ -858,7 +858,7 @@
     %1 = field_access %0 "cohort" : int @ (A,)
     %2 = literal 2024 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = binary_expr >= %1 %3 : bool @ (A,)
+    %4 = scalar_function >= %1 %3 : bool @ (A,)
     %5 = filter %0 by %4 : {name: text, cohort: int} @ (B,)
     %6 = projection {students: %5} : {students: {name: text, cohort: int} @ (B,)}
   result:

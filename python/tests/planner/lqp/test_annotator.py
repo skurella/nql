@@ -253,7 +253,7 @@ def test_a_tie_between_operator_signatures_is_ambiguous(parser: Parser) -> None:
     with pytest.raises(AnnotationError, match="operator '\\+' is ambiguous for these types"):
         _build("1 + 1", parser, functions=functions, type_catalog=type_catalog)
     plan = _build("1 + 1.5", parser, functions=functions, type_catalog=type_catalog)
-    assert isinstance(plan, lqp.BinaryExprNode)
+    assert isinstance(plan, lqp.ScalarFunctionNode)
     assert plan.signature.parameters == (FLOAT, FLOAT)
 
 
@@ -268,11 +268,13 @@ def test_minus_is_one_function_of_one_or_two_arguments(parser: Parser) -> None:
     minus = default_catalog.SCALAR_FUNCTIONS["-"]
     assert {len(signature.parameters) for signature in minus.signatures} == {1, 2}
     negation = _build("-1", parser)
-    assert isinstance(negation, lqp.UnaryExprNode)
+    assert isinstance(negation, lqp.ScalarFunctionNode)
     assert negation.signature.declared_by is minus
+    assert len(negation.arguments) == 1
     subtraction = _build("2 - 1", parser)
-    assert isinstance(subtraction, lqp.BinaryExprNode)
+    assert isinstance(subtraction, lqp.ScalarFunctionNode)
     assert subtraction.signature.declared_by is minus
+    assert len(subtraction.arguments) == 2
 
 
 def test_an_operator_the_catalog_lacks_is_unknown(parser: Parser) -> None:
@@ -360,10 +362,10 @@ def test_an_operator_without_a_signature_for_its_operands_is_unknown(parser: Par
     functions = FunctionCatalog({"-": minus})
     with pytest.raises(AnnotationError, match="unknown unary operator '-'"):
         _build("-1", parser, functions=functions)
-    assert isinstance(_build("2 - 1", parser, functions=functions), lqp.BinaryExprNode)
+    assert isinstance(_build("2 - 1", parser, functions=functions), lqp.ScalarFunctionNode)
 
 
 def test_not_with_parentheses_is_the_operator(parser: Parser) -> None:
     plan = _build("not(true)", parser)
-    assert isinstance(plan, lqp.UnaryExprNode)
+    assert isinstance(plan, lqp.ScalarFunctionNode)
     assert plan.signature.declared_by is default_catalog.SCALAR_FUNCTIONS["not"]

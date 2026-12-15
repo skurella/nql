@@ -37,7 +37,7 @@ const ROLE_KINDS = new Set([
   "lift",
   "filter",
   "group",
-  "binary_expr",
+  "scalar_function",
   "coalesce",
 ]);
 
@@ -179,6 +179,11 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
     alignments: string[];
     role: string | null;
   };
+  // A scalar function of one argument needs no role on its edge.
+  const inputCounts = new Map<number, number>();
+  for (const edge of graph.edges) inputCounts.set(edge.target, (inputCounts.get(edge.target) ?? 0) + 1);
+  const showsRoles = (consumer: PlanGraphNode) =>
+    ROLE_KINDS.has(consumer.kind) && !(consumer.kind === "scalar_function" && inputCounts.get(consumer.id) === 1);
   const pending: Pending[] = graph.edges.map((edge: PlanGraphEdge, i) => {
     const consumer = byId.get(edge.target)!;
     const producer = byId.get(edge.source)!;
@@ -190,7 +195,7 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
       producer,
       alignments: producer.alignments,
       // Shape edges (a projection's input, a lift's donor) both only lend their shape.
-      role: !ROLE_KINDS.has(consumer.kind) ? null : edge.shape ? "donor" : edge.role,
+      role: !showsRoles(consumer) ? null : edge.shape ? "donor" : edge.role,
     };
   });
   pending.push({

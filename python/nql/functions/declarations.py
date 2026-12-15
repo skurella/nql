@@ -208,8 +208,7 @@ class ScalarFunction(Function, ScalarOp):
     operand is (docs/language/operators.md). The operators other than `??`
     are scalar functions. Its arguments are positional, as many as one of
     its signatures has parameters; `build` chooses the signature by the
-    arguments' element types and builds a `UnaryExprNode` for one argument,
-    a `BinaryExprNode` for two."""
+    arguments' element types and builds a `ScalarFunctionNode`."""
 
     def build(self, call: Call) -> lqp.LQPNode:
         arguments = call.positional_arguments()
@@ -239,7 +238,7 @@ class ScalarFunction(Function, ScalarOp):
         )
         match converted:
             case (operand,):
-                return lqp.UnaryExprNode(
+                return lqp.ScalarFunctionNode(
                     output_type=wrap(
                         NqlType(
                             signature.result, optional=element_of(operand.output_type).optional
@@ -247,7 +246,7 @@ class ScalarFunction(Function, ScalarOp):
                         cardinality_of(operand.output_type),
                     ),
                     signature=signature,
-                    operand=operand,
+                    arguments=(operand,),
                 )
             case (left, right):
                 return self._build_binary(call, signature, left, right, arguments)
@@ -283,7 +282,7 @@ class ScalarFunction(Function, ScalarOp):
         # with those rows.
         lifted_left = call.lift(left, right, left_argument.span)
         lifted_right = call.lift(right, lifted_left, right_argument.span)
-        return lqp.BinaryExprNode(
+        return lqp.ScalarFunctionNode(
             # A null operand gives null. The lifted operands share their axes,
             # so only the element can differ.
             output_type=wrap(
@@ -295,8 +294,7 @@ class ScalarFunction(Function, ScalarOp):
                 cardinality,
             ),
             signature=signature,
-            left=lifted_left,
-            right=lifted_right,
+            arguments=(lifted_left, lifted_right),
         )
 
 

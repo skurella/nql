@@ -44,7 +44,7 @@
     %2 = field_access %1 "year" : int @ (A, B)
     %3 = literal 1 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
-    %5 = binary_expr > %2 %4 : bool @ (A, B)
+    %5 = scalar_function > %2 %4 : bool @ (A, B)
     %6 = filter %1 by %5 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, D)
   result:
     [
@@ -307,13 +307,13 @@
     %3 = literal 0 : int
     %4 = projection from %1 {} : {} @ (A,)
     %5 = lift %3 to %4 zip_depth 0 : int @ (A,)
-    %6 = binary_expr > %2 %5 : bool @ (A,)
+    %6 = scalar_function > %2 %5 : bool @ (A,)
     %7 = filter %1 by %6 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
     %8 = aggregate count %7 : int @ (D,)
     %9 = literal 1 : int
     %10 = projection from %7 {} : {} @ (D,)
     %11 = lift %9 to %10 zip_depth 0 : int @ (D,)
-    %12 = binary_expr > %8 %11 : bool @ (D,)
+    %12 = scalar_function > %8 %11 : bool @ (D,)
     %13 = filter %7 by %12 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (E, B)
   result:
     [
@@ -383,7 +383,7 @@
     %3 = literal 1 : int
     %4 = projection from %1 {} : {} @ (A,)
     %5 = lift %3 to %4 zip_depth 0 : int @ (A,)
-    %6 = binary_expr > %2 %5 : bool @ (A,)
+    %6 = scalar_function > %2 %5 : bool @ (A,)
     %7 = filter %1 by %6 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
     %8 = aggregate count %7 : int @ (D,)
   result:
@@ -413,7 +413,7 @@
     %3 = literal 1 : int
     %4 = projection from %1 {} : {} @ (A,)
     %5 = lift %3 to %4 zip_depth 0 : int @ (A,)
-    %6 = binary_expr > %2 %5 : bool @ (A,)
+    %6 = scalar_function > %2 %5 : bool @ (A,)
     %7 = filter %1 by %6 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
   result:
     [
@@ -509,7 +509,7 @@
     %4 = literal 1 : int
     %5 = projection from %2 {} : {} @ (A,)
     %6 = lift %4 to %5 zip_depth 0 : int @ (A,)
-    %7 = binary_expr > %3 %6 : bool @ (A,)
+    %7 = scalar_function > %3 %6 : bool @ (A,)
     %8 = filter %2 by %7 : {code: text, credits: int} @ (D, B, C)
   result:
     [
@@ -566,7 +566,7 @@
     %2 = field_access %1 "week" : int @ (A, B)
     %3 = literal 0 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A, B)
-    %5 = binary_expr // %2 %4 : int @ (A, B)
+    %5 = scalar_function // %2 %4 : int @ (A, B)
     %6 = projection from %1 {k: %5} : {k: int} @ (A, B)
     %7 = group %1 by %6 : {key: {k: int}, value: {week: int, title: text} @ (E,)} @ (A, D)
     %8 = field_access %7 "key" : {k: int} @ (A, D)
@@ -603,8 +603,8 @@
     %5 = aggregate count %4 : int @ (A, B)
     %6 = literal 0 : int
     %7 = lift %6 to %1 zip_depth 0 : int @ (A, B)
-    %8 = binary_expr // %5 %7 : int @ (A, B)
-    %9 = binary_expr > %2 %8 : bool @ (A, B)
+    %8 = scalar_function // %5 %7 : int @ (A, B)
+    %9 = scalar_function > %2 %8 : bool @ (A, B)
     %10 = filter %1 by %9 : {week: int, title: text} @ (A, D)
   execution error:
     division by zero
@@ -1213,12 +1213,12 @@
     %3 = lift %1 to %2 zip_depth 1 : text @ (A, C)
     %4 = literal 'Mead' : text
     %5 = lift %4 to %2 zip_depth 0 : text @ (A, C)
-    %6 = binary_expr = %3 %5 : bool @ (A, C)
+    %6 = scalar_function = %3 %5 : bool @ (A, C)
     %7 = field_access %2 "week" : int @ (A, C)
     %8 = literal 1 : int
     %9 = lift %8 to %2 zip_depth 0 : int @ (A, C)
-    %10 = binary_expr > %7 %9 : bool @ (A, C)
-    %11 = binary_expr or %6 %10 : bool @ (A, C)
+    %10 = scalar_function > %7 %9 : bool @ (A, C)
+    %11 = scalar_function or %6 %10 : bool @ (A, C)
     %12 = filter %2 by %11 : {week: int, room: text} @ (A, D)
     %13 = projection from %0 {s: %1, x: %12} : {s: text, x: {week: int, room: text} @ (D,)} @ (A,)
   result:
@@ -1426,7 +1426,7 @@
     %3 = field_access %2 "week" : int @ (A, B)
     %4 = literal 0 : int
     %5 = lift %4 to %2 zip_depth 0 : int @ (A, B)
-    %6 = binary_expr // %3 %5 : int @ (A, B)
+    %6 = scalar_function // %3 %5 : int @ (A, B)
     %7 = projection from %2 {w: %6} : {w: int} @ (A, B)
     %8 = field_access %7 "w" : int @ (A, B)
     %9 = projection from %7 {w: %8} : {w: int} @ (A, B)
@@ -1477,7 +1477,7 @@
     %3 = field_access %2 "week" : int @ (A, B)
     %4 = literal 0 : int
     %5 = lift %4 to %2 zip_depth 0 : int @ (A, B)
-    %6 = binary_expr // %3 %5 : int @ (A, B)
+    %6 = scalar_function // %3 %5 : int @ (A, B)
     %7 = projection from %2 {w: %6} : {w: int} @ (A, B)
     %8 = field_access %7 "w" : int @ (A, B)
     %9 = projection from %7 {w: %8} : {w: int} @ (A, B)
@@ -1652,12 +1652,12 @@
     %3 = lift %2 to %1 zip_depth 1 : text @ (A, C)
     %4 = literal 'Mead' : text
     %5 = lift %4 to %1 zip_depth 0 : text @ (A, C)
-    %6 = binary_expr = %3 %5 : bool @ (A, C)
+    %6 = scalar_function = %3 %5 : bool @ (A, C)
     %7 = field_access %1 "week" : int @ (A, C)
     %8 = literal 1 : int
     %9 = lift %8 to %1 zip_depth 0 : int @ (A, C)
-    %10 = binary_expr > %7 %9 : bool @ (A, C)
-    %11 = binary_expr and %6 %10 : bool @ (A, C)
+    %10 = scalar_function > %7 %9 : bool @ (A, C)
+    %11 = scalar_function and %6 %10 : bool @ (A, C)
     %12 = projection from %1 {t: %11} : {t: bool} @ (A, C)
     %13 = projection from %0 {x: %12} : {x: {t: bool} @ (C,)} @ (A,)
   result:
@@ -2052,7 +2052,7 @@
     %4 = aggregate count %3 : int @ (A, B)
     %5 = literal 1 : int
     %6 = lift %5 to %1 zip_depth 0 : int @ (A, B)
-    %7 = binary_expr > %4 %6 : bool @ (A, B)
+    %7 = scalar_function > %4 %6 : bool @ (A, B)
     %8 = filter %1 by %7 : {week: int, title: text} @ (A, D)
     %9 = projection from %0 {x: %8} : {x: {week: int, title: text} @ (D,)} @ (A,)
   result:
@@ -2136,7 +2136,7 @@
     %3 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
     %4 = lift %3 to %1 zip_depth 1 : {week: int, room: text} @ (A, B, C)
     %5 = aggregate count %4 : int @ (A, B)
-    %6 = binary_expr > %2 %5 : bool @ (A, B)
+    %6 = scalar_function > %2 %5 : bool @ (A, B)
     %7 = filter %1 by %6 : {week: int, title: text} @ (A, D)
     %8 = field_access %7 "title" : text @ (A, D)
     %9 = projection from %7 {title: %8} : {title: text} @ (A, D)
@@ -2192,7 +2192,7 @@
     %3 = field_access %2 "credits" : int @ (A, B, C)
     %4 = literal 0 : int
     %5 = lift %4 to %2 zip_depth 0 : int @ (A, B, C)
-    %6 = binary_expr // %3 %5 : int @ (A, B, C)
+    %6 = scalar_function // %3 %5 : int @ (A, B, C)
     %7 = flatten %6 : int @ (A, D)
     %8 = aggregate count %7 : int @ (A,)
   result:
@@ -2236,8 +2236,8 @@
     %8 = lift %7 to %5 zip_depth 2 : int @ (A, B, D)
     %9 = literal 0 : int
     %10 = lift %9 to %5 zip_depth 0 : int @ (A, B, D)
-    %11 = binary_expr // %8 %10 : int @ (A, B, D)
-    %12 = binary_expr + %6 %11 : int @ (A, B, D)
+    %11 = scalar_function // %8 %10 : int @ (A, B, D)
+    %12 = scalar_function + %6 %11 : int @ (A, B, D)
   result:
     [
       [

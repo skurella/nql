@@ -100,10 +100,8 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind = "group"
             case lqp.FlattenNode():
                 kind = "flatten"
-            case lqp.BinaryExprNode(signature=signature):
-                kind, detail = "binary_expr", signature.declared_by.name
-            case lqp.UnaryExprNode(signature=signature):
-                kind, detail = "unary_expr", signature.declared_by.name
+            case lqp.ScalarFunctionNode(signature=signature):
+                kind, detail = "scalar_function", signature.declared_by.name
             case lqp.AggregateNode(signature=signature):
                 kind, detail = "aggregate", signature.declared_by.name
             case lqp.CastNode():

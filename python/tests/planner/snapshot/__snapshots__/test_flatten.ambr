@@ -305,7 +305,7 @@
     %4 = aggregate count %3 : int @ (A,)
     %5 = literal 2 : int
     %6 = lift %5 to %0 zip_depth 0 : int @ (A,)
-    %7 = binary_expr > %4 %6 : bool @ (A,)
+    %7 = scalar_function > %4 %6 : bool @ (A,)
     %8 = filter %0 by %7 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (E,)
     %9 = field_access %8 "name" : text @ (E,)
   result:
@@ -402,7 +402,7 @@
     %3 = field_access %2 "week" : int @ (D,)
     %4 = literal 1 : int
     %5 = lift %4 to %2 zip_depth 0 : int @ (D,)
-    %6 = binary_expr = %3 %5 : bool @ (D,)
+    %6 = scalar_function = %3 %5 : bool @ (D,)
     %7 = filter %2 by %6 : {week: int, title: text} @ (E,)
     %8 = field_access %7 "title" : text @ (E,)
   result:

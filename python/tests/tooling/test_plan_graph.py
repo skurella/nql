@@ -26,11 +26,11 @@ def test_shared_node_appears_once(catalog: SchemaCatalog) -> None:
     # cast and the projection.
     _, graph = build("{price: 79.0, qty: 2, total: price * qty}", catalog)
     kinds = [node["kind"] for node in graph["nodes"]]
-    assert kinds == ["literal", "literal", "cast", "binary_expr", "projection"]
+    assert kinds == ["literal", "literal", "cast", "scalar_function", "projection"]
     assert graph["edges"] == [
         {"source": 1, "target": 2, "role": "operand"},
-        {"source": 0, "target": 3, "role": "left"},
-        {"source": 2, "target": 3, "role": "right"},
+        {"source": 0, "target": 3, "role": "0"},
+        {"source": 2, "target": 3, "role": "1"},
         {"source": 0, "target": 4, "role": "price"},
         {"source": 1, "target": 4, "role": "qty"},
         {"source": 3, "target": 4, "role": "total"},
@@ -49,7 +49,7 @@ def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:
     assert ("scan", "students") in details.values()
     assert ("field_access", "cohort") in details.values()
     assert ("literal", "2023") in details.values()
-    assert ("binary_expr", ">=") in details.values()
+    assert ("scalar_function", ">=") in details.values()
     assert ("filter", None) in details.values()
     assert ("lift", None) in details.values()
     shape = [(details[e["target"]][0], e["role"]) for e in graph["edges"] if e.get("shape")]
@@ -158,7 +158,7 @@ def test_sibling_ref_shares_its_definition_span(catalog: SchemaCatalog) -> None:
         ("literal", "79.0"),
         ("literal", "2"),
         ("cast", "qty"),
-        ("binary_expr", "price * qty"),
+        ("scalar_function", "price * qty"),
         ("projection", "{price: 79.0, qty: 2, total: price * qty}"),
     ]
 

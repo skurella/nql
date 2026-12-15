@@ -329,24 +329,12 @@ class Executor:
                     len(cardinality_of(output_type)) - 1,
                     len(cardinality_of(input_node.output_type)),
                 )
-            case lqp.BinaryExprNode(signature=signature, left=left, right=right):
-                left_value = self._value(left)
-                right_value = self._value(right)
+            case lqp.ScalarFunctionNode(signature=signature, arguments=arguments):
+                argument_values = [self._value(argument) for argument in arguments]
                 return _pointwise(
                     len(cardinality_of(node.output_type)),
                     signature.apply,
-                    left_value,
-                    right_value,
-                    takes_null_and_error_elements=(
-                        signature.declared_by.takes_null_and_error_elements
-                    ),
-                )
-            case lqp.UnaryExprNode(signature=signature, operand=operand):
-                operand_value = self._value(operand)
-                return _pointwise(
-                    len(cardinality_of(node.output_type)),
-                    signature.apply,
-                    operand_value,
+                    *argument_values,
                     takes_null_and_error_elements=(
                         signature.declared_by.takes_null_and_error_elements
                     ),

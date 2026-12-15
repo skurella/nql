@@ -32,7 +32,7 @@ def test_an_operator_implementation_that_raises_gives_an_error_value(
         (raising_signature,),
         takes_null_and_error_elements=takes_null_and_error_elements,
     )
-    node = lqp.UnaryExprNode(int_type, raising_signature, operand)
+    node = lqp.ScalarFunctionNode(int_type, raising_signature, (operand,))
     assert RawExecutor(SchemaCatalog()).raw_value(node) == ErrorValue("raised directly")
 
 

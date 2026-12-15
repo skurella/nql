@@ -23,7 +23,7 @@ needs to decide whether a node runs once, pointwise over rows, or pointwise
 inside nested rows. Two design choices shape the model:
 
 - **Single-tier LQP.** Per [LQP](lqp.md),
-  `BinaryExprNode(+, l, r)` is a
+  `ScalarFunctionNode(+, l, r)` is a
   normal LQP node. It does not live inside a struct projection operator. So the
   node's own input and output types must say whether it is scalar or
   pointwise addition. [Lifts](lifts.md#exact-inputs) says what

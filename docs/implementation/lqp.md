@@ -56,7 +56,7 @@ struct constructors, struct projections, scans, filters and lifts
 — is a top-level LQP node in one DAG. There is no separate
 "expression" tier nested inside operators.
 
-**One node kind, one DAG.** `LiteralNode`, `BinaryExprNode`,
+**One node kind, one DAG.** `LiteralNode`, `ScalarFunctionNode`,
 `ProjectionNode`, etc. are all peers in the same
 graph; references between them are direct edges.
 

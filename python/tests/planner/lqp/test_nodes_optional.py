@@ -96,11 +96,11 @@ def _int(*axes: Axis, optional: bool = False) -> NqlType:
 
 
 VIOLATIONS: dict[str, Callable[[], object]] = {
-    "unary_drops_optional": lambda: lqp.UnaryExprNode(
-        _int(), _unary_signature("-", INT), ints(optional=True)
+    "unary_drops_optional": lambda: lqp.ScalarFunctionNode(
+        _int(), _unary_signature("-", INT), (ints(optional=True),)
     ),
-    "binary_drops_optional": lambda: lqp.BinaryExprNode(
-        _int(), _binary_signature("+", INT, INT), ints(optional=True), ints()
+    "binary_drops_optional": lambda: lqp.ScalarFunctionNode(
+        _int(), _binary_signature("+", INT, INT), (ints(optional=True), ints())
     ),
     "field_access_drops_optional": lambda: lqp.FieldAccessNode(_int(), rows(optional=True), "x"),
     "lift_drops_optional": lambda: lqp.LiftNode(
