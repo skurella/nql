@@ -188,6 +188,11 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         operand = cast(Expression, children[0])
         return AssertPresent(span=self._meta_span(meta), operand=operand)
 
+    @v_args(meta=True)
+    def optional_type(self, meta: Meta, children: list[object]) -> UnaryExpr:
+        operand = cast(Expression, children[0])
+        return UnaryExpr(span=self._meta_span(meta), op="?", operand=operand)
+
     def binder(self, children: list[Token]) -> Binder:
         name_tok = children[0]
         return Binder(span=self._to_span(name_tok), name=str(name_tok))

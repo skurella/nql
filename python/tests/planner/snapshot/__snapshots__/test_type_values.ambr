@@ -1,0 +1,567 @@
+# serializer version: 1
+# name: test_type_values[(int?)?]
+  '''
+  query: (int?)?
+  ast:
+    unary_expr ? @0:7
+      unary_expr ? @1:5
+        name_ref "int" @1:4
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = unary_expr ? %0 : type
+    %2 = unary_expr ? %1 : type
+  execution error:
+    type 'int?' is already optional
+  '''
+# ---
+# name: test_type_values[1 | int => int]
+  '''
+  query: 1 | int => int
+  ast:
+    pipe @0:14
+      binder "int" @4:7
+      input:
+        literal 1 @0:1
+      body:
+        name_ref "int" @11:14
+  type: int
+  plan:
+    %0 = literal 1 : int
+  result:
+    1
+  '''
+# ---
+# name: test_type_values[1?]
+  '''
+  query: 1?
+  ast:
+    unary_expr ? @0:2
+      literal 1 @0:1
+  annotation error:
+    unary '?' not supported for this type
+  
+    1 | 1?
+      | ^^
+  '''
+# ---
+# name: test_type_values[[[int], [text, bool]]?]
+  '''
+  query: [[int], [text, bool]]?
+  ast:
+    unary_expr ? @0:22
+      list_literal @0:21
+        list_literal @1:6
+          name_ref "int" @2:5
+        list_literal @8:20
+          name_ref "text" @9:13
+          name_ref "bool" @15:19
+  type: type @ (C, D)
+  plan:
+    %0 = literal int : type
+    %1 = list_literal [%0] depth 0 : type @ (A,)
+    %2 = literal text : type
+    %3 = literal bool : type
+    %4 = list_literal [%2, %3] depth 0 : type @ (B,)
+    %5 = list_literal [%1, %4] depth 0 : type @ (C, D)
+    %6 = unary_expr ? %5 : type @ (C, D)
+  result:
+    [
+      [
+        "int?"
+      ],
+      [
+        "text?",
+        "bool?"
+      ]
+    ]
+  '''
+# ---
+# name: test_type_values[[int, text?]?]
+  '''
+  query: [int, text?]?
+  ast:
+    unary_expr ? @0:13
+      list_literal @0:12
+        name_ref "int" @1:4
+        unary_expr ? @6:11
+          name_ref "text" @6:10
+  type: type @ (A,)
+  plan:
+    %0 = literal int : type
+    %1 = literal text : type
+    %2 = unary_expr ? %1 : type
+    %3 = list_literal [%0, %2] depth 0 : type @ (A,)
+    %4 = unary_expr ? %3 : type @ (A,)
+  execution error:
+    type 'text?' is already optional
+  '''
+# ---
+# name: test_type_values[[int, text?]]
+  '''
+  query: [int, text?]
+  ast:
+    list_literal @0:12
+      name_ref "int" @1:4
+      unary_expr ? @6:11
+        name_ref "text" @6:10
+  type: type @ (A,)
+  plan:
+    %0 = literal int : type
+    %1 = literal text : type
+    %2 = unary_expr ? %1 : type
+    %3 = list_literal [%0, %2] depth 0 : type @ (A,)
+  result:
+    [
+      "int",
+      "text?"
+    ]
+  '''
+# ---
+# name: test_type_values[bool?]
+  '''
+  query: bool?
+  ast:
+    unary_expr ? @0:5
+      name_ref "bool" @0:4
+  type: type
+  plan:
+    %0 = literal bool : type
+    %1 = unary_expr ? %0 : type
+  result:
+    "bool?"
+  '''
+# ---
+# name: test_type_values[bool]
+  '''
+  query: bool
+  ast:
+    name_ref "bool" @0:4
+  type: type
+  plan:
+    %0 = literal bool : type
+  result:
+    "bool"
+  '''
+# ---
+# name: test_type_values[count([int, text?]?)]
+  '''
+  query: count([int, text?]?)
+  ast:
+    call "count" @0:20
+      unary_expr ? @6:19
+        list_literal @6:18
+          name_ref "int" @7:10
+          unary_expr ? @12:17
+            name_ref "text" @12:16
+  type: int
+  plan:
+    %0 = literal int : type
+    %1 = literal text : type
+    %2 = unary_expr ? %1 : type
+    %3 = list_literal [%0, %2] depth 0 : type @ (A,)
+    %4 = unary_expr ? %3 : type @ (A,)
+    %5 = aggregate count %4 : int
+  result:
+    2
+  '''
+# ---
+# name: test_type_values[count([int, text])]
+  '''
+  query: count([int, text])
+  ast:
+    call "count" @0:18
+      list_literal @6:17
+        name_ref "int" @7:10
+        name_ref "text" @12:16
+  type: int
+  plan:
+    %0 = literal int : type
+    %1 = literal text : type
+    %2 = list_literal [%0, %1] depth 0 : type @ (A,)
+    %3 = aggregate count %2 : int
+  result:
+    2
+  '''
+# ---
+# name: test_type_values[float]
+  '''
+  query: float
+  ast:
+    name_ref "float" @0:5
+  type: type
+  plan:
+    %0 = literal float : type
+  result:
+    "float"
+  '''
+# ---
+# name: test_type_values[int = int]
+  '''
+  query: int = int
+  ast:
+    binary_expr = @0:9
+      name_ref "int" @0:3
+      name_ref "int" @6:9
+  annotation error:
+    operator '=' not supported for these types
+  
+    1 | int = int
+      | ^^^^^^^^^
+  '''
+# ---
+# name: test_type_values[int ? ?]
+  '''
+  query: int ? ?
+  ast:
+    unary_expr ? @0:7
+      unary_expr ? @0:5
+        name_ref "int" @0:3
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = unary_expr ? %0 : type
+    %2 = unary_expr ? %1 : type
+  execution error:
+    type 'int?' is already optional
+  '''
+# ---
+# name: test_type_values[int!]
+  '''
+  query: int!
+  ast:
+    assert_present @0:4
+      name_ref "int" @0:3
+  annotation error:
+    '!' needs an optional value
+  
+    1 | int!
+      | ^^^
+  '''
+# ---
+# name: test_type_values[int?!]
+  '''
+  query: int?!
+  ast:
+    assert_present @0:5
+      unary_expr ? @0:4
+        name_ref "int" @0:3
+  annotation error:
+    '!' needs an optional value
+  
+    1 | int?!
+      | ^^^^
+  '''
+# ---
+# name: test_type_values[int?]
+  '''
+  query: int?
+  ast:
+    unary_expr ? @0:4
+      name_ref "int" @0:3
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = unary_expr ? %0 : type
+  result:
+    "int?"
+  '''
+# ---
+# name: test_type_values[int]
+  '''
+  query: int
+  ast:
+    name_ref "int" @0:3
+  type: type
+  plan:
+    %0 = literal int : type
+  result:
+    "int"
+  '''
+# ---
+# name: test_type_values[list]
+  '''
+  query: list
+  ast:
+    name_ref "list" @0:4
+  annotation error:
+    name 'list' not in scope
+  
+    1 | list
+      | ^^^^
+  '''
+# ---
+# name: test_type_values[rows.(float)?]
+  '''
+  query: rows.(float)?
+  ast:
+    unary_expr ? @0:13
+      dot @0:12
+        name_ref "rows" @0:4
+        value_projection @0:12
+          name_ref "float" @6:11
+  type: type @ (A,)
+  plan:
+    %0 = literal float : type
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : type @ (A,)
+    %3 = unary_expr ? %2 : type @ (A,)
+  result:
+    [
+      "float?",
+      "float?"
+    ]
+  '''
+# ---
+# name: test_type_values[rows.(float)]
+  '''
+  query: rows.(float)
+  ast:
+    dot @0:12
+      name_ref "rows" @0:4
+      value_projection @0:12
+        name_ref "float" @6:11
+  type: type @ (A,)
+  plan:
+    %0 = literal float : type
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : type @ (A,)
+  result:
+    [
+      "float",
+      "float"
+    ]
+  '''
+# ---
+# name: test_type_values[rows.mark?]
+  '''
+  query: rows.mark?
+  ast:
+    unary_expr ? @0:10
+      dot @0:9
+        name_ref "rows" @0:4
+        field_access "mark" @0:9
+  annotation error:
+    unary '?' not supported for this type
+  
+    1 | rows.mark?
+      | ^^^^^^^^^^
+  '''
+# ---
+# name: test_type_values[rows.{name, float}]
+  '''
+  query: rows.{name, float}
+  ast:
+    dot @0:18
+      name_ref "rows" @0:4
+      struct_projection @0:18
+        struct @5:18
+          named_field "name" @6:10
+            name_ref "name" @6:10
+          named_field "float" @12:17
+            name_ref "float" @12:17
+  type: {name: text, float: type} @ (A,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal float : type
+    %3 = lift %2 to %0 zip_depth 0 : type @ (A,)
+    %4 = projection from %0 {name: %1, float: %3} : {name: text, float: type} @ (A,)
+  result:
+    [
+      {
+        "float": "float",
+        "name": "Ann"
+      },
+      {
+        "float": "float",
+        "name": "Bob"
+      }
+    ]
+  '''
+# ---
+# name: test_type_values[rows[mark > 1000].(int)?]
+  '''
+  query: rows[mark > 1000].(int)?
+  ast:
+    unary_expr ? @0:24
+      dot @0:23
+        bracket @0:17
+          name_ref "rows" @0:4
+          binary_expr > @5:16
+            name_ref "mark" @5:9
+            literal 1000 @12:16
+        value_projection @0:23
+          name_ref "int" @19:22
+  type: type @ (B,)
+  plan:
+    %0 = literal int : type
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = field_access %1 "mark" : int @ (A,)
+    %3 = literal 1000 : int
+    %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
+    %5 = binary_expr > %2 %4 : bool @ (A,)
+    %6 = filter %1 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+    %7 = lift %0 to %6 zip_depth 0 : type @ (B,)
+    %8 = unary_expr ? %7 : type @ (B,)
+  result:
+    []
+  '''
+# ---
+# name: test_type_values[struct]
+  '''
+  query: struct
+  ast:
+    name_ref "struct" @0:6
+  annotation error:
+    name 'struct' not in scope
+  
+    1 | struct
+      | ^^^^^^
+  '''
+# ---
+# name: test_type_values[text]
+  '''
+  query: text
+  ast:
+    name_ref "text" @0:4
+  type: type
+  plan:
+    %0 = literal text : type
+  result:
+    "text"
+  '''
+# ---
+# name: test_type_values[timestamp]
+  '''
+  query: timestamp
+  ast:
+    name_ref "timestamp" @0:9
+  type: type
+  plan:
+    %0 = literal timestamp : type
+  result:
+    "timestamp"
+  '''
+# ---
+# name: test_type_values[type]
+  '''
+  query: type
+  ast:
+    name_ref "type" @0:4
+  annotation error:
+    name 'type' not in scope
+  
+    1 | type
+      | ^^^^
+  '''
+# ---
+# name: test_type_values[{a: int}.a?]
+  '''
+  query: {a: int}.a?
+  ast:
+    unary_expr ? @0:11
+      dot @0:10
+        struct @0:8
+          named_field "a" @1:7
+            name_ref "int" @4:7
+        field_access "a" @0:10
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = projection {a: %0} : {a: type}
+    %2 = field_access %1 "a" : type
+    %3 = unary_expr ? %2 : type
+  result:
+    "int?"
+  '''
+# ---
+# name: test_type_values[{int: 1, b: int}]
+  '''
+  query: {int: 1, b: int}
+  ast:
+    struct @0:16
+      named_field "int" @1:7
+        literal 1 @6:7
+      named_field "b" @9:15
+        name_ref "int" @12:15
+  type: {int: int, b: int}
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {int: %0, b: %0} : {int: int, b: int}
+  result:
+    {
+      "b": 1,
+      "int": 1
+    }
+  '''
+# ---
+# name: test_type_values[{int?}]
+  '''
+  query: {int?}
+  parse error:
+    could not infer the name of the field; give it a name, e.g. {n: ...}
+  
+    1 | {int?}
+      |  ^^^^
+  '''
+# ---
+# name: test_type_values[{int}]
+  '''
+  query: {int}
+  ast:
+    struct @0:5
+      named_field "int" @1:4
+        name_ref "int" @1:4
+  type: {int: type}
+  plan:
+    %0 = literal int : type
+    %1 = projection {int: %0} : {int: type}
+  result:
+    {
+      "int": "int"
+    }
+  '''
+# ---
+# name: test_type_values[{t: int, u: text?}]
+  '''
+  query: {t: int, u: text?}
+  ast:
+    struct @0:18
+      named_field "t" @1:7
+        name_ref "int" @4:7
+      named_field "u" @9:17
+        unary_expr ? @12:17
+          name_ref "text" @12:16
+  type: {t: type, u: type}
+  plan:
+    %0 = literal int : type
+    %1 = literal text : type
+    %2 = unary_expr ? %1 : type
+    %3 = projection {t: %0, u: %2} : {t: type, u: type}
+  result:
+    {
+      "t": "int",
+      "u": "text?"
+    }
+  '''
+# ---
+# name: test_type_values[{text: 1}.(text)]
+  '''
+  query: {text: 1}.(text)
+  ast:
+    dot @0:16
+      struct @0:9
+        named_field "text" @1:8
+          literal 1 @7:8
+      value_projection @0:16
+        name_ref "text" @11:15
+  type: int
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {text: %0} : {text: int}
+    %2 = field_access %1 "text" : int
+  result:
+    1
+  '''
+# ---

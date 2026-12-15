@@ -44,10 +44,12 @@
 // projection's struct `{...}` or a value projection `(...)`.
 ?postfix: base body -> dot
         | base
-// Outside a body, `x[p]` filters the whole expression before it, and `x!`
-// asserts it is present. `!` takes everything before it, so `r.f!.g` is
-// `(r.f)!.g`. The lexer takes the longest match, so `x!=0` is `x != 0`.
+// Outside a body, `x[p]` filters the whole expression before it, `x!`
+// asserts it is present, and `t?` is the optional type of the type `t`.
+// `!` and `?` take everything before them, so `r.f!.g` is `(r.f)!.g`. The
+// lexer takes the longest match, so `x!=0` is `x != 0` and `t??` is `t ??`.
 ?base: postfix "!" -> assert_present
+     | postfix "?" -> optional_type
      | base LSQB [binder] expression "]" -> bracket
      | atom
 ?body: bracketed_step body -> dot

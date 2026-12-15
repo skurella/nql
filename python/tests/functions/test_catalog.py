@@ -28,9 +28,7 @@ def test_a_function_from_the_builders_catalog_is_typed_built_and_run() -> None:
         takes_error_elements=False,
     )
     functions = FunctionCatalog(
-        {**default_catalog.LIST_FUNCTIONS, "product": product},
-        default_catalog.BINARY_OPS,
-        default_catalog.UNARY_OPS,
+        {**default_catalog.SCALAR_FUNCTIONS, **default_catalog.LIST_FUNCTIONS, "product": product}
     )
     catalog = build_university_catalog()
     query = Parser().parse("courses.{title, p: product(lectures.week)}")

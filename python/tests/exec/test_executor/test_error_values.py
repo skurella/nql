@@ -3,7 +3,7 @@ import pytest
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
 from nql.exec.executor import Executor
-from nql.functions.kernels import UnaryApply, UnaryOp
+from nql.functions.kernels import ScalarApply, ScalarOp
 from nql.functions.signatures import Signature
 from nql.planner import lqp
 from nql.planner.lqp.builder import Builder
@@ -25,9 +25,9 @@ def test_an_operator_implementation_that_raises_gives_an_error_value(
 ) -> None:
     int_type = NqlType(INT, optional=False)
     operand = lqp.LiteralNode(int_type, 1)
-    raising_signature: Signature[UnaryOp, UnaryApply] = Signature((INT,), INT, _raise)
+    raising_signature: Signature[ScalarOp, ScalarApply] = Signature((INT,), INT, _raise)
     # Declaring the operator binds the signature to it.
-    UnaryOp(
+    ScalarOp(
         "raise",
         (raising_signature,),
         takes_null_and_error_elements=takes_null_and_error_elements,

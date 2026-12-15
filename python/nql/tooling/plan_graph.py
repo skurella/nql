@@ -12,11 +12,15 @@ from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.span import Span
 from nql.tooling.schema_display import describe_type
 from nql.types.type import cardinality_of, element_of
+from nql.values import Scalar, TypeValue
 
 
-def _nql_literal(value: int | float | str | bool) -> str:
-    """The literal as NQL source writes it: double-quoted text, lowercase bools."""
+def _nql_literal(value: Scalar | TypeValue) -> str:
+    """The literal as NQL source writes it: double-quoted text, lowercase
+    bools, a type by its name."""
     match value:
+        case TypeValue():
+            return str(value)
         case bool():
             return "true" if value else "false"
         case str():

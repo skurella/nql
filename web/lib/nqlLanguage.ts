@@ -80,11 +80,12 @@ function token(stream: StringStream, state: State): NqlToken | null {
     return "comment";
   }
   const tok = significantToken(stream, state);
-  // A closing bracket and the postfix `!` (`x!`) also end an operand.
+  // A closing bracket and the postfix `!` (`x!`) and `?` (`int?`) also end
+  // an operand.
   state.afterOperand =
     OPERAND_ENDS.has(tok) ||
     (tok === "bracket" && /[)\]}]/.test(stream.current())) ||
-    (tok === "operator" && stream.current() === "!");
+    (tok === "operator" && /^[!?]$/.test(stream.current()));
   return tok;
 }
 
@@ -131,7 +132,7 @@ function significantToken(stream: StringStream, state: State): NqlToken {
     state.afterCast = true;
     return "operator";
   }
-  if (stream.match(/^(\?\?|=>|!=|<=|>=|\/\/|[=<>+\-*/%|!])/)) return "operator";
+  if (stream.match(/^(\?\?|=>|!=|<=|>=|\/\/|[=<>+\-*/%|!?])/)) return "operator";
   if (stream.match(/^[{}()[\]]/)) return "bracket";
   if (stream.eat(".")) {
     state.afterDot = true;
