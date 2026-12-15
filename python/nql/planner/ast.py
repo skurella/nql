@@ -115,10 +115,11 @@ class BinaryExpr(Node):
 
 @dataclass(eq=False)
 class UnaryExpr(Node):
-    """A prefix expression: unary minus or `not`. `op` is looked up in the
-    `FunctionCatalog`, as a scalar function of one argument."""
+    """An operator with one operand: prefix `-` and `not`, and postfix `?`.
+    `op` is looked up in the `FunctionCatalog`, as a scalar function of one
+    argument."""
 
-    op: str  # "-", "not"
+    op: str  # "-", "not", "?"
     operand: Expression
 
 
@@ -243,12 +244,14 @@ Expression = (
 
 def implied_name(expr: Expression) -> str | None:
     """The field name a keyless field (one without `name:`) takes from `expr`, or None if
-    it implies none: `a` is `a`; `x.{...}`, `x[p]` and `x!` keep the name of `x`.
+    it implies none: `a` is `a`; `x.{...}`, `x[p]`, `x!` and `x?` keep the name of `x`.
     Anything else names nothing, including a field step `x.b` and `it`."""
     match expr:
         case NameRef(name=name):
             return name if name != IT else None
         case AssertPresent(operand=operand) | Bracket(operand=operand):
+            return implied_name(operand)
+        case UnaryExpr(op="?", operand=operand):
             return implied_name(operand)
         case Dot(source=source, body=body) if _keeps_name(body):
             return implied_name(source)

@@ -1851,6 +1851,47 @@ LIST_LITERAL_QUERIES = Queries(
 )
 
 
+TYPE_VALUE_QUERIES = Queries(
+    "type_values",
+    CASTS,
+    [
+        # A type name's value is that type; `?` gives its optional type.
+        "int",
+        "float",
+        "text",
+        "bool",
+        "timestamp",
+        "int?",
+        "int ? ?",
+        "bool?",
+        "{t: int, u: text?}",
+        "{int}",
+        "{int?}",
+        "[int, text?]",
+        "count([int, text])",
+        # Like any value, a type is lifted to the rows it is read in, and `?`
+        # applies to each element of a list.
+        "rows.(float)",
+        "rows.(float)?",
+        "rows.{name, float}",
+        "{a: int}.a?",
+        # Any other name hides a type name: a sibling, a field, a binder.
+        "{int: 1, b: int}",
+        "{text: 1}.(text)",
+        "1 | int => int",
+        # `?` needs a type, and a type is never null.
+        "1?",
+        "rows.mark?",
+        "int!",
+        "int?!",
+        "int = int",
+        # `type`, `list` and `struct` are not names.
+        "type",
+        "list",
+        "struct",
+    ],
+)
+
 ERROR_QUERIES = Queries(
     "errors",
     UNIVERSITY,

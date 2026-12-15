@@ -1,7 +1,7 @@
 ---
 type: language
 title: "Primitives"
-summary: "The primitive types `int`, `float`, `text`, `bool` and `timestamp`, and their literals."
+summary: "The primitive types `int`, `float`, `text`, `bool` and `timestamp`, their literals, and types as values."
 status: implemented
 ---
 
@@ -18,3 +18,19 @@ status: implemented
 Values also come from catalog fields, and operators yield `int`, `float` and
 `bool`. There is no `null` literal. Any type can be
 [optional](optional-values.md).
+
+## Types as values
+
+A type is a value too, of the primitive type `type`. Each primitive's
+name is a name whose value is that type, and a postfix `?` gives the
+optional type of a type:
+
+```
+int               -- the type int, "int" in JSON
+int?              -- the type int?; (int?)? is int? too
+{t: int, u: text?}
+```
+
+A type name resolves after every other name, the catalog's included
+([names](names.md#resolution)), so a field or table named `text` hides
+the type `text`. `?` applies to a type: `1?` is an annotation error.

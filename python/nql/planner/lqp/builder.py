@@ -122,7 +122,7 @@ class Builder:
         self._argument_inputs: set[lqp.LQPNode] = set()
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
-        return self.visit(node, Scope.root(self._catalog))
+        return self.visit(node, Scope.root(self._catalog, self._type_catalog))
 
     def lqp_of(self, node: ast.Node) -> lqp.LQPNode:
         """The LQP built for an AST node, lifted to its context."""

@@ -17,6 +17,7 @@ from nql.planner.ast_format import format_ast
 from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
+from nql.values import to_json
 from tests.plan_checks import check_plan
 from tests.queries import Queries
 from tests.type_checked_executor import TypeCheckedExecutor, conforms
@@ -57,7 +58,7 @@ def describe(source: str, catalog: SchemaCatalog) -> str:
     except ExecutionError as error:
         return _ending(sections, "execution error", str(error))
     assert conforms(result, plan.output_type) is None
-    return _ending(sections, "result", json.dumps(result, indent=2, sort_keys=True))
+    return _ending(sections, "result", json.dumps(to_json(result), indent=2, sort_keys=True))
 
 
 def _ending(sections: list[str], label: str, text: str) -> str:

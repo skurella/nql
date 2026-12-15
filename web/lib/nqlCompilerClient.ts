@@ -188,6 +188,7 @@ from nql.exec.executor import Executor
 from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
+from nql.values import to_json
 from sample_catalog import make_catalog
 
 parser = Parser()
@@ -315,7 +316,7 @@ def run_nql(query):
 
     return {
         "ok": True,
-        "result": json.loads(json.dumps(result)),
+        "result": to_json(result),
         "plan": plan,
         "plan_graph": describe_plan(lqp_node, builder, formatter),
         "result_type": describe_result_type(result_type, formatter),

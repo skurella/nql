@@ -3,9 +3,9 @@
 from nql.exec.executor import Executor
 from nql.planner import lqp
 from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP
-from nql.types.element import BOOL, PrimitiveType, StructType
+from nql.types.element import BOOL, TYPE, PrimitiveType, StructType
 from nql.types.type import NqlType, cardinality_of, element_kind, is_optional_at
-from nql.values import ErrorValue, Value
+from nql.values import ErrorValue, TypeValue, Value
 
 __test__ = False
 
@@ -16,6 +16,7 @@ _VALUE_CLASSES: dict[PrimitiveType, type] = {
     BOOL: bool,
     TEXT: str,
     TIMESTAMP: str,
+    TYPE: TypeValue,
 }
 
 

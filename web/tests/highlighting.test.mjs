@@ -48,6 +48,7 @@ const tokenCases = [
   ["a -- c\n and b", [["and", "keyword"]]],
   ["x::int? and y", [["and", "keyword"]]],
   ["x! and y.z! or not w", [["and", "keyword"], ["or", "keyword"]]],
+  ["int? and list(text)? or y", [["and", "keyword"], ["or", "keyword"]]],
   ["x != y and z", [["and", "keyword"]]],
   ['f(x) or "s" or xs[a] and true', [["or", "keyword"], ["or", "keyword"], ["and", "keyword"]]],
   ["{x: not and, y: -or}", [["and", "name"], ["or", "name"]]],
@@ -60,3 +61,9 @@ for (const [query, expected] of tokenCases) {
     assert.deepEqual(spans.map((s) => [s.text, s.token]), expected);
   });
 }
+
+// A postfix `?` (`int?`) is an operator, and `??` stays one token.
+test("postfix ? and ??", () => {
+  const spans = tokenizeNql("int? ?? x").filter((s) => s.token === "operator");
+  assert.deepEqual(spans.map((s) => s.text), ["?", "??"]);
+});

@@ -1,9 +1,25 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+from nql.types.element import PrimitiveType
 
 type Scalar = int | float | str | bool
 type Struct = dict[str, Value]
 # `None` is null, the value an optional type adds.
-type Value = Scalar | Struct | list[Value] | ErrorValue | None
+type Value = Scalar | TypeValue | Struct | list[Value] | ErrorValue | None
+
+
+@dataclass(frozen=True)
+class TypeValue:
+    """A type as a value, the value of the name `int` or of `int?`: its kind
+    and whether a value of it may be null, as in `NqlType`, but without
+    alignments, since a type written in a query belongs to no list. Its
+    text is the type as a query writes it: `int`, `int?`."""
+
+    kind: PrimitiveType
+    optional: bool = field(kw_only=True)
+
+    def __str__(self) -> str:
+        return f"{self.kind.name}?" if self.optional else self.kind.name
 
 
 @dataclass(frozen=True)
@@ -41,3 +57,22 @@ def first_error(value: Value) -> ErrorValue | None:
         if (error := first_error(item)) is not None:
             return error
     return None
+
+
+type Json = int | float | str | bool | dict[str, Json] | list[Json] | None
+
+
+def to_json(value: Value) -> Json:
+    """`value` as JSON: a type as its text, `"int?"`. An error value has no
+    JSON form; a query whose result holds one raises instead."""
+    match value:
+        case TypeValue():
+            return str(value)
+        case dict():
+            return {name: to_json(item) for name, item in value.items()}
+        case list():
+            return [to_json(item) for item in value]
+        case ErrorValue():
+            raise AssertionError(f"an error value has no JSON form: {value.message}")
+        case _:
+            return value

@@ -10,6 +10,7 @@ from nql.planner import ast, lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from nql.planner.scope import Scope
+from nql.types.default_catalog import TYPE_CATALOG
 from tests.catalogs import build_university_catalog
 
 
@@ -78,4 +79,4 @@ def test_a_dots_field_access_reads_its_source(query: str) -> None:
 
 def test_a_step_outside_a_dots_body() -> None:
     with pytest.raises(AssertionError, match="a step outside a dot's body"):
-        Builder._dot_source(Scope.root(build_university_catalog()))  # pyright: ignore[reportPrivateUsage]
+        Builder._dot_source(Scope.root(build_university_catalog(), TYPE_CATALOG))  # pyright: ignore[reportPrivateUsage]

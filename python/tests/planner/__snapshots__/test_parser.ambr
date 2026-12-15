@@ -972,6 +972,14 @@
     |    ^
   '''
 # ---
+# name: test_parse_error[?int]
+  '''
+  unexpected token '?' at line 1, column 1
+  
+  1 | ?int
+    | ^
+  '''
+# ---
 # name: test_parse_error[@]
   '''
   unexpected character '@' at line 1, column 1
@@ -1076,14 +1084,6 @@
     |     ^
   '''
 # ---
-# name: test_parse_error[five ? ? 0]
-  '''
-  unexpected character '?' at line 1, column 6
-  
-  1 | five ? ? 0
-    |      ^
-  '''
-# ---
 # name: test_parse_error[five ?? ?? 0]
   '''
   unexpected token '??' at line 1, column 9
@@ -1098,6 +1098,22 @@
   
   1 | five!(1)
     |      ^
+  '''
+# ---
+# name: test_parse_error[int???]
+  '''
+  unexpected token '?' at line 1, column 6
+  
+  1 | int???
+    |      ^
+  '''
+# ---
+# name: test_parse_error[int??]
+  '''
+  unexpected end of input at line 1, column 6
+  
+  1 | int??
+    |      ^ (empty span)
   '''
 # ---
 # name: test_parse_error[r5!{f}]
@@ -2357,6 +2373,14 @@
   
   '''
 # ---
+# name: test_parse_optional_operators[-int?]
+  '''
+  unary_expr - @0:5
+    unary_expr ? @1:5
+      name_ref "int" @1:4
+  
+  '''
+# ---
 # name: test_parse_optional_operators[-x!]
   '''
   unary_expr - @0:3
@@ -2443,6 +2467,14 @@
   
   '''
 # ---
+# name: test_parse_optional_operators[f(x)?]
+  '''
+  unary_expr ? @0:5
+    call "f" @0:4
+      name_ref "x" @2:3
+  
+  '''
+# ---
 # name: test_parse_optional_operators[five ! = 5]
   '''
   binary_expr = @0:10
@@ -2466,6 +2498,30 @@
   binary_expr != @0:7
     name_ref "five" @0:4
     literal 5 @6:7
+  
+  '''
+# ---
+# name: test_parse_optional_operators[int ? ?]
+  '''
+  unary_expr ? @0:7
+    unary_expr ? @0:5
+      name_ref "int" @0:3
+  
+  '''
+# ---
+# name: test_parse_optional_operators[int? ?? x]
+  '''
+  coalesce @0:9
+    unary_expr ? @0:4
+      name_ref "int" @0:3
+    name_ref "x" @8:9
+  
+  '''
+# ---
+# name: test_parse_optional_operators[int?]
+  '''
+  unary_expr ? @0:4
+    name_ref "int" @0:3
   
   '''
 # ---
@@ -2508,6 +2564,15 @@
   
   '''
 # ---
+# name: test_parse_optional_operators[rows.mark?]
+  '''
+  unary_expr ? @0:10
+    dot @0:9
+      name_ref "rows" @0:4
+      field_access "mark" @0:9
+  
+  '''
+# ---
 # name: test_parse_optional_operators[x ?? y | it + 1]
   '''
   pipe @0:15
@@ -2542,6 +2607,23 @@
       name_ref "x" @0:1
     value_projection @0:6
       name_ref "e" @4:5
+  
+  '''
+# ---
+# name: test_parse_optional_operators[x?!]
+  '''
+  assert_present @0:3
+    unary_expr ? @0:2
+      name_ref "x" @0:1
+  
+  '''
+# ---
+# name: test_parse_optional_operators[x?.a]
+  '''
+  dot @0:4
+    unary_expr ? @0:2
+      name_ref "x" @0:1
+    field_access "a" @0:4
   
   '''
 # ---

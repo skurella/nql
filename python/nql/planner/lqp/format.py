@@ -8,6 +8,7 @@ from nql.types import walk
 from nql.types.cardinality import Alignment, Cardinality
 from nql.types.element import PrimitiveType, StructType
 from nql.types.type import NqlType, cardinality_of, element_kind, element_of
+from nql.values import TypeValue
 
 
 class TypeFormatter:
@@ -82,6 +83,8 @@ class _FormatVisitor(LQPVisitor[str]):
 
     def visit_node(self, node: lqp.LQPNode, slots: tuple[Slot, ...]) -> str:
         match node:
+            case lqp.LiteralNode(value=TypeValue() as v):
+                expr = f"literal {v}"
             case lqp.LiteralNode(value=v):
                 expr = f"literal {v!r}"
             case lqp.ScanNode(key=key):
