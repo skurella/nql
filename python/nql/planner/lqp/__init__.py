@@ -51,7 +51,8 @@ class LiteralNode(AbstractLQPNode):
     def __post_init__(self) -> None:
         assert not element_of(self.output_type).optional, "LiteralNode output is optional"
         holds_a_type = isinstance(self.value, TypeValue)
-        assert holds_a_type == (element_kind(self.output_type) == TYPE), (
+        has_type_type = element_kind(self.output_type) == TYPE
+        assert holds_a_type == has_type_type, (
             f"LiteralNode {self.value!r} does not have type {element_kind(self.output_type)}"
         )
 

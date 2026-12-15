@@ -38720,6 +38720,95 @@ hover
   0-5 type
   0-4 type
 
+query "{t: int, u: text?}"
+plan
+  %0 = literal int : type
+  %1 = literal text : type
+  %2 = unary_expr ? %1 : type
+  %3 = projection {t: %0, u: %2} : {t: type, u: type}
+graph root %3
+  %0 literal "int"  : type  span 4-7  tree type
+  %1 literal "text"  : type  span 12-16  tree type
+  %2 unary_expr "?"  : type  span 12-17  tree type
+  %3 projection  : {t: type, u: type}  span 0-18  tree struct{t: type, u: type}
+  %1 -> %2 operand
+  %0 -> %3 t
+  %2 -> %3 u
+result type struct{t: type, u: type}
+result {"t":"int","u":"text?"}
+hover
+  0-18 struct{t: type, u: type}
+  1-7 type
+  4-7 type
+  9-17 type
+  12-17 type
+  12-16 type
+
+query "[int, text?]"
+plan
+  %0 = literal int : type
+  %1 = literal text : type
+  %2 = unary_expr ? %1 : type
+  %3 = list_literal [%0, %2] depth 0 : type @ (A,)
+graph root %3
+  %0 literal "int"  : type  span 1-4  tree type
+  %1 literal "text"  : type  span 6-10  tree type
+  %2 unary_expr "?"  : type  span 6-11  tree type
+  %3 list_literal  : type @ (A,)  alignments (A)  span 0-12  tree type@(A) other depth=0
+  %1 -> %2 operand
+  %0 -> %3 0
+  %2 -> %3 1
+result type type@(A)
+result ["int","text?"]
+hover
+  0-12 type@(A)
+  1-4 type
+  6-11 type
+  6-10 type
+
+query "count([int, text])"
+plan
+  %0 = literal int : type
+  %1 = literal text : type
+  %2 = list_literal [%0, %1] depth 0 : type @ (A,)
+  %3 = aggregate count %2 : int
+graph root %3
+  %0 literal "int"  : type  span 7-10  tree type
+  %1 literal "text"  : type  span 12-16  tree type
+  %2 list_literal  : type @ (A,)  alignments (A)  span 6-17  tree type@(A) other depth=0
+  %3 aggregate "count"  : int  span 0-18  tree int
+  %0 -> %2 0
+  %1 -> %2 1
+  %2 -> %3 operand
+result type int
+result 2
+hover
+  0-18 int
+  6-17 type@(A)
+  7-10 type
+  12-16 type
+
+query "{int}"
+plan
+  %0 = literal int : type
+  %1 = projection {int: %0} : {int: type}
+graph root %1
+  %0 literal "int"  : type  span 1-4  tree type
+  %1 projection  : {int: type}  span 0-5  tree struct{int: type}
+  %0 -> %1 int
+result type struct{int: type}
+result {"int":"int"}
+hover
+  0-5 struct{int: type}
+  1-4 type
+
+query "{int?}"
+error parse at 1-5: "could not infer the name of the field; give it a name, e.g. {n: ...}"
+  1 | {int?}
+    |  ^^^^
+check error: the run's error
+hover (none)
+
 query "(int?)?"
 error execution at (none): "type 'int?' is already optional"
 hover
@@ -38771,95 +38860,6 @@ hover
   6-18 type@(A)
   7-10 type
   12-17 type
-  12-16 type
-
-query "{t: int, u: text?}"
-plan
-  %0 = literal int : type
-  %1 = literal text : type
-  %2 = unary_expr ? %1 : type
-  %3 = projection {t: %0, u: %2} : {t: type, u: type}
-graph root %3
-  %0 literal "int"  : type  span 4-7  tree type
-  %1 literal "text"  : type  span 12-16  tree type
-  %2 unary_expr "?"  : type  span 12-17  tree type
-  %3 projection  : {t: type, u: type}  span 0-18  tree struct{t: type, u: type}
-  %1 -> %2 operand
-  %0 -> %3 t
-  %2 -> %3 u
-result type struct{t: type, u: type}
-result {"t":"int","u":"text?"}
-hover
-  0-18 struct{t: type, u: type}
-  1-7 type
-  4-7 type
-  9-17 type
-  12-17 type
-  12-16 type
-
-query "{int}"
-plan
-  %0 = literal int : type
-  %1 = projection {int: %0} : {int: type}
-graph root %1
-  %0 literal "int"  : type  span 1-4  tree type
-  %1 projection  : {int: type}  span 0-5  tree struct{int: type}
-  %0 -> %1 int
-result type struct{int: type}
-result {"int":"int"}
-hover
-  0-5 struct{int: type}
-  1-4 type
-
-query "{int?}"
-error parse at 1-5: "could not infer the name of the field; give it a name, e.g. {n: ...}"
-  1 | {int?}
-    |  ^^^^
-check error: the run's error
-hover (none)
-
-query "[int, text?]"
-plan
-  %0 = literal int : type
-  %1 = literal text : type
-  %2 = unary_expr ? %1 : type
-  %3 = list_literal [%0, %2] depth 0 : type @ (A,)
-graph root %3
-  %0 literal "int"  : type  span 1-4  tree type
-  %1 literal "text"  : type  span 6-10  tree type
-  %2 unary_expr "?"  : type  span 6-11  tree type
-  %3 list_literal  : type @ (A,)  alignments (A)  span 0-12  tree type@(A) other depth=0
-  %1 -> %2 operand
-  %0 -> %3 0
-  %2 -> %3 1
-result type type@(A)
-result ["int","text?"]
-hover
-  0-12 type@(A)
-  1-4 type
-  6-11 type
-  6-10 type
-
-query "count([int, text])"
-plan
-  %0 = literal int : type
-  %1 = literal text : type
-  %2 = list_literal [%0, %1] depth 0 : type @ (A,)
-  %3 = aggregate count %2 : int
-graph root %3
-  %0 literal "int"  : type  span 7-10  tree type
-  %1 literal "text"  : type  span 12-16  tree type
-  %2 list_literal  : type @ (A,)  alignments (A)  span 6-17  tree type@(A) other depth=0
-  %3 aggregate "count"  : int  span 0-18  tree int
-  %0 -> %2 0
-  %1 -> %2 1
-  %2 -> %3 operand
-result type int
-result 2
-hover
-  0-18 int
-  6-17 type@(A)
-  7-10 type
   12-16 type
 
 query "rows.(float)"

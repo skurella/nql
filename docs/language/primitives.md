@@ -22,9 +22,9 @@ Values also come from catalog fields, and operators yield `int`, `float` and
 
 ## Types as values
 
-A type is a value too, of the primitive type `type`. Each primitive's
-name but `type`'s is a name whose value is that type, and a postfix `?` gives the
-optional type of a type:
+A type is a value too, of the primitive type `type`. The name of each
+primitive except `type` is a name whose value is that type, and a
+postfix `?` gives the optional type of a type:
 
 ```
 int               -- the type int, "int" in JSON

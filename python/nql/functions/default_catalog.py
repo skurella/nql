@@ -143,7 +143,7 @@ def _equality_signatures(
 
 def _optional(type_value: TypeValue) -> Value:
     """The optional type of a type that is not optional: `int?` of `int`. A
-    type is optional at most once, so `int?` raises."""
+    type is optional at most once, so `?` of `int?` raises."""
     if type_value.optional:
         raise ExecutionError(f"type '{type_value}' is already optional")
     return TypeValue(type_value.kind, optional=True)

@@ -26,9 +26,9 @@ the executor have [their own](../implementation/invariants.md).
    current row of the construct that introduced it; in rows nested
    more deeply it is broadcast.
    [Names](names.md#what-a-name-denotes)
-4. **Names resolve nearest first, then the catalog, then the type names.** Only a struct, a
-   step's body, a filter predicate, a function's struct argument and
-   a pipe introduce names; aggregates, `flatten`, operators and list
+4. **Names resolve nearest first, then the catalog, then the type
+   names.** Only a struct, a step's body, a filter predicate, a
+   function's struct argument and a pipe introduce names; aggregates, `flatten`, operators and list
    literals introduce none. [Names](names.md#resolution)
 5. **A step does not see earlier steps' elements.** In a path `x.s.t`,
    a step sees the fields of the element it is applied to and every

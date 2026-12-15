@@ -1863,16 +1863,17 @@ TYPE_VALUE_QUERIES = Queries(
         "timestamp",
         "int?",
         "bool?",
+        "{t: int, u: text?}",
+        "[int, text?]",
+        "count([int, text])",
+        # A type name implies a field's name; `?` implies none.
+        "{int}",
+        "{int?}",
         # A type is optional at most once.
         "(int?)?",
         "int ? ?",
         "[int, text?]?",
         "count([int, text?]?)",
-        "{t: int, u: text?}",
-        "{int}",
-        "{int?}",
-        "[int, text?]",
-        "count([int, text])",
         # Like any value, a type is lifted to the rows it is read in, and `?`
         # applies to each element of a list.
         "rows.(float)",
