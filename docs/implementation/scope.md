@@ -33,9 +33,9 @@ is how the builder holds it.
 
 A bare identifier like `customer` resolves through the ordinary
 scope mechanism: a root `CatalogFrame` sits at the bottom of every
-scope and lookups against it produce a `ScanNode`, or for the name of a
-primitive type, which a table of that name hides, a `LiteralNode`
-holding the type. This makes "what is
+scope. A table's name resolves to a `ScanNode`; otherwise a type's
+name, such as `int`, resolves to a `LiteralNode` holding that type. This
+makes "what is
 `customer`?" a scope question, not a parser question.
 
 ## Scope flows down, the result flows up
