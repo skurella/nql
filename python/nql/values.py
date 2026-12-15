@@ -59,19 +59,19 @@ def first_error(value: Value) -> ErrorValue | None:
     return None
 
 
-type Json = int | float | str | bool | dict[str, Json] | list[Json] | None
+type JsonValue = int | float | str | bool | dict[str, JsonValue] | list[JsonValue] | None
 
 
-def to_json(value: Value) -> Json:
-    """`value` as JSON: a type as its text, `"int?"`. An error value has no
+def to_json_value(value: Value) -> JsonValue:
+    """`value` as a JSON value: a type as its text, `"int?"`. An error value has no
     JSON form; a query whose result holds one raises instead."""
     match value:
         case TypeValue():
             return str(value)
         case dict():
-            return {name: to_json(item) for name, item in value.items()}
+            return {name: to_json_value(item) for name, item in value.items()}
         case list():
-            return [to_json(item) for item in value]
+            return [to_json_value(item) for item in value]
         case ErrorValue():
             raise AssertionError(f"an error value has no JSON form: {value.message}")
         case _:

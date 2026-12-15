@@ -499,20 +499,11 @@
 # name: test_type_values[{int?}]
   '''
   query: {int?}
-  ast:
-    struct @0:6
-      named_field "int" @1:5
-        unary_expr ? @1:5
-          name_ref "int" @1:4
-  type: {int: type}
-  plan:
-    %0 = literal int : type
-    %1 = unary_expr ? %0 : type
-    %2 = projection {int: %1} : {int: type}
-  result:
-    {
-      "int": "int?"
-    }
+  parse error:
+    could not infer the name of the field; give it a name, e.g. {n: ...}
+  
+    1 | {int?}
+      |  ^^^^
   '''
 # ---
 # name: test_type_values[{int}]

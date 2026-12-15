@@ -97,30 +97,19 @@ class BoundNameFrame:
 
 
 @dataclass
-class SchemaFrame:
-    """Root frame backed by a SchemaCatalog. Sits above the type names at
-    the bottom of the initial scope, so local bindings shadow catalog names,
-    and a catalog name hides a type of that name. A catalog name resolves to
-    a `ScanNode`, a fresh one per lookup."""
+class CatalogFrame:
+    """Root frame at the bottom of the initial scope, so local bindings
+    shadow its names: the schema catalog's tables, then the names of the
+    primitive types, `bool` and the type catalog's, so a table hides a type
+    of its name. A table resolves to a `ScanNode` and a type name to a
+    `LiteralNode` whose value is the type, a fresh one per lookup."""
 
     _catalog: SchemaCatalog
+    _type_catalog: TypeCatalog
 
     def lookup(self, name: str) -> lqp.LQPNode | None:
         if name in self._catalog:
             return lqp.ScanNode(output_type=self._catalog.get_type(name), key=name)
-        return None
-
-
-@dataclass
-class TypeNameFrame:
-    """Root frame holding the names of the primitive types: `bool` and the
-    type catalog's. Checked last, so any other name of the same name hides
-    one. A type name resolves to a `LiteralNode` whose value is the type, a
-    fresh one per lookup."""
-
-    _type_catalog: TypeCatalog
-
-    def lookup(self, name: str) -> lqp.LQPNode | None:
         for primitive in (BOOL, *self._type_catalog.primitives):
             if primitive.name == name:
                 return lqp.LiteralNode(
@@ -130,7 +119,7 @@ class TypeNameFrame:
         return None
 
 
-type Frame = OutputFrame | InputFrame | BoundNameFrame | SchemaFrame | TypeNameFrame
+type Frame = OutputFrame | InputFrame | BoundNameFrame | CatalogFrame
 
 
 @dataclass(frozen=True)
@@ -145,10 +134,9 @@ class Scope:
 
     @staticmethod
     def root(catalog: SchemaCatalog, type_catalog: TypeCatalog) -> Scope:
-        """The scope a query starts in: the catalog's tables over the type
+        """The scope a query starts in: the catalog's tables and the type
         names, in the context `()`."""
-        root = Context(None)
-        return Scope(((root, TypeNameFrame(type_catalog)), (root, SchemaFrame(catalog))))
+        return Scope(((Context(None), CatalogFrame(catalog, type_catalog)),))
 
     @property
     def context(self) -> Context:

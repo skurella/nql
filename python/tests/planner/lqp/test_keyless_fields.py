@@ -7,7 +7,7 @@ from nql.exec.executor import Executor
 from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
-from nql.values import to_json
+from nql.values import to_json_value
 
 
 def _compile(parser: Parser, catalog: SchemaCatalog, source: str) -> tuple[str, str, str]:
@@ -18,7 +18,7 @@ def _compile(parser: Parser, catalog: SchemaCatalog, source: str) -> tuple[str, 
     return (
         TypeFormatter().format(nql_type),
         format_lqp(lqp_root),
-        json.dumps(to_json(result), indent=2, sort_keys=True),
+        json.dumps(to_json_value(result), indent=2, sort_keys=True),
     )
 
 

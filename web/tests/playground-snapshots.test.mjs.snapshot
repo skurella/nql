@@ -38812,22 +38812,11 @@ hover
   1-4 type
 
 query "{int?}"
-plan
-  %0 = literal int : type
-  %1 = unary_expr ? %0 : type
-  %2 = projection {int: %1} : {int: type}
-graph root %2
-  %0 literal "int"  : type  span 1-4  tree type
-  %1 unary_expr "?"  : type  span 1-5  tree type
-  %2 projection  : {int: type}  span 0-6  tree struct{int: type}
-  %0 -> %1 operand
-  %1 -> %2 int
-result type struct{int: type}
-result {"int":"int?"}
-hover
-  0-6 struct{int: type}
-  1-5 type
-  1-4 type
+error parse at 1-5: "could not infer the name of the field; give it a name, e.g. {n: ...}"
+  1 | {int?}
+    |  ^^^^
+check error: the run's error
+hover (none)
 
 query "[int, text?]"
 plan
