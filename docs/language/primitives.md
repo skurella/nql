@@ -1,7 +1,7 @@
 ---
 type: language
 title: "Primitives"
-summary: "The primitive types `int`, `float`, `text`, `bool` and `timestamp`, their literals, and types as values."
+summary: "The primitive types `int`, `float`, `text`, `bool`, `timestamp` and `type`, their literals, and types as values."
 status: implemented
 ---
 
@@ -14,6 +14,7 @@ status: implemented
 | `text` | `"three"` (double quotes only) |
 | `bool` | `true`, `false` |
 | `timestamp` | None. |
+| `type` | None: a type name, such as `int` ([below](#types-as-values)). |
 
 Values also come from catalog fields, and operators yield `int`, `float` and
 `bool`. There is no `null` literal. Any type can be
@@ -22,7 +23,7 @@ Values also come from catalog fields, and operators yield `int`, `float` and
 ## Types as values
 
 A type is a value too, of the primitive type `type`. Each primitive's
-name is a name whose value is that type, and a postfix `?` gives the
+name but `type`'s is a name whose value is that type, and a postfix `?` gives the
 optional type of a type:
 
 ```

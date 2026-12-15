@@ -9,7 +9,8 @@ status: implemented
 
 The table gives the built-in operators' element signatures. Here `numeric`
 means `int` or `float`. Other operand types are annotation errors: text has only `=` and `!=`, bool has
-those and `not`, `and`, `or`, and timestamps and structs have no operators.
+those and `not`, `and`, `or`, a [type](primitives.md#types-as-values) has only the
+postfix `?`, and timestamps and structs have no operators.
 
 | Operator | Operand types | Result type |
 | --- | --- | --- |
@@ -21,6 +22,7 @@ those and `not`, `and`, `or`, and timestamps and structs have no operators.
 | `=`, `!=` | numeric, numeric (including mixed types), or two `text`, or two `bool` | `bool` |
 | `not` | `bool` | `bool` |
 | `and`, `or` | `bool`, `bool` | `bool` |
+| Postfix `?` | `type` | `type` |
 
 Each operator and aggregate is declared by signatures, each for one type per
 operand. A call uses the signature needing the fewest implicit conversions,

@@ -1873,6 +1873,8 @@ TYPE_VALUE_QUERIES = Queries(
         # applies to each element of a list.
         "rows.(float)",
         "rows.(float)?",
+        "rows[mark > 1000].(int)?",
+        "[[int], [text, bool]]?",
         "rows.{name, float}",
         "{a: int}.a?",
         # Any other name hides a type name: a sibling, a field, a binder.

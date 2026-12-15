@@ -26,7 +26,7 @@ rather than repeat it. Start with the two lists of invariants,
 | [Language invariants](language/invariants.md) | The rules that hold across the whole language, one line each, with the page that explains it. | partial |
 | [Data model](language/data-model.md) | A value is a primitive, a struct or a list, and values nest: a struct field can hold a list, and a list can hold structs or lists. | implemented |
 | [Example data](language/example-data.md) | The `customer`, `order` and `product` tables that the pages' examples query. | implemented |
-| [Primitives](language/primitives.md) | The primitive types `int`, `float`, `text`, `bool` and `timestamp`, their literals, and types as values. | implemented |
+| [Primitives](language/primitives.md) | The primitive types `int`, `float`, `text`, `bool`, `timestamp` and `type`, their literals, and types as values. | implemented |
 | [Structs](language/structs.md) | A struct is an ordered sequence of named fields; a struct literal `{…}` builds one, and each field sees the fields before it. | implemented |
 | [Lists](language/lists.md) | A list `list(T)` holds elements of one type; a list literal `[e1, e2, …]` builds one, and a list of lists stays nested. | partial |
 | [The enclosing context](language/enclosing-context.md) | An expression is evaluated once per row of its enclosing context `K`: the rows of the nearest step or function's struct argument around it. | implemented |

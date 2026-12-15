@@ -31,7 +31,7 @@ In any struct:
 
 - `name: expr` — compute a field
 - Bare `field` — shorthand for `field: field`. The name resolves like any other name ([names](names.md)), so it normally includes the input's field as-is (any type), and otherwise finds the nearest enclosing name
-- A field without `name:` (in any struct) takes the name its expression implies: a name implies itself, and a `.{ ... }` step, a filter `[ ... ]` or `!` keeps the name of what it applies to. So `nested_field.{ ... }` is `nested_field: nested_field.{ ... }` (drill into a field and project sub-fields), `orders[status = "open"]` is `orders: orders[status = "open"]`, and `phone!` is `phone: phone!`. Any other expression (a field path `a.b`, a `.( ... )` step, a pipe, a call, an operator, a literal, `it`) implies no name and needs `name:`
+- A field without `name:` (in any struct) takes the name its expression implies: a name implies itself, and a `.{ ... }` step, a filter `[ ... ]`, `!` or a [type's](primitives.md#types-as-values) `?` keeps the name of what it applies to. So `nested_field.{ ... }` is `nested_field: nested_field.{ ... }` (drill into a field and project sub-fields), `orders[status = "open"]` is `orders: orders[status = "open"]`, and `phone!` is `phone: phone!`. Any other expression (a field path `a.b`, a `.( ... )` step, a pipe, a call, an operator, a literal, `it`) implies no name and needs `name:`
 - `*` — every field of the bound value not yet written ([struct projection](struct-projection.md#all-fields))
 
 ## A field sees the fields before it

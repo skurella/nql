@@ -89,6 +89,7 @@ PARSE_ERROR_QUERIES = [
     "five!(1)",
     "?int",
     "five ?? ?? 0",
+    "five ? ? 0",
     "int??",
     "int???",
 ]
@@ -299,7 +300,8 @@ def test_parse_boolean_expression(ast_matches_snapshot: Callable[[str], bool], s
         "five!=5",
         "five!!=5",
         "five ! = 5",
-        # `?` binds like `!`, and `??` needs a space after it.
+        # `?` binds like `!`, and `int? ?? x` needs the space between `?` and
+        # `??`.
         "int?",
         "rows.mark?",
         "-int?",

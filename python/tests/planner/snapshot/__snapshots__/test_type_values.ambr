@@ -29,6 +29,38 @@
       | ^^
   '''
 # ---
+# name: test_type_values[[[int], [text, bool]]?]
+  '''
+  query: [[int], [text, bool]]?
+  ast:
+    unary_expr ? @0:22
+      list_literal @0:21
+        list_literal @1:6
+          name_ref "int" @2:5
+        list_literal @8:20
+          name_ref "text" @9:13
+          name_ref "bool" @15:19
+  type: type @ (C, D)
+  plan:
+    %0 = literal int : type
+    %1 = list_literal [%0] depth 0 : type @ (A,)
+    %2 = literal text : type
+    %3 = literal bool : type
+    %4 = list_literal [%2, %3] depth 0 : type @ (B,)
+    %5 = list_literal [%1, %4] depth 0 : type @ (C, D)
+    %6 = unary_expr ? %5 : type @ (C, D)
+  result:
+    [
+      [
+        "int?"
+      ],
+      [
+        "text?",
+        "bool?"
+      ]
+    ]
+  '''
+# ---
 # name: test_type_values[[int, text?]]
   '''
   query: [int, text?]
@@ -288,6 +320,34 @@
         "name": "Bob"
       }
     ]
+  '''
+# ---
+# name: test_type_values[rows[mark > 1000].(int)?]
+  '''
+  query: rows[mark > 1000].(int)?
+  ast:
+    unary_expr ? @0:24
+      dot @0:23
+        bracket @0:17
+          name_ref "rows" @0:4
+          binary_expr > @5:16
+            name_ref "mark" @5:9
+            literal 1000 @12:16
+        value_projection @0:23
+          name_ref "int" @19:22
+  type: type @ (B,)
+  plan:
+    %0 = literal int : type
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = field_access %1 "mark" : int @ (A,)
+    %3 = literal 1000 : int
+    %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
+    %5 = binary_expr > %2 %4 : bool @ (A,)
+    %6 = filter %1 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+    %7 = lift %0 to %6 zip_depth 0 : type @ (B,)
+    %8 = unary_expr ? %7 : type @ (B,)
+  result:
+    []
   '''
 # ---
 # name: test_type_values[struct]

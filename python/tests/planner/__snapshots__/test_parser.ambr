@@ -1084,6 +1084,14 @@
     |     ^
   '''
 # ---
+# name: test_parse_error[five ? ? 0]
+  '''
+  unexpected token '0' at line 1, column 10
+  
+  1 | five ? ? 0
+    |          ^
+  '''
+# ---
 # name: test_parse_error[five ?? ?? 0]
   '''
   unexpected token '??' at line 1, column 9
