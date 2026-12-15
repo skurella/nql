@@ -29,11 +29,11 @@ In the plan of `{a: 1}.{b: a, c: b + 2}`
 - When `c: b + 2` is built, the inner `NameRef("b")` walks
   scope, hits the output_frame, and gets back the
   *same* `FieldAccessNode(struct, "a")`.
-  That's why `BinExpr.left` and `Proj.b:` point at one shared
+  That's why `Call.arguments[0]` and `Proj.b:` point at one shared
   node in the diagram: shared by construction, via the frames holding
   LQP nodes plus the builder's one access node per producer and field.
 - `Lit(2)` is consumed whole (no destructuring), so
-  `BinExpr.right` references it directly without a wrapper.
+  `Call.arguments[1]` references it directly without a wrapper.
 
 ## Where a field is read from
 

@@ -490,6 +490,18 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         ),
         "does not take its arguments",
     ),
+    "signature_takes_more_arguments_than_given": (
+        lambda: lqp.ScalarFunctionNode(
+            NqlType(INT, optional=False), _binary_signature("+", INT, INT), (ints(),)
+        ),
+        "does not take its arguments",
+    ),
+    "scalar_function_without_arguments": (
+        lambda: lqp.ScalarFunctionNode(
+            NqlType(INT, optional=False), _unary_signature("-", INT), ()
+        ),
+        "has no arguments",
+    ),
     "binary_output_element_is_not_the_signature_result": (
         lambda: lqp.ScalarFunctionNode(
             NqlType(FLOAT, optional=False), _binary_signature("+", INT, INT), (ints(), ints())

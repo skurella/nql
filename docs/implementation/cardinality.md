@@ -145,7 +145,7 @@ dispatch and for compatibility checks:
 
 ```text
 FieldAccess(customer, "age") : int @ (A,)
-BinaryExpr(age, Lift(Lit(2)), *) : int @ (A,)
+ScalarFunction(*, age, Lift(Lit(2))) : int @ (A,)
 ```
 
 Effective types can become field types only after relativizing them

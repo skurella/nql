@@ -108,8 +108,8 @@ flowchart TD
     OP["OUTER_PROJ<br/>({x:1,y:2}.{a:x+y}).{b: a*2}"]
     MP["MIDDLE_PROJ<br/>{x:1,y:2}.{a: x+y}"]
     SL["STRUCT_LIT<br/>{x:1, y:2}"]
-    BX1["BinaryExpr<br/>x + y"]
-    BX2["BinaryExpr<br/>a * 2"]
+    BX1["ScalarFunction<br/>x + y"]
+    BX2["ScalarFunction<br/>a * 2"]
 
     OP -- "scope = P" --> MP
     MP -- "scope = P" --> SL

@@ -174,10 +174,10 @@ users.{name, doubled_age: age * 2}
   | scalar | column | broadcast (mirror) |
   | column | column | pointwise: per-row add over aligned columns |
 
-  *Implementation note:* today the actual `BinaryExpr` only
+  *Implementation note:* today the actual `ScalarFunctionNode` only
   supports operands at the same cardinality. The two broadcast
   rows are handled by inserting an explicit `LiftNode` above the
-  operand that is one value per row at build time — so what the executor sees at the `BinaryExpr` is
+  operand that is one value per row at build time — so what the executor sees at the `ScalarFunctionNode` is
   always a matching pair. The end-to-end behaviour matches the
   table above; the conceptual dispatch and the runtime dispatch
   agree.

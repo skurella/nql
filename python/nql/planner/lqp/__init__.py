@@ -445,6 +445,7 @@ class ScalarFunctionNode(AbstractLQPNode):
     arguments: tuple[LQPNode, ...]
 
     def __post_init__(self) -> None:
+        assert self.arguments, "ScalarFunctionNode has no arguments"
         # The signature is one of the function's, takes the arguments'
         # elements and types the output.
         function = self.signature.declared_by
@@ -463,10 +464,10 @@ class ScalarFunctionNode(AbstractLQPNode):
         # The arguments and the output share their axes, and the output is
         # optional where an argument is.
         output_cardinality = cardinality_of(self.output_type)
-        for argument in self.arguments:
+        for index, argument in enumerate(self.arguments):
             argument_cardinality = cardinality_of(argument.output_type)
             assert same_cardinality(argument_cardinality, output_cardinality), (
-                f"ScalarFunctionNode argument {argument_cardinality}"
+                f"ScalarFunctionNode argument {index} {argument_cardinality}"
                 f" differs from output {output_cardinality}"
             )
         any_optional = any(element_of(argument.output_type).optional for argument in self.arguments)
