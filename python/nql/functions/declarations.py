@@ -20,6 +20,7 @@ from nql.functions.kernels import (
     ScalarSignature,
     compare_for_equality,
     compare_in_order,
+    sort_key,
 )
 from nql.functions.signatures import (
     NoSignature,
@@ -59,6 +60,9 @@ class Default(Enum):
     ALL_FIELDS = "all_fields"
     # The applied-to list as `value`, the `{value: it}` struct: group's `into:`.
     IT_AS_VALUE = "it_as_value"
+    # The element itself, `it`: sort's `by:`, which sort lowers itself to the
+    # element.
+    ELEMENT = "element"
 
 
 class Scoping(Enum):
@@ -161,13 +165,14 @@ class Call(ABC):
         *,
         it: lqp.LQPNode | None = None,
     ) -> lqp.ProjectionNode:
-        """The projection of a `FUNCTION` argument applied to each element of
-        `to`, whose fields are in scope by name; its binder, or `it`, names
-        the element. Given `it`, a node whose cardinality starts with `to`'s,
-        the argument binds `it`, or its binder's name, to it instead of the
-        element, and its elements' fields are in scope by name, as
-        lists when `it` is longer than `to`; `*` expands them (`group`'s
-        `into:`, applied to the key)."""
+        """The projection of a `FUNCTION` argument applied to each immediate
+        element of `to`, one axis past the call's context K, whose fields are
+        in scope by name (as lists when the element is a list); its binder,
+        or `it`, names the element. Given `it`, a node whose cardinality
+        starts with `to`'s, the argument binds `it`, or its binder's name, to
+        it instead of the element, and its elements' fields are in scope by
+        name, as lists when `it` is longer than `to`; `*` expands them
+        (`group`'s `into:`, applied to the key)."""
 
     @abstractmethod
     def set_span(self, node: lqp.LQPNode, span: Span) -> None:
@@ -199,7 +204,7 @@ class Function(ABC):
 @dataclass(frozen=True)
 class ListFunction(Function):
     """A function that takes its input whole at its enclosing context K: an
-    aggregate, `group`, `flatten` or `has_value`. Each subclass declares the
+    aggregate, `group`, `flatten`, `sort` or `has_value`. Each subclass declares the
     parameters all its instances share: positional ones, passed by position
     only, then named ones."""
 
@@ -894,6 +899,78 @@ class GroupFunction(ListFunction):
             ),
             fields=(*key_field_lqps, *into_field_lqps),
             input=group_lqp,
+        )
+
+
+@dataclass(frozen=True)
+class SortFunction(ListFunction):
+    """Reorders the immediate elements of its input by a key, `sort`."""
+
+    positional_parameters = (Parameter("input"),)
+    named_parameters = (
+        NamedParameter("by", Default.ELEMENT, scoping=Scoping.FUNCTION, example="{amount}"),
+    )
+
+    def build(self, call: Call) -> lqp.LQPNode:
+        """`sort(x, by: {k1, k2})` reorders the immediate elements of `x`,
+        once per row of the enclosing context K, stably
+        (docs/language/sort.md). The `by:` struct is the key: it is evaluated
+        once per immediate element of `x`, like the struct of `x.{...}`, with
+        the element's fields in scope and `it` the element, a list when `x`
+        has more axes past K. The elements are ordered by the key's fields
+        in order, as `<` orders them, null after every present value.
+        Without `by:` the key is the element, which must then not be a list.
+        An element that is a list moves whole.
+
+        - top level, `sort(transactions, by: {ts})`: `(T,)` → `(S,)`
+        - `courses.{l: sort(lectures, by: {week})}`: K = `(C,)`,
+          `(C, L)` → `(C, S)`
+        - `sort(degrees.years, by: {n: count(it)})`: `(D, Y)` → `(S, Y)`
+        - error: `sort(degrees.years, by: {year})`, each `year` is a list
+        """
+        input_lqp = call.argument("input").lqp
+        input_type = input_lqp.output_type
+        input_cardinality = cardinality_of(input_type)
+        context_depth = len(call.context)
+        if len(input_cardinality) <= context_depth:
+            raise AnnotationError(singleton_message("sort", call.context), call.span)
+
+        # Sorting an optional list, or a list of optional lists, is not
+        # supported yet; optional elements sort, null last.
+        if any(axis.optional for axis in input_cardinality[context_depth:]):
+            raise UnsupportedError(
+                "sort of an optional list or a list of optional lists is not supported yet",
+                call.span,
+            )
+
+        # The key: the element, or the `by:` struct, one per element.
+        key_lqp: lqp.LQPNode
+        if call.uses_default_argument("by"):
+            if len(input_cardinality) > context_depth + 1:
+                raise AnnotationError("sort key is not ordered: each element is a list", call.span)
+            key_lqp = input_lqp
+        else:
+            key_lqp = call.apply_argument("by", to=input_lqp)
+        key_element = element_of(key_lqp.output_type)
+        if (
+            problem := comparison_problem(key_element, call.type_catalog, ordered=True)
+        ) is not None:
+            raise AnnotationError(f"sort key is not ordered: {problem}", call.span)
+
+        # The sorted list mints a fresh alignment; the axes inside each
+        # element are kept.
+        return lqp.SortNode(
+            output_type=wrap(
+                element_of(input_type),
+                (
+                    *call.context,
+                    Axis(Alignment(Minted.ROWS), optional=False),
+                    *input_cardinality[context_depth + 1 :],
+                ),
+            ),
+            input=input_lqp,
+            key=key_lqp,
+            sort_key=sort_key(key_element, call.type_catalog),
         )
 
 

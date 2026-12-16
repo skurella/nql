@@ -118,6 +118,21 @@
       ]
     },
     {
+      "id": "sort",
+      "title": "Sorting",
+      "examples": [
+        {
+          "query": "sort(customers, by: {country, name}).{country, name}"
+        },
+        {
+          "query": "sort(flatten(customers.orders), by: {status, created}).{status, created}"
+        },
+        {
+          "query": "customers.{name, orders: sort(orders, by: {o => n: count(o.items)}).created}"
+        }
+      ]
+    },
+    {
       "id": "pipe",
       "title": "The pipe",
       "examples": [

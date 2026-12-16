@@ -38985,6 +38985,1459 @@ hover
 
 `;
 
+exports[`python/tests/queries.py > sort 1`] = `
+
+query "sort(transactions, by: {ts}).ts"
+plan
+  %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+  %1 = field_access %0 "ts" : int @ (A,)
+  %2 = projection from %0 {ts: %1} : {ts: int} @ (A,)
+  %3 = sort %0 by %2 : {ts: int, account: text, amount: int} @ (B,)
+  %4 = field_access %3 "ts" : int @ (B,)
+graph root %4
+  %0 scan "transactions"  : {ts: int, account: text, amount: int} @ (A,)  alignments (A)  span 5-17  tree struct@(A){ts: int, account: text, amount: int}
+  %1 field_access "ts"  : int @ (A,)  alignments (A)  span 24-26  tree int@(A)
+  %2 projection  : {ts: int} @ (A,)  alignments (A)  span 23-27  tree struct@(A){ts: int}
+  %3 sort  : {ts: int, account: text, amount: int} @ (B,)  alignments (B)  span 0-28  tree struct@(B){ts: int, account: text, amount: int}
+  %4 field_access "ts"  : int @ (B,)  alignments (B)  span 0-31  tree int@(B)
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 ts
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+result type int@(B)
+result [1,2,3,4,5]
+hover
+  0-31 int@(A)
+  0-28 struct@(A){ts: int, account: text, amount: int}
+  5-17 struct@(B){ts: int, account: text, amount: int}
+  19-27 struct@(B){ts: int}
+  23-27 struct@(B){ts: int}
+  24-26 int@(B)
+
+query "sort(transactions, by: {amount}).ts"
+plan
+  %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+  %1 = field_access %0 "amount" : int @ (A,)
+  %2 = projection from %0 {amount: %1} : {amount: int} @ (A,)
+  %3 = sort %0 by %2 : {ts: int, account: text, amount: int} @ (B,)
+  %4 = field_access %3 "ts" : int @ (B,)
+graph root %4
+  %0 scan "transactions"  : {ts: int, account: text, amount: int} @ (A,)  alignments (A)  span 5-17  tree struct@(A){ts: int, account: text, amount: int}
+  %1 field_access "amount"  : int @ (A,)  alignments (A)  span 24-30  tree int@(A)
+  %2 projection  : {amount: int} @ (A,)  alignments (A)  span 23-31  tree struct@(A){amount: int}
+  %3 sort  : {ts: int, account: text, amount: int} @ (B,)  alignments (B)  span 0-32  tree struct@(B){ts: int, account: text, amount: int}
+  %4 field_access "ts"  : int @ (B,)  alignments (B)  span 0-35  tree int@(B)
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 amount
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+result type int@(B)
+result [3,4,5,2,1]
+hover
+  0-35 int@(A)
+  0-32 struct@(A){ts: int, account: text, amount: int}
+  5-17 struct@(B){ts: int, account: text, amount: int}
+  19-31 struct@(B){amount: int}
+  23-31 struct@(B){amount: int}
+  24-30 int@(B)
+
+query "sort(transactions, by: {account}).ts"
+plan
+  %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+  %1 = field_access %0 "account" : text @ (A,)
+  %2 = projection from %0 {account: %1} : {account: text} @ (A,)
+  %3 = sort %0 by %2 : {ts: int, account: text, amount: int} @ (B,)
+  %4 = field_access %3 "ts" : int @ (B,)
+graph root %4
+  %0 scan "transactions"  : {ts: int, account: text, amount: int} @ (A,)  alignments (A)  span 5-17  tree struct@(A){ts: int, account: text, amount: int}
+  %1 field_access "account"  : text @ (A,)  alignments (A)  span 24-31  tree text@(A)
+  %2 projection  : {account: text} @ (A,)  alignments (A)  span 23-32  tree struct@(A){account: text}
+  %3 sort  : {ts: int, account: text, amount: int} @ (B,)  alignments (B)  span 0-33  tree struct@(B){ts: int, account: text, amount: int}
+  %4 field_access "ts"  : int @ (B,)  alignments (B)  span 0-36  tree int@(B)
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 account
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+result type int@(B)
+result [3,1,5,4,2]
+hover
+  0-36 int@(A)
+  0-33 struct@(A){ts: int, account: text, amount: int}
+  5-17 struct@(B){ts: int, account: text, amount: int}
+  19-32 struct@(B){account: text}
+  23-32 struct@(B){account: text}
+  24-31 text@(B)
+
+query "sort(transactions, by: {account, amount}).ts"
+plan
+  %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+  %1 = field_access %0 "account" : text @ (A,)
+  %2 = field_access %0 "amount" : int @ (A,)
+  %3 = projection from %0 {account: %1, amount: %2} : {account: text, amount: int} @ (A,)
+  %4 = sort %0 by %3 : {ts: int, account: text, amount: int} @ (B,)
+  %5 = field_access %4 "ts" : int @ (B,)
+graph root %5
+  %0 scan "transactions"  : {ts: int, account: text, amount: int} @ (A,)  alignments (A)  span 5-17  tree struct@(A){ts: int, account: text, amount: int}
+  %1 field_access "account"  : text @ (A,)  alignments (A)  span 24-31  tree text@(A)
+  %2 field_access "amount"  : int @ (A,)  alignments (A)  span 33-39  tree int@(A)
+  %3 projection  : {account: text, amount: int} @ (A,)  alignments (A)  span 23-40  tree struct@(A){account: text, amount: int}
+  %4 sort  : {ts: int, account: text, amount: int} @ (B,)  alignments (B)  span 0-41  tree struct@(B){ts: int, account: text, amount: int}
+  %5 field_access "ts"  : int @ (B,)  alignments (B)  span 0-44  tree int@(B)
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %0 -> %3 input shape=true
+  %1 -> %3 account
+  %2 -> %3 amount
+  %0 -> %4 input
+  %3 -> %4 key
+  %4 -> %5 producer
+result type int@(B)
+result [3,5,1,4,2]
+hover
+  0-44 int@(A)
+  0-41 struct@(A){ts: int, account: text, amount: int}
+  5-17 struct@(B){ts: int, account: text, amount: int}
+  19-40 struct@(B){account: text, amount: int}
+  23-40 struct@(B){account: text, amount: int}
+  24-31 text@(B)
+  33-39 int@(B)
+
+query "sort(transactions, by: {t => a: -t.amount}).ts"
+plan
+  %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+  %1 = field_access %0 "amount" : int @ (A,)
+  %2 = function - %1 : int @ (A,)
+  %3 = projection from %0 {a: %2} : {a: int} @ (A,)
+  %4 = sort %0 by %3 : {ts: int, account: text, amount: int} @ (B,)
+  %5 = field_access %4 "ts" : int @ (B,)
+graph root %5
+  %0 scan "transactions"  : {ts: int, account: text, amount: int} @ (A,)  alignments (A)  span 5-17  tree struct@(A){ts: int, account: text, amount: int}
+  %1 field_access "amount"  : int @ (A,)  alignments (A)  span 33-41  tree int@(A)
+  %2 function "-"  : int @ (A,)  alignments (A)  span 32-41  tree int@(A)
+  %3 projection  : {a: int} @ (A,)  alignments (A)  span 23-42  tree struct@(A){a: int}
+  %4 sort  : {ts: int, account: text, amount: int} @ (B,)  alignments (B)  span 0-43  tree struct@(B){ts: int, account: text, amount: int}
+  %5 field_access "ts"  : int @ (B,)  alignments (B)  span 0-46  tree int@(B)
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %0 -> %3 input shape=true
+  %2 -> %3 a
+  %0 -> %4 input
+  %3 -> %4 key
+  %4 -> %5 producer
+result type int@(B)
+result [1,2,4,5,3]
+hover
+  0-46 int@(A)
+  0-43 struct@(A){ts: int, account: text, amount: int}
+  5-17 struct@(B){ts: int, account: text, amount: int}
+  19-42 struct@(B){a: int}
+  23-42 struct@(B){a: int}
+  24-25 struct@(B){ts: int, account: text, amount: int}
+  29-41 int@(B)
+  32-41 int@(B)
+  33-41 int@(B)
+  33-34 struct@(B){ts: int, account: text, amount: int}
+
+query "sort(transactions, by: {}).ts"
+plan
+  %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+  %1 = projection from %0 {} : {} @ (A,)
+  %2 = sort %0 by %1 : {ts: int, account: text, amount: int} @ (B,)
+  %3 = field_access %2 "ts" : int @ (B,)
+graph root %3
+  %0 scan "transactions"  : {ts: int, account: text, amount: int} @ (A,)  alignments (A)  span 5-17  tree struct@(A){ts: int, account: text, amount: int}
+  %1 projection  : {} @ (A,)  alignments (A)  span 23-25  tree struct@(A){}
+  %2 sort  : {ts: int, account: text, amount: int} @ (B,)  alignments (B)  span 0-26  tree struct@(B){ts: int, account: text, amount: int}
+  %3 field_access "ts"  : int @ (B,)  alignments (B)  span 0-29  tree int@(B)
+  %0 -> %1 input shape=true
+  %0 -> %2 input
+  %1 -> %2 key
+  %2 -> %3 producer
+result type int@(B)
+result [3,1,4,2,5]
+hover
+  0-29 int@(A)
+  0-26 struct@(A){ts: int, account: text, amount: int}
+  5-17 struct@(B){ts: int, account: text, amount: int}
+  19-25 struct@(B){}
+  23-25 struct@(B){}
+
+query "sort(transactions, by: {*}).ts"
+plan
+  %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+  %1 = field_access %0 "ts" : int @ (A,)
+  %2 = field_access %0 "account" : text @ (A,)
+  %3 = field_access %0 "amount" : int @ (A,)
+  %4 = projection from %0 {ts: %1, account: %2, amount: %3} : {ts: int, account: text, amount: int} @ (A,)
+  %5 = sort %0 by %4 : {ts: int, account: text, amount: int} @ (B,)
+  %6 = field_access %5 "ts" : int @ (B,)
+graph root %6
+  %0 scan "transactions"  : {ts: int, account: text, amount: int} @ (A,)  alignments (A)  span 5-17  tree struct@(A){ts: int, account: text, amount: int}
+  %1 field_access "ts"  : int @ (A,)  alignments (A)  span 24-25  tree int@(A)
+  %2 field_access "account"  : text @ (A,)  alignments (A)  span 24-25  tree text@(A)
+  %3 field_access "amount"  : int @ (A,)  alignments (A)  span 24-25  tree int@(A)
+  %4 projection  : {ts: int, account: text, amount: int} @ (A,)  alignments (A)  span 23-26  tree struct@(A){ts: int, account: text, amount: int}
+  %5 sort  : {ts: int, account: text, amount: int} @ (B,)  alignments (B)  span 0-27  tree struct@(B){ts: int, account: text, amount: int}
+  %6 field_access "ts"  : int @ (B,)  alignments (B)  span 0-30  tree int@(B)
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %0 -> %3 producer
+  %0 -> %4 input shape=true
+  %1 -> %4 ts
+  %2 -> %4 account
+  %3 -> %4 amount
+  %0 -> %5 input
+  %4 -> %5 key
+  %5 -> %6 producer
+result type int@(B)
+result [1,2,3,4,5]
+hover
+  0-30 int@(A)
+  0-27 struct@(A){ts: int, account: text, amount: int}
+  5-17 struct@(B){ts: int, account: text, amount: int}
+  19-26 struct@(B){ts: int, account: text, amount: int}
+  23-26 struct@(B){ts: int, account: text, amount: int}
+
+query "sort(sort(transactions, by: {amount}), by: {account}).ts"
+plan
+  %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+  %1 = field_access %0 "amount" : int @ (A,)
+  %2 = projection from %0 {amount: %1} : {amount: int} @ (A,)
+  %3 = sort %0 by %2 : {ts: int, account: text, amount: int} @ (B,)
+  %4 = field_access %3 "account" : text @ (B,)
+  %5 = projection from %3 {account: %4} : {account: text} @ (B,)
+  %6 = sort %3 by %5 : {ts: int, account: text, amount: int} @ (C,)
+  %7 = field_access %6 "ts" : int @ (C,)
+graph root %7
+  %0 scan "transactions"  : {ts: int, account: text, amount: int} @ (A,)  alignments (A)  span 10-22  tree struct@(A){ts: int, account: text, amount: int}
+  %1 field_access "amount"  : int @ (A,)  alignments (A)  span 29-35  tree int@(A)
+  %2 projection  : {amount: int} @ (A,)  alignments (A)  span 28-36  tree struct@(A){amount: int}
+  %3 sort  : {ts: int, account: text, amount: int} @ (B,)  alignments (B)  span 5-37  tree struct@(B){ts: int, account: text, amount: int}
+  %4 field_access "account"  : text @ (B,)  alignments (B)  span 44-51  tree text@(B)
+  %5 projection  : {account: text} @ (B,)  alignments (B)  span 43-52  tree struct@(B){account: text}
+  %6 sort  : {ts: int, account: text, amount: int} @ (C,)  alignments (C)  span 0-53  tree struct@(C){ts: int, account: text, amount: int}
+  %7 field_access "ts"  : int @ (C,)  alignments (C)  span 0-56  tree int@(C)
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 amount
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+  %3 -> %5 input shape=true
+  %4 -> %5 account
+  %3 -> %6 input
+  %5 -> %6 key
+  %6 -> %7 producer
+result type int@(C)
+result [3,5,1,4,2]
+hover
+  0-56 int@(A)
+  0-53 struct@(A){ts: int, account: text, amount: int}
+  5-37 struct@(B){ts: int, account: text, amount: int}
+  10-22 struct@(C){ts: int, account: text, amount: int}
+  24-36 struct@(C){amount: int}
+  28-36 struct@(C){amount: int}
+  29-35 int@(C)
+  39-52 struct@(B){account: text}
+  43-52 struct@(B){account: text}
+  44-51 text@(B)
+
+query "sort(transactions, by: {k: count(sort(xs))}).ts"
+plan
+  %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+  %1 = scan 'xs' : int @ (B,)
+  %2 = lift %1 to %0 zip_depth 0 : int @ (A, B)
+  %3 = sort %2 by %2 : int @ (A, C)
+  %4 = aggregate count %3 : int @ (A,)
+  %5 = projection from %0 {k: %4} : {k: int} @ (A,)
+  %6 = sort %0 by %5 : {ts: int, account: text, amount: int} @ (D,)
+  %7 = field_access %6 "ts" : int @ (D,)
+graph root %7
+  %0 scan "transactions"  : {ts: int, account: text, amount: int} @ (A,)  alignments (A)  span 5-17  tree struct@(A){ts: int, account: text, amount: int}
+  %1 scan "xs"  : int @ (B,)  alignments (B)  span 38-40  tree int@(B)
+  %2 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 38-40  tree int@(A, B)
+  %3 sort  : int @ (A, C)  alignments (A, C)  span 33-41  tree int@(A, C)
+  %4 aggregate "count"  : int @ (A,)  alignments (A)  span 27-42  tree int@(A)
+  %5 projection  : {k: int} @ (A,)  alignments (A)  span 23-43  tree struct@(A){k: int}
+  %6 sort  : {ts: int, account: text, amount: int} @ (D,)  alignments (D)  span 0-44  tree struct@(D){ts: int, account: text, amount: int}
+  %7 field_access "ts"  : int @ (D,)  alignments (D)  span 0-47  tree int@(D)
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %2 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 operand
+  %0 -> %5 input shape=true
+  %4 -> %5 k
+  %0 -> %6 input
+  %5 -> %6 key
+  %6 -> %7 producer
+result type int@(D)
+result [3,1,4,2,5]
+hover
+  0-47 int@(A)
+  0-44 struct@(A){ts: int, account: text, amount: int}
+  5-17 struct@(B){ts: int, account: text, amount: int}
+  19-43 struct@(B){k: int}
+  23-43 struct@(B){k: int}
+  24-42 int@(B)
+  27-42 int@(B)
+  33-41 int@(B, C)
+  38-40 int@(B, D)
+
+query "xs.(x => sort(xs, by: {k: (it - x) * (it - x)}))"
+plan
+  %0 = scan 'xs' : int @ (A,)
+  %1 = scan 'xs' : int @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 : int @ (A, A)
+  %3 = lift %1 to %2 zip_depth 1 : int @ (A, A)
+  %4 = function - %2 %3 : int @ (A, A)
+  %5 = lift %1 to %2 zip_depth 1 : int @ (A, A)
+  %6 = function - %2 %5 : int @ (A, A)
+  %7 = function * %4 %6 : int @ (A, A)
+  %8 = projection from %2 {k: %7} : {k: int} @ (A, A)
+  %9 = sort %2 by %8 : int @ (A, B)
+graph root %9
+  %0 scan "xs"  : int @ (A,)  alignments (A)  span 14-16  tree int@(A)
+  %1 scan "xs"  : int @ (A,)  alignments (A)  span 0-2  tree int@(A)
+  %2 lift  : int @ (A, A)  alignments (A, A)  zip_depth 0  span 14-16  tree int@(A, A)
+  %3 lift  : int @ (A, A)  alignments (A, A)  zip_depth 1  span 32-33  tree int@(A, A)
+  %4 function "-"  : int @ (A, A)  alignments (A, A)  span 27-33  tree int@(A, A)
+  %5 lift  : int @ (A, A)  alignments (A, A)  zip_depth 1  span 43-44  tree int@(A, A)
+  %6 function "-"  : int @ (A, A)  alignments (A, A)  span 38-44  tree int@(A, A)
+  %7 function "*"  : int @ (A, A)  alignments (A, A)  span 26-45  tree int@(A, A)
+  %8 projection  : {k: int} @ (A, A)  alignments (A, A)  span 22-46  tree struct@(A, A){k: int}
+  %9 sort  : int @ (A, B)  alignments (A, B)  span 9-47  tree int@(A, B)
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %1 -> %3 producer
+  %2 -> %3 donor shape=true
+  %2 -> %4 left
+  %3 -> %4 right
+  %1 -> %5 producer
+  %2 -> %5 donor shape=true
+  %2 -> %6 left
+  %5 -> %6 right
+  %4 -> %7 left
+  %6 -> %7 right
+  %2 -> %8 input shape=true
+  %7 -> %8 k
+  %2 -> %9 input
+  %8 -> %9 key
+result type int@(A, B)
+result [[1,2,3],[2,1,3],[3,2,1]]
+hover
+  0-48 int@(A, B)
+  0-2 int@(A)
+  4-5 int@(A)
+  9-47 int@(A, B)
+  14-16 int@(A, A)
+  18-46 struct@(A, A){k: int}
+  22-46 struct@(A, A){k: int}
+  23-45 int@(A, A)
+  26-45 int@(A, A)
+  27-33 int@(A, A)
+  27-29 int@(A, A)
+  32-33 int@(A, A)
+  38-44 int@(A, A)
+  38-40 int@(A, A)
+  43-44 int@(A, A)
+
+query "transactions | sort(it, by: {ts}).amount"
+plan
+  %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+  %1 = field_access %0 "ts" : int @ (A,)
+  %2 = projection from %0 {ts: %1} : {ts: int} @ (A,)
+  %3 = sort %0 by %2 : {ts: int, account: text, amount: int} @ (B,)
+  %4 = field_access %3 "amount" : int @ (B,)
+graph root %4
+  %0 scan "transactions"  : {ts: int, account: text, amount: int} @ (A,)  alignments (A)  span 0-12  tree struct@(A){ts: int, account: text, amount: int}
+  %1 field_access "ts"  : int @ (A,)  alignments (A)  span 29-31  tree int@(A)
+  %2 projection  : {ts: int} @ (A,)  alignments (A)  span 28-32  tree struct@(A){ts: int}
+  %3 sort  : {ts: int, account: text, amount: int} @ (B,)  alignments (B)  span 15-33  tree struct@(B){ts: int, account: text, amount: int}
+  %4 field_access "amount"  : int @ (B,)  alignments (B)  span 15-40  tree int@(B)
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 ts
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+result type int@(B)
+result [100,50,-30,20,20]
+hover
+  0-40 int@(A)
+  0-12 struct@(B){ts: int, account: text, amount: int}
+  15-40 int@(A)
+  15-33 struct@(A){ts: int, account: text, amount: int}
+  20-22 struct@(B){ts: int, account: text, amount: int}
+  24-32 struct@(B){ts: int}
+  28-32 struct@(B){ts: int}
+  29-31 int@(B)
+
+query "sort(transactions.amount)"
+plan
+  %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+  %1 = field_access %0 "amount" : int @ (A,)
+  %2 = sort %1 by %1 : int @ (B,)
+graph root %2
+  %0 scan "transactions"  : {ts: int, account: text, amount: int} @ (A,)  alignments (A)  span 5-17  tree struct@(A){ts: int, account: text, amount: int}
+  %1 field_access "amount"  : int @ (A,)  alignments (A)  span 5-24  tree int@(A)
+  %2 sort  : int @ (B,)  alignments (B)  span 0-25  tree int@(B)
+  %0 -> %1 producer
+  %1 -> %2 input
+  %1 -> %2 key
+result type int@(B)
+result [-30,20,20,50,100]
+hover
+  0-25 int@(A)
+  5-24 int@(B)
+  5-17 struct@(B){ts: int, account: text, amount: int}
+
+query "sort(transactions).ts"
+plan
+  %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+  %1 = sort %0 by %0 : {ts: int, account: text, amount: int} @ (B,)
+  %2 = field_access %1 "ts" : int @ (B,)
+graph root %2
+  %0 scan "transactions"  : {ts: int, account: text, amount: int} @ (A,)  alignments (A)  span 5-17  tree struct@(A){ts: int, account: text, amount: int}
+  %1 sort  : {ts: int, account: text, amount: int} @ (B,)  alignments (B)  span 0-18  tree struct@(B){ts: int, account: text, amount: int}
+  %2 field_access "ts"  : int @ (B,)  alignments (B)  span 0-21  tree int@(B)
+  %0 -> %1 input
+  %0 -> %1 key
+  %1 -> %2 producer
+result type int@(B)
+result [1,2,3,4,5]
+hover
+  0-21 int@(A)
+  0-18 struct@(A){ts: int, account: text, amount: int}
+  5-17 struct@(B){ts: int, account: text, amount: int}
+
+query "sort(people.name)"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = sort %1 by %1 : text @ (C,)
+graph root %2
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 5-11  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 5-16  tree text@(A)
+  %2 sort  : text @ (C,)  alignments (C)  span 0-17  tree text@(C)
+  %0 -> %1 producer
+  %1 -> %2 input
+  %1 -> %2 key
+result type text@(C)
+result ["Ada","Bo","Cy"]
+hover
+  0-17 text@(A)
+  5-16 text@(B)
+  5-11 struct@(B){name: text, age: int?, address: struct?{city: text}, scores: int@(C?)}
+
+query "sort([true, false, true])"
+plan
+  %0 = literal True : bool
+  %1 = literal False : bool
+  %2 = literal True : bool
+  %3 = list_literal [%0, %1, %2] depth 0 : bool @ (A,)
+  %4 = sort %3 by %3 : bool @ (B,)
+graph root %4
+  %0 literal "true"  : bool  span 6-10  tree bool
+  %1 literal "false"  : bool  span 12-17  tree bool
+  %2 literal "true"  : bool  span 19-23  tree bool
+  %3 list_literal  : bool @ (A,)  alignments (A)  span 5-24  tree bool@(A) other depth=0
+  %4 sort  : bool @ (B,)  alignments (B)  span 0-25  tree bool@(B)
+  %0 -> %3 0
+  %1 -> %3 1
+  %2 -> %3 2
+  %3 -> %4 input
+  %3 -> %4 key
+result type bool@(B)
+result [false,true,true]
+hover
+  0-25 bool@(A)
+  5-24 bool@(B)
+  6-10 bool
+  12-17 bool
+  19-23 bool
+
+query "sort([1e400 - 1e400, 1.0, 1e400, -1e400])"
+plan
+  %0 = literal inf : float
+  %1 = literal inf : float
+  %2 = function - %0 %1 : float
+  %3 = literal 1.0 : float
+  %4 = literal inf : float
+  %5 = literal inf : float
+  %6 = function - %5 : float
+  %7 = list_literal [%2, %3, %4, %6] depth 0 : float @ (A,)
+  %8 = sort %7 by %7 : float @ (B,)
+graph root %8
+  %0 literal "inf"  : float  span 6-11  tree float
+  %1 literal "inf"  : float  span 14-19  tree float
+  %2 function "-"  : float  span 6-19  tree float
+  %3 literal "1.0"  : float  span 21-24  tree float
+  %4 literal "inf"  : float  span 26-31  tree float
+  %5 literal "inf"  : float  span 34-39  tree float
+  %6 function "-"  : float  span 33-39  tree float
+  %7 list_literal  : float @ (A,)  alignments (A)  span 5-40  tree float@(A) other depth=0
+  %8 sort  : float @ (B,)  alignments (B)  span 0-41  tree float@(B)
+  %0 -> %2 left
+  %1 -> %2 right
+  %5 -> %6 operand
+  %2 -> %7 0
+  %3 -> %7 1
+  %4 -> %7 2
+  %6 -> %7 3
+  %7 -> %8 input
+  %7 -> %8 key
+result type float@(B)
+result [null,1,null,null]
+hover
+  0-41 float@(A)
+  5-40 float@(B)
+  6-19 float
+  6-11 float
+  14-19 float
+  21-24 float
+  26-31 float
+  33-39 float
+  34-39 float
+
+query "sort(marks)"
+plan
+  %0 = scan 'marks' : int? @ (A,)
+  %1 = sort %0 by %0 : int? @ (B,)
+graph root %1
+  %0 scan "marks"  : int? @ (A,)  alignments (A)  span 5-10  tree int?@(A)
+  %1 sort  : int? @ (B,)  alignments (B)  span 0-11  tree int?@(B)
+  %0 -> %1 input
+  %0 -> %1 key
+result type int?@(B)
+result [6,8,null]
+hover
+  0-11 int?@(A)
+  5-10 int?@(B)
+
+query "sort(people, by: {age}).name"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "age" : int? @ (A,)
+  %2 = projection from %0 {age: %1} : {age: int?} @ (A,)
+  %3 = sort %0 by %2 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+  %4 = field_access %3 "name" : text @ (C,)
+graph root %4
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 5-11  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "age"  : int? @ (A,)  alignments (A)  span 18-21  tree int?@(A)
+  %2 projection  : {age: int?} @ (A,)  alignments (A)  span 17-22  tree struct@(A){age: int?}
+  %3 sort  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)  alignments (C)  span 0-23  tree struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %4 field_access "name"  : text @ (C,)  alignments (C)  span 0-28  tree text@(C)
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 age
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+result type text@(C)
+result ["Cy","Ada","Bo"]
+hover
+  0-28 text@(A)
+  0-23 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  5-11 struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  13-22 struct@(C){age: int?}
+  17-22 struct@(C){age: int?}
+  18-21 int?@(C)
+
+query "sort(people, by: {address}).name"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "address" : {city: text}? @ (A,)
+  %2 = projection from %0 {address: %1} : {address: {city: text}?} @ (A,)
+  %3 = sort %0 by %2 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+  %4 = field_access %3 "name" : text @ (C,)
+graph root %4
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 5-11  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "address"  : {city: text}? @ (A,)  alignments (A)  span 18-25  tree struct?@(A){city: text}
+  %2 projection  : {address: {city: text}?} @ (A,)  alignments (A)  span 17-26  tree struct@(A){address: struct?{city: text}}
+  %3 sort  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)  alignments (C)  span 0-27  tree struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %4 field_access "name"  : text @ (C,)  alignments (C)  span 0-32  tree text@(C)
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 address
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+result type text@(C)
+result ["Ada","Cy","Bo"]
+hover
+  0-32 text@(A)
+  0-27 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  5-11 struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  13-26 struct@(C){address: struct?{city: text}}
+  17-26 struct@(C){address: struct?{city: text}}
+  18-25 struct?@(C){city: text}
+
+query "sort(people, by: {address, age}).name"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "address" : {city: text}? @ (A,)
+  %2 = field_access %0 "age" : int? @ (A,)
+  %3 = projection from %0 {address: %1, age: %2} : {address: {city: text}?, age: int?} @ (A,)
+  %4 = sort %0 by %3 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+  %5 = field_access %4 "name" : text @ (C,)
+graph root %5
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 5-11  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "address"  : {city: text}? @ (A,)  alignments (A)  span 18-25  tree struct?@(A){city: text}
+  %2 field_access "age"  : int? @ (A,)  alignments (A)  span 27-30  tree int?@(A)
+  %3 projection  : {address: {city: text}?, age: int?} @ (A,)  alignments (A)  span 17-31  tree struct@(A){address: struct?{city: text}, age: int?}
+  %4 sort  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)  alignments (C)  span 0-32  tree struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %5 field_access "name"  : text @ (C,)  alignments (C)  span 0-37  tree text@(C)
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %0 -> %3 input shape=true
+  %1 -> %3 address
+  %2 -> %3 age
+  %0 -> %4 input
+  %3 -> %4 key
+  %4 -> %5 producer
+result type text@(C)
+result ["Ada","Cy","Bo"]
+hover
+  0-37 text@(A)
+  0-32 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  5-11 struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  13-31 struct@(C){address: struct?{city: text}, age: int?}
+  17-31 struct@(C){address: struct?{city: text}, age: int?}
+  18-25 struct?@(C){city: text}
+  27-30 int?@(C)
+
+query "sort(people, by: {name}).scores"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = projection from %0 {name: %1} : {name: text} @ (A,)
+  %3 = sort %0 by %2 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+  %4 = field_access %3 "scores" : int @ (C, B?)
+graph root %4
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 5-11  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 18-22  tree text@(A)
+  %2 projection  : {name: text} @ (A,)  alignments (A)  span 17-23  tree struct@(A){name: text}
+  %3 sort  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)  alignments (C)  span 0-24  tree struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %4 field_access "scores"  : int @ (C, B?)  alignments (C, B)  span 0-31  tree int@(C, B?)
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 name
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+result type int@(C, B?)
+result [[3,4],null,[]]
+hover
+  0-31 int@(A, B?)
+  0-24 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  5-11 struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  13-23 struct@(C){name: text}
+  17-23 struct@(C){name: text}
+  18-22 text@(C)
+
+query "sort(rows).f"
+plan
+  %0 = scan 'rows' : {f: int}? @ (A,)
+  %1 = sort %0 by %0 : {f: int}? @ (B,)
+  %2 = field_access %1 "f" : int? @ (B,)
+graph root %2
+  %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 5-9  tree struct?@(A){f: int}
+  %1 sort  : {f: int}? @ (B,)  alignments (B)  span 0-10  tree struct?@(B){f: int}
+  %2 field_access "f"  : int? @ (B,)  alignments (B)  span 0-12  tree int?@(B)
+  %0 -> %1 input
+  %0 -> %1 key
+  %1 -> %2 producer
+result type int?@(B)
+result [-1,5,null]
+hover
+  0-12 int?@(A)
+  0-10 struct?@(A){f: int}
+  5-9 struct?@(B){f: int}
+
+query "sort(rows, by: {f}).f"
+plan
+  %0 = scan 'rows' : {f: int}? @ (A,)
+  %1 = field_access %0 "f" : int? @ (A,)
+  %2 = projection from %0 {f: %1} : {f: int?} @ (A,)
+  %3 = sort %0 by %2 : {f: int}? @ (B,)
+  %4 = field_access %3 "f" : int? @ (B,)
+graph root %4
+  %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 5-9  tree struct?@(A){f: int}
+  %1 field_access "f"  : int? @ (A,)  alignments (A)  span 16-17  tree int?@(A)
+  %2 projection  : {f: int?} @ (A,)  alignments (A)  span 15-18  tree struct@(A){f: int?}
+  %3 sort  : {f: int}? @ (B,)  alignments (B)  span 0-19  tree struct?@(B){f: int}
+  %4 field_access "f"  : int? @ (B,)  alignments (B)  span 0-21  tree int?@(B)
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 f
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+result type int?@(B)
+result [-1,5,null]
+hover
+  0-21 int?@(A)
+  0-19 struct?@(A){f: int}
+  5-9 struct?@(B){f: int}
+  11-18 struct@(B){f: int?}
+  15-18 struct@(B){f: int?}
+  16-17 int?@(B)
+
+query "sort(rows, by: {k: 1}).f"
+plan
+  %0 = scan 'rows' : {f: int}? @ (A,)
+  %1 = literal 1 : int
+  %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+  %3 = projection from %0 {k: %2} : {k: int} @ (A,)
+  %4 = sort %0 by %3 : {f: int}? @ (B,)
+  %5 = field_access %4 "f" : int? @ (B,)
+graph root %5
+  %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 5-9  tree struct?@(A){f: int}
+  %1 literal "1"  : int  span 19-20  tree int
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 19-20  tree int@(A)
+  %3 projection  : {k: int} @ (A,)  alignments (A)  span 15-21  tree struct@(A){k: int}
+  %4 sort  : {f: int}? @ (B,)  alignments (B)  span 0-22  tree struct?@(B){f: int}
+  %5 field_access "f"  : int? @ (B,)  alignments (B)  span 0-24  tree int?@(B)
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 input shape=true
+  %2 -> %3 k
+  %0 -> %4 input
+  %3 -> %4 key
+  %4 -> %5 producer
+result type int?@(B)
+result [5,null,-1]
+hover
+  0-24 int?@(A)
+  0-22 struct?@(A){f: int}
+  5-9 struct?@(B){f: int}
+  11-21 struct@(B){k: int}
+  15-21 struct@(B){k: int}
+  16-20 int@(B)
+  19-20 int@(B)
+
+query "sort(rows, by: {r => k: has_value(r)}).f"
+plan
+  %0 = scan 'rows' : {f: int}? @ (A,)
+  %1 = has_value %0 : bool @ (A,)
+  %2 = projection from %0 {k: %1} : {k: bool} @ (A,)
+  %3 = sort %0 by %2 : {f: int}? @ (B,)
+  %4 = field_access %3 "f" : int? @ (B,)
+graph root %4
+  %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 5-9  tree struct?@(A){f: int}
+  %1 has_value  : bool @ (A,)  alignments (A)  span 24-36  tree bool@(A)
+  %2 projection  : {k: bool} @ (A,)  alignments (A)  span 15-37  tree struct@(A){k: bool}
+  %3 sort  : {f: int}? @ (B,)  alignments (B)  span 0-38  tree struct?@(B){f: int}
+  %4 field_access "f"  : int? @ (B,)  alignments (B)  span 0-40  tree int?@(B)
+  %0 -> %1 operand
+  %0 -> %2 input shape=true
+  %1 -> %2 k
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+result type int?@(B)
+result [null,5,-1]
+hover
+  0-40 int?@(A)
+  0-38 struct?@(A){f: int}
+  5-9 struct?@(B){f: int}
+  11-37 struct@(B){k: bool}
+  15-37 struct@(B){k: bool}
+  16-17 struct?@(B){f: int}
+  21-36 bool@(B)
+  24-36 bool@(B)
+  34-35 struct?@(B){f: int}
+
+query "accounts.(sort(entries, by: {n}).tag)"
+plan
+  %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+  %1 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+  %2 = field_access %1 "n" : int? @ (A, B)
+  %3 = projection from %1 {n: %2} : {n: int?} @ (A, B)
+  %4 = sort %1 by %3 : {n: int?, tag: text} @ (A, C)
+  %5 = field_access %4 "tag" : text @ (A, C)
+graph root %5
+  %0 scan "accounts"  : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)  alignments (A)  span 0-8  tree struct@(A){name: text, entries: struct@(B){n: int?, tag: text}}
+  %1 field_access "entries"  : {n: int?, tag: text} @ (A, B)  alignments (A, B)  span 15-22  tree struct@(A, B){n: int?, tag: text}
+  %2 field_access "n"  : int? @ (A, B)  alignments (A, B)  span 29-30  tree int?@(A, B)
+  %3 projection  : {n: int?} @ (A, B)  alignments (A, B)  span 28-31  tree struct@(A, B){n: int?}
+  %4 sort  : {n: int?, tag: text} @ (A, C)  alignments (A, C)  span 10-32  tree struct@(A, C){n: int?, tag: text}
+  %5 field_access "tag"  : text @ (A, C)  alignments (A, C)  span 10-36  tree text@(A, C)
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %1 -> %3 input shape=true
+  %2 -> %3 n
+  %1 -> %4 input
+  %3 -> %4 key
+  %4 -> %5 producer
+result type text@(A, C)
+result [["z","x","w","y"],[],["v"]]
+hover
+  0-37 text@(A, B)
+  0-8 struct@(A){name: text, entries: struct@(C){n: int?, tag: text}}
+  10-36 text@(A, B)
+  10-32 struct@(A, B){n: int?, tag: text}
+  15-22 struct@(A, C){n: int?, tag: text}
+  24-31 struct@(A, C){n: int?}
+  28-31 struct@(A, C){n: int?}
+  29-30 int?@(A, C)
+
+query "accounts.{name, tags: sort(entries).tag}"
+plan
+  %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+  %3 = sort %2 by %2 : {n: int?, tag: text} @ (A, C)
+  %4 = field_access %3 "tag" : text @ (A, C)
+  %5 = projection from %0 {name: %1, tags: %4} : {name: text, tags: text @ (C,)} @ (A,)
+graph root %5
+  %0 scan "accounts"  : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)  alignments (A)  span 0-8  tree struct@(A){name: text, entries: struct@(B){n: int?, tag: text}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 10-14  tree text@(A)
+  %2 field_access "entries"  : {n: int?, tag: text} @ (A, B)  alignments (A, B)  span 27-34  tree struct@(A, B){n: int?, tag: text}
+  %3 sort  : {n: int?, tag: text} @ (A, C)  alignments (A, C)  span 22-35  tree struct@(A, C){n: int?, tag: text}
+  %4 field_access "tag"  : text @ (A, C)  alignments (A, C)  span 22-39  tree text@(A, C)
+  %5 projection  : {name: text, tags: text @ (C,)} @ (A,)  alignments (A)  span 8-40  tree struct@(A){name: text, tags: text@(C)}
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %2 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+  %0 -> %5 input shape=true
+  %1 -> %5 name
+  %4 -> %5 tags
+result type struct@(A){name: text, tags: text@(C)}
+result [{"name":"C","tags":["z","w","x","y"]},{"name":"A","tags":[]},{"name":"B","tags":["v"]}]
+hover
+  0-40 struct@(A){name: text, tags: text@(B)}
+  0-8 struct@(A){name: text, entries: struct@(C){n: int?, tag: text}}
+  10-14 text@(A)
+  16-39 text@(A, B)
+  22-39 text@(A, B)
+  22-35 struct@(A, B){n: int?, tag: text}
+  27-34 struct@(A, C){n: int?, tag: text}
+
+query "group(transactions, by: {account}, into: {ts: sort(it, by: {ts}).ts})"
+plan
+  %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+  %1 = field_access %0 "account" : text @ (A,)
+  %2 = projection from %0 {account: %1} : {account: text} @ (A,)
+  %3 = group %0 by %2 : {key: {account: text}, value: {ts: int, amount: int} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {account: text} @ (B,)
+  %5 = field_access %4 "account" : text @ (B,)
+  %6 = field_access %3 "value" : {ts: int, amount: int} @ (B, C)
+  %7 = field_access %6 "ts" : int @ (B, C)
+  %8 = projection from %6 {ts: %7} : {ts: int} @ (B, C)
+  %9 = sort %6 by %8 : {ts: int, amount: int} @ (B, D)
+  %10 = field_access %9 "ts" : int @ (B, D)
+  %11 = projection from %4 {ts: %10} : {ts: int @ (D,)} @ (B,)
+  %12 = field_access %11 "ts" : int @ (B, D)
+  %13 = projection from %3 {account: %5, ts: %12} : {account: text, ts: int @ (D,)} @ (B,)
+graph root %13
+  %0 scan "transactions"  : {ts: int, account: text, amount: int} @ (A,)  alignments (A)  span 6-18  tree struct@(A){ts: int, account: text, amount: int}
+  %1 field_access "account"  : text @ (A,)  alignments (A)  span 25-32  tree text@(A)
+  %2 projection  : {account: text} @ (A,)  alignments (A)  span 24-33  tree struct@(A){account: text}
+  %3 group  : {key: {account: text}, value: {ts: int, amount: int} @ (C,)} @ (B,)  alignments (B)  span 0-69  tree struct@(B){key: struct{account: text}, value: struct@(C){ts: int, amount: int}}
+  %4 field_access "key"  : {account: text} @ (B,)  alignments (B)  span 0-69  tree struct@(B){account: text}
+  %5 field_access "account"  : text @ (B,)  alignments (B)  span 25-32  tree text@(B)
+  %6 field_access "value"  : {ts: int, amount: int} @ (B, C)  alignments (B, C)  span 51-53  tree struct@(B, C){ts: int, amount: int}
+  %7 field_access "ts"  : int @ (B, C)  alignments (B, C)  span 60-62  tree int@(B, C)
+  %8 projection  : {ts: int} @ (B, C)  alignments (B, C)  span 59-63  tree struct@(B, C){ts: int}
+  %9 sort  : {ts: int, amount: int} @ (B, D)  alignments (B, D)  span 46-64  tree struct@(B, D){ts: int, amount: int}
+  %10 field_access "ts"  : int @ (B, D)  alignments (B, D)  span 46-67  tree int@(B, D)
+  %11 projection  : {ts: int @ (D,)} @ (B,)  alignments (B)  span 41-68  tree struct@(B){ts: int@(D)}
+  %12 field_access "ts"  : int @ (B, D)  alignments (B, D)  span 42-67  tree int@(B, D)
+  %13 projection  : {account: text, ts: int @ (D,)} @ (B,)  alignments (B)  span 0-69  tree struct@(B){account: text, ts: int@(D)}
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 account
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+  %4 -> %5 producer
+  %3 -> %6 producer
+  %6 -> %7 producer
+  %6 -> %8 input shape=true
+  %7 -> %8 ts
+  %6 -> %9 input
+  %8 -> %9 key
+  %9 -> %10 producer
+  %4 -> %11 input shape=true
+  %10 -> %11 ts
+  %11 -> %12 producer
+  %3 -> %13 input shape=true
+  %5 -> %13 account
+  %12 -> %13 ts
+result type struct@(B){account: text, ts: int@(D)}
+result [{"account":"A","ts":[1,3,5]},{"account":"B","ts":[2,4]}]
+hover
+  0-69 struct@(A){account: text, ts: int@(B)}
+  6-18 struct@(C){ts: int, account: text, amount: int}
+  20-33 struct@(C){account: text}
+  24-33 struct@(C){account: text}
+  25-32 text@(C)
+  35-68 struct@(A){ts: int@(B)}
+  41-68 struct@(A){ts: int@(B)}
+  42-67 int@(A, B)
+  46-67 int@(A, B)
+  46-64 struct@(A, B){ts: int, amount: int}
+  51-53 struct@(A, D){ts: int, amount: int}
+  55-63 struct@(A, D){ts: int}
+  59-63 struct@(A, D){ts: int}
+  60-62 int@(A, D)
+
+query "accounts[count(sort(entries, by: {n})) > 1].name"
+plan
+  %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+  %1 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+  %2 = field_access %1 "n" : int? @ (A, B)
+  %3 = projection from %1 {n: %2} : {n: int?} @ (A, B)
+  %4 = sort %1 by %3 : {n: int?, tag: text} @ (A, C)
+  %5 = aggregate count %4 : int @ (A,)
+  %6 = literal 1 : int
+  %7 = lift %6 to %0 zip_depth 0 : int @ (A,)
+  %8 = function > %5 %7 : bool @ (A,)
+  %9 = filter %0 by %8 : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (D,)
+  %10 = field_access %9 "name" : text @ (D,)
+graph root %10
+  %0 scan "accounts"  : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)  alignments (A)  span 0-8  tree struct@(A){name: text, entries: struct@(B){n: int?, tag: text}}
+  %1 field_access "entries"  : {n: int?, tag: text} @ (A, B)  alignments (A, B)  span 20-27  tree struct@(A, B){n: int?, tag: text}
+  %2 field_access "n"  : int? @ (A, B)  alignments (A, B)  span 34-35  tree int?@(A, B)
+  %3 projection  : {n: int?} @ (A, B)  alignments (A, B)  span 33-36  tree struct@(A, B){n: int?}
+  %4 sort  : {n: int?, tag: text} @ (A, C)  alignments (A, C)  span 15-37  tree struct@(A, C){n: int?, tag: text}
+  %5 aggregate "count"  : int @ (A,)  alignments (A)  span 9-38  tree int@(A)
+  %6 literal "1"  : int  span 41-42  tree int
+  %7 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 41-42  tree int@(A)
+  %8 function ">"  : bool @ (A,)  alignments (A)  span 9-42  tree bool@(A)
+  %9 filter  : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (D,)  alignments (D)  span 8-43  tree struct@(D){name: text, entries: struct@(B){n: int?, tag: text}}
+  %10 field_access "name"  : text @ (D,)  alignments (D)  span 0-48  tree text@(D)
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %1 -> %3 input shape=true
+  %2 -> %3 n
+  %1 -> %4 input
+  %3 -> %4 key
+  %4 -> %5 operand
+  %6 -> %7 producer
+  %0 -> %7 donor shape=true
+  %5 -> %8 left
+  %7 -> %8 right
+  %0 -> %9 input
+  %8 -> %9 predicate
+  %9 -> %10 producer
+result type text@(D)
+result ["C"]
+hover
+  0-48 text@(A)
+  0-43 struct@(A){name: text, entries: struct@(B){n: int?, tag: text}}
+  0-8 struct@(C){name: text, entries: struct@(B){n: int?, tag: text}}
+  9-42 bool@(C)
+  9-38 int@(C)
+  15-37 struct@(C, D){n: int?, tag: text}
+  20-27 struct@(C, B){n: int?, tag: text}
+  29-36 struct@(C, B){n: int?}
+  33-36 struct@(C, B){n: int?}
+  34-35 int?@(C, B)
+  41-42 int@(C)
+
+query "sort(accounts, by: {k: count(entries)}).name"
+plan
+  %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+  %1 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = projection from %0 {k: %2} : {k: int} @ (A,)
+  %4 = sort %0 by %3 : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (C,)
+  %5 = field_access %4 "name" : text @ (C,)
+graph root %5
+  %0 scan "accounts"  : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)  alignments (A)  span 5-13  tree struct@(A){name: text, entries: struct@(B){n: int?, tag: text}}
+  %1 field_access "entries"  : {n: int?, tag: text} @ (A, B)  alignments (A, B)  span 29-36  tree struct@(A, B){n: int?, tag: text}
+  %2 aggregate "count"  : int @ (A,)  alignments (A)  span 23-37  tree int@(A)
+  %3 projection  : {k: int} @ (A,)  alignments (A)  span 19-38  tree struct@(A){k: int}
+  %4 sort  : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (C,)  alignments (C)  span 0-39  tree struct@(C){name: text, entries: struct@(B){n: int?, tag: text}}
+  %5 field_access "name"  : text @ (C,)  alignments (C)  span 0-44  tree text@(C)
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %0 -> %3 input shape=true
+  %2 -> %3 k
+  %0 -> %4 input
+  %3 -> %4 key
+  %4 -> %5 producer
+result type text@(C)
+result ["A","B","C"]
+hover
+  0-44 text@(A)
+  0-39 struct@(A){name: text, entries: struct@(B){n: int?, tag: text}}
+  5-13 struct@(C){name: text, entries: struct@(B){n: int?, tag: text}}
+  15-38 struct@(C){k: int}
+  19-38 struct@(C){k: int}
+  20-37 int@(C)
+  23-37 int@(C)
+  29-36 struct@(C, B){n: int?, tag: text}
+
+query "sort(accounts.entries, by: {k: count(it)}).tag"
+plan
+  %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+  %1 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+  %2 = projection from %1 {} : {} @ (A,)
+  %3 = aggregate count %1 : int @ (A,)
+  %4 = projection from %2 {k: %3} : {k: int} @ (A,)
+  %5 = sort %1 by %4 : {n: int?, tag: text} @ (C, B)
+  %6 = field_access %5 "tag" : text @ (C, B)
+graph root %6
+  %0 scan "accounts"  : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)  alignments (A)  span 5-13  tree struct@(A){name: text, entries: struct@(B){n: int?, tag: text}}
+  %1 field_access "entries"  : {n: int?, tag: text} @ (A, B)  alignments (A, B)  span 5-21  tree struct@(A, B){n: int?, tag: text}
+  %2 projection  : {} @ (A,)  alignments (A)  span 0-42  tree struct@(A){}
+  %3 aggregate "count"  : int @ (A,)  alignments (A)  span 31-40  tree int@(A)
+  %4 projection  : {k: int} @ (A,)  alignments (A)  span 27-41  tree struct@(A){k: int}
+  %5 sort  : {n: int?, tag: text} @ (C, B)  alignments (C, B)  span 0-42  tree struct@(C, B){n: int?, tag: text}
+  %6 field_access "tag"  : text @ (C, B)  alignments (C, B)  span 0-46  tree text@(C, B)
+  %0 -> %1 producer
+  %1 -> %2 input shape=true
+  %1 -> %3 operand
+  %2 -> %4 input shape=true
+  %3 -> %4 k
+  %1 -> %5 input
+  %4 -> %5 key
+  %5 -> %6 producer
+result type text@(C, B)
+result [[],["v"],["x","y","z","w"]]
+hover
+  0-46 text@(A, B)
+  0-42 struct@(A, B){n: int?, tag: text}
+  5-21 struct@(C, B){n: int?, tag: text}
+  5-13 struct@(C){name: text, entries: struct@(B){n: int?, tag: text}}
+  23-41 struct@(C){k: int}
+  27-41 struct@(C){k: int}
+  28-40 int@(C)
+  31-40 int@(C)
+  37-39 struct@(C, B){n: int?, tag: text}
+
+query "sort(accounts.entries, by: {k: count(tag)}).tag"
+plan
+  %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+  %1 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+  %2 = projection from %1 {} : {} @ (A,)
+  %3 = field_access %1 "tag" : text @ (A, B)
+  %4 = aggregate count %3 : int @ (A,)
+  %5 = projection from %2 {k: %4} : {k: int} @ (A,)
+  %6 = sort %1 by %5 : {n: int?, tag: text} @ (C, B)
+  %7 = field_access %6 "tag" : text @ (C, B)
+graph root %7
+  %0 scan "accounts"  : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)  alignments (A)  span 5-13  tree struct@(A){name: text, entries: struct@(B){n: int?, tag: text}}
+  %1 field_access "entries"  : {n: int?, tag: text} @ (A, B)  alignments (A, B)  span 5-21  tree struct@(A, B){n: int?, tag: text}
+  %2 projection  : {} @ (A,)  alignments (A)  span 0-43  tree struct@(A){}
+  %3 field_access "tag"  : text @ (A, B)  alignments (A, B)  span 37-40  tree text@(A, B)
+  %4 aggregate "count"  : int @ (A,)  alignments (A)  span 31-41  tree int@(A)
+  %5 projection  : {k: int} @ (A,)  alignments (A)  span 27-42  tree struct@(A){k: int}
+  %6 sort  : {n: int?, tag: text} @ (C, B)  alignments (C, B)  span 0-43  tree struct@(C, B){n: int?, tag: text}
+  %7 field_access "tag"  : text @ (C, B)  alignments (C, B)  span 0-47  tree text@(C, B)
+  %0 -> %1 producer
+  %1 -> %2 input shape=true
+  %1 -> %3 producer
+  %3 -> %4 operand
+  %2 -> %5 input shape=true
+  %4 -> %5 k
+  %1 -> %6 input
+  %5 -> %6 key
+  %6 -> %7 producer
+result type text@(C, B)
+result [[],["v"],["x","y","z","w"]]
+hover
+  0-47 text@(A, B)
+  0-43 struct@(A, B){n: int?, tag: text}
+  5-21 struct@(C, B){n: int?, tag: text}
+  5-13 struct@(C){name: text, entries: struct@(B){n: int?, tag: text}}
+  23-42 struct@(C){k: int}
+  27-42 struct@(C){k: int}
+  28-41 int@(C)
+  31-41 int@(C)
+  37-40 text@(C, B)
+
+query "sort(accounts.entries, by: {x => k: count(x)}).tag"
+plan
+  %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+  %1 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+  %2 = projection from %1 {} : {} @ (A,)
+  %3 = aggregate count %1 : int @ (A,)
+  %4 = projection from %2 {k: %3} : {k: int} @ (A,)
+  %5 = sort %1 by %4 : {n: int?, tag: text} @ (C, B)
+  %6 = field_access %5 "tag" : text @ (C, B)
+graph root %6
+  %0 scan "accounts"  : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)  alignments (A)  span 5-13  tree struct@(A){name: text, entries: struct@(B){n: int?, tag: text}}
+  %1 field_access "entries"  : {n: int?, tag: text} @ (A, B)  alignments (A, B)  span 5-21  tree struct@(A, B){n: int?, tag: text}
+  %2 projection  : {} @ (A,)  alignments (A)  span 0-46  tree struct@(A){}
+  %3 aggregate "count"  : int @ (A,)  alignments (A)  span 36-44  tree int@(A)
+  %4 projection  : {k: int} @ (A,)  alignments (A)  span 27-45  tree struct@(A){k: int}
+  %5 sort  : {n: int?, tag: text} @ (C, B)  alignments (C, B)  span 0-46  tree struct@(C, B){n: int?, tag: text}
+  %6 field_access "tag"  : text @ (C, B)  alignments (C, B)  span 0-50  tree text@(C, B)
+  %0 -> %1 producer
+  %1 -> %2 input shape=true
+  %1 -> %3 operand
+  %2 -> %4 input shape=true
+  %3 -> %4 k
+  %1 -> %5 input
+  %4 -> %5 key
+  %5 -> %6 producer
+result type text@(C, B)
+result [[],["v"],["x","y","z","w"]]
+hover
+  0-50 text@(A, B)
+  0-46 struct@(A, B){n: int?, tag: text}
+  5-21 struct@(C, B){n: int?, tag: text}
+  5-13 struct@(C){name: text, entries: struct@(B){n: int?, tag: text}}
+  23-45 struct@(C){k: int}
+  27-45 struct@(C){k: int}
+  28-29 struct@(C, B){n: int?, tag: text}
+  33-44 int@(C)
+  36-44 int@(C)
+  42-43 struct@(C, B){n: int?, tag: text}
+
+query "sort(accounts.entries, by: {k: count(it)}).(count(it))"
+plan
+  %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+  %1 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+  %2 = projection from %1 {} : {} @ (A,)
+  %3 = aggregate count %1 : int @ (A,)
+  %4 = projection from %2 {k: %3} : {k: int} @ (A,)
+  %5 = sort %1 by %4 : {n: int?, tag: text} @ (C, B)
+  %6 = aggregate count %5 : int @ (C,)
+graph root %6
+  %0 scan "accounts"  : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)  alignments (A)  span 5-13  tree struct@(A){name: text, entries: struct@(B){n: int?, tag: text}}
+  %1 field_access "entries"  : {n: int?, tag: text} @ (A, B)  alignments (A, B)  span 5-21  tree struct@(A, B){n: int?, tag: text}
+  %2 projection  : {} @ (A,)  alignments (A)  span 0-42  tree struct@(A){}
+  %3 aggregate "count"  : int @ (A,)  alignments (A)  span 31-40  tree int@(A)
+  %4 projection  : {k: int} @ (A,)  alignments (A)  span 27-41  tree struct@(A){k: int}
+  %5 sort  : {n: int?, tag: text} @ (C, B)  alignments (C, B)  span 0-42  tree struct@(C, B){n: int?, tag: text}
+  %6 aggregate "count"  : int @ (C,)  alignments (C)  span 44-53  tree int@(C)
+  %0 -> %1 producer
+  %1 -> %2 input shape=true
+  %1 -> %3 operand
+  %2 -> %4 input shape=true
+  %3 -> %4 k
+  %1 -> %5 input
+  %4 -> %5 key
+  %5 -> %6 operand
+result type int@(C)
+result [0,1,4]
+hover
+  0-54 int@(A)
+  0-42 struct@(A, B){n: int?, tag: text}
+  5-21 struct@(C, B){n: int?, tag: text}
+  5-13 struct@(C){name: text, entries: struct@(B){n: int?, tag: text}}
+  23-41 struct@(C){k: int}
+  27-41 struct@(C){k: int}
+  28-40 int@(C)
+  31-40 int@(C)
+  37-39 struct@(C, B){n: int?, tag: text}
+  44-53 int@(A)
+  50-52 struct@(A, B){n: int?, tag: text}
+
+query "sort(accounts.entries)"
+error annotation at 0-22: "sort key is not ordered: each element is a list"
+  1 | sort(accounts.entries)
+    | ^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sort(accounts.entries, by: {n})"
+error annotation at 0-31: "sort key is not ordered: field 'n' is a list"
+  1 | sort(accounts.entries, by: {n})
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sort(transactions, by: {ts}).amount + transactions.amount"
+error annotation at 0-57: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+  1 | sort(transactions, by: {ts}).amount + transactions.amount
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sort(transactions, by: {ts}).(amount + ts)"
+plan
+  %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+  %1 = field_access %0 "ts" : int @ (A,)
+  %2 = projection from %0 {ts: %1} : {ts: int} @ (A,)
+  %3 = sort %0 by %2 : {ts: int, account: text, amount: int} @ (B,)
+  %4 = field_access %3 "amount" : int @ (B,)
+  %5 = field_access %3 "ts" : int @ (B,)
+  %6 = function + %4 %5 : int @ (B,)
+graph root %6
+  %0 scan "transactions"  : {ts: int, account: text, amount: int} @ (A,)  alignments (A)  span 5-17  tree struct@(A){ts: int, account: text, amount: int}
+  %1 field_access "ts"  : int @ (A,)  alignments (A)  span 24-26  tree int@(A)
+  %2 projection  : {ts: int} @ (A,)  alignments (A)  span 23-27  tree struct@(A){ts: int}
+  %3 sort  : {ts: int, account: text, amount: int} @ (B,)  alignments (B)  span 0-28  tree struct@(B){ts: int, account: text, amount: int}
+  %4 field_access "amount"  : int @ (B,)  alignments (B)  span 30-36  tree int@(B)
+  %5 field_access "ts"  : int @ (B,)  alignments (B)  span 39-41  tree int@(B)
+  %6 function "+"  : int @ (B,)  alignments (B)  span 30-41  tree int@(B)
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 ts
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+  %3 -> %5 producer
+  %4 -> %6 left
+  %5 -> %6 right
+result type int@(B)
+result [101,52,-27,24,25]
+hover
+  0-42 int@(A)
+  0-28 struct@(A){ts: int, account: text, amount: int}
+  5-17 struct@(B){ts: int, account: text, amount: int}
+  19-27 struct@(B){ts: int}
+  23-27 struct@(B){ts: int}
+  24-26 int@(B)
+  30-41 int@(A)
+  30-36 int@(A)
+  39-41 int@(A)
+
+query "sort(xs, by: {k: 10 // (it - 2)})"
+error execution at (none): "division by zero"
+hover
+  0-33 int@(A)
+  5-7 int@(B)
+  9-32 struct@(B){k: int}
+  13-32 struct@(B){k: int}
+  14-31 int@(B)
+  17-31 int@(B)
+  17-19 int@(B)
+  24-30 int@(B)
+  24-26 int@(B)
+  29-30 int@(B)
+
+query "{a: sort(transactions, by: {k: 1 // 0}), b: 2}.b"
+plan
+  %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+  %1 = literal 1 : int
+  %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+  %3 = literal 0 : int
+  %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+  %5 = function // %2 %4 : int @ (A,)
+  %6 = projection from %0 {k: %5} : {k: int} @ (A,)
+  %7 = sort %0 by %6 : {ts: int, account: text, amount: int} @ (B,)
+  %8 = literal 2 : int
+  %9 = projection {a: %7, b: %8} : {a: {ts: int, account: text, amount: int} @ (B,), b: int}
+  %10 = field_access %9 "b" : int
+graph root %10
+  %0 scan "transactions"  : {ts: int, account: text, amount: int} @ (A,)  alignments (A)  span 9-21  tree struct@(A){ts: int, account: text, amount: int}
+  %1 literal "1"  : int  span 31-32  tree int
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 31-32  tree int@(A)
+  %3 literal "0"  : int  span 36-37  tree int
+  %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 36-37  tree int@(A)
+  %5 function "//"  : int @ (A,)  alignments (A)  span 31-37  tree int@(A)
+  %6 projection  : {k: int} @ (A,)  alignments (A)  span 27-38  tree struct@(A){k: int}
+  %7 sort  : {ts: int, account: text, amount: int} @ (B,)  alignments (B)  span 4-39  tree struct@(B){ts: int, account: text, amount: int}
+  %8 literal "2"  : int  span 44-45  tree int
+  %9 projection  : {a: {ts: int, account: text, amount: int} @ (B,), b: int}  span 0-46  tree struct{a: struct@(B){ts: int, account: text, amount: int}, b: int}
+  %10 field_access "b"  : int  span 0-48  tree int
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %3 -> %4 producer
+  %0 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+  %0 -> %6 input shape=true
+  %5 -> %6 k
+  %0 -> %7 input
+  %6 -> %7 key
+  %7 -> %9 a
+  %8 -> %9 b
+  %9 -> %10 producer
+result type int
+result 2
+hover
+  0-48 int
+  0-46 struct{a: struct@(A){ts: int, account: text, amount: int}, b: int}
+  1-39 struct@(A){ts: int, account: text, amount: int}
+  4-39 struct@(A){ts: int, account: text, amount: int}
+  9-21 struct@(B){ts: int, account: text, amount: int}
+  23-38 struct@(B){k: int}
+  27-38 struct@(B){k: int}
+  28-37 int@(B)
+  31-37 int@(B)
+  31-32 int@(B)
+  36-37 int@(B)
+  41-45 int
+  44-45 int
+
+query "sort(xs.(10 // (it - 2)), by: {k: 1})"
+error execution at (none): "division by zero"
+hover
+  0-37 int@(A)
+  5-24 int@(B)
+  5-7 int@(B)
+  9-23 int@(B)
+  9-11 int@(B)
+  16-22 int@(B)
+  16-18 int@(B)
+  21-22 int@(B)
+  26-36 struct@(B){k: int}
+  30-36 struct@(B){k: int}
+  31-35 int@(B)
+  34-35 int@(B)
+
+query "accounts.(sort(entries, by: {k: 1 // (n ?? 0)}).tag)"
+error execution at (none): "division by zero"
+hover
+  0-52 text@(A, B)
+  0-8 struct@(A){name: text, entries: struct@(C){n: int?, tag: text}}
+  10-51 text@(A, B)
+  10-47 struct@(A, B){n: int?, tag: text}
+  15-22 struct@(A, C){n: int?, tag: text}
+  24-46 struct@(A, C){k: int}
+  28-46 struct@(A, C){k: int}
+  29-45 int@(A, C)
+  32-45 int@(A, C)
+  32-33 int@(A, C)
+  38-44 int@(A, C)
+  38-39 int?@(A, C)
+  43-44 int@(A, C)
+
+query "accounts[name != \\"C\\"].(sort(entries, by: {k: 1 // (n ?? 0)}).tag)"
+plan
+  %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'C' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = function != %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (C,)
+  %6 = field_access %5 "entries" : {n: int?, tag: text} @ (C, B)
+  %7 = literal 1 : int
+  %8 = lift %7 to %6 zip_depth 0 : int @ (C, B)
+  %9 = field_access %6 "n" : int? @ (C, B)
+  %10 = literal 0 : int
+  %11 = lift %10 to %6 zip_depth 0 : int @ (C, B)
+  %12 = coalesce %9 %11 : int @ (C, B)
+  %13 = function // %8 %12 : int @ (C, B)
+  %14 = projection from %6 {k: %13} : {k: int} @ (C, B)
+  %15 = sort %6 by %14 : {n: int?, tag: text} @ (C, D)
+  %16 = field_access %15 "tag" : text @ (C, D)
+graph root %16
+  %0 scan "accounts"  : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)  alignments (A)  span 0-8  tree struct@(A){name: text, entries: struct@(B){n: int?, tag: text}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 9-13  tree text@(A)
+  %2 literal "\\"C\\""  : text  span 17-20  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 17-20  tree text@(A)
+  %4 function "!="  : bool @ (A,)  alignments (A)  span 9-20  tree bool@(A)
+  %5 filter  : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (C,)  alignments (C)  span 8-21  tree struct@(C){name: text, entries: struct@(B){n: int?, tag: text}}
+  %6 field_access "entries"  : {n: int?, tag: text} @ (C, B)  alignments (C, B)  span 28-35  tree struct@(C, B){n: int?, tag: text}
+  %7 literal "1"  : int  span 45-46  tree int
+  %8 lift  : int @ (C, B)  alignments (C, B)  zip_depth 0  span 45-46  tree int@(C, B)
+  %9 field_access "n"  : int? @ (C, B)  alignments (C, B)  span 51-52  tree int?@(C, B)
+  %10 literal "0"  : int  span 56-57  tree int
+  %11 lift  : int @ (C, B)  alignments (C, B)  zip_depth 0  span 56-57  tree int@(C, B)
+  %12 coalesce  : int @ (C, B)  alignments (C, B)  span 51-57  tree int@(C, B)
+  %13 function "//"  : int @ (C, B)  alignments (C, B)  span 45-58  tree int@(C, B)
+  %14 projection  : {k: int} @ (C, B)  alignments (C, B)  span 41-59  tree struct@(C, B){k: int}
+  %15 sort  : {n: int?, tag: text} @ (C, D)  alignments (C, D)  span 23-60  tree struct@(C, D){n: int?, tag: text}
+  %16 field_access "tag"  : text @ (C, D)  alignments (C, D)  span 23-64  tree text@(C, D)
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 producer
+  %7 -> %8 producer
+  %6 -> %8 donor shape=true
+  %6 -> %9 producer
+  %10 -> %11 producer
+  %6 -> %11 donor shape=true
+  %9 -> %12 value
+  %11 -> %12 fallback
+  %8 -> %13 left
+  %12 -> %13 right
+  %6 -> %14 input shape=true
+  %13 -> %14 k
+  %6 -> %15 input
+  %14 -> %15 key
+  %15 -> %16 producer
+result type text@(C, D)
+result [[],["v"]]
+hover
+  0-65 text@(A, B)
+  0-21 struct@(A){name: text, entries: struct@(C){n: int?, tag: text}}
+  0-8 struct@(D){name: text, entries: struct@(C){n: int?, tag: text}}
+  9-20 bool@(D)
+  9-13 text@(D)
+  17-20 text@(D)
+  23-64 text@(A, B)
+  23-60 struct@(A, B){n: int?, tag: text}
+  28-35 struct@(A, C){n: int?, tag: text}
+  37-59 struct@(A, C){k: int}
+  41-59 struct@(A, C){k: int}
+  42-58 int@(A, C)
+  45-58 int@(A, C)
+  45-46 int@(A, C)
+  51-57 int@(A, C)
+  51-52 int?@(A, C)
+  56-57 int@(A, C)
+
+query "sort(1)"
+error annotation at 0-7: "sort requires a non-singleton input"
+  1 | sort(1)
+    | ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sort(transactions, by: amount)"
+error annotation at 23-29: "'by:' must be a struct, e.g. by: {amount}"
+  1 | sort(transactions, by: amount)
+    |                        ^^^^^^
+check error: the run's error
+hover (none)
+
+query "sort(transactions, by: {k: transactions.ts})"
+error annotation at 0-44: "sort key is not ordered: field 'k' is a list"
+  1 | sort(transactions, by: {k: transactions.ts})
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sort(accounts)"
+error annotation at 0-14: "sort key is not ordered: field 'entries' is a list"
+  1 | sort(accounts)
+    | ^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sort(ys)"
+error annotation at 0-8: "sort of an optional list or a list of optional lists is not supported yet"
+  1 | sort(ys)
+    | ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sort(people.scores, by: {k: 1})"
+error annotation at 0-31: "sort of an optional list or a list of optional lists is not supported yet"
+  1 | sort(people.scores, by: {k: 1})
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sort(nested, by: {k: count(it)})"
+error annotation at 0-32: "sort of an optional list or a list of optional lists is not supported yet"
+  1 | sort(nested, by: {k: count(it)})
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sort(transactions, by: {k: int})"
+error annotation at 0-32: "sort key is not ordered: field 'k' is a 'type', which has no order"
+  1 | sort(transactions, by: {k: int})
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+`;
+
 exports[`python/tests/queries.py > struct_comparisons 1`] = `
 
 query "{a: 1, b: 2} = {a: 1, b: 2}"
@@ -44297,6 +45750,153 @@ hover
   151-167 float@(A, B, H)
   151-156 float@(A, B, H)
   159-167 int@(A, B, H)
+
+query "sort(customers, by: {country, name}).{country, name}"
+plan
+  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "country" : text @ (A,)
+  %2 = field_access %0 "name" : text @ (A,)
+  %3 = projection from %0 {country: %1, name: %2} : {country: text, name: text} @ (A,)
+  %4 = sort %0 by %3 : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)
+  %5 = field_access %4 "country" : text @ (E,)
+  %6 = field_access %4 "name" : text @ (E,)
+  %7 = projection from %4 {country: %5, name: %6} : {country: text, name: text} @ (E,)
+graph root %7
+  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 5-14  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %1 field_access "country"  : text @ (A,)  alignments (A)  span 21-28  tree text@(A)
+  %2 field_access "name"  : text @ (A,)  alignments (A)  span 30-34  tree text@(A)
+  %3 projection  : {country: text, name: text} @ (A,)  alignments (A)  span 20-35  tree struct@(A){country: text, name: text}
+  %4 sort  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)  alignments (E)  span 0-36  tree struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %5 field_access "country"  : text @ (E,)  alignments (E)  span 38-45  tree text@(E)
+  %6 field_access "name"  : text @ (E,)  alignments (E)  span 47-51  tree text@(E)
+  %7 projection  : {country: text, name: text} @ (E,)  alignments (E)  span 36-52  tree struct@(E){country: text, name: text}
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %0 -> %3 input shape=true
+  %1 -> %3 country
+  %2 -> %3 name
+  %0 -> %4 input
+  %3 -> %4 key
+  %4 -> %5 producer
+  %4 -> %6 producer
+  %4 -> %7 input shape=true
+  %5 -> %7 country
+  %6 -> %7 name
+result type struct@(E){country: text, name: text}
+result [{"country":"DE","name":"Bob"},{"country":"NL","name":"Alice"},{"country":"NL","name":"Carol"}]
+hover
+  0-52 struct@(A){country: text, name: text}
+  0-36 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  5-14 struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  16-35 struct@(E){country: text, name: text}
+  20-35 struct@(E){country: text, name: text}
+  21-28 text@(E)
+  30-34 text@(E)
+  38-45 text@(A)
+  47-51 text@(A)
+
+query "sort(flatten(customers.orders), by: {status, created}).{status, created}"
+plan
+  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
+  %2 = flatten %1 : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (E,)
+  %3 = field_access %2 "status" : text @ (E,)
+  %4 = field_access %2 "created" : text @ (E,)
+  %5 = projection from %2 {status: %3, created: %4} : {status: text, created: text} @ (E,)
+  %6 = sort %2 by %5 : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F,)
+  %7 = field_access %6 "status" : text @ (F,)
+  %8 = field_access %6 "created" : text @ (F,)
+  %9 = projection from %6 {status: %7, created: %8} : {status: text, created: text} @ (F,)
+graph root %9
+  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 13-22  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 13-29  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  %2 flatten  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (E,)  alignments (E)  span 5-30  tree struct@(E){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  %3 field_access "status"  : text @ (E,)  alignments (E)  span 37-43  tree text@(E)
+  %4 field_access "created"  : text @ (E,)  alignments (E)  span 45-52  tree text@(E)
+  %5 projection  : {status: text, created: text} @ (E,)  alignments (E)  span 36-53  tree struct@(E){status: text, created: text}
+  %6 sort  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F,)  alignments (F)  span 0-54  tree struct@(F){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  %7 field_access "status"  : text @ (F,)  alignments (F)  span 56-62  tree text@(F)
+  %8 field_access "created"  : text @ (F,)  alignments (F)  span 64-71  tree text@(F)
+  %9 projection  : {status: text, created: text} @ (F,)  alignments (F)  span 54-72  tree struct@(F){status: text, created: text}
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 producer
+  %2 -> %4 producer
+  %2 -> %5 input shape=true
+  %3 -> %5 status
+  %4 -> %5 created
+  %2 -> %6 input
+  %5 -> %6 key
+  %6 -> %7 producer
+  %6 -> %8 producer
+  %6 -> %9 input shape=true
+  %7 -> %9 status
+  %8 -> %9 created
+result type struct@(F){status: text, created: text}
+result [{"status":"delivered","created":"2024-03-05"},{"status":"pending","created":"2024-02-20"},{"status":"shipped","created":"2024-01-15"},{"status":"shipped","created":"2024-01-28"}]
+hover
+  0-72 struct@(A){status: text, created: text}
+  0-54 struct@(A){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}
+  5-30 struct@(D){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}
+  13-29 struct@(E, F){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}
+  13-22 struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(F){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}}
+  32-53 struct@(D){status: text, created: text}
+  36-53 struct@(D){status: text, created: text}
+  37-43 text@(D)
+  45-52 text@(D)
+  56-62 text@(A)
+  64-71 text@(A)
+
+query "customers.{name, orders: sort(orders, by: {o => n: count(o.items)}).created}"
+plan
+  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
+  %3 = field_access %2 "items" : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)
+  %4 = aggregate count %3 : int @ (A, B)
+  %5 = projection from %2 {n: %4} : {n: int} @ (A, B)
+  %6 = sort %2 by %5 : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, E)
+  %7 = field_access %6 "created" : text @ (A, E)
+  %8 = projection from %0 {name: %1, orders: %7} : {name: text, orders: text @ (E,)} @ (A,)
+graph root %8
+  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 11-15  tree text@(A)
+  %2 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 30-36  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  %3 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 57-64  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
+  %4 aggregate "count"  : int @ (A, B)  alignments (A, B)  span 51-65  tree int@(A, B)
+  %5 projection  : {n: int} @ (A, B)  alignments (A, B)  span 42-66  tree struct@(A, B){n: int}
+  %6 sort  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, E)  alignments (A, E)  span 25-67  tree struct@(A, E){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  %7 field_access "created"  : text @ (A, E)  alignments (A, E)  span 25-75  tree text@(A, E)
+  %8 projection  : {name: text, orders: text @ (E,)} @ (A,)  alignments (A)  span 9-76  tree struct@(A){name: text, orders: text@(E)}
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %2 -> %3 producer
+  %3 -> %4 operand
+  %2 -> %5 input shape=true
+  %4 -> %5 n
+  %2 -> %6 input
+  %5 -> %6 key
+  %6 -> %7 producer
+  %0 -> %8 input shape=true
+  %1 -> %8 name
+  %7 -> %8 orders
+result type struct@(A){name: text, orders: text@(E)}
+result [{"name":"Alice","orders":["2024-02-20","2024-01-15"]},{"name":"Bob","orders":["2024-01-28"]},{"name":"Carol","orders":["2024-03-05"]}]
+hover
+  0-76 struct@(A){name: text, orders: text@(B)}
+  0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
+  11-15 text@(A)
+  17-75 text@(A, B)
+  25-75 text@(A, B)
+  25-67 struct@(A, B){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
+  30-36 struct@(A, C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
+  38-66 struct@(A, C){n: int}
+  42-66 struct@(A, C){n: int}
+  43-44 struct@(A, C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
+  48-65 int@(A, C)
+  51-65 int@(A, C)
+  57-64 struct@(A, C, D){name: text, quantity: int, price: float, discount: float?}
+  57-58 struct@(A, C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
 
 query "flatten(customers.orders.items)[price > 50] | count(it)"
 plan

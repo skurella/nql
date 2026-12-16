@@ -3,7 +3,8 @@ operators other than `??` and `!` (`SCALAR_FUNCTIONS`), declared on the
 language's types, `bool` and `type`, and on the default type catalog's types
 (`nql/types/default_catalog.py`), the comparisons on every primitive the type
 catalog compares; and the list functions `count`, `single`,
-`sum`, `min`, `max`, `avg`, `any`, `all`, `group`, `flatten` and `has_value`
+`sum`, `min`, `max`, `avg`, `any`, `all`, `group`, `flatten`, `sort` and
+`has_value`
 (`LIST_FUNCTIONS`). `FUNCTION_CATALOG` holds them all.
 
 Each signature has its own implementation, built from the operation its
@@ -29,6 +30,7 @@ from nql.functions.declarations import (
     ScalarAggregateFunction,
     ScalarFunction,
     SingleFunction,
+    SortFunction,
 )
 from nql.functions.kernels import AggregateApply, ScalarApply
 from nql.functions.signatures import Signature
@@ -327,6 +329,7 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
     ),
     "group": GroupFunction("group"),
     "flatten": FlattenFunction("flatten"),
+    "sort": SortFunction("sort"),
     "has_value": HasValueFunction("has_value"),
 }
 

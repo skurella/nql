@@ -1,6 +1,7 @@
 """LQP nodes check their cardinality invariants on construction."""
 
 from collections.abc import Callable
+from typing import Any
 
 import pytest
 
@@ -13,6 +14,7 @@ from nql.types.catalog import Conversion
 from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
 from nql.types.element import BOOL, ElementType, FieldDef, StructType
 from nql.types.type import NqlType, cardinality_of, relative_field_type, wrap
+from nql.values import Value
 from tests.catalogs import table_alignment
 from tests.functions.signature_lookup import scalar_signature
 
@@ -138,6 +140,10 @@ def group_type(cardinality: Cardinality) -> NqlType:
         ),
         cardinality,
     )
+
+
+def _ascending(value: Value) -> Any:
+    return value
 
 
 def fresh() -> Axis:
@@ -290,6 +296,45 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "group_singleton_input": (
         lambda: lqp.GroupByNode(group_type((b,)), rows(), key_at()),
         "is not one axis past its context",
+    ),
+    "sort_reuses_alignment": (
+        lambda: lqp.SortNode(row_type((a,)), rows(a), ints(a), _ascending),
+        "does not mint a fresh alignment",
+    ),
+    "sort_key_not_one_per_element": (
+        lambda: lqp.SortNode(row_type((fresh(),)), rows(a), ints(b), _ascending),
+        "is not one per element",
+    ),
+    "sort_changes_inner_axes": (
+        lambda: lqp.SortNode(row_type((fresh(), a)), rows(a, b), ints(a), _ascending),
+        "changes the axes inside its elements",
+    ),
+    "sort_of_an_optional_list": (
+        lambda: (
+            lambda optional: lqp.SortNode(
+                row_type((fresh(),)), rows(optional), ints(optional), _ascending
+            )
+        )(Axis(table_alignment(), optional=True)),
+        "SortNode input is an optional list",
+    ),
+    "sort_changes_context": (
+        lambda: lqp.SortNode(row_type((b, fresh())), rows(a, a), ints(a, a), _ascending),
+        "has another context than its key",
+    ),
+    "sort_changes_element": (
+        lambda: lqp.SortNode(
+            wrap(NqlType(INT, optional=False), (fresh(),)), rows(a), ints(a), _ascending
+        ),
+        "output element differs",
+    ),
+    "sort_output_minted_as_groups": (
+        lambda: lqp.SortNode(
+            row_type((Axis(Alignment(Minted.GROUPS), optional=False),)),
+            rows(a),
+            ints(a),
+            _ascending,
+        ),
+        "is not minted as rows",
     ),
     "flatten_one_axis_past_context": (
         lambda: lqp.FlattenNode(row_type((Axis(table_alignment(), optional=False),)), rows(a)),

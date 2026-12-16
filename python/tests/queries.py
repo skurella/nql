@@ -1697,6 +1697,76 @@ STRUCT_COMPARISON_QUERIES = Queries(
 )
 
 
+SORT_QUERIES = Queries(
+    "sort",
+    OPTIONAL,
+    [
+        # By a key struct, stable: ties keep their order.
+        "sort(transactions, by: {ts}).ts",
+        "sort(transactions, by: {amount}).ts",
+        "sort(transactions, by: {account}).ts",
+        "sort(transactions, by: {account, amount}).ts",
+        "sort(transactions, by: {t => a: -t.amount}).ts",
+        "sort(transactions, by: {}).ts",
+        "sort(transactions, by: {*}).ts",
+        "sort(sort(transactions, by: {amount}), by: {account}).ts",
+        "sort(transactions, by: {k: count(sort(xs))}).ts",
+        "xs.(x => sort(xs, by: {k: (it - x) * (it - x)}))",
+        "transactions | sort(it, by: {ts}).amount",
+        # Without `by:`, the key is the element; a struct by its fields.
+        "sort(transactions.amount)",
+        "sort(transactions).ts",
+        "sort(people.name)",
+        "sort([true, false, true])",
+        "sort([1e400 - 1e400, 1.0, 1e400, -1e400])",
+        # Null after every present value, at every level.
+        "sort(marks)",
+        "sort(people, by: {age}).name",
+        "sort(people, by: {address}).name",
+        "sort(people, by: {address, age}).name",
+        "sort(people, by: {name}).scores",
+        # Optional elements: without `by:` a null element is a null key; with
+        # `by:` its key is evaluated like any other.
+        "sort(rows).f",
+        "sort(rows, by: {f}).f",
+        "sort(rows, by: {k: 1}).f",
+        "sort(rows, by: {r => k: has_value(r)}).f",
+        # Once per row of the enclosing context: lists of different sizes,
+        # one empty, with ties and a null key.
+        "accounts.(sort(entries, by: {n}).tag)",
+        "accounts.{name, tags: sort(entries).tag}",
+        "group(transactions, by: {account}, into: {ts: sort(it, by: {ts}).ts})",
+        "accounts[count(sort(entries, by: {n})) > 1].name",
+        # Elements that are lists move whole, and need a `by:`.
+        "sort(accounts, by: {k: count(entries)}).name",
+        "sort(accounts.entries, by: {k: count(it)}).tag",
+        "sort(accounts.entries, by: {k: count(tag)}).tag",
+        "sort(accounts.entries, by: {x => k: count(x)}).tag",
+        "sort(accounts.entries, by: {k: count(it)}).(count(it))",
+        "sort(accounts.entries)",
+        "sort(accounts.entries, by: {n})",
+        # The sorted list has a fresh alignment.
+        "sort(transactions, by: {ts}).amount + transactions.amount",
+        "sort(transactions, by: {ts}).(amount + ts)",
+        # A key that is an error value fails only that list, where it is needed.
+        "sort(xs, by: {k: 10 // (it - 2)})",
+        "{a: sort(transactions, by: {k: 1 // 0}), b: 2}.b",
+        "sort(xs.(10 // (it - 2)), by: {k: 1})",
+        "accounts.(sort(entries, by: {k: 1 // (n ?? 0)}).tag)",
+        'accounts[name != "C"].(sort(entries, by: {k: 1 // (n ?? 0)}).tag)',
+        # Errors.
+        "sort(1)",
+        "sort(transactions, by: amount)",
+        "sort(transactions, by: {k: transactions.ts})",
+        "sort(accounts)",
+        "sort(ys)",
+        "sort(people.scores, by: {k: 1})",
+        "sort(nested, by: {k: count(it)})",
+        "sort(transactions, by: {k: int})",
+    ],
+)
+
+
 CAST_QUERIES = Queries(
     "casts",
     CASTS,

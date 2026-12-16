@@ -4,7 +4,12 @@ a struct field by field."""
 import pytest
 
 from nql.functions.default_catalog import SCALAR_FUNCTIONS
-from nql.functions.kernels import ScalarSignature, compare_for_equality, compare_in_order
+from nql.functions.kernels import (
+    ScalarSignature,
+    compare_for_equality,
+    compare_in_order,
+    sort_key,
+)
 from nql.types.default_catalog import INT, TEXT, TYPE_CATALOG
 from nql.types.element import FieldDef, StructType
 from nql.types.type import NqlType
@@ -83,3 +88,23 @@ def test_a_field_that_differs_decides_equality_wherever_it_is() -> None:
     assert compare({"a": None, "s": {"x": 1, "t": "a"}}, {"a": 1, "s": {"x": 1, "t": "a"}}) is None
     assert compare({"a": None, "s": _ERROR}, {"a": 1, "s": None}) == _ERROR
     assert compare({"a": 1, "s": {"x": 1, "t": "a"}}, {"a": 1, "s": {"x": 1, "t": "a"}}) is True
+
+
+def test_a_sort_key_puts_null_after_every_present_value_at_every_level() -> None:
+    key = sort_key(_NESTED, TYPE_CATALOG)
+    values: list[Value] = [
+        None,
+        {"a": None, "s": None},
+        {"a": 1, "s": None},
+        {"a": 1, "s": {"x": None, "t": "a"}},
+        {"a": 1, "s": {"x": 2, "t": "b"}},
+        {"a": 1, "s": {"x": 2, "t": "a"}},
+    ]
+    assert sorted(values, key=key) == [
+        {"a": 1, "s": {"x": 2, "t": "a"}},
+        {"a": 1, "s": {"x": 2, "t": "b"}},
+        {"a": 1, "s": {"x": None, "t": "a"}},
+        {"a": 1, "s": None},
+        {"a": None, "s": None},
+        None,
+    ]

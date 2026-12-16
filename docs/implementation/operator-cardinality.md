@@ -24,7 +24,7 @@ operators. Not all operators exist yet.
 | Aggregate | `K ++ (A,) ++ R -> K`; `single`: `-> K ++ R'` | Folds `A`, the first axis past `K`; its elements are `@ R`, lists when `R` is non-empty ([aggregates](../language/aggregates.md)). `single` gives the one element, so its result is at `K ++ R'`, where the first list on each path into the element gets a fresh alignment ([alignments](alignments.md)). |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
-| `sort` | preserves stack | Ordered flag on the innermost alignment. |
+| `sort` | `K ++ (A,) ++ R -> K ++ (A',) ++ R` | `A` is the first axis past `K`. Reorders the elements on `A`, lists when `R` is non-empty ([sort](../language/sort.md)). Fresh alignment for `A` because the order changes. |
 | Flatten | `K ++ C -> K ++ (F,)`, `C` at least two axes | Concatenates every axis in `C` into one list with a fresh alignment F, once per row of `K`: `flatten(degrees.years.modules)` is every module. |
 | List literal `[e1, …]` | elements at `K ++ R` -> `K ++ (L,) ++ R'` | One list per row of `K`; `L` and the axes of `R'` are fresh. |
 | Union `T @ (..., A), T @ (..., B)` | both inputs' innermost replaced by a fresh shared alignment C; outer prefixes must match | Mints a fresh innermost alignment from two inputs whose innermost alignments are typically unrelated. The outer prefixes must be alignment-equal; the innermost are not (combining them is union's job). |
@@ -43,6 +43,5 @@ without fields may keep only a prefix of its input's axes; the
 `AssertPresentNode`; each acts on the value its operand has in each row
 of `K` ([resolving optional values](../language/resolving-optional-values.md)).
 
-Single-row slices, range slices, `sort` and union are planned:
-[slices](../language/slices.md), [sort](../language/sort.md),
-[union](../language/union.md).
+Single-row slices, range slices and union are planned:
+[slices](../language/slices.md), [union](../language/union.md).

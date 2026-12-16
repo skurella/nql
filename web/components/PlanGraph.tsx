@@ -37,6 +37,7 @@ const ROLE_KINDS = new Set([
   "lift",
   "filter",
   "group",
+  "sort",
   "function",
   "coalesce",
 ]);

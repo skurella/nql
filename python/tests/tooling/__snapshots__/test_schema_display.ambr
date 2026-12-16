@@ -475,5 +475,86 @@
       'optional': False,
       'type': 'struct',
     }),
+    dict({
+      'axes': list([
+        dict({
+          'alignment': 'T',
+          'optional': False,
+        }),
+      ]),
+      'fields': list([
+        dict({
+          'axes': list([
+          ]),
+          'name': 'ts',
+          'optional': False,
+          'type': 'int',
+        }),
+        dict({
+          'axes': list([
+          ]),
+          'name': 'account',
+          'optional': False,
+          'type': 'text',
+        }),
+        dict({
+          'axes': list([
+          ]),
+          'name': 'amount',
+          'optional': False,
+          'type': 'int',
+        }),
+      ]),
+      'name': 'transactions',
+      'optional': False,
+      'type': 'struct',
+    }),
+    dict({
+      'axes': list([
+        dict({
+          'alignment': 'U',
+          'optional': False,
+        }),
+      ]),
+      'fields': list([
+        dict({
+          'axes': list([
+          ]),
+          'name': 'name',
+          'optional': False,
+          'type': 'text',
+        }),
+        dict({
+          'axes': list([
+            dict({
+              'alignment': 'V',
+              'optional': False,
+            }),
+          ]),
+          'fields': list([
+            dict({
+              'axes': list([
+              ]),
+              'name': 'n',
+              'optional': True,
+              'type': 'int',
+            }),
+            dict({
+              'axes': list([
+              ]),
+              'name': 'tag',
+              'optional': False,
+              'type': 'text',
+            }),
+          ]),
+          'name': 'entries',
+          'optional': False,
+          'type': 'struct',
+        }),
+      ]),
+      'name': 'accounts',
+      'optional': False,
+      'type': 'struct',
+    }),
   ])
 # ---

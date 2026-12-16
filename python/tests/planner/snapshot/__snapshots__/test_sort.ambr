@@ -1,0 +1,1491 @@
+# serializer version: 1
+# name: test_sort[accounts.(sort(entries, by: {k: 1 // (n ?? 0)}).tag)]
+  '''
+  query: accounts.(sort(entries, by: {k: 1 // (n ?? 0)}).tag)
+  ast:
+    dot @0:52
+      name_ref "accounts" @0:8
+      value_projection @0:52
+        dot @10:51
+          call "sort" @10:47
+            name_ref "entries" @15:22
+            named_arg "by" @24:46
+              struct @28:46
+                named_field "k" @29:45
+                  binary_expr // @32:45
+                    literal 1 @32:33
+                    coalesce @38:44
+                      name_ref "n" @38:39
+                      literal 0 @43:44
+          field_access "tag" @10:51
+  type: text @ (A, C)
+  plan:
+    %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+    %1 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+    %2 = literal 1 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A, B)
+    %4 = field_access %1 "n" : int? @ (A, B)
+    %5 = literal 0 : int
+    %6 = lift %5 to %1 zip_depth 0 : int @ (A, B)
+    %7 = coalesce %4 %6 : int @ (A, B)
+    %8 = function // %3 %7 : int @ (A, B)
+    %9 = projection from %1 {k: %8} : {k: int} @ (A, B)
+    %10 = sort %1 by %9 : {n: int?, tag: text} @ (A, C)
+    %11 = field_access %10 "tag" : text @ (A, C)
+  execution error:
+    division by zero
+  '''
+# ---
+# name: test_sort[accounts.(sort(entries, by: {n}).tag)]
+  '''
+  query: accounts.(sort(entries, by: {n}).tag)
+  ast:
+    dot @0:37
+      name_ref "accounts" @0:8
+      value_projection @0:37
+        dot @10:36
+          call "sort" @10:32
+            name_ref "entries" @15:22
+            named_arg "by" @24:31
+              struct @28:31
+                named_field "n" @29:30
+                  name_ref "n" @29:30
+          field_access "tag" @10:36
+  type: text @ (A, C)
+  plan:
+    %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+    %1 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+    %2 = field_access %1 "n" : int? @ (A, B)
+    %3 = projection from %1 {n: %2} : {n: int?} @ (A, B)
+    %4 = sort %1 by %3 : {n: int?, tag: text} @ (A, C)
+    %5 = field_access %4 "tag" : text @ (A, C)
+  result:
+    [
+      [
+        "z",
+        "x",
+        "w",
+        "y"
+      ],
+      [],
+      [
+        "v"
+      ]
+    ]
+  '''
+# ---
+# name: test_sort[accounts.{name, tags: sort(entries).tag}]
+  '''
+  query: accounts.{name, tags: sort(entries).tag}
+  ast:
+    dot @0:40
+      name_ref "accounts" @0:8
+      struct_projection @0:40
+        struct @9:40
+          named_field "name" @10:14
+            name_ref "name" @10:14
+          named_field "tags" @16:39
+            dot @22:39
+              call "sort" @22:35
+                name_ref "entries" @27:34
+              field_access "tag" @22:39
+  type: {name: text, tags: text @ (C,)} @ (A,)
+  plan:
+    %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+    %3 = sort %2 by %2 : {n: int?, tag: text} @ (A, C)
+    %4 = field_access %3 "tag" : text @ (A, C)
+    %5 = projection from %0 {name: %1, tags: %4} : {name: text, tags: text @ (C,)} @ (A,)
+  result:
+    [
+      {
+        "name": "C",
+        "tags": [
+          "z",
+          "w",
+          "x",
+          "y"
+        ]
+      },
+      {
+        "name": "A",
+        "tags": []
+      },
+      {
+        "name": "B",
+        "tags": [
+          "v"
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_sort[accounts[count(sort(entries, by: {n})) > 1].name]
+  '''
+  query: accounts[count(sort(entries, by: {n})) > 1].name
+  ast:
+    dot @0:48
+      bracket @0:43
+        name_ref "accounts" @0:8
+        binary_expr > @9:42
+          call "count" @9:38
+            call "sort" @15:37
+              name_ref "entries" @20:27
+              named_arg "by" @29:36
+                struct @33:36
+                  named_field "n" @34:35
+                    name_ref "n" @34:35
+          literal 1 @41:42
+      field_access "name" @0:48
+  type: text @ (D,)
+  plan:
+    %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+    %1 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+    %2 = field_access %1 "n" : int? @ (A, B)
+    %3 = projection from %1 {n: %2} : {n: int?} @ (A, B)
+    %4 = sort %1 by %3 : {n: int?, tag: text} @ (A, C)
+    %5 = aggregate count %4 : int @ (A,)
+    %6 = literal 1 : int
+    %7 = lift %6 to %0 zip_depth 0 : int @ (A,)
+    %8 = function > %5 %7 : bool @ (A,)
+    %9 = filter %0 by %8 : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (D,)
+    %10 = field_access %9 "name" : text @ (D,)
+  result:
+    [
+      "C"
+    ]
+  '''
+# ---
+# name: test_sort[accounts[name != "C"].(sort(entries, by: {k: 1 // (n ?? 0)}).tag)]
+  '''
+  query: accounts[name != "C"].(sort(entries, by: {k: 1 // (n ?? 0)}).tag)
+  ast:
+    dot @0:65
+      bracket @0:21
+        name_ref "accounts" @0:8
+        binary_expr != @9:20
+          name_ref "name" @9:13
+          literal 'C' @17:20
+      value_projection @0:65
+        dot @23:64
+          call "sort" @23:60
+            name_ref "entries" @28:35
+            named_arg "by" @37:59
+              struct @41:59
+                named_field "k" @42:58
+                  binary_expr // @45:58
+                    literal 1 @45:46
+                    coalesce @51:57
+                      name_ref "n" @51:52
+                      literal 0 @56:57
+          field_access "tag" @23:64
+  type: text @ (C, D)
+  plan:
+    %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'C' : text
+    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+    %4 = function != %1 %3 : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (C,)
+    %6 = field_access %5 "entries" : {n: int?, tag: text} @ (C, B)
+    %7 = literal 1 : int
+    %8 = lift %7 to %6 zip_depth 0 : int @ (C, B)
+    %9 = field_access %6 "n" : int? @ (C, B)
+    %10 = literal 0 : int
+    %11 = lift %10 to %6 zip_depth 0 : int @ (C, B)
+    %12 = coalesce %9 %11 : int @ (C, B)
+    %13 = function // %8 %12 : int @ (C, B)
+    %14 = projection from %6 {k: %13} : {k: int} @ (C, B)
+    %15 = sort %6 by %14 : {n: int?, tag: text} @ (C, D)
+    %16 = field_access %15 "tag" : text @ (C, D)
+  result:
+    [
+      [],
+      [
+        "v"
+      ]
+    ]
+  '''
+# ---
+# name: test_sort[group(transactions, by: {account}, into: {ts: sort(it, by: {ts}).ts})]
+  '''
+  query: group(transactions, by: {account}, into: {ts: sort(it, by: {ts}).ts})
+  ast:
+    call "group" @0:69
+      name_ref "transactions" @6:18
+      named_arg "by" @20:33
+        struct @24:33
+          named_field "account" @25:32
+            name_ref "account" @25:32
+      named_arg "into" @35:68
+        struct @41:68
+          named_field "ts" @42:67
+            dot @46:67
+              call "sort" @46:64
+                name_ref "it" @51:53
+                named_arg "by" @55:63
+                  struct @59:63
+                    named_field "ts" @60:62
+                      name_ref "ts" @60:62
+              field_access "ts" @46:67
+  type: {account: text, ts: int @ (D,)} @ (B,)
+  plan:
+    %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+    %1 = field_access %0 "account" : text @ (A,)
+    %2 = projection from %0 {account: %1} : {account: text} @ (A,)
+    %3 = group %0 by %2 : {key: {account: text}, value: {ts: int, amount: int} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {account: text} @ (B,)
+    %5 = field_access %4 "account" : text @ (B,)
+    %6 = field_access %3 "value" : {ts: int, amount: int} @ (B, C)
+    %7 = field_access %6 "ts" : int @ (B, C)
+    %8 = projection from %6 {ts: %7} : {ts: int} @ (B, C)
+    %9 = sort %6 by %8 : {ts: int, amount: int} @ (B, D)
+    %10 = field_access %9 "ts" : int @ (B, D)
+    %11 = projection from %4 {ts: %10} : {ts: int @ (D,)} @ (B,)
+    %12 = field_access %11 "ts" : int @ (B, D)
+    %13 = projection from %3 {account: %5, ts: %12} : {account: text, ts: int @ (D,)} @ (B,)
+  result:
+    [
+      {
+        "account": "A",
+        "ts": [
+          1,
+          3,
+          5
+        ]
+      },
+      {
+        "account": "B",
+        "ts": [
+          2,
+          4
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_sort[sort(1)]
+  '''
+  query: sort(1)
+  ast:
+    call "sort" @0:7
+      literal 1 @5:6
+  annotation error:
+    sort requires a non-singleton input
+  
+    1 | sort(1)
+      | ^^^^^^^
+  '''
+# ---
+# name: test_sort[sort([1e400 - 1e400, 1.0, 1e400, -1e400])]
+  '''
+  query: sort([1e400 - 1e400, 1.0, 1e400, -1e400])
+  ast:
+    call "sort" @0:41
+      list_literal @5:40
+        binary_expr - @6:19
+          literal inf @6:11
+          literal inf @14:19
+        literal 1.0 @21:24
+        literal inf @26:31
+        unary_expr - @33:39
+          literal inf @34:39
+  type: float @ (B,)
+  plan:
+    %0 = literal inf : float
+    %1 = literal inf : float
+    %2 = function - %0 %1 : float
+    %3 = literal 1.0 : float
+    %4 = literal inf : float
+    %5 = literal inf : float
+    %6 = function - %5 : float
+    %7 = list_literal [%2, %3, %4, %6] depth 0 : float @ (A,)
+    %8 = sort %7 by %7 : float @ (B,)
+  result:
+    [
+      -Infinity,
+      1.0,
+      Infinity,
+      NaN
+    ]
+  '''
+# ---
+# name: test_sort[sort([true, false, true])]
+  '''
+  query: sort([true, false, true])
+  ast:
+    call "sort" @0:25
+      list_literal @5:24
+        literal True @6:10
+        literal False @12:17
+        literal True @19:23
+  type: bool @ (B,)
+  plan:
+    %0 = literal True : bool
+    %1 = literal False : bool
+    %2 = literal True : bool
+    %3 = list_literal [%0, %1, %2] depth 0 : bool @ (A,)
+    %4 = sort %3 by %3 : bool @ (B,)
+  result:
+    [
+      false,
+      true,
+      true
+    ]
+  '''
+# ---
+# name: test_sort[sort(accounts)]
+  '''
+  query: sort(accounts)
+  ast:
+    call "sort" @0:14
+      name_ref "accounts" @5:13
+  annotation error:
+    sort key is not ordered: field 'entries' is a list
+  
+    1 | sort(accounts)
+      | ^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_sort[sort(accounts, by: {k: count(entries)}).name]
+  '''
+  query: sort(accounts, by: {k: count(entries)}).name
+  ast:
+    dot @0:44
+      call "sort" @0:39
+        name_ref "accounts" @5:13
+        named_arg "by" @15:38
+          struct @19:38
+            named_field "k" @20:37
+              call "count" @23:37
+                name_ref "entries" @29:36
+      field_access "name" @0:44
+  type: text @ (C,)
+  plan:
+    %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+    %1 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+    %2 = aggregate count %1 : int @ (A,)
+    %3 = projection from %0 {k: %2} : {k: int} @ (A,)
+    %4 = sort %0 by %3 : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (C,)
+    %5 = field_access %4 "name" : text @ (C,)
+  result:
+    [
+      "A",
+      "B",
+      "C"
+    ]
+  '''
+# ---
+# name: test_sort[sort(accounts.entries)]
+  '''
+  query: sort(accounts.entries)
+  ast:
+    call "sort" @0:22
+      dot @5:21
+        name_ref "accounts" @5:13
+        field_access "entries" @5:21
+  annotation error:
+    sort key is not ordered: each element is a list
+  
+    1 | sort(accounts.entries)
+      | ^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_sort[sort(accounts.entries, by: {k: count(it)}).(count(it))]
+  '''
+  query: sort(accounts.entries, by: {k: count(it)}).(count(it))
+  ast:
+    dot @0:54
+      call "sort" @0:42
+        dot @5:21
+          name_ref "accounts" @5:13
+          field_access "entries" @5:21
+        named_arg "by" @23:41
+          struct @27:41
+            named_field "k" @28:40
+              call "count" @31:40
+                name_ref "it" @37:39
+      value_projection @0:54
+        call "count" @44:53
+          name_ref "it" @50:52
+  type: int @ (C,)
+  plan:
+    %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+    %1 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+    %2 = projection from %1 {} : {} @ (A,)
+    %3 = aggregate count %1 : int @ (A,)
+    %4 = projection from %2 {k: %3} : {k: int} @ (A,)
+    %5 = sort %1 by %4 : {n: int?, tag: text} @ (C, B)
+    %6 = aggregate count %5 : int @ (C,)
+  result:
+    [
+      0,
+      1,
+      4
+    ]
+  '''
+# ---
+# name: test_sort[sort(accounts.entries, by: {k: count(it)}).tag]
+  '''
+  query: sort(accounts.entries, by: {k: count(it)}).tag
+  ast:
+    dot @0:46
+      call "sort" @0:42
+        dot @5:21
+          name_ref "accounts" @5:13
+          field_access "entries" @5:21
+        named_arg "by" @23:41
+          struct @27:41
+            named_field "k" @28:40
+              call "count" @31:40
+                name_ref "it" @37:39
+      field_access "tag" @0:46
+  type: text @ (C, B)
+  plan:
+    %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+    %1 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+    %2 = projection from %1 {} : {} @ (A,)
+    %3 = aggregate count %1 : int @ (A,)
+    %4 = projection from %2 {k: %3} : {k: int} @ (A,)
+    %5 = sort %1 by %4 : {n: int?, tag: text} @ (C, B)
+    %6 = field_access %5 "tag" : text @ (C, B)
+  result:
+    [
+      [],
+      [
+        "v"
+      ],
+      [
+        "x",
+        "y",
+        "z",
+        "w"
+      ]
+    ]
+  '''
+# ---
+# name: test_sort[sort(accounts.entries, by: {k: count(tag)}).tag]
+  '''
+  query: sort(accounts.entries, by: {k: count(tag)}).tag
+  ast:
+    dot @0:47
+      call "sort" @0:43
+        dot @5:21
+          name_ref "accounts" @5:13
+          field_access "entries" @5:21
+        named_arg "by" @23:42
+          struct @27:42
+            named_field "k" @28:41
+              call "count" @31:41
+                name_ref "tag" @37:40
+      field_access "tag" @0:47
+  type: text @ (C, B)
+  plan:
+    %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+    %1 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+    %2 = projection from %1 {} : {} @ (A,)
+    %3 = field_access %1 "tag" : text @ (A, B)
+    %4 = aggregate count %3 : int @ (A,)
+    %5 = projection from %2 {k: %4} : {k: int} @ (A,)
+    %6 = sort %1 by %5 : {n: int?, tag: text} @ (C, B)
+    %7 = field_access %6 "tag" : text @ (C, B)
+  result:
+    [
+      [],
+      [
+        "v"
+      ],
+      [
+        "x",
+        "y",
+        "z",
+        "w"
+      ]
+    ]
+  '''
+# ---
+# name: test_sort[sort(accounts.entries, by: {n})]
+  '''
+  query: sort(accounts.entries, by: {n})
+  ast:
+    call "sort" @0:31
+      dot @5:21
+        name_ref "accounts" @5:13
+        field_access "entries" @5:21
+      named_arg "by" @23:30
+        struct @27:30
+          named_field "n" @28:29
+            name_ref "n" @28:29
+  annotation error:
+    sort key is not ordered: field 'n' is a list
+  
+    1 | sort(accounts.entries, by: {n})
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_sort[sort(accounts.entries, by: {x => k: count(x)}).tag]
+  '''
+  query: sort(accounts.entries, by: {x => k: count(x)}).tag
+  ast:
+    dot @0:50
+      call "sort" @0:46
+        dot @5:21
+          name_ref "accounts" @5:13
+          field_access "entries" @5:21
+        named_arg "by" @23:45
+          struct @27:45
+            binder "x" @28:29
+            named_field "k" @33:44
+              call "count" @36:44
+                name_ref "x" @42:43
+      field_access "tag" @0:50
+  type: text @ (C, B)
+  plan:
+    %0 = scan 'accounts' : {name: text, entries: {n: int?, tag: text} @ (B,)} @ (A,)
+    %1 = field_access %0 "entries" : {n: int?, tag: text} @ (A, B)
+    %2 = projection from %1 {} : {} @ (A,)
+    %3 = aggregate count %1 : int @ (A,)
+    %4 = projection from %2 {k: %3} : {k: int} @ (A,)
+    %5 = sort %1 by %4 : {n: int?, tag: text} @ (C, B)
+    %6 = field_access %5 "tag" : text @ (C, B)
+  result:
+    [
+      [],
+      [
+        "v"
+      ],
+      [
+        "x",
+        "y",
+        "z",
+        "w"
+      ]
+    ]
+  '''
+# ---
+# name: test_sort[sort(marks)]
+  '''
+  query: sort(marks)
+  ast:
+    call "sort" @0:11
+      name_ref "marks" @5:10
+  type: int? @ (B,)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = sort %0 by %0 : int? @ (B,)
+  result:
+    [
+      6,
+      8,
+      null
+    ]
+  '''
+# ---
+# name: test_sort[sort(nested, by: {k: count(it)})]
+  '''
+  query: sort(nested, by: {k: count(it)})
+  ast:
+    call "sort" @0:32
+      name_ref "nested" @5:11
+      named_arg "by" @13:31
+        struct @17:31
+          named_field "k" @18:30
+            call "count" @21:30
+              name_ref "it" @27:29
+  unsupported:
+    sort of an optional list or a list of optional lists is not supported yet
+  
+    1 | sort(nested, by: {k: count(it)})
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_sort[sort(people, by: {address, age}).name]
+  '''
+  query: sort(people, by: {address, age}).name
+  ast:
+    dot @0:37
+      call "sort" @0:32
+        name_ref "people" @5:11
+        named_arg "by" @13:31
+          struct @17:31
+            named_field "address" @18:25
+              name_ref "address" @18:25
+            named_field "age" @27:30
+              name_ref "age" @27:30
+      field_access "name" @0:37
+  type: text @ (C,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "address" : {city: text}? @ (A,)
+    %2 = field_access %0 "age" : int? @ (A,)
+    %3 = projection from %0 {address: %1, age: %2} : {address: {city: text}?, age: int?} @ (A,)
+    %4 = sort %0 by %3 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+    %5 = field_access %4 "name" : text @ (C,)
+  result:
+    [
+      "Ada",
+      "Cy",
+      "Bo"
+    ]
+  '''
+# ---
+# name: test_sort[sort(people, by: {address}).name]
+  '''
+  query: sort(people, by: {address}).name
+  ast:
+    dot @0:32
+      call "sort" @0:27
+        name_ref "people" @5:11
+        named_arg "by" @13:26
+          struct @17:26
+            named_field "address" @18:25
+              name_ref "address" @18:25
+      field_access "name" @0:32
+  type: text @ (C,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "address" : {city: text}? @ (A,)
+    %2 = projection from %0 {address: %1} : {address: {city: text}?} @ (A,)
+    %3 = sort %0 by %2 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+    %4 = field_access %3 "name" : text @ (C,)
+  result:
+    [
+      "Ada",
+      "Cy",
+      "Bo"
+    ]
+  '''
+# ---
+# name: test_sort[sort(people, by: {age}).name]
+  '''
+  query: sort(people, by: {age}).name
+  ast:
+    dot @0:28
+      call "sort" @0:23
+        name_ref "people" @5:11
+        named_arg "by" @13:22
+          struct @17:22
+            named_field "age" @18:21
+              name_ref "age" @18:21
+      field_access "name" @0:28
+  type: text @ (C,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "age" : int? @ (A,)
+    %2 = projection from %0 {age: %1} : {age: int?} @ (A,)
+    %3 = sort %0 by %2 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+    %4 = field_access %3 "name" : text @ (C,)
+  result:
+    [
+      "Cy",
+      "Ada",
+      "Bo"
+    ]
+  '''
+# ---
+# name: test_sort[sort(people, by: {name}).scores]
+  '''
+  query: sort(people, by: {name}).scores
+  ast:
+    dot @0:31
+      call "sort" @0:24
+        name_ref "people" @5:11
+        named_arg "by" @13:23
+          struct @17:23
+            named_field "name" @18:22
+              name_ref "name" @18:22
+      field_access "scores" @0:31
+  type: int @ (C, B?)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = projection from %0 {name: %1} : {name: text} @ (A,)
+    %3 = sort %0 by %2 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+    %4 = field_access %3 "scores" : int @ (C, B?)
+  result:
+    [
+      [
+        3,
+        4
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_sort[sort(people.name)]
+  '''
+  query: sort(people.name)
+  ast:
+    call "sort" @0:17
+      dot @5:16
+        name_ref "people" @5:11
+        field_access "name" @5:16
+  type: text @ (C,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = sort %1 by %1 : text @ (C,)
+  result:
+    [
+      "Ada",
+      "Bo",
+      "Cy"
+    ]
+  '''
+# ---
+# name: test_sort[sort(people.scores, by: {k: 1})]
+  '''
+  query: sort(people.scores, by: {k: 1})
+  ast:
+    call "sort" @0:31
+      dot @5:18
+        name_ref "people" @5:11
+        field_access "scores" @5:18
+      named_arg "by" @20:30
+        struct @24:30
+          named_field "k" @25:29
+            literal 1 @28:29
+  unsupported:
+    sort of an optional list or a list of optional lists is not supported yet
+  
+    1 | sort(people.scores, by: {k: 1})
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_sort[sort(rows).f]
+  '''
+  query: sort(rows).f
+  ast:
+    dot @0:12
+      call "sort" @0:10
+        name_ref "rows" @5:9
+      field_access "f" @0:12
+  type: int? @ (B,)
+  plan:
+    %0 = scan 'rows' : {f: int}? @ (A,)
+    %1 = sort %0 by %0 : {f: int}? @ (B,)
+    %2 = field_access %1 "f" : int? @ (B,)
+  result:
+    [
+      -1,
+      5,
+      null
+    ]
+  '''
+# ---
+# name: test_sort[sort(rows, by: {f}).f]
+  '''
+  query: sort(rows, by: {f}).f
+  ast:
+    dot @0:21
+      call "sort" @0:19
+        name_ref "rows" @5:9
+        named_arg "by" @11:18
+          struct @15:18
+            named_field "f" @16:17
+              name_ref "f" @16:17
+      field_access "f" @0:21
+  type: int? @ (B,)
+  plan:
+    %0 = scan 'rows' : {f: int}? @ (A,)
+    %1 = field_access %0 "f" : int? @ (A,)
+    %2 = projection from %0 {f: %1} : {f: int?} @ (A,)
+    %3 = sort %0 by %2 : {f: int}? @ (B,)
+    %4 = field_access %3 "f" : int? @ (B,)
+  result:
+    [
+      -1,
+      5,
+      null
+    ]
+  '''
+# ---
+# name: test_sort[sort(rows, by: {k: 1}).f]
+  '''
+  query: sort(rows, by: {k: 1}).f
+  ast:
+    dot @0:24
+      call "sort" @0:22
+        name_ref "rows" @5:9
+        named_arg "by" @11:21
+          struct @15:21
+            named_field "k" @16:20
+              literal 1 @19:20
+      field_access "f" @0:24
+  type: int? @ (B,)
+  plan:
+    %0 = scan 'rows' : {f: int}? @ (A,)
+    %1 = literal 1 : int
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+    %3 = projection from %0 {k: %2} : {k: int} @ (A,)
+    %4 = sort %0 by %3 : {f: int}? @ (B,)
+    %5 = field_access %4 "f" : int? @ (B,)
+  result:
+    [
+      5,
+      null,
+      -1
+    ]
+  '''
+# ---
+# name: test_sort[sort(rows, by: {r => k: has_value(r)}).f]
+  '''
+  query: sort(rows, by: {r => k: has_value(r)}).f
+  ast:
+    dot @0:40
+      call "sort" @0:38
+        name_ref "rows" @5:9
+        named_arg "by" @11:37
+          struct @15:37
+            binder "r" @16:17
+            named_field "k" @21:36
+              call "has_value" @24:36
+                name_ref "r" @34:35
+      field_access "f" @0:40
+  type: int? @ (B,)
+  plan:
+    %0 = scan 'rows' : {f: int}? @ (A,)
+    %1 = has_value %0 : bool @ (A,)
+    %2 = projection from %0 {k: %1} : {k: bool} @ (A,)
+    %3 = sort %0 by %2 : {f: int}? @ (B,)
+    %4 = field_access %3 "f" : int? @ (B,)
+  result:
+    [
+      null,
+      5,
+      -1
+    ]
+  '''
+# ---
+# name: test_sort[sort(sort(transactions, by: {amount}), by: {account}).ts]
+  '''
+  query: sort(sort(transactions, by: {amount}), by: {account}).ts
+  ast:
+    dot @0:56
+      call "sort" @0:53
+        call "sort" @5:37
+          name_ref "transactions" @10:22
+          named_arg "by" @24:36
+            struct @28:36
+              named_field "amount" @29:35
+                name_ref "amount" @29:35
+        named_arg "by" @39:52
+          struct @43:52
+            named_field "account" @44:51
+              name_ref "account" @44:51
+      field_access "ts" @0:56
+  type: int @ (C,)
+  plan:
+    %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+    %1 = field_access %0 "amount" : int @ (A,)
+    %2 = projection from %0 {amount: %1} : {amount: int} @ (A,)
+    %3 = sort %0 by %2 : {ts: int, account: text, amount: int} @ (B,)
+    %4 = field_access %3 "account" : text @ (B,)
+    %5 = projection from %3 {account: %4} : {account: text} @ (B,)
+    %6 = sort %3 by %5 : {ts: int, account: text, amount: int} @ (C,)
+    %7 = field_access %6 "ts" : int @ (C,)
+  result:
+    [
+      3,
+      5,
+      1,
+      4,
+      2
+    ]
+  '''
+# ---
+# name: test_sort[sort(transactions).ts]
+  '''
+  query: sort(transactions).ts
+  ast:
+    dot @0:21
+      call "sort" @0:18
+        name_ref "transactions" @5:17
+      field_access "ts" @0:21
+  type: int @ (B,)
+  plan:
+    %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+    %1 = sort %0 by %0 : {ts: int, account: text, amount: int} @ (B,)
+    %2 = field_access %1 "ts" : int @ (B,)
+  result:
+    [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  '''
+# ---
+# name: test_sort[sort(transactions, by: amount)]
+  '''
+  query: sort(transactions, by: amount)
+  ast:
+    call "sort" @0:30
+      name_ref "transactions" @5:17
+      named_arg "by" @19:29
+        name_ref "amount" @23:29
+  annotation error:
+    'by:' must be a struct, e.g. by: {amount}
+  
+    1 | sort(transactions, by: amount)
+      |                        ^^^^^^
+  '''
+# ---
+# name: test_sort[sort(transactions, by: {*}).ts]
+  '''
+  query: sort(transactions, by: {*}).ts
+  ast:
+    dot @0:30
+      call "sort" @0:27
+        name_ref "transactions" @5:17
+        named_arg "by" @19:26
+          struct @23:26
+            star @24:25
+      field_access "ts" @0:30
+  type: int @ (B,)
+  plan:
+    %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+    %1 = field_access %0 "ts" : int @ (A,)
+    %2 = field_access %0 "account" : text @ (A,)
+    %3 = field_access %0 "amount" : int @ (A,)
+    %4 = projection from %0 {ts: %1, account: %2, amount: %3} : {ts: int, account: text, amount: int} @ (A,)
+    %5 = sort %0 by %4 : {ts: int, account: text, amount: int} @ (B,)
+    %6 = field_access %5 "ts" : int @ (B,)
+  result:
+    [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  '''
+# ---
+# name: test_sort[sort(transactions, by: {account, amount}).ts]
+  '''
+  query: sort(transactions, by: {account, amount}).ts
+  ast:
+    dot @0:44
+      call "sort" @0:41
+        name_ref "transactions" @5:17
+        named_arg "by" @19:40
+          struct @23:40
+            named_field "account" @24:31
+              name_ref "account" @24:31
+            named_field "amount" @33:39
+              name_ref "amount" @33:39
+      field_access "ts" @0:44
+  type: int @ (B,)
+  plan:
+    %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+    %1 = field_access %0 "account" : text @ (A,)
+    %2 = field_access %0 "amount" : int @ (A,)
+    %3 = projection from %0 {account: %1, amount: %2} : {account: text, amount: int} @ (A,)
+    %4 = sort %0 by %3 : {ts: int, account: text, amount: int} @ (B,)
+    %5 = field_access %4 "ts" : int @ (B,)
+  result:
+    [
+      3,
+      5,
+      1,
+      4,
+      2
+    ]
+  '''
+# ---
+# name: test_sort[sort(transactions, by: {account}).ts]
+  '''
+  query: sort(transactions, by: {account}).ts
+  ast:
+    dot @0:36
+      call "sort" @0:33
+        name_ref "transactions" @5:17
+        named_arg "by" @19:32
+          struct @23:32
+            named_field "account" @24:31
+              name_ref "account" @24:31
+      field_access "ts" @0:36
+  type: int @ (B,)
+  plan:
+    %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+    %1 = field_access %0 "account" : text @ (A,)
+    %2 = projection from %0 {account: %1} : {account: text} @ (A,)
+    %3 = sort %0 by %2 : {ts: int, account: text, amount: int} @ (B,)
+    %4 = field_access %3 "ts" : int @ (B,)
+  result:
+    [
+      3,
+      1,
+      5,
+      4,
+      2
+    ]
+  '''
+# ---
+# name: test_sort[sort(transactions, by: {amount}).ts]
+  '''
+  query: sort(transactions, by: {amount}).ts
+  ast:
+    dot @0:35
+      call "sort" @0:32
+        name_ref "transactions" @5:17
+        named_arg "by" @19:31
+          struct @23:31
+            named_field "amount" @24:30
+              name_ref "amount" @24:30
+      field_access "ts" @0:35
+  type: int @ (B,)
+  plan:
+    %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+    %1 = field_access %0 "amount" : int @ (A,)
+    %2 = projection from %0 {amount: %1} : {amount: int} @ (A,)
+    %3 = sort %0 by %2 : {ts: int, account: text, amount: int} @ (B,)
+    %4 = field_access %3 "ts" : int @ (B,)
+  result:
+    [
+      3,
+      4,
+      5,
+      2,
+      1
+    ]
+  '''
+# ---
+# name: test_sort[sort(transactions, by: {k: count(sort(xs))}).ts]
+  '''
+  query: sort(transactions, by: {k: count(sort(xs))}).ts
+  ast:
+    dot @0:47
+      call "sort" @0:44
+        name_ref "transactions" @5:17
+        named_arg "by" @19:43
+          struct @23:43
+            named_field "k" @24:42
+              call "count" @27:42
+                call "sort" @33:41
+                  name_ref "xs" @38:40
+      field_access "ts" @0:47
+  type: int @ (D,)
+  plan:
+    %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+    %1 = scan 'xs' : int @ (B,)
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A, B)
+    %3 = sort %2 by %2 : int @ (A, C)
+    %4 = aggregate count %3 : int @ (A,)
+    %5 = projection from %0 {k: %4} : {k: int} @ (A,)
+    %6 = sort %0 by %5 : {ts: int, account: text, amount: int} @ (D,)
+    %7 = field_access %6 "ts" : int @ (D,)
+  result:
+    [
+      3,
+      1,
+      4,
+      2,
+      5
+    ]
+  '''
+# ---
+# name: test_sort[sort(transactions, by: {k: int})]
+  '''
+  query: sort(transactions, by: {k: int})
+  ast:
+    call "sort" @0:32
+      name_ref "transactions" @5:17
+      named_arg "by" @19:31
+        struct @23:31
+          named_field "k" @24:30
+            name_ref "int" @27:30
+  annotation error:
+    sort key is not ordered: field 'k' is a 'type', which has no order
+  
+    1 | sort(transactions, by: {k: int})
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_sort[sort(transactions, by: {k: transactions.ts})]
+  '''
+  query: sort(transactions, by: {k: transactions.ts})
+  ast:
+    call "sort" @0:44
+      name_ref "transactions" @5:17
+      named_arg "by" @19:43
+        struct @23:43
+          named_field "k" @24:42
+            dot @27:42
+              name_ref "transactions" @27:39
+              field_access "ts" @27:42
+  annotation error:
+    sort key is not ordered: field 'k' is a list
+  
+    1 | sort(transactions, by: {k: transactions.ts})
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_sort[sort(transactions, by: {t => a: -t.amount}).ts]
+  '''
+  query: sort(transactions, by: {t => a: -t.amount}).ts
+  ast:
+    dot @0:46
+      call "sort" @0:43
+        name_ref "transactions" @5:17
+        named_arg "by" @19:42
+          struct @23:42
+            binder "t" @24:25
+            named_field "a" @29:41
+              unary_expr - @32:41
+                dot @33:41
+                  name_ref "t" @33:34
+                  field_access "amount" @33:41
+      field_access "ts" @0:46
+  type: int @ (B,)
+  plan:
+    %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+    %1 = field_access %0 "amount" : int @ (A,)
+    %2 = function - %1 : int @ (A,)
+    %3 = projection from %0 {a: %2} : {a: int} @ (A,)
+    %4 = sort %0 by %3 : {ts: int, account: text, amount: int} @ (B,)
+    %5 = field_access %4 "ts" : int @ (B,)
+  result:
+    [
+      1,
+      2,
+      4,
+      5,
+      3
+    ]
+  '''
+# ---
+# name: test_sort[sort(transactions, by: {ts}).(amount + ts)]
+  '''
+  query: sort(transactions, by: {ts}).(amount + ts)
+  ast:
+    dot @0:42
+      call "sort" @0:28
+        name_ref "transactions" @5:17
+        named_arg "by" @19:27
+          struct @23:27
+            named_field "ts" @24:26
+              name_ref "ts" @24:26
+      value_projection @0:42
+        binary_expr + @30:41
+          name_ref "amount" @30:36
+          name_ref "ts" @39:41
+  type: int @ (B,)
+  plan:
+    %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+    %1 = field_access %0 "ts" : int @ (A,)
+    %2 = projection from %0 {ts: %1} : {ts: int} @ (A,)
+    %3 = sort %0 by %2 : {ts: int, account: text, amount: int} @ (B,)
+    %4 = field_access %3 "amount" : int @ (B,)
+    %5 = field_access %3 "ts" : int @ (B,)
+    %6 = function + %4 %5 : int @ (B,)
+  result:
+    [
+      101,
+      52,
+      -27,
+      24,
+      25
+    ]
+  '''
+# ---
+# name: test_sort[sort(transactions, by: {ts}).amount + transactions.amount]
+  '''
+  query: sort(transactions, by: {ts}).amount + transactions.amount
+  ast:
+    binary_expr + @0:57
+      dot @0:35
+        call "sort" @0:28
+          name_ref "transactions" @5:17
+          named_arg "by" @19:27
+            struct @23:27
+              named_field "ts" @24:26
+                name_ref "ts" @24:26
+        field_access "amount" @0:35
+      dot @38:57
+        name_ref "transactions" @38:50
+        field_access "amount" @38:57
+  annotation error:
+    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | sort(transactions, by: {ts}).amount + transactions.amount
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_sort[sort(transactions, by: {ts}).ts]
+  '''
+  query: sort(transactions, by: {ts}).ts
+  ast:
+    dot @0:31
+      call "sort" @0:28
+        name_ref "transactions" @5:17
+        named_arg "by" @19:27
+          struct @23:27
+            named_field "ts" @24:26
+              name_ref "ts" @24:26
+      field_access "ts" @0:31
+  type: int @ (B,)
+  plan:
+    %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+    %1 = field_access %0 "ts" : int @ (A,)
+    %2 = projection from %0 {ts: %1} : {ts: int} @ (A,)
+    %3 = sort %0 by %2 : {ts: int, account: text, amount: int} @ (B,)
+    %4 = field_access %3 "ts" : int @ (B,)
+  result:
+    [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  '''
+# ---
+# name: test_sort[sort(transactions, by: {}).ts]
+  '''
+  query: sort(transactions, by: {}).ts
+  ast:
+    dot @0:29
+      call "sort" @0:26
+        name_ref "transactions" @5:17
+        named_arg "by" @19:25
+          struct @23:25
+      field_access "ts" @0:29
+  type: int @ (B,)
+  plan:
+    %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+    %1 = projection from %0 {} : {} @ (A,)
+    %2 = sort %0 by %1 : {ts: int, account: text, amount: int} @ (B,)
+    %3 = field_access %2 "ts" : int @ (B,)
+  result:
+    [
+      3,
+      1,
+      4,
+      2,
+      5
+    ]
+  '''
+# ---
+# name: test_sort[sort(transactions.amount)]
+  '''
+  query: sort(transactions.amount)
+  ast:
+    call "sort" @0:25
+      dot @5:24
+        name_ref "transactions" @5:17
+        field_access "amount" @5:24
+  type: int @ (B,)
+  plan:
+    %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+    %1 = field_access %0 "amount" : int @ (A,)
+    %2 = sort %1 by %1 : int @ (B,)
+  result:
+    [
+      -30,
+      20,
+      20,
+      50,
+      100
+    ]
+  '''
+# ---
+# name: test_sort[sort(xs, by: {k: 10 // (it - 2)})]
+  '''
+  query: sort(xs, by: {k: 10 // (it - 2)})
+  ast:
+    call "sort" @0:33
+      name_ref "xs" @5:7
+      named_arg "by" @9:32
+        struct @13:32
+          named_field "k" @14:31
+            binary_expr // @17:31
+              literal 10 @17:19
+              binary_expr - @24:30
+                name_ref "it" @24:26
+                literal 2 @29:30
+  type: int @ (B,)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = literal 10 : int
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+    %3 = literal 2 : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = function - %0 %4 : int @ (A,)
+    %6 = function // %2 %5 : int @ (A,)
+    %7 = projection from %0 {k: %6} : {k: int} @ (A,)
+    %8 = sort %0 by %7 : int @ (B,)
+  execution error:
+    division by zero
+  '''
+# ---
+# name: test_sort[sort(xs.(10 // (it - 2)), by: {k: 1})]
+  '''
+  query: sort(xs.(10 // (it - 2)), by: {k: 1})
+  ast:
+    call "sort" @0:37
+      dot @5:24
+        name_ref "xs" @5:7
+        value_projection @5:24
+          binary_expr // @9:23
+            literal 10 @9:11
+            binary_expr - @16:22
+              name_ref "it" @16:18
+              literal 2 @21:22
+      named_arg "by" @26:36
+        struct @30:36
+          named_field "k" @31:35
+            literal 1 @34:35
+  type: int @ (B,)
+  plan:
+    %0 = literal 10 : int
+    %1 = scan 'xs' : int @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
+    %3 = literal 2 : int
+    %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
+    %5 = function - %1 %4 : int @ (A,)
+    %6 = function // %2 %5 : int @ (A,)
+    %7 = literal 1 : int
+    %8 = lift %7 to %6 zip_depth 0 : int @ (A,)
+    %9 = projection from %6 {k: %8} : {k: int} @ (A,)
+    %10 = sort %6 by %9 : int @ (B,)
+  execution error:
+    division by zero
+  '''
+# ---
+# name: test_sort[sort(ys)]
+  '''
+  query: sort(ys)
+  ast:
+    call "sort" @0:8
+      name_ref "ys" @5:7
+  unsupported:
+    sort of an optional list or a list of optional lists is not supported yet
+  
+    1 | sort(ys)
+      | ^^^^^^^^
+  '''
+# ---
+# name: test_sort[transactions | sort(it, by: {ts}).amount]
+  '''
+  query: transactions | sort(it, by: {ts}).amount
+  ast:
+    pipe @0:40
+      input:
+        name_ref "transactions" @0:12
+      body:
+        dot @15:40
+          call "sort" @15:33
+            name_ref "it" @20:22
+            named_arg "by" @24:32
+              struct @28:32
+                named_field "ts" @29:31
+                  name_ref "ts" @29:31
+          field_access "amount" @15:40
+  type: int @ (B,)
+  plan:
+    %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+    %1 = field_access %0 "ts" : int @ (A,)
+    %2 = projection from %0 {ts: %1} : {ts: int} @ (A,)
+    %3 = sort %0 by %2 : {ts: int, account: text, amount: int} @ (B,)
+    %4 = field_access %3 "amount" : int @ (B,)
+  result:
+    [
+      100,
+      50,
+      -30,
+      20,
+      20
+    ]
+  '''
+# ---
+# name: test_sort[xs.(x => sort(xs, by: {k: (it - x) * (it - x)}))]
+  '''
+  query: xs.(x => sort(xs, by: {k: (it - x) * (it - x)}))
+  ast:
+    dot @0:48
+      name_ref "xs" @0:2
+      value_projection @0:48
+        binder "x" @4:5
+        call "sort" @9:47
+          name_ref "xs" @14:16
+          named_arg "by" @18:46
+            struct @22:46
+              named_field "k" @23:45
+                binary_expr * @26:45
+                  binary_expr - @27:33
+                    name_ref "it" @27:29
+                    name_ref "x" @32:33
+                  binary_expr - @38:44
+                    name_ref "it" @38:40
+                    name_ref "x" @43:44
+  type: int @ (A, B)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'xs' : int @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : int @ (A, A)
+    %3 = lift %1 to %2 zip_depth 1 : int @ (A, A)
+    %4 = function - %2 %3 : int @ (A, A)
+    %5 = lift %1 to %2 zip_depth 1 : int @ (A, A)
+    %6 = function - %2 %5 : int @ (A, A)
+    %7 = function * %4 %6 : int @ (A, A)
+    %8 = projection from %2 {k: %7} : {k: int} @ (A, A)
+    %9 = sort %2 by %8 : int @ (A, B)
+  result:
+    [
+      [
+        1,
+        2,
+        3
+      ],
+      [
+        2,
+        1,
+        3
+      ],
+      [
+        3,
+        2,
+        1
+      ]
+    ]
+  '''
+# ---
+# name: test_sort[{a: sort(transactions, by: {k: 1 // 0}), b: 2}.b]
+  '''
+  query: {a: sort(transactions, by: {k: 1 // 0}), b: 2}.b
+  ast:
+    dot @0:48
+      struct @0:46
+        named_field "a" @1:39
+          call "sort" @4:39
+            name_ref "transactions" @9:21
+            named_arg "by" @23:38
+              struct @27:38
+                named_field "k" @28:37
+                  binary_expr // @31:37
+                    literal 1 @31:32
+                    literal 0 @36:37
+        named_field "b" @41:45
+          literal 2 @44:45
+      field_access "b" @0:48
+  type: int
+  plan:
+    %0 = scan 'transactions' : {ts: int, account: text, amount: int} @ (A,)
+    %1 = literal 1 : int
+    %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
+    %3 = literal 0 : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = function // %2 %4 : int @ (A,)
+    %6 = projection from %0 {k: %5} : {k: int} @ (A,)
+    %7 = sort %0 by %6 : {ts: int, account: text, amount: int} @ (B,)
+    %8 = literal 2 : int
+    %9 = projection {a: %7, b: %8} : {a: {ts: int, account: text, amount: int} @ (B,), b: int}
+    %10 = field_access %9 "b" : int
+  result:
+    2
+  '''
+# ---

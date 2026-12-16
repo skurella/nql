@@ -22,7 +22,7 @@ A suffix extends from the current row through the last row.
 ## Running totals
 
 ```
-sort(transactions, by: ts) | prefix(
+sort(transactions, by: {ts}) | prefix(
     it,
     of: amount,
     into: {running_total: sum(it)}

@@ -62,6 +62,14 @@ const PROSE: Record<string, ReactNode> = {
       a list of one customer.
     </p>
   ),
+  sort: (
+    <p className="prose">
+      <code>sort(x, by: {"{"}&hellip;{"}"})</code> reorders a list&rsquo;s elements by a key
+      struct, evaluated per element like a projection: by its first field, then the next, each
+      as <code>&lt;</code> orders it. Ties keep their order, and a null key comes last. Inside a
+      projection, <code>sort</code> runs once per row.
+    </p>
+  ),
   group: (
     <p className="prose">
       <code>group(x, by: {"{"}&hellip;{"}"})</code> partitions a table&rsquo;s rows by a provided

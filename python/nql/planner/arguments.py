@@ -86,3 +86,7 @@ def _default_argument(default: Default, span: Span) -> ast.Expression:
             # to its group node's `value` field.
             it = ast.NameRef(span=span, name=ast.IT)
             return ast.Struct(span=span, fields=[ast.NamedField(span=span, name="value", expr=it)])
+        case Default.ELEMENT:
+            # Built for binding only: `sort` lowers a left-out `by:` itself,
+            # to the element.
+            return ast.NameRef(span=span, name=ast.IT)

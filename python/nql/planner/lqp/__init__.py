@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from nql.functions.kernels import AggregateSignature, ScalarSignature
+from nql.functions.kernels import AggregateSignature, ScalarSignature, SortKey
 from nql.types.alignments import alignments_of, first_lists
 from nql.types.cardinality import (
     Minted,
@@ -371,6 +371,61 @@ class GroupByNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
+class SortNode(AbstractLQPNode):
+    """Reorders the immediate elements of `input` by `key`, one key per
+    element, stably, once per row of the enclosing context `K`. `input` is
+    at `(K…, A, R…)`: its elements are on axis `A`, and are lists when `R…`
+    is not empty. `key` is at `(K…, A)`. The output keeps the elements,
+    whole, at `(K…, A', R…)`, minting a fresh alignment `A'` for the sorted
+    list, since it no longer zips with `input`. `sort_key` orders the key's
+    values (`kernels.sort_key`)."""
+
+    input: LQPNode
+    key: LQPNode
+    sort_key: SortKey
+
+    def __post_init__(self) -> None:
+        input_cardinality = cardinality_of(self.input.output_type)
+        key_cardinality = cardinality_of(self.key.output_type)
+        output_cardinality = cardinality_of(self.output_type)
+        assert key_cardinality, "SortNode key has empty cardinality"
+        context_depth = len(key_cardinality) - 1
+
+        # The key is one value per immediate element of `input`.
+        assert same_cardinality(key_cardinality, input_cardinality[: context_depth + 1]), (
+            f"SortNode key at {key_cardinality} is not one per element of {input_cardinality}"
+        )
+
+        # The output is `input` with its element axis replaced by a fresh one.
+        assert len(output_cardinality) == len(input_cardinality), (
+            f"SortNode output {output_cardinality} differs in depth from {input_cardinality}"
+        )
+        assert same_cardinality(output_cardinality[:context_depth], key_cardinality[:-1]), (
+            f"SortNode output {output_cardinality} has another context than its key"
+        )
+        assert same_cardinality(
+            output_cardinality[context_depth + 1 :], input_cardinality[context_depth + 1 :]
+        ), f"SortNode output {output_cardinality} changes the axes inside its elements"
+        sorted_axis = output_cardinality[context_depth]
+        assert not sorted_axis.optional, "SortNode output list is optional"
+        assert not has_alignment(input_cardinality, sorted_axis.alignment), (
+            f"SortNode output {output_cardinality} does not mint a fresh alignment "
+            f"(input {input_cardinality})"
+        )
+        assert sorted_axis.alignment.origin is Minted.ROWS, "SortNode output is not minted as rows"
+
+        # The lists it sorts and those inside them are not optional yet.
+        assert not any(axis.optional for axis in input_cardinality[context_depth:]), (
+            "SortNode input is an optional list or a list of optional lists"
+        )
+
+        # The elements are kept as they are.
+        assert same_type(element_of(self.output_type), element_of(self.input.output_type)), (
+            "SortNode output element differs from its input's"
+        )
+
+
+@dataclass(eq=False)
 class FlattenNode(AbstractLQPNode):
     """Concatenates every axis of `input` past the enclosing context `K` into
     one list, once per row of `K`. `K` is the output's cardinality without
@@ -677,6 +732,7 @@ type LQPNode = (
     | FilterNode
     | GroupByNode
     | FlattenNode
+    | SortNode
     | FunctionNode
     | AggregateNode
     | ScanNode

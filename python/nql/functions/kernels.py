@@ -8,6 +8,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 from nql.errors import ExecutionError
 from nql.types.catalog import TypeCatalog
@@ -241,6 +242,49 @@ def compare_for_equality(
                 return True
 
         case kind:
-            raise AssertionError(f"test equality: {kind} has no equality")
+            raise AssertionError(f"compare for equality: {kind} has no equality")
 
     return _of_present(compare_present)
+
+
+# A Python sort key: `sorted` orders values by what it gives for them.
+type SortKey = Callable[[Value], Any]
+
+
+def sort_key(element: NqlType, type_catalog: TypeCatalog) -> SortKey:
+    """The Python sort key that orders values of `element`, an ordered type
+    that is not a list, as `sort` does (docs/language/sort.md): a
+    primitive's present values as the type catalog's `Comparison` orders
+    them, as `<` does; a struct field by field, the first field whose sides
+    are not equal deciding; and null after every present value, at every
+    level. It takes no error values: `sort` fails a list whose keys hold
+    one."""
+    present_key: SortKey
+    match element.kind:
+        case PrimitiveType() as primitive:
+            comparison = type_catalog.comparison(primitive)
+            assert comparison is not None, f"{primitive.name} has no comparison"
+            assert comparison.ordered, f"{primitive.name} is not ordered"
+            present_key = comparison.compare_as
+        case StructType(fields=fields):
+            field_keys = tuple(
+                (field_def.name, sort_key(field_def.field_type, type_catalog))
+                for field_def in fields
+            )
+
+            def struct_key(value: Value) -> Any:
+                assert isinstance(value, dict)
+                return tuple(key(value[name]) for name, key in field_keys)
+
+            present_key = struct_key
+
+        case kind:
+            raise AssertionError(f"sort key: {kind} is not ordered")
+
+    def key(value: Value) -> Any:
+        assert not isinstance(value, ErrorValue), "a sort key of an error value"
+        if value is None:
+            return (1,)
+        return (0, present_key(value))
+
+    return key
