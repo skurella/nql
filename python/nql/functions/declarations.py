@@ -7,6 +7,7 @@ through them; what a node holds for the executor is in
 import itertools
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from enum import Enum, auto
 from typing import Any, ClassVar
 
 from nql.errors import AnnotationError, UnsupportedError, singleton_message
@@ -57,16 +58,27 @@ class Argument:
     span: Span
 
 
+class Callee(Enum):
+    """How a query writes the function it calls."""
+
+    OPERATOR = auto()  # `a + b`, `-a`, `t?`
+    FUNCTION = auto()  # `list(t)`, by name with its arguments in parentheses
+
+
 class Call(ABC):
     """A call of a function, as the function's `build` sees it: the
-    call's span and context K, the type catalog, and its arguments, each
-    built when the function asks for it, by `argument`, `arguments` or
-    `apply_argument`. A function asks for each argument the call gives at
+    call's span and context K, the type catalog, how the query writes the
+    callee, and its arguments, each built when the function asks for it, by
+    `argument`, `arguments` or `apply_argument`. A function asks for each argument the call gives at
     most once."""
 
     @property
     @abstractmethod
     def span(self) -> Span: ...
+
+    @property
+    @abstractmethod
+    def callee(self) -> Callee: ...
 
     @property
     @abstractmethod
@@ -243,12 +255,16 @@ class ScalarFunction(Function, ScalarOp):
         kinds = tuple(element_kind(argument.lqp.output_type) for argument in arguments)
 
         # The signature for the arguments' element types. The error texts
-        # name an operator, as every scalar function is one.
-        match arguments:
-            case (_,):
+        # name the callee as the query writes it.
+        match call.callee, arguments:
+            case Callee.OPERATOR, (_,):
                 what, types = f"unary '{self.name}'", "this type"
-            case _:
+            case Callee.OPERATOR, _:
                 what, types = f"operator '{self.name}'", "these types"
+            case Callee.FUNCTION, (_,):
+                what, types = f"function '{self.name}'", "this type"
+            case Callee.FUNCTION, _:
+                what, types = f"function '{self.name}'", "these types"
         match choose_signature(self.signatures, kinds, call.type_catalog):
             case NoSignature.NONE_FITS:
                 raise AnnotationError(f"{what} not supported for {types}", call.span)
@@ -291,7 +307,7 @@ class ScalarFunction(Function, ScalarOp):
             case _:
                 # Which elements of two lists pair is not decided by their cardinalities.
                 raise AnnotationError(
-                    f"operator '{self.name}' cannot be applied between two lists;"
+                    f"{what} cannot be applied between two lists;"
                     " write it inside a value projection, e.g. items.(count * price)",
                     call.span,
                 )

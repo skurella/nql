@@ -8,6 +8,7 @@ from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import (
     Argument,
     Call,
+    Callee,
     Function,
     ScalarFunction,
 )
@@ -304,13 +305,13 @@ class Builder:
         """`left op right`: a call of the scalar function the catalog has
         for the symbol, with two arguments (`ScalarFunction.build`)."""
         function = self._operator(node.op, 2, node.span)
-        return self._call(function, (node.left, node.right), (), node.span, scope)
+        return self._call(function, Callee.OPERATOR, (node.left, node.right), (), node.span, scope)
 
     def _visit_unary_expr(self, node: ast.UnaryExpr, scope: Scope) -> lqp.LQPNode:
         """`op operand`: a call of the scalar function the catalog has for
         the symbol, with one argument."""
         function = self._operator(node.op, 1, node.span)
-        return self._call(function, (node.operand,), (), node.span, scope)
+        return self._call(function, Callee.OPERATOR, (node.operand,), (), node.span, scope)
 
     def _operator(self, symbol: str, arity: int, span: Span) -> ScalarFunction:
         """The scalar function the catalog has for an operator's symbol or
@@ -539,11 +540,14 @@ class Builder:
         function = self._functions.function(node.name)
         if function is None:
             raise AnnotationError(f"unknown function {node.name!r}", node.span)
-        return self._call(function, tuple(node.args), tuple(node.named_args), node.span, scope)
+        return self._call(
+            function, Callee.FUNCTION, tuple(node.args), tuple(node.named_args), node.span, scope
+        )
 
     def _call(
         self,
         function: Function,
+        callee: Callee,
         positional: tuple[ast.Expression, ...],
         named: tuple[ast.NamedArgument, ...],
         span: Span,
@@ -556,7 +560,7 @@ class Builder:
         in the call's scope or applied to each element of a list, as it asks.
         """
         bound = bind_arguments(function, positional, named, span)
-        call = self._BuilderCall(self, bound, scope, span)
+        call = self._BuilderCall(self, callee, bound, scope, span)
 
         # Every node built before the call has a span, except those that an
         # enclosing call is still building, which reach this call only through
@@ -591,17 +595,20 @@ class Builder:
 
     class _BuilderCall(Call):
         """A call as the function's `build` sees it, built by the LQP builder:
-        its arguments bound to the function's parameters, `scope` the scope it
-        is in and `span` its source."""
+        its callee as the query writes it, its arguments bound to the
+        function's parameters, `scope` the scope it is in and `span` its
+        source."""
 
         def __init__(
             self,
             builder: "Builder",
+            callee: Callee,
             bound: tuple[BoundArgument, ...],
             scope: Scope,
             span: Span,
         ) -> None:
             self._builder = builder
+            self._callee = callee
             self._bound = bound
             # The LQP of each argument built in the call's scope.
             self.argument_lqps: set[lqp.LQPNode] = set()
@@ -614,6 +621,10 @@ class Builder:
         @property
         def span(self) -> Span:
             return self._span
+
+        @property
+        def callee(self) -> Callee:
+            return self._callee
 
         @property
         def context(self) -> Cardinality:
