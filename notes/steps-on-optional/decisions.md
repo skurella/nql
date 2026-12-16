@@ -1,0 +1,58 @@
+# Steps on an optional value: decisions so far
+
+1. No new axis. The optional value is not turned into a list of zero or one
+   element for the step: plans would grow too much. (Owner, 2026-12-16.)
+2. The projection node becomes a value projection: one value per row of its
+   input, and no value where the input row is missing. A struct projection
+   `x.{…}` is a value projection whose value is a struct literal. This node
+   takes over what restore_null did. (Owner, 2026-12-16.)
+
+   This lands first as its own refactor PR, with some deduplication in the
+   LQP builder, in a new session started by the orchestrator. (Owner,
+   2026-12-16.)
+
+3. `x.f` on an optional struct stays a field access: it already gives no
+   value for a missing struct. Other steps on one optional value read it
+   as `x!` and end in the step's node. (Owner, 2026-12-16.)
+
+4. A step's `x!` shows with the same text as a written `!`
+   (`assert_present`); only its source span (the step's source) tells
+   them apart. (Owner, 2026-12-16.)
+
+5. Inside the body, lifts use `x` itself as their donor, not `x!`; `x!` is
+   built only when the body reads `it` or a field. (Owner, 2026-12-16.)
+
+## Open
+
+- Confirm `x!` in place of assume_present (worked on that basis, not yet
+  said explicitly).
+- A step on an optional list adds no node: its context keeps the list's
+  optional axis (new on main: a context never has an optional axis today).
+- Aggregates, group and flatten of an optional list give no value in their
+  own node (one line each for a missing list), replacing #136's wrappers.
+- How the projection shows that it skips null: the prototype prints
+  `skips_null` at the end of its line (provisional; display needs the
+  owner's confirmation).
+- Display: plan graph, playground and hovers for the value projection and
+  the optional axis.
+- #135 and #136: rebuild in the same PRs or close and open new ones; one PR
+  or two. Waits for the projection refactor.
+- Outside this design: the `??` alignment bug, its own PR off main or with
+  this work.
+
+## Found while rebuilding on main after #183
+
+- The projection node needs an explicit `skips_null` flag: types cannot tell.
+  `people.(address.(age))` has a value that is already optional, and
+  `rows.{…}` over a list of optional structs has the same input shape as a
+  step on one optional value but binds each element as it is.
+- `projected_value` (group's check that a key field is a plain element field)
+  must not look through a projection that skips null: it no longer equals
+  its value.
+
+## References
+
+- Prototype: branch `steps-on-optional-prototype` (this branch), rebuilt on
+  main 255c60e (after the projection refactor #183).
+- `fable-report.md` beside this file: the Fable subagent's report on the
+  design, with plans, node values and the differential against #136.
