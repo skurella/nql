@@ -39548,7 +39548,7 @@ check error: the run's error
 hover (none)
 
 query "list(item: int)"
-error annotation at 5-14: "function 'list' has no parameter 'item'"
+error annotation at 5-14: "parameter 'item' of function 'list' is passed by position"
   1 | list(item: int)
     |      ^^^^^^^^^
 check error: the run's error

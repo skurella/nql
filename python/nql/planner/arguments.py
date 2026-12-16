@@ -37,14 +37,26 @@ def bind_arguments(
     _check_unique_named_arguments(named)
     parameter_lists = function.parameter_lists()
 
-    # Check that each named argument names a named parameter.
+    # Check that each named argument names a parameter passed by name.
     named_parameter_names = {
         parameter.name
         for parameters in parameter_lists
         for parameter in parameters
         if parameter.passed_by is PassedBy.NAME
     }
+    positional_parameter_names = {
+        parameter.name
+        for parameters in parameter_lists
+        for parameter in parameters
+        if parameter.passed_by is PassedBy.POSITION
+    }
     for named_argument in named:
+        if named_argument.name in positional_parameter_names:
+            raise AnnotationError(
+                f"parameter {named_argument.name!r} of function {function.name!r}"
+                " is passed by position",
+                named_argument.span,
+            )
         if named_argument.name not in named_parameter_names:
             raise AnnotationError(
                 f"function {function.name!r} has no parameter {named_argument.name!r}",
