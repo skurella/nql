@@ -265,6 +265,7 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     @v_args(meta=True)
     def named_arg(self, meta: Meta, children: list[object]) -> NamedArgument:
         name_tok = cast(Token, children[0])
+        self._reject_it(name_tok, "field")
         expr = cast(Expression, children[1])
         return NamedArgument(span=self._meta_span(meta), name=str(name_tok), expr=expr)
 
