@@ -52,10 +52,12 @@ from nql.types.type import (
 @dataclass(frozen=True)
 class Argument:
     """An argument of a call built in the call's scope (`Call.argument`): its
-    LQP, and its source span, the argument as the query writes it."""
+    LQP, its source span, the argument as the query writes it, and `name`,
+    the name the call gives it: None for an argument given by position."""
 
     lqp: lqp.LQPNode
     span: Span
+    name: str | None
 
 
 class Callee(Enum):
@@ -112,6 +114,11 @@ class Call(ABC):
         """`producer` lifted to `donor` when it is shorter: it is one value
         per row of the context, so it is zipped with all its axes; the lift's
         source is `span`. Otherwise `producer` itself."""
+
+    @abstractmethod
+    def lift_to_context(self, value: lqp.LQPNode, span: Span) -> lqp.LQPNode:
+        """`value`, one value at `()`, as the same value in every row of the
+        context K, zipped with no axes; the lift's source is `span`."""
 
     @abstractmethod
     def cast(self, operand: lqp.LQPNode, conversion: Conversion, span: Span) -> lqp.CastNode:
@@ -175,8 +182,9 @@ class Function(ABC):
 
 def _check_list_function_parameters(parameters: tuple[Parameter[None], ...]) -> None:
     """Asserts that a list function's parameters have unique names, those
-    passed by position come before those passed by name, and each passed by
-    name has a default, which a call that leaves it out takes."""
+    passed by position come before those passed by name, each passed by
+    name has a default, which a call that leaves it out takes, and none is
+    variadic."""
     names = tuple(parameter.name for parameter in parameters)
     assert len(set(names)) == len(names), f"parameter names {names} repeat a name"
 
@@ -190,6 +198,10 @@ def _check_list_function_parameters(parameters: tuple[Parameter[None], ...]) -> 
             f"parameter {late.name!r} is passed by position after one passed by name"
         )
 
+    # None is variadic.
+    for parameter in parameters:
+        assert not parameter.variadic, f"list function parameter {parameter.name!r} is variadic"
+
     # Each passed by name has a default.
     for parameter in named:
         assert parameter.default is not None, (
@@ -199,13 +211,13 @@ def _check_list_function_parameters(parameters: tuple[Parameter[None], ...]) -> 
 
 def positional_parameter(name: str) -> Parameter[None]:
     """A list function's parameter passed by position."""
-    return Parameter(name, None, PassedBy.POSITION, None, None)
+    return Parameter(name, None, PassedBy.POSITION, None, None, variadic=False)
 
 
 def named_parameter(name: str, default: Default, example: str) -> Parameter[None]:
     """A list function's parameter passed by name, which takes `default` when
     a call leaves it out; `example` is an argument that would do."""
-    return Parameter(name, None, PassedBy.NAME, default, example)
+    return Parameter(name, None, PassedBy.NAME, default, example, variadic=False)
 
 
 @dataclass(frozen=True)
@@ -232,8 +244,10 @@ class ScalarFunction(Function, ScalarOp):
     arguments a list in each row of the context K, lifted as an operator's
     operand is (docs/language/operators.md). The operators other than `??`
     are scalar functions. Its arguments are positional, as many as one of
-    its signatures has parameters, one or more; `build` chooses the
-    signature by the arguments' element types and builds a `FunctionNode`."""
+    its signatures has parameters passed by position, then those its
+    variadic parameter takes, each passed by name, any number of them;
+    `build` chooses the signature by the arguments' element types and builds
+    a `FunctionNode`."""
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -264,7 +278,9 @@ class ScalarFunction(Function, ScalarOp):
                 what = f"operator '{self.name}'"
             case Callee.NAME, _:
                 what = f"function '{self.name}'"
-        match choose_signature(self.signatures, kinds, call.type_catalog):
+        names = tuple(argument.name for argument in arguments if argument.name is not None)
+        positional = len(arguments) - len(names)
+        match choose_signature(self.signatures, positional, names, kinds, call.type_catalog):
             case NoSignature.NONE_FITS:
                 raise AnnotationError(f"{what} not supported for {types}", call.span)
             case NoSignature.TIE:
@@ -282,6 +298,16 @@ class ScalarFunction(Function, ScalarOp):
             _converted(call, argument, conversion)
             for argument, conversion in zip(arguments, conversions, strict=True)
         )
+
+        # With no arguments the node is one value, at `()`, which is then
+        # lifted to the context K.
+        if not arguments:
+            node = lqp.FunctionNode(
+                output_type=NqlType(signature.result, optional=False),
+                signature=signature,
+                arguments=(),
+            )
+            return call.lift_to_context(node, call.span)
 
         # Every argument starts with the context K; those longer than K are lists.
         depth = len(call.context)
@@ -330,9 +356,9 @@ def _bound_alike(
     first: tuple[Parameter[object], ...], second: tuple[Parameter[object], ...]
 ) -> bool:
     """Whether two parameter lists have the same names, passed the same way,
-    whatever their types."""
-    return [(parameter.name, parameter.passed_by) for parameter in first] == [
-        (parameter.name, parameter.passed_by) for parameter in second
+    variadic or not, whatever their types."""
+    return [(parameter.name, parameter.passed_by, parameter.variadic) for parameter in first] == [
+        (parameter.name, parameter.passed_by, parameter.variadic) for parameter in second
     ]
 
 
@@ -435,11 +461,11 @@ class ScalarAggregateFunction(AggregateFunction):
     def __post_init__(self) -> None:
         check_signatures(self.name, self.signatures, minimum=1, maximum=1)
 
-        # Each signature names its parameters as the aggregate does.
+        # Each signature names and passes its parameters as the aggregate does.
         operand_names = tuple(parameter.name for parameter in self.parameters)
         for signature in self.signatures:
             signature_names = tuple(parameter.name for parameter in signature.parameters)
-            assert signature_names == operand_names, (
+            assert _bound_alike(signature.parameters, self.parameters), (
                 f"{self.name}: signature names {signature_names}, not {operand_names}"
             )
         bind_signatures(self, self.signatures)
@@ -449,7 +475,7 @@ class ScalarAggregateFunction(AggregateFunction):
     ) -> AggregateSignature | str:
         # The declared signature for the element type, with the fewest
         # implicit conversions.
-        match choose_signature(self.signatures, (element_kind(element),), type_catalog):
+        match choose_signature(self.signatures, 1, (), (element_kind(element),), type_catalog):
             case NoSignature.NONE_FITS:
                 return f"aggregate '{self.name}' not supported for this type"
             case NoSignature.TIE:

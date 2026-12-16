@@ -17,6 +17,7 @@ from nql.types.type import NqlType, wrap
 from nql.values import ErrorValue, Value
 from tests.catalogs import table_alignment
 from tests.exec.test_executor.raw_executor import RawExecutor
+from tests.functions.signature_lookup import called
 
 # Axes whose lists may be null.
 _AXES = tuple(Axis(table_alignment(), optional=True) for _ in range(2))
@@ -51,7 +52,7 @@ def _binary(name: str, depth: int, left: Value, right: Value) -> Value:
     catalog.register("right", operand_type, right)
     node = lqp.FunctionNode(
         output_type=wrap(NqlType(signature.result, optional=True), _AXES[:depth]),
-        signature=signature,
+        signature=called(signature, 2),
         arguments=(
             lqp.ScanNode(output_type=operand_type, key="left"),
             lqp.ScanNode(output_type=operand_type, key="right"),
@@ -70,7 +71,7 @@ def _unary(name: str, depth: int, operand: Value) -> Value:
     catalog.register("operand", operand_type, operand)
     node = lqp.FunctionNode(
         output_type=wrap(NqlType(signature.result, optional=True), _AXES[:depth]),
-        signature=signature,
+        signature=called(signature, 1),
         arguments=(lqp.ScanNode(output_type=operand_type, key="operand"),),
     )
     return RawExecutor(catalog).raw_value(node)

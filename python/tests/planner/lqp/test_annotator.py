@@ -15,6 +15,7 @@ from nql.planner import ast, lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.visitor import LQPVisitor
 from nql.planner.parser import Parser
+from nql.span import Span
 from nql.types.cardinality import Axis
 from nql.types.catalog import Conversion, TypeCatalog
 from nql.types.default_catalog import FLOAT, INT, TEXT, DefaultTypeCatalog
@@ -24,6 +25,7 @@ from nql.values import Value
 from tests.catalogs import build_casts_catalog, table_alignment
 from tests.conftest import AnnotationChecker, AnnotationErrorChecker
 from tests.functions.signature_lookup import positional
+from tests.functions.variadic import VARIADIC_FUNCTIONS
 
 
 def _struct_field_value(struct: ast.Struct, name: str) -> ast.Expression:
@@ -424,3 +426,41 @@ def test_long_operator_chain_visits_each_node_once_per_call(
     terms = 100
     Builder(catalog).build(parser.parse(" + ".join(["1"] * terms)))
     assert visited <= terms
+
+
+@pytest.mark.parametrize(
+    ("source", "message"),
+    [
+        ("describe(1)", "function 'describe' takes 0 positional arguments, got 1"),
+        ("describe(a: 1, a: 2)", "duplicate argument 'a'"),
+        ("describe(a: 1.5)", "function 'describe' not supported for this type"),
+        ('describe(a: 1, b: "x")', "function 'describe' not supported for these types"),
+        ("describe_after(a: 1)", "function 'describe_after' takes 1 positional argument, got 0"),
+        ("describe_after(1, head: 1)", "parameter 'head' of function 'describe_after' is passed"),
+        ("describe(a: [1, 2], b: [3])", "cannot be applied between two lists"),
+    ],
+)
+def test_a_call_of_a_variadic_function_checks_its_arguments(
+    parser: Parser, source: str, message: str
+) -> None:
+    builder = Builder(build_casts_catalog(), functions=VARIADIC_FUNCTIONS)
+    with pytest.raises(AnnotationError, match=message):
+        builder.build(parser.parse(source))
+
+
+def test_a_call_without_arguments_and_its_lift_have_the_call_s_span(parser: Parser) -> None:
+    source = "rows.(describe())"
+    builder = Builder(build_casts_catalog(), functions=VARIADIC_FUNCTIONS)
+    lift = builder.build(parser.parse(source))
+    assert isinstance(lift, lqp.LiftNode)
+    assert isinstance(lift.producer, lqp.FunctionNode)
+    call_span = Span(source.index("describe"), source.index(")") + 1)
+    assert builder.source_span(lift.producer) == call_span
+    assert builder.source_span(lift) == call_span
+
+
+def test_arguments_passed_by_name_are_named_in_the_function_node(parser: Parser) -> None:
+    plan = _build("describe_after(5, z: 1, y: 2)", parser, functions=VARIADIC_FUNCTIONS)
+    assert isinstance(plan, lqp.FunctionNode)
+    assert [parameter.name for parameter in plan.signature.parameters] == ["head", "z", "y"]
+    assert plan.signature.declared_by is VARIADIC_FUNCTIONS.function("describe_after")

@@ -12,6 +12,7 @@ from nql.functions.declarations import (
     Function,
     ScalarFunction,
 )
+from nql.functions.signatures import PassedBy, positional_count
 from nql.planner import ast, lqp
 from nql.planner.arguments import BoundArgument, bind_arguments
 from nql.planner.lqp.visitor import LQPVisitor, Slot
@@ -322,7 +323,7 @@ class Builder:
                 pass
             case _:
                 raise AnnotationError(f"unknown {kind} {symbol!r}", span)
-        arities = {len(signature.parameters) for signature in function.signatures}
+        arities = {positional_count(signature.parameters) for signature in function.signatures}
         if arity not in arities:
             raise AnnotationError(f"unknown {kind} {symbol!r}", span)
         return function
@@ -647,10 +648,14 @@ class Builder:
             assert bound.given, f"argument {name!r} is left out of the call"
             built = self._builder.visit(bound.expression, self._scope)
             self.argument_lqps.add(built)
-            return Argument(built, bound.expression.span)
+            by_name = bound.parameter.passed_by is PassedBy.NAME
+            return Argument(built, bound.expression.span, bound.parameter.name if by_name else None)
 
         def arguments(self) -> tuple[Argument, ...]:
             return tuple(self.argument(argument.parameter.name) for argument in self._bound)
+
+        def lift_to_context(self, value: lqp.LQPNode, span: Span) -> lqp.LQPNode:
+            return self._builder._lift_to_context(value, 0, self._scope.context, span)
 
         def cast(self, operand: lqp.LQPNode, conversion: Conversion, span: Span) -> lqp.CastNode:
             return self._builder._cast(operand, conversion, span)

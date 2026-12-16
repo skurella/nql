@@ -22,6 +22,7 @@ from nql.types.element import FieldDef, ListType, StructType
 from nql.types.type import NqlType, cardinality_of, element_of
 from nql.values import Value
 from tests.functions.signature_lookup import positional
+from tests.functions.variadic import fields_parameter
 
 
 def _fold(values: list[Value]) -> Value:
@@ -71,7 +72,27 @@ def test_a_list_function_declaring_a_positional_parameter_after_a_named_one_is_r
 
 def test_a_list_function_declaring_a_named_parameter_without_a_default_is_rejected() -> None:
     with pytest.raises(AssertionError, match="passed by name and has no default"):
-        _list_function_declaring(Parameter("by", None, PassedBy.NAME, None, None))
+        _list_function_declaring(Parameter("by", None, PassedBy.NAME, None, None, variadic=False))
+
+
+def test_a_list_function_declaring_a_variadic_parameter_is_rejected() -> None:
+    with pytest.raises(AssertionError, match="parameter 'rest' is variadic"):
+        _list_function_declaring(Parameter("rest", None, PassedBy.NAME, None, None, variadic=True))
+
+
+def test_a_scalar_function_s_signatures_with_the_same_positional_parameters_bind_alike() -> None:
+    """A signature of one parameter passed by position and another of the
+    same followed by a variadic one bind a call of one positional argument
+    differently."""
+    with pytest.raises(AssertionError, match="name them differently"):
+        ScalarFunction(
+            "f",
+            (
+                Signature(positional(head=INT), INT, _fold),
+                Signature((*positional(head=INT), fields_parameter()), INT, _fold),
+            ),
+            takes_null_and_error_elements=False,
+        )
 
 
 # --- ScalarFunction.build ----------------------------------------------------

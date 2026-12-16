@@ -29,8 +29,10 @@ def bind_arguments(
     """The call's argument for each parameter of the function's parameter
     list that takes as many positional arguments as the call gives:
     positional arguments in order, named ones by name, and a synthesized
-    argument for a named parameter the call leaves out. A parameter passed
-    by position cannot be given by name. Checks, in this order, for a
+    argument for a named parameter the call leaves out. A variadic
+    parameter is expanded into one parameter per named argument no other
+    parameter takes, in written order, each named as the call names it. A
+    parameter passed by position cannot be given by name. Checks, in this order, for a
     duplicate named argument, a named argument the function does not have,
     and the number of positional arguments. The arguments are in the order of
     the parameters. `span` is the call's."""
@@ -44,6 +46,9 @@ def bind_arguments(
         for parameter in parameters
         if parameter.passed_by is PassedBy.NAME
     }
+    takes_any_name = any(
+        parameter.variadic for parameters in parameter_lists for parameter in parameters
+    )
     positional_parameter_names = {
         parameter.name
         for parameters in parameter_lists
@@ -57,7 +62,7 @@ def bind_arguments(
                 " is passed by position",
                 named_argument.span,
             )
-        if named_argument.name not in named_parameter_names:
+        if named_argument.name not in named_parameter_names and not takes_any_name:
             raise AnnotationError(
                 f"function {function.name!r} has no parameter {named_argument.name!r}",
                 named_argument.span,
@@ -85,9 +90,23 @@ def bind_arguments(
     # synthesizing the default of a named parameter the call leaves out.
     positional_arguments = iter(positional)
     given_by_name = {named_argument.name: named_argument.expr for named_argument in named}
+    taken_by_name = {parameter.name for parameter in parameters if not parameter.variadic}
     bound: list[BoundArgument] = []
     for parameter in parameters:
-        if parameter.passed_by is PassedBy.POSITION:
+        if parameter.variadic:
+            # One parameter per named argument no other parameter takes.
+            for named_argument in named:
+                if named_argument.name not in taken_by_name:
+                    taken = Parameter(
+                        named_argument.name,
+                        parameter.type,
+                        PassedBy.NAME,
+                        None,
+                        None,
+                        variadic=False,
+                    )
+                    bound.append(BoundArgument(taken, named_argument.expr, given=True))
+        elif parameter.passed_by is PassedBy.POSITION:
             bound.append(BoundArgument(parameter, next(positional_arguments), given=True))
         elif parameter.name in given_by_name:
             bound.append(BoundArgument(parameter, given_by_name[parameter.name], given=True))
