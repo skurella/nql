@@ -9,11 +9,10 @@ from nql.functions.declarations import (
     Argument,
     Call,
     Function,
-    ListFunction,
     ScalarFunction,
 )
 from nql.planner import ast, lqp
-from nql.planner.arguments import BoundArguments, bind_arguments
+from nql.planner.arguments import BoundArgument, bind_arguments
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BoundNameFrame,
@@ -557,37 +556,40 @@ class Builder:
         in the call's scope or applied to each element of a list, as it asks.
         """
         bound = bind_arguments(function, positional, named, span)
+        call = self._BuilderCall(self, bound, scope, span)
 
         # Every node built before the call has a span, except those that an
         # enclosing call is still building, which reach this call only through
-        # `apply_argument`'s `to` and `it`.
+        # `apply_argument`'s `to` and `it`. The arguments the function asked
+        # for are built, and spanned, by their own visits.
         spanned_before_call = self._spans.count()
         inputs_before_call = len(self._argument_inputs)
 
         def built_before_call(node: lqp.LQPNode) -> bool:
-            return (
-                self._spans.position(node) < spanned_before_call
-                or self._argument_inputs.get(node, inputs_before_call) < inputs_before_call
-            )
+            if node in call.argument_lqps:
+                return True
+            if self._spans.position(node) < spanned_before_call:
+                return True
+            return self._argument_input_position(node) < inputs_before_call
 
-        result = function.build(self._BuilderCall(self, bound, scope, span))
+        result = function.build(call)
 
-        # The nodes a list function built that no query text produced, such as
+        # The nodes the function built that no query text produced, such as
         # its own node, span the call. A scalar function builds only its own
         # node, which `visit` gives the call's span, and casts and lifts,
-        # which take their argument's, so there is nothing to give.
-        match function:
-            case ListFunction():
-                _CallSpanVisitor(self._spans, span, built_before_call).visit(result)
-            case ScalarFunction():
-                pass
-            case _:
-                raise AssertionError(f"{function.name}: an unknown kind of function")
+        # which take their argument's, so there is nothing more to give.
+        CallSpanVisitor(self._spans, span, built_before_call).visit(result)
 
         # Every given argument is built, so its errors are reported and it has
         # a type to show.
-        assert all(id(bound.expressions[name]) in self._built for name in bound.given)
+        assert all(id(argument.expression) in self._built for argument in bound if argument.given)
         return result
+
+    def _argument_input_position(self, node: lqp.LQPNode) -> int:
+        """The place of `node` among the nodes an `apply_argument` took as
+        its `to` or `it`, in order; the count of them now for a node none
+        took."""
+        return self._argument_inputs.get(node, len(self._argument_inputs))
 
     class _BuilderCall(Call):
         """A call as the function's `build` sees it, built by the LQP builder:
@@ -595,10 +597,16 @@ class Builder:
         is in and `span` its source."""
 
         def __init__(
-            self, builder: "Builder", bound: BoundArguments, scope: Scope, span: Span
+            self,
+            builder: "Builder",
+            bound: tuple[BoundArgument, ...],
+            scope: Scope,
+            span: Span,
         ) -> None:
             self._builder = builder
             self._bound = bound
+            # The LQP of each argument built in the call's scope.
+            self.argument_lqps: set[lqp.LQPNode] = set()
             self._scope = scope
             self._span = span
             # Per argument applied so far, the span of the field that produced
@@ -618,14 +626,22 @@ class Builder:
             return self._builder._type_catalog
 
         def uses_default_argument(self, name: str) -> bool:
-            return name not in self._bound.given
+            return not self._bound_argument(name).given
+
+        def _bound_argument(self, name: str) -> BoundArgument:
+            return next(argument for argument in self._bound if argument.parameter.name == name)
 
         def argument(self, name: str) -> Argument:
-            expression = self._bound.expressions[name]
-            return Argument(self._builder.visit(expression, self._scope), expression.span)
+            bound = self._bound_argument(name)
+            # A default is built from an AST that lives only during the
+            # call, which the builder must not visit: see `apply_argument`.
+            assert bound.given, f"argument {name!r} is left out of the call"
+            built = self._builder.visit(bound.expression, self._scope)
+            self.argument_lqps.add(built)
+            return Argument(built, bound.expression.span)
 
         def arguments(self) -> tuple[Argument, ...]:
-            return tuple(self.argument(parameter.name) for parameter in self._bound.parameters)
+            return tuple(self.argument(argument.parameter.name) for argument in self._bound)
 
         def cast(self, operand: lqp.LQPNode, conversion: Conversion, span: Span) -> lqp.CastNode:
             return self._builder._cast(operand, conversion, span)
@@ -645,7 +661,8 @@ class Builder:
             builder._argument_inputs.setdefault(to, len(builder._argument_inputs))
             if it is not None:
                 builder._argument_inputs.setdefault(it, len(builder._argument_inputs))
-            struct = self._bound.expressions[name]
+            bound = self._bound_argument(name)
+            struct = bound.expression
             if not isinstance(struct, ast.Struct):
                 raise AnnotationError(
                     f"'{name}:' must be a struct, e.g. {name}: {example}",
@@ -673,7 +690,7 @@ class Builder:
                 # `it` spans its first read and, when the struct does not
                 # read it, the struct.
                 builder._spans.setdefault(it, struct.span)
-            if name in self._bound.given:
+            if bound.given:
                 # A given argument has a type to show. A default is built
                 # from an AST that lives only during this call, so its
                 # `id` is not kept.
@@ -904,7 +921,7 @@ class _NodeSpans:
         return len(self._entries) if entry is None else entry[2]
 
 
-class _CallSpanVisitor(LQPVisitor[None]):
+class CallSpanVisitor(LQPVisitor[None]):
     """Gives a call's span to the nodes its function built that have none. It
     visits the call's result and, through slots, the nodes it reads, but
     neither visits nor goes through the nodes `built_before_call` accepts: nodes

@@ -5,6 +5,7 @@ aggregate that declares it."""
 
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import Any
 
 from nql.types.catalog import Conversion, TypeCatalog
 from nql.types.element import ElementType, PrimitiveType
@@ -181,3 +182,9 @@ def check_signatures[Declarer, Apply](
         )
     parameters = [signature.parameter_types for signature in signatures]
     assert len(parameters) == len(set(parameters)), f"{owner}: a signature is declared twice"
+
+
+def positional_count(parameters: tuple[Parameter[Any], ...]) -> int:
+    """The number of arguments a call gives by position: how a call picks
+    which of a function's parameter lists it binds to."""
+    return sum(parameter.passed_by is PassedBy.POSITION for parameter in parameters)
