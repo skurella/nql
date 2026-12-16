@@ -82,5 +82,5 @@ differential executor test old _project vs Struct+Projection on nulls/errors/emp
 
 ## Status
 - Implementation committed on branch `projection-holds-one-value` (WIP: docs, web, executor differential test, comparisons pending).
-- Open question to owner: rename `field_access` (recommended: keep).
-- Found: 5 snapshot types change alignment letters only (value now listed before input in the plan); check hover types, confirm with owner.
+5. Keep `field_access` (owner).
+6. Accept alignment-letter shifts (owner: "I absolutely do NOT care about letters changing, code conciseness and consistency are what matters most").
