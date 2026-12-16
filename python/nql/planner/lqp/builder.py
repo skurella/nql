@@ -64,10 +64,11 @@ class Builder:
     - The dot-access syntax (`.foo`) always lowers to a FieldAccessNode.
     - There is one FieldAccessNode per producer and field, however the
       query reads the field (`_field_access`).
-    - A name reference or literal whose value is at a shorter context than
-      its own is wrapped in a LiftNode over the context's input; a binary
-      operator lifts an operand that is one value per row to the other
-      operand. No other node lifts.
+    - A name reference, literal or struct without fields whose value is at
+      a shorter context than its own is wrapped in a LiftNode over the
+      context's input; a binary operator lifts an operand that is one value
+      per row to the other operand, and `group` its output rows when they
+      have no fields. No other node lifts.
 
     Each visit, and each list function's `build`, checks what the query
     could get wrong about a node before it builds that node, so an LQP
@@ -260,10 +261,9 @@ class Builder:
         cardinality = cardinality_of(input_lqp.output_type)
         if depth == len(cardinality):
             return Context(input_lqp)
-        empty_struct_type = NqlType(StructType(fields=()), optional=False)
-        empty_struct = lqp.StructNode(output_type=empty_struct_type, fields=())
+        empty_struct = lqp.StructNode.empty()
         donor = lqp.ProjectionNode(
-            output_type=wrap(empty_struct_type, cardinality[:depth]),
+            output_type=wrap(empty_struct.output_type, cardinality[:depth]),
             input=input_lqp,
             value=empty_struct,
         )
@@ -820,9 +820,10 @@ class Builder:
         when its elements are lists."""
         self._record_binder(binder, input_lqp)
         value = build_value(self._element_scope(input_lqp, scope, scope.context, binder))
-        rows = scope.context.input
-        assert rows is not None, "a projection step outside a dot's body"
-        return lqp.ProjectionNode(output_type=value.output_type, input=rows, value=value)
+        assert scope.context.input is not None, "a projection step outside a dot's body"
+        return lqp.ProjectionNode(
+            output_type=value.output_type, input=scope.context.input, value=value
+        )
 
     @staticmethod
     def _check_step_input(input_lqp: lqp.LQPNode, context: Context, span: Span) -> None:
@@ -926,7 +927,7 @@ class Builder:
 
         # A struct without fields has nothing to give its rows.
         if not output_frame.entries:
-            empty_struct = lqp.StructNode(output_type=struct_type, fields=())
+            empty_struct = lqp.StructNode.empty()
             self._spans.setdefault(empty_struct, span)
             return self._lift_to_context(empty_struct, 0, scope.context, span), spans
 

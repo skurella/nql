@@ -25,7 +25,8 @@ alignments are never compared:
   `K ++ c[d:]`, through a `LiftNode` with `zip_depth = d` when
   `d < len(K)`. A table read inside a row (`d = 0`) is the whole
   table; a field of an outer current element is that element's field.
-- **A literal** is lifted to `K` with `zip_depth` 0.
+- **A literal**, and a struct without fields, is lifted to `K` with
+  `zip_depth` 0.
 - **A binary operator** needs at least one operand at exactly `K`, one
   value per row; it is lifted to the other with `zip_depth = len(K)`.
 

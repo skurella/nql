@@ -6893,6 +6893,159 @@
     ]
   '''
 # ---
+# name: test_group_by[group(students, by: {cohort: it.(it).(cohort)})]
+  '''
+  query: group(students, by: {cohort: it.(it).(cohort)})
+  ast:
+    call "group" @0:47
+      name_ref "students" @6:14
+      named_arg "by" @16:46
+        struct @20:46
+          named_field "cohort" @21:45
+            dot @29:45
+              name_ref "it" @29:31
+              dot @29:45
+                value_projection @29:36
+                  name_ref "it" @33:35
+                value_projection @29:45
+                  name_ref "cohort" @38:44
+  type: {cohort: int, value: {name: text} @ (C,)} @ (B,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = projection %0 over %0 : {name: text, cohort: int} @ (A,)
+    %2 = field_access %1 "cohort" : int @ (A,)
+    %3 = projection %2 over %1 : int @ (A,)
+    %4 = struct {cohort: %3} : {cohort: int} @ (A,)
+    %5 = group %0 by %4 : {key: {cohort: int}, value: {name: text} @ (C,)} @ (B,)
+    %6 = field_access %5 "key" : {cohort: int} @ (B,)
+    %7 = field_access %6 "cohort" : int @ (B,)
+    %8 = field_access %5 "value" : {name: text} @ (B, C)
+    %9 = struct {cohort: %7, value: %8} : {cohort: int, value: {name: text} @ (C,)} @ (B,)
+  result:
+    [
+      {
+        "cohort": 2024,
+        "value": [
+          {
+            "name": "Ada"
+          },
+          {
+            "name": "Katherine"
+          }
+        ]
+      },
+      {
+        "cohort": 2023,
+        "value": [
+          {
+            "name": "Grace"
+          }
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_group_by[group(students, by: {cohort: it.(it).cohort})]
+  '''
+  query: group(students, by: {cohort: it.(it).cohort})
+  ast:
+    call "group" @0:45
+      name_ref "students" @6:14
+      named_arg "by" @16:44
+        struct @20:44
+          named_field "cohort" @21:43
+            dot @29:43
+              name_ref "it" @29:31
+              dot @29:43
+                value_projection @29:36
+                  name_ref "it" @33:35
+                field_access "cohort" @29:43
+  type: {cohort: int, value: {name: text} @ (C,)} @ (B,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = projection %0 over %0 : {name: text, cohort: int} @ (A,)
+    %2 = field_access %1 "cohort" : int @ (A,)
+    %3 = struct {cohort: %2} : {cohort: int} @ (A,)
+    %4 = group %0 by %3 : {key: {cohort: int}, value: {name: text} @ (C,)} @ (B,)
+    %5 = field_access %4 "key" : {cohort: int} @ (B,)
+    %6 = field_access %5 "cohort" : int @ (B,)
+    %7 = field_access %4 "value" : {name: text} @ (B, C)
+    %8 = struct {cohort: %6, value: %7} : {cohort: int, value: {name: text} @ (C,)} @ (B,)
+  result:
+    [
+      {
+        "cohort": 2024,
+        "value": [
+          {
+            "name": "Ada"
+          },
+          {
+            "name": "Katherine"
+          }
+        ]
+      },
+      {
+        "cohort": 2023,
+        "value": [
+          {
+            "name": "Grace"
+          }
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_group_by[group(students, by: {cohort: it.(x => x).cohort})]
+  '''
+  query: group(students, by: {cohort: it.(x => x).cohort})
+  ast:
+    call "group" @0:49
+      name_ref "students" @6:14
+      named_arg "by" @16:48
+        struct @20:48
+          named_field "cohort" @21:47
+            dot @29:47
+              name_ref "it" @29:31
+              dot @29:47
+                value_projection @29:40
+                  binder "x" @33:34
+                  name_ref "x" @38:39
+                field_access "cohort" @29:47
+  type: {cohort: int, value: {name: text} @ (C,)} @ (B,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = projection %0 over %0 : {name: text, cohort: int} @ (A,)
+    %2 = field_access %1 "cohort" : int @ (A,)
+    %3 = struct {cohort: %2} : {cohort: int} @ (A,)
+    %4 = group %0 by %3 : {key: {cohort: int}, value: {name: text} @ (C,)} @ (B,)
+    %5 = field_access %4 "key" : {cohort: int} @ (B,)
+    %6 = field_access %5 "cohort" : int @ (B,)
+    %7 = field_access %4 "value" : {name: text} @ (B, C)
+    %8 = struct {cohort: %6, value: %7} : {cohort: int, value: {name: text} @ (C,)} @ (B,)
+  result:
+    [
+      {
+        "cohort": 2024,
+        "value": [
+          {
+            "name": "Ada"
+          },
+          {
+            "name": "Katherine"
+          }
+        ]
+      },
+      {
+        "cohort": 2023,
+        "value": [
+          {
+            "name": "Grace"
+          }
+        ]
+      }
+    ]
+  '''
+# ---
 # name: test_group_by[group(students, by: {cohort}, into: {names: it.name})]
   '''
   query: group(students, by: {cohort}, into: {names: it.name})

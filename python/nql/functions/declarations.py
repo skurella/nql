@@ -476,6 +476,16 @@ class SingleFunction(AggregateFunction):
         )
 
 
+def projected_value(node: lqp.LQPNode) -> lqp.LQPNode:
+    """`node`, or the value a projection step `node` gives, through every
+    projection: `x.(it)` gives `x`'s values."""
+    match node:
+        case lqp.ProjectionNode(value=value):
+            return projected_value(value)
+        case _:
+            return node
+
+
 @dataclass(frozen=True)
 class GroupFunction(ListFunction):
     """Partitions the immediate elements of its input by a key, `group`."""
@@ -544,13 +554,13 @@ class GroupFunction(ListFunction):
         # language: such a key could be computed fine. It guards against a
         # key that silently replaces the element field the user meant to keep.
         # The key's plan decides, however it is spelled: `grade`,
-        # `it.grade`, `it.(grade)`, or a sibling that reads it.
+        # `it.grade`, `it.(grade)`, `it.(it).grade`, or a sibling that reads it.
         def is_element_field(name: str, key_field: lqp.LQPNode) -> bool:
-            match key_field:
+            match projected_value(key_field):
                 case lqp.FieldAccessNode(producer=producer, field_name=field_name):
-                    return producer is input_lqp and field_name == name
-                case lqp.ProjectionNode(value=value):
-                    return is_element_field(name, value)
+                    if field_name != name:
+                        return False
+                    return projected_value(producer) is projected_value(input_lqp)
                 case _:
                     return False
 
@@ -669,7 +679,7 @@ class GroupFunction(ListFunction):
         )
         output_fields = (*key_field_lqps, *into_field_lqps)
         if not output_fields:
-            empty_struct = lqp.StructNode(output_type=output_struct_type, fields=())
+            empty_struct = lqp.StructNode.empty()
             call.set_span(empty_struct, call.span)
             return lqp.LiftNode(
                 output_type=wrap(output_struct_type, output_cardinality),

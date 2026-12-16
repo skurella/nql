@@ -106,7 +106,8 @@ node of its own — it reuses whatever the field's expression built.
 
 `group` assembles its output rows with a `StructNode`, one per row of
 the `GroupByNode`: the fields of `key`, then `value`, or the fields of
-`into:` when it is given. A function argument's struct is a
+`into:` when it is given; with no fields, the struct `{}` lifted to
+the groups. A function argument's struct is a
 `StructNode` with no projection: `by:` is one per element, and `into:`
 one per group's `key`: `it` is the group node's `value` field, a field of the
 group's elements is a field access of that, a list per group, and a key

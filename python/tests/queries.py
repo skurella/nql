@@ -257,6 +257,9 @@ GROUP_BY_QUERIES = Queries(
         "group(courses, by: {title: title.(it)})",
         "group(courses, by: {title: it.(c => c.title)}, into: {n: count(it)})",
         "group(courses, by: {}, into: {})",
+        "group(students, by: {cohort: it.(it).cohort})",
+        "group(students, by: {cohort: it.(x => x).cohort})",
+        "group(students, by: {cohort: it.(it).(cohort)})",
         "group(group(results, by: {student_name}), by: {student_name})",
         # Inside a body over `value`, a key name resolves outward to the group row.
         "group(results, by: {student_name}).{student_name, v: value.{student_name, grade}}",

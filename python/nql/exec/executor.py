@@ -307,11 +307,13 @@ class Executor:
                 return _struct(columns, len(cardinality_of(node.output_type)))
             case lqp.ProjectionNode(input=input_node, value=value_node):
                 input_value = self._value(input_node)
-                input_depth = len(cardinality_of(input_node.output_type))
-                if len(cardinality_of(value_node.output_type)) < input_depth:
-                    # The donor: `{}` once per row of a prefix of the input's axes.
+                if node.is_donor:
                     return _empty_structs(input_value, len(cardinality_of(node.output_type)))
-                return _project(input_value, self._value(value_node), input_depth)
+                return _project(
+                    input_value,
+                    self._value(value_node),
+                    len(cardinality_of(input_node.output_type)),
+                )
             case lqp.ListLiteralNode(elements=elements, depth=depth):
                 return _apply_per_row(
                     depth, _list_of, *(self._value(element) for element in elements)

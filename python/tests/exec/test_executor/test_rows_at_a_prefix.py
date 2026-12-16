@@ -44,14 +44,10 @@ def _executor() -> tuple[Executor, lqp.ScanNode, lqp.ScanNode]:
     return Executor(catalog), rows, keeps
 
 
-def empty_struct_node() -> lqp.StructNode:
-    return lqp.StructNode(output_type=empty_struct(()), fields=())
-
-
 def test_projection_of_the_empty_struct_gives_one_struct_per_list() -> None:
     executor, rows, _ = _executor()
     per_list = lqp.ProjectionNode(
-        output_type=empty_struct((a,)), input=rows, value=empty_struct_node()
+        output_type=empty_struct((a,)), input=rows, value=lqp.StructNode.empty()
     )
     assert executor.execute(per_list) == [{}, {}, {}]
 
@@ -74,7 +70,7 @@ def test_filter_at_a_middle_axis_and_projection_over_three_axes() -> None:
     keeps = lqp.ScanNode(output_type=bools_type((a, b)), key="keeps")
     kept = lqp.FilterNode(output_type=rows_type((a, fresh(), c)), input=deep, predicate=keeps)
     per_list = lqp.ProjectionNode(
-        output_type=empty_struct((a, b)), input=deep, value=empty_struct_node()
+        output_type=empty_struct((a, b)), input=deep, value=lqp.StructNode.empty()
     )
     executor = Executor(catalog)
     assert executor.execute(kept) == [[[]], [], [[{"x": 2}, {"x": 3}]]]

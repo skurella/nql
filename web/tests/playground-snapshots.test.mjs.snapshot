@@ -15978,6 +15978,147 @@ hover
   23-31 struct@(A){}
   29-31 struct@(A){}
 
+query "group(students, by: {cohort: it.(it).cohort})"
+plan
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = projection %0 over %0 : {name: text, cohort: int} @ (A,)
+  %2 = field_access %1 "cohort" : int @ (A,)
+  %3 = struct {cohort: %2} : {cohort: int} @ (A,)
+  %4 = group %0 by %3 : {key: {cohort: int}, value: {name: text} @ (C,)} @ (B,)
+  %5 = field_access %4 "key" : {cohort: int} @ (B,)
+  %6 = field_access %5 "cohort" : int @ (B,)
+  %7 = field_access %4 "value" : {name: text} @ (B, C)
+  %8 = struct {cohort: %6, value: %7} : {cohort: int, value: {name: text} @ (C,)} @ (B,)
+graph root %8
+  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 6-14  tree struct@(A){name: text, cohort: int}
+  %1 projection  : {name: text, cohort: int} @ (A,)  alignments (A)  span 29-36  tree struct@(A){name: text, cohort: int}
+  %2 field_access "cohort"  : int @ (A,)  alignments (A)  span 29-43  tree int@(A)
+  %3 struct  : {cohort: int} @ (A,)  alignments (A)  span 20-44  tree struct@(A){cohort: int}
+  %4 group  : {key: {cohort: int}, value: {name: text} @ (C,)} @ (B,)  alignments (B)  span 0-45  tree struct@(B){key: struct{cohort: int}, value: struct@(C){name: text}}
+  %5 field_access "key"  : {cohort: int} @ (B,)  alignments (B)  span 0-45  tree struct@(B){cohort: int}
+  %6 field_access "cohort"  : int @ (B,)  alignments (B)  span 21-43  tree int@(B)
+  %7 field_access "value"  : {name: text} @ (B, C)  alignments (B, C)  span 0-45  tree struct@(B, C){name: text}
+  %8 struct  : {cohort: int, value: {name: text} @ (C,)} @ (B,)  alignments (B)  span 0-45  tree struct@(B){cohort: int, value: struct@(C){name: text}}
+  %0 -> %1 value
+  %0 -> %1 input shape=true
+  %1 -> %2 producer
+  %2 -> %3 cohort
+  %0 -> %4 input
+  %3 -> %4 key
+  %4 -> %5 producer
+  %5 -> %6 producer
+  %4 -> %7 producer
+  %6 -> %8 cohort
+  %7 -> %8 value
+result type struct@(B){cohort: int, value: struct@(C){name: text}}
+result [{"cohort":2024,"value":[{"name":"Ada"},{"name":"Katherine"}]},{"cohort":2023,"value":[{"name":"Grace"}]}]
+hover
+  0-45 struct@(A){cohort: int, value: struct@(B){name: text}}
+  6-14 struct@(C){name: text, cohort: int}
+  16-44 struct@(C){cohort: int}
+  20-44 struct@(C){cohort: int}
+  21-43 int@(C)
+  29-43 int@(C)
+  29-36 struct@(C){name: text, cohort: int}
+  29-31 struct@(C){name: text, cohort: int}
+  33-35 struct@(C){name: text, cohort: int}
+
+query "group(students, by: {cohort: it.(x => x).cohort})"
+plan
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = projection %0 over %0 : {name: text, cohort: int} @ (A,)
+  %2 = field_access %1 "cohort" : int @ (A,)
+  %3 = struct {cohort: %2} : {cohort: int} @ (A,)
+  %4 = group %0 by %3 : {key: {cohort: int}, value: {name: text} @ (C,)} @ (B,)
+  %5 = field_access %4 "key" : {cohort: int} @ (B,)
+  %6 = field_access %5 "cohort" : int @ (B,)
+  %7 = field_access %4 "value" : {name: text} @ (B, C)
+  %8 = struct {cohort: %6, value: %7} : {cohort: int, value: {name: text} @ (C,)} @ (B,)
+graph root %8
+  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 6-14  tree struct@(A){name: text, cohort: int}
+  %1 projection  : {name: text, cohort: int} @ (A,)  alignments (A)  span 29-40  tree struct@(A){name: text, cohort: int}
+  %2 field_access "cohort"  : int @ (A,)  alignments (A)  span 29-47  tree int@(A)
+  %3 struct  : {cohort: int} @ (A,)  alignments (A)  span 20-48  tree struct@(A){cohort: int}
+  %4 group  : {key: {cohort: int}, value: {name: text} @ (C,)} @ (B,)  alignments (B)  span 0-49  tree struct@(B){key: struct{cohort: int}, value: struct@(C){name: text}}
+  %5 field_access "key"  : {cohort: int} @ (B,)  alignments (B)  span 0-49  tree struct@(B){cohort: int}
+  %6 field_access "cohort"  : int @ (B,)  alignments (B)  span 21-47  tree int@(B)
+  %7 field_access "value"  : {name: text} @ (B, C)  alignments (B, C)  span 0-49  tree struct@(B, C){name: text}
+  %8 struct  : {cohort: int, value: {name: text} @ (C,)} @ (B,)  alignments (B)  span 0-49  tree struct@(B){cohort: int, value: struct@(C){name: text}}
+  %0 -> %1 value
+  %0 -> %1 input shape=true
+  %1 -> %2 producer
+  %2 -> %3 cohort
+  %0 -> %4 input
+  %3 -> %4 key
+  %4 -> %5 producer
+  %5 -> %6 producer
+  %4 -> %7 producer
+  %6 -> %8 cohort
+  %7 -> %8 value
+result type struct@(B){cohort: int, value: struct@(C){name: text}}
+result [{"cohort":2024,"value":[{"name":"Ada"},{"name":"Katherine"}]},{"cohort":2023,"value":[{"name":"Grace"}]}]
+hover
+  0-49 struct@(A){cohort: int, value: struct@(B){name: text}}
+  6-14 struct@(C){name: text, cohort: int}
+  16-48 struct@(C){cohort: int}
+  20-48 struct@(C){cohort: int}
+  21-47 int@(C)
+  29-47 int@(C)
+  29-40 struct@(C){name: text, cohort: int}
+  29-31 struct@(C){name: text, cohort: int}
+  33-34 struct@(C){name: text, cohort: int}
+  38-39 struct@(C){name: text, cohort: int}
+
+query "group(students, by: {cohort: it.(it).(cohort)})"
+plan
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = projection %0 over %0 : {name: text, cohort: int} @ (A,)
+  %2 = field_access %1 "cohort" : int @ (A,)
+  %3 = projection %2 over %1 : int @ (A,)
+  %4 = struct {cohort: %3} : {cohort: int} @ (A,)
+  %5 = group %0 by %4 : {key: {cohort: int}, value: {name: text} @ (C,)} @ (B,)
+  %6 = field_access %5 "key" : {cohort: int} @ (B,)
+  %7 = field_access %6 "cohort" : int @ (B,)
+  %8 = field_access %5 "value" : {name: text} @ (B, C)
+  %9 = struct {cohort: %7, value: %8} : {cohort: int, value: {name: text} @ (C,)} @ (B,)
+graph root %9
+  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 6-14  tree struct@(A){name: text, cohort: int}
+  %1 projection  : {name: text, cohort: int} @ (A,)  alignments (A)  span 29-36  tree struct@(A){name: text, cohort: int}
+  %2 field_access "cohort"  : int @ (A,)  alignments (A)  span 38-44  tree int@(A)
+  %3 projection  : int @ (A,)  alignments (A)  span 29-45  tree int@(A)
+  %4 struct  : {cohort: int} @ (A,)  alignments (A)  span 20-46  tree struct@(A){cohort: int}
+  %5 group  : {key: {cohort: int}, value: {name: text} @ (C,)} @ (B,)  alignments (B)  span 0-47  tree struct@(B){key: struct{cohort: int}, value: struct@(C){name: text}}
+  %6 field_access "key"  : {cohort: int} @ (B,)  alignments (B)  span 0-47  tree struct@(B){cohort: int}
+  %7 field_access "cohort"  : int @ (B,)  alignments (B)  span 21-45  tree int@(B)
+  %8 field_access "value"  : {name: text} @ (B, C)  alignments (B, C)  span 0-47  tree struct@(B, C){name: text}
+  %9 struct  : {cohort: int, value: {name: text} @ (C,)} @ (B,)  alignments (B)  span 0-47  tree struct@(B){cohort: int, value: struct@(C){name: text}}
+  %0 -> %1 value
+  %0 -> %1 input shape=true
+  %1 -> %2 producer
+  %2 -> %3 value
+  %1 -> %3 input shape=true
+  %3 -> %4 cohort
+  %0 -> %5 input
+  %4 -> %5 key
+  %5 -> %6 producer
+  %6 -> %7 producer
+  %5 -> %8 producer
+  %7 -> %9 cohort
+  %8 -> %9 value
+result type struct@(B){cohort: int, value: struct@(C){name: text}}
+result [{"cohort":2024,"value":[{"name":"Ada"},{"name":"Katherine"}]},{"cohort":2023,"value":[{"name":"Grace"}]}]
+hover
+  0-47 struct@(A){cohort: int, value: struct@(B){name: text}}
+  6-14 struct@(C){name: text, cohort: int}
+  16-46 struct@(C){cohort: int}
+  20-46 struct@(C){cohort: int}
+  21-45 int@(C)
+  29-45 int@(C)
+  29-36 struct@(C){name: text, cohort: int}
+  29-31 struct@(C){name: text, cohort: int}
+  33-35 struct@(C){name: text, cohort: int}
+  38-44 int@(C)
+
 query "group(group(results, by: {student_name}), by: {student_name})"
 plan
   %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)

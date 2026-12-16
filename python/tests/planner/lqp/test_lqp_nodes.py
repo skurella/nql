@@ -170,10 +170,6 @@ def empty_struct(cardinality: Cardinality) -> NqlType:
     return wrap(NqlType(StructType(fields=()), optional=False), cardinality)
 
 
-def empty_struct_node() -> lqp.StructNode:
-    return lqp.StructNode(empty_struct(()), ())
-
-
 def key_at(*cardinality: Axis) -> lqp.StructNode:
     source = rows(*cardinality)
     return lqp.StructNode(
@@ -249,11 +245,11 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         "not the struct {}",
     ),
     "projection_donor_input_does_not_start_with_output": (
-        lambda: lqp.ProjectionNode(empty_struct((a,)), rows(b, a), empty_struct_node()),
+        lambda: lqp.ProjectionNode(empty_struct((a,)), rows(b, a), lqp.StructNode.empty()),
         "does not start with output",
     ),
     "projection_donor_output_as_long_as_input": (
-        lambda: lqp.ProjectionNode(empty_struct((a, b)), rows(a, b), empty_struct_node()),
+        lambda: lqp.ProjectionNode(empty_struct((a, b)), rows(a, b), lqp.StructNode.empty()),
         "not shorter than its input",
     ),
     "filter_singleton_input": (
@@ -752,10 +748,10 @@ def test_projection_of_the_empty_struct_and_filter_take_rows_from_a_prefix() -> 
     # The rows of a step over `rows @ (a, b)` whose elements are the lists
     # at axis `b`: one empty struct per row of `(a,)`, and a filter keeping
     # or dropping whole lists by a predicate at `(a,)`.
-    lqp.ProjectionNode(empty_struct((a,)), rows(a, b), empty_struct_node())
+    lqp.ProjectionNode(empty_struct((a,)), rows(a, b), lqp.StructNode.empty())
     lqp.FilterNode(row_type((fresh(), b)), rows(a, b), bools(a))
     c = fresh()
-    lqp.ProjectionNode(empty_struct((a, b)), rows(a, b, c), empty_struct_node())
+    lqp.ProjectionNode(empty_struct((a, b)), rows(a, b, c), lqp.StructNode.empty())
     lqp.FilterNode(row_type((a, fresh(), c)), rows(a, b, c), bools(a, b))
 
 

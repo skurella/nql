@@ -69,6 +69,11 @@ class StructNode(AbstractLQPNode):
 
     fields: tuple[tuple[str, LQPNode], ...]
 
+    @staticmethod
+    def empty() -> StructNode:
+        """The struct `{}`."""
+        return StructNode(output_type=NqlType(StructType(fields=()), optional=False), fields=())
+
     def __post_init__(self) -> None:
         output_cardinality = cardinality_of(self.output_type)
         if not self.fields:
@@ -108,18 +113,26 @@ class ProjectionNode(AbstractLQPNode):
     input: LQPNode
     value: LQPNode
 
+    @property
+    def is_donor(self) -> bool:
+        """Whether this is the donor for a step whose elements are lists:
+        its value is at fewer axes than its input."""
+        value_depth = len(cardinality_of(self.value.output_type))
+        return value_depth < len(cardinality_of(self.input.output_type))
+
     def __post_init__(self) -> None:
         input_cardinality = cardinality_of(self.input.output_type)
         value_cardinality = cardinality_of(self.value.output_type)
         output_cardinality = cardinality_of(self.output_type)
-        if len(value_cardinality) < len(input_cardinality):
-            # The donor: one `{}` per row of a prefix of the input's axes.
+        if self.is_donor:
+            # One `{}` per row of a prefix of the input's axes.
             assert isinstance(self.value, StructNode), (
                 "a ProjectionNode value shorter than its input is not a struct"
             )
             assert not self.value.fields, (
                 "a ProjectionNode value shorter than its input is not the struct {}"
             )
+            assert output_cardinality, "ProjectionNode donor output is one struct, not a list"
             assert len(output_cardinality) < len(input_cardinality), (
                 f"ProjectionNode donor output {output_cardinality} is not shorter than its "
                 f"input {input_cardinality}"
@@ -322,9 +335,9 @@ class FilterNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class GroupByNode(AbstractLQPNode):
-    """Partitions `input` rows by `key`, a projection over `input` giving one
-    key struct per row. Each output row is `{key, value}`: the group's key
-    struct, and `value`, a nested table of the group's rows. The node's
+    """Partitions `input` rows by `key`, one key struct per row of `input`.
+    Each output row is `{key, value}`: the group's key struct, and `value`,
+    a nested table of the group's rows. The node's
     `output_type` is load-bearing: `value` rows keep exactly the input fields
     listed by `value`'s type, which `group`'s declaration decides.
 
