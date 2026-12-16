@@ -1,0 +1,164 @@
+# Implementation plan: rebuild #155 on main
+
+The brief is `plans/sort-rebuild.md`. This file is the implementation session's
+concrete plan, per commit, and its log of decisions and findings. Items marked
+**(choice)** are this session's implementation choices, open to review; owner
+decisions are only those in the brief.
+
+Branch: local `sort-rebuild`, pushed to `sort-prefix-spike` (#155), based on
+`origin/main` 8b8e68e.
+
+## Commit 1: A scalar function gives its signature for its arguments' types
+
+Refactor, no output change. Mirrors main's aggregate precedent
+(`Aggregate.signature_for` → `AggregateSignature` with whole types).
+
+- `nql/functions/kernels.py`
+  - `ScalarOp` becomes abstract, like `Aggregate`: `name`,
+    `takes_null_and_error_elements`, abstract `arities: frozenset[int]` (how many
+    arguments a call may give; the builder's `_operator` and
+    `bind_scalar_arguments` read it instead of `signatures`), and abstract
+    `signature_for(arguments: tuple[NqlType, ...], type_catalog) -> ScalarSignature | str`.
+    `arguments` are the arguments' element types (`element_of`: one element per
+    row, not lists, `?` kept); the `str` is the annotation error message, as for
+    aggregates.
+  - New `ScalarSignature(declared_by: ScalarOp, parameters: tuple[NqlType, ...],
+    result: NqlType, apply: ScalarApply)`: the element type each parameter takes
+    (after an implicit cast), and the result's element type, optional as the
+    signature decides.
+- `nql/functions/signatures.py`: `Signature` stays the declared form for
+  primitives (`choose_signature`, implicit casts unchanged). Its `declared_by`
+  and `bind_signatures` are no longer read by anything (an LQP node holds a
+  `ScalarSignature` or an `AggregateSignature`, each with its own
+  `declared_by`), so they go, and `Signature[Declarer, Apply]` becomes
+  `Signature[Apply]` **(choice)**.
+- `nql/functions/declarations.py`
+  - `ScalarFunction(Function, ScalarOp)` keeps `build`: it asks
+    `signature_for` with the arguments' element types, raises the message as an
+    `AnnotationError`, casts each argument whose element kind differs from its
+    parameter's (as `AggregateFunction.build` does), lifts as today and builds
+    `FunctionNode(output_type=wrap(signature.result, cardinality), …)`.
+  - New `DeclaredScalarFunction(ScalarFunction)` **(name: choice; precedent
+    `ScalarAggregateFunction`)** holds `signatures`; `arities` from them;
+    `signature_for` runs `choose_signature` on the element kinds and gives
+    parameters `NqlType(declared parameter, optional=argument.optional)` and
+    result `NqlType(declared.result, optional=any argument optional)`. The
+    unary/binary error texts move here unchanged.
+- `nql/planner/lqp/__init__.py` `FunctionNode`: holds a `ScalarSignature`. Its
+  invariants: as many arguments as parameters; each argument's element is its
+  parameter (`same_type`); the output's element is the signature's result; shared
+  axes; output optional exactly where an argument is (kept in this commit).
+  It no longer checks the signature is one of a declared list (as
+  `AggregateNode` does not).
+- `nql/functions/default_catalog.py`: `ScalarFunction(...)` → `DeclaredScalarFunction(...)`.
+- Executor, format, plan graph: read `signature.declared_by` as today.
+- Tests: `tests/exec/test_executor/test_error_values.py`, `test_operators.py`,
+  `tests/planner/lqp/test_annotator.py`, `tests/functions/*` adapt; unit tests of
+  `DeclaredScalarFunction.signature_for` in `tests/functions/test_declarations.py`.
+- Check: playground snapshot (`npm run test:update-snapshots` in `web/` shows no
+  diff: it covers every corpus and site query: plan text, graph, hover types,
+  results, errors) and `tools/querydiff.py compare origin/main` with generated
+  queries reports no difference.
+
+## Commit 2: Comparisons on every ordered primitive
+
+- `nql/types/catalog.py` **(names: choice)**
+  - `Order(primitive, position: Callable[[Value], Any])`: a primitive's order.
+    `position` maps a present value to a Python value; two values compare as
+    their positions do, `=` included. One name for the fact: *order*.
+  - `TypeCatalog.orders: tuple[Order, ...]` (no default): each for a declared
+    primitive, at most once; a primitive without one is unordered.
+  - `TypeCatalog.order(primitive) -> Order | None`: `bool`'s is the language's
+    (`false` before `true`), `type` has none, others as declared.
+  - `orderability_problem(element, type_catalog) -> str | None`: why values of
+    an element type have no order (commit 2: a primitive without an order;
+    commit 3 adds structs and list fields).
+- `nql/types/default_catalog.py`: orders for `int` (value), `float` (value, NaN
+  after every float: position `(1, x)` or `(2,)`), `text` (code point: the str),
+  `timestamp` (its ISO text, as stored).
+- `nql/functions/declarations.py`: two `ScalarFunction` subclasses
+  **(choice)**, each with `arities = {2}`:
+  - `OrderComparisonFunction(name, holds: Callable[[int], bool])` for `<`, `<=`,
+    `>`, `>=`: `signature_for` builds, for each ordered primitive of the catalog
+    and `bool`, a `Signature((p, p), BOOL, apply)` and runs `choose_signature`
+    over them, so `1 < 1.5` keeps its implicit cast and the error texts stay;
+    `apply` is `holds(sign of position(a) vs position(b))`.
+  - `EqualityFunction(name, equal: bool)` for `=`, `!=`: same, `apply` is
+    `(position(a) == position(b)) == equal`.
+  The Python value classes stop being asserted per signature for these (the
+  float position asserts its class).
+- Changes to existing results: `"a" < "b"`, `true < false` (errors family) move
+  to results; `=` on timestamps is new (`test_scalar_ops.py` asserts none); NaN:
+  `NaN = NaN` is `true`, `NaN > x` for every other float. `1 = 1.0` unchanged.
+- `tools/querydiff.py`: the generator learns text, bool and NaN comparisons
+  (NaN from `1e400 - 1e400`).
+- Tests: `scalar_expressions` gains `"Z" < "a"`, `false < true`, `"a" <= "a"`,
+  `"b" >= "a"`, NaN cases; `tests/types/test_type_catalog.py` for `order`;
+  `tests/functions/test_default_catalog/test_scalar_ops.py` for timestamps.
+- Docs: `operators.md` (table, intro), `primitives.md` (each primitive's order).
+  Site: tour, Language page, landing roadmap (per `web/AGENTS.md`).
+- PR text: before/after of every corpus query and generated queries.
+
+## Commit 3: Comparisons on structs
+
+- `orderability_problem` takes structs: every field orderable, no list field
+  (`field 'x' is a list`), recursively.
+- Both comparison functions accept two structs that are the same type with `?`
+  removed at every level and alignments ignored (`same_type(a, b,
+  alignments=False, optional=False)`); no implicit cast inside a struct, so
+  `{a: 1} = {a: 1.0}` stays an error. Result `bool`, optional when either
+  argument is optional at any level (a new helper walking struct fields).
+- `FunctionNode`: an optional argument gives an optional output (implication,
+  no longer equivalence).
+- Kernel (`nql/functions/kernels.py`), built once per signature from the struct
+  type and the catalog's orders:
+  - order (`<` …): fields in order; a field whose sides are equal moves on; the
+    first field that is not: an error value on either side gives that error, a
+    null on either side gives null, otherwise decides. All equal: equal.
+  - equality (`=`, `!=`): per field equal/differs/null/error, combined as `and`:
+    a differing field gives `false` wherever it is; else an error gives the
+    error; else a null gives null; else `true`. Nested structs recurse.
+  `_pointwise` keeps screening only top-level null and error elements.
+- querydiff learns struct comparisons (optional fields, nested structs, list
+  fields as errors).
+- Tests: a `comparisons` family (or `scalar_expressions` entries) on UNIVERSITY
+  and OPTIONAL: `people.{age} = {age: 36}`, `{a: null…}` via optional catalog,
+  nested structs, list field errors, `{a: 1} = {a: 1.0}` (casts corpus already).
+- Docs: `operators.md`.
+
+## Commit 4: sort (ascending)
+
+Ported from the archive branch, adapted to `ListType` and `ScalarFunction`.
+
+- `nql/functions/kernels.py`: `sort_key(element NqlType, type_catalog)`: the
+  same order as commits 2-3 (shares the per-primitive `Order.position` and the
+  struct field walk), plus null after every present value. Errors in a key:
+  the executor fails that row's list.
+- `SortNode(input, key)` in `nql/planner/lqp/__init__.py`, holding the key's
+  Python sort key; output: input's type at `(K…, A', R…)`, `A'` fresh
+  (`Minted.ROWS`).
+- `SortFunction` in `declarations.py`: `by:` is a `FUNCTION` parameter through
+  `apply_argument`; its context becomes the step context one axis past `K`
+  (`builder._step_context(to, len(K) + 1, …)`), a no-op for `group`, whose
+  input has exactly one axis past `K`. A new `Default.ELEMENT` that `sort`
+  lowers itself (the key is the element, which must be orderable and not a
+  list).
+- Executor `_sort`: stable, per row of `K`; a key that is an error value makes
+  that row's list the error.
+- Display: LQP text `sort %a by %b`, plan graph kind `sort` (owner confirms).
+- Docs and site as the brief lists; querydiff learns `sort`.
+- Tests: a `sort` family on a catalog with `transactions` (added to
+  `tests/catalogs.py`: varying sizes, ties, null keys on OPTIONAL), executor
+  unit tests in `tests/exec/test_executor/test_sort.py`.
+
+## Commit 5: desc and asc
+
+Ported from the spike; direction on `ListType` (and so on `Axis`), no
+default. Details planned when commit 4 is in; the open question on a `desc`
+field inside a struct is asked then.
+
+## Commit 6: direction page trimmed
+
+## Log
+
+- 2026-12-16: plan written; next, Fable plan review.
