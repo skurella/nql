@@ -110,3 +110,12 @@ and the `if not output_fields` branch). After the alternatives were laid out
 (read the key's fields only when checking one; a `Call.struct(fields, to)`
 sharing the builder's struct construction), the owner decided: the special
 case may remain in `group`.
+
+## Decision: keep `projected_value`
+
+`group`'s key check looks through projection nodes with `projected_value`, on
+the key field and on what it reads from; without it `group(courses, by:
+{title: it.(title)})` and `group(students, by: {cohort: it.(it).cohort})`,
+accepted on main, are rejected. The owner: keep it. Handover: the
+optional-steps change must revisit it, since a projection that skips missing
+rows is no longer equal to its value.
