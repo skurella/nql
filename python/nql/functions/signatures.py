@@ -5,7 +5,7 @@ aggregate that declares it."""
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any
+from typing import Any, cast
 
 from nql.types.catalog import Conversion, TypeCatalog
 from nql.types.element import ElementType, PrimitiveType
@@ -36,16 +36,24 @@ class Parameter[Type]:
     and, for a parameter passed by name, the argument a call that leaves it
     out takes. A signature's parameter has the element type it takes as its
     `type`; a list function's has `None`, as its arguments are not typed
-    by the declaration."""
+    by the declaration. A `variadic` parameter takes any number of
+    arguments, none included, each named as the call names it; it is
+    passed by name and has no default."""
 
     name: str
     type: Type
     passed_by: PassedBy
     default: Default | None
+    variadic: bool
 
     def __post_init__(self) -> None:
         if self.passed_by is PassedBy.POSITION:
             assert self.default is None, f"parameter {self.name!r} is positional and has a default"
+        if self.variadic:
+            assert self.passed_by is PassedBy.NAME, (
+                f"parameter {self.name!r} is variadic and passed by position"
+            )
+            assert self.default is None, f"parameter {self.name!r} is variadic and has a default"
 
 
 @dataclass(frozen=True)
@@ -57,7 +65,8 @@ class Signature[Declarer, Apply]:
     call of it: an operand that is null, `min` of an empty list.
     Each parameter has a name, each name once: `left` and `right` for a
     binary operator; for an aggregate, the name of its operand. A parameter
-    is passed by position and has no default.
+    is passed by position and has no default, unless it is the one variadic
+    parameter a signature may end with, which is passed by name.
 
     `declared_by` is the operator or aggregate that declares the signature,
     which binds it when it is built (`bind_signatures`), so an LQP node
@@ -73,14 +82,114 @@ class Signature[Declarer, Apply]:
         names = tuple(parameter.name for parameter in self.parameters)
         assert len(set(names)) == len(names), f"parameter names {names} repeat a name"
         for parameter in self.parameters:
-            assert parameter.passed_by is PassedBy.POSITION, (
-                f"signature parameter {parameter.name!r} is not passed by position"
+            if not parameter.variadic:
+                assert parameter.passed_by is PassedBy.POSITION, (
+                    f"signature parameter {parameter.name!r} is not passed by position"
+                )
+
+        # At most one parameter is variadic, and it is last.
+        variadic = [parameter for parameter in self.parameters if parameter.variadic]
+        assert len(variadic) <= 1, f"signature parameters {names} have several variadic ones"
+        if variadic:
+            assert self.parameters[-1].variadic, (
+                f"variadic parameter {variadic[0].name!r} is not last"
             )
 
     @property
     def parameter_types(self) -> tuple[PrimitiveType, ...]:
         """The element type of each parameter."""
         return tuple(parameter.type for parameter in self.parameters)
+
+    def for_call(
+        self, positional: int, named: tuple[str, ...]
+    ) -> "CallSignature[Declarer, Apply] | None":
+        """This signature for a call that gives `positional` arguments by
+        position and then the arguments `named`, in that order: its
+        parameters passed by position, then one parameter per name, of the
+        variadic parameter's type, under that name. None where the call
+        binds another of the function's parameter lists: it has another
+        number of parameters passed by position. A call with names binds
+        only a signature with a variadic parameter (the binder ensures it),
+        which this asserts."""
+        if positional_count(self.parameters) != positional:
+            return None
+        declared = tuple(parameter for parameter in self.parameters if not parameter.variadic)
+        variadic = [parameter for parameter in self.parameters if parameter.variadic]
+        match variadic:
+            case []:
+                assert not named, f"a call with names {named} binds a signature with no variadic"
+                return CallSignature(self, declared)
+            case [takes_names]:
+                taken = tuple(
+                    Parameter(name, takes_names.type, PassedBy.NAME, None, variadic=False)
+                    for name in named
+                )
+                return CallSignature(self, (*declared, *taken))
+            case _:
+                raise AssertionError("a signature has several variadic parameters")
+
+
+@dataclass(frozen=True)
+class CallSignature[Declarer, Apply]:
+    """A declared signature as one call uses it: one parameter per argument
+    of the call, a variadic parameter replaced by one parameter per argument
+    it takes, each named as the call names it. An LQP node holds it, as its
+    arguments are the call's."""
+
+    declared: Signature[Declarer, Apply]
+    parameters: tuple[Parameter[PrimitiveType], ...]
+
+    def __post_init__(self) -> None:
+        names = tuple(parameter.name for parameter in self.parameters)
+        assert len(set(names)) == len(names), f"call parameter names {names} repeat a name"
+        assert not any(parameter.variadic for parameter in self.parameters), (
+            f"call parameters {names} include a variadic one"
+        )
+
+        # Those passed by position come first, and are the declared signature's.
+        count = positional_count(self.parameters)
+        assert all(
+            parameter.passed_by is PassedBy.POSITION for parameter in self.parameters[:count]
+        )
+        declared_by_position = tuple(
+            parameter for parameter in self.declared.parameters if not parameter.variadic
+        )
+        assert self.parameters[:count] == declared_by_position, (
+            f"call parameters {names} do not start with the parameters"
+            f" of {self.declared.parameter_types}"
+        )
+
+    @property
+    def parameter_types(self) -> tuple[PrimitiveType, ...]:
+        """The element type of each parameter."""
+        return tuple(parameter.type for parameter in self.parameters)
+
+    @property
+    def result(self) -> PrimitiveType:
+        return self.declared.result
+
+    @property
+    def declared_by(self) -> Declarer:
+        return self.declared.declared_by
+
+    @property
+    def apply(self) -> Apply:
+        """The implementation, taking one element per argument of the call,
+        in order. Arguments passed by name reach the declared one by
+        keyword; where there are none it is the declared implementation
+        itself."""
+        names = tuple(
+            parameter.name for parameter in self.parameters if parameter.passed_by is PassedBy.NAME
+        )
+        if not names:
+            return self.declared.apply
+        positional = len(self.parameters) - len(names)
+
+        def apply(*elements: object) -> object:
+            keywords = dict(zip(names, elements[positional:], strict=True))
+            return self.declared.apply(*elements[:positional], **keywords)  # type: ignore[operator]
+
+        return cast(Apply, apply)
 
 
 def bind_signatures[Declarer, Apply](
@@ -97,11 +206,11 @@ def bind_signatures[Declarer, Apply](
 
 @dataclass(frozen=True)
 class SignatureChoice[Declarer, Apply]:
-    """The signature chosen for a call, and per argument the conversion
-    declared implicit that it needs, or None where the argument's element is
-    the parameter's type."""
+    """The signature chosen for a call, as the call uses it, and per
+    argument the conversion declared implicit that it needs, or None where
+    the argument's element is the parameter's type."""
 
-    signature: Signature[Declarer, Apply]
+    signature: CallSignature[Declarer, Apply]
     conversions: tuple[Conversion | None, ...]
 
     def __post_init__(self) -> None:
@@ -129,20 +238,27 @@ class NoSignature(Enum):
 
 def choose_signature[Declarer, Apply](
     signatures: tuple[Signature[Declarer, Apply], ...],
+    positional: int,
+    named: tuple[str, ...],
     arguments: tuple[ElementType, ...],
     type_catalog: TypeCatalog,
 ) -> SignatureChoice[Declarer, Apply] | NoSignature:
-    """The signature for a call whose arguments have these element types,
-    among those with as many parameters as there are arguments (`-` has
-    signatures of one and of two). A signature fits when each argument is
+    """The signature for a call that gives `positional` arguments by
+    position and then the arguments `named`, whose arguments have these
+    element types, among those with as many parameters passed by position as
+    the call has positional arguments (`-` has signatures of one and of
+    two); the chosen one as the call uses it (`Signature.for_call`). A
+    signature fits when each argument is
     its parameter's type or converts to it by one conversion declared
     implicit; chains are not followed. Of those that fit, the one needing
     the fewest conversions in total is chosen, so an exact match wins;
     several with the fewest are a tie."""
     candidates = [
-        signature for signature in signatures if len(signature.parameters) == len(arguments)
+        call_signature
+        for signature in signatures
+        if (call_signature := signature.for_call(positional, named)) is not None
     ]
-    assert candidates, f"no signature takes {len(arguments)} argument(s)"
+    assert candidates, f"no signature takes {positional} positional argument(s)"
     fits: list[SignatureChoice[Declarer, Apply]] = []
     for signature in candidates:
         conversions: list[Conversion | None] = []
@@ -190,7 +306,15 @@ def check_signatures[Declarer, Apply](
                 f"{owner}: signature {signature.parameter_types} takes {count} parameter(s),"
                 f" more than {maximum}"
             )
-    parameters = [signature.parameter_types for signature in signatures]
+    # Two signatures declare the same parameters when each has the same type,
+    # passed the same way, variadic or not.
+    parameters = [
+        tuple(
+            (parameter.type, parameter.passed_by, parameter.variadic)
+            for parameter in signature.parameters
+        )
+        for signature in signatures
+    ]
     assert len(parameters) == len(set(parameters)), f"{owner}: a signature is declared twice"
 
 

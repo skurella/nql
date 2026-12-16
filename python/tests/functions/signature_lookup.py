@@ -5,7 +5,7 @@ or apply a signature directly."""
 from collections.abc import Callable
 
 from nql.functions.kernels import ScalarOp
-from nql.functions.signatures import Parameter, PassedBy, Signature
+from nql.functions.signatures import CallSignature, Parameter, PassedBy, Signature
 from nql.types.element import ElementType, PrimitiveType
 from nql.values import Value
 
@@ -14,8 +14,19 @@ def positional(**elements: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...
     """Parameters passed by position, each named by its keyword and of the
     element type it is given."""
     return tuple(
-        Parameter(name, element, PassedBy.POSITION, None) for name, element in elements.items()
+        Parameter(name, element, PassedBy.POSITION, None, variadic=False)
+        for name, element in elements.items()
     )
+
+
+def called[Declarer, Apply](
+    signature: Signature[Declarer, Apply], positional: int, *named: str
+) -> CallSignature[Declarer, Apply]:
+    """`signature` as a call with `positional` arguments by position and then
+    the arguments `named` uses it."""
+    call_signature = signature.for_call(positional, named)
+    assert call_signature is not None, f"{signature.parameter_types} takes {positional} by position"
+    return call_signature
 
 
 def declared_signature[Declarer, Apply](

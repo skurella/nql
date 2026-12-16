@@ -13,7 +13,7 @@ from nql.types.type import NqlType
 from nql.values import ErrorValue, Value
 from tests.catalogs import build_optional_catalog
 from tests.exec.test_executor.raw_executor import RawExecutor
-from tests.functions.signature_lookup import positional
+from tests.functions.signature_lookup import called, positional
 
 
 def _raise(_value: Value) -> Value:
@@ -35,7 +35,7 @@ def test_an_operator_implementation_that_raises_gives_an_error_value(
         (raising_signature,),
         takes_null_and_error_elements=takes_null_and_error_elements,
     )
-    node = lqp.FunctionNode(int_type, raising_signature, (operand,))
+    node = lqp.FunctionNode(int_type, called(raising_signature, 1), (operand,))
     assert RawExecutor(SchemaCatalog()).raw_value(node) == ErrorValue("raised directly")
 
 

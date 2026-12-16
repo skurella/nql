@@ -42,17 +42,20 @@ from nql.values import ListKind, TypeValue, Value, error_among
 def _typed(value_class: type, operation: Callable[[Any], Value]) -> ScalarApply: ...
 @overload
 def _typed(value_class: type, operation: Callable[[Any, Any], Value]) -> ScalarApply: ...
+@overload
+def _typed(value_class: type, operation: Callable[..., Value]) -> ScalarApply: ...
 def _typed(value_class: type, operation: Callable[..., Value]) -> ScalarApply:
     """`operation` of one element per operand, each a value of
     `value_class`, the Python class of its signature's parameter types:
-    `int` for `int`, `bool` for `bool`."""
+    `int` for `int`, `bool` for `bool`. An operand passed by name is given
+    to `operation` by keyword."""
 
-    def checked(*operands: Value) -> Value:
-        for operand in operands:
+    def checked(*operands: Value, **named: Value) -> Value:
+        for operand in (*operands, *named.values()):
             assert type(operand) is value_class, (
                 f"{operand!r} is not a value of {value_class.__name__}"
             )
-        return operation(*operands)
+        return operation(*operands, **named)
 
     return checked
 
@@ -113,19 +116,19 @@ def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
 def _operands(left: PrimitiveType, right: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
     """The parameters of a binary operator."""
     return (
-        Parameter("left", left, PassedBy.POSITION, None),
-        Parameter("right", right, PassedBy.POSITION, None),
+        Parameter("left", left, PassedBy.POSITION, None, variadic=False),
+        Parameter("right", right, PassedBy.POSITION, None, variadic=False),
     )
 
 
 def _operand(element: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
     """The parameter of a unary operator or of an aggregate."""
-    return (Parameter("operand", element, PassedBy.POSITION, None),)
+    return (Parameter("operand", element, PassedBy.POSITION, None, variadic=False),)
 
 
 def _item(element: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
     """The parameter of `list`: the type of the list's items."""
-    return (Parameter("item", element, PassedBy.POSITION, None),)
+    return (Parameter("item", element, PassedBy.POSITION, None, variadic=False),)
 
 
 def _arithmetic_signatures(

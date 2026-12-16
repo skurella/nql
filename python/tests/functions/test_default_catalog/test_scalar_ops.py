@@ -29,7 +29,7 @@ def _chosen(
 ) -> tuple[tuple[PrimitiveType, ...], tuple[str | None, ...]] | NoSignature:
     """The parameters of the signature chosen for `elements` with the default
     type catalog, and per argument the name of the type it is converted to."""
-    match choose_signature(operator.signatures, elements, TYPE_CATALOG):
+    match choose_signature(operator.signatures, len(elements), (), elements, TYPE_CATALOG):
         case SignatureChoice(signature=signature, conversions=conversions):
             converted_to = tuple(
                 None if conversion is None else conversion.target.name for conversion in conversions

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import assert_never
 
+from nql.functions.signatures import PassedBy
 from nql.planner import lqp
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.types import walk
@@ -107,8 +108,14 @@ class _FormatVisitor(LQPVisitor[str]):
             case lqp.FlattenNode(input=input_node):
                 expr = f"flatten {self.visit(input_node)}"
             case lqp.FunctionNode(signature=signature, arguments=arguments):
-                argument_ids = ", ".join(self.visit(argument) for argument in arguments)
-                expr = f"function {signature.declared_by.name} ({argument_ids})"
+                # An argument passed by name is written with its name.
+                argument_texts: list[str] = []
+                for parameter, argument in zip(signature.parameters, arguments, strict=True):
+                    argument_id = self.visit(argument)
+                    if parameter.passed_by is PassedBy.NAME:
+                        argument_id = f"{parameter.name}: {argument_id}"
+                    argument_texts.append(argument_id)
+                expr = f"function {signature.declared_by.name} ({', '.join(argument_texts)})"
             case lqp.AggregateNode(signature=signature, operand=operand):
                 expr = f"aggregate {signature.declared_by.name} {self.visit(operand)}"
             case lqp.CastNode(operand=operand):

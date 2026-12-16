@@ -7,7 +7,7 @@ from nql.functions.kernels import (
     ScalarApply,
     ScalarOp,
 )
-from nql.functions.signatures import Signature
+from nql.functions.signatures import CallSignature
 from nql.types.alignments import alignments_of, first_lists
 from nql.types.cardinality import (
     Minted,
@@ -437,20 +437,25 @@ class ScanNode(AbstractLQPNode):
 class FunctionNode(AbstractLQPNode):
     """A call of a scalar function, such as `left + right` or `-operand`,
     through `signature`, the one of the function's signatures the LQP
-    builder chose (the function is its `declared_by`): the arguments'
-    element types are its parameters, and the output's element type is its
-    result."""
+    builder chose, as the call uses it (the function is its `declared_by`):
+    the arguments' element types are its parameters, and the output's
+    element type is its result. A call without arguments is one value, at
+    `()`."""
 
-    signature: Signature[ScalarOp, ScalarApply]
+    signature: CallSignature[ScalarOp, ScalarApply]
     arguments: tuple[LQPNode, ...]
 
     def __post_init__(self) -> None:
-        assert self.arguments, "FunctionNode has no arguments"
+        # With no arguments, the output is one value.
+        if not self.arguments:
+            assert not cardinality_of(self.output_type), (
+                "FunctionNode without arguments is not at ()"
+            )
 
         # The signature is one of the function's, takes the arguments'
         # elements and types the output.
         function = self.signature.declared_by
-        assert any(signature is self.signature for signature in function.signatures), (
+        assert any(signature is self.signature.declared for signature in function.signatures), (
             f"FunctionNode signature {self.signature.parameter_types}"
             f" is not one of {function.name}'s"
         )

@@ -12,7 +12,7 @@ from nql.functions.kernels import (
     ScalarApply,
     ScalarOp,
 )
-from nql.functions.signatures import Signature
+from nql.functions.signatures import CallSignature
 from nql.planner import lqp
 from nql.types.cardinality import Alignment, Axis, Minted
 from nql.types.catalog import Conversion
@@ -20,7 +20,7 @@ from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
 from nql.types.element import BOOL, ElementType, FieldDef, StructType
 from nql.types.type import NqlType, wrap
 from tests.catalogs import table_alignment
-from tests.functions.signature_lookup import declared_signature
+from tests.functions.signature_lookup import called, declared_signature
 
 a = table_alignment()
 b = table_alignment()
@@ -49,16 +49,16 @@ def _int_to_float() -> Conversion:
 
 def _binary_signature(
     name: str, left: ElementType, right: ElementType
-) -> Signature[ScalarOp, ScalarApply]:
+) -> CallSignature[ScalarOp, ScalarApply]:
     signature = declared_signature(SCALAR_FUNCTIONS[name].signatures, (left, right))
     assert signature is not None
-    return signature
+    return called(signature, 2)
 
 
-def _unary_signature(name: str, operand: ElementType) -> Signature[ScalarOp, ScalarApply]:
+def _unary_signature(name: str, operand: ElementType) -> CallSignature[ScalarOp, ScalarApply]:
     signature = declared_signature(SCALAR_FUNCTIONS[name].signatures, (operand,))
     assert signature is not None
-    return signature
+    return called(signature, 1)
 
 
 def _aggregate_signature(function: AggregateFunction, element: ElementType) -> AggregateSignature:

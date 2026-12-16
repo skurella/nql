@@ -36,10 +36,11 @@ type AggregateApply = Callable[[list[Value]], Value]
 class ScalarOp:
     """A scalar function, as an LQP node holds it: declared by the
     signatures of the element types it applies to, each with one or more
-    parameters (`-` has signatures with one and with two). The result
+    parameters (`-` has signatures with one and with two); a variadic
+    parameter takes any number of arguments, none included. The result
     cardinality is decided by the LQP builder. The implementation of a
     signature takes one element per operand, never a list: the executor
-    applies it pointwise.
+    applies it pointwise, giving an argument passed by name by keyword.
     `takes_null_and_error_elements` says whether it gets elements that are
     null or error values and decides itself what they mean, as `and` and
     `or` do (`null or true` is `true`); otherwise an element that is an
