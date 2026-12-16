@@ -302,3 +302,37 @@ def test_a_call_with_names_chooses_among_the_signatures_with_a_variadic_paramete
         choose_signature((by_name,), 0, ("a",), (PrimitiveType("text"),), type_catalog)
         is NoSignature.NONE_FITS
     )
+
+
+# --- CallSignature ------------------------------------------------------------
+
+
+def _named(name: str, element: PrimitiveType = INT) -> Parameter[PrimitiveType]:
+    return Parameter(name, element, PassedBy.NAME, None, variadic=False)
+
+
+def test_a_call_signature_names_only_what_the_variadic_parameter_takes() -> None:
+    plain: Signature[ScalarOp, ScalarApply] = Signature(positional(a=INT), INT, _negate)
+    with pytest.raises(AssertionError, match="no variadic"):
+        CallSignature(plain, (*plain.parameters, _named("x")))
+    variadic: Signature[ScalarOp, ScalarApply] = Signature(
+        (*positional(a=INT), _variadic()), INT, _negate
+    )
+    CallSignature(variadic, (*positional(a=INT), _named("x")))
+    with pytest.raises(AssertionError, match="not of the variadic parameter's type"):
+        CallSignature(variadic, (*positional(a=INT), _named("x", FLOAT)))
+    with pytest.raises(AssertionError, match="has a default"):
+        CallSignature(
+            variadic,
+            (
+                *positional(a=INT),
+                Parameter("x", INT, PassedBy.NAME, Default.ALL_FIELDS, variadic=False),
+            ),
+        )
+
+
+def test_a_call_signature_has_one_implementation() -> None:
+    signature: Signature[ScalarOp, ScalarApply] = Signature((_variadic(),), INT, _negate)
+    call_signature = signature.for_call(0, ("x",))
+    assert call_signature is not None
+    assert call_signature.apply is call_signature.apply

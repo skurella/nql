@@ -241,9 +241,9 @@ class ScalarFunction(Function, ScalarOp):
     """A function applied pointwise to single values, at most one of its
     arguments a list in each row of the context K, lifted as an operator's
     operand is (docs/language/operators.md). The operators other than `??`
-    are scalar functions. Its arguments are positional, as many as one of
-    its signatures has parameters passed by position, then those its
-    variadic parameter takes, each passed by name, any number of them;
+    are scalar functions. Its arguments are those passed by position, as
+    many as one of its signatures has, then any number passed by name where
+    that signature ends with a variadic parameter;
     `build` chooses the signature by the arguments' element types and builds
     a `FunctionNode`."""
 
@@ -460,11 +460,10 @@ class ScalarAggregateFunction(AggregateFunction):
         check_signatures(self.name, self.signatures, minimum=1, maximum=1)
 
         # Each signature names and passes its parameters as the aggregate does.
-        operand_names = tuple(parameter.name for parameter in self.parameters)
         for signature in self.signatures:
-            signature_names = tuple(parameter.name for parameter in signature.parameters)
             assert _bound_alike(signature.parameters, self.parameters), (
-                f"{self.name}: signature names {signature_names}, not {operand_names}"
+                f"{self.name}: signature {signature.parameter_types} names or passes its"
+                " parameters differently from the aggregate"
             )
         bind_signatures(self, self.signatures)
 

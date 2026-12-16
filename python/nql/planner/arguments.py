@@ -32,10 +32,12 @@ def bind_arguments(
     argument for a named parameter the call leaves out. A variadic
     parameter is expanded into one parameter per named argument no other
     parameter takes, in written order, each named as the call names it. A
-    parameter passed by position cannot be given by name. Checks, in this order, for a
-    duplicate named argument, a named argument the function does not have,
-    and the number of positional arguments. The arguments are in the order of
-    the parameters. `span` is the call's."""
+    parameter passed by position cannot be given by name. Checks, in this
+    order, for a duplicate named argument, a named argument no parameter
+    list of the function has, the number of positional arguments, and a
+    named argument the chosen parameter list neither declares nor takes
+    through a variadic parameter. The arguments are in the order of the
+    parameters. `span` is the call's."""
     _check_unique_named_arguments(named)
     parameter_lists = function.parameter_lists()
 
@@ -85,6 +87,16 @@ def bind_arguments(
         for parameters in parameter_lists
         if positional_count(parameters) == len(positional)
     )
+
+    # Check that the chosen list takes each named argument, by name or variadically.
+    if not any(parameter.variadic for parameter in parameters):
+        declared_names = {parameter.name for parameter in parameters}
+        for named_argument in named:
+            if named_argument.name not in declared_names:
+                raise AnnotationError(
+                    f"function {function.name!r} has no parameter {named_argument.name!r}",
+                    named_argument.span,
+                )
 
     # Bind the positional arguments in order and the named ones by name,
     # synthesizing the default of a named parameter the call leaves out.

@@ -100,3 +100,15 @@ def test_a_call_without_arguments_is_the_same_value_in_every_row(
     parser: Parser, source: str, expected: Value
 ) -> None:
     assert _run(parser, source) == expected
+
+
+def test_a_function_that_takes_null_elements_gets_them_as_null(parser: Parser) -> None:
+    assert _run(parser, "rows.(takes(a: bonus))") == ["a=2!", "a=None!"]
+    assert _run(parser, "rows.(takes(a: mark, b: bonus))") == ["a=7,b=2!", "a=8,b=None!"]
+
+
+def test_an_error_of_a_function_without_arguments_is_an_error_value(parser: Parser) -> None:
+    failed = ErrorValue("failed")
+    assert _run(parser, "fail()") == failed
+    assert _run(parser, "rows.(fail())") == [failed, failed]
+    assert _run(parser, "xs.(it.(fail()))") == [[failed], [], [failed, failed]]
