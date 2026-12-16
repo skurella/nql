@@ -119,13 +119,15 @@ class Call(ABC):
         instead of the element, and its elements' fields are in scope by
         name, as lists when `it` is longer than `to`; `*` expands them
         (`group`'s `into:`, applied to the key). An argument that is not a
-        struct is an error that shows the parameter's `example`, a struct that would do."""
+        struct is an error that shows the parameter's `example`, a struct that would do.
+        The projection shows as coming from the struct, and `it`, when it has
+        no span yet, from its first read in the struct or else the struct."""
 
     @abstractmethod
     def set_span(self, node: lqp.LQPNode, span: Span) -> None:
         """Shows `node`, which the function built, as coming from `span` of
-        the query. A node a list function built and leaves without a span
-        shows the call's."""
+        the query. A function gives a span to each node it builds other
+        than its result, which shows the call's."""
 
     @abstractmethod
     def function_span(self, name: str, field: str) -> Span:
@@ -588,6 +590,10 @@ class GroupFunction(ListFunction):
             producer=group_lqp,
             field_name="key",
         )
+        # No query text produced the group node or its `key` read: they span
+        # the call.
+        call.set_span(group_lqp, call.span)
+        call.set_span(group_key_lqp, call.span)
         group_value_lqp = lqp.FieldAccessNode(
             output_type=effective_field_type(value_type, group_lqp.output_type),
             producer=group_lqp,
@@ -615,6 +621,8 @@ class GroupFunction(ListFunction):
         if call.uses_default_argument("into"):
             into_struct = StructType(fields=(FieldDef(name="value", field_type=value_type),))
             into_field_lqps: tuple[tuple[str, lqp.LQPNode], ...] = (("value", group_value_lqp),)
+            # No query text produced the `value` read either.
+            call.set_span(group_value_lqp, call.span)
         else:
             # `into:` is applied to the key, once per group: the key's fields
             # are in scope, `it` is the group's elements, and their fields
