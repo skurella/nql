@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -11,8 +12,8 @@ from nql.functions.declarations import ScalarFunction
 from nql.functions.kernels import ScalarApply, ScalarOp
 from nql.functions.signatures import Signature
 from nql.planner import ast, lqp
-from nql.planner.lqp.builder import Builder, CallSpanVisitor
-from nql.planner.lqp.visitor import Slot
+from nql.planner.lqp.builder import Builder
+from nql.planner.lqp.visitor import LQPVisitor
 from nql.planner.parser import Parser
 from nql.types.cardinality import Axis
 from nql.types.catalog import Conversion, TypeCatalog
@@ -390,16 +391,17 @@ def test_long_operator_chain_visits_each_node_once_per_call(
     parser: Parser, catalog: SchemaCatalog, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A call's span visitor stops at its arguments, so a left-nested chain
-    of n operators visits O(n) nodes in all, not O(n^2)."""
+    of n operators visits O(n) nodes in all, not O(n^2). The span visitor
+    is the only LQP visitor that runs while the builder builds."""
     visited = 0
-    original = CallSpanVisitor.visit_node
+    original: Callable[[LQPVisitor[None], lqp.LQPNode], None] = LQPVisitor[None].visit
 
-    def counting(self: CallSpanVisitor, node: lqp.LQPNode, slots: tuple[Slot, ...]) -> None:
+    def counting(self: LQPVisitor[None], node: lqp.LQPNode) -> None:
         nonlocal visited
         visited += 1
-        original(self, node, slots)
+        original(self, node)
 
-    monkeypatch.setattr(CallSpanVisitor, "visit_node", counting)
+    monkeypatch.setattr(LQPVisitor, "visit", counting)
     terms = 100
     Builder(catalog).build(parser.parse(" + ".join(["1"] * terms)))
-    assert visited <= 4 * terms
+    assert visited <= terms
