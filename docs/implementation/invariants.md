@@ -76,5 +76,5 @@ on. The invariants of the language are in
     query for the playground and other tools. Facts kept for tooling,
     such as the LQP of each AST node and the source span of each LQP
     node, are side tables of the builder, not fields of the nodes.
-15. **A `ProjectionNode` has an input edge exactly when its cardinality is
-    non-empty.** [LQP](lqp.md#a-projectionnode-keeps-an-edge-to-its-input)
+15. **A `ProjectionNode` holds an input and one value, and a
+    `StructNode` only its fields.** [LQP](lqp.md#a-projection-holds-its-input-and-one-value)

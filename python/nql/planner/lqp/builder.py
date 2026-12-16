@@ -103,7 +103,7 @@ class Builder:
             type_catalog if type_catalog is not None else default_catalog.TYPE_CATALOG
         )
         # LQP for every AST node visited so far, keyed by `id(node)`, and for
-        # a given function argument (`group`'s `by:`) its projection.
+        # a given function argument (`group`'s `by:`) its struct.
         self._built: dict[int, lqp.LQPNode] = {}
         # Source span for each LQP node: the first AST node that produced
         # it, or for nodes the builder adds itself (lifts, group keys, `*`
@@ -846,7 +846,7 @@ class Builder:
         input_lqp: lqp.LQPNode, scope: Scope, context: Context, binder: ast.Binder | None
     ) -> Scope:
         """The scope of a body evaluated once per element of `input_lqp`, per
-        row of `context`: a value projection's body or a filter predicate. It
+        row of `context`: a projection step's value or a filter predicate. It
         is `scope` plus an input frame, which resolves the element's fields,
         and a bound-name frame that binds the element to the binder's name,
         `it` without one (docs/language/it-and-binders.md)."""

@@ -35,9 +35,10 @@ from aggregate even when the top-level cardinality transition looks
 similar.
 
 An aggregate shortens a cardinality and a `LiftNode` extends it;
-`FilterNode` and `ProjectionNode` preserve its depth (a `ProjectionNode`
-without fields may keep only a prefix of its input's axes; the
-`ProjectionNode` docstring says when the builder makes one).
+`FilterNode` preserves its depth, and a `ProjectionNode` gives its
+value's, which starts with its input's (a projection of the struct `{}`
+keeps only a prefix of its input's axes; the `ProjectionNode` docstring
+says when the builder makes one).
 
 `??`, `has_value` and `!` are `CoalesceNode`, `HasValueNode` and
 `AssertPresentNode`; each acts on the value its operand has in each row

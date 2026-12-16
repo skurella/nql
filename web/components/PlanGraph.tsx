@@ -32,6 +32,7 @@ const MAX_ZOOM = 2;
 
 // Consumers whose input slots are not self-explanatory get their role on the edge.
 const ROLE_KINDS = new Set([
+  "struct",
   "projection",
   "list_literal",
   "lift",

@@ -71,25 +71,28 @@ flowchart BT
     Lit2["Lit(2)"]
     AccessA["FieldAccess(a)"]
     Call["Function +"]
+    Fields["Struct"]
     Proj["Projection"]
 
     Lit1 -- "a:" --> Struct
     Struct -- "input" --> AccessA
     AccessA -- "left" --> Call
     Lit2 -- "right" --> Call
-    AccessA -- "b:" --> Proj
-    Call -- "c:" --> Proj
+    AccessA -- "b:" --> Fields
+    Call -- "c:" --> Fields
+    Fields -- "value" --> Proj
+    Struct -- "input" --> Proj
 
     classDef scalar fill:#efe,stroke:#585
     classDef op fill:#eef,stroke:#558
     classDef access fill:#fed,stroke:#a60
     class Lit1,Lit2,Call scalar
-    class Struct,Proj op
+    class Struct,Fields,Proj op
     class AccessA access
 ```
 
 [How names become edges](name-lowering.md) says why `Function.left` and
-`Proj.b:` point at one shared node.
+the `b:` field of the projection's struct point at one shared node.
 
 Properties of this design:
 
@@ -108,8 +111,8 @@ Properties of this design:
   structurally-equal subtrees. The point for the design is that
   single-tier *allows* cross-operator sharing without restructuring
   — two-tier doesn't, regardless of pass.
-- A `ProjectionNode` holds only `(name → node)` fields — no nested
-  expression tree.
+- A `StructNode` holds only `(name → node)` fields, and a
+  `ProjectionNode` an input and one value — no nested expression tree.
 
 The alternative, a two-tier plan whose operators own their
 expressions, is in [single-tier or two-tier](single-tier-or-two-tier.md);
@@ -133,34 +136,28 @@ The builder's type inference is the dispatch table.
 Two nodes do record the length of `K`, as `depth`: `ListLiteralNode`
 and `AssertPresentNode`.
 
-## A `ProjectionNode` keeps an edge to its input
+## A projection holds its input and one value
 
-**`ProjectionNode` carries an explicit `input` edge when its
-output cardinality is non-empty.** Singleton struct literals
-(cardinality `()`) leave it `None` and reach their data through
-`FieldAccessNode` children or sibling-ref direct edges
-([how names become edges](name-lowering.md)). A struct projection over a table, at cardinality `(A,)`,
-always points at its input — even when every field already
-references it through a `FieldAccessNode`. The duplicate edge is
-execution-free (memoization de-dupes) but gives the executor a
-uniform shape source for cases where fields don't naturally
-cover the input (`customers.{}`) and serves as the donor for the lifts
-of names and literals in its fields. A struct literal embedded inside a struct projection over a table
-also lowers to a `ProjectionNode` with this input edge: for
-`customers.{report: {name: name, totals: sales.total}}`, the inner
-`report` `ProjectionNode` uses `customers` as its input edge so it can
-assemble one report per customer. Every child already starts with the
-`ProjectionNode`'s cardinality: a name or literal is lifted where it is read
-([lifts](lifts.md)). This isn't a
-retreat from "no row-context marker"; the executor still reads the depth of the rows from
-the cardinality of its `output_type`.
+A projection step `x.(e)` lowers to a **`ProjectionNode`** with an
+`input` edge to the rows the step is applied to, the input of the
+step's context, and a `value` edge to `e`: one value per row of its
+input. A struct projection `x.{…}` is `x.({…})`: its value is the
+`StructNode` of its struct. For `{a: 1}.{b: a, c: b + 2}` above, the
+input is the struct `{a: 1}` and the value the struct `{b: …, c: …}`.
+The value often reads its input too, through a `FieldAccessNode`; the
+duplicate edge is execution-free (memoization de-dupes).
 
-A struct literal takes the context's input as its input edge, and as
-the donor of its lifts, only when the struct literal itself has
-non-empty cardinality: `customers.{report: {name: name}}` gives the
-inner `report` `ProjectionNode` an input edge to `customers`, while
-`{report: {x: 1}}` outside any table remains a singleton `ProjectionNode`
-with no input edge.
+A **`StructNode`** is one struct per row of its cardinality, from its
+fields, and has no input edge, whether it is a struct literal, the
+struct of a struct projection or a function argument's struct: every
+field already starts with the struct's cardinality, since a name or
+literal is lifted where it is read ([lifts](lifts.md)). For
+`customers.{report: {name: name}}`, the inner `report` struct is one
+`StructNode` at `customers`' cardinality, and the outer struct holds
+it as a field. A struct without fields has nothing to give its rows:
+like a literal, it is one `{}`, lifted to the context. No node carries
+a row-context marker; the executor reads the depth of the rows from
+the cardinality of a node's `output_type`.
 
 ## The other nodes
 
@@ -217,11 +214,11 @@ nodes is checked too, not only the LQP builder.
 of `{a: 1}.{b: a, c: b + 2}` above:
 
 - *Static field-access shortcut*: when a `FieldAccess(producer,
-  "a")` reads from a `ProjectionNode` whose `a` field is
+  "a")` reads from a `StructNode` whose `a` field is
   statically known, replace the access with the bound node
   directly. Here that rewrites
-  `FieldAccess(Projection{a: Lit(1)}, "a")` to `Lit(1)`,
-  collapsing both the access and the dependence on the struct literal's `ProjectionNode`.
+  `FieldAccess(Struct{a: Lit(1)}, "a")` to `Lit(1)`,
+  collapsing both the access and the dependence on the struct literal's `StructNode`.
 - *Constant folding*: `Function(+, Lit(1), Lit(2)) → Lit(3)`.
 - *Projection elimination*: a passthrough struct projection whose
   fields are all single-source can be replaced by its input.
