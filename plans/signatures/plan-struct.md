@@ -22,9 +22,9 @@ Base: branch `list-type-function`.
 
 ## Open
 
-- Carried from the refactor plan: how the expanded variadic parameters reach
-  the `FunctionNode` (extend `SignatureChoice`, or a call signature), with
-  the binder's result feeding signature choice.
+- Nothing carried from the refactor plan: how the expanded variadic
+  parameters reach the `FunctionNode` is settled below as a recommendation
+  (a call signature, section 1).
 
 ## Plan
 
@@ -118,10 +118,12 @@ class Signature:
     ) -> CallSignature[Declarer, Apply] | None:
         """This signature for a call that gives `positional` arguments by
         position and then the arguments `named`, in that order: its
-        parameters passed by position, then one parameter per name, the
-        declared one of that name or else the variadic one under that name.
-        None where the call binds another of the function's parameter
-        lists: it has another number of parameters passed by position."""
+        parameters passed by position, then one parameter per name, of the
+        variadic parameter's type, under that name. None where the call
+        binds another of the function's parameter lists: it has another
+        number of parameters passed by position. A call with names binds
+        only a signature with a variadic parameter (the binder ensures
+        it), which `for_call` asserts; tested."""
 ```
 
 The call's argument names come from the binder, so signature choice does not
@@ -129,8 +131,8 @@ bind again:
 
 - `Argument` (`declarations.py:53-58`) gains `name: str | None`, the name the
   call gives the argument, None for one given by position;
-  `_BuilderCall.argument` (`builder.py:643-650`) fills it from the bound
-  argument's parameter.
+  `_BuilderCall.argument` (`builder.py:643-650`) fills it: the bound
+  parameter's name when it is passed by name, else None.
 - `choose_signature(signatures, positional, named, arguments, type_catalog)`
   (`signatures.py:130-170`): the candidates are
   `signature.for_call(positional, named)` where not None, replacing the count
@@ -166,9 +168,10 @@ def apply(self) -> Apply:
     ...
 ```
 
-(How this is typed for an aggregate's `Apply`, which takes one list, is for
-the implementer: a call signature without parameters passed by name can
-return `declared.apply` itself.)
+A call signature without parameters passed by name returns `declared.apply`
+itself (a rule, not an option): that keeps an aggregate's `Apply` typed and
+every existing kernel's identity, which tests that look up kernels compare
+(`tests/functions/signature_lookup.py:44`).
 
 - The executor's `FunctionNode` case (`executor.py:332-340`), `_pointwise`
   and `_apply_per_row` (`executor.py:12-58`) are unchanged. Null and error
@@ -365,16 +368,18 @@ reject the name as `named_field` does (`:97-99`). This plan builds on it.
   function of the default catalog uses it, so it claims no output change:
   querydiff reports nothing and `npm run test:update-snapshots` in `web/`
   gives an empty diff (the playground comparison of plan text, plan graph,
-  hover types, results and errors). The graph's new `passed_by` field is the
-  one export that changes; if the playground snapshot records unknown edge
-  fields, that diff is the field alone and the PR says so. It is checked
+  hover types, results and errors). It is checked
   through a test catalog, as the three-parameter `clamp` checked scalar
   functions of any number of arguments. Commits in order: the call signature
   with `choose_signature` given the call's argument names (no variadic yet);
   `variadic` and the binder's expansion; arguments by keyword and the plan
-  text; no arguments; the graph's `passed_by` and the web rule for roles.
+  text; no arguments.
 - **`struct(name: T, …)`** (sections 4, 6, 8 and the first two doc items of
-  section 7): the kind, the catalog entry, the queries. The language tour,
+  section 7): the kind, the catalog entry, the queries, and the graph's
+  `passed_by` with the web rule for roles (section 5): the playground
+  snapshot prints every edge field (`web/tests/playground-snapshots.test.mjs:182-184`),
+  so the field changes the snapshot of every query with an operator, and it
+  belongs where the display change first shows, with its screenshots. The language tour,
   the Language page's planned features and the roadmap are not touched:
   deferred until explicit casts, as the owner decided for types as values.
   That the deferral covers `struct` is an assumption to confirm (question 4).
