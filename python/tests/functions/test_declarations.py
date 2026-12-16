@@ -49,7 +49,7 @@ def test_a_list_function_declaring_a_parameter_name_twice_is_rejected() -> None:
 
 
 def test_a_list_function_declaring_a_positional_parameter_after_a_named_one_is_rejected() -> None:
-    with pytest.raises(AssertionError, match="by position after one passed by name"):
+    with pytest.raises(AssertionError, match="pass one by position after one by name"):
         _list_function_declaring(
             named_parameter("by", Default.ALL_FIELDS), positional_parameter("input")
         )

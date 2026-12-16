@@ -115,12 +115,12 @@ class Call(ABC):
     ) -> lqp.ProjectionNode:
         """The projection of argument `name`, a struct, applied to each
         element of `to`, whose fields are in scope by name; its binder, or
-        `it`, names the element. Given `it`, a node whose cardinality starts with `to`'s,
-        the argument binds `it`, or its binder's name, to it instead of the
-        element, and its elements' fields are in scope by name, as
-        lists when `it` is longer than `to`; `*` expands them (`group`'s
-        `into:`, applied to the key). An argument that is not a struct is an
-        error that shows `example`, a struct that would do."""
+        `it`, names the element. Given `it`, a node whose cardinality starts
+        with `to`'s, the argument binds `it`, or its binder's name, to it
+        instead of the element, and its elements' fields are in scope by
+        name, as lists when `it` is longer than `to`; `*` expands them
+        (`group`'s `into:`, applied to the key). An argument that is not a
+        struct is an error that shows `example`, a struct that would do."""
 
     @abstractmethod
     def set_span(self, node: lqp.LQPNode, span: Span) -> None:
@@ -157,18 +157,19 @@ def _check_list_parameters(parameters: tuple[Parameter[None], ...]) -> None:
     name has a default, which a call that leaves it out takes."""
     names = tuple(parameter.name for parameter in parameters)
     assert len(set(names)) == len(names), f"parameter names {names} repeat a name"
-    passed_by_name = False
-    for parameter in parameters:
-        match parameter.passed_by:
-            case PassedBy.POSITION:
-                assert not passed_by_name, (
-                    f"parameter {parameter.name!r} is passed by position after one passed by name"
-                )
-            case PassedBy.NAME:
-                passed_by_name = True
-                assert parameter.default is not None, (
-                    f"parameter {parameter.name!r} is passed by name and has no default"
-                )
+
+    # Those passed by position come first.
+    positional = tuple(p for p in parameters if p.passed_by is PassedBy.POSITION)
+    named = tuple(p for p in parameters if p.passed_by is PassedBy.NAME)
+    assert parameters == (*positional, *named), (
+        f"parameters {names} pass one by position after one by name"
+    )
+
+    # Each passed by name has a default.
+    for parameter in named:
+        assert parameter.default is not None, (
+            f"parameter {parameter.name!r} is passed by name and has no default"
+        )
 
 
 def positional_parameter(name: str) -> Parameter[None]:
