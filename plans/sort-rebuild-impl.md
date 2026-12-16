@@ -275,3 +275,7 @@ field inside a struct is asked then.
   merging them. Display question for the owner (after the desc question):
   should `sort %a by %b`, `desc %a`, `asc %a` follow the new style, e.g.
   `sort (%a, by: %b)`?
+- #184 (21ff704) landed: a function's `build` spans every node it builds
+  other than its result (`call.set_span`, or cast/lift/apply_argument).
+  `SortFunction` builds only its result `SortNode`; check on rebase, and
+  give `desc`/`asc` the same care.
