@@ -11766,11 +11766,32 @@ check error: the run's error
 hover (none)
 
 query "{x: 1} = {x: 1}"
-error annotation at 0-15: "operator '=' not supported for these types"
-  1 | {x: 1} = {x: 1}
-    | ^^^^^^^^^^^^^^^
-check error: the run's error
-hover (none)
+plan
+  %0 = literal 1 : int
+  %1 = projection {x: %0} : {x: int}
+  %2 = literal 1 : int
+  %3 = projection {x: %2} : {x: int}
+  %4 = function = %1 %3 : bool
+graph root %4
+  %0 literal "1"  : int  span 4-5  tree int
+  %1 projection  : {x: int}  span 0-6  tree struct{x: int}
+  %2 literal "1"  : int  span 13-14  tree int
+  %3 projection  : {x: int}  span 9-15  tree struct{x: int}
+  %4 function "="  : bool  span 0-15  tree bool
+  %0 -> %1 x
+  %2 -> %3 x
+  %1 -> %4 left
+  %3 -> %4 right
+result type bool
+result true
+hover
+  0-15 bool
+  0-6 struct{x: int}
+  1-5 int
+  4-5 int
+  9-15 struct{x: int}
+  10-14 int
+  13-14 int
 
 query "{x: 1}[x = 1]"
 error annotation at 0-6: "filter requires a list, but what it follows is a single value"
@@ -38964,6 +38985,1539 @@ hover
 
 `;
 
+exports[`python/tests/queries.py > struct_comparisons 1`] = `
+
+query "{a: 1, b: 2} = {a: 1, b: 2}"
+plan
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = projection {a: %0, b: %1} : {a: int, b: int}
+  %3 = literal 1 : int
+  %4 = literal 2 : int
+  %5 = projection {a: %3, b: %4} : {a: int, b: int}
+  %6 = function = %2 %5 : bool
+graph root %6
+  %0 literal "1"  : int  span 4-5  tree int
+  %1 literal "2"  : int  span 10-11  tree int
+  %2 projection  : {a: int, b: int}  span 0-12  tree struct{a: int, b: int}
+  %3 literal "1"  : int  span 19-20  tree int
+  %4 literal "2"  : int  span 25-26  tree int
+  %5 projection  : {a: int, b: int}  span 15-27  tree struct{a: int, b: int}
+  %6 function "="  : bool  span 0-27  tree bool
+  %0 -> %2 a
+  %1 -> %2 b
+  %3 -> %5 a
+  %4 -> %5 b
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool
+result true
+hover
+  0-27 bool
+  0-12 struct{a: int, b: int}
+  1-5 int
+  4-5 int
+  7-11 int
+  10-11 int
+  15-27 struct{a: int, b: int}
+  16-20 int
+  19-20 int
+  22-26 int
+  25-26 int
+
+query "{a: 1, b: 2} != {a: 1, b: 3}"
+plan
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = projection {a: %0, b: %1} : {a: int, b: int}
+  %3 = literal 1 : int
+  %4 = literal 3 : int
+  %5 = projection {a: %3, b: %4} : {a: int, b: int}
+  %6 = function != %2 %5 : bool
+graph root %6
+  %0 literal "1"  : int  span 4-5  tree int
+  %1 literal "2"  : int  span 10-11  tree int
+  %2 projection  : {a: int, b: int}  span 0-12  tree struct{a: int, b: int}
+  %3 literal "1"  : int  span 20-21  tree int
+  %4 literal "3"  : int  span 26-27  tree int
+  %5 projection  : {a: int, b: int}  span 16-28  tree struct{a: int, b: int}
+  %6 function "!="  : bool  span 0-28  tree bool
+  %0 -> %2 a
+  %1 -> %2 b
+  %3 -> %5 a
+  %4 -> %5 b
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool
+result true
+hover
+  0-28 bool
+  0-12 struct{a: int, b: int}
+  1-5 int
+  4-5 int
+  7-11 int
+  10-11 int
+  16-28 struct{a: int, b: int}
+  17-21 int
+  20-21 int
+  23-27 int
+  26-27 int
+
+query "{a: 1, b: 2} < {a: 1, b: 3}"
+plan
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = projection {a: %0, b: %1} : {a: int, b: int}
+  %3 = literal 1 : int
+  %4 = literal 3 : int
+  %5 = projection {a: %3, b: %4} : {a: int, b: int}
+  %6 = function < %2 %5 : bool
+graph root %6
+  %0 literal "1"  : int  span 4-5  tree int
+  %1 literal "2"  : int  span 10-11  tree int
+  %2 projection  : {a: int, b: int}  span 0-12  tree struct{a: int, b: int}
+  %3 literal "1"  : int  span 19-20  tree int
+  %4 literal "3"  : int  span 25-26  tree int
+  %5 projection  : {a: int, b: int}  span 15-27  tree struct{a: int, b: int}
+  %6 function "<"  : bool  span 0-27  tree bool
+  %0 -> %2 a
+  %1 -> %2 b
+  %3 -> %5 a
+  %4 -> %5 b
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool
+result true
+hover
+  0-27 bool
+  0-12 struct{a: int, b: int}
+  1-5 int
+  4-5 int
+  7-11 int
+  10-11 int
+  15-27 struct{a: int, b: int}
+  16-20 int
+  19-20 int
+  22-26 int
+  25-26 int
+
+query "{a: 2, b: 0} < {a: 1, b: 9}"
+plan
+  %0 = literal 2 : int
+  %1 = literal 0 : int
+  %2 = projection {a: %0, b: %1} : {a: int, b: int}
+  %3 = literal 1 : int
+  %4 = literal 9 : int
+  %5 = projection {a: %3, b: %4} : {a: int, b: int}
+  %6 = function < %2 %5 : bool
+graph root %6
+  %0 literal "2"  : int  span 4-5  tree int
+  %1 literal "0"  : int  span 10-11  tree int
+  %2 projection  : {a: int, b: int}  span 0-12  tree struct{a: int, b: int}
+  %3 literal "1"  : int  span 19-20  tree int
+  %4 literal "9"  : int  span 25-26  tree int
+  %5 projection  : {a: int, b: int}  span 15-27  tree struct{a: int, b: int}
+  %6 function "<"  : bool  span 0-27  tree bool
+  %0 -> %2 a
+  %1 -> %2 b
+  %3 -> %5 a
+  %4 -> %5 b
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool
+result false
+hover
+  0-27 bool
+  0-12 struct{a: int, b: int}
+  1-5 int
+  4-5 int
+  7-11 int
+  10-11 int
+  15-27 struct{a: int, b: int}
+  16-20 int
+  19-20 int
+  22-26 int
+  25-26 int
+
+query "{a: 1, b: 2} <= {a: 1, b: 2}"
+plan
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = projection {a: %0, b: %1} : {a: int, b: int}
+  %3 = literal 1 : int
+  %4 = literal 2 : int
+  %5 = projection {a: %3, b: %4} : {a: int, b: int}
+  %6 = function <= %2 %5 : bool
+graph root %6
+  %0 literal "1"  : int  span 4-5  tree int
+  %1 literal "2"  : int  span 10-11  tree int
+  %2 projection  : {a: int, b: int}  span 0-12  tree struct{a: int, b: int}
+  %3 literal "1"  : int  span 20-21  tree int
+  %4 literal "2"  : int  span 26-27  tree int
+  %5 projection  : {a: int, b: int}  span 16-28  tree struct{a: int, b: int}
+  %6 function "<="  : bool  span 0-28  tree bool
+  %0 -> %2 a
+  %1 -> %2 b
+  %3 -> %5 a
+  %4 -> %5 b
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool
+result true
+hover
+  0-28 bool
+  0-12 struct{a: int, b: int}
+  1-5 int
+  4-5 int
+  7-11 int
+  10-11 int
+  16-28 struct{a: int, b: int}
+  17-21 int
+  20-21 int
+  23-27 int
+  26-27 int
+
+query "{a: \\"x\\", b: true} > {a: \\"x\\", b: false}"
+plan
+  %0 = literal 'x' : text
+  %1 = literal True : bool
+  %2 = projection {a: %0, b: %1} : {a: text, b: bool}
+  %3 = literal 'x' : text
+  %4 = literal False : bool
+  %5 = projection {a: %3, b: %4} : {a: text, b: bool}
+  %6 = function > %2 %5 : bool
+graph root %6
+  %0 literal "\\"x\\""  : text  span 4-7  tree text
+  %1 literal "true"  : bool  span 12-16  tree bool
+  %2 projection  : {a: text, b: bool}  span 0-17  tree struct{a: text, b: bool}
+  %3 literal "\\"x\\""  : text  span 24-27  tree text
+  %4 literal "false"  : bool  span 32-37  tree bool
+  %5 projection  : {a: text, b: bool}  span 20-38  tree struct{a: text, b: bool}
+  %6 function ">"  : bool  span 0-38  tree bool
+  %0 -> %2 a
+  %1 -> %2 b
+  %3 -> %5 a
+  %4 -> %5 b
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool
+result true
+hover
+  0-38 bool
+  0-17 struct{a: text, b: bool}
+  1-7 text
+  4-7 text
+  9-16 bool
+  12-16 bool
+  20-38 struct{a: text, b: bool}
+  21-27 text
+  24-27 text
+  29-37 bool
+  32-37 bool
+
+query "{s: {x: 1, y: 2}} < {s: {x: 1, y: 3}}"
+plan
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = projection {x: %0, y: %1} : {x: int, y: int}
+  %3 = projection {s: %2} : {s: {x: int, y: int}}
+  %4 = literal 1 : int
+  %5 = literal 3 : int
+  %6 = projection {x: %4, y: %5} : {x: int, y: int}
+  %7 = projection {s: %6} : {s: {x: int, y: int}}
+  %8 = function < %3 %7 : bool
+graph root %8
+  %0 literal "1"  : int  span 8-9  tree int
+  %1 literal "2"  : int  span 14-15  tree int
+  %2 projection  : {x: int, y: int}  span 4-16  tree struct{x: int, y: int}
+  %3 projection  : {s: {x: int, y: int}}  span 0-17  tree struct{s: struct{x: int, y: int}}
+  %4 literal "1"  : int  span 28-29  tree int
+  %5 literal "3"  : int  span 34-35  tree int
+  %6 projection  : {x: int, y: int}  span 24-36  tree struct{x: int, y: int}
+  %7 projection  : {s: {x: int, y: int}}  span 20-37  tree struct{s: struct{x: int, y: int}}
+  %8 function "<"  : bool  span 0-37  tree bool
+  %0 -> %2 x
+  %1 -> %2 y
+  %2 -> %3 s
+  %4 -> %6 x
+  %5 -> %6 y
+  %6 -> %7 s
+  %3 -> %8 left
+  %7 -> %8 right
+result type bool
+result true
+hover
+  0-37 bool
+  0-17 struct{s: struct{x: int, y: int}}
+  1-16 struct{x: int, y: int}
+  4-16 struct{x: int, y: int}
+  5-9 int
+  8-9 int
+  11-15 int
+  14-15 int
+  20-37 struct{s: struct{x: int, y: int}}
+  21-36 struct{x: int, y: int}
+  24-36 struct{x: int, y: int}
+  25-29 int
+  28-29 int
+  31-35 int
+  34-35 int
+
+query "{s: {x: 1, y: 2}} >= {s: {x: 1, y: 2}}"
+plan
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = projection {x: %0, y: %1} : {x: int, y: int}
+  %3 = projection {s: %2} : {s: {x: int, y: int}}
+  %4 = literal 1 : int
+  %5 = literal 2 : int
+  %6 = projection {x: %4, y: %5} : {x: int, y: int}
+  %7 = projection {s: %6} : {s: {x: int, y: int}}
+  %8 = function >= %3 %7 : bool
+graph root %8
+  %0 literal "1"  : int  span 8-9  tree int
+  %1 literal "2"  : int  span 14-15  tree int
+  %2 projection  : {x: int, y: int}  span 4-16  tree struct{x: int, y: int}
+  %3 projection  : {s: {x: int, y: int}}  span 0-17  tree struct{s: struct{x: int, y: int}}
+  %4 literal "1"  : int  span 29-30  tree int
+  %5 literal "2"  : int  span 35-36  tree int
+  %6 projection  : {x: int, y: int}  span 25-37  tree struct{x: int, y: int}
+  %7 projection  : {s: {x: int, y: int}}  span 21-38  tree struct{s: struct{x: int, y: int}}
+  %8 function ">="  : bool  span 0-38  tree bool
+  %0 -> %2 x
+  %1 -> %2 y
+  %2 -> %3 s
+  %4 -> %6 x
+  %5 -> %6 y
+  %6 -> %7 s
+  %3 -> %8 left
+  %7 -> %8 right
+result type bool
+result true
+hover
+  0-38 bool
+  0-17 struct{s: struct{x: int, y: int}}
+  1-16 struct{x: int, y: int}
+  4-16 struct{x: int, y: int}
+  5-9 int
+  8-9 int
+  11-15 int
+  14-15 int
+  21-38 struct{s: struct{x: int, y: int}}
+  22-37 struct{x: int, y: int}
+  25-37 struct{x: int, y: int}
+  26-30 int
+  29-30 int
+  32-36 int
+  35-36 int
+
+query "{} = {}"
+plan
+  %0 = projection {} : {}
+  %1 = projection {} : {}
+  %2 = function = %0 %1 : bool
+graph root %2
+  %0 projection  : {}  span 0-2  tree struct{}
+  %1 projection  : {}  span 5-7  tree struct{}
+  %2 function "="  : bool  span 0-7  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+result type bool
+result true
+hover
+  0-7 bool
+  0-2 struct{}
+  5-7 struct{}
+
+query "{} < {}"
+plan
+  %0 = projection {} : {}
+  %1 = projection {} : {}
+  %2 = function < %0 %1 : bool
+graph root %2
+  %0 projection  : {}  span 0-2  tree struct{}
+  %1 projection  : {}  span 5-7  tree struct{}
+  %2 function "<"  : bool  span 0-7  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+result type bool
+result false
+hover
+  0-7 bool
+  0-2 struct{}
+  5-7 struct{}
+
+query "people.{age} = {age: 36}"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "age" : int? @ (A,)
+  %2 = projection from %0 {age: %1} : {age: int?} @ (A,)
+  %3 = literal 36 : int
+  %4 = projection {age: %3} : {age: int}
+  %5 = lift %4 to %2 zip_depth 0 : {age: int} @ (A,)
+  %6 = function = %2 %5 : bool? @ (A,)
+graph root %6
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "age"  : int? @ (A,)  alignments (A)  span 8-11  tree int?@(A)
+  %2 projection  : {age: int?} @ (A,)  alignments (A)  span 6-12  tree struct@(A){age: int?}
+  %3 literal "36"  : int  span 21-23  tree int
+  %4 projection  : {age: int}  span 15-24  tree struct{age: int}
+  %5 lift  : {age: int} @ (A,)  alignments (A)  zip_depth 0  span 15-24  tree struct@(A){age: int}
+  %6 function "="  : bool? @ (A,)  alignments (A)  span 0-24  tree bool?@(A)
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 age
+  %3 -> %4 age
+  %4 -> %5 producer
+  %2 -> %5 donor shape=true
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool?@(A)
+result [true,null,false]
+hover
+  0-24 bool?@(A)
+  0-12 struct@(A){age: int?}
+  0-6 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  8-11 int?@(A)
+  15-24 struct{age: int}
+  16-23 int
+  21-23 int
+
+query "people.{age} < {age: 30}"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "age" : int? @ (A,)
+  %2 = projection from %0 {age: %1} : {age: int?} @ (A,)
+  %3 = literal 30 : int
+  %4 = projection {age: %3} : {age: int}
+  %5 = lift %4 to %2 zip_depth 0 : {age: int} @ (A,)
+  %6 = function < %2 %5 : bool? @ (A,)
+graph root %6
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "age"  : int? @ (A,)  alignments (A)  span 8-11  tree int?@(A)
+  %2 projection  : {age: int?} @ (A,)  alignments (A)  span 6-12  tree struct@(A){age: int?}
+  %3 literal "30"  : int  span 21-23  tree int
+  %4 projection  : {age: int}  span 15-24  tree struct{age: int}
+  %5 lift  : {age: int} @ (A,)  alignments (A)  zip_depth 0  span 15-24  tree struct@(A){age: int}
+  %6 function "<"  : bool? @ (A,)  alignments (A)  span 0-24  tree bool?@(A)
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 age
+  %3 -> %4 age
+  %4 -> %5 producer
+  %2 -> %5 donor shape=true
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool?@(A)
+result [false,null,true]
+hover
+  0-24 bool?@(A)
+  0-12 struct@(A){age: int?}
+  0-6 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  8-11 int?@(A)
+  15-24 struct{age: int}
+  16-23 int
+  21-23 int
+
+query "people.{address} = {address: {city: \\"Paris\\"}}"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "address" : {city: text}? @ (A,)
+  %2 = projection from %0 {address: %1} : {address: {city: text}?} @ (A,)
+  %3 = literal 'Paris' : text
+  %4 = projection {city: %3} : {city: text}
+  %5 = projection {address: %4} : {address: {city: text}}
+  %6 = lift %5 to %2 zip_depth 0 : {address: {city: text}} @ (A,)
+  %7 = function = %2 %6 : bool? @ (A,)
+graph root %7
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "address"  : {city: text}? @ (A,)  alignments (A)  span 8-15  tree struct?@(A){city: text}
+  %2 projection  : {address: {city: text}?} @ (A,)  alignments (A)  span 6-16  tree struct@(A){address: struct?{city: text}}
+  %3 literal "\\"Paris\\""  : text  span 36-43  tree text
+  %4 projection  : {city: text}  span 29-44  tree struct{city: text}
+  %5 projection  : {address: {city: text}}  span 19-45  tree struct{address: struct{city: text}}
+  %6 lift  : {address: {city: text}} @ (A,)  alignments (A)  zip_depth 0  span 19-45  tree struct@(A){address: struct{city: text}}
+  %7 function "="  : bool? @ (A,)  alignments (A)  span 0-45  tree bool?@(A)
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 address
+  %3 -> %4 city
+  %4 -> %5 address
+  %5 -> %6 producer
+  %2 -> %6 donor shape=true
+  %2 -> %7 left
+  %6 -> %7 right
+result type bool?@(A)
+result [false,null,true]
+hover
+  0-45 bool?@(A)
+  0-16 struct@(A){address: struct?{city: text}}
+  0-6 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  8-15 struct?@(A){city: text}
+  19-45 struct{address: struct{city: text}}
+  20-44 struct{city: text}
+  29-44 struct{city: text}
+  30-43 text
+  36-43 text
+
+query "people.{name, age} > {name: \\"Bo\\", age: 0}"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "age" : int? @ (A,)
+  %3 = projection from %0 {name: %1, age: %2} : {name: text, age: int?} @ (A,)
+  %4 = literal 'Bo' : text
+  %5 = literal 0 : int
+  %6 = projection {name: %4, age: %5} : {name: text, age: int}
+  %7 = lift %6 to %3 zip_depth 0 : {name: text, age: int} @ (A,)
+  %8 = function > %3 %7 : bool? @ (A,)
+graph root %8
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 8-12  tree text@(A)
+  %2 field_access "age"  : int? @ (A,)  alignments (A)  span 14-17  tree int?@(A)
+  %3 projection  : {name: text, age: int?} @ (A,)  alignments (A)  span 6-18  tree struct@(A){name: text, age: int?}
+  %4 literal "\\"Bo\\""  : text  span 28-32  tree text
+  %5 literal "0"  : int  span 39-40  tree int
+  %6 projection  : {name: text, age: int}  span 21-41  tree struct{name: text, age: int}
+  %7 lift  : {name: text, age: int} @ (A,)  alignments (A)  zip_depth 0  span 21-41  tree struct@(A){name: text, age: int}
+  %8 function ">"  : bool? @ (A,)  alignments (A)  span 0-41  tree bool?@(A)
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %0 -> %3 input shape=true
+  %1 -> %3 name
+  %2 -> %3 age
+  %4 -> %6 name
+  %5 -> %6 age
+  %6 -> %7 producer
+  %3 -> %7 donor shape=true
+  %3 -> %8 left
+  %7 -> %8 right
+result type bool?@(A)
+result [false,null,true]
+hover
+  0-41 bool?@(A)
+  0-18 struct@(A){name: text, age: int?}
+  0-6 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  8-12 text@(A)
+  14-17 int?@(A)
+  21-41 struct{name: text, age: int}
+  22-32 text
+  28-32 text
+  34-40 int
+  39-40 int
+
+query "people.address = {city: \\"London\\"}"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "address" : {city: text}? @ (A,)
+  %2 = literal 'London' : text
+  %3 = projection {city: %2} : {city: text}
+  %4 = lift %3 to %1 zip_depth 0 : {city: text} @ (A,)
+  %5 = function = %1 %4 : bool? @ (A,)
+graph root %5
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "address"  : {city: text}? @ (A,)  alignments (A)  span 0-14  tree struct?@(A){city: text}
+  %2 literal "\\"London\\""  : text  span 24-32  tree text
+  %3 projection  : {city: text}  span 17-33  tree struct{city: text}
+  %4 lift  : {city: text} @ (A,)  alignments (A)  zip_depth 0  span 17-33  tree struct@(A){city: text}
+  %5 function "="  : bool? @ (A,)  alignments (A)  span 0-33  tree bool?@(A)
+  %0 -> %1 producer
+  %2 -> %3 city
+  %3 -> %4 producer
+  %1 -> %4 donor shape=true
+  %1 -> %5 left
+  %4 -> %5 right
+result type bool?@(A)
+result [true,null,false]
+hover
+  0-33 bool?@(A)
+  0-14 struct?@(A){city: text}
+  0-6 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  17-33 struct{city: text}
+  18-32 text
+  24-32 text
+
+query "r = r5"
+plan
+  %0 = scan 'r' : {f: int}?
+  %1 = scan 'r5' : {f: int}?
+  %2 = function = %0 %1 : bool?
+graph root %2
+  %0 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
+  %1 scan "r5"  : {f: int}?  span 4-6  tree struct?{f: int}
+  %2 function "="  : bool?  span 0-6  tree bool?
+  %0 -> %2 left
+  %1 -> %2 right
+result type bool?
+result null
+hover
+  0-6 bool?
+  0-1 struct?{f: int}
+  4-6 struct?{f: int}
+
+query "r5 = r5"
+plan
+  %0 = scan 'r5' : {f: int}?
+  %1 = scan 'r5' : {f: int}?
+  %2 = function = %0 %1 : bool?
+graph root %2
+  %0 scan "r5"  : {f: int}?  span 0-2  tree struct?{f: int}
+  %1 scan "r5"  : {f: int}?  span 5-7  tree struct?{f: int}
+  %2 function "="  : bool?  span 0-7  tree bool?
+  %0 -> %2 left
+  %1 -> %2 right
+result type bool?
+result true
+hover
+  0-7 bool?
+  0-2 struct?{f: int}
+  5-7 struct?{f: int}
+
+query "rows = {f: 5}"
+plan
+  %0 = scan 'rows' : {f: int}? @ (A,)
+  %1 = literal 5 : int
+  %2 = projection {f: %1} : {f: int}
+  %3 = lift %2 to %0 zip_depth 0 : {f: int} @ (A,)
+  %4 = function = %0 %3 : bool? @ (A,)
+graph root %4
+  %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 0-4  tree struct?@(A){f: int}
+  %1 literal "5"  : int  span 11-12  tree int
+  %2 projection  : {f: int}  span 7-13  tree struct{f: int}
+  %3 lift  : {f: int} @ (A,)  alignments (A)  zip_depth 0  span 7-13  tree struct@(A){f: int}
+  %4 function "="  : bool? @ (A,)  alignments (A)  span 0-13  tree bool?@(A)
+  %1 -> %2 f
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %0 -> %4 left
+  %3 -> %4 right
+result type bool?@(A)
+result [true,null,false]
+hover
+  0-13 bool?@(A)
+  0-4 struct?@(A){f: int}
+  7-13 struct{f: int}
+  8-12 int
+  11-12 int
+
+query "{a: mark, b: 1} = {a: 6, b: 2}"
+plan
+  %0 = scan 'mark' : int?
+  %1 = literal 1 : int
+  %2 = projection {a: %0, b: %1} : {a: int?, b: int}
+  %3 = literal 6 : int
+  %4 = literal 2 : int
+  %5 = projection {a: %3, b: %4} : {a: int, b: int}
+  %6 = function = %2 %5 : bool?
+graph root %6
+  %0 scan "mark"  : int?  span 4-8  tree int?
+  %1 literal "1"  : int  span 13-14  tree int
+  %2 projection  : {a: int?, b: int}  span 0-15  tree struct{a: int?, b: int}
+  %3 literal "6"  : int  span 22-23  tree int
+  %4 literal "2"  : int  span 28-29  tree int
+  %5 projection  : {a: int, b: int}  span 18-30  tree struct{a: int, b: int}
+  %6 function "="  : bool?  span 0-30  tree bool?
+  %0 -> %2 a
+  %1 -> %2 b
+  %3 -> %5 a
+  %4 -> %5 b
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool?
+result false
+hover
+  0-30 bool?
+  0-15 struct{a: int?, b: int}
+  1-8 int?
+  4-8 int?
+  10-14 int
+  13-14 int
+  18-30 struct{a: int, b: int}
+  19-23 int
+  22-23 int
+  25-29 int
+  28-29 int
+
+query "{a: mark, b: 1} = {a: 6, b: 1}"
+plan
+  %0 = scan 'mark' : int?
+  %1 = literal 1 : int
+  %2 = projection {a: %0, b: %1} : {a: int?, b: int}
+  %3 = literal 6 : int
+  %4 = literal 1 : int
+  %5 = projection {a: %3, b: %4} : {a: int, b: int}
+  %6 = function = %2 %5 : bool?
+graph root %6
+  %0 scan "mark"  : int?  span 4-8  tree int?
+  %1 literal "1"  : int  span 13-14  tree int
+  %2 projection  : {a: int?, b: int}  span 0-15  tree struct{a: int?, b: int}
+  %3 literal "6"  : int  span 22-23  tree int
+  %4 literal "1"  : int  span 28-29  tree int
+  %5 projection  : {a: int, b: int}  span 18-30  tree struct{a: int, b: int}
+  %6 function "="  : bool?  span 0-30  tree bool?
+  %0 -> %2 a
+  %1 -> %2 b
+  %3 -> %5 a
+  %4 -> %5 b
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool?
+result null
+hover
+  0-30 bool?
+  0-15 struct{a: int?, b: int}
+  1-8 int?
+  4-8 int?
+  10-14 int
+  13-14 int
+  18-30 struct{a: int, b: int}
+  19-23 int
+  22-23 int
+  25-29 int
+  28-29 int
+
+query "{a: mark, b: 1} = {a: mark, b: 2}"
+plan
+  %0 = scan 'mark' : int?
+  %1 = literal 1 : int
+  %2 = projection {a: %0, b: %1} : {a: int?, b: int}
+  %3 = scan 'mark' : int?
+  %4 = literal 2 : int
+  %5 = projection {a: %3, b: %4} : {a: int?, b: int}
+  %6 = function = %2 %5 : bool?
+graph root %6
+  %0 scan "mark"  : int?  span 4-8  tree int?
+  %1 literal "1"  : int  span 13-14  tree int
+  %2 projection  : {a: int?, b: int}  span 0-15  tree struct{a: int?, b: int}
+  %3 scan "mark"  : int?  span 22-26  tree int?
+  %4 literal "2"  : int  span 31-32  tree int
+  %5 projection  : {a: int?, b: int}  span 18-33  tree struct{a: int?, b: int}
+  %6 function "="  : bool?  span 0-33  tree bool?
+  %0 -> %2 a
+  %1 -> %2 b
+  %3 -> %5 a
+  %4 -> %5 b
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool?
+result false
+hover
+  0-33 bool?
+  0-15 struct{a: int?, b: int}
+  1-8 int?
+  4-8 int?
+  10-14 int
+  13-14 int
+  18-33 struct{a: int?, b: int}
+  19-26 int?
+  22-26 int?
+  28-32 int
+  31-32 int
+
+query "{a: mark} = {a: mark}"
+plan
+  %0 = scan 'mark' : int?
+  %1 = projection {a: %0} : {a: int?}
+  %2 = scan 'mark' : int?
+  %3 = projection {a: %2} : {a: int?}
+  %4 = function = %1 %3 : bool?
+graph root %4
+  %0 scan "mark"  : int?  span 4-8  tree int?
+  %1 projection  : {a: int?}  span 0-9  tree struct{a: int?}
+  %2 scan "mark"  : int?  span 16-20  tree int?
+  %3 projection  : {a: int?}  span 12-21  tree struct{a: int?}
+  %4 function "="  : bool?  span 0-21  tree bool?
+  %0 -> %1 a
+  %2 -> %3 a
+  %1 -> %4 left
+  %3 -> %4 right
+result type bool?
+result null
+hover
+  0-21 bool?
+  0-9 struct{a: int?}
+  1-8 int?
+  4-8 int?
+  12-21 struct{a: int?}
+  13-20 int?
+  16-20 int?
+
+query "{a: mark, b: 1} != {a: 6, b: 2}"
+plan
+  %0 = scan 'mark' : int?
+  %1 = literal 1 : int
+  %2 = projection {a: %0, b: %1} : {a: int?, b: int}
+  %3 = literal 6 : int
+  %4 = literal 2 : int
+  %5 = projection {a: %3, b: %4} : {a: int, b: int}
+  %6 = function != %2 %5 : bool?
+graph root %6
+  %0 scan "mark"  : int?  span 4-8  tree int?
+  %1 literal "1"  : int  span 13-14  tree int
+  %2 projection  : {a: int?, b: int}  span 0-15  tree struct{a: int?, b: int}
+  %3 literal "6"  : int  span 23-24  tree int
+  %4 literal "2"  : int  span 29-30  tree int
+  %5 projection  : {a: int, b: int}  span 19-31  tree struct{a: int, b: int}
+  %6 function "!="  : bool?  span 0-31  tree bool?
+  %0 -> %2 a
+  %1 -> %2 b
+  %3 -> %5 a
+  %4 -> %5 b
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool?
+result true
+hover
+  0-31 bool?
+  0-15 struct{a: int?, b: int}
+  1-8 int?
+  4-8 int?
+  10-14 int
+  13-14 int
+  19-31 struct{a: int, b: int}
+  20-24 int
+  23-24 int
+  26-30 int
+  29-30 int
+
+query "{a: 1, b: mark} <= {a: 1, b: 0}"
+plan
+  %0 = literal 1 : int
+  %1 = scan 'mark' : int?
+  %2 = projection {a: %0, b: %1} : {a: int, b: int?}
+  %3 = literal 1 : int
+  %4 = literal 0 : int
+  %5 = projection {a: %3, b: %4} : {a: int, b: int}
+  %6 = function <= %2 %5 : bool?
+graph root %6
+  %0 literal "1"  : int  span 4-5  tree int
+  %1 scan "mark"  : int?  span 10-14  tree int?
+  %2 projection  : {a: int, b: int?}  span 0-15  tree struct{a: int, b: int?}
+  %3 literal "1"  : int  span 23-24  tree int
+  %4 literal "0"  : int  span 29-30  tree int
+  %5 projection  : {a: int, b: int}  span 19-31  tree struct{a: int, b: int}
+  %6 function "<="  : bool?  span 0-31  tree bool?
+  %0 -> %2 a
+  %1 -> %2 b
+  %3 -> %5 a
+  %4 -> %5 b
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool?
+result null
+hover
+  0-31 bool?
+  0-15 struct{a: int, b: int?}
+  1-5 int
+  4-5 int
+  7-14 int?
+  10-14 int?
+  19-31 struct{a: int, b: int}
+  20-24 int
+  23-24 int
+  26-30 int
+  29-30 int
+
+query "r < r5"
+plan
+  %0 = scan 'r' : {f: int}?
+  %1 = scan 'r5' : {f: int}?
+  %2 = function < %0 %1 : bool?
+graph root %2
+  %0 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
+  %1 scan "r5"  : {f: int}?  span 4-6  tree struct?{f: int}
+  %2 function "<"  : bool?  span 0-6  tree bool?
+  %0 -> %2 left
+  %1 -> %2 right
+result type bool?
+result null
+hover
+  0-6 bool?
+  0-1 struct?{f: int}
+  4-6 struct?{f: int}
+
+query "people.{address, name} = {address: {city: \\"Paris\\"}, name: \\"Bo\\"}"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "address" : {city: text}? @ (A,)
+  %2 = field_access %0 "name" : text @ (A,)
+  %3 = projection from %0 {address: %1, name: %2} : {address: {city: text}?, name: text} @ (A,)
+  %4 = literal 'Paris' : text
+  %5 = projection {city: %4} : {city: text}
+  %6 = literal 'Bo' : text
+  %7 = projection {address: %5, name: %6} : {address: {city: text}, name: text}
+  %8 = lift %7 to %3 zip_depth 0 : {address: {city: text}, name: text} @ (A,)
+  %9 = function = %3 %8 : bool? @ (A,)
+graph root %9
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "address"  : {city: text}? @ (A,)  alignments (A)  span 8-15  tree struct?@(A){city: text}
+  %2 field_access "name"  : text @ (A,)  alignments (A)  span 17-21  tree text@(A)
+  %3 projection  : {address: {city: text}?, name: text} @ (A,)  alignments (A)  span 6-22  tree struct@(A){address: struct?{city: text}, name: text}
+  %4 literal "\\"Paris\\""  : text  span 42-49  tree text
+  %5 projection  : {city: text}  span 35-50  tree struct{city: text}
+  %6 literal "\\"Bo\\""  : text  span 58-62  tree text
+  %7 projection  : {address: {city: text}, name: text}  span 25-63  tree struct{address: struct{city: text}, name: text}
+  %8 lift  : {address: {city: text}, name: text} @ (A,)  alignments (A)  zip_depth 0  span 25-63  tree struct@(A){address: struct{city: text}, name: text}
+  %9 function "="  : bool? @ (A,)  alignments (A)  span 0-63  tree bool?@(A)
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %0 -> %3 input shape=true
+  %1 -> %3 address
+  %2 -> %3 name
+  %4 -> %5 city
+  %5 -> %7 address
+  %6 -> %7 name
+  %7 -> %8 producer
+  %3 -> %8 donor shape=true
+  %3 -> %9 left
+  %8 -> %9 right
+result type bool?@(A)
+result [false,null,false]
+hover
+  0-63 bool?@(A)
+  0-22 struct@(A){address: struct?{city: text}, name: text}
+  0-6 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  8-15 struct?@(A){city: text}
+  17-21 text@(A)
+  25-63 struct{address: struct{city: text}, name: text}
+  26-50 struct{city: text}
+  35-50 struct{city: text}
+  36-49 text
+  42-49 text
+  52-62 text
+  58-62 text
+
+query "{a: 1, b: mark} < {a: 2, b: 0}"
+plan
+  %0 = literal 1 : int
+  %1 = scan 'mark' : int?
+  %2 = projection {a: %0, b: %1} : {a: int, b: int?}
+  %3 = literal 2 : int
+  %4 = literal 0 : int
+  %5 = projection {a: %3, b: %4} : {a: int, b: int}
+  %6 = function < %2 %5 : bool?
+graph root %6
+  %0 literal "1"  : int  span 4-5  tree int
+  %1 scan "mark"  : int?  span 10-14  tree int?
+  %2 projection  : {a: int, b: int?}  span 0-15  tree struct{a: int, b: int?}
+  %3 literal "2"  : int  span 22-23  tree int
+  %4 literal "0"  : int  span 28-29  tree int
+  %5 projection  : {a: int, b: int}  span 18-30  tree struct{a: int, b: int}
+  %6 function "<"  : bool?  span 0-30  tree bool?
+  %0 -> %2 a
+  %1 -> %2 b
+  %3 -> %5 a
+  %4 -> %5 b
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool?
+result true
+hover
+  0-30 bool?
+  0-15 struct{a: int, b: int?}
+  1-5 int
+  4-5 int
+  7-14 int?
+  10-14 int?
+  18-30 struct{a: int, b: int}
+  19-23 int
+  22-23 int
+  25-29 int
+  28-29 int
+
+query "{a: mark, b: 1} < {a: 2, b: 0}"
+plan
+  %0 = scan 'mark' : int?
+  %1 = literal 1 : int
+  %2 = projection {a: %0, b: %1} : {a: int?, b: int}
+  %3 = literal 2 : int
+  %4 = literal 0 : int
+  %5 = projection {a: %3, b: %4} : {a: int, b: int}
+  %6 = function < %2 %5 : bool?
+graph root %6
+  %0 scan "mark"  : int?  span 4-8  tree int?
+  %1 literal "1"  : int  span 13-14  tree int
+  %2 projection  : {a: int?, b: int}  span 0-15  tree struct{a: int?, b: int}
+  %3 literal "2"  : int  span 22-23  tree int
+  %4 literal "0"  : int  span 28-29  tree int
+  %5 projection  : {a: int, b: int}  span 18-30  tree struct{a: int, b: int}
+  %6 function "<"  : bool?  span 0-30  tree bool?
+  %0 -> %2 a
+  %1 -> %2 b
+  %3 -> %5 a
+  %4 -> %5 b
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool?
+result null
+hover
+  0-30 bool?
+  0-15 struct{a: int?, b: int}
+  1-8 int?
+  4-8 int?
+  10-14 int
+  13-14 int
+  18-30 struct{a: int, b: int}
+  19-23 int
+  22-23 int
+  25-29 int
+  28-29 int
+
+query "{a: mark, b: 1} < {a: mark, b: 2}"
+plan
+  %0 = scan 'mark' : int?
+  %1 = literal 1 : int
+  %2 = projection {a: %0, b: %1} : {a: int?, b: int}
+  %3 = scan 'mark' : int?
+  %4 = literal 2 : int
+  %5 = projection {a: %3, b: %4} : {a: int?, b: int}
+  %6 = function < %2 %5 : bool?
+graph root %6
+  %0 scan "mark"  : int?  span 4-8  tree int?
+  %1 literal "1"  : int  span 13-14  tree int
+  %2 projection  : {a: int?, b: int}  span 0-15  tree struct{a: int?, b: int}
+  %3 scan "mark"  : int?  span 22-26  tree int?
+  %4 literal "2"  : int  span 31-32  tree int
+  %5 projection  : {a: int?, b: int}  span 18-33  tree struct{a: int?, b: int}
+  %6 function "<"  : bool?  span 0-33  tree bool?
+  %0 -> %2 a
+  %1 -> %2 b
+  %3 -> %5 a
+  %4 -> %5 b
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool?
+result null
+hover
+  0-33 bool?
+  0-15 struct{a: int?, b: int}
+  1-8 int?
+  4-8 int?
+  10-14 int
+  13-14 int
+  18-33 struct{a: int?, b: int}
+  19-26 int?
+  22-26 int?
+  28-32 int
+  31-32 int
+
+query "{a: 1 // 0, b: 1} = {a: 1, b: 2}"
+plan
+  %0 = literal 1 : int
+  %1 = literal 0 : int
+  %2 = function // %0 %1 : int
+  %3 = literal 1 : int
+  %4 = projection {a: %2, b: %3} : {a: int, b: int}
+  %5 = literal 1 : int
+  %6 = literal 2 : int
+  %7 = projection {a: %5, b: %6} : {a: int, b: int}
+  %8 = function = %4 %7 : bool
+graph root %8
+  %0 literal "1"  : int  span 4-5  tree int
+  %1 literal "0"  : int  span 9-10  tree int
+  %2 function "//"  : int  span 4-10  tree int
+  %3 literal "1"  : int  span 15-16  tree int
+  %4 projection  : {a: int, b: int}  span 0-17  tree struct{a: int, b: int}
+  %5 literal "1"  : int  span 24-25  tree int
+  %6 literal "2"  : int  span 30-31  tree int
+  %7 projection  : {a: int, b: int}  span 20-32  tree struct{a: int, b: int}
+  %8 function "="  : bool  span 0-32  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+  %2 -> %4 a
+  %3 -> %4 b
+  %5 -> %7 a
+  %6 -> %7 b
+  %4 -> %8 left
+  %7 -> %8 right
+result type bool
+result false
+hover
+  0-32 bool
+  0-17 struct{a: int, b: int}
+  1-10 int
+  4-10 int
+  4-5 int
+  9-10 int
+  12-16 int
+  15-16 int
+  20-32 struct{a: int, b: int}
+  21-25 int
+  24-25 int
+  27-31 int
+  30-31 int
+
+query "{a: 1 // 0, b: mark} = {a: 1, b: 1}"
+error execution at (none): "division by zero"
+hover
+  0-35 bool?
+  0-20 struct{a: int, b: int?}
+  1-10 int
+  4-10 int
+  4-5 int
+  9-10 int
+  12-19 int?
+  15-19 int?
+  23-35 struct{a: int, b: int}
+  24-28 int
+  27-28 int
+  30-34 int
+  33-34 int
+
+query "{a: {x: 1 // 0}, b: 1} = {a: {x: 1}, b: 2}"
+plan
+  %0 = literal 1 : int
+  %1 = literal 0 : int
+  %2 = function // %0 %1 : int
+  %3 = projection {x: %2} : {x: int}
+  %4 = literal 1 : int
+  %5 = projection {a: %3, b: %4} : {a: {x: int}, b: int}
+  %6 = literal 1 : int
+  %7 = projection {x: %6} : {x: int}
+  %8 = literal 2 : int
+  %9 = projection {a: %7, b: %8} : {a: {x: int}, b: int}
+  %10 = function = %5 %9 : bool
+graph root %10
+  %0 literal "1"  : int  span 8-9  tree int
+  %1 literal "0"  : int  span 13-14  tree int
+  %2 function "//"  : int  span 8-14  tree int
+  %3 projection  : {x: int}  span 4-15  tree struct{x: int}
+  %4 literal "1"  : int  span 20-21  tree int
+  %5 projection  : {a: {x: int}, b: int}  span 0-22  tree struct{a: struct{x: int}, b: int}
+  %6 literal "1"  : int  span 33-34  tree int
+  %7 projection  : {x: int}  span 29-35  tree struct{x: int}
+  %8 literal "2"  : int  span 40-41  tree int
+  %9 projection  : {a: {x: int}, b: int}  span 25-42  tree struct{a: struct{x: int}, b: int}
+  %10 function "="  : bool  span 0-42  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+  %2 -> %3 x
+  %3 -> %5 a
+  %4 -> %5 b
+  %6 -> %7 x
+  %7 -> %9 a
+  %8 -> %9 b
+  %5 -> %10 left
+  %9 -> %10 right
+result type bool
+result false
+hover
+  0-42 bool
+  0-22 struct{a: struct{x: int}, b: int}
+  1-15 struct{x: int}
+  4-15 struct{x: int}
+  5-14 int
+  8-14 int
+  8-9 int
+  13-14 int
+  17-21 int
+  20-21 int
+  25-42 struct{a: struct{x: int}, b: int}
+  26-35 struct{x: int}
+  29-35 struct{x: int}
+  30-34 int
+  33-34 int
+  37-41 int
+  40-41 int
+
+query "{a: 1, b: 1 // 0} < {a: 2, b: 0}"
+plan
+  %0 = literal 1 : int
+  %1 = literal 1 : int
+  %2 = literal 0 : int
+  %3 = function // %1 %2 : int
+  %4 = projection {a: %0, b: %3} : {a: int, b: int}
+  %5 = literal 2 : int
+  %6 = literal 0 : int
+  %7 = projection {a: %5, b: %6} : {a: int, b: int}
+  %8 = function < %4 %7 : bool
+graph root %8
+  %0 literal "1"  : int  span 4-5  tree int
+  %1 literal "1"  : int  span 10-11  tree int
+  %2 literal "0"  : int  span 15-16  tree int
+  %3 function "//"  : int  span 10-16  tree int
+  %4 projection  : {a: int, b: int}  span 0-17  tree struct{a: int, b: int}
+  %5 literal "2"  : int  span 24-25  tree int
+  %6 literal "0"  : int  span 30-31  tree int
+  %7 projection  : {a: int, b: int}  span 20-32  tree struct{a: int, b: int}
+  %8 function "<"  : bool  span 0-32  tree bool
+  %1 -> %3 left
+  %2 -> %3 right
+  %0 -> %4 a
+  %3 -> %4 b
+  %5 -> %7 a
+  %6 -> %7 b
+  %4 -> %8 left
+  %7 -> %8 right
+result type bool
+result true
+hover
+  0-32 bool
+  0-17 struct{a: int, b: int}
+  1-5 int
+  4-5 int
+  7-16 int
+  10-16 int
+  10-11 int
+  15-16 int
+  20-32 struct{a: int, b: int}
+  21-25 int
+  24-25 int
+  27-31 int
+  30-31 int
+
+query "{a: mark, b: 1 // 0} < {a: 1, b: 0}"
+plan
+  %0 = scan 'mark' : int?
+  %1 = literal 1 : int
+  %2 = literal 0 : int
+  %3 = function // %1 %2 : int
+  %4 = projection {a: %0, b: %3} : {a: int?, b: int}
+  %5 = literal 1 : int
+  %6 = literal 0 : int
+  %7 = projection {a: %5, b: %6} : {a: int, b: int}
+  %8 = function < %4 %7 : bool?
+graph root %8
+  %0 scan "mark"  : int?  span 4-8  tree int?
+  %1 literal "1"  : int  span 13-14  tree int
+  %2 literal "0"  : int  span 18-19  tree int
+  %3 function "//"  : int  span 13-19  tree int
+  %4 projection  : {a: int?, b: int}  span 0-20  tree struct{a: int?, b: int}
+  %5 literal "1"  : int  span 27-28  tree int
+  %6 literal "0"  : int  span 33-34  tree int
+  %7 projection  : {a: int, b: int}  span 23-35  tree struct{a: int, b: int}
+  %8 function "<"  : bool?  span 0-35  tree bool?
+  %1 -> %3 left
+  %2 -> %3 right
+  %0 -> %4 a
+  %3 -> %4 b
+  %5 -> %7 a
+  %6 -> %7 b
+  %4 -> %8 left
+  %7 -> %8 right
+result type bool?
+result null
+hover
+  0-35 bool?
+  0-20 struct{a: int?, b: int}
+  1-8 int?
+  4-8 int?
+  10-19 int
+  13-19 int
+  13-14 int
+  18-19 int
+  23-35 struct{a: int, b: int}
+  24-28 int
+  27-28 int
+  30-34 int
+  33-34 int
+
+query "{a: 1 // 0, b: 1} < {a: mark, b: 0}"
+error execution at (none): "division by zero"
+hover
+  0-35 bool?
+  0-17 struct{a: int, b: int}
+  1-10 int
+  4-10 int
+  4-5 int
+  9-10 int
+  12-16 int
+  15-16 int
+  20-35 struct{a: int?, b: int}
+  21-28 int?
+  24-28 int?
+  30-34 int
+  33-34 int
+
+query "{a: 1e400 - 1e400} = {a: 1e400 - 1e400}"
+plan
+  %0 = literal inf : float
+  %1 = literal inf : float
+  %2 = function - %0 %1 : float
+  %3 = projection {a: %2} : {a: float}
+  %4 = literal inf : float
+  %5 = literal inf : float
+  %6 = function - %4 %5 : float
+  %7 = projection {a: %6} : {a: float}
+  %8 = function = %3 %7 : bool
+graph root %8
+  %0 literal "inf"  : float  span 4-9  tree float
+  %1 literal "inf"  : float  span 12-17  tree float
+  %2 function "-"  : float  span 4-17  tree float
+  %3 projection  : {a: float}  span 0-18  tree struct{a: float}
+  %4 literal "inf"  : float  span 25-30  tree float
+  %5 literal "inf"  : float  span 33-38  tree float
+  %6 function "-"  : float  span 25-38  tree float
+  %7 projection  : {a: float}  span 21-39  tree struct{a: float}
+  %8 function "="  : bool  span 0-39  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+  %2 -> %3 a
+  %4 -> %6 left
+  %5 -> %6 right
+  %6 -> %7 a
+  %3 -> %8 left
+  %7 -> %8 right
+result type bool
+result true
+hover
+  0-39 bool
+  0-18 struct{a: float}
+  1-17 float
+  4-17 float
+  4-9 float
+  12-17 float
+  21-39 struct{a: float}
+  22-38 float
+  25-38 float
+  25-30 float
+  33-38 float
+
+query "{a: 1e400} < {a: 1e400 - 1e400}"
+plan
+  %0 = literal inf : float
+  %1 = projection {a: %0} : {a: float}
+  %2 = literal inf : float
+  %3 = literal inf : float
+  %4 = function - %2 %3 : float
+  %5 = projection {a: %4} : {a: float}
+  %6 = function < %1 %5 : bool
+graph root %6
+  %0 literal "inf"  : float  span 4-9  tree float
+  %1 projection  : {a: float}  span 0-10  tree struct{a: float}
+  %2 literal "inf"  : float  span 17-22  tree float
+  %3 literal "inf"  : float  span 25-30  tree float
+  %4 function "-"  : float  span 17-30  tree float
+  %5 projection  : {a: float}  span 13-31  tree struct{a: float}
+  %6 function "<"  : bool  span 0-31  tree bool
+  %0 -> %1 a
+  %2 -> %4 left
+  %3 -> %4 right
+  %4 -> %5 a
+  %1 -> %6 left
+  %5 -> %6 right
+result type bool
+result true
+hover
+  0-31 bool
+  0-10 struct{a: float}
+  1-9 float
+  4-9 float
+  13-31 struct{a: float}
+  14-30 float
+  17-30 float
+  17-22 float
+  25-30 float
+
+query "{a: 0.0} = {a: -0.0}"
+plan
+  %0 = literal 0.0 : float
+  %1 = projection {a: %0} : {a: float}
+  %2 = literal 0.0 : float
+  %3 = function - %2 : float
+  %4 = projection {a: %3} : {a: float}
+  %5 = function = %1 %4 : bool
+graph root %5
+  %0 literal "0.0"  : float  span 4-7  tree float
+  %1 projection  : {a: float}  span 0-8  tree struct{a: float}
+  %2 literal "0.0"  : float  span 16-19  tree float
+  %3 function "-"  : float  span 15-19  tree float
+  %4 projection  : {a: float}  span 11-20  tree struct{a: float}
+  %5 function "="  : bool  span 0-20  tree bool
+  %0 -> %1 a
+  %2 -> %3 operand
+  %3 -> %4 a
+  %1 -> %5 left
+  %4 -> %5 right
+result type bool
+result true
+hover
+  0-20 bool
+  0-8 struct{a: float}
+  1-7 float
+  4-7 float
+  11-20 struct{a: float}
+  12-19 float
+  15-19 float
+  16-19 float
+
+query "{a: 1} = {b: 1}"
+error annotation at 0-15: "operator '=' not supported for these types"
+  1 | {a: 1} = {b: 1}
+    | ^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{a: 1, b: 2} = {b: 2, a: 1}"
+error annotation at 0-27: "operator '=' not supported for these types"
+  1 | {a: 1, b: 2} = {b: 2, a: 1}
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{a: 1} = {a: 1, b: 2}"
+error annotation at 0-21: "operator '=' not supported for these types"
+  1 | {a: 1} = {a: 1, b: 2}
+    | ^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{a: 1} = {a: 1.0}"
+error annotation at 0-17: "operator '=' not supported for these types"
+  1 | {a: 1} = {a: 1.0}
+    | ^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{a: 1} = 1"
+error annotation at 0-10: "operator '=' not supported for these types"
+  1 | {a: 1} = 1
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{a: 1} = {a: \\"1\\"}"
+error annotation at 0-17: "operator '=' not supported for these types"
+  1 | {a: 1} = {a: "1"}
+    | ^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{xs: [1, 2]} = {xs: [1, 2]}"
+error annotation at 0-27: "operator '=' not supported for these types: field 'xs' is a list"
+  1 | {xs: [1, 2]} = {xs: [1, 2]}
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "people.{scores} = people.{scores}"
+error annotation at 0-33: "operator '=' not supported for these types: field 'scores' is a list"
+  1 | people.{scores} = people.{scores}
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{t: int} = {t: int}"
+error annotation at 0-19: "operator '=' not supported for these types: field 't' is a 'type', which has no equality"
+  1 | {t: int} = {t: int}
+    | ^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{t: int} < {t: int}"
+error annotation at 0-19: "operator '<' not supported for these types: field 't' is a 'type', which has no order"
+  1 | {t: int} < {t: int}
+    | ^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{a: {xs: [1]}} = {a: {xs: [1]}}"
+error annotation at 0-31: "operator '=' not supported for these types: field 'a.xs' is a list"
+  1 | {a: {xs: [1]}} = {a: {xs: [1]}}
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{a: {t: int}} = {a: {t: int}}"
+error annotation at 0-29: "operator '=' not supported for these types: field 'a.t' is a 'type', which has no equality"
+  1 | {a: {t: int}} = {a: {t: int}}
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "people.({age} = {age: 20})"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "age" : int? @ (A,)
+  %2 = projection from %0 {age: %1} : {age: int?} @ (A,)
+  %3 = literal 20 : int
+  %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+  %5 = projection from %0 {age: %4} : {age: int} @ (A,)
+  %6 = function = %2 %5 : bool? @ (A,)
+graph root %6
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "age"  : int? @ (A,)  alignments (A)  span 9-12  tree int?@(A)
+  %2 projection  : {age: int?} @ (A,)  alignments (A)  span 8-13  tree struct@(A){age: int?}
+  %3 literal "20"  : int  span 22-24  tree int
+  %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 22-24  tree int@(A)
+  %5 projection  : {age: int} @ (A,)  alignments (A)  span 16-25  tree struct@(A){age: int}
+  %6 function "="  : bool? @ (A,)  alignments (A)  span 8-25  tree bool?@(A)
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 age
+  %3 -> %4 producer
+  %0 -> %4 donor shape=true
+  %0 -> %5 input shape=true
+  %4 -> %5 age
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool?@(A)
+result [false,null,true]
+hover
+  0-26 bool?@(A)
+  0-6 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  8-25 bool?@(A)
+  8-13 struct@(A){age: int?}
+  9-12 int?@(A)
+  16-25 struct@(A){age: int}
+  17-24 int@(A)
+  22-24 int@(A)
+
+query "people[{name} < {name: \\"C\\"}].name"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = projection from %0 {name: %1} : {name: text} @ (A,)
+  %3 = literal 'C' : text
+  %4 = lift %3 to %0 zip_depth 0 : text @ (A,)
+  %5 = projection from %0 {name: %4} : {name: text} @ (A,)
+  %6 = function < %2 %5 : bool @ (A,)
+  %7 = filter %0 by %6 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+  %8 = field_access %7 "name" : text @ (C,)
+graph root %8
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 8-12  tree text@(A)
+  %2 projection  : {name: text} @ (A,)  alignments (A)  span 7-13  tree struct@(A){name: text}
+  %3 literal "\\"C\\""  : text  span 23-26  tree text
+  %4 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 23-26  tree text@(A)
+  %5 projection  : {name: text} @ (A,)  alignments (A)  span 16-27  tree struct@(A){name: text}
+  %6 function "<"  : bool @ (A,)  alignments (A)  span 7-27  tree bool@(A)
+  %7 filter  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)  alignments (C)  span 6-28  tree struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %8 field_access "name"  : text @ (C,)  alignments (C)  span 0-33  tree text@(C)
+  %0 -> %1 producer
+  %0 -> %2 input shape=true
+  %1 -> %2 name
+  %3 -> %4 producer
+  %0 -> %4 donor shape=true
+  %0 -> %5 input shape=true
+  %4 -> %5 name
+  %2 -> %6 left
+  %5 -> %6 right
+  %0 -> %7 input
+  %6 -> %7 predicate
+  %7 -> %8 producer
+result type text@(C)
+result ["Ada","Bo"]
+hover
+  0-33 text@(A)
+  0-28 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  0-6 struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  7-27 bool@(C)
+  7-13 struct@(C){name: text}
+  8-12 text@(C)
+  16-27 struct@(C){name: text}
+  17-26 text@(C)
+  23-26 text@(C)
+
+query "transcripts = {marks: [8]}"
+error annotation at 0-26: "operator '=' not supported for these types: field 'marks' is a list"
+  1 | transcripts = {marks: [8]}
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+`;
+
 exports[`python/tests/queries.py > type_values 1`] = `
 
 query "int"
@@ -41932,6 +43486,66 @@ hover
   10-20 bool@(E)
   10-14 text@(E)
   17-20 text@(E)
+
+query "customers[{country, name} < {country: \\"NL\\", name: \\"C\\"}].name"
+plan
+  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "country" : text @ (A,)
+  %2 = field_access %0 "name" : text @ (A,)
+  %3 = projection from %0 {country: %1, name: %2} : {country: text, name: text} @ (A,)
+  %4 = literal 'NL' : text
+  %5 = lift %4 to %0 zip_depth 0 : text @ (A,)
+  %6 = literal 'C' : text
+  %7 = lift %6 to %0 zip_depth 0 : text @ (A,)
+  %8 = projection from %0 {country: %5, name: %7} : {country: text, name: text} @ (A,)
+  %9 = function < %3 %8 : bool @ (A,)
+  %10 = filter %0 by %9 : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)
+  %11 = field_access %10 "name" : text @ (E,)
+graph root %11
+  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %1 field_access "country"  : text @ (A,)  alignments (A)  span 11-18  tree text@(A)
+  %2 field_access "name"  : text @ (A,)  alignments (A)  span 20-24  tree text@(A)
+  %3 projection  : {country: text, name: text} @ (A,)  alignments (A)  span 10-25  tree struct@(A){country: text, name: text}
+  %4 literal "\\"NL\\""  : text  span 38-42  tree text
+  %5 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 38-42  tree text@(A)
+  %6 literal "\\"C\\""  : text  span 50-53  tree text
+  %7 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 50-53  tree text@(A)
+  %8 projection  : {country: text, name: text} @ (A,)  alignments (A)  span 28-54  tree struct@(A){country: text, name: text}
+  %9 function "<"  : bool @ (A,)  alignments (A)  span 10-54  tree bool@(A)
+  %10 filter  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)  alignments (E)  span 9-55  tree struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %11 field_access "name"  : text @ (E,)  alignments (E)  span 0-60  tree text@(E)
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %0 -> %3 input shape=true
+  %1 -> %3 country
+  %2 -> %3 name
+  %4 -> %5 producer
+  %0 -> %5 donor shape=true
+  %6 -> %7 producer
+  %0 -> %7 donor shape=true
+  %0 -> %8 input shape=true
+  %5 -> %8 country
+  %7 -> %8 name
+  %3 -> %9 left
+  %8 -> %9 right
+  %0 -> %10 input
+  %9 -> %10 predicate
+  %10 -> %11 producer
+result type text@(E)
+result ["Alice","Bob"]
+hover
+  0-60 text@(A)
+  0-55 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  0-9 struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  10-54 bool@(E)
+  10-25 struct@(E){country: text, name: text}
+  11-18 text@(E)
+  20-24 text@(E)
+  28-54 struct@(E){country: text, name: text}
+  29-42 text@(E)
+  38-42 text@(E)
+  44-53 text@(E)
+  50-53 text@(E)
 
 query "customers[any(orders.status = \\"pending\\")].name"
 plan

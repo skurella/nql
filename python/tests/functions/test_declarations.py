@@ -6,7 +6,7 @@ from nql.functions.kernels import ScalarSignature
 from nql.functions.signatures import Signature
 from nql.types.catalog import Comparison
 from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG, DefaultTypeCatalog
-from nql.types.element import PrimitiveType
+from nql.types.element import BOOL, FieldDef, PrimitiveType, StructType
 from nql.types.type import NqlType
 from nql.values import Value
 
@@ -129,4 +129,32 @@ def test_a_primitive_with_equality_and_no_order_has_equal_but_not_less_than() ->
     assert equal.apply((1, 2), (1, 2)) is True
     assert SCALAR_FUNCTIONS["<"].signature_for((argument, argument), type_catalog) == (
         "operator '<' not supported for these types"
+    )
+
+
+def test_a_struct_field_with_equality_and_no_order_has_equal_but_not_less_than() -> None:
+    point = PrimitiveType("point")
+    type_catalog = DefaultTypeCatalog(
+        primitives=(INT, point),
+        conversions=(),
+        comparisons=(
+            Comparison(INT, lambda value: value, ordered=True),
+            Comparison(point, lambda value: value, ordered=False),
+        ),
+    )
+    struct = NqlType(
+        StructType(
+            fields=(
+                FieldDef("p", NqlType(point, optional=False)),
+                FieldDef("n", NqlType(INT, optional=True)),
+            )
+        ),
+        optional=False,
+    )
+    equal = SCALAR_FUNCTIONS["="].signature_for((struct, struct), type_catalog)
+    assert isinstance(equal, ScalarSignature)
+    assert equal.result == NqlType(BOOL, optional=True)
+    assert equal.apply({"p": (1, 2), "n": None}, {"p": (1, 3), "n": 1}) is False
+    assert SCALAR_FUNCTIONS["<"].signature_for((struct, struct), type_catalog) == (
+        "operator '<' not supported for these types: field 'p' is a 'point', which has no order"
     )

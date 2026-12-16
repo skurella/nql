@@ -1627,6 +1627,76 @@ OPTIONAL_QUERIES = Queries(
 )
 
 
+STRUCT_COMPARISON_QUERIES = Queries(
+    "struct_comparisons",
+    OPTIONAL,
+    [
+        # Two structs of one type compare field by field.
+        "{a: 1, b: 2} = {a: 1, b: 2}",
+        "{a: 1, b: 2} != {a: 1, b: 3}",
+        "{a: 1, b: 2} < {a: 1, b: 3}",
+        "{a: 2, b: 0} < {a: 1, b: 9}",
+        "{a: 1, b: 2} <= {a: 1, b: 2}",
+        '{a: "x", b: true} > {a: "x", b: false}',
+        "{s: {x: 1, y: 2}} < {s: {x: 1, y: 3}}",
+        "{s: {x: 1, y: 2}} >= {s: {x: 1, y: 2}}",
+        "{} = {}",
+        "{} < {}",
+        # Fields that may be null, at any level, make the result optional.
+        "people.{age} = {age: 36}",
+        "people.{age} < {age: 30}",
+        'people.{address} = {address: {city: "Paris"}}',
+        'people.{name, age} > {name: "Bo", age: 0}',
+        'people.address = {city: "London"}',
+        "r = r5",
+        "r5 = r5",
+        "rows = {f: 5}",
+        # A null field decides only when it is reached before the result: for
+        # `=`, a field that differs gives false wherever it is.
+        "{a: mark, b: 1} = {a: 6, b: 2}",
+        "{a: mark, b: 1} = {a: 6, b: 1}",
+        "{a: mark, b: 1} = {a: mark, b: 2}",
+        "{a: mark} = {a: mark}",
+        "{a: mark, b: 1} != {a: 6, b: 2}",
+        "{a: 1, b: mark} <= {a: 1, b: 0}",
+        "r < r5",
+        'people.{address, name} = {address: {city: "Paris"}, name: "Bo"}',
+        "{a: 1, b: mark} < {a: 2, b: 0}",
+        "{a: mark, b: 1} < {a: 2, b: 0}",
+        "{a: mark, b: 1} < {a: mark, b: 2}",
+        # An error value in a field: as `and` for `=`, in order for `<`.
+        "{a: 1 // 0, b: 1} = {a: 1, b: 2}",
+        "{a: 1 // 0, b: mark} = {a: 1, b: 1}",
+        "{a: {x: 1 // 0}, b: 1} = {a: {x: 1}, b: 2}",
+        "{a: 1, b: 1 // 0} < {a: 2, b: 0}",
+        "{a: mark, b: 1 // 0} < {a: 1, b: 0}",
+        "{a: 1 // 0, b: 1} < {a: mark, b: 0}",
+        # NaN and -0.0 in a field compare as they do alone.
+        "{a: 1e400 - 1e400} = {a: 1e400 - 1e400}",
+        "{a: 1e400} < {a: 1e400 - 1e400}",
+        "{a: 0.0} = {a: -0.0}",
+        # Errors: different types, field order or field names; no cast inside
+        # a struct; a field that is a list or has no equality or order.
+        "{a: 1} = {b: 1}",
+        "{a: 1, b: 2} = {b: 2, a: 1}",
+        "{a: 1} = {a: 1, b: 2}",
+        "{a: 1} = {a: 1.0}",
+        "{a: 1} = 1",
+        '{a: 1} = {a: "1"}',
+        "{xs: [1, 2]} = {xs: [1, 2]}",
+        "people.{scores} = people.{scores}",
+        "{t: int} = {t: int}",
+        "{t: int} < {t: int}",
+        "{a: {xs: [1]}} = {a: {xs: [1]}}",
+        "{a: {t: int}} = {a: {t: int}}",
+        # Pointwise, one side lifted.
+        "people.({age} = {age: 20})",
+        'people[{name} < {name: "C"}].name',
+        "transcripts = {marks: [8]}",
+    ],
+)
+
+
 CAST_QUERIES = Queries(
     "casts",
     CASTS,

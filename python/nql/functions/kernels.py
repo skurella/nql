@@ -11,8 +11,9 @@ from dataclasses import dataclass, field
 
 from nql.errors import ExecutionError
 from nql.types.catalog import TypeCatalog
+from nql.types.element import PrimitiveType, StructType
 from nql.types.type import NqlType
-from nql.values import ErrorValue, Value
+from nql.values import ErrorValue, Value, error_among
 
 
 def attempt(compute: Callable[[], Value]) -> Value:
@@ -129,3 +130,117 @@ class AggregateSignature:
     element: NqlType
     result: NqlType
     apply: AggregateApply
+
+
+# How two values compare in order: -1 when the left comes first, 0 when they
+# are equal, 1 when it comes after; null, or an error value, where that is
+# unknown.
+type OrderOutcome = int | None | ErrorValue
+
+# Whether two values are equal: a bool; null, or an error value, where that is
+# unknown.
+type EqualityOutcome = bool | None | ErrorValue
+
+
+def _of_present[Outcome: Value](
+    compare_present: Callable[[Value, Value], Outcome],
+) -> Callable[[Value, Value], Outcome | None | ErrorValue]:
+    """`compare_present` of two values, unless one is an error value or
+    null: then that error (the left one first), or null."""
+
+    def compare(left: Value, right: Value) -> Outcome | None | ErrorValue:
+        if (error := error_among((left, right))) is not None:
+            return error
+        if left is None:
+            return None
+        if right is None:
+            return None
+        return compare_present(left, right)
+
+    return compare
+
+
+def compare_in_order(
+    element: NqlType, type_catalog: TypeCatalog
+) -> Callable[[Value, Value], OrderOutcome]:
+    """How two values of `element`, an ordered type that is not a list,
+    compare in order (docs/language/operators.md): a primitive's present
+    values as the type catalog's `Comparison` orders them; a struct field by
+    field, the first field whose sides are not equal deciding. A value that is
+    an error value, or else null, gives that error or null: for a field, only
+    when it is reached before the result is decided."""
+    match element.kind:
+        case PrimitiveType() as primitive:
+            comparison = type_catalog.comparison(primitive)
+            assert comparison is not None, f"{primitive.name} has no comparison"
+            assert comparison.ordered, f"{primitive.name} is not ordered"
+            compare_as = comparison.compare_as
+
+            def compare_present(left: Value, right: Value) -> OrderOutcome:
+                left_as, right_as = compare_as(left), compare_as(right)
+                return (left_as > right_as) - (left_as < right_as)
+
+        case StructType(fields=fields):
+            field_compares = tuple(
+                (field_def.name, compare_in_order(field_def.field_type, type_catalog))
+                for field_def in fields
+            )
+
+            def compare_present(left: Value, right: Value) -> OrderOutcome:
+                assert isinstance(left, dict)
+                assert isinstance(right, dict)
+                for name, compare in field_compares:
+                    outcome = compare(left[name], right[name])
+                    if outcome != 0:
+                        return outcome
+                return 0
+
+        case kind:
+            raise AssertionError(f"compare in order: {kind} is not ordered")
+
+    return _of_present(compare_present)
+
+
+def compare_for_equality(
+    element: NqlType, type_catalog: TypeCatalog
+) -> Callable[[Value, Value], EqualityOutcome]:
+    """Whether two values of `element`, a type with equality that is not a
+    list, are equal (docs/language/operators.md): a primitive's present
+    values as the type catalog's `Comparison` says; a struct's fields
+    combined as by `and`, so a field that differs gives `false` wherever it
+    is, and otherwise a field that is an error value, or else null, gives
+    that error or null. A value that is an error value, or else null, gives
+    that error or null."""
+    match element.kind:
+        case PrimitiveType() as primitive:
+            comparison = type_catalog.comparison(primitive)
+            assert comparison is not None, f"{primitive.name} has no comparison"
+            compare_as = comparison.compare_as
+
+            def compare_present(left: Value, right: Value) -> EqualityOutcome:
+                return compare_as(left) == compare_as(right)
+
+        case StructType(fields=fields):
+            field_compares = tuple(
+                (field_def.name, compare_for_equality(field_def.field_type, type_catalog))
+                for field_def in fields
+            )
+
+            def compare_present(left: Value, right: Value) -> EqualityOutcome:
+                assert isinstance(left, dict)
+                assert isinstance(right, dict)
+                outcomes: list[Value] = [
+                    compare(left[name], right[name]) for name, compare in field_compares
+                ]
+                if any(outcome is False for outcome in outcomes):
+                    return False
+                if (error := error_among(outcomes)) is not None:
+                    return error
+                if any(outcome is None for outcome in outcomes):
+                    return None
+                return True
+
+        case kind:
+            raise AssertionError(f"test equality: {kind} has no equality")
+
+    return _of_present(compare_present)

@@ -8,7 +8,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, ClassVar
+from typing import ClassVar
 
 from nql.errors import AnnotationError, UnsupportedError, singleton_message
 from nql.functions.kernels import (
@@ -18,6 +18,8 @@ from nql.functions.kernels import (
     ScalarApply,
     ScalarOp,
     ScalarSignature,
+    compare_for_equality,
+    compare_in_order,
 )
 from nql.functions.signatures import (
     NoSignature,
@@ -31,7 +33,7 @@ from nql.span import Span
 from nql.types.alignments import with_fresh_first_lists
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 from nql.types.catalog import Conversion, TypeCatalog
-from nql.types.element import BOOL, FieldDef, PrimitiveType, StructType
+from nql.types.element import BOOL, FieldDef, ListType, PrimitiveType, StructType
 from nql.types.type import (
     NqlType,
     cardinality_of,
@@ -40,6 +42,8 @@ from nql.types.type import (
     element_of,
     is_optional_at,
     is_optional_from,
+    optional_anywhere,
+    same_type,
     strip,
     struct_element,
     wrap,
@@ -303,10 +307,13 @@ class DeclaredScalarFunction(ScalarFunction):
 
 @dataclass(frozen=True)
 class EqualityFunction(ScalarFunction):
-    """`=` (`equal`) or `!=`: whether two values of one primitive with
-    equality are equal, as the type catalog's `Comparison` for it says. An
-    argument of another primitive is converted by an implicit cast where one
-    is declared: `1 = 1.0` compares two floats."""
+    """`=` (`equal`) or `!=`: whether two values with equality are equal
+    (`compare_for_equality`). Two values of one primitive with equality
+    compare as the type catalog's `Comparison` for it says; an argument of
+    another primitive is converted by an implicit cast where one is
+    declared: `1 = 1.0` compares two floats. Two structs compare when they
+    are the same type apart from `?`, every field with equality, field by
+    field."""
 
     equal: bool = field(kw_only=True)
 
@@ -317,32 +324,36 @@ class EqualityFunction(ScalarFunction):
     def signature_for(
         self, arguments: tuple[NqlType, ...], type_catalog: TypeCatalog
     ) -> ScalarSignature | str:
-        # One signature per primitive with equality, two of it giving a bool.
-        signatures: list[Signature[ScalarApply]] = []
-        for primitive in _primitives_with_equality(type_catalog):
-            comparison = type_catalog.comparison(primitive)
-            assert comparison is not None
-            signatures.append(
-                Signature(
-                    (primitive, primitive),
-                    BOOL,
-                    _equality(comparison.compare_as, equal=self.equal),
-                    parameter_names=_LEFT_RIGHT,
-                )
-            )
-        return _chosen_signature(self, tuple(signatures), arguments, type_catalog)
+        def apply_for(element: NqlType) -> ScalarApply:
+            compare = compare_for_equality(element, type_catalog)
+
+            def apply(left: Value, right: Value) -> Value:
+                match compare(left, right):
+                    case bool(equal):
+                        return equal == self.equal
+                    case unknown:
+                        return unknown
+
+            return apply
+
+        return _comparison_signature(
+            self, arguments, type_catalog, ordered=False, apply_for=apply_for
+        )
 
 
 @dataclass(frozen=True)
 class OrderFunction(ScalarFunction):
-    """`<`, `<=`, `>` or `>=`: whether two values of one ordered primitive
-    are in the order `holds` says, as the type catalog's `Comparison` for
-    it orders them. `holds` is the Python comparison (`operator.lt` for `<`)
-    that holds between the left value's place and the right's. An argument of another
-    primitive is converted by an implicit cast where one is declared:
-    `1 < 1.5` compares two floats."""
+    """`<`, `<=`, `>` or `>=`: whether two ordered values are in the order
+    `holds` says (`compare_in_order`). `holds` is the Python comparison
+    (`operator.lt` for `<`) that holds between the sign of the left value's
+    place against the right's (-1 before, 0 equal, 1 after) and 0. Two
+    values of one ordered primitive compare as the type catalog's
+    `Comparison` for it orders them; an argument of another primitive is
+    converted by an implicit cast where one is declared: `1 < 1.5` compares
+    two floats. Two structs compare when they are the same type apart from
+    `?`, every field ordered, field by field."""
 
-    holds: Callable[[Any, Any], bool] = field(kw_only=True)
+    holds: Callable[[int, int], bool] = field(kw_only=True)
 
     @property
     def arities(self) -> frozenset[int]:
@@ -351,55 +362,134 @@ class OrderFunction(ScalarFunction):
     def signature_for(
         self, arguments: tuple[NqlType, ...], type_catalog: TypeCatalog
     ) -> ScalarSignature | str:
-        # One signature per ordered primitive, two of it giving a bool.
-        signatures: list[Signature[ScalarApply]] = []
-        for primitive in _primitives_with_equality(type_catalog):
-            comparison = type_catalog.comparison(primitive)
-            assert comparison is not None
-            if comparison.ordered:
-                signatures.append(
-                    Signature(
-                        (primitive, primitive),
-                        BOOL,
-                        _order(comparison.compare_as, self.holds),
-                        parameter_names=_LEFT_RIGHT,
-                    )
-                )
-        return _chosen_signature(self, tuple(signatures), arguments, type_catalog)
+        def apply_for(element: NqlType) -> ScalarApply:
+            compare = compare_in_order(element, type_catalog)
+
+            def apply(left: Value, right: Value) -> Value:
+                match compare(left, right):
+                    case int(sign):
+                        return self.holds(sign, 0)
+                    case unknown:
+                        return unknown
+
+            return apply
+
+        return _comparison_signature(
+            self, arguments, type_catalog, ordered=True, apply_for=apply_for
+        )
 
 
 # The names of a binary operator's parameters.
 _LEFT_RIGHT = ("left", "right")
 
 
-def _primitives_with_equality(type_catalog: TypeCatalog) -> tuple[PrimitiveType, ...]:
-    """The primitives with equality: the language's `bool` and the type
-    catalog's that have a `Comparison`."""
-    return tuple(
-        primitive
-        for primitive in (BOOL, *type_catalog.primitives)
-        if type_catalog.comparison(primitive) is not None
+def _comparison_signature(
+    function: ScalarFunction,
+    arguments: tuple[NqlType, ...],
+    type_catalog: TypeCatalog,
+    *,
+    ordered: bool,
+    apply_for: Callable[[NqlType], ScalarApply],
+) -> ScalarSignature | str:
+    """A comparison's signature for two arguments: an order (`ordered`) or
+    equality. Two structs of one type apart from `?` take each argument's
+    own type, and the result may be null where either may be at any level.
+    Otherwise one signature per primitive with an order (or equality), two
+    of it giving a bool, chosen with implicit casts (`_chosen_signature`).
+    `apply_for` gives the implementation for an element type."""
+    # Two structs of one type apart from `?`.
+    match arguments:
+        case (
+            NqlType(kind=StructType()) as left,
+            NqlType(kind=StructType()) as right,
+        ) if same_type(left, right, alignments=False, optional=False):
+            return _struct_comparison_signature(
+                function, left, right, type_catalog, ordered=ordered, apply_for=apply_for
+            )
+        case _:
+            pass
+
+    # Two values of one primitive with the order (or equality), after an
+    # implicit cast.
+    signatures: list[Signature[ScalarApply]] = []
+    for primitive in (BOOL, *type_catalog.primitives):
+        element = NqlType(primitive, optional=False)
+        if comparison_problem(element, type_catalog, ordered=ordered) is not None:
+            continue
+        signatures.append(
+            Signature((primitive, primitive), BOOL, apply_for(element), parameter_names=_LEFT_RIGHT)
+        )
+    return _chosen_signature(function, tuple(signatures), arguments, type_catalog)
+
+
+def _struct_comparison_signature(
+    function: ScalarFunction,
+    left: NqlType,
+    right: NqlType,
+    type_catalog: TypeCatalog,
+    *,
+    ordered: bool,
+    apply_for: Callable[[NqlType], ScalarApply],
+) -> ScalarSignature | str:
+    """A comparison's signature for two structs of one type apart from `?`:
+    each parameter takes its argument's own type, and the result may be null
+    where either struct may be at any level."""
+    if (problem := comparison_problem(left, type_catalog, ordered=ordered)) is not None:
+        return f"operator '{function.name}' not supported for these types: {problem}"
+    return ScalarSignature(
+        declared_by=function,
+        parameters=(left, right),
+        result=NqlType(BOOL, optional=optional_anywhere(left) or optional_anywhere(right)),
+        apply=apply_for(NqlType(left.kind, optional=False)),
+        parameter_names=_LEFT_RIGHT,
     )
 
 
-def _equality(compare_as: Callable[[Value], Any], *, equal: bool) -> ScalarApply:
-    """Whether two present values are equal (`equal`) or differ, compared as
-    `compare_as` gives them."""
+def comparison_problem(element: NqlType, type_catalog: TypeCatalog, *, ordered: bool) -> str | None:
+    """Why values of `element` have no order (`ordered`) or no equality, or
+    None when they have it: a primitive as the type catalog's `Comparison`
+    for it says; a struct when every field has it; a list never. A field is
+    named by its path: `field 'a.t' is a list`."""
+    trait = "order" if ordered else "equality"
+    match element.kind:
+        case PrimitiveType() as primitive:
+            comparison = type_catalog.comparison(primitive)
+            if comparison is None:
+                return f"'{primitive.name}' has no {trait}"
+            if not ordered:
+                return None
+            if not comparison.ordered:
+                return f"'{primitive.name}' has no {trait}"
+            return None
+        case StructType():
+            return _field_problem(element, "", type_catalog, ordered=ordered)
+        case ListType():
+            return f"a list has no {trait}"
 
-    def apply(left: Value, right: Value) -> Value:
-        return (compare_as(left) == compare_as(right)) == equal
 
-    return apply
-
-
-def _order(compare_as: Callable[[Value], Any], holds: Callable[[Any, Any], bool]) -> ScalarApply:
-    """Whether `holds` holds between two present values, compared as
-    `compare_as` gives them."""
-
-    def apply(left: Value, right: Value) -> Value:
-        return holds(compare_as(left), compare_as(right))
-
-    return apply
+def _field_problem(
+    struct: NqlType, path: str, type_catalog: TypeCatalog, *, ordered: bool
+) -> str | None:
+    """Why a field of `struct`, whose fields' paths start with `path`, has
+    no order (`ordered`) or no equality, or None when every field has it."""
+    struct_kind = struct.kind
+    assert isinstance(struct_kind, StructType)
+    trait = "order" if ordered else "equality"
+    for field_def in struct_kind.fields:
+        field_path = f"{path}{field_def.name}"
+        match field_def.field_type.kind:
+            case ListType():
+                return f"field '{field_path}' is a list"
+            case StructType():
+                nested = _field_problem(
+                    field_def.field_type, f"{field_path}.", type_catalog, ordered=ordered
+                )
+                if nested is not None:
+                    return nested
+            case PrimitiveType() as primitive:
+                if comparison_problem(field_def.field_type, type_catalog, ordered=ordered):
+                    return f"field '{field_path}' is a '{primitive.name}', which has no {trait}"
+    return None
 
 
 def _chosen_signature(

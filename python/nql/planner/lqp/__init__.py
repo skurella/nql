@@ -455,7 +455,8 @@ class FunctionNode(AbstractLQPNode):
         )
 
         # The arguments and the output share their axes, and the output is
-        # optional where an argument is.
+        # optional where an argument is (and may be where none is: a
+        # comparison of structs with optional fields).
         output_cardinality = cardinality_of(self.output_type)
         for index, argument in enumerate(self.arguments):
             argument_cardinality = cardinality_of(argument.output_type)
@@ -464,9 +465,10 @@ class FunctionNode(AbstractLQPNode):
                 f" differs from output {output_cardinality}"
             )
         any_optional = any(element_of(argument.output_type).optional for argument in self.arguments)
-        assert element_of(self.output_type).optional == any_optional, (
-            "FunctionNode output is not optional exactly where an argument is"
-        )
+        if any_optional:
+            assert element_of(self.output_type).optional, (
+                "FunctionNode output is not optional where an argument is"
+            )
 
 
 @dataclass(eq=False)

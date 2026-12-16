@@ -38,6 +38,9 @@
           "query": "customers[name < \"C\"].name"
         },
         {
+          "query": "customers[{country, name} < {country: \"NL\", name: \"C\"}].name"
+        },
+        {
           "query": "customers[any(orders.status = \"pending\")].name"
         },
         {

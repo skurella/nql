@@ -624,7 +624,9 @@ class NumericGenerator:
 
     def query(self) -> str:
         top = {"big": "int"}
-        kind = self.random.randrange(13)
+        kind = self.random.randrange(14)
+        if kind == 13:
+            return f"rows.({self.struct_comparison()})"
         if kind == 11:
             return f"rows[{self.text_or_bool_comparison(top, 2)}]"
         if kind == 12:
@@ -688,6 +690,50 @@ class NumericGenerator:
             for _ in range(2)
         ]
         return f"{sides[0]} {op} {sides[1]}"
+
+    def struct_comparison(self) -> str:
+        """A comparison of two structs in a step over the rows. Each field
+        has one kind on both sides: an int or a float from the row's fields
+        (`bonus` optional) or literals, a text, a bool, a nested struct, one
+        whose field may be null (`bonus`), or a list, which is rejected. One
+        in twenty values takes another kind, which is rejected too."""
+        names = self.random.sample(["a", "b", "c"], self.random.randrange(0, 4))
+        kinds = [
+            self.random.choice(["int", "float", "text", "bool", "struct", "optional", "list"])
+            for _ in names
+        ]
+
+        def number(numeric_type: str) -> str:
+            for _ in range(20):
+                text, found = self.number(ROW_FIELDS, {}, 1)
+                if found.rstrip("?") == numeric_type:
+                    return text
+            return "1" if numeric_type == "int" else "1.0"
+
+        def value(kind: str) -> str:
+            if self.random.random() < 0.05:
+                kind = self.random.choice(["int", "text"])
+            match kind:
+                case "int" | "float":
+                    return number(kind)
+                case "text":
+                    return self.random.choice(TEXTS)
+                case "bool":
+                    return self.random.choice(["true", "false", "(mark > 7)", "(bonus > 1)"])
+                case "struct":
+                    return f"{{x: {number('int')}}}"
+                case "optional":
+                    return self.random.choice(["{x: bonus}", "{x: (bonus + 1)}", "{x: 2}"])
+                case _:
+                    return "rows.mark"
+
+        def struct() -> str:
+            fields = ", ".join(
+                f"{name}: {value(kind)}" for name, kind in zip(names, kinds, strict=True)
+            )
+            return "{" + fields + "}"
+
+        return f"{struct()} {self.random.choice(COMPARISONS)} {struct()}"
 
     def present(self, text: str, numeric_type: str) -> str:
         if numeric_type.endswith("?") and self.random.random() < 0.95:

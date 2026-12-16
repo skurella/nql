@@ -11,7 +11,7 @@ The table gives the built-in operators' element signatures. Here `numeric`
 means `int` or `float`. Other operand types are annotation errors: text and
 timestamps have only the comparisons, bool has those and `not`, `and`, `or`,
 a [type](primitives.md#types-as-values) has only the postfix `?`, and
-structs have no operators.
+structs have only the comparisons.
 
 | Operator | Operand types | Result type |
 | --- | --- | --- |
@@ -19,8 +19,8 @@ structs have no operators.
 | `+`, `-`, `*`, `%` | numeric, numeric | `int` for two integers, otherwise `float` |
 | `/` | numeric, numeric | `float` |
 | `//` | `int`, `int` | `int` |
-| `<`, `<=`, `>`, `>=` | two values of one ordered primitive, after an implicit cast (`1 < 1.5`) | `bool` |
-| `=`, `!=` | two values of one primitive with equality, after an implicit cast (`1 = 1.0`) | `bool` |
+| `<`, `<=`, `>`, `>=` | two values of one ordered primitive, after an implicit cast (`1 < 1.5`), or two structs of one type | `bool` |
+| `=`, `!=` | two values of one primitive with equality, after an implicit cast (`1 = 1.0`), or two structs of one type | `bool` |
 | `not` | `bool` | `bool` |
 | `and`, `or` | `bool`, `bool` | `bool` |
 | Postfix `?` | `type` | `type` |
@@ -46,6 +46,27 @@ error.
 The default type catalog orders each of its primitives (see
 [Primitives](primitives.md#equality-and-order)): `"Z" < "a"` and
 `false < true` are `true`.
+
+Two structs compare when they are the same type, apart from `?`: the same
+field names, in the same order, with the same types. A struct has equality
+when every field has, and an order when every field has; a field that is a
+list has neither. There is no implicit cast inside a struct:
+`{a: 1} = {a: 1.0}` is an annotation error, and so is
+`{a: 1, b: 2} = {b: 2, a: 1}`. Structs compare field by field:
+
+- `<`, `<=`, `>` and `>=` go through the fields in order: the first field
+  whose two sides are not equal decides, and when all are equal the
+  structs are. A field that is null, or an error value, on either side,
+  reached before the result is decided, makes the result null or that
+  error: with `mark: int?` null, `{a: 1, b: mark} < {a: 2, b: 0}` is
+  `true`, and `{a: mark, b: 1} < {a: 2, b: 0}` is null.
+- `=` and `!=` combine the fields as `and` does: a field that differs
+  decides, wherever it is, so `{a: mark, b: 1} = {a: 6, b: 2}` is `false`,
+  as `mark = 6 and 1 = 2` is. Otherwise a field that is an error value
+  gives that error, and else a field that is null gives null.
+
+The result is optional where a field of either struct, at any level, is:
+`people.{age} = {age: 36}`, with `age: int?`, has type `bool?`.
 
 ## Arithmetic
 

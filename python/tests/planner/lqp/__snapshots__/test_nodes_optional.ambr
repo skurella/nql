@@ -21,7 +21,7 @@
   'AssertPresentNode operand is not optional'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[binary_drops_optional]
-  'FunctionNode output is not optional exactly where an argument is'
+  'FunctionNode output is not optional where an argument is'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[cast_optional_element_to_a_present_one]
   'CastNode output is not optional exactly where its operand is'
@@ -93,5 +93,5 @@
   'ProjectionNode output struct is optional'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[unary_drops_optional]
-  'FunctionNode output is not optional exactly where an argument is'
+  'FunctionNode output is not optional where an argument is'
 # ---
