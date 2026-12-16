@@ -84,3 +84,9 @@ differential executor test old _project vs Struct+Projection on nulls/errors/emp
 - Implementation committed on branch `projection-holds-one-value` (WIP: docs, web, executor differential test, comparisons pending).
 5. Keep `field_access` (owner).
 6. Accept alignment-letter shifts (owner: "I absolutely do NOT care about letters changing, code conciseness and consistency are what matters most").
+
+## Verification so far
+- Executor differential (old `_project` vs StructNode + ProjectionNode, generated values with null lists, error values, empty lists, depths 0-3): 350,324 cases, 0 differ. Script: kept in session scratchpad (diffcheck/executor_diff.py).
+- Playground snapshot, origin/main vs branch: 1520 shared queries; results, errors, hover types identical; result-type letters differ in 5 (accepted, decision 6); plan/graph differ in 706; 4 new corpus queries.
+- querydiff compare origin/main (default sizes): 9882 queries, only `ok -> ok [plan, graph]` (5123); no value, error or outcome change.
+- Pending: larger querydiff run, implementation review, landing page + graph screenshots.
