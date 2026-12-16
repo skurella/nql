@@ -101,3 +101,12 @@ Review round 2: no substantive findings; name-lowering sentence fixed. Plan grap
 PR #183 opened. Tooling re-adds the Claude Code footer to the description on every edit: on merge, pass the description without it as the squash body.
 
 Depth commit (owner asked, to compare): ProjectionNode and LiftNode take `depth`; Context records depth; donor removed. querydiff 40,871 queries: only ok -> ok [plan, graph] (33,120). Lift-depth executor differential 100,000 cases, 0 differ. Pending: owner confirms depth shown on every projection/lift line; owner comment on GroupFunction.build length.
+
+## Decision: `group` keeps its `{}` special cases
+
+The owner asked whether `group` could rely on `apply_argument` lifting the
+struct rather than special-casing `{}` (the lifted-`{}` arm of the key match
+and the `if not output_fields` branch). After the alternatives were laid out
+(read the key's fields only when checking one; a `Call.struct(fields, to)`
+sharing the builder's struct construction), the owner decided: the special
+case may remain in `group`.
