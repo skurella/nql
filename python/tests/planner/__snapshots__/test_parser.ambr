@@ -1934,6 +1934,38 @@
   
   '''
 # ---
+# name: test_parse_it_reserved[count(xs, it: 1)]
+  '''
+  'it' is a reserved word and cannot name a field
+  
+  1 | count(xs, it: 1)
+    |           ^^
+  '''
+# ---
+# name: test_parse_it_reserved[f(it: 1)]
+  '''
+  'it' is a reserved word and cannot name a field
+  
+  1 | f(it: 1)
+    |   ^^
+  '''
+# ---
+# name: test_parse_it_reserved[f(x, it: 1)]
+  '''
+  'it' is a reserved word and cannot name a field
+  
+  1 | f(x, it: 1)
+    |      ^^
+  '''
+# ---
+# name: test_parse_it_reserved[group(rows, it: {name})]
+  '''
+  'it' is a reserved word and cannot name a field
+  
+  1 | group(rows, it: {name})
+    |             ^^
+  '''
+# ---
 # name: test_parse_it_reserved[group(t, by: {it})]
   '''
   could not infer the name of the field; give it a name, e.g. {n: ...}
