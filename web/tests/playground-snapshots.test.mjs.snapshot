@@ -11751,20 +11751,6 @@ error annotation at 0-7: "operator '<' not supported for these types"
 check error: the run's error
 hover (none)
 
-query "\\"a\\" < \\"b\\""
-error annotation at 0-9: "operator '<' not supported for these types"
-  1 | "a" < "b"
-    | ^^^^^^^^^
-check error: the run's error
-hover (none)
-
-query "true < false"
-error annotation at 0-12: "operator '<' not supported for these types"
-  1 | true < false
-    | ^^^^^^^^^^^^
-check error: the run's error
-hover (none)
-
 query "1 = \\"a\\""
 error annotation at 0-7: "operator '=' not supported for these types"
   1 | 1 = "a"
@@ -36354,6 +36340,344 @@ hover
   0-4 bool
   7-12 bool
 
+query "\\"a\\" < \\"b\\""
+plan
+  %0 = literal 'a' : text
+  %1 = literal 'b' : text
+  %2 = function < %0 %1 : bool
+graph root %2
+  %0 literal "\\"a\\""  : text  span 0-3  tree text
+  %1 literal "\\"b\\""  : text  span 6-9  tree text
+  %2 function "<"  : bool  span 0-9  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+result type bool
+result true
+hover
+  0-9 bool
+  0-3 text
+  6-9 text
+
+query "\\"Z\\" < \\"a\\""
+plan
+  %0 = literal 'Z' : text
+  %1 = literal 'a' : text
+  %2 = function < %0 %1 : bool
+graph root %2
+  %0 literal "\\"Z\\""  : text  span 0-3  tree text
+  %1 literal "\\"a\\""  : text  span 6-9  tree text
+  %2 function "<"  : bool  span 0-9  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+result type bool
+result true
+hover
+  0-9 bool
+  0-3 text
+  6-9 text
+
+query "\\"a\\" <= \\"a\\""
+plan
+  %0 = literal 'a' : text
+  %1 = literal 'a' : text
+  %2 = function <= %0 %1 : bool
+graph root %2
+  %0 literal "\\"a\\""  : text  span 0-3  tree text
+  %1 literal "\\"a\\""  : text  span 7-10  tree text
+  %2 function "<="  : bool  span 0-10  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+result type bool
+result true
+hover
+  0-10 bool
+  0-3 text
+  7-10 text
+
+query "\\"b\\" >= \\"c\\""
+plan
+  %0 = literal 'b' : text
+  %1 = literal 'c' : text
+  %2 = function >= %0 %1 : bool
+graph root %2
+  %0 literal "\\"b\\""  : text  span 0-3  tree text
+  %1 literal "\\"c\\""  : text  span 7-10  tree text
+  %2 function ">="  : bool  span 0-10  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+result type bool
+result false
+hover
+  0-10 bool
+  0-3 text
+  7-10 text
+
+query "\\"\\" < \\"a\\""
+plan
+  %0 = literal '' : text
+  %1 = literal 'a' : text
+  %2 = function < %0 %1 : bool
+graph root %2
+  %0 literal "\\"\\""  : text  span 0-2  tree text
+  %1 literal "\\"a\\""  : text  span 5-8  tree text
+  %2 function "<"  : bool  span 0-8  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+result type bool
+result true
+hover
+  0-8 bool
+  0-2 text
+  5-8 text
+
+query "true < false"
+plan
+  %0 = literal True : bool
+  %1 = literal False : bool
+  %2 = function < %0 %1 : bool
+graph root %2
+  %0 literal "true"  : bool  span 0-4  tree bool
+  %1 literal "false"  : bool  span 7-12  tree bool
+  %2 function "<"  : bool  span 0-12  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+result type bool
+result false
+hover
+  0-12 bool
+  0-4 bool
+  7-12 bool
+
+query "false < true"
+plan
+  %0 = literal False : bool
+  %1 = literal True : bool
+  %2 = function < %0 %1 : bool
+graph root %2
+  %0 literal "false"  : bool  span 0-5  tree bool
+  %1 literal "true"  : bool  span 8-12  tree bool
+  %2 function "<"  : bool  span 0-12  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+result type bool
+result true
+hover
+  0-12 bool
+  0-5 bool
+  8-12 bool
+
+query "true >= true"
+plan
+  %0 = literal True : bool
+  %1 = literal True : bool
+  %2 = function >= %0 %1 : bool
+graph root %2
+  %0 literal "true"  : bool  span 0-4  tree bool
+  %1 literal "true"  : bool  span 8-12  tree bool
+  %2 function ">="  : bool  span 0-12  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+result type bool
+result true
+hover
+  0-12 bool
+  0-4 bool
+  8-12 bool
+
+query "students.name < \\"C\\""
+plan
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'C' : text
+  %3 = lift %2 to %1 zip_depth 0 : text @ (A,)
+  %4 = function < %1 %3 : bool @ (A,)
+graph root %4
+  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 0-8  tree struct@(A){name: text, cohort: int}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 0-13  tree text@(A)
+  %2 literal "\\"C\\""  : text  span 16-19  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 16-19  tree text@(A)
+  %4 function "<"  : bool @ (A,)  alignments (A)  span 0-19  tree bool@(A)
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %1 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+result type bool@(A)
+result [true,false,false]
+hover
+  0-19 bool@(A)
+  0-13 text@(A)
+  0-8 struct@(A){name: text, cohort: int}
+  16-19 text
+
+query "1e400 - 1e400 = 1e400 - 1e400"
+plan
+  %0 = literal inf : float
+  %1 = literal inf : float
+  %2 = function - %0 %1 : float
+  %3 = literal inf : float
+  %4 = literal inf : float
+  %5 = function - %3 %4 : float
+  %6 = function = %2 %5 : bool
+graph root %6
+  %0 literal "inf"  : float  span 0-5  tree float
+  %1 literal "inf"  : float  span 8-13  tree float
+  %2 function "-"  : float  span 0-13  tree float
+  %3 literal "inf"  : float  span 16-21  tree float
+  %4 literal "inf"  : float  span 24-29  tree float
+  %5 function "-"  : float  span 16-29  tree float
+  %6 function "="  : bool  span 0-29  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+  %3 -> %5 left
+  %4 -> %5 right
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool
+result true
+hover
+  0-29 bool
+  0-13 float
+  0-5 float
+  8-13 float
+  16-29 float
+  16-21 float
+  24-29 float
+
+query "1e400 - 1e400 != 1e400 - 1e400"
+plan
+  %0 = literal inf : float
+  %1 = literal inf : float
+  %2 = function - %0 %1 : float
+  %3 = literal inf : float
+  %4 = literal inf : float
+  %5 = function - %3 %4 : float
+  %6 = function != %2 %5 : bool
+graph root %6
+  %0 literal "inf"  : float  span 0-5  tree float
+  %1 literal "inf"  : float  span 8-13  tree float
+  %2 function "-"  : float  span 0-13  tree float
+  %3 literal "inf"  : float  span 17-22  tree float
+  %4 literal "inf"  : float  span 25-30  tree float
+  %5 function "-"  : float  span 17-30  tree float
+  %6 function "!="  : bool  span 0-30  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+  %3 -> %5 left
+  %4 -> %5 right
+  %2 -> %6 left
+  %5 -> %6 right
+result type bool
+result false
+hover
+  0-30 bool
+  0-13 float
+  0-5 float
+  8-13 float
+  17-30 float
+  17-22 float
+  25-30 float
+
+query "1e400 < 1e400 - 1e400"
+plan
+  %0 = literal inf : float
+  %1 = literal inf : float
+  %2 = literal inf : float
+  %3 = function - %1 %2 : float
+  %4 = function < %0 %3 : bool
+graph root %4
+  %0 literal "inf"  : float  span 0-5  tree float
+  %1 literal "inf"  : float  span 8-13  tree float
+  %2 literal "inf"  : float  span 16-21  tree float
+  %3 function "-"  : float  span 8-21  tree float
+  %4 function "<"  : bool  span 0-21  tree bool
+  %1 -> %3 left
+  %2 -> %3 right
+  %0 -> %4 left
+  %3 -> %4 right
+result type bool
+result true
+hover
+  0-21 bool
+  0-5 float
+  8-21 float
+  8-13 float
+  16-21 float
+
+query "1e400 - 1e400 > 1.0"
+plan
+  %0 = literal inf : float
+  %1 = literal inf : float
+  %2 = function - %0 %1 : float
+  %3 = literal 1.0 : float
+  %4 = function > %2 %3 : bool
+graph root %4
+  %0 literal "inf"  : float  span 0-5  tree float
+  %1 literal "inf"  : float  span 8-13  tree float
+  %2 function "-"  : float  span 0-13  tree float
+  %3 literal "1.0"  : float  span 16-19  tree float
+  %4 function ">"  : bool  span 0-19  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+  %2 -> %4 left
+  %3 -> %4 right
+result type bool
+result true
+hover
+  0-19 bool
+  0-13 float
+  0-5 float
+  8-13 float
+  16-19 float
+
+query "1e400 - 1e400 <= 1e400"
+plan
+  %0 = literal inf : float
+  %1 = literal inf : float
+  %2 = function - %0 %1 : float
+  %3 = literal inf : float
+  %4 = function <= %2 %3 : bool
+graph root %4
+  %0 literal "inf"  : float  span 0-5  tree float
+  %1 literal "inf"  : float  span 8-13  tree float
+  %2 function "-"  : float  span 0-13  tree float
+  %3 literal "inf"  : float  span 17-22  tree float
+  %4 function "<="  : bool  span 0-22  tree bool
+  %0 -> %2 left
+  %1 -> %2 right
+  %2 -> %4 left
+  %3 -> %4 right
+result type bool
+result false
+hover
+  0-22 bool
+  0-13 float
+  0-5 float
+  8-13 float
+  17-22 float
+
+query "0.0 = -0.0"
+plan
+  %0 = literal 0.0 : float
+  %1 = literal 0.0 : float
+  %2 = function - %1 : float
+  %3 = function = %0 %2 : bool
+graph root %3
+  %0 literal "0.0"  : float  span 0-3  tree float
+  %1 literal "0.0"  : float  span 7-10  tree float
+  %2 function "-"  : float  span 6-10  tree float
+  %3 function "="  : bool  span 0-10  tree bool
+  %1 -> %2 operand
+  %0 -> %3 left
+  %2 -> %3 right
+result type bool
+result true
+hover
+  0-10 bool
+  0-3 float
+  6-10 float
+  7-10 float
+
 query "true and false"
 plan
   %0 = literal True : bool
@@ -41573,6 +41897,41 @@ hover
   10-24 bool@(E)
   10-17 text@(E)
   20-24 text@(E)
+
+query "customers[name < \\"C\\"].name"
+plan
+  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = literal 'C' : text
+  %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
+  %4 = function < %1 %3 : bool @ (A,)
+  %5 = filter %0 by %4 : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)
+  %6 = field_access %5 "name" : text @ (E,)
+graph root %6
+  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 10-14  tree text@(A)
+  %2 literal "\\"C\\""  : text  span 17-20  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 17-20  tree text@(A)
+  %4 function "<"  : bool @ (A,)  alignments (A)  span 10-20  tree bool@(A)
+  %5 filter  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)  alignments (E)  span 9-21  tree struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %6 field_access "name"  : text @ (E,)  alignments (E)  span 0-26  tree text@(E)
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 producer
+result type text@(E)
+result ["Alice","Bob"]
+hover
+  0-26 text@(A)
+  0-21 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  0-9 struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  10-20 bool@(E)
+  10-14 text@(E)
+  17-20 text@(E)
 
 query "customers[any(orders.status = \\"pending\\")].name"
 plan

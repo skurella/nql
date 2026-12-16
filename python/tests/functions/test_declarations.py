@@ -1,9 +1,12 @@
 import pytest
 
 from nql.functions.declarations import DeclaredScalarFunction, ScalarAggregateFunction
+from nql.functions.default_catalog import SCALAR_FUNCTIONS
 from nql.functions.kernels import ScalarSignature
 from nql.functions.signatures import Signature
-from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
+from nql.types.catalog import Comparison
+from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG, DefaultTypeCatalog
+from nql.types.element import PrimitiveType
 from nql.types.type import NqlType
 from nql.values import Value
 
@@ -111,3 +114,19 @@ def test_an_aggregate_s_signature_names_its_parameter_as_the_aggregate_does() ->
             optional_result=False,
             takes_error_elements=False,
         )
+
+
+def test_a_primitive_with_equality_and_no_order_has_equal_but_not_less_than() -> None:
+    point = PrimitiveType("point")
+    type_catalog = DefaultTypeCatalog(
+        primitives=(point,),
+        conversions=(),
+        comparisons=(Comparison(point, lambda value: value, ordered=False),),
+    )
+    argument = NqlType(point, optional=False)
+    equal = SCALAR_FUNCTIONS["="].signature_for((argument, argument), type_catalog)
+    assert isinstance(equal, ScalarSignature)
+    assert equal.apply((1, 2), (1, 2)) is True
+    assert SCALAR_FUNCTIONS["<"].signature_for((argument, argument), type_catalog) == (
+        "operator '<' not supported for these types"
+    )

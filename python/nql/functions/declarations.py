@@ -5,9 +5,10 @@ through them; what a node holds for the executor is in
 `nql.functions.kernels`."""
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from nql.errors import AnnotationError, UnsupportedError, singleton_message
 from nql.functions.kernels import (
@@ -43,6 +44,7 @@ from nql.types.type import (
     struct_element,
     wrap,
 )
+from nql.values import Value
 
 
 class Default(Enum):
@@ -296,37 +298,150 @@ class DeclaredScalarFunction(ScalarFunction):
     def signature_for(
         self, arguments: tuple[NqlType, ...], type_catalog: TypeCatalog
     ) -> ScalarSignature | str:
-        # The error texts name an operator, as every scalar function is one.
-        match arguments:
-            case (_,):
-                what, types = f"unary '{self.name}'", "this type"
-            case _:
-                what, types = f"operator '{self.name}'", "these types"
-        kinds = tuple(element_kind(argument) for argument in arguments)
-        match choose_signature(self.signatures, kinds, type_catalog):
-            case NoSignature.NONE_FITS:
-                return f"{what} not supported for {types}"
-            case NoSignature.TIE:
-                return (
-                    f"{what} is ambiguous for {types}:"
-                    " several signatures need the same number of conversions"
+        return _chosen_signature(self, self.signatures, arguments, type_catalog)
+
+
+@dataclass(frozen=True)
+class EqualityFunction(ScalarFunction):
+    """`=` (`equal`) or `!=`: whether two values of one primitive with
+    equality are equal, as the type catalog's `Comparison` for it says. An
+    argument of another primitive is converted by an implicit cast where one
+    is declared: `1 = 1.0` compares two floats."""
+
+    equal: bool = field(kw_only=True)
+
+    @property
+    def arities(self) -> frozenset[int]:
+        return frozenset({2})
+
+    def signature_for(
+        self, arguments: tuple[NqlType, ...], type_catalog: TypeCatalog
+    ) -> ScalarSignature | str:
+        # One signature per primitive with equality, two of it giving a bool.
+        signatures: list[Signature[ScalarApply]] = []
+        for primitive in _primitives_with_equality(type_catalog):
+            comparison = type_catalog.comparison(primitive)
+            assert comparison is not None
+            signatures.append(
+                Signature(
+                    (primitive, primitive),
+                    BOOL,
+                    _equality(comparison.compare_as, equal=self.equal),
+                    parameter_names=_LEFT_RIGHT,
                 )
-            case SignatureChoice(signature=declared):
-                pass
-        # Each parameter takes its argument converted to the declared
-        # primitive; a null argument gives null.
-        return ScalarSignature(
-            declared_by=self,
-            parameters=tuple(
-                NqlType(parameter, optional=argument.optional)
-                for parameter, argument in zip(declared.parameters, arguments, strict=True)
-            ),
-            result=NqlType(
-                declared.result, optional=any(argument.optional for argument in arguments)
-            ),
-            apply=declared.apply,
-            parameter_names=declared.parameter_names,
-        )
+            )
+        return _chosen_signature(self, tuple(signatures), arguments, type_catalog)
+
+
+@dataclass(frozen=True)
+class OrderFunction(ScalarFunction):
+    """`<`, `<=`, `>` or `>=`: whether two values of one ordered primitive
+    are in the order `holds` says, as the type catalog's `Comparison` for
+    it orders them. `holds` is the Python comparison (`operator.lt` for `<`)
+    that holds between the left value's place and the right's. An argument of another
+    primitive is converted by an implicit cast where one is declared:
+    `1 < 1.5` compares two floats."""
+
+    holds: Callable[[Any, Any], bool] = field(kw_only=True)
+
+    @property
+    def arities(self) -> frozenset[int]:
+        return frozenset({2})
+
+    def signature_for(
+        self, arguments: tuple[NqlType, ...], type_catalog: TypeCatalog
+    ) -> ScalarSignature | str:
+        # One signature per ordered primitive, two of it giving a bool.
+        signatures: list[Signature[ScalarApply]] = []
+        for primitive in _primitives_with_equality(type_catalog):
+            comparison = type_catalog.comparison(primitive)
+            assert comparison is not None
+            if comparison.ordered:
+                signatures.append(
+                    Signature(
+                        (primitive, primitive),
+                        BOOL,
+                        _order(comparison.compare_as, self.holds),
+                        parameter_names=_LEFT_RIGHT,
+                    )
+                )
+        return _chosen_signature(self, tuple(signatures), arguments, type_catalog)
+
+
+# The names of a binary operator's parameters.
+_LEFT_RIGHT = ("left", "right")
+
+
+def _primitives_with_equality(type_catalog: TypeCatalog) -> tuple[PrimitiveType, ...]:
+    """The primitives with equality: the language's `bool` and the type
+    catalog's that have a `Comparison`."""
+    return tuple(
+        primitive
+        for primitive in (BOOL, *type_catalog.primitives)
+        if type_catalog.comparison(primitive) is not None
+    )
+
+
+def _equality(compare_as: Callable[[Value], Any], *, equal: bool) -> ScalarApply:
+    """Whether two present values are equal (`equal`) or differ, compared as
+    `compare_as` gives them."""
+
+    def apply(left: Value, right: Value) -> Value:
+        return (compare_as(left) == compare_as(right)) == equal
+
+    return apply
+
+
+def _order(compare_as: Callable[[Value], Any], holds: Callable[[Any, Any], bool]) -> ScalarApply:
+    """Whether `holds` holds between two present values, compared as
+    `compare_as` gives them."""
+
+    def apply(left: Value, right: Value) -> Value:
+        return holds(compare_as(left), compare_as(right))
+
+    return apply
+
+
+def _chosen_signature(
+    function: ScalarFunction,
+    signatures: tuple[Signature[ScalarApply], ...],
+    arguments: tuple[NqlType, ...],
+    type_catalog: TypeCatalog,
+) -> ScalarSignature | str:
+    """`function`'s signature for `arguments`: the one of the declared
+    `signatures` needing the fewest implicit conversions
+    (`choose_signature`), each parameter taking its argument converted to
+    the declared primitive, and a null argument giving null; or the message
+    saying why there is none."""
+    # The error texts name an operator, as every scalar function is one.
+    match arguments:
+        case (_,):
+            what, types = f"unary '{function.name}'", "this type"
+        case _:
+            what, types = f"operator '{function.name}'", "these types"
+    kinds = tuple(element_kind(argument) for argument in arguments)
+    if not signatures:
+        return f"{what} not supported for {types}"
+    match choose_signature(signatures, kinds, type_catalog):
+        case NoSignature.NONE_FITS:
+            return f"{what} not supported for {types}"
+        case NoSignature.TIE:
+            return (
+                f"{what} is ambiguous for {types}:"
+                " several signatures need the same number of conversions"
+            )
+        case SignatureChoice(signature=declared):
+            pass
+    return ScalarSignature(
+        declared_by=function,
+        parameters=tuple(
+            NqlType(parameter, optional=argument.optional)
+            for parameter, argument in zip(declared.parameters, arguments, strict=True)
+        ),
+        result=NqlType(declared.result, optional=any(argument.optional for argument in arguments)),
+        apply=declared.apply,
+        parameter_names=declared.parameter_names,
+    )
 
 
 def _converted(call: Call, argument: Argument, element: NqlType, parameter: NqlType) -> lqp.LQPNode:

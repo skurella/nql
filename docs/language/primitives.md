@@ -20,6 +20,18 @@ Values also come from catalog fields, and operators yield `int`, `float` and
 `bool`. There is no `null` literal. Any type can be
 [optional](optional-values.md).
 
+## Equality and order
+
+How values compare is in [Operators](operators.md#comparisons). The
+default type catalog orders each of its primitives:
+
+| Primitive | Order |
+| --- | --- |
+| `int` | By value. |
+| `float` | By value; NaN after every other float, infinity included, and NaN equals itself. `0.0 = -0.0`. |
+| `text` | By code point: `"Z" < "a"`. |
+| `timestamp` | In time order, whatever the offset and precision; one without an offset is in UTC. |
+
 ## Types as values
 
 A type is a value too, of the primitive type `type`. The name of each

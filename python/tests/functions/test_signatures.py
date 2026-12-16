@@ -53,6 +53,7 @@ def _type_catalog(*implicit: tuple[PrimitiveType, PrimitiveType]) -> TypeCatalog
         conversions=tuple(
             Conversion(source, target, implicit=True, apply=_convert) for source, target in implicit
         ),
+        comparisons=(),
     )
 
 
@@ -115,6 +116,7 @@ def test_a_conversion_not_declared_implicit_does_not_fit() -> None:
     type_catalog = DefaultTypeCatalog(
         primitives=(INT, FLOAT),
         conversions=(Conversion(INT, FLOAT, implicit=False, apply=_convert),),
+        comparisons=(),
     )
     assert _choice(_arithmetic(FLOAT), (INT, FLOAT), type_catalog) is NoSignature.NONE_FITS
 

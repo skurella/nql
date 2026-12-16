@@ -1,7 +1,8 @@
 """The default function catalog: the scalar functions, which are the
 operators other than `??` and `!` (`SCALAR_FUNCTIONS`), declared on the
 language's types, `bool` and `type`, and on the default type catalog's types
-(`nql/types/default_catalog.py`); and the list functions `count`, `single`,
+(`nql/types/default_catalog.py`), the comparisons on every primitive the type
+catalog compares; and the list functions `count`, `single`,
 `sum`, `min`, `max`, `avg`, `any`, `all`, `group`, `flatten` and `has_value`
 (`LIST_FUNCTIONS`). `FUNCTION_CATALOG` holds them all.
 
@@ -19,17 +20,19 @@ from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import (
     CountFunction,
     DeclaredScalarFunction,
+    EqualityFunction,
     FlattenFunction,
     GroupFunction,
     HasValueFunction,
     ListFunction,
+    OrderFunction,
     ScalarAggregateFunction,
     ScalarFunction,
     SingleFunction,
 )
 from nql.functions.kernels import AggregateApply, ScalarApply
 from nql.functions.signatures import Signature
-from nql.types.default_catalog import FLOAT, INT, TEXT
+from nql.types.default_catalog import FLOAT, INT
 from nql.types.element import BOOL, TYPE, PrimitiveType
 from nql.values import TypeValue, Value, error_among
 
@@ -121,27 +124,6 @@ def _arithmetic_signatures(
     )
 
 
-def _comparison_signatures(
-    operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[ScalarApply], ...]:
-    """Two ints or two floats give a bool."""
-    return (
-        Signature((INT, INT), BOOL, _typed(int, operation), parameter_names=_LEFT_RIGHT),
-        Signature((FLOAT, FLOAT), BOOL, _typed(float, operation), parameter_names=_LEFT_RIGHT),
-    )
-
-
-def _equality_signatures(
-    operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[ScalarApply], ...]:
-    """Two ints, two floats, two texts or two bools give a bool."""
-    return (
-        *_comparison_signatures(operation),
-        Signature((TEXT, TEXT), BOOL, _typed(str, operation), parameter_names=_LEFT_RIGHT),
-        Signature((BOOL, BOOL), BOOL, _typed(bool, operation), parameter_names=_LEFT_RIGHT),
-    )
-
-
 def _optional(type_value: TypeValue) -> Value:
     """The optional type of a type that is not optional: `int?` of `int`. A
     type is optional at most once, so `?` of `int?` raises."""
@@ -187,24 +169,12 @@ SCALAR_FUNCTIONS: dict[str, ScalarFunction] = {
     "%": DeclaredScalarFunction(
         "%", _arithmetic_signatures(_apply_mod), takes_null_and_error_elements=False
     ),
-    "=": DeclaredScalarFunction(
-        "=", _equality_signatures(operator.eq), takes_null_and_error_elements=False
-    ),
-    "!=": DeclaredScalarFunction(
-        "!=", _equality_signatures(operator.ne), takes_null_and_error_elements=False
-    ),
-    "<": DeclaredScalarFunction(
-        "<", _comparison_signatures(operator.lt), takes_null_and_error_elements=False
-    ),
-    "<=": DeclaredScalarFunction(
-        "<=", _comparison_signatures(operator.le), takes_null_and_error_elements=False
-    ),
-    ">": DeclaredScalarFunction(
-        ">", _comparison_signatures(operator.gt), takes_null_and_error_elements=False
-    ),
-    ">=": DeclaredScalarFunction(
-        ">=", _comparison_signatures(operator.ge), takes_null_and_error_elements=False
-    ),
+    "=": EqualityFunction("=", equal=True, takes_null_and_error_elements=False),
+    "!=": EqualityFunction("!=", equal=False, takes_null_and_error_elements=False),
+    "<": OrderFunction("<", holds=operator.lt, takes_null_and_error_elements=False),
+    "<=": OrderFunction("<=", holds=operator.le, takes_null_and_error_elements=False),
+    ">": OrderFunction(">", holds=operator.gt, takes_null_and_error_elements=False),
+    ">=": OrderFunction(">=", holds=operator.ge, takes_null_and_error_elements=False),
     "and": DeclaredScalarFunction(
         "and",
         (Signature((BOOL, BOOL), BOOL, _logical(deciding=False), parameter_names=_LEFT_RIGHT),),

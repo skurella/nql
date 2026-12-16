@@ -8,9 +8,10 @@ status: implemented
 # Operators
 
 The table gives the built-in operators' element signatures. Here `numeric`
-means `int` or `float`. Other operand types are annotation errors: text has only `=` and `!=`, bool has
-those and `not`, `and`, `or`, a [type](primitives.md#types-as-values) has only the
-postfix `?`, and timestamps and structs have no operators.
+means `int` or `float`. Other operand types are annotation errors: text and
+timestamps have only the comparisons, bool has those and `not`, `and`, `or`,
+a [type](primitives.md#types-as-values) has only the postfix `?`, and
+structs have no operators.
 
 | Operator | Operand types | Result type |
 | --- | --- | --- |
@@ -18,8 +19,8 @@ postfix `?`, and timestamps and structs have no operators.
 | `+`, `-`, `*`, `%` | numeric, numeric | `int` for two integers, otherwise `float` |
 | `/` | numeric, numeric | `float` |
 | `//` | `int`, `int` | `int` |
-| `<`, `<=`, `>`, `>=` | numeric, numeric | `bool` |
-| `=`, `!=` | numeric, numeric (including mixed types), or two `text`, or two `bool` | `bool` |
+| `<`, `<=`, `>`, `>=` | two values of one ordered primitive, after an implicit cast (`1 < 1.5`) | `bool` |
+| `=`, `!=` | two values of one primitive with equality, after an implicit cast (`1 = 1.0`) | `bool` |
 | `not` | `bool` | `bool` |
 | `and`, `or` | `bool`, `bool` | `bool` |
 | Postfix `?` | `type` | `type` |
@@ -29,6 +30,22 @@ operand. A call uses the signature needing the fewest implicit conversions,
 at most one per operand; several needing the fewest are an annotation error.
 The default type catalog declares one implicit conversion, `int` to `float`:
 `1 + 1.5` converts `1` and is `2.5`, and `avg` of ints converts each int.
+
+## Comparisons
+
+Equality and order are separate. The type catalog says, for each of its
+primitives, whether its values have equality and whether they are
+ordered, and how they compare; a primitive that is ordered also has
+equality, and the two agree. `bool` is the language's: ordered, `false`
+before `true`. A `type` has neither. `=` and `!=` take two values of one
+primitive with equality, and `<`, `<=`, `>` and `>=` two values of one
+ordered primitive, after an implicit cast: `1 < 1.5` compares two floats.
+Values of different primitives do not compare: `1 = "a"` is an annotation
+error.
+
+The default type catalog orders each of its primitives (see
+[Primitives](primitives.md#equality-and-order)): `"Z" < "a"` and
+`false < true` are `true`.
 
 ## Arithmetic
 

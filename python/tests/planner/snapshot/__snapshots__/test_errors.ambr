@@ -27,20 +27,6 @@
       | ^^^^^^^
   '''
 # ---
-# name: test_errors["a" < "b"]
-  '''
-  query: "a" < "b"
-  ast:
-    binary_expr < @0:9
-      literal 'a' @0:3
-      literal 'b' @6:9
-  annotation error:
-    operator '<' not supported for these types
-  
-    1 | "a" < "b"
-      | ^^^^^^^^^
-  '''
-# ---
 # name: test_errors["x" + 1]
   '''
   query: "x" + 1
@@ -2610,20 +2596,6 @@
   
     1 | true + 1
       | ^^^^^^^^
-  '''
-# ---
-# name: test_errors[true < false]
-  '''
-  query: true < false
-  ast:
-    binary_expr < @0:12
-      literal True @0:4
-      literal False @7:12
-  annotation error:
-    operator '<' not supported for these types
-  
-    1 | true < false
-      | ^^^^^^^^^^^^
   '''
 # ---
 # name: test_errors[x]

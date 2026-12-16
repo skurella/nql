@@ -582,7 +582,12 @@ NUMERIC_LITERALS = [
     ("2.0", "float"),
     ("2.5", "float"),
     ("9007199254740992.0", "float"),
+    # Infinity and NaN, which comparisons order: NaN after every other float.
+    ("1e400", "float"),
+    ("(1e400 - 1e400)", "float"),
 ]
+# Text values in the casts catalog's rows (`name`, `code`) and literals.
+TEXTS = ["name", "code", '""', '"A"', '"Bob"', '"a"', '"12"']
 ARITHMETIC = ["+", "-", "*", "/", "//", "%"]
 COMPARISONS = ["=", "!=", "<", "<=", ">", ">="]
 AGGREGATES = ["sum", "avg", "min", "max", "count"]
@@ -619,7 +624,11 @@ class NumericGenerator:
 
     def query(self) -> str:
         top = {"big": "int"}
-        kind = self.random.randrange(11)
+        kind = self.random.randrange(13)
+        if kind == 11:
+            return f"rows[{self.text_or_bool_comparison(top, 2)}]"
+        if kind == 12:
+            return f"rows.({self.text_or_bool_comparison(top, 2)})"
         if kind == 0:
             return self.number(top, dict(TOP_LISTS), 3)[0]
         if kind == 1:
@@ -664,6 +673,21 @@ class NumericGenerator:
         always), so that a filter gets a `bool`."""
         sides = [self.present(*self.number(env, lists, depth - 1)) for _ in range(2)]
         return f"{sides[0]} {self.random.choice(COMPARISONS)} {sides[1]}"
+
+    def text_or_bool_comparison(self, env: dict[str, str], depth: int) -> str:
+        """A comparison of two texts, or of two bools, each side a
+        comparison itself or a literal, in a step over the rows."""
+        op = self.random.choice(COMPARISONS)
+        if self.random.random() < 0.5:
+            return f"{self.random.choice(TEXTS)} {op} {self.random.choice(TEXTS)}"
+        row_env = {**env, **ROW_FIELDS}
+        sides = [
+            self.random.choice(["true", "false"])
+            if self.random.random() < 0.3
+            else f"({self.comparison(row_env, {}, depth)})"
+            for _ in range(2)
+        ]
+        return f"{sides[0]} {op} {sides[1]}"
 
     def present(self, text: str, numeric_type: str) -> str:
         if numeric_type.endswith("?") and self.random.random() < 0.95:

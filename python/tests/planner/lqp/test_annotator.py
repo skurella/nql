@@ -14,7 +14,7 @@ from nql.planner import ast, lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from nql.types.cardinality import Axis
-from nql.types.catalog import Conversion, TypeCatalog
+from nql.types.catalog import Comparison, Conversion, TypeCatalog
 from nql.types.default_catalog import FLOAT, INT, TEXT, DefaultTypeCatalog
 from nql.types.element import FieldDef, PrimitiveType, StructType
 from nql.types.type import NqlType, cardinality_of, element_kind, element_of, wrap
@@ -213,6 +213,7 @@ def _type_catalog(*implicit: tuple[PrimitiveType, PrimitiveType]) -> TypeCatalog
             Conversion(source, target, implicit=True, apply=_identity)
             for source, target in implicit
         ),
+        comparisons=(),
     )
 
 
@@ -378,3 +379,24 @@ def test_not_with_parentheses_is_the_operator(parser: Parser) -> None:
     plan = _build("not(true)", parser)
     assert isinstance(plan, lqp.FunctionNode)
     assert plan.signature.declared_by is default_catalog.SCALAR_FUNCTIONS["not"]
+
+
+def _text_catalog(*comparisons: Comparison) -> TypeCatalog:
+    """Ints, floats and text, compared as `comparisons` say."""
+    return DefaultTypeCatalog(
+        primitives=(INT, FLOAT, TEXT), conversions=(), comparisons=comparisons
+    )
+
+
+def test_a_primitive_with_equality_only_has_equal_but_not_less_than(parser: Parser) -> None:
+    type_catalog = _text_catalog(Comparison(TEXT, _identity, ordered=False))
+    plan = _build('"a" = "b"', parser, type_catalog=type_catalog)
+    assert isinstance(plan, lqp.FunctionNode)
+    assert Executor(build_casts_catalog()).execute(plan) is False
+    with pytest.raises(AnnotationError, match="operator '<' not supported for these types"):
+        _build('"a" < "b"', parser, type_catalog=type_catalog)
+
+
+def test_a_primitive_without_a_comparison_has_no_equality(parser: Parser) -> None:
+    with pytest.raises(AnnotationError, match="operator '!=' not supported for these types"):
+        _build('"a" != "b"', parser, type_catalog=_text_catalog())
