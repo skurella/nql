@@ -109,10 +109,14 @@ These apply to every agent that prepares a PR:
 - **A fresh branch per PR.** Fetch `origin/main`, create the branch
   from it and name it after the change: a fresh container's local
   `main` can be far behind. Never reuse a branch whose PR has merged.
-  Push scratch branches only when the owner needs a link or they hold
-  work that would be expensive to redo if the cloud machine dies: the git
-  proxy refuses deleting remote branches, so the owner must delete
-  them by hand.
+  A plan, brief, handover or review notes that took real work are
+  committed and pushed as they are written, on the work's branch or on
+  a branch made just for them, never kept only in the scratchpad: a
+  container reset loses it. Push other scratch branches only when the
+  owner needs a link: the git proxy refuses deleting remote branches,
+  so the owner must delete them by hand. The owner: "whenever agents
+  work on plans etc., those need to be checked into git… It's OK to
+  create a branch just for that."
 - **Keeping a branch current.** Before each push of code changes,
   rebase your own branch onto a freshly fetched `origin/main` and push
   with `--force-with-lease`; if the push is refused, merge
