@@ -161,4 +161,39 @@ field inside a struct is asked then.
 
 ## Log
 
-- 2026-12-16: plan written; next, Fable plan review.
+- 2026-12-16: plan written; Fable plan review round 1: no blocking finding.
+  Folded in:
+  - `ScalarSignature` carries `parameter_names` (the visitor names a
+    `FunctionNode`'s slots from it). Done in commit 1.
+  - `FunctionNode` compares argument and parameter types with
+    `alignments=False`. Done in commit 1.
+  - Commit 1 is committed (f6f63d6); the playground snapshot
+    (`npm run test:update-snapshots`) shows no change.
+  - Commit 2: `Order.position` renamed `Order.compare_as` (`position` is a
+    repo term for an axis). Value-class asserts kept for every primitive
+    order. One helper turns a `choose_signature` result into a
+    `ScalarSignature | str` for declared and comparison functions alike.
+    Every `TypeCatalog(...)` in tests states `orders=`.
+    `orderability_problem` moves to commit 3, its first caller.
+  - Commit 3: each parameter is that argument's own element type; the
+    cast is decided from the chosen conversions, never for structs. One
+    compare per type gives before / equal / after / null / error; `<`
+    and friends map it; equality combines per field as `and`. A field
+    null on either or both sides is null, never equal. Tests:
+    `{a: null, b: 1} < {a: null, b: 2}` null; `{a: null} = {a: null}`
+    null; `{a: null, b: 1} = {a: null, b: 2}` false; `{} = {}`, `{} < {}`;
+    a different field order is an error; a struct with a `type` field;
+    error against null field; a top-level optional struct; NaN in a field;
+    `0.0 = -0.0`. Docs: `operators.md` "Optional operands" (an optional
+    field makes the result optional); site; web snapshot; querydiff
+    before/after (`rows = rows` changes its error text).
+  - Commit 4: a key with an error value at any depth fails that row's
+    list; `sort_key` shares only the per-primitive order with commit 3
+    (null last at every level, where `<` gives null).
+  - Commit 5: whether `same_type` sees the direction also decides commit
+    3's struct check and `common_type`.
+  - Timestamps as ISO text: recorded in `primitives.md` as the default
+    catalog's order; no test catalog has a timestamp field.
+  Asked the owner (language semantics): does `=` exist only on ordered
+  types? Until answered, commit 2 follows the brief (`=` through the
+  order).
