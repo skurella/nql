@@ -322,8 +322,7 @@ class Builder:
                 pass
             case _:
                 raise AnnotationError(f"unknown {kind} {symbol!r}", span)
-        arities = {len(signature.parameters) for signature in function.signatures}
-        if arity not in arities:
+        if arity not in function.arities:
             raise AnnotationError(f"unknown {kind} {symbol!r}", span)
         return function
 

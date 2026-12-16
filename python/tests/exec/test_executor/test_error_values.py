@@ -3,12 +3,13 @@ import pytest
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
 from nql.exec.executor import Executor
-from nql.functions.kernels import ScalarApply, ScalarOp
+from nql.functions.declarations import DeclaredScalarFunction
+from nql.functions.kernels import ScalarSignature
 from nql.functions.signatures import Signature
 from nql.planner import lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
-from nql.types.default_catalog import INT
+from nql.types.default_catalog import INT, TYPE_CATALOG
 from nql.types.type import NqlType
 from nql.values import ErrorValue, Value
 from tests.catalogs import build_optional_catalog
@@ -25,15 +26,13 @@ def test_an_operator_implementation_that_raises_gives_an_error_value(
 ) -> None:
     int_type = NqlType(INT, optional=False)
     operand = lqp.LiteralNode(int_type, 1)
-    raising_signature: Signature[ScalarOp, ScalarApply] = Signature(
-        (INT,), INT, _raise, parameter_names=("operand",)
-    )
-    # Declaring the operator binds the signature to it.
-    ScalarOp(
+    raising = DeclaredScalarFunction(
         "raise",
-        (raising_signature,),
+        (Signature((INT,), INT, _raise, parameter_names=("operand",)),),
         takes_null_and_error_elements=takes_null_and_error_elements,
     )
+    raising_signature = raising.signature_for((int_type,), TYPE_CATALOG)
+    assert isinstance(raising_signature, ScalarSignature)
     node = lqp.FunctionNode(int_type, raising_signature, (operand,))
     assert RawExecutor(SchemaCatalog()).raw_value(node) == ErrorValue("raised directly")
 

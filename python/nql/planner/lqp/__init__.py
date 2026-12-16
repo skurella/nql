@@ -2,12 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from nql.functions.kernels import (
-    AggregateSignature,
-    ScalarApply,
-    ScalarOp,
-)
-from nql.functions.signatures import Signature
+from nql.functions.kernels import AggregateSignature, ScalarSignature
 from nql.types.alignments import alignments_of, first_lists
 from nql.types.cardinality import (
     Minted,
@@ -436,29 +431,26 @@ class ScanNode(AbstractLQPNode):
 @dataclass(eq=False)
 class FunctionNode(AbstractLQPNode):
     """A call of a scalar function, such as `left + right` or `-operand`,
-    through `signature`, the one of the function's signatures the LQP
-    builder chose (the function is its `declared_by`): the arguments'
-    element types are its parameters, and the output's element type is its
-    result."""
+    through `signature`, the function's (`declared_by`) for the arguments'
+    element types (`signature_for`): the arguments' elements are its
+    parameters, and the output's element is its result."""
 
-    signature: Signature[ScalarOp, ScalarApply]
+    signature: ScalarSignature
     arguments: tuple[LQPNode, ...]
 
     def __post_init__(self) -> None:
         assert self.arguments, "FunctionNode has no arguments"
 
-        # The signature is one of the function's, takes the arguments'
-        # elements and types the output.
-        function = self.signature.declared_by
-        assert any(signature is self.signature for signature in function.signatures), (
-            f"FunctionNode signature {self.signature.parameters} is not one of {function.name}'s"
+        # The signature takes the arguments' elements and types the output.
+        parameters = self.signature.parameters
+        assert len(self.arguments) == len(parameters), (
+            f"FunctionNode has {len(self.arguments)} arguments for {len(parameters)} parameters"
         )
-        argument_elements = tuple(element_kind(argument.output_type) for argument in self.arguments)
-        assert argument_elements == self.signature.parameters, (
-            f"FunctionNode signature {self.signature.parameters}"
-            f" does not take its arguments {argument_elements}"
-        )
-        assert element_kind(self.output_type) == self.signature.result, (
+        for index, (argument, parameter) in enumerate(zip(self.arguments, parameters, strict=True)):
+            assert same_type(element_of(argument.output_type), parameter, alignments=False), (
+                f"FunctionNode argument {index} is not its parameter {parameter}"
+            )
+        assert same_type(element_of(self.output_type), self.signature.result, alignments=False), (
             "FunctionNode output element is not its signature's result"
         )
 

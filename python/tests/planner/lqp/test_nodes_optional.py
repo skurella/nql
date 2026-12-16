@@ -6,13 +6,8 @@ from typing import Any
 import pytest
 
 from nql.functions.declarations import AggregateFunction
-from nql.functions.default_catalog import FUNCTION_CATALOG, SCALAR_FUNCTIONS
-from nql.functions.kernels import (
-    AggregateSignature,
-    ScalarApply,
-    ScalarOp,
-)
-from nql.functions.signatures import Signature
+from nql.functions.default_catalog import FUNCTION_CATALOG
+from nql.functions.kernels import AggregateSignature, ScalarSignature
 from nql.planner import lqp
 from nql.types.cardinality import Alignment, Axis, Minted
 from nql.types.catalog import Conversion
@@ -20,7 +15,7 @@ from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
 from nql.types.element import BOOL, ElementType, FieldDef, StructType
 from nql.types.type import NqlType, wrap
 from tests.catalogs import table_alignment
-from tests.functions.signature_lookup import declared_signature
+from tests.functions.signature_lookup import scalar_signature
 
 a = table_alignment()
 b = table_alignment()
@@ -47,18 +42,15 @@ def _int_to_float() -> Conversion:
     return conversion
 
 
-def _binary_signature(
-    name: str, left: ElementType, right: ElementType
-) -> Signature[ScalarOp, ScalarApply]:
-    signature = declared_signature(SCALAR_FUNCTIONS[name].signatures, (left, right))
-    assert signature is not None
-    return signature
+def _binary_signature(name: str, left: ElementType, right: ElementType) -> ScalarSignature:
+    """`name`'s signature for elements of `left` and `right` that are not
+    optional."""
+    return scalar_signature(name, NqlType(left, optional=False), NqlType(right, optional=False))
 
 
-def _unary_signature(name: str, operand: ElementType) -> Signature[ScalarOp, ScalarApply]:
-    signature = declared_signature(SCALAR_FUNCTIONS[name].signatures, (operand,))
-    assert signature is not None
-    return signature
+def _unary_signature(name: str, operand: ElementType) -> ScalarSignature:
+    """`name`'s signature for elements of `operand` that are not optional."""
+    return scalar_signature(name, NqlType(operand, optional=False))
 
 
 def _aggregate_signature(function: AggregateFunction, element: ElementType) -> AggregateSignature:
@@ -95,12 +87,29 @@ def _int(*axes: Axis, optional: bool = False) -> NqlType:
     return wrap(NqlType(INT, optional=optional), axes)
 
 
+def _taking(signature: ScalarSignature, *parameters: NqlType) -> ScalarSignature:
+    """`signature` with `parameters` in place of its own, its result as it
+    is: a signature that gives a result that is not optional for an
+    optional argument."""
+    return ScalarSignature(
+        declared_by=signature.declared_by,
+        parameters=parameters,
+        result=signature.result,
+        apply=signature.apply,
+        parameter_names=signature.parameter_names,
+    )
+
+
 VIOLATIONS: dict[str, Callable[[], object]] = {
     "unary_drops_optional": lambda: lqp.FunctionNode(
-        _int(), _unary_signature("-", INT), (ints(optional=True),)
+        _int(),
+        _taking(_unary_signature("-", INT), _int(optional=True)),
+        (ints(optional=True),),
     ),
     "binary_drops_optional": lambda: lqp.FunctionNode(
-        _int(), _binary_signature("+", INT, INT), (ints(optional=True), ints())
+        _int(),
+        _taking(_binary_signature("+", INT, INT), _int(optional=True), _int()),
+        (ints(optional=True), ints()),
     ),
     "field_access_drops_optional": lambda: lqp.FieldAccessNode(_int(), rows(optional=True), "x"),
     "lift_drops_optional": lambda: lqp.LiftNode(

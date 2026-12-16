@@ -5,13 +5,8 @@ from collections.abc import Callable
 import pytest
 
 from nql.functions.declarations import AggregateFunction
-from nql.functions.default_catalog import FUNCTION_CATALOG, SCALAR_FUNCTIONS
-from nql.functions.kernels import (
-    AggregateSignature,
-    ScalarApply,
-    ScalarOp,
-)
-from nql.functions.signatures import Signature, bind_signatures
+from nql.functions.default_catalog import FUNCTION_CATALOG
+from nql.functions.kernels import AggregateSignature, ScalarSignature
 from nql.planner import lqp
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
 from nql.types.catalog import Conversion
@@ -19,7 +14,7 @@ from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
 from nql.types.element import BOOL, ElementType, FieldDef, StructType
 from nql.types.type import NqlType, cardinality_of, relative_field_type, wrap
 from tests.catalogs import table_alignment
-from tests.functions.signature_lookup import declared_signature
+from tests.functions.signature_lookup import scalar_signature
 
 
 def _over(
@@ -83,26 +78,15 @@ def _int_to_float() -> Conversion:
     return conversion
 
 
-def _binary_signature(
-    name: str, left: ElementType, right: ElementType
-) -> Signature[ScalarOp, ScalarApply]:
-    signature = declared_signature(SCALAR_FUNCTIONS[name].signatures, (left, right))
-    assert signature is not None
-    return signature
+def _binary_signature(name: str, left: ElementType, right: ElementType) -> ScalarSignature:
+    """`name`'s signature for elements of `left` and `right` that are not
+    optional."""
+    return scalar_signature(name, NqlType(left, optional=False), NqlType(right, optional=False))
 
 
-def _unary_signature(name: str, operand: ElementType) -> Signature[ScalarOp, ScalarApply]:
-    signature = declared_signature(SCALAR_FUNCTIONS[name].signatures, (operand,))
-    assert signature is not None
-    return signature
-
-
-def _undeclared_signature[Declarer: ScalarOp, Apply](
-    declarer: Declarer, signature: Signature[Declarer, Apply]
-) -> Signature[Declarer, Apply]:
-    """`signature`, bound to `declarer`, which does not declare it."""
-    bind_signatures(declarer, (signature,))
-    return signature
+def _unary_signature(name: str, operand: ElementType) -> ScalarSignature:
+    """`name`'s signature for elements of `operand` that are not optional."""
+    return scalar_signature(name, NqlType(operand, optional=False))
 
 
 def _aggregate_signature(function: AggregateFunction, element: ElementType) -> AggregateSignature:
@@ -472,34 +456,17 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         ),
         "but the folded list's elements are",
     ),
-    # Equal to one of `+`'s signatures, but not one of them.
-    "binary_signature_its_operator_does_not_declare": (
-        lambda: lqp.FunctionNode(
-            NqlType(INT, optional=False),
-            _undeclared_signature(
-                SCALAR_FUNCTIONS["+"],
-                Signature(
-                    (INT, INT),
-                    INT,
-                    _binary_signature("+", INT, INT).apply,
-                    parameter_names=("left", "right"),
-                ),
-            ),
-            (ints(), ints()),
-        ),
-        "is not one of",
-    ),
     "binary_signature_does_not_take_its_operands": (
         lambda: lqp.FunctionNode(
             NqlType(INT, optional=False), _binary_signature("+", INT, INT), (ints(), floats())
         ),
-        "does not take its arguments",
+        "is not its parameter",
     ),
     "signature_takes_more_arguments_than_given": (
         lambda: lqp.FunctionNode(
             NqlType(INT, optional=False), _binary_signature("+", INT, INT), (ints(),)
         ),
-        "does not take its arguments",
+        "arguments for 2 parameters",
     ),
     "function_without_arguments": (
         lambda: lqp.FunctionNode(NqlType(INT, optional=False), _unary_signature("-", INT), ()),
@@ -515,20 +482,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.FunctionNode(
             NqlType(FLOAT, optional=False), _unary_signature("-", FLOAT), (ints(),)
         ),
-        "does not take its arguments",
-    ),
-    "unary_signature_its_operator_does_not_declare": (
-        lambda: lqp.FunctionNode(
-            NqlType(BOOL, optional=False),
-            _undeclared_signature(
-                SCALAR_FUNCTIONS["not"],
-                Signature(
-                    (BOOL,), BOOL, _unary_signature("not", BOOL).apply, parameter_names=("operand",)
-                ),
-            ),
-            (bools(),),
-        ),
-        "is not one of",
+        "is not its parameter",
     ),
     "unary_output_element_is_not_the_signature_result": (
         lambda: lqp.FunctionNode(

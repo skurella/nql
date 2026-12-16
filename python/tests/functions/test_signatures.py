@@ -1,6 +1,6 @@
 import pytest
 
-from nql.functions.kernels import ScalarApply, ScalarOp
+from nql.functions.kernels import ScalarApply
 from nql.functions.signatures import (
     NoSignature,
     Signature,
@@ -24,7 +24,7 @@ def _negate(a: Value) -> Value:
 
 def test_a_signature_with_the_wrong_number_of_parameters_is_rejected() -> None:
     with pytest.raises(AssertionError, match=r"takes 1 parameter\(s\), not one of \[2\]"):
-        signature: Signature[ScalarOp, ScalarApply] = Signature(
+        signature: Signature[ScalarApply] = Signature(
             (INT,), INT, _negate, parameter_names=("operand",)
         )
         check_signatures("-", (signature,), frozenset({2}))
@@ -56,12 +56,12 @@ def _type_catalog(*implicit: tuple[PrimitiveType, PrimitiveType]) -> TypeCatalog
     )
 
 
-def _arithmetic(*types: PrimitiveType) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
+def _arithmetic(*types: PrimitiveType) -> tuple[Signature[ScalarApply], ...]:
     return tuple(Signature((t, t), t, _add, parameter_names=("left", "right")) for t in types)
 
 
 def _choice(
-    signatures: tuple[Signature[ScalarOp, ScalarApply], ...],
+    signatures: tuple[Signature[ScalarApply], ...],
     arguments: tuple[PrimitiveType, PrimitiveType],
     type_catalog: TypeCatalog,
 ) -> tuple[tuple[PrimitiveType, ...], tuple[PrimitiveType | None, ...]] | NoSignature:
@@ -79,7 +79,7 @@ def test_only_signatures_with_as_many_parameters_as_arguments_are_considered() -
     """`-` has a signature of one parameter beside those of two; a call of
     one argument considers only the former."""
     type_catalog = _type_catalog((INT, FLOAT))
-    negation: Signature[ScalarOp, ScalarApply] = Signature(
+    negation: Signature[ScalarApply] = Signature(
         (FLOAT,), FLOAT, _negate, parameter_names=("operand",)
     )
     match choose_signature((*_arithmetic(INT), negation), (INT,), type_catalog):
@@ -135,7 +135,7 @@ def test_several_signatures_with_the_fewest_conversions_tie() -> None:
 
 
 def test_a_choice_converts_to_its_parameters() -> None:
-    signature: Signature[ScalarOp, ScalarApply] = Signature(
+    signature: Signature[ScalarApply] = Signature(
         (INT, INT), INT, _add, parameter_names=("left", "right")
     )
     with pytest.raises(AssertionError, match="a conversion to float for a parameter int"):

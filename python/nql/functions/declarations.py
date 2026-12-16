@@ -16,12 +16,12 @@ from nql.functions.kernels import (
     AggregateSignature,
     ScalarApply,
     ScalarOp,
+    ScalarSignature,
 )
 from nql.functions.signatures import (
     NoSignature,
     Signature,
     SignatureChoice,
-    bind_signatures,
     check_signatures,
     choose_signature,
 )
@@ -207,44 +207,30 @@ class ScalarFunction(Function, ScalarOp):
     arguments a list in each row of the context K, lifted as an operator's
     operand is (docs/language/operators.md). The operators other than `??`
     are scalar functions. Its arguments are positional, as many as one of
-    its signatures has parameters; `build` chooses the signature by the
-    arguments' element types and builds a `FunctionNode`."""
+    its `arities`; `build` asks `signature_for` for the signature for the
+    arguments' element types and builds a `FunctionNode`. Each subclass is
+    one way of finding that signature."""
 
     def build(self, call: Call) -> lqp.LQPNode:
         arguments = call.positional_arguments()
-        kinds = tuple(element_kind(argument.lqp.output_type) for argument in arguments)
-        # The error texts name an operator, as every scalar function is one.
-        match arguments:
-            case (_,):
-                what, types = f"unary '{self.name}'", "this type"
-            case _:
-                what, types = f"operator '{self.name}'", "these types"
-        match choose_signature(self.signatures, kinds, call.type_catalog):
-            case NoSignature.NONE_FITS:
-                raise AnnotationError(f"{what} not supported for {types}", call.span)
-            case NoSignature.TIE:
-                raise AnnotationError(
-                    f"{what} is ambiguous for {types}:"
-                    " several signatures need the same number of conversions",
-                    call.span,
-                )
-            case SignatureChoice(signature=signature, conversions=conversions):
+        elements = tuple(element_of(argument.lqp.output_type) for argument in arguments)
+        match self.signature_for(elements, call.type_catalog):
+            case str(message):
+                raise AnnotationError(message, call.span)
+            case ScalarSignature() as signature:
                 pass
-        # Each argument the signature converts is cast first, so one that is
-        # lifted below is converted once per row of the context.
+        # Each argument the signature takes converted is cast first, so one
+        # that is lifted below is converted once per row of the context.
         converted = tuple(
-            _converted(call, argument, conversion)
-            for argument, conversion in zip(arguments, conversions, strict=True)
+            _converted(call, argument, element, parameter)
+            for argument, element, parameter in zip(
+                arguments, elements, signature.parameters, strict=True
+            )
         )
         match converted:
             case (operand,):
                 return lqp.FunctionNode(
-                    output_type=wrap(
-                        NqlType(
-                            signature.result, optional=element_of(operand.output_type).optional
-                        ),
-                        cardinality_of(operand.output_type),
-                    ),
+                    output_type=wrap(signature.result, cardinality_of(operand.output_type)),
                     signature=signature,
                     arguments=(operand,),
                 )
@@ -256,7 +242,7 @@ class ScalarFunction(Function, ScalarOp):
     def _build_binary(
         self,
         call: Call,
-        signature: Signature[ScalarOp, ScalarApply],
+        signature: ScalarSignature,
         left: lqp.LQPNode,
         right: lqp.LQPNode,
         arguments: tuple[Argument, ...],
@@ -283,26 +269,76 @@ class ScalarFunction(Function, ScalarOp):
         lifted_left = call.lift(left, right, left_argument.span)
         lifted_right = call.lift(right, lifted_left, right_argument.span)
         return lqp.FunctionNode(
-            # A null operand gives null. The lifted operands share their axes,
-            # so only the element can differ.
-            output_type=wrap(
-                NqlType(
-                    signature.result,
-                    optional=element_of(lifted_left.output_type).optional
-                    or element_of(lifted_right.output_type).optional,
-                ),
-                cardinality,
-            ),
+            # The lifted operands share their axes, so only the element can
+            # differ.
+            output_type=wrap(signature.result, cardinality),
             signature=signature,
             arguments=(lifted_left, lifted_right),
         )
 
 
-def _converted(call: Call, argument: Argument, conversion: Conversion | None) -> lqp.LQPNode:
-    """`argument` cast by `conversion`, or as it is where its signature takes
-    it unconverted; the cast's source is the argument."""
-    if conversion is None:
+@dataclass(frozen=True)
+class DeclaredScalarFunction(ScalarFunction):
+    """A scalar function declared by signatures, each for one or two
+    primitives (`-` has both): the signature for a call's arguments is the
+    declared one needing the fewest implicit conversions
+    (`choose_signature`), and a null argument gives null."""
+
+    signatures: tuple[Signature[ScalarApply], ...]
+
+    def __post_init__(self) -> None:
+        check_signatures(self.name, self.signatures, frozenset({1, 2}))
+
+    @property
+    def arities(self) -> frozenset[int]:
+        return frozenset(len(signature.parameters) for signature in self.signatures)
+
+    def signature_for(
+        self, arguments: tuple[NqlType, ...], type_catalog: TypeCatalog
+    ) -> ScalarSignature | str:
+        # The error texts name an operator, as every scalar function is one.
+        match arguments:
+            case (_,):
+                what, types = f"unary '{self.name}'", "this type"
+            case _:
+                what, types = f"operator '{self.name}'", "these types"
+        kinds = tuple(element_kind(argument) for argument in arguments)
+        match choose_signature(self.signatures, kinds, type_catalog):
+            case NoSignature.NONE_FITS:
+                return f"{what} not supported for {types}"
+            case NoSignature.TIE:
+                return (
+                    f"{what} is ambiguous for {types}:"
+                    " several signatures need the same number of conversions"
+                )
+            case SignatureChoice(signature=declared):
+                pass
+        # Each parameter takes its argument converted to the declared
+        # primitive; a null argument gives null.
+        return ScalarSignature(
+            declared_by=self,
+            parameters=tuple(
+                NqlType(parameter, optional=argument.optional)
+                for parameter, argument in zip(declared.parameters, arguments, strict=True)
+            ),
+            result=NqlType(
+                declared.result, optional=any(argument.optional for argument in arguments)
+            ),
+            apply=declared.apply,
+            parameter_names=declared.parameter_names,
+        )
+
+
+def _converted(call: Call, argument: Argument, element: NqlType, parameter: NqlType) -> lqp.LQPNode:
+    """`argument`, whose elements have type `element`, cast to `parameter`
+    by the conversion the type catalog declares implicit, or as it is where
+    its signature takes it unconverted; the cast's source is the argument."""
+    if parameter.kind == element.kind:
         return argument.lqp
+    conversion = call.type_catalog.implicit_conversion(
+        element_kind(element), element_kind(parameter)
+    )
+    assert conversion is not None, f"no implicit conversion from {element} to {parameter}"
     return call.cast(argument.lqp, conversion, argument.span)
 
 
@@ -391,7 +427,7 @@ class ScalarAggregateFunction(AggregateFunction):
     type it takes. `optional_result` says whether the result may be null
     (`min` of an empty list)."""
 
-    signatures: tuple[Signature[Aggregate, AggregateApply], ...]
+    signatures: tuple[Signature[AggregateApply], ...]
     optional_result: bool = field(kw_only=True)
 
     def __post_init__(self) -> None:
@@ -403,7 +439,6 @@ class ScalarAggregateFunction(AggregateFunction):
             assert signature.parameter_names == operand_names, (
                 f"{self.name}: signature names {signature.parameter_names}, not {operand_names}"
             )
-        bind_signatures(self, self.signatures)
 
     def signature_for(
         self, element: NqlType, type_catalog: TypeCatalog

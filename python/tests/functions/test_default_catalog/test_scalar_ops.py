@@ -4,15 +4,12 @@ import pytest
 
 from nql.errors import ExecutionError
 from nql.functions import default_catalog
+from nql.functions.declarations import ScalarFunction
 from nql.functions.default_catalog import SCALAR_FUNCTIONS
-from nql.functions.kernels import ScalarOp
-from nql.functions.signatures import (
-    NoSignature,
-    SignatureChoice,
-    choose_signature,
-)
+from nql.functions.kernels import ScalarSignature
 from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP, TYPE_CATALOG
 from nql.types.element import BOOL, TYPE, ElementType, PrimitiveType, StructType
+from nql.types.type import NqlType, element_kind
 from nql.values import ErrorValue, TypeValue, Value
 from tests.functions.signature_lookup import declared_apply, declared_result
 
@@ -25,18 +22,27 @@ NON_NUMERIC_ELEMENTS: list[ElementType] = [
 
 
 def _chosen(
-    operator: ScalarOp, *elements: ElementType
-) -> tuple[tuple[PrimitiveType, ...], tuple[str | None, ...]] | NoSignature:
-    """The parameters of the signature chosen for `elements` with the default
-    type catalog, and per argument the name of the type it is converted to."""
-    match choose_signature(operator.signatures, elements, TYPE_CATALOG):
-        case SignatureChoice(signature=signature, conversions=conversions):
+    operator: ScalarFunction, *elements: ElementType
+) -> tuple[tuple[ElementType, ...], tuple[str | None, ...]] | str:
+    """The parameters of the signature `operator` gives for `elements`, not
+    optional, with the default type catalog, and per argument the name of
+    the type it is converted to; or the message saying why there is none."""
+    arguments = tuple(NqlType(element, optional=False) for element in elements)
+    match operator.signature_for(arguments, TYPE_CATALOG):
+        case ScalarSignature(parameters=parameters):
+            kinds = tuple(element_kind(parameter) for parameter in parameters)
             converted_to = tuple(
-                None if conversion is None else conversion.target.name for conversion in conversions
+                None if kind == element else _name(kind)
+                for kind, element in zip(kinds, elements, strict=True)
             )
-            return signature.parameters, converted_to
-        case NoSignature() as no_signature:
-            return no_signature
+            return kinds, converted_to
+        case str(message):
+            return message
+
+
+def _name(kind: ElementType) -> str:
+    assert isinstance(kind, PrimitiveType)
+    return kind.name
 
 
 def _binary_apply(name: str, left: ElementType, right: ElementType) -> Callable[..., Value]:
@@ -91,7 +97,7 @@ def test_floor_division_resolves_only_ints() -> None:
     assert declared_result(op, INT, FLOAT) is None
     assert declared_result(op, FLOAT, INT) is None
     assert declared_result(op, FLOAT, FLOAT) is None
-    assert _chosen(op, INT, FLOAT) is NoSignature.NONE_FITS
+    assert _chosen(op, INT, FLOAT) == "operator '//' not supported for these types"
 
 
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "//", "%", "<", "<=", ">", ">="])

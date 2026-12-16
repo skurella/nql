@@ -1,13 +1,93 @@
 import pytest
 
-from nql.functions.declarations import ScalarAggregateFunction
+from nql.functions.declarations import DeclaredScalarFunction, ScalarAggregateFunction
+from nql.functions.kernels import ScalarSignature
 from nql.functions.signatures import Signature
-from nql.types.default_catalog import FLOAT, INT
+from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
+from nql.types.type import NqlType
 from nql.values import Value
 
 
 def _fold(values: list[Value]) -> Value:
     return None
+
+
+def _add(a: Value, b: Value) -> Value:
+    return None
+
+
+def _negate(a: Value) -> Value:
+    return None
+
+
+def test_a_binary_scalar_function_declaring_a_parameter_list_twice_is_rejected() -> None:
+    with pytest.raises(AssertionError, match="declared twice"):
+        DeclaredScalarFunction(
+            "+",
+            (
+                Signature((INT, INT), INT, _add, parameter_names=("left", "right")),
+                Signature((INT, INT), FLOAT, _add, parameter_names=("left", "right")),
+            ),
+            takes_null_and_error_elements=False,
+        )
+
+
+def test_a_unary_scalar_function_declaring_a_parameter_list_twice_is_rejected() -> None:
+    with pytest.raises(AssertionError, match="declared twice"):
+        DeclaredScalarFunction(
+            "-",
+            (
+                Signature((INT,), INT, _negate, parameter_names=("operand",)),
+                Signature((INT,), FLOAT, _negate, parameter_names=("operand",)),
+            ),
+            takes_null_and_error_elements=False,
+        )
+
+
+def test_a_declared_scalar_function_takes_one_or_two_parameters() -> None:
+    with pytest.raises(AssertionError, match=r"not one of \[1, 2\]"):
+        DeclaredScalarFunction(
+            "f",
+            (Signature((INT, INT, INT), INT, _negate, parameter_names=("a", "b", "c")),),
+            takes_null_and_error_elements=False,
+        )
+
+
+def _minus() -> DeclaredScalarFunction:
+    return DeclaredScalarFunction(
+        "-",
+        (
+            Signature((INT,), INT, _negate, parameter_names=("operand",)),
+            Signature((FLOAT, FLOAT), FLOAT, _add, parameter_names=("left", "right")),
+        ),
+        takes_null_and_error_elements=False,
+    )
+
+
+def test_a_declared_scalar_function_s_arities_are_its_signatures_parameter_counts() -> None:
+    assert _minus().arities == frozenset({1, 2})
+
+
+def test_a_declared_signature_takes_converted_arguments_and_gives_null_for_null() -> None:
+    # `int?` and `float`: the int is converted, and the result may be null.
+    minus = _minus()
+    signature = minus.signature_for(
+        (NqlType(INT, optional=True), NqlType(FLOAT, optional=False)), TYPE_CATALOG
+    )
+    assert signature == ScalarSignature(
+        declared_by=minus,
+        parameters=(NqlType(FLOAT, optional=True), NqlType(FLOAT, optional=False)),
+        result=NqlType(FLOAT, optional=True),
+        apply=_add,
+        parameter_names=("left", "right"),
+    )
+
+
+def test_no_declared_signature_gives_the_operator_s_message() -> None:
+    float_type = NqlType(FLOAT, optional=False)
+    assert _minus().signature_for((float_type,), TYPE_CATALOG) == (
+        "unary '-' not supported for this type"
+    )
 
 
 def test_an_aggregate_declaring_an_element_type_twice_is_rejected() -> None:

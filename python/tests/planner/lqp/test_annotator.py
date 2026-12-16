@@ -7,8 +7,8 @@ from nql.errors import AnnotationError
 from nql.exec.executor import Executor
 from nql.functions import default_catalog
 from nql.functions.catalog import FunctionCatalog
-from nql.functions.declarations import ScalarFunction
-from nql.functions.kernels import ScalarApply, ScalarOp
+from nql.functions.declarations import DeclaredScalarFunction
+from nql.functions.kernels import ScalarApply
 from nql.functions.signatures import Signature
 from nql.planner import ast, lqp
 from nql.planner.lqp.builder import Builder
@@ -242,21 +242,21 @@ def test_coalesce_where_each_side_converts_to_the_other_is_ambiguous(parser: Par
 def test_a_tie_between_operator_signatures_is_ambiguous(parser: Parser) -> None:
     """With `int -> float` and `int -> decimal` both implicit,
     `1 + 1` fits `+` on floats and on decimals alike."""
-    float_and_decimal: tuple[Signature[ScalarOp, ScalarApply], ...] = (
+    float_and_decimal: tuple[Signature[ScalarApply], ...] = (
         Signature((FLOAT, FLOAT), FLOAT, _identity_binary, parameter_names=("left", "right")),
         Signature(
             (_DECIMAL, _DECIMAL), _DECIMAL, _identity_binary, parameter_names=("left", "right")
         ),
     )
     functions = FunctionCatalog(
-        {"+": ScalarFunction("+", float_and_decimal, takes_null_and_error_elements=False)}
+        {"+": DeclaredScalarFunction("+", float_and_decimal, takes_null_and_error_elements=False)}
     )
     type_catalog = _type_catalog((INT, FLOAT), (INT, _DECIMAL))
     with pytest.raises(AnnotationError, match="operator '\\+' is ambiguous for these types"):
         _build("1 + 1", parser, functions=functions, type_catalog=type_catalog)
     plan = _build("1 + 1.5", parser, functions=functions, type_catalog=type_catalog)
     assert isinstance(plan, lqp.FunctionNode)
-    assert plan.signature.parameters == (FLOAT, FLOAT)
+    assert plan.signature.parameters == (NqlType(FLOAT, optional=False),) * 2
 
 
 def _identity_binary(left: Value, right: Value) -> Value:
@@ -268,7 +268,7 @@ def _identity_binary(left: Value, right: Value) -> Value:
 
 def test_minus_is_one_function_of_one_or_two_arguments(parser: Parser) -> None:
     minus = default_catalog.SCALAR_FUNCTIONS["-"]
-    assert {len(signature.parameters) for signature in minus.signatures} == {1, 2}
+    assert minus.arities == {1, 2}
     negation = _build("-1", parser)
     assert isinstance(negation, lqp.FunctionNode)
     assert negation.signature.declared_by is minus
@@ -304,12 +304,12 @@ def _subtract(left: Value, right: Value) -> Value:
 def _functions_with_scalar_calls() -> FunctionCatalog:
     """The default catalog, and `neg` and `sub`: scalar functions called by
     name, `sub` with one argument (negation) or two."""
-    neg = ScalarFunction(
+    neg = DeclaredScalarFunction(
         "neg",
         (Signature((INT,), INT, _negate, parameter_names=("operand",)),),
         takes_null_and_error_elements=False,
     )
-    sub = ScalarFunction(
+    sub = DeclaredScalarFunction(
         "sub",
         (
             Signature((INT,), INT, _negate, parameter_names=("operand",)),
@@ -363,7 +363,7 @@ def test_a_scalar_function_called_by_name_checks_its_arguments(
 
 def test_an_operator_without_a_signature_for_its_operands_is_unknown(parser: Parser) -> None:
     """A catalog whose `-` only subtracts has no unary `-`."""
-    minus = ScalarFunction(
+    minus = DeclaredScalarFunction(
         "-",
         (Signature((INT, INT), INT, _subtract, parameter_names=("left", "right")),),
         takes_null_and_error_elements=False,
