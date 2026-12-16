@@ -1,8 +1,10 @@
 """The default function catalog: the scalar functions, which are the
 operators other than `??` and `!` (`SCALAR_FUNCTIONS`), declared on the
 language's types, `bool` and `type`, and on the default type catalog's types
-(`nql/types/default_catalog.py`); and the list functions `count`, `single`,
-`sum`, `min`, `max`, `avg`, `any`, `all`, `group`, `flatten` and `has_value`
+(`nql/types/default_catalog.py`), the comparisons on every primitive the type
+catalog compares; and the list functions `count`, `single`,
+`sum`, `min`, `max`, `avg`, `any`, `all`, `group`, `flatten`, `sort` and
+`has_value`
 (`LIST_FUNCTIONS`). `FUNCTION_CATALOG` holds them all.
 
 Each signature has its own implementation, built from the operation its
@@ -18,22 +20,21 @@ from nql.errors import ExecutionError
 from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import (
     CountFunction,
+    DeclaredScalarFunction,
+    EqualityFunction,
     FlattenFunction,
     GroupFunction,
     HasValueFunction,
     ListFunction,
+    OrderFunction,
     ScalarAggregateFunction,
     ScalarFunction,
     SingleFunction,
+    SortFunction,
 )
-from nql.functions.kernels import (
-    Aggregate,
-    AggregateApply,
-    ScalarApply,
-    ScalarOp,
-)
+from nql.functions.kernels import AggregateApply, ScalarApply
 from nql.functions.signatures import Signature
-from nql.types.default_catalog import FLOAT, INT, TEXT
+from nql.types.default_catalog import FLOAT, INT
 from nql.types.element import BOOL, TYPE, PrimitiveType
 from nql.values import TypeValue, Value, error_among
 
@@ -117,32 +118,11 @@ _OPERAND = ("operand",)
 
 def _arithmetic_signatures(
     operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
+) -> tuple[Signature[ScalarApply], ...]:
     """Two ints give an int, two floats a float."""
     return (
         Signature((INT, INT), INT, _typed(int, operation), parameter_names=_LEFT_RIGHT),
         Signature((FLOAT, FLOAT), FLOAT, _typed(float, operation), parameter_names=_LEFT_RIGHT),
-    )
-
-
-def _comparison_signatures(
-    operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
-    """Two ints or two floats give a bool."""
-    return (
-        Signature((INT, INT), BOOL, _typed(int, operation), parameter_names=_LEFT_RIGHT),
-        Signature((FLOAT, FLOAT), BOOL, _typed(float, operation), parameter_names=_LEFT_RIGHT),
-    )
-
-
-def _equality_signatures(
-    operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
-    """Two ints, two floats, two texts or two bools give a bool."""
-    return (
-        *_comparison_signatures(operation),
-        Signature((TEXT, TEXT), BOOL, _typed(str, operation), parameter_names=_LEFT_RIGHT),
-        Signature((BOOL, BOOL), BOOL, _typed(bool, operation), parameter_names=_LEFT_RIGHT),
     )
 
 
@@ -155,11 +135,11 @@ def _optional(type_value: TypeValue) -> Value:
 
 
 SCALAR_FUNCTIONS: dict[str, ScalarFunction] = {
-    "+": ScalarFunction(
+    "+": DeclaredScalarFunction(
         "+", _arithmetic_signatures(operator.add), takes_null_and_error_elements=False
     ),
     # Subtraction, and negation with one operand.
-    "-": ScalarFunction(
+    "-": DeclaredScalarFunction(
         "-",
         (
             *_arithmetic_signatures(operator.sub),
@@ -168,11 +148,11 @@ SCALAR_FUNCTIONS: dict[str, ScalarFunction] = {
         ),
         takes_null_and_error_elements=False,
     ),
-    "*": ScalarFunction(
+    "*": DeclaredScalarFunction(
         "*", _arithmetic_signatures(operator.mul), takes_null_and_error_elements=False
     ),
     # Two ints divide into a float, exactly rounded: `7 / 2` is `3.5`.
-    "/": ScalarFunction(
+    "/": DeclaredScalarFunction(
         "/",
         (
             Signature((INT, INT), FLOAT, _typed(int, _apply_div), parameter_names=_LEFT_RIGHT),
@@ -182,49 +162,37 @@ SCALAR_FUNCTIONS: dict[str, ScalarFunction] = {
         ),
         takes_null_and_error_elements=False,
     ),
-    "//": ScalarFunction(
+    "//": DeclaredScalarFunction(
         "//",
         (Signature((INT, INT), INT, _typed(int, _apply_floordiv), parameter_names=_LEFT_RIGHT),),
         takes_null_and_error_elements=False,
     ),
     # Floored, like `//`, so `a = (a // b) * b + a % b` holds for ints.
-    "%": ScalarFunction(
+    "%": DeclaredScalarFunction(
         "%", _arithmetic_signatures(_apply_mod), takes_null_and_error_elements=False
     ),
-    "=": ScalarFunction(
-        "=", _equality_signatures(operator.eq), takes_null_and_error_elements=False
-    ),
-    "!=": ScalarFunction(
-        "!=", _equality_signatures(operator.ne), takes_null_and_error_elements=False
-    ),
-    "<": ScalarFunction(
-        "<", _comparison_signatures(operator.lt), takes_null_and_error_elements=False
-    ),
-    "<=": ScalarFunction(
-        "<=", _comparison_signatures(operator.le), takes_null_and_error_elements=False
-    ),
-    ">": ScalarFunction(
-        ">", _comparison_signatures(operator.gt), takes_null_and_error_elements=False
-    ),
-    ">=": ScalarFunction(
-        ">=", _comparison_signatures(operator.ge), takes_null_and_error_elements=False
-    ),
-    "and": ScalarFunction(
+    "=": EqualityFunction("=", equal=True, takes_null_and_error_elements=False),
+    "!=": EqualityFunction("!=", equal=False, takes_null_and_error_elements=False),
+    "<": OrderFunction("<", holds=operator.lt, takes_null_and_error_elements=False),
+    "<=": OrderFunction("<=", holds=operator.le, takes_null_and_error_elements=False),
+    ">": OrderFunction(">", holds=operator.gt, takes_null_and_error_elements=False),
+    ">=": OrderFunction(">=", holds=operator.ge, takes_null_and_error_elements=False),
+    "and": DeclaredScalarFunction(
         "and",
         (Signature((BOOL, BOOL), BOOL, _logical(deciding=False), parameter_names=_LEFT_RIGHT),),
         takes_null_and_error_elements=True,
     ),
-    "or": ScalarFunction(
+    "or": DeclaredScalarFunction(
         "or",
         (Signature((BOOL, BOOL), BOOL, _logical(deciding=True), parameter_names=_LEFT_RIGHT),),
         takes_null_and_error_elements=True,
     ),
-    "not": ScalarFunction(
+    "not": DeclaredScalarFunction(
         "not",
         (Signature((BOOL,), BOOL, _typed(bool, operator.not_), parameter_names=_OPERAND),),
         takes_null_and_error_elements=False,
     ),
-    "?": ScalarFunction(
+    "?": DeclaredScalarFunction(
         "?",
         (Signature((TYPE,), TYPE, _typed(TypeValue, _optional), parameter_names=_OPERAND),),
         takes_null_and_error_elements=False,
@@ -298,10 +266,10 @@ def _apply_all(values: list[Value]) -> Value:
 
 def _same_numeric_signatures(
     fold_for: Callable[[type[int] | type[float]], Callable[[list[Value]], Value]],
-) -> tuple[Signature[Aggregate, AggregateApply], ...]:
+) -> tuple[Signature[AggregateApply], ...]:
     """A list of ints gives an int, a list of floats a float; `fold_for`
     gives the fold for the Python class of the elements."""
-    signatures: list[Signature[Aggregate, AggregateApply]] = []
+    signatures: list[Signature[AggregateApply]] = []
     value_classes: tuple[tuple[PrimitiveType, type[int] | type[float]], ...] = (
         (INT, int),
         (FLOAT, float),
@@ -361,6 +329,7 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
     ),
     "group": GroupFunction("group"),
     "flatten": FlattenFunction("flatten"),
+    "sort": SortFunction("sort"),
     "has_value": HasValueFunction("has_value"),
 }
 

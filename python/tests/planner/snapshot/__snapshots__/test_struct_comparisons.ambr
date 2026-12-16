@@ -1,0 +1,1386 @@
+# serializer version: 1
+# name: test_struct_comparisons[people.({age} = {age: 20})]
+  '''
+  query: people.({age} = {age: 20})
+  ast:
+    dot @0:26
+      name_ref "people" @0:6
+      value_projection @0:26
+        binary_expr = @8:25
+          struct @8:13
+            named_field "age" @9:12
+              name_ref "age" @9:12
+          struct @16:25
+            named_field "age" @17:24
+              literal 20 @22:24
+  type: bool? @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "age" : int? @ (A,)
+    %2 = projection from %0 {age: %1} : {age: int?} @ (A,)
+    %3 = literal 20 : int
+    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
+    %5 = projection from %0 {age: %4} : {age: int} @ (A,)
+    %6 = function = %2 %5 : bool? @ (A,)
+  result:
+    [
+      false,
+      null,
+      true
+    ]
+  '''
+# ---
+# name: test_struct_comparisons[people.address = {city: "London"}]
+  '''
+  query: people.address = {city: "London"}
+  ast:
+    binary_expr = @0:33
+      dot @0:14
+        name_ref "people" @0:6
+        field_access "address" @0:14
+      struct @17:33
+        named_field "city" @18:32
+          literal 'London' @24:32
+  type: bool? @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "address" : {city: text}? @ (A,)
+    %2 = literal 'London' : text
+    %3 = projection {city: %2} : {city: text}
+    %4 = lift %3 to %1 zip_depth 0 : {city: text} @ (A,)
+    %5 = function = %1 %4 : bool? @ (A,)
+  result:
+    [
+      true,
+      null,
+      false
+    ]
+  '''
+# ---
+# name: test_struct_comparisons[people.{address, name} = {address: {city: "Paris"}, name: "Bo"}]
+  '''
+  query: people.{address, name} = {address: {city: "Paris"}, name: "Bo"}
+  ast:
+    binary_expr = @0:63
+      dot @0:22
+        name_ref "people" @0:6
+        struct_projection @0:22
+          struct @7:22
+            named_field "address" @8:15
+              name_ref "address" @8:15
+            named_field "name" @17:21
+              name_ref "name" @17:21
+      struct @25:63
+        named_field "address" @26:50
+          struct @35:50
+            named_field "city" @36:49
+              literal 'Paris' @42:49
+        named_field "name" @52:62
+          literal 'Bo' @58:62
+  type: bool? @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "address" : {city: text}? @ (A,)
+    %2 = field_access %0 "name" : text @ (A,)
+    %3 = projection from %0 {address: %1, name: %2} : {address: {city: text}?, name: text} @ (A,)
+    %4 = literal 'Paris' : text
+    %5 = projection {city: %4} : {city: text}
+    %6 = literal 'Bo' : text
+    %7 = projection {address: %5, name: %6} : {address: {city: text}, name: text}
+    %8 = lift %7 to %3 zip_depth 0 : {address: {city: text}, name: text} @ (A,)
+    %9 = function = %3 %8 : bool? @ (A,)
+  result:
+    [
+      false,
+      null,
+      false
+    ]
+  '''
+# ---
+# name: test_struct_comparisons[people.{address} = {address: {city: "Paris"}}]
+  '''
+  query: people.{address} = {address: {city: "Paris"}}
+  ast:
+    binary_expr = @0:45
+      dot @0:16
+        name_ref "people" @0:6
+        struct_projection @0:16
+          struct @7:16
+            named_field "address" @8:15
+              name_ref "address" @8:15
+      struct @19:45
+        named_field "address" @20:44
+          struct @29:44
+            named_field "city" @30:43
+              literal 'Paris' @36:43
+  type: bool? @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "address" : {city: text}? @ (A,)
+    %2 = projection from %0 {address: %1} : {address: {city: text}?} @ (A,)
+    %3 = literal 'Paris' : text
+    %4 = projection {city: %3} : {city: text}
+    %5 = projection {address: %4} : {address: {city: text}}
+    %6 = lift %5 to %2 zip_depth 0 : {address: {city: text}} @ (A,)
+    %7 = function = %2 %6 : bool? @ (A,)
+  result:
+    [
+      false,
+      null,
+      true
+    ]
+  '''
+# ---
+# name: test_struct_comparisons[people.{age} < {age: 30}]
+  '''
+  query: people.{age} < {age: 30}
+  ast:
+    binary_expr < @0:24
+      dot @0:12
+        name_ref "people" @0:6
+        struct_projection @0:12
+          struct @7:12
+            named_field "age" @8:11
+              name_ref "age" @8:11
+      struct @15:24
+        named_field "age" @16:23
+          literal 30 @21:23
+  type: bool? @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "age" : int? @ (A,)
+    %2 = projection from %0 {age: %1} : {age: int?} @ (A,)
+    %3 = literal 30 : int
+    %4 = projection {age: %3} : {age: int}
+    %5 = lift %4 to %2 zip_depth 0 : {age: int} @ (A,)
+    %6 = function < %2 %5 : bool? @ (A,)
+  result:
+    [
+      false,
+      null,
+      true
+    ]
+  '''
+# ---
+# name: test_struct_comparisons[people.{age} = {age: 36}]
+  '''
+  query: people.{age} = {age: 36}
+  ast:
+    binary_expr = @0:24
+      dot @0:12
+        name_ref "people" @0:6
+        struct_projection @0:12
+          struct @7:12
+            named_field "age" @8:11
+              name_ref "age" @8:11
+      struct @15:24
+        named_field "age" @16:23
+          literal 36 @21:23
+  type: bool? @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "age" : int? @ (A,)
+    %2 = projection from %0 {age: %1} : {age: int?} @ (A,)
+    %3 = literal 36 : int
+    %4 = projection {age: %3} : {age: int}
+    %5 = lift %4 to %2 zip_depth 0 : {age: int} @ (A,)
+    %6 = function = %2 %5 : bool? @ (A,)
+  result:
+    [
+      true,
+      null,
+      false
+    ]
+  '''
+# ---
+# name: test_struct_comparisons[people.{name, age} > {name: "Bo", age: 0}]
+  '''
+  query: people.{name, age} > {name: "Bo", age: 0}
+  ast:
+    binary_expr > @0:41
+      dot @0:18
+        name_ref "people" @0:6
+        struct_projection @0:18
+          struct @7:18
+            named_field "name" @8:12
+              name_ref "name" @8:12
+            named_field "age" @14:17
+              name_ref "age" @14:17
+      struct @21:41
+        named_field "name" @22:32
+          literal 'Bo' @28:32
+        named_field "age" @34:40
+          literal 0 @39:40
+  type: bool? @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = field_access %0 "age" : int? @ (A,)
+    %3 = projection from %0 {name: %1, age: %2} : {name: text, age: int?} @ (A,)
+    %4 = literal 'Bo' : text
+    %5 = literal 0 : int
+    %6 = projection {name: %4, age: %5} : {name: text, age: int}
+    %7 = lift %6 to %3 zip_depth 0 : {name: text, age: int} @ (A,)
+    %8 = function > %3 %7 : bool? @ (A,)
+  result:
+    [
+      false,
+      null,
+      true
+    ]
+  '''
+# ---
+# name: test_struct_comparisons[people.{scores} = people.{scores}]
+  '''
+  query: people.{scores} = people.{scores}
+  ast:
+    binary_expr = @0:33
+      dot @0:15
+        name_ref "people" @0:6
+        struct_projection @0:15
+          struct @7:15
+            named_field "scores" @8:14
+              name_ref "scores" @8:14
+      dot @18:33
+        name_ref "people" @18:24
+        struct_projection @18:33
+          struct @25:33
+            named_field "scores" @26:32
+              name_ref "scores" @26:32
+  annotation error:
+    operator '=' not supported for these types: field 'scores' is a list
+  
+    1 | people.{scores} = people.{scores}
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_struct_comparisons[people[{name} < {name: "C"}].name]
+  '''
+  query: people[{name} < {name: "C"}].name
+  ast:
+    dot @0:33
+      bracket @0:28
+        name_ref "people" @0:6
+        binary_expr < @7:27
+          struct @7:13
+            named_field "name" @8:12
+              name_ref "name" @8:12
+          struct @16:27
+            named_field "name" @17:26
+              literal 'C' @23:26
+      field_access "name" @0:33
+  type: text @ (C,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = projection from %0 {name: %1} : {name: text} @ (A,)
+    %3 = literal 'C' : text
+    %4 = lift %3 to %0 zip_depth 0 : text @ (A,)
+    %5 = projection from %0 {name: %4} : {name: text} @ (A,)
+    %6 = function < %2 %5 : bool @ (A,)
+    %7 = filter %0 by %6 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+    %8 = field_access %7 "name" : text @ (C,)
+  result:
+    [
+      "Ada",
+      "Bo"
+    ]
+  '''
+# ---
+# name: test_struct_comparisons[r < r5]
+  '''
+  query: r < r5
+  ast:
+    binary_expr < @0:6
+      name_ref "r" @0:1
+      name_ref "r5" @4:6
+  type: bool?
+  plan:
+    %0 = scan 'r' : {f: int}?
+    %1 = scan 'r5' : {f: int}?
+    %2 = function < %0 %1 : bool?
+  result:
+    null
+  '''
+# ---
+# name: test_struct_comparisons[r = r5]
+  '''
+  query: r = r5
+  ast:
+    binary_expr = @0:6
+      name_ref "r" @0:1
+      name_ref "r5" @4:6
+  type: bool?
+  plan:
+    %0 = scan 'r' : {f: int}?
+    %1 = scan 'r5' : {f: int}?
+    %2 = function = %0 %1 : bool?
+  result:
+    null
+  '''
+# ---
+# name: test_struct_comparisons[r5 = r5]
+  '''
+  query: r5 = r5
+  ast:
+    binary_expr = @0:7
+      name_ref "r5" @0:2
+      name_ref "r5" @5:7
+  type: bool?
+  plan:
+    %0 = scan 'r5' : {f: int}?
+    %1 = scan 'r5' : {f: int}?
+    %2 = function = %0 %1 : bool?
+  result:
+    true
+  '''
+# ---
+# name: test_struct_comparisons[rows = {f: 5}]
+  '''
+  query: rows = {f: 5}
+  ast:
+    binary_expr = @0:13
+      name_ref "rows" @0:4
+      struct @7:13
+        named_field "f" @8:12
+          literal 5 @11:12
+  type: bool? @ (A,)
+  plan:
+    %0 = scan 'rows' : {f: int}? @ (A,)
+    %1 = literal 5 : int
+    %2 = projection {f: %1} : {f: int}
+    %3 = lift %2 to %0 zip_depth 0 : {f: int} @ (A,)
+    %4 = function = %0 %3 : bool? @ (A,)
+  result:
+    [
+      true,
+      null,
+      false
+    ]
+  '''
+# ---
+# name: test_struct_comparisons[transcripts = {marks: [8]}]
+  '''
+  query: transcripts = {marks: [8]}
+  ast:
+    binary_expr = @0:26
+      name_ref "transcripts" @0:11
+      struct @14:26
+        named_field "marks" @15:25
+          list_literal @22:25
+            literal 8 @23:24
+  annotation error:
+    operator '=' not supported for these types: field 'marks' is a list
+  
+    1 | transcripts = {marks: [8]}
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_struct_comparisons[{a: "x", b: true} > {a: "x", b: false}]
+  '''
+  query: {a: "x", b: true} > {a: "x", b: false}
+  ast:
+    binary_expr > @0:38
+      struct @0:17
+        named_field "a" @1:7
+          literal 'x' @4:7
+        named_field "b" @9:16
+          literal True @12:16
+      struct @20:38
+        named_field "a" @21:27
+          literal 'x' @24:27
+        named_field "b" @29:37
+          literal False @32:37
+  type: bool
+  plan:
+    %0 = literal 'x' : text
+    %1 = literal True : bool
+    %2 = projection {a: %0, b: %1} : {a: text, b: bool}
+    %3 = literal 'x' : text
+    %4 = literal False : bool
+    %5 = projection {a: %3, b: %4} : {a: text, b: bool}
+    %6 = function > %2 %5 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_struct_comparisons[{a: 0.0} = {a: -0.0}]
+  '''
+  query: {a: 0.0} = {a: -0.0}
+  ast:
+    binary_expr = @0:20
+      struct @0:8
+        named_field "a" @1:7
+          literal 0.0 @4:7
+      struct @11:20
+        named_field "a" @12:19
+          unary_expr - @15:19
+            literal 0.0 @16:19
+  type: bool
+  plan:
+    %0 = literal 0.0 : float
+    %1 = projection {a: %0} : {a: float}
+    %2 = literal 0.0 : float
+    %3 = function - %2 : float
+    %4 = projection {a: %3} : {a: float}
+    %5 = function = %1 %4 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1 // 0, b: 1} < {a: mark, b: 0}]
+  '''
+  query: {a: 1 // 0, b: 1} < {a: mark, b: 0}
+  ast:
+    binary_expr < @0:35
+      struct @0:17
+        named_field "a" @1:10
+          binary_expr // @4:10
+            literal 1 @4:5
+            literal 0 @9:10
+        named_field "b" @12:16
+          literal 1 @15:16
+      struct @20:35
+        named_field "a" @21:28
+          name_ref "mark" @24:28
+        named_field "b" @30:34
+          literal 0 @33:34
+  type: bool?
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 0 : int
+    %2 = function // %0 %1 : int
+    %3 = literal 1 : int
+    %4 = projection {a: %2, b: %3} : {a: int, b: int}
+    %5 = scan 'mark' : int?
+    %6 = literal 0 : int
+    %7 = projection {a: %5, b: %6} : {a: int?, b: int}
+    %8 = function < %4 %7 : bool?
+  execution error:
+    division by zero
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1 // 0, b: 1} = {a: 1, b: 2}]
+  '''
+  query: {a: 1 // 0, b: 1} = {a: 1, b: 2}
+  ast:
+    binary_expr = @0:32
+      struct @0:17
+        named_field "a" @1:10
+          binary_expr // @4:10
+            literal 1 @4:5
+            literal 0 @9:10
+        named_field "b" @12:16
+          literal 1 @15:16
+      struct @20:32
+        named_field "a" @21:25
+          literal 1 @24:25
+        named_field "b" @27:31
+          literal 2 @30:31
+  type: bool
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 0 : int
+    %2 = function // %0 %1 : int
+    %3 = literal 1 : int
+    %4 = projection {a: %2, b: %3} : {a: int, b: int}
+    %5 = literal 1 : int
+    %6 = literal 2 : int
+    %7 = projection {a: %5, b: %6} : {a: int, b: int}
+    %8 = function = %4 %7 : bool
+  result:
+    false
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1 // 0, b: mark} = {a: 1, b: 1}]
+  '''
+  query: {a: 1 // 0, b: mark} = {a: 1, b: 1}
+  ast:
+    binary_expr = @0:35
+      struct @0:20
+        named_field "a" @1:10
+          binary_expr // @4:10
+            literal 1 @4:5
+            literal 0 @9:10
+        named_field "b" @12:19
+          name_ref "mark" @15:19
+      struct @23:35
+        named_field "a" @24:28
+          literal 1 @27:28
+        named_field "b" @30:34
+          literal 1 @33:34
+  type: bool?
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 0 : int
+    %2 = function // %0 %1 : int
+    %3 = scan 'mark' : int?
+    %4 = projection {a: %2, b: %3} : {a: int, b: int?}
+    %5 = literal 1 : int
+    %6 = literal 1 : int
+    %7 = projection {a: %5, b: %6} : {a: int, b: int}
+    %8 = function = %4 %7 : bool?
+  execution error:
+    division by zero
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1, b: 1 // 0} < {a: 2, b: 0}]
+  '''
+  query: {a: 1, b: 1 // 0} < {a: 2, b: 0}
+  ast:
+    binary_expr < @0:32
+      struct @0:17
+        named_field "a" @1:5
+          literal 1 @4:5
+        named_field "b" @7:16
+          binary_expr // @10:16
+            literal 1 @10:11
+            literal 0 @15:16
+      struct @20:32
+        named_field "a" @21:25
+          literal 2 @24:25
+        named_field "b" @27:31
+          literal 0 @30:31
+  type: bool
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 1 : int
+    %2 = literal 0 : int
+    %3 = function // %1 %2 : int
+    %4 = projection {a: %0, b: %3} : {a: int, b: int}
+    %5 = literal 2 : int
+    %6 = literal 0 : int
+    %7 = projection {a: %5, b: %6} : {a: int, b: int}
+    %8 = function < %4 %7 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1, b: 2} != {a: 1, b: 3}]
+  '''
+  query: {a: 1, b: 2} != {a: 1, b: 3}
+  ast:
+    binary_expr != @0:28
+      struct @0:12
+        named_field "a" @1:5
+          literal 1 @4:5
+        named_field "b" @7:11
+          literal 2 @10:11
+      struct @16:28
+        named_field "a" @17:21
+          literal 1 @20:21
+        named_field "b" @23:27
+          literal 3 @26:27
+  type: bool
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = projection {a: %0, b: %1} : {a: int, b: int}
+    %3 = literal 1 : int
+    %4 = literal 3 : int
+    %5 = projection {a: %3, b: %4} : {a: int, b: int}
+    %6 = function != %2 %5 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1, b: 2} < {a: 1, b: 3}]
+  '''
+  query: {a: 1, b: 2} < {a: 1, b: 3}
+  ast:
+    binary_expr < @0:27
+      struct @0:12
+        named_field "a" @1:5
+          literal 1 @4:5
+        named_field "b" @7:11
+          literal 2 @10:11
+      struct @15:27
+        named_field "a" @16:20
+          literal 1 @19:20
+        named_field "b" @22:26
+          literal 3 @25:26
+  type: bool
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = projection {a: %0, b: %1} : {a: int, b: int}
+    %3 = literal 1 : int
+    %4 = literal 3 : int
+    %5 = projection {a: %3, b: %4} : {a: int, b: int}
+    %6 = function < %2 %5 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1, b: 2} <= {a: 1, b: 2}]
+  '''
+  query: {a: 1, b: 2} <= {a: 1, b: 2}
+  ast:
+    binary_expr <= @0:28
+      struct @0:12
+        named_field "a" @1:5
+          literal 1 @4:5
+        named_field "b" @7:11
+          literal 2 @10:11
+      struct @16:28
+        named_field "a" @17:21
+          literal 1 @20:21
+        named_field "b" @23:27
+          literal 2 @26:27
+  type: bool
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = projection {a: %0, b: %1} : {a: int, b: int}
+    %3 = literal 1 : int
+    %4 = literal 2 : int
+    %5 = projection {a: %3, b: %4} : {a: int, b: int}
+    %6 = function <= %2 %5 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1, b: 2} = {a: 1, b: 2}]
+  '''
+  query: {a: 1, b: 2} = {a: 1, b: 2}
+  ast:
+    binary_expr = @0:27
+      struct @0:12
+        named_field "a" @1:5
+          literal 1 @4:5
+        named_field "b" @7:11
+          literal 2 @10:11
+      struct @15:27
+        named_field "a" @16:20
+          literal 1 @19:20
+        named_field "b" @22:26
+          literal 2 @25:26
+  type: bool
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = projection {a: %0, b: %1} : {a: int, b: int}
+    %3 = literal 1 : int
+    %4 = literal 2 : int
+    %5 = projection {a: %3, b: %4} : {a: int, b: int}
+    %6 = function = %2 %5 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1, b: 2} = {b: 2, a: 1}]
+  '''
+  query: {a: 1, b: 2} = {b: 2, a: 1}
+  ast:
+    binary_expr = @0:27
+      struct @0:12
+        named_field "a" @1:5
+          literal 1 @4:5
+        named_field "b" @7:11
+          literal 2 @10:11
+      struct @15:27
+        named_field "b" @16:20
+          literal 2 @19:20
+        named_field "a" @22:26
+          literal 1 @25:26
+  annotation error:
+    operator '=' not supported for these types
+  
+    1 | {a: 1, b: 2} = {b: 2, a: 1}
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1, b: mark} < {a: 2, b: 0}]
+  '''
+  query: {a: 1, b: mark} < {a: 2, b: 0}
+  ast:
+    binary_expr < @0:30
+      struct @0:15
+        named_field "a" @1:5
+          literal 1 @4:5
+        named_field "b" @7:14
+          name_ref "mark" @10:14
+      struct @18:30
+        named_field "a" @19:23
+          literal 2 @22:23
+        named_field "b" @25:29
+          literal 0 @28:29
+  type: bool?
+  plan:
+    %0 = literal 1 : int
+    %1 = scan 'mark' : int?
+    %2 = projection {a: %0, b: %1} : {a: int, b: int?}
+    %3 = literal 2 : int
+    %4 = literal 0 : int
+    %5 = projection {a: %3, b: %4} : {a: int, b: int}
+    %6 = function < %2 %5 : bool?
+  result:
+    true
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1, b: mark} <= {a: 1, b: 0}]
+  '''
+  query: {a: 1, b: mark} <= {a: 1, b: 0}
+  ast:
+    binary_expr <= @0:31
+      struct @0:15
+        named_field "a" @1:5
+          literal 1 @4:5
+        named_field "b" @7:14
+          name_ref "mark" @10:14
+      struct @19:31
+        named_field "a" @20:24
+          literal 1 @23:24
+        named_field "b" @26:30
+          literal 0 @29:30
+  type: bool?
+  plan:
+    %0 = literal 1 : int
+    %1 = scan 'mark' : int?
+    %2 = projection {a: %0, b: %1} : {a: int, b: int?}
+    %3 = literal 1 : int
+    %4 = literal 0 : int
+    %5 = projection {a: %3, b: %4} : {a: int, b: int}
+    %6 = function <= %2 %5 : bool?
+  result:
+    null
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1e400 - 1e400} = {a: 1e400 - 1e400}]
+  '''
+  query: {a: 1e400 - 1e400} = {a: 1e400 - 1e400}
+  ast:
+    binary_expr = @0:39
+      struct @0:18
+        named_field "a" @1:17
+          binary_expr - @4:17
+            literal inf @4:9
+            literal inf @12:17
+      struct @21:39
+        named_field "a" @22:38
+          binary_expr - @25:38
+            literal inf @25:30
+            literal inf @33:38
+  type: bool
+  plan:
+    %0 = literal inf : float
+    %1 = literal inf : float
+    %2 = function - %0 %1 : float
+    %3 = projection {a: %2} : {a: float}
+    %4 = literal inf : float
+    %5 = literal inf : float
+    %6 = function - %4 %5 : float
+    %7 = projection {a: %6} : {a: float}
+    %8 = function = %3 %7 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1e400} < {a: 1e400 - 1e400}]
+  '''
+  query: {a: 1e400} < {a: 1e400 - 1e400}
+  ast:
+    binary_expr < @0:31
+      struct @0:10
+        named_field "a" @1:9
+          literal inf @4:9
+      struct @13:31
+        named_field "a" @14:30
+          binary_expr - @17:30
+            literal inf @17:22
+            literal inf @25:30
+  type: bool
+  plan:
+    %0 = literal inf : float
+    %1 = projection {a: %0} : {a: float}
+    %2 = literal inf : float
+    %3 = literal inf : float
+    %4 = function - %2 %3 : float
+    %5 = projection {a: %4} : {a: float}
+    %6 = function < %1 %5 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1} = 1]
+  '''
+  query: {a: 1} = 1
+  ast:
+    binary_expr = @0:10
+      struct @0:6
+        named_field "a" @1:5
+          literal 1 @4:5
+      literal 1 @9:10
+  annotation error:
+    operator '=' not supported for these types
+  
+    1 | {a: 1} = 1
+      | ^^^^^^^^^^
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1} = {a: "1"}]
+  '''
+  query: {a: 1} = {a: "1"}
+  ast:
+    binary_expr = @0:17
+      struct @0:6
+        named_field "a" @1:5
+          literal 1 @4:5
+      struct @9:17
+        named_field "a" @10:16
+          literal '1' @13:16
+  annotation error:
+    operator '=' not supported for these types
+  
+    1 | {a: 1} = {a: "1"}
+      | ^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1} = {a: 1, b: 2}]
+  '''
+  query: {a: 1} = {a: 1, b: 2}
+  ast:
+    binary_expr = @0:21
+      struct @0:6
+        named_field "a" @1:5
+          literal 1 @4:5
+      struct @9:21
+        named_field "a" @10:14
+          literal 1 @13:14
+        named_field "b" @16:20
+          literal 2 @19:20
+  annotation error:
+    operator '=' not supported for these types
+  
+    1 | {a: 1} = {a: 1, b: 2}
+      | ^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1} = {a: 1.0}]
+  '''
+  query: {a: 1} = {a: 1.0}
+  ast:
+    binary_expr = @0:17
+      struct @0:6
+        named_field "a" @1:5
+          literal 1 @4:5
+      struct @9:17
+        named_field "a" @10:16
+          literal 1.0 @13:16
+  annotation error:
+    operator '=' not supported for these types
+  
+    1 | {a: 1} = {a: 1.0}
+      | ^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_struct_comparisons[{a: 1} = {b: 1}]
+  '''
+  query: {a: 1} = {b: 1}
+  ast:
+    binary_expr = @0:15
+      struct @0:6
+        named_field "a" @1:5
+          literal 1 @4:5
+      struct @9:15
+        named_field "b" @10:14
+          literal 1 @13:14
+  annotation error:
+    operator '=' not supported for these types
+  
+    1 | {a: 1} = {b: 1}
+      | ^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_struct_comparisons[{a: 2, b: 0} < {a: 1, b: 9}]
+  '''
+  query: {a: 2, b: 0} < {a: 1, b: 9}
+  ast:
+    binary_expr < @0:27
+      struct @0:12
+        named_field "a" @1:5
+          literal 2 @4:5
+        named_field "b" @7:11
+          literal 0 @10:11
+      struct @15:27
+        named_field "a" @16:20
+          literal 1 @19:20
+        named_field "b" @22:26
+          literal 9 @25:26
+  type: bool
+  plan:
+    %0 = literal 2 : int
+    %1 = literal 0 : int
+    %2 = projection {a: %0, b: %1} : {a: int, b: int}
+    %3 = literal 1 : int
+    %4 = literal 9 : int
+    %5 = projection {a: %3, b: %4} : {a: int, b: int}
+    %6 = function < %2 %5 : bool
+  result:
+    false
+  '''
+# ---
+# name: test_struct_comparisons[{a: mark, b: 1 // 0} < {a: 1, b: 0}]
+  '''
+  query: {a: mark, b: 1 // 0} < {a: 1, b: 0}
+  ast:
+    binary_expr < @0:35
+      struct @0:20
+        named_field "a" @1:8
+          name_ref "mark" @4:8
+        named_field "b" @10:19
+          binary_expr // @13:19
+            literal 1 @13:14
+            literal 0 @18:19
+      struct @23:35
+        named_field "a" @24:28
+          literal 1 @27:28
+        named_field "b" @30:34
+          literal 0 @33:34
+  type: bool?
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = literal 1 : int
+    %2 = literal 0 : int
+    %3 = function // %1 %2 : int
+    %4 = projection {a: %0, b: %3} : {a: int?, b: int}
+    %5 = literal 1 : int
+    %6 = literal 0 : int
+    %7 = projection {a: %5, b: %6} : {a: int, b: int}
+    %8 = function < %4 %7 : bool?
+  result:
+    null
+  '''
+# ---
+# name: test_struct_comparisons[{a: mark, b: 1} != {a: 6, b: 2}]
+  '''
+  query: {a: mark, b: 1} != {a: 6, b: 2}
+  ast:
+    binary_expr != @0:31
+      struct @0:15
+        named_field "a" @1:8
+          name_ref "mark" @4:8
+        named_field "b" @10:14
+          literal 1 @13:14
+      struct @19:31
+        named_field "a" @20:24
+          literal 6 @23:24
+        named_field "b" @26:30
+          literal 2 @29:30
+  type: bool?
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = literal 1 : int
+    %2 = projection {a: %0, b: %1} : {a: int?, b: int}
+    %3 = literal 6 : int
+    %4 = literal 2 : int
+    %5 = projection {a: %3, b: %4} : {a: int, b: int}
+    %6 = function != %2 %5 : bool?
+  result:
+    true
+  '''
+# ---
+# name: test_struct_comparisons[{a: mark, b: 1} < {a: 2, b: 0}]
+  '''
+  query: {a: mark, b: 1} < {a: 2, b: 0}
+  ast:
+    binary_expr < @0:30
+      struct @0:15
+        named_field "a" @1:8
+          name_ref "mark" @4:8
+        named_field "b" @10:14
+          literal 1 @13:14
+      struct @18:30
+        named_field "a" @19:23
+          literal 2 @22:23
+        named_field "b" @25:29
+          literal 0 @28:29
+  type: bool?
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = literal 1 : int
+    %2 = projection {a: %0, b: %1} : {a: int?, b: int}
+    %3 = literal 2 : int
+    %4 = literal 0 : int
+    %5 = projection {a: %3, b: %4} : {a: int, b: int}
+    %6 = function < %2 %5 : bool?
+  result:
+    null
+  '''
+# ---
+# name: test_struct_comparisons[{a: mark, b: 1} < {a: mark, b: 2}]
+  '''
+  query: {a: mark, b: 1} < {a: mark, b: 2}
+  ast:
+    binary_expr < @0:33
+      struct @0:15
+        named_field "a" @1:8
+          name_ref "mark" @4:8
+        named_field "b" @10:14
+          literal 1 @13:14
+      struct @18:33
+        named_field "a" @19:26
+          name_ref "mark" @22:26
+        named_field "b" @28:32
+          literal 2 @31:32
+  type: bool?
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = literal 1 : int
+    %2 = projection {a: %0, b: %1} : {a: int?, b: int}
+    %3 = scan 'mark' : int?
+    %4 = literal 2 : int
+    %5 = projection {a: %3, b: %4} : {a: int?, b: int}
+    %6 = function < %2 %5 : bool?
+  result:
+    null
+  '''
+# ---
+# name: test_struct_comparisons[{a: mark, b: 1} = {a: 6, b: 1}]
+  '''
+  query: {a: mark, b: 1} = {a: 6, b: 1}
+  ast:
+    binary_expr = @0:30
+      struct @0:15
+        named_field "a" @1:8
+          name_ref "mark" @4:8
+        named_field "b" @10:14
+          literal 1 @13:14
+      struct @18:30
+        named_field "a" @19:23
+          literal 6 @22:23
+        named_field "b" @25:29
+          literal 1 @28:29
+  type: bool?
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = literal 1 : int
+    %2 = projection {a: %0, b: %1} : {a: int?, b: int}
+    %3 = literal 6 : int
+    %4 = literal 1 : int
+    %5 = projection {a: %3, b: %4} : {a: int, b: int}
+    %6 = function = %2 %5 : bool?
+  result:
+    null
+  '''
+# ---
+# name: test_struct_comparisons[{a: mark, b: 1} = {a: 6, b: 2}]
+  '''
+  query: {a: mark, b: 1} = {a: 6, b: 2}
+  ast:
+    binary_expr = @0:30
+      struct @0:15
+        named_field "a" @1:8
+          name_ref "mark" @4:8
+        named_field "b" @10:14
+          literal 1 @13:14
+      struct @18:30
+        named_field "a" @19:23
+          literal 6 @22:23
+        named_field "b" @25:29
+          literal 2 @28:29
+  type: bool?
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = literal 1 : int
+    %2 = projection {a: %0, b: %1} : {a: int?, b: int}
+    %3 = literal 6 : int
+    %4 = literal 2 : int
+    %5 = projection {a: %3, b: %4} : {a: int, b: int}
+    %6 = function = %2 %5 : bool?
+  result:
+    false
+  '''
+# ---
+# name: test_struct_comparisons[{a: mark, b: 1} = {a: mark, b: 2}]
+  '''
+  query: {a: mark, b: 1} = {a: mark, b: 2}
+  ast:
+    binary_expr = @0:33
+      struct @0:15
+        named_field "a" @1:8
+          name_ref "mark" @4:8
+        named_field "b" @10:14
+          literal 1 @13:14
+      struct @18:33
+        named_field "a" @19:26
+          name_ref "mark" @22:26
+        named_field "b" @28:32
+          literal 2 @31:32
+  type: bool?
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = literal 1 : int
+    %2 = projection {a: %0, b: %1} : {a: int?, b: int}
+    %3 = scan 'mark' : int?
+    %4 = literal 2 : int
+    %5 = projection {a: %3, b: %4} : {a: int?, b: int}
+    %6 = function = %2 %5 : bool?
+  result:
+    false
+  '''
+# ---
+# name: test_struct_comparisons[{a: mark} = {a: mark}]
+  '''
+  query: {a: mark} = {a: mark}
+  ast:
+    binary_expr = @0:21
+      struct @0:9
+        named_field "a" @1:8
+          name_ref "mark" @4:8
+      struct @12:21
+        named_field "a" @13:20
+          name_ref "mark" @16:20
+  type: bool?
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = projection {a: %0} : {a: int?}
+    %2 = scan 'mark' : int?
+    %3 = projection {a: %2} : {a: int?}
+    %4 = function = %1 %3 : bool?
+  result:
+    null
+  '''
+# ---
+# name: test_struct_comparisons[{a: {t: int}} = {a: {t: int}}]
+  '''
+  query: {a: {t: int}} = {a: {t: int}}
+  ast:
+    binary_expr = @0:29
+      struct @0:13
+        named_field "a" @1:12
+          struct @4:12
+            named_field "t" @5:11
+              name_ref "int" @8:11
+      struct @16:29
+        named_field "a" @17:28
+          struct @20:28
+            named_field "t" @21:27
+              name_ref "int" @24:27
+  annotation error:
+    operator '=' not supported for these types: field 'a.t' is a 'type', which has no equality
+  
+    1 | {a: {t: int}} = {a: {t: int}}
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_struct_comparisons[{a: {x: 1 // 0}, b: 1} = {a: {x: 1}, b: 2}]
+  '''
+  query: {a: {x: 1 // 0}, b: 1} = {a: {x: 1}, b: 2}
+  ast:
+    binary_expr = @0:42
+      struct @0:22
+        named_field "a" @1:15
+          struct @4:15
+            named_field "x" @5:14
+              binary_expr // @8:14
+                literal 1 @8:9
+                literal 0 @13:14
+        named_field "b" @17:21
+          literal 1 @20:21
+      struct @25:42
+        named_field "a" @26:35
+          struct @29:35
+            named_field "x" @30:34
+              literal 1 @33:34
+        named_field "b" @37:41
+          literal 2 @40:41
+  type: bool
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 0 : int
+    %2 = function // %0 %1 : int
+    %3 = projection {x: %2} : {x: int}
+    %4 = literal 1 : int
+    %5 = projection {a: %3, b: %4} : {a: {x: int}, b: int}
+    %6 = literal 1 : int
+    %7 = projection {x: %6} : {x: int}
+    %8 = literal 2 : int
+    %9 = projection {a: %7, b: %8} : {a: {x: int}, b: int}
+    %10 = function = %5 %9 : bool
+  result:
+    false
+  '''
+# ---
+# name: test_struct_comparisons[{a: {xs: [1]}} = {a: {xs: [1]}}]
+  '''
+  query: {a: {xs: [1]}} = {a: {xs: [1]}}
+  ast:
+    binary_expr = @0:31
+      struct @0:14
+        named_field "a" @1:13
+          struct @4:13
+            named_field "xs" @5:12
+              list_literal @9:12
+                literal 1 @10:11
+      struct @17:31
+        named_field "a" @18:30
+          struct @21:30
+            named_field "xs" @22:29
+              list_literal @26:29
+                literal 1 @27:28
+  annotation error:
+    operator '=' not supported for these types: field 'a.xs' is a list
+  
+    1 | {a: {xs: [1]}} = {a: {xs: [1]}}
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_struct_comparisons[{s: {x: 1, y: 2}} < {s: {x: 1, y: 3}}]
+  '''
+  query: {s: {x: 1, y: 2}} < {s: {x: 1, y: 3}}
+  ast:
+    binary_expr < @0:37
+      struct @0:17
+        named_field "s" @1:16
+          struct @4:16
+            named_field "x" @5:9
+              literal 1 @8:9
+            named_field "y" @11:15
+              literal 2 @14:15
+      struct @20:37
+        named_field "s" @21:36
+          struct @24:36
+            named_field "x" @25:29
+              literal 1 @28:29
+            named_field "y" @31:35
+              literal 3 @34:35
+  type: bool
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = projection {x: %0, y: %1} : {x: int, y: int}
+    %3 = projection {s: %2} : {s: {x: int, y: int}}
+    %4 = literal 1 : int
+    %5 = literal 3 : int
+    %6 = projection {x: %4, y: %5} : {x: int, y: int}
+    %7 = projection {s: %6} : {s: {x: int, y: int}}
+    %8 = function < %3 %7 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_struct_comparisons[{s: {x: 1, y: 2}} >= {s: {x: 1, y: 2}}]
+  '''
+  query: {s: {x: 1, y: 2}} >= {s: {x: 1, y: 2}}
+  ast:
+    binary_expr >= @0:38
+      struct @0:17
+        named_field "s" @1:16
+          struct @4:16
+            named_field "x" @5:9
+              literal 1 @8:9
+            named_field "y" @11:15
+              literal 2 @14:15
+      struct @21:38
+        named_field "s" @22:37
+          struct @25:37
+            named_field "x" @26:30
+              literal 1 @29:30
+            named_field "y" @32:36
+              literal 2 @35:36
+  type: bool
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = projection {x: %0, y: %1} : {x: int, y: int}
+    %3 = projection {s: %2} : {s: {x: int, y: int}}
+    %4 = literal 1 : int
+    %5 = literal 2 : int
+    %6 = projection {x: %4, y: %5} : {x: int, y: int}
+    %7 = projection {s: %6} : {s: {x: int, y: int}}
+    %8 = function >= %3 %7 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_struct_comparisons[{t: int} < {t: int}]
+  '''
+  query: {t: int} < {t: int}
+  ast:
+    binary_expr < @0:19
+      struct @0:8
+        named_field "t" @1:7
+          name_ref "int" @4:7
+      struct @11:19
+        named_field "t" @12:18
+          name_ref "int" @15:18
+  annotation error:
+    operator '<' not supported for these types: field 't' is a 'type', which has no order
+  
+    1 | {t: int} < {t: int}
+      | ^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_struct_comparisons[{t: int} = {t: int}]
+  '''
+  query: {t: int} = {t: int}
+  ast:
+    binary_expr = @0:19
+      struct @0:8
+        named_field "t" @1:7
+          name_ref "int" @4:7
+      struct @11:19
+        named_field "t" @12:18
+          name_ref "int" @15:18
+  annotation error:
+    operator '=' not supported for these types: field 't' is a 'type', which has no equality
+  
+    1 | {t: int} = {t: int}
+      | ^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_struct_comparisons[{xs: [1, 2]} = {xs: [1, 2]}]
+  '''
+  query: {xs: [1, 2]} = {xs: [1, 2]}
+  ast:
+    binary_expr = @0:27
+      struct @0:12
+        named_field "xs" @1:11
+          list_literal @5:11
+            literal 1 @6:7
+            literal 2 @9:10
+      struct @15:27
+        named_field "xs" @16:26
+          list_literal @20:26
+            literal 1 @21:22
+            literal 2 @24:25
+  annotation error:
+    operator '=' not supported for these types: field 'xs' is a list
+  
+    1 | {xs: [1, 2]} = {xs: [1, 2]}
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_struct_comparisons[{} < {}]
+  '''
+  query: {} < {}
+  ast:
+    binary_expr < @0:7
+      struct @0:2
+      struct @5:7
+  type: bool
+  plan:
+    %0 = projection {} : {}
+    %1 = projection {} : {}
+    %2 = function < %0 %1 : bool
+  result:
+    false
+  '''
+# ---
+# name: test_struct_comparisons[{} = {}]
+  '''
+  query: {} = {}
+  ast:
+    binary_expr = @0:7
+      struct @0:2
+      struct @5:7
+  type: bool
+  plan:
+    %0 = projection {} : {}
+    %1 = projection {} : {}
+    %2 = function = %0 %1 : bool
+  result:
+    true
+  '''
+# ---

@@ -98,6 +98,8 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind = "filter"
             case lqp.GroupByNode():
                 kind = "group"
+            case lqp.SortNode():
+                kind = "sort"
             case lqp.FlattenNode():
                 kind = "flatten"
             case lqp.FunctionNode(signature=signature):

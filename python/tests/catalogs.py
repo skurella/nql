@@ -423,6 +423,43 @@ def build_optional_catalog() -> SchemaCatalog:
             {"name": "Cy", "age": 20, "address": {"city": "Paris"}, "scores": []},
         ],
     )
+
+    # Transactions to sort: ties on `account` and `amount`, out of `ts` order.
+    transaction = _struct(ts=int_, account=text, amount=int_)
+    catalog.register(
+        "transactions",
+        _list(transaction, False, element_optional=False),
+        [
+            {"ts": 3, "account": "A", "amount": -30},
+            {"ts": 1, "account": "A", "amount": 100},
+            {"ts": 4, "account": "B", "amount": 20},
+            {"ts": 2, "account": "B", "amount": 50},
+            {"ts": 5, "account": "A", "amount": 20},
+        ],
+    )
+    # Accounts whose entries differ in number, one with none; ties on `n`.
+    entry = _struct(n=optional_int, tag=text)
+    catalog.register(
+        "accounts",
+        _list(
+            _struct(name=text, entries=_list(entry, False, element_optional=False)),
+            False,
+            element_optional=False,
+        ),
+        [
+            {
+                "name": "C",
+                "entries": [
+                    {"n": 2, "tag": "x"},
+                    {"n": None, "tag": "y"},
+                    {"n": 1, "tag": "z"},
+                    {"n": 2, "tag": "w"},
+                ],
+            },
+            {"name": "A", "entries": []},
+            {"name": "B", "entries": [{"n": 9, "tag": "v"}]},
+        ],
+    )
     return catalog
 
 

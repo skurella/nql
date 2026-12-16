@@ -2,7 +2,7 @@
 type: language
 title: "Pipe"
 summary: "`x | e` evaluates `e` with the whole of `x` bound to `it`."
-status: partial
+status: implemented
 ---
 
 # Pipe
@@ -28,13 +28,9 @@ Prefer a direct call for one operation and a pipe for a chain:
 
 ```
 count(orders)
-orders | group(it, by: {status}) | sort(it, by: status)
+orders | group(it, by: {status}) | sort(it, by: {status})
 ```
 
-In `nums | sort(it, by: desc(it))`, the first `it` is the list and the
+In `nums | sort(it, by: {n: -it})`, the first `it` is the list and the
 second is the number whose sort key is being computed. Writing
-`sort(nums, by: desc(it))` makes that distinction explicit.
-
-## Not implemented yet
-
-- `sort`, which the two examples above use ([sort](sort.md)).
+`sort(nums, by: {n: -it})` makes that distinction explicit.

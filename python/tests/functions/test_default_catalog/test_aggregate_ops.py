@@ -153,6 +153,7 @@ def test_a_tie_between_signatures_is_ambiguous() -> None:
             Conversion(INT, FLOAT, implicit=True, apply=_identity),
             Conversion(INT, decimal, implicit=True, apply=_identity),
         ),
+        comparisons=(),
     )
     avg = ScalarAggregateFunction(
         "avg",

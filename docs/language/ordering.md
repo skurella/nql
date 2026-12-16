@@ -18,7 +18,7 @@ A `table` with a defined and stable row order. For example, a prefix needs a def
 
 Operations fall into three categories with respect to ordering:
 
-- **Introduces ordering**: `sort()`, `recurse()` — always produce `ordered_table`
+- **Introduces ordering**: `recurse()` — always produces `ordered_table`
 - **Preserves ordering**: filter `[]`, project `.{}`, slice `[:]`, prefixes and suffixes — `ordered_table` in, `ordered_table` out
 - **Does not produce ordering**: scan (storage has no guaranteed order), `group()` (output sequence is undefined) — always produce plain `table`
 
@@ -32,7 +32,7 @@ An `ordered_table` is accepted anywhere a `table` is expected (it is a subtype).
 | [Filter](filter.md) `[ ]` | `table` → `table`; `ordered_table` → `ordered_table` (preserves order) |
 | [`group`](group.md) | Destroys ordering — output is always a plain `table`. |
 | [`flatten`](flatten.md) | Always produces an unordered `table` — both outer and inner orderings are discarded. |
-| [`sort`](sort.md) | `table` → `ordered_table`; `ordered_table` → `ordered_table` (replaces existing order) |
+| [`sort`](sort.md) | Gives a list in a new order; no type records it. |
 | [Slices](slices.md) | Preserve order; on an unordered `table`, row indices are non-deterministic. |
 | [`union`](union.md) | Always produces a plain `table` (ordering is discarded). |
 | [`recurse`](recurse.md) | Always produces an `ordered_table`. |

@@ -23,9 +23,9 @@ Select a row by index or a range of rows. Uses Python-style slice syntax inside 
 On an unordered `table`, row indices are non-deterministic. Slicing is valid but results may vary across executions.
 
 ```
-sort(product, by: desc(price))[:10]       -- top 10 most expensive
-sort(product, by: desc(price))[0]         -- single most expensive, returns struct
-sort(product, by: price)[10:20]          -- rows 11–20 (0-indexed)
+sort(product, by: {p: desc(price)})[:10]  -- top 10 most expensive
+sort(product, by: {p: desc(price)})[0]    -- single most expensive, returns struct
+sort(product, by: {price})[10:20]         -- rows 11–20 (0-indexed)
 product[:10]                            -- 10 arbitrary rows (no ordering)
 ```
 

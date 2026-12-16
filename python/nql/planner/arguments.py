@@ -50,14 +50,14 @@ def bind_arguments(node: ast.Call, function: ListFunction) -> dict[str, ast.Expr
 
 def bind_scalar_arguments(node: ast.Call, function: ScalarFunction) -> None:
     """Checks a call of a scalar function by name: its arguments are
-    positional, as many as one of its signatures has parameters."""
+    positional, as many as one of its `arities`."""
     _check_unique_named_arguments(node)
     if node.named_args:
         named_arg = node.named_args[0]
         raise AnnotationError(
             f"function {node.name!r} has no parameter {named_arg.name!r}", named_arg.span
         )
-    counts = sorted({len(signature.parameters) for signature in function.signatures})
+    counts = sorted(function.arities)
     if len(node.args) not in counts:
         plural = "" if counts == [1] else "s"
         raise AnnotationError(
@@ -86,3 +86,7 @@ def _default_argument(default: Default, span: Span) -> ast.Expression:
             # to its group node's `value` field.
             it = ast.NameRef(span=span, name=ast.IT)
             return ast.Struct(span=span, fields=[ast.NamedField(span=span, name="value", expr=it)])
+        case Default.ELEMENT:
+            # Built for binding only: `sort` lowers a left-out `by:` itself,
+            # to the element.
+            return ast.NameRef(span=span, name=ast.IT)

@@ -98,6 +98,7 @@ def test_a_cast_runs_the_conversion_the_builders_type_catalog_declares(parser: P
     type_catalog = DefaultTypeCatalog(
         primitives=(INT, FLOAT, TEXT),
         conversions=(Conversion(INT, FLOAT, implicit=True, apply=_halve),),
+        comparisons=(),
     )
     catalog = build_casts_catalog()
     plan = Builder(catalog, type_catalog=type_catalog).build(parser.parse("rows.(mark + 0.5)"))

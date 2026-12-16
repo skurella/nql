@@ -150,6 +150,24 @@ SCALAR_EXPRESSION_QUERIES = Queries(
         '"hello" = "world"',
         '"hello" != "world"',
         "true = false",
+        # Every ordered primitive has `<`: text by code point, `false`
+        # before `true`.
+        '"a" < "b"',
+        '"Z" < "a"',
+        '"a" <= "a"',
+        '"b" >= "c"',
+        '"" < "a"',
+        "true < false",
+        "false < true",
+        "true >= true",
+        'students.name < "C"',
+        # NaN equals itself and comes after every other float, infinity too.
+        "1e400 - 1e400 = 1e400 - 1e400",
+        "1e400 - 1e400 != 1e400 - 1e400",
+        "1e400 < 1e400 - 1e400",
+        "1e400 - 1e400 > 1.0",
+        "1e400 - 1e400 <= 1e400",
+        "0.0 = -0.0",
         "true and false",
         "true or false",
         "not true",
@@ -1609,6 +1627,146 @@ OPTIONAL_QUERIES = Queries(
 )
 
 
+STRUCT_COMPARISON_QUERIES = Queries(
+    "struct_comparisons",
+    OPTIONAL,
+    [
+        # Two structs of one type compare field by field.
+        "{a: 1, b: 2} = {a: 1, b: 2}",
+        "{a: 1, b: 2} != {a: 1, b: 3}",
+        "{a: 1, b: 2} < {a: 1, b: 3}",
+        "{a: 2, b: 0} < {a: 1, b: 9}",
+        "{a: 1, b: 2} <= {a: 1, b: 2}",
+        '{a: "x", b: true} > {a: "x", b: false}',
+        "{s: {x: 1, y: 2}} < {s: {x: 1, y: 3}}",
+        "{s: {x: 1, y: 2}} >= {s: {x: 1, y: 2}}",
+        "{} = {}",
+        "{} < {}",
+        # Fields that may be null, at any level, make the result optional.
+        "people.{age} = {age: 36}",
+        "people.{age} < {age: 30}",
+        'people.{address} = {address: {city: "Paris"}}',
+        'people.{name, age} > {name: "Bo", age: 0}',
+        'people.address = {city: "London"}',
+        "r = r5",
+        "r5 = r5",
+        "rows = {f: 5}",
+        # A null field decides only when it is reached before the result: for
+        # `=`, a field that differs gives false wherever it is.
+        "{a: mark, b: 1} = {a: 6, b: 2}",
+        "{a: mark, b: 1} = {a: 6, b: 1}",
+        "{a: mark, b: 1} = {a: mark, b: 2}",
+        "{a: mark} = {a: mark}",
+        "{a: mark, b: 1} != {a: 6, b: 2}",
+        "{a: 1, b: mark} <= {a: 1, b: 0}",
+        "r < r5",
+        'people.{address, name} = {address: {city: "Paris"}, name: "Bo"}',
+        "{a: 1, b: mark} < {a: 2, b: 0}",
+        "{a: mark, b: 1} < {a: 2, b: 0}",
+        "{a: mark, b: 1} < {a: mark, b: 2}",
+        # An error value in a field: as `and` for `=`, in order for `<`.
+        "{a: 1 // 0, b: 1} = {a: 1, b: 2}",
+        "{a: 1 // 0, b: mark} = {a: 1, b: 1}",
+        "{a: {x: 1 // 0}, b: 1} = {a: {x: 1}, b: 2}",
+        "{a: 1, b: 1 // 0} < {a: 2, b: 0}",
+        "{a: mark, b: 1 // 0} < {a: 1, b: 0}",
+        "{a: 1 // 0, b: 1} < {a: mark, b: 0}",
+        # NaN and -0.0 in a field compare as they do alone.
+        "{a: 1e400 - 1e400} = {a: 1e400 - 1e400}",
+        "{a: 1e400} < {a: 1e400 - 1e400}",
+        "{a: 0.0} = {a: -0.0}",
+        # Errors: different types, field order or field names; no cast inside
+        # a struct; a field that is a list or has no equality or order.
+        "{a: 1} = {b: 1}",
+        "{a: 1, b: 2} = {b: 2, a: 1}",
+        "{a: 1} = {a: 1, b: 2}",
+        "{a: 1} = {a: 1.0}",
+        "{a: 1} = 1",
+        '{a: 1} = {a: "1"}',
+        "{xs: [1, 2]} = {xs: [1, 2]}",
+        "people.{scores} = people.{scores}",
+        "{t: int} = {t: int}",
+        "{t: int} < {t: int}",
+        "{a: {xs: [1]}} = {a: {xs: [1]}}",
+        "{a: {t: int}} = {a: {t: int}}",
+        # Pointwise, one side lifted.
+        "people.({age} = {age: 20})",
+        'people[{name} < {name: "C"}].name',
+        "transcripts = {marks: [8]}",
+    ],
+)
+
+
+SORT_QUERIES = Queries(
+    "sort",
+    OPTIONAL,
+    [
+        # By a key struct, stable: ties keep their order.
+        "sort(transactions, by: {ts}).ts",
+        "sort(transactions, by: {amount}).ts",
+        "sort(transactions, by: {account}).ts",
+        "sort(transactions, by: {account, amount}).ts",
+        "sort(transactions, by: {t => a: -t.amount}).ts",
+        "sort(transactions, by: {}).ts",
+        "sort(transactions, by: {*}).ts",
+        "sort(sort(transactions, by: {amount}), by: {account}).ts",
+        "sort(transactions, by: {k: count(sort(xs))}).ts",
+        "xs.(x => sort(xs, by: {k: (it - x) * (it - x)}))",
+        "transactions | sort(it, by: {ts}).amount",
+        # Without `by:`, the key is the element; a struct by its fields.
+        "sort(transactions.amount)",
+        "sort(transactions).ts",
+        "sort(people.name)",
+        "sort([true, false, true])",
+        "sort([1e400 - 1e400, 1.0, 1e400, -1e400])",
+        # Null after every present value, at every level.
+        "sort(marks)",
+        "sort(people, by: {age}).name",
+        "sort(people, by: {address}).name",
+        "sort(people, by: {address, age}).name",
+        "sort(people, by: {name}).scores",
+        # Optional elements: without `by:` a null element is a null key; with
+        # `by:` its key is evaluated like any other.
+        "sort(rows).f",
+        "sort(rows, by: {f}).f",
+        "sort(rows, by: {k: 1}).f",
+        "sort(rows, by: {r => k: has_value(r)}).f",
+        # Once per row of the enclosing context: lists of different sizes,
+        # one empty, with ties and a null key.
+        "accounts.(sort(entries, by: {n}).tag)",
+        "accounts.{name, tags: sort(entries).tag}",
+        "group(transactions, by: {account}, into: {ts: sort(it, by: {ts}).ts})",
+        "accounts[count(sort(entries, by: {n})) > 1].name",
+        # Elements that are lists move whole, and need a `by:`.
+        "sort(accounts, by: {k: count(entries)}).name",
+        "sort(accounts.entries, by: {k: count(it)}).tag",
+        "sort(accounts.entries, by: {k: count(tag)}).tag",
+        "sort(accounts.entries, by: {x => k: count(x)}).tag",
+        "sort(accounts.entries, by: {k: count(it)}).(count(it))",
+        "sort(accounts.entries)",
+        "sort(accounts.entries, by: {n})",
+        # The sorted list has a fresh alignment.
+        "sort(transactions, by: {ts}).amount + transactions.amount",
+        "sort(transactions, by: {ts}).(amount + ts)",
+        # A key that is an error value fails only that list, where it is needed.
+        "sort(xs, by: {k: 10 // (it - 2)})",
+        "{a: sort(transactions, by: {k: 1 // 0}), b: 2}.b",
+        "sort(xs.(10 // (it - 2)), by: {k: 1})",
+        "accounts.(sort(entries, by: {k: 1 // (n ?? 0)}).tag)",
+        'accounts[name != "C"].(sort(entries, by: {k: 1 // (n ?? 0)}).tag)',
+        # Errors.
+        "sort(1)",
+        "sort(transactions, by: amount)",
+        "sort(transactions, by: {k: transactions.ts})",
+        "sort(accounts)",
+        "sort(ys)",
+        "sort(people.scores, by: {k: 1})",
+        "sort(nested, by: {k: count(it)})",
+        "sort(transactions, by: {k: int})",
+    ],
+)
+
+
 CAST_QUERIES = Queries(
     "casts",
     CASTS,
@@ -1941,8 +2099,6 @@ ERROR_QUERIES = Queries(
         "not 1",
         'not "x"',
         '1 < "a"',
-        '"a" < "b"',
-        "true < false",
         '1 = "a"',
         "1 = true",
         "{x: 1} = {x: 1}",

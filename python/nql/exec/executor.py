@@ -3,7 +3,7 @@ from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
-from nql.functions.kernels import AggregateSignature, attempt
+from nql.functions.kernels import AggregateSignature, SortKey, attempt
 from nql.planner import lqp
 from nql.types.type import NqlType, cardinality_of, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
@@ -55,6 +55,26 @@ def _pointwise(
         return attempt(lambda: apply(*elements))
 
     return _apply_per_row(depth, apply_to_elements, *operands)
+
+
+def _sort(value: Value, keys: Value, sort_key: SortKey, context_depth: int) -> Value:
+    """Once per row of the first `context_depth` axes, the list of elements
+    on the next axis, reordered stably by their keys; an element that is a
+    list moves whole. A key that holds an error value, at any depth, makes
+    the list there that error, since the order is unknown; an element that
+    is an error value moves like any other."""
+
+    def sort_rows(rows: Value, row_keys: Value) -> Value:
+        if (error := error_among([rows, row_keys])) is not None:
+            return error
+        assert isinstance(rows, list)
+        assert isinstance(row_keys, list)
+        if (error := first_error(row_keys)) is not None:
+            return error
+        order = sorted(range(len(rows)), key=lambda index: sort_key(row_keys[index]))
+        return [rows[index] for index in order]
+
+    return _apply_per_row(context_depth, sort_rows, value, keys)
 
 
 def _list_of(*elements: Value) -> Value:
@@ -328,6 +348,13 @@ class Executor:
                     self._value(input_node),
                     len(cardinality_of(output_type)) - 1,
                     len(cardinality_of(input_node.output_type)),
+                )
+            case lqp.SortNode(input=input_node, key=key_node, sort_key=sort_key):
+                return _sort(
+                    self._value(input_node),
+                    self._value(key_node),
+                    sort_key,
+                    len(cardinality_of(key_node.output_type)) - 1,
                 )
             case lqp.FunctionNode(signature=signature, arguments=arguments):
                 argument_values = [self._value(argument) for argument in arguments]

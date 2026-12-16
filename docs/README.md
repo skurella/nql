@@ -42,7 +42,7 @@ rather than repeat it. Start with the two lists of invariants,
 | [Projection](language/projection.md) | `x.(e)` gives the value of `e` per element of `x`; `x.{…}` is the projection of a struct. | implemented |
 | [Struct projection](language/struct-projection.md) | `x.{…}` is the projection `x.({…})`: one struct per element of `x`, which selects, renames and computes fields of the current element. | implemented |
 | [Filter](language/filter.md) | `xs[p]` keeps the elements of a list for which the predicate `p` is true. | implemented |
-| [Pipe](language/pipe.md) | `x \| e` evaluates `e` with the whole of `x` bound to `it`. | partial |
+| [Pipe](language/pipe.md) | `x \| e` evaluates `e` with the whole of `x` bound to `it`. | implemented |
 
 ### Operators and functions
 
@@ -76,7 +76,7 @@ rather than repeat it. Start with the two lists of invariants,
 | --- | --- | --- |
 | [Casts](language/casts.md) | `x::T` converts a value to type `T`; an optional source needs an optional target. | planned |
 | [Ordering](language/ordering.md) | `ordered_table`: which operations introduce, preserve or drop a defined row order. | planned |
-| [Sort](language/sort.md) | `sort(x, by: key)` orders the elements of a list by a key; `desc` and `collate` wrap a key to change how it compares. | planned |
+| [Sort](language/sort.md) | `sort(x, by: {…})` reorders the immediate elements of a list by a key struct, stably, null last. | partial |
 | [Slices and indexing](language/slices.md) | `xs[n]` selects one element by index, and `xs[:n]`, `xs[n:]`, `xs[n:m]` a range. | planned |
 | [Prefix](language/prefix.md) | `prefix(x, of: v, into: {…})` gives each row of an ordered list fields computed from the rows up to it, such as a running total. | planned |
 | [Union](language/union.md) | `T union S` combines two tables of the same schema, without duplicates; `union all` keeps them. | planned |

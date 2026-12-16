@@ -8,15 +8,15 @@ that is one, otherwise null for a null element; `and` and `or` take them
 import pytest
 
 from nql.catalog import SchemaCatalog
-from nql.functions.default_catalog import SCALAR_FUNCTIONS
 from nql.planner import lqp
 from nql.types.cardinality import Axis
 from nql.types.default_catalog import INT
 from nql.types.element import BOOL, PrimitiveType
-from nql.types.type import NqlType, wrap
+from nql.types.type import NqlType, element_of, wrap
 from nql.values import ErrorValue, Value
 from tests.catalogs import table_alignment
 from tests.exec.test_executor.raw_executor import RawExecutor
+from tests.functions.signature_lookup import scalar_signature
 
 # Axes whose lists may be null.
 _AXES = tuple(Axis(table_alignment(), optional=True) for _ in range(2))
@@ -42,15 +42,13 @@ def _operand_type(name: str, depth: int) -> NqlType:
 
 def _binary(name: str, depth: int, left: Value, right: Value) -> Value:
     """`left name right`, where the operands have `depth` axes."""
-    element = _ELEMENTS[name]
-    operator = SCALAR_FUNCTIONS[name]
-    (signature,) = [s for s in operator.signatures if s.parameters == (element, element)]
     operand_type = _operand_type(name, depth)
+    signature = scalar_signature(name, element_of(operand_type), element_of(operand_type))
     catalog = SchemaCatalog()
     catalog.register("left", operand_type, left)
     catalog.register("right", operand_type, right)
     node = lqp.FunctionNode(
-        output_type=wrap(NqlType(signature.result, optional=True), _AXES[:depth]),
+        output_type=wrap(signature.result, _AXES[:depth]),
         signature=signature,
         arguments=(
             lqp.ScanNode(output_type=operand_type, key="left"),
@@ -62,14 +60,12 @@ def _binary(name: str, depth: int, left: Value, right: Value) -> Value:
 
 def _unary(name: str, depth: int, operand: Value) -> Value:
     """`name operand`, where the operand has `depth` axes."""
-    element = _ELEMENTS[name]
-    operator = SCALAR_FUNCTIONS[name]
-    (signature,) = [s for s in operator.signatures if s.parameters == (element,)]
     operand_type = _operand_type(name, depth)
+    signature = scalar_signature(name, element_of(operand_type))
     catalog = SchemaCatalog()
     catalog.register("operand", operand_type, operand)
     node = lqp.FunctionNode(
-        output_type=wrap(NqlType(signature.result, optional=True), _AXES[:depth]),
+        output_type=wrap(signature.result, _AXES[:depth]),
         signature=signature,
         arguments=(lqp.ScanNode(output_type=operand_type, key="operand"),),
     )

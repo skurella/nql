@@ -221,6 +221,18 @@ def is_optional_from(nql_type: NqlType, depth: int) -> bool:
     return element_of(here).optional
 
 
+def optional_anywhere(nql_type: NqlType) -> bool:
+    """Whether `nql_type`, which is not a list, may be null, or holds a
+    struct field that may be, at any level of struct fields."""
+    if nql_type.optional:
+        return True
+    match nql_type.kind:
+        case StructType(fields=fields):
+            return any(optional_anywhere(field_def.field_type) for field_def in fields)
+        case _:
+            return False
+
+
 def present_at(nql_type: NqlType, depth: int) -> NqlType:
     """`nql_type` with the value `depth` levels in present: the list along
     axis `depth`, or past the last axis the element, is not optional."""

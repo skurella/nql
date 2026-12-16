@@ -1,10 +1,10 @@
 {
   "planned": [
     {
-      "name": "Ordering and slicing",
+      "name": "Descending order and slicing",
       "examples": [
-        { "query": "sort(customers, by: name)", "comment": "customers in alphabetical order" },
-        { "query": "customers.(sort(orders, by: desc(created))[:3])", "comment": "3 most recent orders of each customer" }
+        { "query": "sort(customers, by: {n: desc(name)})", "comment": "customers in reverse alphabetical order" },
+        { "query": "customers.(sort(orders, by: {c: desc(created)})[:3])", "comment": "3 most recent orders of each customer" }
       ]
     },
     {
@@ -25,7 +25,7 @@
       "name": "Prefix and running totals",
       "examples": [
         {
-          "query": "sort(transactions, by: ts) | prefix(\n    it,\n    of: amount,\n    into: {running_total: sum(it)}\n)",
+          "query": "sort(transactions, by: {ts}) | prefix(\n    it,\n    of: amount,\n    into: {running_total: sum(it)}\n)",
           "comment": "each transaction keeps ts and amount, plus its running total"
         }
       ]

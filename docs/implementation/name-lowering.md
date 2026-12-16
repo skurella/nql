@@ -97,7 +97,7 @@ input) and the indirect sibling-ref cases above (a ref to a
 `*`-expanded name, or to a shorthand field, whose built expression *is*
 the access node). It does *not* appear when the consumer is reading
 the whole value (a scalar consumer reading a scalar; `it`, which
-lowers to a direct edge to the input's built LQP; `flatten`, a future
+lowers to a direct edge to the input's built LQP; `flatten`,
 `sort` or a table↔struct conversion taking a struct or
 table as a unit); a sibling ref to a NamedField adds no access
 node of its own — it reuses whatever the field's expression built.

@@ -140,12 +140,12 @@ struct{
 Future query:
 
 ```nql
-sort(customer, by: desc(age))[0]
+sort(customer, by: {a: desc(age)})[0]
 ```
 
 - `customer : struct{name, age} @ (A,)`.
-- `sort(customer, by: desc(age))` preserves the stack (ordered flag on the
-  innermost alignment): `struct{name, age} @ (A,)`.
+- `sort(customer, by: {a: desc(age)})` keeps the stack, with a fresh
+  alignment for the sorted list: `struct{name, age} @ (S,)`.
 - `[0]` pops the last axis: `struct{name, age} @ ()`.
 
 `[0]` is the user-facing route from a one-axis many-shaped value to

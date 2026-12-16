@@ -61,11 +61,11 @@ export default function LanguagePage() {
             </p>
             <div className="ovList">
 
-              <FeatureBlock name="Ordering and slicing">
+              <FeatureBlock name="Descending order and slicing">
                 <p className="prose">
-                  <code>sort(x, by: key)</code> produces an <code>ordered_table</code>&mdash;a
-                  first-class type that statically gates order-dependent operations like slicing.
-                  Wrap a key in <code>desc()</code> to sort in descending order.
+                  <code>desc(xs)</code> marks a list to be sorted in descending order, as in{" "}
+                  <code>sort(x, by: {"{"}p: desc(price){"}"})</code>. Slices such as{" "}
+                  <code>[:3]</code> take the first rows of a list.
                 </p>
               </FeatureBlock>
 

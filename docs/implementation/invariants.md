@@ -21,7 +21,7 @@ on. The invariants of the language are in
    row-context marker (`ListLiteralNode` and `AssertPresentNode` do
    record the length of `K`, as `depth`). Where a struct and a list of structs differ
    only by type (field access, struct projection, filter, lift, aggregate,
-   `group`, `flatten`), the executor reads the depth from the node's
+   `group`, `flatten`, `sort`), the executor reads the depth from the node's
    or its inputs' cardinality, not from the value's runtime shape.
    Operator kernels walk their operands' lists as they find them,
    which exact inputs make safe.

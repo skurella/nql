@@ -2,12 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from nql.functions.kernels import (
-    AggregateSignature,
-    ScalarApply,
-    ScalarOp,
-)
-from nql.functions.signatures import Signature
+from nql.functions.kernels import AggregateSignature, ScalarSignature, SortKey
 from nql.types.alignments import alignments_of, first_lists
 from nql.types.cardinality import (
     Minted,
@@ -376,6 +371,61 @@ class GroupByNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
+class SortNode(AbstractLQPNode):
+    """Reorders the immediate elements of `input` by `key`, one key per
+    element, stably, once per row of the enclosing context `K`. `input` is
+    at `(K…, A, R…)`: its elements are on axis `A`, and are lists when `R…`
+    is not empty. `key` is at `(K…, A)`. The output keeps the elements,
+    whole, at `(K…, A', R…)`, minting a fresh alignment `A'` for the sorted
+    list, since it no longer zips with `input`. `sort_key` orders the key's
+    values (`kernels.sort_key`)."""
+
+    input: LQPNode
+    key: LQPNode
+    sort_key: SortKey
+
+    def __post_init__(self) -> None:
+        input_cardinality = cardinality_of(self.input.output_type)
+        key_cardinality = cardinality_of(self.key.output_type)
+        output_cardinality = cardinality_of(self.output_type)
+        assert key_cardinality, "SortNode key has empty cardinality"
+        context_depth = len(key_cardinality) - 1
+
+        # The key is one value per immediate element of `input`.
+        assert same_cardinality(key_cardinality, input_cardinality[: context_depth + 1]), (
+            f"SortNode key at {key_cardinality} is not one per element of {input_cardinality}"
+        )
+
+        # The output is `input` with its element axis replaced by a fresh one.
+        assert len(output_cardinality) == len(input_cardinality), (
+            f"SortNode output {output_cardinality} differs in depth from {input_cardinality}"
+        )
+        assert same_cardinality(output_cardinality[:context_depth], key_cardinality[:-1]), (
+            f"SortNode output {output_cardinality} has another context than its key"
+        )
+        assert same_cardinality(
+            output_cardinality[context_depth + 1 :], input_cardinality[context_depth + 1 :]
+        ), f"SortNode output {output_cardinality} changes the axes inside its elements"
+        sorted_axis = output_cardinality[context_depth]
+        assert not sorted_axis.optional, "SortNode output list is optional"
+        assert not has_alignment(input_cardinality, sorted_axis.alignment), (
+            f"SortNode output {output_cardinality} does not mint a fresh alignment "
+            f"(input {input_cardinality})"
+        )
+        assert sorted_axis.alignment.origin is Minted.ROWS, "SortNode output is not minted as rows"
+
+        # The lists it sorts and those inside them are not optional yet.
+        assert not any(axis.optional for axis in input_cardinality[context_depth:]), (
+            "SortNode input is an optional list or a list of optional lists"
+        )
+
+        # The elements are kept as they are.
+        assert same_type(element_of(self.output_type), element_of(self.input.output_type)), (
+            "SortNode output element differs from its input's"
+        )
+
+
+@dataclass(eq=False)
 class FlattenNode(AbstractLQPNode):
     """Concatenates every axis of `input` past the enclosing context `K` into
     one list, once per row of `K`. `K` is the output's cardinality without
@@ -436,34 +486,32 @@ class ScanNode(AbstractLQPNode):
 @dataclass(eq=False)
 class FunctionNode(AbstractLQPNode):
     """A call of a scalar function, such as `left + right` or `-operand`,
-    through `signature`, the one of the function's signatures the LQP
-    builder chose (the function is its `declared_by`): the arguments'
-    element types are its parameters, and the output's element type is its
-    result."""
+    through `signature`, the function's (`declared_by`) for the arguments'
+    element types (`signature_for`): the arguments' elements are its
+    parameters, and the output's element is its result."""
 
-    signature: Signature[ScalarOp, ScalarApply]
+    signature: ScalarSignature
     arguments: tuple[LQPNode, ...]
 
     def __post_init__(self) -> None:
         assert self.arguments, "FunctionNode has no arguments"
 
-        # The signature is one of the function's, takes the arguments'
-        # elements and types the output.
-        function = self.signature.declared_by
-        assert any(signature is self.signature for signature in function.signatures), (
-            f"FunctionNode signature {self.signature.parameters} is not one of {function.name}'s"
+        # The signature takes the arguments' elements and types the output.
+        parameters = self.signature.parameters
+        assert len(self.arguments) == len(parameters), (
+            f"FunctionNode has {len(self.arguments)} arguments for {len(parameters)} parameters"
         )
-        argument_elements = tuple(element_kind(argument.output_type) for argument in self.arguments)
-        assert argument_elements == self.signature.parameters, (
-            f"FunctionNode signature {self.signature.parameters}"
-            f" does not take its arguments {argument_elements}"
-        )
-        assert element_kind(self.output_type) == self.signature.result, (
+        for index, (argument, parameter) in enumerate(zip(self.arguments, parameters, strict=True)):
+            assert same_type(element_of(argument.output_type), parameter, alignments=False), (
+                f"FunctionNode argument {index} is not its parameter {parameter}"
+            )
+        assert same_type(element_of(self.output_type), self.signature.result, alignments=False), (
             "FunctionNode output element is not its signature's result"
         )
 
         # The arguments and the output share their axes, and the output is
-        # optional where an argument is.
+        # optional where an argument is (and may be where none is: a
+        # comparison of structs with optional fields).
         output_cardinality = cardinality_of(self.output_type)
         for index, argument in enumerate(self.arguments):
             argument_cardinality = cardinality_of(argument.output_type)
@@ -472,9 +520,10 @@ class FunctionNode(AbstractLQPNode):
                 f" differs from output {output_cardinality}"
             )
         any_optional = any(element_of(argument.output_type).optional for argument in self.arguments)
-        assert element_of(self.output_type).optional == any_optional, (
-            "FunctionNode output is not optional exactly where an argument is"
-        )
+        if any_optional:
+            assert element_of(self.output_type).optional, (
+                "FunctionNode output is not optional where an argument is"
+            )
 
 
 @dataclass(eq=False)
@@ -683,6 +732,7 @@ type LQPNode = (
     | FilterNode
     | GroupByNode
     | FlattenNode
+    | SortNode
     | FunctionNode
     | AggregateNode
     | ScanNode

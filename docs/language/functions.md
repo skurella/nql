@@ -14,12 +14,13 @@ A call is a function's name and its arguments: `count(orders)`,
 | Kind | Functions | What it takes |
 | --- | --- | --- |
 | [Aggregate](aggregates.md) | `count`, `single`, `sum`, `avg`, `min`, `max`, `any`, `all` | A list; gives one value from its immediate elements. |
-| List function | [`group`](group.md), [`flatten`](flatten.md) | The list as it is: `group` groups its immediate elements. |
+| List function | [`group`](group.md), [`flatten`](flatten.md), [`sort`](sort.md) | The list as it is: `group` groups its immediate elements. |
 | Null check | [`has_value`](resolving-optional-values.md) | A value; it is not applied per element of a list. |
 
 A function introduces no names for its arguments: an argument
 resolves where the call is written ([names](names.md)). The exception
-is a struct argument `{…}`, such as `by:` and `into:` of `group`: the
+is a struct argument `{…}`, such as `by:` and `into:` of `group` and `by:` of
+`sort`: the
 function applies it to what it chooses, as a
 [struct projection](struct-projection.md) applies its struct to each element, and it
 may start with a [binder](it-and-binders.md).
@@ -32,4 +33,4 @@ A scalar function, one that takes single values such as a future
 ## Not implemented yet
 
 - Scalar functions: there is none yet.
-- [`sort`](sort.md), [`prefix`](prefix.md) and [`recurse`](recurse.md).
+- [`prefix`](prefix.md) and [`recurse`](recurse.md).

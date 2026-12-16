@@ -263,7 +263,8 @@ class Builder:
         dot's body or a filter predicate. Its input is `input_lqp` when that
         is all of its cardinality, and otherwise a donor, a projection
         without fields at that cardinality, one `{}` per row, so each field of
-        the element is a list."""
+        the element is a list. A function's struct argument applied to each
+        element of a list (`sort`'s `by:`) is built in it too."""
         cardinality = cardinality_of(input_lqp.output_type)
         if depth == len(cardinality):
             return Context(input_lqp)
@@ -322,8 +323,7 @@ class Builder:
                 pass
             case _:
                 raise AnnotationError(f"unknown {kind} {symbol!r}", span)
-        arities = {len(signature.parameters) for signature in function.signatures}
-        if arity not in arities:
+        if arity not in function.arities:
             raise AnnotationError(f"unknown {kind} {symbol!r}", span)
         return function
 
@@ -692,10 +692,10 @@ class Builder:
                         f"'{name}:' must be a struct, e.g. {name}: {parameter.example}",
                         struct.span,
                     )
-                # Applied to each element of `to`, in the context of `to`: a
-                # input frame for the element, then, given `it`, one over
-                # `it`, paired with the same rows. `*` expands the last, and
-                # the binder names it.
+                # Applied to each immediate element of `to`: an input frame
+                # for the element, then, given `it`, one over `it`, paired
+                # with the same rows. `*` expands the last, and the binder
+                # names it.
                 input_frames = [
                     InputFrame(to),
                     *([] if it is None else [InputFrame(it)]),
@@ -705,9 +705,14 @@ class Builder:
                 bound_name_frame = BoundNameFrame(
                     input_frame.input_lqp, bound_name=bound_name(struct.binder)
                 )
+                # Once per immediate element of `to`, one axis past the
+                # call's context: `to` itself for `group`, whose elements are
+                # not lists, and otherwise a donor at that axis (`sort` of a
+                # list of lists).
+                context = builder._step_context(to, len(scope.context.cardinality) + 1, node.span)
                 projection, spans = builder._visit_struct(
                     struct.fields,
-                    scope.enter(Context(to), *input_frames, bound_name_frame),
+                    scope.enter(context, *input_frames, bound_name_frame),
                 )
                 builder._spans.setdefault(projection, struct.span)
                 if it is not None:

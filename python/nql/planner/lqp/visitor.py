@@ -40,7 +40,10 @@ def _slots(node: lqp.LQPNode) -> tuple[Slot, ...]:
             return (Slot("producer", "producer", producer), Slot("donor", "donor", donor))
         case lqp.FilterNode(input=input_node, predicate=predicate):
             return (Slot("input", "input", input_node), Slot("predicate", "predicate", predicate))
-        case lqp.GroupByNode(input=input_node, key=key_node):
+        case (
+            lqp.GroupByNode(input=input_node, key=key_node)
+            | lqp.SortNode(input=input_node, key=key_node)
+        ):
             return (Slot("input", "input", input_node), Slot("key", "key", key_node))
         case lqp.FlattenNode(input=input_node):
             return (Slot("input", "input", input_node),)

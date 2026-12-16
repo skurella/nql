@@ -24,7 +24,7 @@ The LQP is an **operator graph**:
 - A consumer that wants the whole produced value holds a direct
   reference to the producer node. That works regardless of type:
   scalar consumers read scalars, and consumers that operate on a
-  struct or table as a unit (e.g. `flatten`, a future `sort`, or
+  struct or table as a unit (e.g. `flatten`, `sort`, or
   table-to-struct conversion) read it as a unit.
 - A consumer that wants to *destructure* a complex value — pull
   out one field of a struct, one column of a table — does so via
@@ -167,8 +167,8 @@ with no input edge.
 What each node holds and checks is in its docstring
 (`python/nql/planner/lqp/__init__.py`), and the cardinality of its
 result in [operator cardinality](operator-cardinality.md). No node
-owns an expression: a `FilterNode`'s predicate and a `GroupByNode`'s
-key are edges to nodes of the same DAG. A node checks its own
+owns an expression: a `FilterNode`'s predicate and the key of a
+`GroupByNode` or a `SortNode` are edges to nodes of the same DAG. A node checks its own
 structural invariants when it is constructed, so a rewrite that builds
 nodes is checked too, not only the LQP builder.
 

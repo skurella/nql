@@ -5,6 +5,7 @@ through them; what a node holds for the executor is in
 `nql.functions.kernels`."""
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import ClassVar
@@ -16,12 +17,15 @@ from nql.functions.kernels import (
     AggregateSignature,
     ScalarApply,
     ScalarOp,
+    ScalarSignature,
+    compare_for_equality,
+    compare_in_order,
+    sort_key,
 )
 from nql.functions.signatures import (
     NoSignature,
     Signature,
     SignatureChoice,
-    bind_signatures,
     check_signatures,
     choose_signature,
 )
@@ -30,7 +34,7 @@ from nql.span import Span
 from nql.types.alignments import with_fresh_first_lists
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 from nql.types.catalog import Conversion, TypeCatalog
-from nql.types.element import BOOL, FieldDef, PrimitiveType, StructType
+from nql.types.element import BOOL, FieldDef, ListType, PrimitiveType, StructType
 from nql.types.type import (
     NqlType,
     cardinality_of,
@@ -39,10 +43,13 @@ from nql.types.type import (
     element_of,
     is_optional_at,
     is_optional_from,
+    optional_anywhere,
+    same_type,
     strip,
     struct_element,
     wrap,
 )
+from nql.values import Value
 
 
 class Default(Enum):
@@ -53,6 +60,9 @@ class Default(Enum):
     ALL_FIELDS = "all_fields"
     # The applied-to list as `value`, the `{value: it}` struct: group's `into:`.
     IT_AS_VALUE = "it_as_value"
+    # The element itself, `it`: sort's `by:`, which sort lowers itself to the
+    # element.
+    ELEMENT = "element"
 
 
 class Scoping(Enum):
@@ -155,13 +165,14 @@ class Call(ABC):
         *,
         it: lqp.LQPNode | None = None,
     ) -> lqp.ProjectionNode:
-        """The projection of a `FUNCTION` argument applied to each element of
-        `to`, whose fields are in scope by name; its binder, or `it`, names
-        the element. Given `it`, a node whose cardinality starts with `to`'s,
-        the argument binds `it`, or its binder's name, to it instead of the
-        element, and its elements' fields are in scope by name, as
-        lists when `it` is longer than `to`; `*` expands them (`group`'s
-        `into:`, applied to the key)."""
+        """The projection of a `FUNCTION` argument applied to each immediate
+        element of `to`, one axis past the call's context K, whose fields are
+        in scope by name (as lists when the element is a list); its binder,
+        or `it`, names the element. Given `it`, a node whose cardinality
+        starts with `to`'s, the argument binds `it`, or its binder's name, to
+        it instead of the element, and its elements' fields are in scope by
+        name, as lists when `it` is longer than `to`; `*` expands them
+        (`group`'s `into:`, applied to the key)."""
 
     @abstractmethod
     def set_span(self, node: lqp.LQPNode, span: Span) -> None:
@@ -193,7 +204,7 @@ class Function(ABC):
 @dataclass(frozen=True)
 class ListFunction(Function):
     """A function that takes its input whole at its enclosing context K: an
-    aggregate, `group`, `flatten` or `has_value`. Each subclass declares the
+    aggregate, `group`, `flatten`, `sort` or `has_value`. Each subclass declares the
     parameters all its instances share: positional ones, passed by position
     only, then named ones."""
 
@@ -207,44 +218,30 @@ class ScalarFunction(Function, ScalarOp):
     arguments a list in each row of the context K, lifted as an operator's
     operand is (docs/language/operators.md). The operators other than `??`
     are scalar functions. Its arguments are positional, as many as one of
-    its signatures has parameters; `build` chooses the signature by the
-    arguments' element types and builds a `FunctionNode`."""
+    its `arities`; `build` asks `signature_for` for the signature for the
+    arguments' element types and builds a `FunctionNode`. Each subclass is
+    one way of finding that signature."""
 
     def build(self, call: Call) -> lqp.LQPNode:
         arguments = call.positional_arguments()
-        kinds = tuple(element_kind(argument.lqp.output_type) for argument in arguments)
-        # The error texts name an operator, as every scalar function is one.
-        match arguments:
-            case (_,):
-                what, types = f"unary '{self.name}'", "this type"
-            case _:
-                what, types = f"operator '{self.name}'", "these types"
-        match choose_signature(self.signatures, kinds, call.type_catalog):
-            case NoSignature.NONE_FITS:
-                raise AnnotationError(f"{what} not supported for {types}", call.span)
-            case NoSignature.TIE:
-                raise AnnotationError(
-                    f"{what} is ambiguous for {types}:"
-                    " several signatures need the same number of conversions",
-                    call.span,
-                )
-            case SignatureChoice(signature=signature, conversions=conversions):
+        elements = tuple(element_of(argument.lqp.output_type) for argument in arguments)
+        match self.signature_for(elements, call.type_catalog):
+            case str(message):
+                raise AnnotationError(message, call.span)
+            case ScalarSignature() as signature:
                 pass
-        # Each argument the signature converts is cast first, so one that is
-        # lifted below is converted once per row of the context.
+        # Each argument the signature takes converted is cast first, so one
+        # that is lifted below is converted once per row of the context.
         converted = tuple(
-            _converted(call, argument, conversion)
-            for argument, conversion in zip(arguments, conversions, strict=True)
+            _converted(call, argument, element, parameter)
+            for argument, element, parameter in zip(
+                arguments, elements, signature.parameters, strict=True
+            )
         )
         match converted:
             case (operand,):
                 return lqp.FunctionNode(
-                    output_type=wrap(
-                        NqlType(
-                            signature.result, optional=element_of(operand.output_type).optional
-                        ),
-                        cardinality_of(operand.output_type),
-                    ),
+                    output_type=wrap(signature.result, cardinality_of(operand.output_type)),
                     signature=signature,
                     arguments=(operand,),
                 )
@@ -256,7 +253,7 @@ class ScalarFunction(Function, ScalarOp):
     def _build_binary(
         self,
         call: Call,
-        signature: Signature[ScalarOp, ScalarApply],
+        signature: ScalarSignature,
         left: lqp.LQPNode,
         right: lqp.LQPNode,
         arguments: tuple[Argument, ...],
@@ -283,26 +280,275 @@ class ScalarFunction(Function, ScalarOp):
         lifted_left = call.lift(left, right, left_argument.span)
         lifted_right = call.lift(right, lifted_left, right_argument.span)
         return lqp.FunctionNode(
-            # A null operand gives null. The lifted operands share their axes,
-            # so only the element can differ.
-            output_type=wrap(
-                NqlType(
-                    signature.result,
-                    optional=element_of(lifted_left.output_type).optional
-                    or element_of(lifted_right.output_type).optional,
-                ),
-                cardinality,
-            ),
+            # The lifted operands share their axes, so only the element can
+            # differ.
+            output_type=wrap(signature.result, cardinality),
             signature=signature,
             arguments=(lifted_left, lifted_right),
         )
 
 
-def _converted(call: Call, argument: Argument, conversion: Conversion | None) -> lqp.LQPNode:
-    """`argument` cast by `conversion`, or as it is where its signature takes
-    it unconverted; the cast's source is the argument."""
-    if conversion is None:
+@dataclass(frozen=True)
+class DeclaredScalarFunction(ScalarFunction):
+    """A scalar function declared by signatures, each for one or two
+    primitives (`-` has both): the signature for a call's arguments is the
+    declared one needing the fewest implicit conversions
+    (`choose_signature`), and a null argument gives null."""
+
+    signatures: tuple[Signature[ScalarApply], ...]
+
+    def __post_init__(self) -> None:
+        check_signatures(self.name, self.signatures, frozenset({1, 2}))
+
+    @property
+    def arities(self) -> frozenset[int]:
+        return frozenset(len(signature.parameters) for signature in self.signatures)
+
+    def signature_for(
+        self, arguments: tuple[NqlType, ...], type_catalog: TypeCatalog
+    ) -> ScalarSignature | str:
+        return _chosen_signature(self, self.signatures, arguments, type_catalog)
+
+
+@dataclass(frozen=True)
+class EqualityFunction(ScalarFunction):
+    """`=` (`equal`) or `!=`: whether two values with equality are equal
+    (`compare_for_equality`). Two values of one primitive with equality
+    compare as the type catalog's `Comparison` for it says; an argument of
+    another primitive is converted by an implicit cast where one is
+    declared: `1 = 1.0` compares two floats. Two structs compare when they
+    are the same type apart from `?`, every field with equality, field by
+    field."""
+
+    equal: bool = field(kw_only=True)
+
+    @property
+    def arities(self) -> frozenset[int]:
+        return frozenset({2})
+
+    def signature_for(
+        self, arguments: tuple[NqlType, ...], type_catalog: TypeCatalog
+    ) -> ScalarSignature | str:
+        def apply_for(element: NqlType) -> ScalarApply:
+            compare = compare_for_equality(element, type_catalog)
+
+            def apply(left: Value, right: Value) -> Value:
+                match compare(left, right):
+                    case bool(equal):
+                        return equal == self.equal
+                    case unknown:
+                        return unknown
+
+            return apply
+
+        return _comparison_signature(
+            self, arguments, type_catalog, ordered=False, apply_for=apply_for
+        )
+
+
+@dataclass(frozen=True)
+class OrderFunction(ScalarFunction):
+    """`<`, `<=`, `>` or `>=`: whether two ordered values are in the order
+    `holds` says (`compare_in_order`). `holds` is the Python comparison
+    (`operator.lt` for `<`) that holds between the sign of the left value's
+    place against the right's (-1 before, 0 equal, 1 after) and 0. Two
+    values of one ordered primitive compare as the type catalog's
+    `Comparison` for it orders them; an argument of another primitive is
+    converted by an implicit cast where one is declared: `1 < 1.5` compares
+    two floats. Two structs compare when they are the same type apart from
+    `?`, every field ordered, field by field."""
+
+    holds: Callable[[int, int], bool] = field(kw_only=True)
+
+    @property
+    def arities(self) -> frozenset[int]:
+        return frozenset({2})
+
+    def signature_for(
+        self, arguments: tuple[NqlType, ...], type_catalog: TypeCatalog
+    ) -> ScalarSignature | str:
+        def apply_for(element: NqlType) -> ScalarApply:
+            compare = compare_in_order(element, type_catalog)
+
+            def apply(left: Value, right: Value) -> Value:
+                match compare(left, right):
+                    case int(sign):
+                        return self.holds(sign, 0)
+                    case unknown:
+                        return unknown
+
+            return apply
+
+        return _comparison_signature(
+            self, arguments, type_catalog, ordered=True, apply_for=apply_for
+        )
+
+
+# The names of a binary operator's parameters.
+_LEFT_RIGHT = ("left", "right")
+
+
+def _comparison_signature(
+    function: ScalarFunction,
+    arguments: tuple[NqlType, ...],
+    type_catalog: TypeCatalog,
+    *,
+    ordered: bool,
+    apply_for: Callable[[NqlType], ScalarApply],
+) -> ScalarSignature | str:
+    """A comparison's signature for two arguments: an order (`ordered`) or
+    equality. Two structs of one type apart from `?` take each argument's
+    own type, and the result may be null where either may be at any level.
+    Otherwise one signature per primitive with an order (or equality), two
+    of it giving a bool, chosen with implicit casts (`_chosen_signature`).
+    `apply_for` gives the implementation for an element type."""
+    # Two structs of one type apart from `?`.
+    match arguments:
+        case (
+            NqlType(kind=StructType()) as left,
+            NqlType(kind=StructType()) as right,
+        ) if same_type(left, right, alignments=False, optional=False):
+            return _struct_comparison_signature(
+                function, left, right, type_catalog, ordered=ordered, apply_for=apply_for
+            )
+        case _:
+            pass
+
+    # Two values of one primitive with the order (or equality), after an
+    # implicit cast.
+    signatures: list[Signature[ScalarApply]] = []
+    for primitive in (BOOL, *type_catalog.primitives):
+        element = NqlType(primitive, optional=False)
+        if comparison_problem(element, type_catalog, ordered=ordered) is not None:
+            continue
+        signatures.append(
+            Signature((primitive, primitive), BOOL, apply_for(element), parameter_names=_LEFT_RIGHT)
+        )
+    return _chosen_signature(function, tuple(signatures), arguments, type_catalog)
+
+
+def _struct_comparison_signature(
+    function: ScalarFunction,
+    left: NqlType,
+    right: NqlType,
+    type_catalog: TypeCatalog,
+    *,
+    ordered: bool,
+    apply_for: Callable[[NqlType], ScalarApply],
+) -> ScalarSignature | str:
+    """A comparison's signature for two structs of one type apart from `?`:
+    each parameter takes its argument's own type, and the result may be null
+    where either struct may be at any level."""
+    if (problem := comparison_problem(left, type_catalog, ordered=ordered)) is not None:
+        return f"operator '{function.name}' not supported for these types: {problem}"
+    return ScalarSignature(
+        declared_by=function,
+        parameters=(left, right),
+        result=NqlType(BOOL, optional=optional_anywhere(left) or optional_anywhere(right)),
+        apply=apply_for(NqlType(left.kind, optional=False)),
+        parameter_names=_LEFT_RIGHT,
+    )
+
+
+def comparison_problem(element: NqlType, type_catalog: TypeCatalog, *, ordered: bool) -> str | None:
+    """Why values of `element` have no order (`ordered`) or no equality, or
+    None when they have it: a primitive as the type catalog's `Comparison`
+    for it says; a struct when every field has it; a list never. A field is
+    named by its path: `field 'a.t' is a list`."""
+    trait = "order" if ordered else "equality"
+    match element.kind:
+        case PrimitiveType() as primitive:
+            comparison = type_catalog.comparison(primitive)
+            if comparison is None:
+                return f"'{primitive.name}' has no {trait}"
+            if not ordered:
+                return None
+            if not comparison.ordered:
+                return f"'{primitive.name}' has no {trait}"
+            return None
+        case StructType():
+            return _field_problem(element, "", type_catalog, ordered=ordered)
+        case ListType():
+            return f"a list has no {trait}"
+
+
+def _field_problem(
+    struct: NqlType, path: str, type_catalog: TypeCatalog, *, ordered: bool
+) -> str | None:
+    """Why a field of `struct`, whose fields' paths start with `path`, has
+    no order (`ordered`) or no equality, or None when every field has it."""
+    struct_kind = struct.kind
+    assert isinstance(struct_kind, StructType)
+    trait = "order" if ordered else "equality"
+    for field_def in struct_kind.fields:
+        field_path = f"{path}{field_def.name}"
+        match field_def.field_type.kind:
+            case ListType():
+                return f"field '{field_path}' is a list"
+            case StructType():
+                nested = _field_problem(
+                    field_def.field_type, f"{field_path}.", type_catalog, ordered=ordered
+                )
+                if nested is not None:
+                    return nested
+            case PrimitiveType() as primitive:
+                if comparison_problem(field_def.field_type, type_catalog, ordered=ordered):
+                    return f"field '{field_path}' is a '{primitive.name}', which has no {trait}"
+    return None
+
+
+def _chosen_signature(
+    function: ScalarFunction,
+    signatures: tuple[Signature[ScalarApply], ...],
+    arguments: tuple[NqlType, ...],
+    type_catalog: TypeCatalog,
+) -> ScalarSignature | str:
+    """`function`'s signature for `arguments`: the one of the declared
+    `signatures` needing the fewest implicit conversions
+    (`choose_signature`), each parameter taking its argument converted to
+    the declared primitive, and a null argument giving null; or the message
+    saying why there is none."""
+    # The error texts name an operator, as every scalar function is one.
+    match arguments:
+        case (_,):
+            what, types = f"unary '{function.name}'", "this type"
+        case _:
+            what, types = f"operator '{function.name}'", "these types"
+    kinds = tuple(element_kind(argument) for argument in arguments)
+    if not signatures:
+        return f"{what} not supported for {types}"
+    match choose_signature(signatures, kinds, type_catalog):
+        case NoSignature.NONE_FITS:
+            return f"{what} not supported for {types}"
+        case NoSignature.TIE:
+            return (
+                f"{what} is ambiguous for {types}:"
+                " several signatures need the same number of conversions"
+            )
+        case SignatureChoice(signature=declared):
+            pass
+    return ScalarSignature(
+        declared_by=function,
+        parameters=tuple(
+            NqlType(parameter, optional=argument.optional)
+            for parameter, argument in zip(declared.parameters, arguments, strict=True)
+        ),
+        result=NqlType(declared.result, optional=any(argument.optional for argument in arguments)),
+        apply=declared.apply,
+        parameter_names=declared.parameter_names,
+    )
+
+
+def _converted(call: Call, argument: Argument, element: NqlType, parameter: NqlType) -> lqp.LQPNode:
+    """`argument`, whose elements have type `element`, cast to `parameter`
+    by the conversion the type catalog declares implicit, or as it is where
+    its signature takes it unconverted; the cast's source is the argument."""
+    if parameter.kind == element.kind:
         return argument.lqp
+    conversion = call.type_catalog.implicit_conversion(
+        element_kind(element), element_kind(parameter)
+    )
+    assert conversion is not None, f"no implicit conversion from {element} to {parameter}"
     return call.cast(argument.lqp, conversion, argument.span)
 
 
@@ -391,7 +637,7 @@ class ScalarAggregateFunction(AggregateFunction):
     type it takes. `optional_result` says whether the result may be null
     (`min` of an empty list)."""
 
-    signatures: tuple[Signature[Aggregate, AggregateApply], ...]
+    signatures: tuple[Signature[AggregateApply], ...]
     optional_result: bool = field(kw_only=True)
 
     def __post_init__(self) -> None:
@@ -403,7 +649,6 @@ class ScalarAggregateFunction(AggregateFunction):
             assert signature.parameter_names == operand_names, (
                 f"{self.name}: signature names {signature.parameter_names}, not {operand_names}"
             )
-        bind_signatures(self, self.signatures)
 
     def signature_for(
         self, element: NqlType, type_catalog: TypeCatalog
@@ -654,6 +899,78 @@ class GroupFunction(ListFunction):
             ),
             fields=(*key_field_lqps, *into_field_lqps),
             input=group_lqp,
+        )
+
+
+@dataclass(frozen=True)
+class SortFunction(ListFunction):
+    """Reorders the immediate elements of its input by a key, `sort`."""
+
+    positional_parameters = (Parameter("input"),)
+    named_parameters = (
+        NamedParameter("by", Default.ELEMENT, scoping=Scoping.FUNCTION, example="{amount}"),
+    )
+
+    def build(self, call: Call) -> lqp.LQPNode:
+        """`sort(x, by: {k1, k2})` reorders the immediate elements of `x`,
+        once per row of the enclosing context K, stably
+        (docs/language/sort.md). The `by:` struct is the key: it is evaluated
+        once per immediate element of `x`, like the struct of `x.{...}`, with
+        the element's fields in scope and `it` the element, a list when `x`
+        has more axes past K. The elements are ordered by the key's fields
+        in order, as `<` orders them, null after every present value.
+        Without `by:` the key is the element, which must then not be a list.
+        An element that is a list moves whole.
+
+        - top level, `sort(transactions, by: {ts})`: `(T,)` → `(S,)`
+        - `courses.{l: sort(lectures, by: {week})}`: K = `(C,)`,
+          `(C, L)` → `(C, S)`
+        - `sort(degrees.years, by: {n: count(it)})`: `(D, Y)` → `(S, Y)`
+        - error: `sort(degrees.years, by: {year})`, each `year` is a list
+        """
+        input_lqp = call.argument("input").lqp
+        input_type = input_lqp.output_type
+        input_cardinality = cardinality_of(input_type)
+        context_depth = len(call.context)
+        if len(input_cardinality) <= context_depth:
+            raise AnnotationError(singleton_message("sort", call.context), call.span)
+
+        # Sorting an optional list, or a list of optional lists, is not
+        # supported yet; optional elements sort, null last.
+        if any(axis.optional for axis in input_cardinality[context_depth:]):
+            raise UnsupportedError(
+                "sort of an optional list or a list of optional lists is not supported yet",
+                call.span,
+            )
+
+        # The key: the element, or the `by:` struct, one per element.
+        key_lqp: lqp.LQPNode
+        if call.uses_default_argument("by"):
+            if len(input_cardinality) > context_depth + 1:
+                raise AnnotationError("sort key is not ordered: each element is a list", call.span)
+            key_lqp = input_lqp
+        else:
+            key_lqp = call.apply_argument("by", to=input_lqp)
+        key_element = element_of(key_lqp.output_type)
+        if (
+            problem := comparison_problem(key_element, call.type_catalog, ordered=True)
+        ) is not None:
+            raise AnnotationError(f"sort key is not ordered: {problem}", call.span)
+
+        # The sorted list mints a fresh alignment; the axes inside each
+        # element are kept.
+        return lqp.SortNode(
+            output_type=wrap(
+                element_of(input_type),
+                (
+                    *call.context,
+                    Axis(Alignment(Minted.ROWS), optional=False),
+                    *input_cardinality[context_depth + 1 :],
+                ),
+            ),
+            input=input_lqp,
+            key=key_lqp,
+            sort_key=sort_key(key_element, call.type_catalog),
         )
 
 

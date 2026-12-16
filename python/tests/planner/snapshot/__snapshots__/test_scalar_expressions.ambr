@@ -1,4 +1,84 @@
 # serializer version: 1
+# name: test_scalar_expressions["" < "a"]
+  '''
+  query: "" < "a"
+  ast:
+    binary_expr < @0:8
+      literal '' @0:2
+      literal 'a' @5:8
+  type: bool
+  plan:
+    %0 = literal '' : text
+    %1 = literal 'a' : text
+    %2 = function < %0 %1 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_scalar_expressions["Z" < "a"]
+  '''
+  query: "Z" < "a"
+  ast:
+    binary_expr < @0:9
+      literal 'Z' @0:3
+      literal 'a' @6:9
+  type: bool
+  plan:
+    %0 = literal 'Z' : text
+    %1 = literal 'a' : text
+    %2 = function < %0 %1 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_scalar_expressions["a" < "b"]
+  '''
+  query: "a" < "b"
+  ast:
+    binary_expr < @0:9
+      literal 'a' @0:3
+      literal 'b' @6:9
+  type: bool
+  plan:
+    %0 = literal 'a' : text
+    %1 = literal 'b' : text
+    %2 = function < %0 %1 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_scalar_expressions["a" <= "a"]
+  '''
+  query: "a" <= "a"
+  ast:
+    binary_expr <= @0:10
+      literal 'a' @0:3
+      literal 'a' @7:10
+  type: bool
+  plan:
+    %0 = literal 'a' : text
+    %1 = literal 'a' : text
+    %2 = function <= %0 %1 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_scalar_expressions["b" >= "c"]
+  '''
+  query: "b" >= "c"
+  ast:
+    binary_expr >= @0:10
+      literal 'b' @0:3
+      literal 'c' @7:10
+  type: bool
+  plan:
+    %0 = literal 'b' : text
+    %1 = literal 'c' : text
+    %2 = function >= %0 %1 : bool
+  result:
+    false
+  '''
+# ---
 # name: test_scalar_expressions["hello" != "world"]
   '''
   query: "hello" != "world"
@@ -256,6 +336,24 @@
   
     1 | -not true
       |      ^^^^
+  '''
+# ---
+# name: test_scalar_expressions[0.0 = -0.0]
+  '''
+  query: 0.0 = -0.0
+  ast:
+    binary_expr = @0:10
+      literal 0.0 @0:3
+      unary_expr - @6:10
+        literal 0.0 @7:10
+  type: bool
+  plan:
+    %0 = literal 0.0 : float
+    %1 = literal 0.0 : float
+    %2 = function - %1 : float
+    %3 = function = %0 %2 : bool
+  result:
+    true
   '''
 # ---
 # name: test_scalar_expressions[1 != 2]
@@ -562,6 +660,114 @@
     %2 = function / %0 %1 : float
   result:
     5.5
+  '''
+# ---
+# name: test_scalar_expressions[1e400 - 1e400 != 1e400 - 1e400]
+  '''
+  query: 1e400 - 1e400 != 1e400 - 1e400
+  ast:
+    binary_expr != @0:30
+      binary_expr - @0:13
+        literal inf @0:5
+        literal inf @8:13
+      binary_expr - @17:30
+        literal inf @17:22
+        literal inf @25:30
+  type: bool
+  plan:
+    %0 = literal inf : float
+    %1 = literal inf : float
+    %2 = function - %0 %1 : float
+    %3 = literal inf : float
+    %4 = literal inf : float
+    %5 = function - %3 %4 : float
+    %6 = function != %2 %5 : bool
+  result:
+    false
+  '''
+# ---
+# name: test_scalar_expressions[1e400 - 1e400 <= 1e400]
+  '''
+  query: 1e400 - 1e400 <= 1e400
+  ast:
+    binary_expr <= @0:22
+      binary_expr - @0:13
+        literal inf @0:5
+        literal inf @8:13
+      literal inf @17:22
+  type: bool
+  plan:
+    %0 = literal inf : float
+    %1 = literal inf : float
+    %2 = function - %0 %1 : float
+    %3 = literal inf : float
+    %4 = function <= %2 %3 : bool
+  result:
+    false
+  '''
+# ---
+# name: test_scalar_expressions[1e400 - 1e400 = 1e400 - 1e400]
+  '''
+  query: 1e400 - 1e400 = 1e400 - 1e400
+  ast:
+    binary_expr = @0:29
+      binary_expr - @0:13
+        literal inf @0:5
+        literal inf @8:13
+      binary_expr - @16:29
+        literal inf @16:21
+        literal inf @24:29
+  type: bool
+  plan:
+    %0 = literal inf : float
+    %1 = literal inf : float
+    %2 = function - %0 %1 : float
+    %3 = literal inf : float
+    %4 = literal inf : float
+    %5 = function - %3 %4 : float
+    %6 = function = %2 %5 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_scalar_expressions[1e400 - 1e400 > 1.0]
+  '''
+  query: 1e400 - 1e400 > 1.0
+  ast:
+    binary_expr > @0:19
+      binary_expr - @0:13
+        literal inf @0:5
+        literal inf @8:13
+      literal 1.0 @16:19
+  type: bool
+  plan:
+    %0 = literal inf : float
+    %1 = literal inf : float
+    %2 = function - %0 %1 : float
+    %3 = literal 1.0 : float
+    %4 = function > %2 %3 : bool
+  result:
+    true
+  '''
+# ---
+# name: test_scalar_expressions[1e400 < 1e400 - 1e400]
+  '''
+  query: 1e400 < 1e400 - 1e400
+  ast:
+    binary_expr < @0:21
+      literal inf @0:5
+      binary_expr - @8:21
+        literal inf @8:13
+        literal inf @16:21
+  type: bool
+  plan:
+    %0 = literal inf : float
+    %1 = literal inf : float
+    %2 = literal inf : float
+    %3 = function - %1 %2 : float
+    %4 = function < %0 %3 : bool
+  result:
+    true
   '''
 # ---
 # name: test_scalar_expressions[2 * 3 + 1]
@@ -877,6 +1083,22 @@
     %3 = function % %0 %2 : float
   result:
     1.5
+  '''
+# ---
+# name: test_scalar_expressions[false < true]
+  '''
+  query: false < true
+  ast:
+    binary_expr < @0:12
+      literal False @0:5
+      literal True @8:12
+  type: bool
+  plan:
+    %0 = literal False : bool
+    %1 = literal True : bool
+    %2 = function < %0 %1 : bool
+  result:
+    true
   '''
 # ---
 # name: test_scalar_expressions[grading.distinction_mark - grading.pass_mark]
@@ -1201,6 +1423,30 @@
     ]
   '''
 # ---
+# name: test_scalar_expressions[students.name < "C"]
+  '''
+  query: students.name < "C"
+  ast:
+    binary_expr < @0:19
+      dot @0:13
+        name_ref "students" @0:8
+        field_access "name" @0:13
+      literal 'C' @16:19
+  type: bool @ (A,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'C' : text
+    %3 = lift %2 to %1 zip_depth 0 : text @ (A,)
+    %4 = function < %1 %3 : bool @ (A,)
+  result:
+    [
+      true,
+      false,
+      false
+    ]
+  '''
+# ---
 # name: test_scalar_expressions[term.weeks * 2]
   '''
   query: term.weeks * 2
@@ -1218,6 +1464,22 @@
     %3 = function * %1 %2 : int
   result:
     24
+  '''
+# ---
+# name: test_scalar_expressions[true < false]
+  '''
+  query: true < false
+  ast:
+    binary_expr < @0:12
+      literal True @0:4
+      literal False @7:12
+  type: bool
+  plan:
+    %0 = literal True : bool
+    %1 = literal False : bool
+    %2 = function < %0 %1 : bool
+  result:
+    false
   '''
 # ---
 # name: test_scalar_expressions[true = false]
@@ -1244,6 +1506,22 @@
   
     1 | true = not false
       |            ^^^^^
+  '''
+# ---
+# name: test_scalar_expressions[true >= true]
+  '''
+  query: true >= true
+  ast:
+    binary_expr >= @0:12
+      literal True @0:4
+      literal True @8:12
+  type: bool
+  plan:
+    %0 = literal True : bool
+    %1 = literal True : bool
+    %2 = function >= %0 %1 : bool
+  result:
+    true
   '''
 # ---
 # name: test_scalar_expressions[true and false]

@@ -1,11 +1,13 @@
 """The type catalog: the primitive types other than the language's, the
-conversions between primitives, and the type and value of each literal form.
+conversions between primitives, how each primitive's values compare, and
+the type and value of each literal form.
 The LQP builder reads it beside the schema catalog and the function catalog."""
 
 import typing
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from nql.types.element import BOOL, TYPE, ElementType, PrimitiveType, ScalarType
 from nql.types.type import NqlType
@@ -38,14 +40,40 @@ class Conversion:
 
 
 @dataclass(frozen=True)
+class Comparison:
+    """How present values of `primitive` compare: two are equal when the
+    values `compare_as` gives for them are, and, where the primitive is
+    `ordered`, one comes before another when its `compare_as` value is the
+    smaller (docs/language/operators.md). Equality and order are separate:
+    a primitive may have equality without an order, and its order, where it
+    has one, agrees with its equality. A primitive with no `Comparison` has
+    neither. `compare_as` asserts that it gets a value of the primitive."""
+
+    primitive: PrimitiveType
+    compare_as: Callable[[Value], Any]
+    ordered: bool
+
+
+def _bool_compare_as(value: Value) -> Any:
+    assert type(value) is bool, f"{value!r} is not a value of bool"
+    return value
+
+
+# The language's `bool` is ordered, `false` before `true`.
+BOOL_COMPARISON = Comparison(BOOL, _bool_compare_as, ordered=True)
+
+
+@dataclass(frozen=True)
 class TypeCatalog(ABC):
     """The primitives a query's values can have besides `bool` and `type`,
-    the conversions between primitives, and the type and value of each
-    literal form: `3`, `3.0` (also `.5`, `1e3`) and `"three"`. Each type
-    catalog says by `literal` what its literals are."""
+    the conversions between primitives, how each primitive's values compare
+    (`comparisons`, at most one per primitive), and the type and value of
+    each literal form: `3`, `3.0` (also `.5`, `1e3`) and `"three"`. Each
+    type catalog says by `literal` what its literals are."""
 
     primitives: tuple[PrimitiveType, ...]
     conversions: tuple[Conversion, ...]
+    comparisons: tuple[Comparison, ...]
 
     def __post_init__(self) -> None:
         names = [primitive.name for primitive in self.primitives]
@@ -60,6 +88,12 @@ class TypeCatalog(ABC):
                 assert end in declared, f"conversion end {end.name} is not declared"
         pairs = [(conversion.source, conversion.target) for conversion in self.conversions]
         assert len(pairs) == len(set(pairs)), "a conversion is declared twice"
+
+        # Each comparison is of a declared primitive, and declared once.
+        compared = [comparison.primitive for comparison in self.comparisons]
+        for primitive in compared:
+            assert primitive in self.primitives, f"comparison of {primitive.name} is not declared"
+        assert len(compared) == len(set(compared)), "a comparison is declared twice"
 
     @abstractmethod
     def literal(self, form: CatalogLiteralForm, value: Scalar) -> tuple[NqlType, Scalar]:
@@ -88,3 +122,14 @@ class TypeCatalog(ABC):
         if not conversion.implicit:
             return None
         return conversion
+
+    def comparison(self, primitive: PrimitiveType) -> Comparison | None:
+        """How values of `primitive` compare, or None where they do not:
+        `bool`'s is the language's, `type` has none, and a catalog's
+        primitive has the one declared for it."""
+        if primitive == BOOL:
+            return BOOL_COMPARISON
+        for comparison in self.comparisons:
+            if comparison.primitive == primitive:
+                return comparison
+        return None

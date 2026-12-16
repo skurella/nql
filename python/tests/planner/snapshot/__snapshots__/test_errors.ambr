@@ -27,20 +27,6 @@
       | ^^^^^^^
   '''
 # ---
-# name: test_errors["a" < "b"]
-  '''
-  query: "a" < "b"
-  ast:
-    binary_expr < @0:9
-      literal 'a' @0:3
-      literal 'b' @6:9
-  annotation error:
-    operator '<' not supported for these types
-  
-    1 | "a" < "b"
-      | ^^^^^^^^^
-  '''
-# ---
 # name: test_errors["x" + 1]
   '''
   query: "x" + 1
@@ -2612,20 +2598,6 @@
       | ^^^^^^^^
   '''
 # ---
-# name: test_errors[true < false]
-  '''
-  query: true < false
-  ast:
-    binary_expr < @0:12
-      literal True @0:4
-      literal False @7:12
-  annotation error:
-    operator '<' not supported for these types
-  
-    1 | true < false
-      | ^^^^^^^^^^^^
-  '''
-# ---
 # name: test_errors[x]
   '''
   query: x
@@ -2827,11 +2799,15 @@
       struct @9:15
         named_field "x" @10:14
           literal 1 @13:14
-  annotation error:
-    operator '=' not supported for these types
-  
-    1 | {x: 1} = {x: 1}
-      | ^^^^^^^^^^^^^^^
+  type: bool
+  plan:
+    %0 = literal 1 : int
+    %1 = projection {x: %0} : {x: int}
+    %2 = literal 1 : int
+    %3 = projection {x: %2} : {x: int}
+    %4 = function = %1 %3 : bool
+  result:
+    true
   '''
 # ---
 # name: test_errors[{x: 1}.x.z]

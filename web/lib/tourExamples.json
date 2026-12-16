@@ -35,6 +35,12 @@
           "query": "customers[country = \"NL\"].name"
         },
         {
+          "query": "customers[name < \"C\"].name"
+        },
+        {
+          "query": "customers[{country, name} < {country: \"NL\", name: \"C\"}].name"
+        },
+        {
           "query": "customers[any(orders.status = \"pending\")].name"
         },
         {
@@ -108,6 +114,21 @@
         },
         {
           "query": "group(flatten(customers.orders), by: {status}, into: {o =>\n  n: count(o),\n  share: o.(\n    sum(items.(price * quantity))\n      / sum(flatten(o.items).(price * quantity))\n  )\n})"
+        }
+      ]
+    },
+    {
+      "id": "sort",
+      "title": "Sorting",
+      "examples": [
+        {
+          "query": "sort(customers, by: {country, name}).{country, name}"
+        },
+        {
+          "query": "sort(flatten(customers.orders), by: {status, created}).{status, created}"
+        },
+        {
+          "query": "customers.{name, orders: sort(orders, by: {o => n: count(o.items)}).created}"
         }
       ]
     },
