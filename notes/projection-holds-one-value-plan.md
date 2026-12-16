@@ -99,3 +99,5 @@ Review round 1 fixes applied: group keys through `it.(it).f`; docs (operator-car
 Review round 2: no substantive findings; name-lowering sentence fixed. Plan graph edge-fit fix added. Leftovers for handover: projected_value assumes a projection equals its value (optional-steps change must revisit); group matches the lifted-{} shape and builds its own lift.
 
 PR #183 opened. Tooling re-adds the Claude Code footer to the description on every edit: on merge, pass the description without it as the squash body.
+
+Depth commit (owner asked, to compare): ProjectionNode and LiftNode take `depth`; Context records depth; donor removed. querydiff 40,871 queries: only ok -> ok [plan, graph] (33,120). Lift-depth executor differential 100,000 cases, 0 differ. Pending: owner confirms depth shown on every projection/lift line; owner comment on GroupFunction.build length.
