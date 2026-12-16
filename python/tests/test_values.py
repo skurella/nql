@@ -2,7 +2,7 @@ import pytest
 
 from nql.types.default_catalog import INT, TEXT
 from nql.types.element import BOOL
-from nql.values import ErrorValue, ListKind, TypeValue, Value, to_json_value
+from nql.values import ErrorValue, ListKind, StructKind, TypeValue, Value, to_json_value
 
 
 def test_a_type_value_reads_as_a_query_writes_it() -> None:
@@ -14,6 +14,20 @@ def test_a_type_value_reads_as_a_query_writes_it() -> None:
     assert str(TypeValue(ListKind(nested), optional=False)) == "list(list(text))"
 
 
+def test_a_struct_type_value_reads_as_a_query_writes_it() -> None:
+    text = TypeValue(TEXT, optional=False)
+    mark = TypeValue(INT, optional=False)
+    assert str(TypeValue(StructKind((("name", text), ("mark", mark))), optional=False)) == (
+        "struct(name: text, mark: int)"
+    )
+    assert str(TypeValue(StructKind(()), optional=False)) == "struct()"
+    inner = TypeValue(StructKind((("b", TypeValue(TEXT, optional=True)),)), optional=False)
+    outer = TypeValue(
+        StructKind((("a", TypeValue(ListKind(inner), optional=True)),)), optional=True
+    )
+    assert str(outer) == "struct(a: list(struct(b: text?))?)?"
+
+
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
@@ -22,6 +36,10 @@ def test_a_type_value_reads_as_a_query_writes_it() -> None:
         (None, None),
         (TypeValue(INT, optional=True), "int?"),
         (TypeValue(ListKind(TypeValue(INT, optional=True)), optional=True), "list(int?)?"),
+        (
+            TypeValue(StructKind((("a", TypeValue(INT, optional=False)),)), optional=True),
+            "struct(a: int)?",
+        ),
         (
             {"t": TypeValue(TEXT, optional=False), "xs": [TypeValue(INT, optional=False), None]},
             {"t": "text", "xs": ["int", None]},

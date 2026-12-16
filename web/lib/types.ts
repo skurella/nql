@@ -59,6 +59,8 @@ export interface PlanGraphEdge {
   role: string;
   /** Gives the consumer its shape rather than data (projection input, lift donor). */
   shape?: boolean;
+  /** A function argument's parameter: passed by position or by name. */
+  passed_by?: "position" | "name";
 }
 
 export interface PlanGraph {

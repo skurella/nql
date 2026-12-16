@@ -16,14 +16,22 @@ class ListKind:
 
 
 @dataclass(frozen=True)
+class StructKind:
+    """The kind of a struct type as a value: its fields in order, each name
+    once."""
+
+    fields: tuple[tuple[str, "TypeValue"], ...]
+
+
+@dataclass(frozen=True)
 class TypeValue:
     """A type as a value, the value of the name `int`, of `int?` or of
-    `list(int)`: its kind and whether a value of it may be null, as in
+    `list(int)` or `struct(a: int)`: its kind and whether a value of it may be null, as in
     `NqlType`, but without alignments, since a type written in a query
     belongs to no list. Its text is the type as a query writes it: `int`,
-    `int?`, `list(int?)?`."""
+    `int?`, `list(int?)?`, `struct(a: int)`."""
 
-    kind: PrimitiveType | ListKind
+    kind: PrimitiveType | ListKind | StructKind
     optional: bool = field(kw_only=True)
 
     def __str__(self) -> str:
@@ -32,6 +40,8 @@ class TypeValue:
                 text = self.kind.name
             case ListKind(item=item):
                 text = f"list({item})"
+            case StructKind(fields=fields):
+                text = f"struct({', '.join(f'{name}: {kind}' for name, kind in fields)})"
         return f"{text}?" if self.optional else text
 
 

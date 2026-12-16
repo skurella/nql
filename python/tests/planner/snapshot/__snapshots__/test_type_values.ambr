@@ -33,6 +33,25 @@
     type 'list(int)?' is already optional
   '''
 # ---
+# name: test_type_values[(struct(a: int)?)?]
+  '''
+  query: (struct(a: int)?)?
+  ast:
+    unary_expr ? @0:18
+      unary_expr ? @1:16
+        call "struct" @1:15
+          named_arg "a" @8:14
+            name_ref "int" @11:14
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = function struct (a: %0) : type
+    %2 = function ? (%1) : type
+    %3 = function ? (%2) : type
+  execution error:
+    type 'struct(a: int)?' is already optional
+  '''
+# ---
 # name: test_type_values[1 | int => int]
   '''
   query: 1 | int => int
@@ -67,6 +86,26 @@
     %1 = function list (%0) : type
   result:
     "list(int)"
+  '''
+# ---
+# name: test_type_values[1 | struct => struct(a: int)]
+  '''
+  query: 1 | struct => struct(a: int)
+  ast:
+    pipe @0:28
+      binder "struct" @4:10
+      input:
+        literal 1 @0:1
+      body:
+        call "struct" @14:28
+          named_arg "a" @21:27
+            name_ref "int" @24:27
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = function struct (a: %0) : type
+  result:
+    "struct(a: int)"
   '''
 # ---
 # name: test_type_values[1?]
@@ -179,6 +218,35 @@
     ]
   '''
 # ---
+# name: test_type_values[[int, text].(struct(a: it, b: bool))]
+  '''
+  query: [int, text].(struct(a: it, b: bool))
+  ast:
+    dot @0:36
+      list_literal @0:11
+        name_ref "int" @1:4
+        name_ref "text" @6:10
+      value_projection @0:36
+        call "struct" @13:35
+          named_arg "a" @20:25
+            name_ref "it" @23:25
+          named_arg "b" @27:34
+            name_ref "bool" @30:34
+  type: type @ (A,)
+  plan:
+    %0 = literal int : type
+    %1 = literal text : type
+    %2 = list_literal [%0, %1] depth 0 : type @ (A,)
+    %3 = literal bool : type
+    %4 = lift %3 to %2 zip_depth 0 : type @ (A,)
+    %5 = function struct (a: %2, b: %4) : type @ (A,)
+  result:
+    [
+      "struct(a: int, b: bool)",
+      "struct(a: text, b: bool)"
+    ]
+  '''
+# ---
 # name: test_type_values[[list(int), int]]
   '''
   query: [list(int), int]
@@ -196,6 +264,50 @@
   result:
     [
       "list(int)",
+      "int"
+    ]
+  '''
+# ---
+# name: test_type_values[[struct(), struct(a: int)]]
+  '''
+  query: [struct(), struct(a: int)]
+  ast:
+    list_literal @0:26
+      call "struct" @1:9
+      call "struct" @11:25
+        named_arg "a" @18:24
+          name_ref "int" @21:24
+  type: type @ (A,)
+  plan:
+    %0 = function struct () : type
+    %1 = literal int : type
+    %2 = function struct (a: %1) : type
+    %3 = list_literal [%0, %2] depth 0 : type @ (A,)
+  result:
+    [
+      "struct()",
+      "struct(a: int)"
+    ]
+  '''
+# ---
+# name: test_type_values[[struct(a: int), int]]
+  '''
+  query: [struct(a: int), int]
+  ast:
+    list_literal @0:21
+      call "struct" @1:15
+        named_arg "a" @8:14
+          name_ref "int" @11:14
+      name_ref "int" @17:20
+  type: type @ (A,)
+  plan:
+    %0 = literal int : type
+    %1 = function struct (a: %0) : type
+    %2 = literal int : type
+    %3 = list_literal [%1, %2] depth 0 : type @ (A,)
+  result:
+    [
+      "struct(a: int)",
       "int"
     ]
   '''
@@ -286,6 +398,27 @@
     2
   '''
 # ---
+# name: test_type_values[count(struct(a: [int, text]))]
+  '''
+  query: count(struct(a: [int, text]))
+  ast:
+    call "count" @0:29
+      call "struct" @6:28
+        named_arg "a" @13:27
+          list_literal @16:27
+            name_ref "int" @17:20
+            name_ref "text" @22:26
+  type: int
+  plan:
+    %0 = literal int : type
+    %1 = literal text : type
+    %2 = list_literal [%0, %1] depth 0 : type @ (A,)
+    %3 = function struct (a: %2) : type @ (A,)
+    %4 = aggregate count %3 : int
+  result:
+    2
+  '''
+# ---
 # name: test_type_values[float]
   '''
   query: float
@@ -296,6 +429,107 @@
     %0 = literal float : type
   result:
     "float"
+  '''
+# ---
+# name: test_type_values[group(rows, by: {name}, it: 1)]
+  '''
+  query: group(rows, by: {name}, it: 1)
+  parse error:
+    'it' is a reserved word and cannot name a field
+  
+    1 | group(rows, by: {name}, it: 1)
+      |                         ^^
+  '''
+# ---
+# name: test_type_values[group(rows, by: {t: struct()})]
+  '''
+  query: group(rows, by: {t: struct()})
+  ast:
+    call "group" @0:30
+      name_ref "rows" @6:10
+      named_arg "by" @12:29
+        struct @16:29
+          named_field "t" @17:28
+            call "struct" @20:28
+  type: {t: type, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = function struct () : type
+    %2 = lift %1 to %0 zip_depth 0 : type @ (A,)
+    %3 = projection from %0 {t: %2} : {t: type} @ (A,)
+    %4 = group %0 by %3 : {key: {t: type}, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
+    %5 = field_access %4 "key" : {t: type} @ (B,)
+    %6 = field_access %5 "t" : type @ (B,)
+    %7 = field_access %4 "value" : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, C)
+    %8 = projection from %4 {t: %6, value: %7} : {t: type, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
+  result:
+    [
+      {
+        "t": "struct()",
+        "value": [
+          {
+            "bonus": 2,
+            "code": "12",
+            "mark": 7,
+            "name": "Ann",
+            "weight": 0.5
+          },
+          {
+            "bonus": null,
+            "code": "x",
+            "mark": 8,
+            "name": "Bob",
+            "weight": 1.5
+          }
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_type_values[group(rows[mark > 7], by: {name}).(value.(struct()))]
+  '''
+  query: group(rows[mark > 7], by: {name}).(value.(struct()))
+  ast:
+    dot @0:52
+      call "group" @0:33
+        bracket @6:20
+          name_ref "rows" @6:10
+          binary_expr > @11:19
+            name_ref "mark" @11:15
+            literal 7 @18:19
+        named_arg "by" @22:32
+          struct @26:32
+            named_field "name" @27:31
+              name_ref "name" @27:31
+      value_projection @0:52
+        dot @35:51
+          name_ref "value" @35:40
+          value_projection @35:51
+            call "struct" @42:50
+  type: type @ (C, D)
+  plan:
+    %0 = function struct () : type
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = field_access %1 "mark" : int @ (A,)
+    %3 = literal 7 : int
+    %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
+    %5 = function > (%2, %4) : bool @ (A,)
+    %6 = filter %1 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+    %7 = field_access %6 "name" : text @ (B,)
+    %8 = projection from %6 {name: %7} : {name: text} @ (B,)
+    %9 = group %6 by %8 : {key: {name: text}, value: {mark: int, weight: float, bonus: int?, code: text} @ (D,)} @ (C,)
+    %10 = field_access %9 "key" : {name: text} @ (C,)
+    %11 = field_access %10 "name" : text @ (C,)
+    %12 = field_access %9 "value" : {mark: int, weight: float, bonus: int?, code: text} @ (C, D)
+    %13 = projection from %9 {name: %11, value: %12} : {name: text, value: {mark: int, weight: float, bonus: int?, code: text} @ (D,)} @ (C,)
+    %14 = field_access %13 "value" : {mark: int, weight: float, bonus: int?, code: text} @ (C, D)
+    %15 = lift %0 to %14 zip_depth 0 : type @ (C, D)
+  result:
+    [
+      [
+        "struct()"
+      ]
+    ]
   '''
 # ---
 # name: test_type_values[int = int]
@@ -661,6 +895,37 @@
       | ^^^^^^^^^^
   '''
 # ---
+# name: test_type_values[list(struct())]
+  '''
+  query: list(struct())
+  ast:
+    call "list" @0:14
+      call "struct" @5:13
+  type: type
+  plan:
+    %0 = function struct () : type
+    %1 = function list (%0) : type
+  result:
+    "list(struct())"
+  '''
+# ---
+# name: test_type_values[list(struct(a: int))]
+  '''
+  query: list(struct(a: int))
+  ast:
+    call "list" @0:20
+      call "struct" @5:19
+        named_arg "a" @12:18
+          name_ref "int" @15:18
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = function struct (a: %0) : type
+    %2 = function list (%1) : type
+  result:
+    "list(struct(a: int))"
+  '''
+# ---
 # name: test_type_values[list({})]
   '''
   query: list({})
@@ -697,6 +962,27 @@
   
     1 | list
       | ^^^^
+  '''
+# ---
+# name: test_type_values[rows.(c => struct())]
+  '''
+  query: rows.(c => struct())
+  ast:
+    dot @0:20
+      name_ref "rows" @0:4
+      value_projection @0:20
+        binder "c" @6:7
+        call "struct" @11:19
+  type: type @ (A,)
+  plan:
+    %0 = function struct () : type
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : type @ (A,)
+  result:
+    [
+      "struct()",
+      "struct()"
+    ]
   '''
 # ---
 # name: test_type_values[rows.(float)?]
@@ -763,6 +1049,72 @@
     ]
   '''
 # ---
+# name: test_type_values[rows.(struct())]
+  '''
+  query: rows.(struct())
+  ast:
+    dot @0:15
+      name_ref "rows" @0:4
+      value_projection @0:15
+        call "struct" @6:14
+  type: type @ (A,)
+  plan:
+    %0 = function struct () : type
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : type @ (A,)
+  result:
+    [
+      "struct()",
+      "struct()"
+    ]
+  '''
+# ---
+# name: test_type_values[rows.(struct(a: int))]
+  '''
+  query: rows.(struct(a: int))
+  ast:
+    dot @0:21
+      name_ref "rows" @0:4
+      value_projection @0:21
+        call "struct" @6:20
+          named_arg "a" @13:19
+            name_ref "int" @16:19
+  type: type @ (A,)
+  plan:
+    %0 = literal int : type
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : type @ (A,)
+    %3 = function struct (a: %2) : type @ (A,)
+  result:
+    [
+      "struct(a: int)",
+      "struct(a: int)"
+    ]
+  '''
+# ---
+# name: test_type_values[rows.(struct(a: struct()))]
+  '''
+  query: rows.(struct(a: struct()))
+  ast:
+    dot @0:26
+      name_ref "rows" @0:4
+      value_projection @0:26
+        call "struct" @6:25
+          named_arg "a" @13:24
+            call "struct" @16:24
+  type: type @ (A,)
+  plan:
+    %0 = function struct () : type
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : type @ (A,)
+    %3 = function struct (a: %2) : type @ (A,)
+  result:
+    [
+      "struct(a: struct())",
+      "struct(a: struct())"
+    ]
+  '''
+# ---
 # name: test_type_values[rows.mark?]
   '''
   query: rows.mark?
@@ -806,6 +1158,68 @@
       {
         "float": "float",
         "name": "Bob"
+      }
+    ]
+  '''
+# ---
+# name: test_type_values[rows.{name, t: struct(a: int)}]
+  '''
+  query: rows.{name, t: struct(a: int)}
+  ast:
+    dot @0:30
+      name_ref "rows" @0:4
+      struct_projection @0:30
+        struct @5:30
+          named_field "name" @6:10
+            name_ref "name" @6:10
+          named_field "t" @12:29
+            call "struct" @15:29
+              named_arg "a" @22:28
+                name_ref "int" @25:28
+  type: {name: text, t: type} @ (A,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal int : type
+    %3 = lift %2 to %0 zip_depth 0 : type @ (A,)
+    %4 = function struct (a: %3) : type @ (A,)
+    %5 = projection from %0 {name: %1, t: %4} : {name: text, t: type} @ (A,)
+  result:
+    [
+      {
+        "name": "Ann",
+        "t": "struct(a: int)"
+      },
+      {
+        "name": "Bob",
+        "t": "struct(a: int)"
+      }
+    ]
+  '''
+# ---
+# name: test_type_values[rows.{t: struct()}]
+  '''
+  query: rows.{t: struct()}
+  ast:
+    dot @0:18
+      name_ref "rows" @0:4
+      struct_projection @0:18
+        struct @5:18
+          named_field "t" @6:17
+            call "struct" @9:17
+  type: {t: type} @ (A,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = function struct () : type
+    %2 = lift %1 to %0 zip_depth 0 : type @ (A,)
+    %3 = projection from %0 {t: %2} : {t: type} @ (A,)
+  result:
+    [
+      {
+        "t": "struct()"
+      },
+      {
+        "t": "struct()"
       }
     ]
   '''
@@ -864,6 +1278,491 @@
     %8 = function list (%7) : type @ (B,)
   result:
     []
+  '''
+# ---
+# name: test_type_values[rows[mark > 1000].(struct())]
+  '''
+  query: rows[mark > 1000].(struct())
+  ast:
+    dot @0:28
+      bracket @0:17
+        name_ref "rows" @0:4
+        binary_expr > @5:16
+          name_ref "mark" @5:9
+          literal 1000 @12:16
+      value_projection @0:28
+        call "struct" @19:27
+  type: type @ (B,)
+  plan:
+    %0 = function struct () : type
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = field_access %1 "mark" : int @ (A,)
+    %3 = literal 1000 : int
+    %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
+    %5 = function > (%2, %4) : bool @ (A,)
+    %6 = filter %1 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+    %7 = lift %0 to %6 zip_depth 0 : type @ (B,)
+  result:
+    []
+  '''
+# ---
+# name: test_type_values[struct()?]
+  '''
+  query: struct()?
+  ast:
+    unary_expr ? @0:9
+      call "struct" @0:8
+  type: type
+  plan:
+    %0 = function struct () : type
+    %1 = function ? (%0) : type
+  result:
+    "struct()?"
+  '''
+# ---
+# name: test_type_values[struct()]
+  '''
+  query: struct()
+  ast:
+    call "struct" @0:8
+  type: type
+  plan:
+    %0 = function struct () : type
+  result:
+    "struct()"
+  '''
+# ---
+# name: test_type_values[struct(a: (int?)?)]
+  '''
+  query: struct(a: (int?)?)
+  ast:
+    call "struct" @0:18
+      named_arg "a" @7:17
+        unary_expr ? @10:17
+          unary_expr ? @11:15
+            name_ref "int" @11:14
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = function ? (%0) : type
+    %2 = function ? (%1) : type
+    %3 = function struct (a: %2) : type
+  execution error:
+    type 'int?' is already optional
+  '''
+# ---
+# name: test_type_values[struct(a: 3)]
+  '''
+  query: struct(a: 3)
+  ast:
+    call "struct" @0:12
+      named_arg "a" @7:11
+        literal 3 @10:11
+  annotation error:
+    function 'struct' not supported for this type
+  
+    1 | struct(a: 3)
+      | ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_type_values[struct(a: 3, b: int)]
+  '''
+  query: struct(a: 3, b: int)
+  ast:
+    call "struct" @0:20
+      named_arg "a" @7:11
+        literal 3 @10:11
+      named_arg "b" @13:19
+        name_ref "int" @16:19
+  annotation error:
+    function 'struct' not supported for these types
+  
+    1 | struct(a: 3, b: int)
+      | ^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_type_values[struct(a: [[int], [text, bool]])]
+  '''
+  query: struct(a: [[int], [text, bool]])
+  ast:
+    call "struct" @0:32
+      named_arg "a" @7:31
+        list_literal @10:31
+          list_literal @11:16
+            name_ref "int" @12:15
+          list_literal @18:30
+            name_ref "text" @19:23
+            name_ref "bool" @25:29
+  type: type @ (C, D)
+  plan:
+    %0 = literal int : type
+    %1 = list_literal [%0] depth 0 : type @ (A,)
+    %2 = literal text : type
+    %3 = literal bool : type
+    %4 = list_literal [%2, %3] depth 0 : type @ (B,)
+    %5 = list_literal [%1, %4] depth 0 : type @ (C, D)
+    %6 = function struct (a: %5) : type @ (C, D)
+  result:
+    [
+      [
+        "struct(a: int)"
+      ],
+      [
+        "struct(a: text)",
+        "struct(a: bool)"
+      ]
+    ]
+  '''
+# ---
+# name: test_type_values[struct(a: [])]
+  '''
+  query: struct(a: [])
+  ast:
+    call "struct" @0:13
+      named_arg "a" @7:12
+        list_literal @10:12
+  annotation error:
+    '[]' has no element type
+  
+    1 | struct(a: [])
+      |           ^^
+  '''
+# ---
+# name: test_type_values[struct(a: [int, text?]?)]
+  '''
+  query: struct(a: [int, text?]?)
+  ast:
+    call "struct" @0:24
+      named_arg "a" @7:23
+        unary_expr ? @10:23
+          list_literal @10:22
+            name_ref "int" @11:14
+            unary_expr ? @16:21
+              name_ref "text" @16:20
+  type: type @ (A,)
+  plan:
+    %0 = literal int : type
+    %1 = literal text : type
+    %2 = function ? (%1) : type
+    %3 = list_literal [%0, %2] depth 0 : type @ (A,)
+    %4 = function ? (%3) : type @ (A,)
+    %5 = function struct (a: %4) : type @ (A,)
+  execution error:
+    type 'text?' is already optional
+  '''
+# ---
+# name: test_type_values[struct(a: [int, text], b: [bool])]
+  '''
+  query: struct(a: [int, text], b: [bool])
+  ast:
+    call "struct" @0:33
+      named_arg "a" @7:21
+        list_literal @10:21
+          name_ref "int" @11:14
+          name_ref "text" @16:20
+      named_arg "b" @23:32
+        list_literal @26:32
+          name_ref "bool" @27:31
+  annotation error:
+    function 'struct' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+  
+    1 | struct(a: [int, text], b: [bool])
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_type_values[struct(a: [int, text], b: bool)]
+  '''
+  query: struct(a: [int, text], b: bool)
+  ast:
+    call "struct" @0:31
+      named_arg "a" @7:21
+        list_literal @10:21
+          name_ref "int" @11:14
+          name_ref "text" @16:20
+      named_arg "b" @23:30
+        name_ref "bool" @26:30
+  type: type @ (A,)
+  plan:
+    %0 = literal int : type
+    %1 = literal text : type
+    %2 = list_literal [%0, %1] depth 0 : type @ (A,)
+    %3 = literal bool : type
+    %4 = lift %3 to %2 zip_depth 0 : type @ (A,)
+    %5 = function struct (a: %2, b: %4) : type @ (A,)
+  result:
+    [
+      "struct(a: int, b: bool)",
+      "struct(a: text, b: bool)"
+    ]
+  '''
+# ---
+# name: test_type_values[struct(a: int) = struct(a: int)]
+  '''
+  query: struct(a: int) = struct(a: int)
+  ast:
+    binary_expr = @0:31
+      call "struct" @0:14
+        named_arg "a" @7:13
+          name_ref "int" @10:13
+      call "struct" @17:31
+        named_arg "a" @24:30
+          name_ref "int" @27:30
+  annotation error:
+    operator '=' not supported for these types
+  
+    1 | struct(a: int) = struct(a: int)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_type_values[struct(a: int)?]
+  '''
+  query: struct(a: int)?
+  ast:
+    unary_expr ? @0:15
+      call "struct" @0:14
+        named_arg "a" @7:13
+          name_ref "int" @10:13
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = function struct (a: %0) : type
+    %2 = function ? (%1) : type
+  result:
+    "struct(a: int)?"
+  '''
+# ---
+# name: test_type_values[struct(a: int, a: text)]
+  '''
+  query: struct(a: int, a: text)
+  ast:
+    call "struct" @0:23
+      named_arg "a" @7:13
+        name_ref "int" @10:13
+      named_arg "a" @15:22
+        name_ref "text" @18:22
+  annotation error:
+    duplicate argument 'a'
+  
+    1 | struct(a: int, a: text)
+      |                ^^^^^^^
+  '''
+# ---
+# name: test_type_values[struct(a: int,)]
+  '''
+  query: struct(a: int,)
+  ast:
+    call "struct" @0:15
+      named_arg "a" @7:13
+        name_ref "int" @10:13
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = function struct (a: %0) : type
+  result:
+    "struct(a: int)"
+  '''
+# ---
+# name: test_type_values[struct(a: list(struct(b: text?))?)?]
+  '''
+  query: struct(a: list(struct(b: text?))?)?
+  ast:
+    unary_expr ? @0:35
+      call "struct" @0:34
+        named_arg "a" @7:33
+          unary_expr ? @10:33
+            call "list" @10:32
+              call "struct" @15:31
+                named_arg "b" @22:30
+                  unary_expr ? @25:30
+                    name_ref "text" @25:29
+  type: type
+  plan:
+    %0 = literal text : type
+    %1 = function ? (%0) : type
+    %2 = function struct (b: %1) : type
+    %3 = function list (%2) : type
+    %4 = function ? (%3) : type
+    %5 = function struct (a: %4) : type
+    %6 = function ? (%5) : type
+  result:
+    "struct(a: list(struct(b: text?))?)?"
+  '''
+# ---
+# name: test_type_values[struct(a: rows)]
+  '''
+  query: struct(a: rows)
+  ast:
+    call "struct" @0:15
+      named_arg "a" @7:14
+        name_ref "rows" @10:14
+  annotation error:
+    function 'struct' not supported for this type
+  
+    1 | struct(a: rows)
+      | ^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_type_values[struct(a: struct())]
+  '''
+  query: struct(a: struct())
+  ast:
+    call "struct" @0:19
+      named_arg "a" @7:18
+        call "struct" @10:18
+  type: type
+  plan:
+    %0 = function struct () : type
+    %1 = function struct (a: %0) : type
+  result:
+    "struct(a: struct())"
+  '''
+# ---
+# name: test_type_values[struct(a: {})]
+  '''
+  query: struct(a: {})
+  ast:
+    call "struct" @0:13
+      named_arg "a" @7:12
+        struct @10:12
+  annotation error:
+    function 'struct' not supported for this type
+  
+    1 | struct(a: {})
+      | ^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_type_values[struct(donor: int)]
+  '''
+  query: struct(donor: int)
+  ast:
+    call "struct" @0:18
+      named_arg "donor" @7:17
+        name_ref "int" @14:17
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = function struct (donor: %0) : type
+  result:
+    "struct(donor: int)"
+  '''
+# ---
+# name: test_type_values[struct(fields: int)]
+  '''
+  query: struct(fields: int)
+  ast:
+    call "struct" @0:19
+      named_arg "fields" @7:18
+        name_ref "int" @15:18
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = function struct (fields: %0) : type
+  result:
+    "struct(fields: int)"
+  '''
+# ---
+# name: test_type_values[struct(input: int)]
+  '''
+  query: struct(input: int)
+  ast:
+    call "struct" @0:18
+      named_arg "input" @7:17
+        name_ref "int" @14:17
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = function struct (input: %0) : type
+  result:
+    "struct(input: int)"
+  '''
+# ---
+# name: test_type_values[struct(int)]
+  '''
+  query: struct(int)
+  ast:
+    call "struct" @0:11
+      name_ref "int" @7:10
+  annotation error:
+    function 'struct' takes 0 positional arguments, got 1
+  
+    1 | struct(int)
+      | ^^^^^^^^^^^
+  '''
+# ---
+# name: test_type_values[struct(it: int)]
+  '''
+  query: struct(it: int)
+  parse error:
+    'it' is a reserved word and cannot name a field
+  
+    1 | struct(it: int)
+      |        ^^
+  '''
+# ---
+# name: test_type_values[struct(mark: int, name: text)]
+  '''
+  query: struct(mark: int, name: text)
+  ast:
+    call "struct" @0:29
+      named_arg "mark" @7:16
+        name_ref "int" @13:16
+      named_arg "name" @18:28
+        name_ref "text" @24:28
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = literal text : type
+    %2 = function struct (mark: %0, name: %1) : type
+  result:
+    "struct(mark: int, name: text)"
+  '''
+# ---
+# name: test_type_values[struct(name: text, mark: int)]
+  '''
+  query: struct(name: text, mark: int)
+  ast:
+    call "struct" @0:29
+      named_arg "name" @7:17
+        name_ref "text" @13:17
+      named_arg "mark" @19:28
+        name_ref "int" @25:28
+  type: type
+  plan:
+    %0 = literal text : type
+    %1 = literal int : type
+    %2 = function struct (name: %0, mark: %1) : type
+  result:
+    "struct(name: text, mark: int)"
+  '''
+# ---
+# name: test_type_values[struct(null: int)]
+  '''
+  query: struct(null: int)
+  ast:
+    call "struct" @0:17
+      named_arg "null" @7:16
+        name_ref "int" @13:16
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = function struct (null: %0) : type
+  result:
+    "struct(null: int)"
+  '''
+# ---
+# name: test_type_values[struct(struct: int)]
+  '''
+  query: struct(struct: int)
+  ast:
+    call "struct" @0:19
+      named_arg "struct" @7:18
+        name_ref "int" @15:18
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = function struct (struct: %0) : type
+  result:
+    "struct(struct: int)"
   '''
 # ---
 # name: test_type_values[struct]
@@ -1049,6 +1948,36 @@
     "list(int)"
   '''
 # ---
+# name: test_type_values[{struct(a: int)}]
+  '''
+  query: {struct(a: int)}
+  parse error:
+    could not infer the name of the field; give it a name, e.g. {n: ...}
+  
+    1 | {struct(a: int)}
+      |  ^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_type_values[{struct: 1}.(struct(a: int))]
+  '''
+  query: {struct: 1}.(struct(a: int))
+  ast:
+    dot @0:28
+      struct @0:11
+        named_field "struct" @1:10
+          literal 1 @9:10
+      value_projection @0:28
+        call "struct" @13:27
+          named_arg "a" @20:26
+            name_ref "int" @23:26
+  type: type
+  plan:
+    %0 = literal int : type
+    %1 = function struct (a: %0) : type
+  result:
+    "struct(a: int)"
+  '''
+# ---
 # name: test_type_values[{t: (list(int)?)?, n: 1}.n]
   '''
   query: {t: (list(int)?)?, n: 1}.n
@@ -1118,6 +2047,34 @@
     %2 = literal 1 : int
     %3 = projection {t: %1, n: %2} : {t: type, n: int}
     %4 = field_access %3 "n" : int
+  result:
+    1
+  '''
+# ---
+# name: test_type_values[{t: struct(a: (int?)?), n: 1}.n]
+  '''
+  query: {t: struct(a: (int?)?), n: 1}.n
+  ast:
+    dot @0:31
+      struct @0:29
+        named_field "t" @1:22
+          call "struct" @4:22
+            named_arg "a" @11:21
+              unary_expr ? @14:21
+                unary_expr ? @15:19
+                  name_ref "int" @15:18
+        named_field "n" @24:28
+          literal 1 @27:28
+      field_access "n" @0:31
+  type: int
+  plan:
+    %0 = literal int : type
+    %1 = function ? (%0) : type
+    %2 = function ? (%1) : type
+    %3 = function struct (a: %2) : type
+    %4 = literal 1 : int
+    %5 = projection {t: %3, n: %4} : {t: type, n: int}
+    %6 = field_access %5 "n" : int
   result:
     1
   '''

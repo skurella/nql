@@ -29,8 +29,8 @@ def test_shared_node_appears_once(catalog: SchemaCatalog) -> None:
     assert kinds == ["literal", "literal", "cast", "function", "projection"]
     assert graph["edges"] == [
         {"source": 1, "target": 2, "role": "operand"},
-        {"source": 0, "target": 3, "role": "left"},
-        {"source": 2, "target": 3, "role": "right"},
+        {"source": 0, "target": 3, "role": "left", "passed_by": "position"},
+        {"source": 2, "target": 3, "role": "right", "passed_by": "position"},
         {"source": 0, "target": 4, "role": "price"},
         {"source": 1, "target": 4, "role": "qty"},
         {"source": 3, "target": 4, "role": "total"},
@@ -226,3 +226,32 @@ def test_filter_and_projection_span_their_own_text(
     source: str, kind: str, text: str, catalog: SchemaCatalog
 ) -> None:
     assert (kind, text) in spans_by_kind(source, catalog)
+
+
+def passed_by_of_function_edges(query: str, catalog: SchemaCatalog) -> list[tuple[str, str]]:
+    _, graph = build(query, catalog)
+    return [(e["role"], e["passed_by"]) for e in graph["edges"] if "passed_by" in e]
+
+
+def test_a_function_edge_says_how_its_parameter_is_passed(catalog: SchemaCatalog) -> None:
+    assert passed_by_of_function_edges("1 + 2", catalog) == [
+        ("left", "position"),
+        ("right", "position"),
+    ]
+    assert passed_by_of_function_edges("struct(name: text, mark: int)", catalog) == [
+        ("name", "name"),
+        ("mark", "name"),
+    ]
+
+
+def test_a_field_named_like_another_edge_label_is_passed_by_name(catalog: SchemaCatalog) -> None:
+    assert passed_by_of_function_edges("struct(donor: int, input: text)", catalog) == [
+        ("donor", "name"),
+        ("input", "name"),
+    ]
+
+
+def test_struct_without_arguments_has_no_edge(catalog: SchemaCatalog) -> None:
+    _, graph = build("struct()", catalog)
+    assert [node["kind"] for node in graph["nodes"]] == ["function"]
+    assert graph["edges"] == []

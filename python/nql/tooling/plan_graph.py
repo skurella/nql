@@ -41,7 +41,8 @@ def lqp_graph(
     same post-order walk, each shared node emitted once. `alignments` names the
     output type's cardinality, outermost first; empty for a singleton.
     A lift also carries its `zip_depth`, and an assert_present and a
-    list_literal their `depth`.
+    list_literal their `depth`. Each argument edge of a function also has
+    `passed_by`, how its parameter is passed: "position" or "name".
     `type_tree` is the output type as a schema-style tree. With `source_span`
     (e.g. `Builder.source_span`), nodes carry the `span` of query text they
     came from. Pass the `type_formatter` given to `format_lqp` to share its
@@ -136,12 +137,14 @@ class _PlanGraphVisitor(LQPVisitor[int]):
         if span is not None:
             entry["span"] = {"start": span.start, "end": span.end}
         self.nodes.append(entry)
-        for slot in slots:
+        for position, slot in enumerate(slots):
             edge: dict[str, Any] = {
                 "source": self.visit(slot.child),
                 "target": idx,
                 "role": slot.role,
             }
+            if isinstance(node, lqp.FunctionNode):
+                edge["passed_by"] = node.signature.parameters[position].passed_by.value
             if _is_shape_slot(node, slot):
                 edge["shape"] = True
             self.edges.append(edge)

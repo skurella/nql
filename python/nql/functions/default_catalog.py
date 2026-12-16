@@ -35,7 +35,7 @@ from nql.functions.kernels import (
 from nql.functions.signatures import Parameter, PassedBy, Signature
 from nql.types.default_catalog import FLOAT, INT, TEXT
 from nql.types.element import BOOL, TYPE, PrimitiveType
-from nql.values import ListKind, TypeValue, Value, error_among
+from nql.values import ListKind, StructKind, TypeValue, Value, error_among
 
 
 @overload
@@ -167,6 +167,16 @@ def _list_of(item: TypeValue) -> Value:
     return TypeValue(ListKind(item), optional=False)
 
 
+def _fields(element: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
+    """The parameter of `struct`: the type of each field, by the field's name."""
+    return (Parameter("fields", element, PassedBy.NAME, None, variadic=True),)
+
+
+def _struct_of(**fields: TypeValue) -> Value:
+    """The struct type with `fields`, in the order the call writes them."""
+    return TypeValue(StructKind(tuple(fields.items())), optional=False)
+
+
 def _optional(type_value: TypeValue) -> Value:
     """The optional type of a type that is not optional: `int?` of `int`. A
     type is optional at most once, so `?` of `int?` raises."""
@@ -251,6 +261,11 @@ SCALAR_FUNCTIONS: dict[str, ScalarFunction] = {
     "list": ScalarFunction(
         "list",
         (Signature(_item(TYPE), TYPE, _typed(TypeValue, _list_of)),),
+        takes_null_and_error_elements=False,
+    ),
+    "struct": ScalarFunction(
+        "struct",
+        (Signature(_fields(TYPE), TYPE, _typed(TypeValue, _struct_of)),),
         takes_null_and_error_elements=False,
     ),
 }
