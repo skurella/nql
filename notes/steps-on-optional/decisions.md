@@ -22,6 +22,10 @@
 5. Inside the body, lifts use `x` itself as their donor, not `x!`; `x!` is
    built only when the body reads `it` or a field. (Owner, 2026-12-16.)
 
+6. Everything (old #135 and #136) goes into PR #135, rebuilt on this design;
+   #136 is closed. If #135 is too big to review, parts move back into a
+   reopened #136. (Owner, 2026-12-16.)
+
 ## Open
 
 - Confirm `x!` in place of assume_present (worked on that basis, not yet
@@ -35,8 +39,6 @@
   owner's confirmation).
 - Display: plan graph, playground and hovers for the value projection and
   the optional axis.
-- #135 and #136: rebuild in the same PRs or close and open new ones; one PR
-  or two. Waits for the projection refactor.
 - Outside this design: the `??` alignment bug, its own PR off main or with
   this work.
 
