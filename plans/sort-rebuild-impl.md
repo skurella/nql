@@ -195,5 +195,16 @@ field inside a struct is asked then.
   - Timestamps as ISO text: recorded in `primitives.md` as the default
     catalog's order; no test catalog has a timestamp field.
   Asked the owner (language semantics): does `=` exist only on ordered
-  types? Until answered, commit 2 follows the brief (`=` through the
-  order).
+  types?
+- 2026-12-16, **owner decision**: equality and ordering are separate
+  traits ("Imagine we want to have a type for coordinates - equality
+  should work without ordering"). Consequences this session draws (state
+  them in the PR): an ordered type also has equality, and its `=` agrees
+  with its order; a struct has equality when every field has, and an
+  order when every field has. Implementation **(choice)**: the type
+  catalog declares, per primitive, `Comparison(primitive, compare_as,
+  ordered)`: values are equal when their `compare_as` are, and, when
+  `ordered`, compare as their `compare_as` do. One record, so equality and
+  order cannot disagree. `bool` is the language's (equality and order);
+  `type` has neither, as today. `orderability_problem` becomes two checks
+  (equality, order) in commit 3.
