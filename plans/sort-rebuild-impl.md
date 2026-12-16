@@ -208,3 +208,11 @@ field inside a struct is asked then.
   order cannot disagree. `bool` is the language's (equality and order);
   `type` has neither, as today. `orderability_problem` becomes two checks
   (equality, order) in commit 3.
+- 2026-12-16: commit 2 committed (3a733b7, local branch `sort-rebuild`
+  in worktree; not pushed yet). querydiff compare origin/main, 10,000
+  generated + 10,000 numeric, seed 1 (22,890 queries): 931 error -> ok
+  (all text or bool comparisons), 78 value changes (all NaN), 8 error-text
+  changes (a comparison of `bool?` comparisons in a filter now fails as a
+  `bool?` predicate). Tour gets `customers[name < "C"].name`. Fable review
+  of commits 1-2 running. `plans/direction-page-at-cd6b7d5.md` keeps the
+  direction page as #155 had it, since the force-push replaces that branch.
