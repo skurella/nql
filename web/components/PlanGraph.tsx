@@ -200,8 +200,7 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
       shape: edge.shape === true,
       producer,
       alignments: producer.alignments,
-      // Shape edges (a projection's input, a lift's donor) both only lend their shape.
-      role: !showsRoles(consumer) ? null : edge.shape ? "donor" : edge.role,
+      role: !showsRoles(consumer) ? null : edge.role,
     };
   });
   pending.push({
