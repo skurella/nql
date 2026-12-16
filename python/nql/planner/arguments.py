@@ -1,86 +1,114 @@
 """Binding a call's arguments to the parameters of the function it calls."""
 
+from dataclasses import dataclass
+
 from nql.errors import AnnotationError
-from nql.functions.declarations import ListFunction, ScalarFunction
-from nql.functions.signatures import Default, PassedBy
+from nql.functions.declarations import Function
+from nql.functions.signatures import Default, Parameter, PassedBy
 from nql.planner import ast
 from nql.span import Span
 
 
-def bind_arguments(node: ast.Call, function: ListFunction) -> dict[str, ast.Expression]:
-    """The call's argument for each of `function`'s parameters: positional
-    arguments in order, named ones by name, and a synthesized argument for
-    a named parameter the call leaves out. Checks, in this order, for a
-    duplicate named argument, a named argument the function does not
-    have, and the number of positional arguments."""
-    _check_unique_named_arguments(node)
-    positional_parameters = [
-        parameter for parameter in function.parameters if parameter.passed_by is PassedBy.POSITION
-    ]
-    named_parameters = [
-        parameter for parameter in function.parameters if parameter.passed_by is PassedBy.NAME
-    ]
+@dataclass(frozen=True)
+class BoundArguments:
+    """What a call gives each parameter of the function it calls: the
+    `parameters` its arguments are bound to, in order, and for each, by name,
+    its argument. A parameter in `given` has the argument the call writes;
+    the argument of any other is the default, synthesized at the call's
+    span."""
+
+    parameters: tuple[Parameter[object], ...]
+    expressions: dict[str, ast.Expression]
+    given: frozenset[str]
+
+
+def bind_arguments(
+    function: Function,
+    positional: tuple[ast.Expression, ...],
+    named: tuple[ast.NamedArgument, ...],
+    span: Span,
+) -> BoundArguments:
+    """The call's argument for each parameter of the function's parameter
+    list that takes as many positional arguments as the call gives:
+    positional arguments in order, named ones by name, and a synthesized
+    argument for a named parameter the call leaves out. A parameter passed
+    by position cannot be given by name. Checks, in this order, for a
+    duplicate named argument, a named argument the function does not have,
+    and the number of positional arguments. `span` is the call's."""
+    _check_unique_named_arguments(named)
+    parameter_lists = function.parameter_lists()
 
     # Check that each named argument names a named parameter.
-    named_parameter_names = {parameter.name for parameter in named_parameters}
-    for named_arg in node.named_args:
-        if named_arg.name not in named_parameter_names:
+    named_parameter_names = {
+        parameter.name
+        for parameters in parameter_lists
+        for parameter in parameters
+        if parameter.passed_by is PassedBy.NAME
+    }
+    for named_argument in named:
+        if named_argument.name not in named_parameter_names:
             raise AnnotationError(
-                f"function {node.name!r} has no parameter {named_arg.name!r}", named_arg.span
+                f"function {function.name!r} has no parameter {named_argument.name!r}",
+                named_argument.span,
             )
 
-    # Check the number of positional arguments; the text says "positional"
-    # only where the function also takes named arguments.
-    if len(node.args) != len(positional_parameters):
-        kind = "positional argument" if named_parameters else "argument"
-        plural = "" if len(positional_parameters) == 1 else "s"
+    # Check the number of positional arguments against those of the
+    # parameter lists; the text says "positional" only where the function
+    # also takes named arguments.
+    counts = sorted({_positional_count(parameters) for parameters in parameter_lists})
+    if len(positional) not in counts:
+        kind = "positional argument" if named_parameter_names else "argument"
+        plural = "" if counts == [1] else "s"
         raise AnnotationError(
-            f"function {node.name!r} takes {len(positional_parameters)}"
-            f" {kind}{plural}, got {len(node.args)}",
-            node.span,
+            f"function {function.name!r} takes {' or '.join(map(str, counts))}"
+            f" {kind}{plural}, got {len(positional)}",
+            span,
         )
+    parameters = next(
+        parameters
+        for parameters in parameter_lists
+        if _positional_count(parameters) == len(positional)
+    )
 
     # Bind the positional arguments in order and the named ones by name,
     # synthesizing the default of a named parameter the call leaves out.
-    arguments = {
+    positional_parameters = [
+        parameter for parameter in parameters if parameter.passed_by is PassedBy.POSITION
+    ]
+    named_parameters = [
+        parameter for parameter in parameters if parameter.passed_by is PassedBy.NAME
+    ]
+    expressions = {
         parameter.name: argument
-        for parameter, argument in zip(positional_parameters, node.args, strict=True)
+        for parameter, argument in zip(positional_parameters, positional, strict=True)
     }
-    given = {named_arg.name: named_arg.expr for named_arg in node.named_args}
+    given_by_name = {named_argument.name: named_argument.expr for named_argument in named}
     for parameter in named_parameters:
-        if parameter.name in given:
-            arguments[parameter.name] = given[parameter.name]
+        if parameter.name in given_by_name:
+            expressions[parameter.name] = given_by_name[parameter.name]
         else:
-            arguments[parameter.name] = _default_argument(parameter.default, node.span)
-    return arguments
+            expressions[parameter.name] = _default_argument(parameter.default, span)
+    return BoundArguments(
+        parameters=parameters,
+        expressions=expressions,
+        given=frozenset({*(parameter.name for parameter in positional_parameters), *given_by_name}),
+    )
 
 
-def bind_scalar_arguments(node: ast.Call, function: ScalarFunction) -> None:
-    """Checks a call of a scalar function by name: its arguments are
-    positional, as many as one of its signatures has parameters."""
-    _check_unique_named_arguments(node)
-    if node.named_args:
-        named_arg = node.named_args[0]
-        raise AnnotationError(
-            f"function {node.name!r} has no parameter {named_arg.name!r}", named_arg.span
-        )
-    counts = sorted({len(signature.parameters) for signature in function.signatures})
-    if len(node.args) not in counts:
-        plural = "" if counts == [1] else "s"
-        raise AnnotationError(
-            f"function {node.name!r} takes {' or '.join(map(str, counts))} argument{plural},"
-            f" got {len(node.args)}",
-            node.span,
-        )
+def _positional_count(parameters: tuple[Parameter[object], ...]) -> int:
+    """The number of arguments a call gives by position."""
+    return sum(parameter.passed_by is PassedBy.POSITION for parameter in parameters)
 
 
-def _check_unique_named_arguments(node: ast.Call) -> None:
+def _check_unique_named_arguments(named: tuple[ast.NamedArgument, ...]) -> None:
     """No named argument is given twice."""
     seen: set[str] = set()
-    for named_arg in node.named_args:
-        if named_arg.name in seen:
-            raise AnnotationError(f"duplicate argument {named_arg.name!r}", named_arg.span)
-        seen.add(named_arg.name)
+    for named_argument in named:
+        if named_argument.name in seen:
+            raise AnnotationError(
+                f"duplicate argument {named_argument.name!r}", named_argument.span
+            )
+        seen.add(named_argument.name)
 
 
 def _default_argument(default: Default | None, span: Span) -> ast.Expression:
