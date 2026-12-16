@@ -119,3 +119,15 @@ the key field and on what it reads from; without it `group(courses, by:
 accepted on main, are rejected. The owner: keep it. Handover: the
 optional-steps change must revisit it, since a projection that skips missing
 rows is no longer equal to its value.
+
+## Merged and handed over
+
+#183 merged as 255c60e (squash). Handover sent to the orchestrator:
+
+- `projected_value` (declarations.py) assumes a projection equals its value;
+  the optional-steps change must revisit it.
+- Undecided: splitting `GroupFunction.build` (~198 lines) into
+  `_group_input`, `_check_key_names` and `_into_fields`.
+- The owner's pending draft review 6372443006 on #183 is still pending.
+- Branches `projection-holds-one-value` and `projection-holds-one-value-notes`
+  can be deleted by the owner.
