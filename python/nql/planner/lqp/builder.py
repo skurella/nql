@@ -541,7 +541,7 @@ class Builder:
         if function is None:
             raise AnnotationError(f"unknown function {node.name!r}", node.span)
         return self._call(
-            function, Callee.FUNCTION, tuple(node.args), tuple(node.named_args), node.span, scope
+            function, Callee.NAME, tuple(node.args), tuple(node.named_args), node.span, scope
         )
 
     def _call(
