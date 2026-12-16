@@ -19,14 +19,27 @@ def call_parameters(
     _check_unique_named_arguments(named)
     entries = function.signatures_parameters()
 
-    # Check that each named argument names a parameter passed by name.
+    # Check that each named argument names a parameter passed by name; one passed
+    # by position says so.
     named_parameter_names = {
         parameter.name
         for parameters in entries.values()
         for parameter in parameters
         if parameter.passed_by is PassedBy.NAME
     }
+    positional_parameter_names = {
+        parameter.name
+        for parameters in entries.values()
+        for parameter in parameters
+        if parameter.passed_by is PassedBy.POSITION
+    }
     for named_argument in named:
+        if named_argument.name in positional_parameter_names:
+            raise AnnotationError(
+                f"parameter {named_argument.name!r} of function {function.name!r}"
+                " is passed by position",
+                named_argument.span,
+            )
         if named_argument.name not in named_parameter_names:
             raise AnnotationError(
                 f"function {function.name!r} has no parameter {named_argument.name!r}",

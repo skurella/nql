@@ -610,7 +610,7 @@
       named_arg "item" @5:14
         name_ref "int" @11:14
   annotation error:
-    function 'list' has no parameter 'item'
+    parameter 'item' of function 'list' is passed by position
   
     1 | list(item: int)
       |      ^^^^^^^^^

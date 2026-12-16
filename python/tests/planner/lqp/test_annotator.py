@@ -365,6 +365,8 @@ def test_a_scalar_function_called_by_name_applies_pointwise(
         ("neg(1, 2)", "function 'neg' takes 1 argument, got 2"),
         ("sub(1, 2, 3)", "function 'sub' takes 1 or 2 arguments, got 3"),
         ("neg(x: 1)", "function 'neg' has no parameter 'x'"),
+        ("neg(operand: 1)", "parameter 'operand' of function 'neg' is passed by position"),
+        ("sub(1, right: 2)", "parameter 'right' of function 'sub' is passed by position"),
         ("neg(x: 1, x: 2)", "duplicate argument 'x'"),
         ("neg(rows.code)", "function 'neg' not supported for this type"),
         ("sub(1, rows.code)", "function 'sub' not supported for these types"),
