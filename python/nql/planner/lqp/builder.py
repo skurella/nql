@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import assert_never
 
 from nql.catalog import SchemaCatalog
@@ -7,12 +8,12 @@ from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import (
     Argument,
     Call,
+    Function,
     ListFunction,
     ScalarFunction,
 )
-from nql.functions.signatures import PassedBy
 from nql.planner import ast, lqp
-from nql.planner.arguments import bind_arguments, bind_scalar_arguments
+from nql.planner.arguments import BoundArguments, bind_arguments
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.planner.scope import (
     BoundNameFrame,
@@ -117,8 +118,8 @@ class Builder:
         # The builder gives a function's nodes the call's span only after its
         # `build` returns, so while the argument is applied these nodes may have no
         # span yet. A call nested in the argument must not give them its own
-        # span.
-        self._argument_inputs: set[lqp.LQPNode] = set()
+        # span. Each is keyed to its place in the order they were passed in.
+        self._argument_inputs: dict[lqp.LQPNode, int] = {}
 
     def build(self, node: ast.Expression) -> lqp.LQPNode:
         return self.visit(node, Scope.root(self._catalog, self._type_catalog))
@@ -304,13 +305,13 @@ class Builder:
         """`left op right`: a call of the scalar function the catalog has
         for the symbol, with two arguments (`ScalarFunction.build`)."""
         function = self._operator(node.op, 2, node.span)
-        return self._scalar_call(function, (node.left, node.right), node.span, scope)
+        return self._call(function, (node.left, node.right), (), node.span, scope)
 
     def _visit_unary_expr(self, node: ast.UnaryExpr, scope: Scope) -> lqp.LQPNode:
         """`op operand`: a call of the scalar function the catalog has for
         the symbol, with one argument."""
         function = self._operator(node.op, 1, node.span)
-        return self._scalar_call(function, (node.operand,), node.span, scope)
+        return self._call(function, (node.operand,), (), node.span, scope)
 
     def _operator(self, symbol: str, arity: int, span: Span) -> ScalarFunction:
         """The scalar function the catalog has for an operator's symbol or
@@ -325,75 +326,6 @@ class Builder:
         if arity not in arities:
             raise AnnotationError(f"unknown {kind} {symbol!r}", span)
         return function
-
-    def _scalar_call(
-        self,
-        function: ScalarFunction,
-        arguments: tuple[ast.Expression, ...],
-        span: Span,
-        scope: Scope,
-    ) -> lqp.LQPNode:
-        """A call of a scalar function, its arguments built in order in
-        `scope` when the function asks for them. Every node it builds besides
-        its result has a span: casts and lifts take their argument's, and
-        `visit` records the result's."""
-        builder = self
-
-        class _ScalarCall(Call):
-            """The call as `function.build` sees it."""
-
-            @property
-            def span(self) -> Span:
-                return span
-
-            @property
-            def context(self) -> Cardinality:
-                return scope.context.cardinality
-
-            @property
-            def type_catalog(self) -> TypeCatalog:
-                return builder._type_catalog
-
-            def positional_arguments(self) -> tuple[Argument, ...]:
-                return tuple(
-                    Argument(builder.visit(argument, scope), argument.span)
-                    for argument in arguments
-                )
-
-            def cast(
-                self, operand: lqp.LQPNode, conversion: Conversion, span: Span
-            ) -> lqp.CastNode:
-                return builder._cast(operand, conversion, span)
-
-            def lift(self, producer: lqp.LQPNode, donor: lqp.LQPNode, span: Span) -> lqp.LQPNode:
-                return builder._lift_operand(producer, donor, span)
-
-            def argument(self, name: str) -> Argument:
-                raise AssertionError(f"a scalar function has no parameter {name!r}")
-
-            def uses_default_argument(self, name: str) -> bool:
-                raise AssertionError(f"a scalar function has no parameter {name!r}")
-
-            def apply_argument(
-                self,
-                name: str,
-                to: lqp.LQPNode,
-                *,
-                it: lqp.LQPNode | None = None,
-            ) -> lqp.ProjectionNode:
-                raise AssertionError(f"a scalar function has no parameter {name!r}")
-
-            def set_span(self, node: lqp.LQPNode, span: Span) -> None:
-                builder._spans[node] = span
-
-            def function_span(self, name: str, field: str) -> Span:
-                raise AssertionError(f"a scalar function has no parameter {name!r}")
-
-        result = function.build(_ScalarCall())
-        # Every argument is built, so its errors are reported and it has a
-        # type to show.
-        assert all(id(argument) in self._built for argument in arguments)
-        return result
 
     def _visit_coalesce(self, node: ast.Coalesce, scope: Scope) -> lqp.LQPNode:
         """`x ?? fallback` (docs/language/resolving-optional-values.md): per
@@ -599,145 +531,162 @@ class Builder:
         return lift
 
     def _visit_call(self, node: ast.Call, scope: Scope) -> lqp.LQPNode:
-        """
-        A call resolves its name before its arguments, so the first unknown
-        function in source order is reported. The arguments are checked
-        against the function's parameters (`bind_arguments`, or for a
-        scalar function `bind_scalar_arguments`) before any is visited.
-        The function then types the call and builds its node
+        """A call resolves its name before its arguments, so the first unknown
+        function in source order is reported. An operator spelled as a
+        keyword is reached only as an operator: `and(a, b)` calls no
+        function."""
+        if node.name in ast.KEYWORD_OPERATORS:
+            raise AnnotationError(f"unknown function {node.name!r}", node.span)
+        function = self._functions.function(node.name)
+        if function is None:
+            raise AnnotationError(f"unknown function {node.name!r}", node.span)
+        return self._call(function, tuple(node.args), tuple(node.named_args), node.span, scope)
+
+    def _call(
+        self,
+        function: Function,
+        positional: tuple[ast.Expression, ...],
+        named: tuple[ast.NamedArgument, ...],
+        span: Span,
+        scope: Scope,
+    ) -> lqp.LQPNode:
+        """A call of any function, an operator included. The arguments are
+        checked against the function's parameters (`bind_arguments`) before
+        any is visited. The function then types the call and builds its node
         (`Function.build`), asking for each argument when it needs it, built
         in the call's scope or applied to each element of a list, as it asks.
         """
-        # Resolve the function. An operator spelled as a keyword is reached
-        # only as an operator: `and(a, b)` calls no function.
-        if node.name in ast.KEYWORD_OPERATORS:
-            raise AnnotationError(f"unknown function {node.name!r}", node.span)
-        match self._functions.function(node.name):
-            case None:
-                raise AnnotationError(f"unknown function {node.name!r}", node.span)
-            case ScalarFunction() as scalar_function:
-                bind_scalar_arguments(node, scalar_function)
-                return self._scalar_call(scalar_function, tuple(node.args), node.span, scope)
-            case ListFunction() as function:
-                pass
-            case function:
-                raise AssertionError(f"{function.name}: an unknown kind of function")
-        arguments: dict[str, ast.Expression] = bind_arguments(node, function)
-        # The parameters the call gives an argument for: the positional ones
-        # and the named ones it writes. Every other argument is a default.
-        given_parameters: set[str] = {
-            *(
-                parameter.name
-                for parameter in function.parameters
-                if parameter.passed_by is PassedBy.POSITION
-            ),
-            *(named_arg.name for named_arg in node.named_args),
-        }
-        # Per function argument applied so far, the span of the field that
-        # produced each output field.
-        function_spans: dict[str, dict[str, Span]] = {}
-        builder = self
-
-        class _Call(Call):
-            """The call as `function.build` sees it; `self` is the call and
-            `builder` the LQP builder."""
-
-            @property
-            def span(self) -> Span:
-                return node.span
-
-            @property
-            def context(self) -> Cardinality:
-                return scope.context.cardinality
-
-            @property
-            def type_catalog(self) -> TypeCatalog:
-                return builder._type_catalog
-
-            def argument(self, name: str) -> Argument:
-                argument = arguments[name]
-                return Argument(builder.visit(argument, scope), argument.span)
-
-            def cast(
-                self, operand: lqp.LQPNode, conversion: Conversion, span: Span
-            ) -> lqp.CastNode:
-                return builder._cast(operand, conversion, span)
-
-            def positional_arguments(self) -> tuple[Argument, ...]:
-                raise AssertionError("a list function asks for its arguments by name")
-
-            def lift(self, producer: lqp.LQPNode, donor: lqp.LQPNode, span: Span) -> lqp.LQPNode:
-                raise AssertionError("a list function lifts no argument")
-
-            def uses_default_argument(self, name: str) -> bool:
-                return name not in given_parameters
-
-            def apply_argument(
-                self,
-                name: str,
-                to: lqp.LQPNode,
-                *,
-                it: lqp.LQPNode | None = None,
-            ) -> lqp.ProjectionNode:
-                builder._argument_inputs.add(to)
-                if it is not None:
-                    builder._argument_inputs.add(it)
-                struct = arguments[name]
-                if not isinstance(struct, ast.Struct):
-                    parameter = next(p for p in function.parameters if p.name == name)
-                    raise AnnotationError(
-                        f"'{name}:' must be a struct, e.g. {name}: {parameter.example}",
-                        struct.span,
-                    )
-                # Applied to each element of `to`, in the context of `to`: a
-                # input frame for the element, then, given `it`, one over
-                # `it`, paired with the same rows. `*` expands the last, and
-                # the binder names it.
-                input_frames = [
-                    InputFrame(to),
-                    *([] if it is None else [InputFrame(it)]),
-                ]
-                # The struct's input: the element, or the `it` given.
-                input_frame = input_frames[-1]
-                bound_name_frame = BoundNameFrame(
-                    input_frame.input_lqp, bound_name=bound_name(struct.binder)
-                )
-                projection, spans = builder._visit_struct(
-                    struct.fields,
-                    scope.enter(Context(to), *input_frames, bound_name_frame),
-                )
-                builder._spans.setdefault(projection, struct.span)
-                if it is not None:
-                    # `it` spans its first read and, when the struct does not
-                    # read it, the struct.
-                    builder._spans.setdefault(it, struct.span)
-                if name in given_parameters:
-                    # A given argument has a type to show. A default is built
-                    # from an AST that lives only during this call, so its
-                    # `id` is not kept.
-                    builder._built[id(struct)] = projection
-                    builder._record_binder(struct.binder, input_frame.input_lqp)
-                function_spans[name] = spans
-                return projection
-
-            def set_span(self, node: lqp.LQPNode, span: Span) -> None:
-                builder._spans[node] = span
-
-            def function_span(self, name: str, field: str) -> Span:
-                return function_spans[name][field]
+        bound = bind_arguments(function, positional, named, span)
 
         # Every node built before the call has a span, except those that an
         # enclosing call is still building, which reach this call only through
         # `apply_argument`'s `to` and `it`.
-        built_before_call = self._spans.nodes() | self._argument_inputs
-        result = function.build(_Call())
-        # The nodes the function built that no query text produced, such as
-        # its own node, span the call.
-        _CallSpanVisitor(self._spans, node.span, built_before_call).visit(result)
+        spanned_before_call = self._spans.count()
+        inputs_before_call = len(self._argument_inputs)
+
+        def built_before_call(node: lqp.LQPNode) -> bool:
+            return (
+                self._spans.position(node) < spanned_before_call
+                or self._argument_inputs.get(node, inputs_before_call) < inputs_before_call
+            )
+
+        result = function.build(self._BuilderCall(self, bound, scope, span))
+
+        # The nodes a list function built that no query text produced, such as
+        # its own node, span the call. A scalar function builds only its own
+        # node, which `visit` gives the call's span, and casts and lifts,
+        # which take their argument's, so there is nothing to give.
+        match function:
+            case ListFunction():
+                _CallSpanVisitor(self._spans, span, built_before_call).visit(result)
+            case ScalarFunction():
+                pass
+            case _:
+                raise AssertionError(f"{function.name}: an unknown kind of function")
+
         # Every given argument is built, so its errors are reported and it has
         # a type to show.
-        assert all(id(arguments[name]) in self._built for name in given_parameters)
+        assert all(id(bound.expressions[name]) in self._built for name in bound.given)
         return result
+
+    class _BuilderCall(Call):
+        """A call as the function's `build` sees it, built by the LQP builder:
+        its arguments bound to the function's parameters, `scope` the scope it
+        is in and `span` its source."""
+
+        def __init__(
+            self, builder: "Builder", bound: BoundArguments, scope: Scope, span: Span
+        ) -> None:
+            self._builder = builder
+            self._bound = bound
+            self._scope = scope
+            self._span = span
+            # Per argument applied so far, the span of the field that produced
+            # each output field.
+            self._function_spans: dict[str, dict[str, Span]] = {}
+
+        @property
+        def span(self) -> Span:
+            return self._span
+
+        @property
+        def context(self) -> Cardinality:
+            return self._scope.context.cardinality
+
+        @property
+        def type_catalog(self) -> TypeCatalog:
+            return self._builder._type_catalog
+
+        def uses_default_argument(self, name: str) -> bool:
+            return name not in self._bound.given
+
+        def argument(self, name: str) -> Argument:
+            expression = self._bound.expressions[name]
+            return Argument(self._builder.visit(expression, self._scope), expression.span)
+
+        def arguments(self) -> tuple[Argument, ...]:
+            return tuple(self.argument(parameter.name) for parameter in self._bound.parameters)
+
+        def cast(self, operand: lqp.LQPNode, conversion: Conversion, span: Span) -> lqp.CastNode:
+            return self._builder._cast(operand, conversion, span)
+
+        def lift(self, producer: lqp.LQPNode, donor: lqp.LQPNode, span: Span) -> lqp.LQPNode:
+            return self._builder._lift_operand(producer, donor, span)
+
+        def apply_argument(
+            self,
+            name: str,
+            to: lqp.LQPNode,
+            *,
+            it: lqp.LQPNode | None = None,
+        ) -> lqp.ProjectionNode:
+            builder = self._builder
+            builder._argument_inputs.setdefault(to, len(builder._argument_inputs))
+            if it is not None:
+                builder._argument_inputs.setdefault(it, len(builder._argument_inputs))
+            struct = self._bound.expressions[name]
+            if not isinstance(struct, ast.Struct):
+                parameter = next(p for p in self._bound.parameters if p.name == name)
+                raise AnnotationError(
+                    f"'{name}:' must be a struct, e.g. {name}: {parameter.example}",
+                    struct.span,
+                )
+            # Applied to each element of `to`, in the context of `to`: a
+            # input frame for the element, then, given `it`, one over
+            # `it`, paired with the same rows. `*` expands the last, and
+            # the binder names it.
+            input_frames = [
+                InputFrame(to),
+                *([] if it is None else [InputFrame(it)]),
+            ]
+            # The struct's input: the element, or the `it` given.
+            input_frame = input_frames[-1]
+            bound_name_frame = BoundNameFrame(
+                input_frame.input_lqp, bound_name=bound_name(struct.binder)
+            )
+            projection, spans = builder._visit_struct(
+                struct.fields,
+                self._scope.enter(Context(to), *input_frames, bound_name_frame),
+            )
+            builder._spans.setdefault(projection, struct.span)
+            if it is not None:
+                # `it` spans its first read and, when the struct does not
+                # read it, the struct.
+                builder._spans.setdefault(it, struct.span)
+            if name in self._bound.given:
+                # A given argument has a type to show. A default is built
+                # from an AST that lives only during this call, so its
+                # `id` is not kept.
+                builder._built[id(struct)] = projection
+                builder._record_binder(struct.binder, input_frame.input_lqp)
+            self._function_spans[name] = spans
+            return projection
+
+        def set_span(self, node: lqp.LQPNode, span: Span) -> None:
+            self._builder._spans[node] = span
+
+        def function_span(self, name: str, field: str) -> Span:
+            return self._function_spans[name][field]
 
     def _filter(
         self, node: ast.Bracket, input_lqp: lqp.LQPNode, scope: Scope, context: Context
@@ -922,46 +871,58 @@ class Builder:
 
 class _NodeSpans:
     """A span per LQP node, keyed by `id`. It holds each node it has a span
-    for, so that no later node reuses the `id` of one the plan dropped."""
+    for, so that no later node reuses the `id` of one the plan dropped. It
+    remembers the order nodes first got a span in, so that a call can tell
+    which nodes had one before it (`count`, `position`)."""
 
     def __init__(self) -> None:
-        self._entries: dict[int, tuple[lqp.LQPNode, Span]] = {}
+        self._entries: dict[int, tuple[lqp.LQPNode, Span, int]] = {}
 
     def __contains__(self, node: lqp.LQPNode) -> bool:
         return id(node) in self._entries
 
     def __setitem__(self, node: lqp.LQPNode, span: Span) -> None:
-        self._entries[id(node)] = (node, span)
+        self._entries[id(node)] = (node, span, self.position(node))
 
     def setdefault(self, node: lqp.LQPNode, span: Span) -> None:
-        self._entries.setdefault(id(node), (node, span))
+        self._entries.setdefault(id(node), (node, span, len(self._entries)))
 
     def get(self, node: lqp.LQPNode) -> Span | None:
         entry = self._entries.get(id(node))
         return None if entry is None else entry[1]
 
-    def nodes(self) -> set[lqp.LQPNode]:
-        """The nodes that have a span now."""
-        return {node for node, _ in self._entries.values()}
+    def count(self) -> int:
+        """The number of nodes that have a span now."""
+        return len(self._entries)
+
+    def position(self, node: lqp.LQPNode) -> int:
+        """The place of `node` among the nodes that got a span, in order:
+        `count` at that time, so the nodes that had a span when `count` was
+        n are those at a position below n. A node with no span has the
+        position `count` now."""
+        entry = self._entries.get(id(node))
+        return len(self._entries) if entry is None else entry[2]
 
 
 class _CallSpanVisitor(LQPVisitor[None]):
     """Gives a call's span to the nodes its function built that have none. It
     visits the call's result and, through slots, the nodes it reads, but
-    neither visits nor goes through the nodes in `built_before_call`: nodes
+    neither visits nor goes through the nodes `built_before_call` accepts: nodes
     that had a span before the call's function ran, and nodes an enclosing
     call's function is still building, which get that call's span when it
     returns. Nodes given a span during the call, such as its arguments'
     projections, are still visited."""
 
-    def __init__(self, spans: _NodeSpans, span: Span, built_before_call: set[lqp.LQPNode]) -> None:
+    def __init__(
+        self, spans: _NodeSpans, span: Span, built_before_call: Callable[[lqp.LQPNode], bool]
+    ) -> None:
         super().__init__()
         self._spans = spans
         self._span = span
         self._built_before_call = built_before_call
 
     def visit(self, node: lqp.LQPNode) -> None:
-        if node not in self._built_before_call:
+        if not self._built_before_call(node):
             super().visit(node)
 
     def visit_node(self, node: lqp.LQPNode, slots: tuple[Slot, ...]) -> None:

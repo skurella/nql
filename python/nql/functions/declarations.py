@@ -4,6 +4,7 @@ each call is typed and builds its LQP node. The LQP builder types a call
 through them; what a node holds for the executor is in
 `nql.functions.kernels`."""
 
+import itertools
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
@@ -59,8 +60,9 @@ class Argument:
 class Call(ABC):
     """A call of a function, as the function's `build` sees it: the
     call's span and context K, the type catalog, and its arguments, each
-    built when the function asks for it. A function asks for each argument
-    the call gives exactly once."""
+    built when the function asks for it, by `argument`, `arguments` or
+    `apply_argument`. A function asks for each argument the call gives at
+    most once."""
 
     @property
     @abstractmethod
@@ -87,10 +89,9 @@ class Call(ABC):
         the query writes it."""
 
     @abstractmethod
-    def positional_arguments(self) -> tuple[Argument, ...]:
-        """Each positional argument of a scalar function's call, in order,
-        built in the call's scope: an operator's operands, or the arguments
-        a call by name writes."""
+    def arguments(self) -> tuple[Argument, ...]:
+        """Every argument of the call, in the order of the parameters
+        it binds, each built in the call's scope."""
 
     @abstractmethod
     def lift(self, producer: lqp.LQPNode, donor: lqp.LQPNode, span: Span) -> lqp.LQPNode:
@@ -147,6 +148,13 @@ class Function(ABC):
     name: str
 
     @abstractmethod
+    def parameter_lists(self) -> tuple[tuple[Parameter[object], ...], ...]:
+        """The parameters a call of the function binds its arguments to: a
+        list per way of calling it, which a call picks by its number of
+        positional arguments. Two lists with as many positional parameters
+        bind a call alike: they have the same names, passed the same way."""
+
+    @abstractmethod
     def build(self, call: Call) -> lqp.LQPNode: ...
 
 
@@ -199,6 +207,9 @@ class ListFunction(Function):
         if "parameters" in vars(cls):
             _check_list_function_parameters(cls.parameters)
 
+    def parameter_lists(self) -> tuple[tuple[Parameter[object], ...], ...]:
+        return (self.parameters,)
+
 
 @dataclass(frozen=True)
 class ScalarFunction(Function, ScalarOp):
@@ -209,8 +220,22 @@ class ScalarFunction(Function, ScalarOp):
     its signatures has parameters; `build` chooses the signature by the
     arguments' element types and builds a `FunctionNode`."""
 
+    def __post_init__(self) -> None:
+        super().__post_init__()
+
+        # Signatures with as many parameters bind a call alike.
+        parameter_lists = self.parameter_lists()
+        for first, second in itertools.combinations(parameter_lists, 2):
+            if len(first) == len(second):
+                assert _bound_alike(first, second), (
+                    f"{self.name}: signatures with {len(first)} parameter(s) name them differently"
+                )
+
+    def parameter_lists(self) -> tuple[tuple[Parameter[object], ...], ...]:
+        return tuple(signature.parameters for signature in self.signatures)
+
     def build(self, call: Call) -> lqp.LQPNode:
-        arguments = call.positional_arguments()
+        arguments = call.arguments()
         kinds = tuple(element_kind(argument.lqp.output_type) for argument in arguments)
         # The error texts name an operator, as every scalar function is one.
         match arguments:
@@ -295,6 +320,16 @@ class ScalarFunction(Function, ScalarOp):
             signature=signature,
             arguments=(lifted_left, lifted_right),
         )
+
+
+def _bound_alike(
+    first: tuple[Parameter[object], ...], second: tuple[Parameter[object], ...]
+) -> bool:
+    """Whether two parameter lists have the same names, passed the same way,
+    whatever their types."""
+    return [(parameter.name, parameter.passed_by) for parameter in first] == [
+        (parameter.name, parameter.passed_by) for parameter in second
+    ]
 
 
 def _converted(call: Call, argument: Argument, conversion: Conversion | None) -> lqp.LQPNode:

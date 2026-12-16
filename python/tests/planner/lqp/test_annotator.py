@@ -360,6 +360,12 @@ def test_a_scalar_function_called_by_name_checks_its_arguments(
         builder.build(parser.parse(source))
 
 
+def test_a_positional_parameter_cannot_be_given_by_name(parser: Parser) -> None:
+    builder = Builder(build_casts_catalog(), functions=_functions_with_scalar_calls())
+    with pytest.raises(AnnotationError, match="function 'count' has no parameter 'operand'"):
+        builder.build(parser.parse("count(operand: rows)"))
+
+
 def test_an_operator_without_a_signature_for_its_operands_is_unknown(parser: Parser) -> None:
     """A catalog whose `-` only subtracts has no unary `-`."""
     minus = ScalarFunction(
