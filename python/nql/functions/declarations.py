@@ -62,15 +62,15 @@ class Callee(Enum):
     """How a query writes the function it calls."""
 
     OPERATOR = auto()  # `a + b`, `-a`, `t?`
-    FUNCTION = auto()  # `list(t)`, by name with its arguments in parentheses
+    NAME = auto()  # `list(t)`, by name with its arguments in parentheses
 
 
 class Call(ABC):
-    """A call of a function, as the function's `build` sees it: the
-    call's span and context K, the type catalog, how the query writes the
-    callee, and its arguments, each built when the function asks for it, by
-    `argument`, `arguments` or `apply_argument`. A function asks for each argument the call gives at
-    most once."""
+    """A call of a function, as the function's `build` sees it: the call's
+    span and context K, the type catalog, how the query writes the callee,
+    and its arguments, each built when the function asks for it, by
+    `argument`, `arguments` or `apply_argument`. A function asks for each
+    argument the call gives at most once."""
 
     @property
     @abstractmethod
@@ -256,15 +256,14 @@ class ScalarFunction(Function, ScalarOp):
 
         # The signature for the arguments' element types. The error texts
         # name the callee as the query writes it.
+        types = "this type" if len(arguments) == 1 else "these types"
         match call.callee, arguments:
             case Callee.OPERATOR, (_,):
-                what, types = f"unary '{self.name}'", "this type"
+                what = f"unary '{self.name}'"
             case Callee.OPERATOR, _:
-                what, types = f"operator '{self.name}'", "these types"
-            case Callee.FUNCTION, (_,):
-                what, types = f"function '{self.name}'", "this type"
-            case Callee.FUNCTION, _:
-                what, types = f"function '{self.name}'", "these types"
+                what = f"operator '{self.name}'"
+            case Callee.NAME, _:
+                what = f"function '{self.name}'"
         match choose_signature(self.signatures, kinds, call.type_catalog):
             case NoSignature.NONE_FITS:
                 raise AnnotationError(f"{what} not supported for {types}", call.span)
