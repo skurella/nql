@@ -253,3 +253,7 @@ field inside a struct is asked then.
   108 error -> error, all calling sort.
 - Waiting on the owner: desc inside a struct value (asked, recommended
   option A: it does not count).
+- Rule relayed by the orchestrator (rules PR #177): after a rebase, push
+  only when the PR itself changed or the rebase changes it fundamentally;
+  every push re-runs CI. For #155: push after a commit's content changes,
+  not after a plain rebase onto main.
