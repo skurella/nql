@@ -254,7 +254,9 @@ class ScalarFunction(Function, ScalarOp):
     def build(self, call: Call) -> lqp.LQPNode:
         arguments = tuple(call.argument(parameter.name) for parameter in call.parameters)
         kinds = tuple(element_kind(argument.lqp.output_type) for argument in arguments)
-        # The error texts name an operator, as every scalar function is one.
+
+        # The signature for the arguments' element types. The error texts
+        # name an operator, as every scalar function is one.
         match arguments:
             case (_,):
                 what, types = f"unary '{self.name}'", "this type"
@@ -271,19 +273,22 @@ class ScalarFunction(Function, ScalarOp):
                 )
             case SignatureChoice(signature=signature, conversions=conversions):
                 pass
+
         # Each argument the signature converts is cast first, so one that is
         # lifted below is converted once per row of the context.
         converted = tuple(
             _converted(call, argument, conversion)
             for argument, conversion in zip(arguments, conversions, strict=True)
         )
-        depth = len(call.context)
+
         # Every argument starts with the context K; those longer than K are lists.
+        depth = len(call.context)
         for argument in converted:
             assert same_cardinality(cardinality_of(argument.output_type)[:depth], call.context)
         list_arguments = [
             argument for argument in converted if len(cardinality_of(argument.output_type)) > depth
         ]
+
         # The other arguments are one value per row of K: pair each with the
         # rows of the list argument. With no list argument nothing is lifted.
         match list_arguments:
@@ -303,6 +308,7 @@ class ScalarFunction(Function, ScalarOp):
                     " write it inside a value projection, e.g. items.(count * price)",
                     call.span,
                 )
+
         return lqp.FunctionNode(
             # A null argument gives null. The lifted arguments share their axes,
             # so only the element can differ.
