@@ -202,7 +202,7 @@ def test_a_unary_operator_under_a_nested_context(
 def test_a_scalar_function_of_three_arguments_rejects_two_lists(parser: Parser, query: str) -> None:
     with pytest.raises(
         AnnotationError,
-        match=r"operator 'pack' cannot be applied between two lists;"
+        match=r"function 'pack' cannot be applied between two lists;"
         r" write it inside a value projection, e.g. items.\(count \* price\)",
     ):
         _run(parser, query)

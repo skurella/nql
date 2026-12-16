@@ -9,17 +9,30 @@ type Value = Scalar | TypeValue | Struct | list[Value] | ErrorValue | None
 
 
 @dataclass(frozen=True)
-class TypeValue:
-    """A type as a value, the value of the name `int` or of `int?`: its kind
-    and whether a value of it may be null, as in `NqlType`, but without
-    alignments, since a type written in a query belongs to no list. Its
-    text is the type as a query writes it: `int`, `int?`."""
+class ListKind:
+    """The kind of a list type as a value: the type of its items."""
 
-    kind: PrimitiveType
+    item: "TypeValue"
+
+
+@dataclass(frozen=True)
+class TypeValue:
+    """A type as a value, the value of the name `int`, of `int?` or of
+    `list(int)`: its kind and whether a value of it may be null, as in
+    `NqlType`, but without alignments, since a type written in a query
+    belongs to no list. Its text is the type as a query writes it: `int`,
+    `int?`, `list(int?)?`."""
+
+    kind: PrimitiveType | ListKind
     optional: bool = field(kw_only=True)
 
     def __str__(self) -> str:
-        return f"{self.kind.name}?" if self.optional else self.kind.name
+        match self.kind:
+            case PrimitiveType():
+                text = self.kind.name
+            case ListKind(item=item):
+                text = f"list({item})"
+        return f"{text}?" if self.optional else text
 
 
 @dataclass(frozen=True)

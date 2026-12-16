@@ -24,10 +24,15 @@ Values also come from catalog fields, and operators yield `int`, `float` and
 
 A type is a value too, of the primitive type `type`. The name of each
 primitive except `type` is a name whose value is that type, and a
-postfix `?` gives the optional type of a type:
+postfix `?` gives the optional type of a type. `list(T)` gives the list type
+whose items have type `T`; it is a scalar function ([functions](functions.md)),
+so it applies pointwise to a list of types:
 
 ```
 int               -- the type int, "int" in JSON
 int?              -- the type int?
 (int?)?           -- execution error: a type is optional at most once
+list(int)         -- the type list(int)
+list(int?)?       -- the type list(int?)?
+list([int, text]) -- [list(int), list(text)]
 ```
