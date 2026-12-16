@@ -11,7 +11,7 @@ A struct type is an ordered sequence of uniquely named fields. A duplicate
 field name, as in `{a: 1, a: 2}`, is an annotation error. A field holds a
 primitive, a struct, or a list of either, nested to any depth. For example,
 `{mark: 8, detail: {passed: true}}` has type
-`struct{mark: int, detail: struct{passed: bool}}`. The empty struct `{}` is
+`struct(mark: int, detail: struct(passed: bool))`. The empty struct `{}` is
 also a value.
 
 ## Struct literals

@@ -431,6 +431,87 @@
     "float"
   '''
 # ---
+# name: test_type_values[group([struct(a: int, b: text), struct(b: text, a: int), struct(a: int, b: text), struct()].{t: it}, by: {t}).{t, n: count(value)}]
+  '''
+  query: group([struct(a: int, b: text), struct(b: text, a: int), struct(a: int, b: text), struct()].{t: it}, by: {t}).{t, n: count(value)}
+  ast:
+    dot @0:130
+      call "group" @0:109
+        dot @6:99
+          list_literal @6:91
+            call "struct" @7:30
+              named_arg "a" @14:20
+                name_ref "int" @17:20
+              named_arg "b" @22:29
+                name_ref "text" @25:29
+            call "struct" @32:55
+              named_arg "b" @39:46
+                name_ref "text" @42:46
+              named_arg "a" @48:54
+                name_ref "int" @51:54
+            call "struct" @57:80
+              named_arg "a" @64:70
+                name_ref "int" @67:70
+              named_arg "b" @72:79
+                name_ref "text" @75:79
+            call "struct" @82:90
+          struct_projection @6:99
+            struct @92:99
+              named_field "t" @93:98
+                name_ref "it" @96:98
+        named_arg "by" @101:108
+          struct @105:108
+            named_field "t" @106:107
+              name_ref "t" @106:107
+      struct_projection @0:130
+        struct @110:130
+          named_field "t" @111:112
+            name_ref "t" @111:112
+          named_field "n" @114:129
+            call "count" @117:129
+              name_ref "value" @123:128
+  type: {t: type, n: int} @ (B,)
+  plan:
+    %0 = literal int : type
+    %1 = literal text : type
+    %2 = function struct (a: %0, b: %1) : type
+    %3 = literal text : type
+    %4 = literal int : type
+    %5 = function struct (b: %3, a: %4) : type
+    %6 = literal int : type
+    %7 = literal text : type
+    %8 = function struct (a: %6, b: %7) : type
+    %9 = function struct () : type
+    %10 = list_literal [%2, %5, %8, %9] depth 0 : type @ (A,)
+    %11 = projection from %10 {t: %10} : {t: type} @ (A,)
+    %12 = field_access %11 "t" : type @ (A,)
+    %13 = projection from %11 {t: %12} : {t: type} @ (A,)
+    %14 = group %11 by %13 : {key: {t: type}, value: {} @ (C,)} @ (B,)
+    %15 = field_access %14 "key" : {t: type} @ (B,)
+    %16 = field_access %15 "t" : type @ (B,)
+    %17 = field_access %14 "value" : {} @ (B, C)
+    %18 = projection from %14 {t: %16, value: %17} : {t: type, value: {} @ (C,)} @ (B,)
+    %19 = field_access %18 "t" : type @ (B,)
+    %20 = field_access %18 "value" : {} @ (B, C)
+    %21 = aggregate count %20 : int @ (B,)
+    %22 = projection from %18 {t: %19, n: %21} : {t: type, n: int} @ (B,)
+  result:
+    [
+      {
+        "n": 2,
+        "t": "struct(a: int, b: text)"
+      },
+      {
+        "n": 1,
+        "t": "struct(b: text, a: int)"
+      },
+      {
+        "n": 1,
+        "t": "struct()"
+      }
+    ]
+  '''
+# ---
 # name: test_type_values[group(rows, by: {name}, it: 1)]
   '''
   query: group(rows, by: {name}, it: 1)
@@ -1194,6 +1275,56 @@
         "name": "Bob",
         "t": "struct(a: int)"
       }
+    ]
+  '''
+# ---
+# name: test_type_values[rows.{s: [1, 2][mark > 7]}.(s.(struct()))]
+  '''
+  query: rows.{s: [1, 2][mark > 7]}.(s.(struct()))
+  ast:
+    dot @0:41
+      name_ref "rows" @0:4
+      dot @0:41
+        struct_projection @0:26
+          struct @5:26
+            named_field "s" @6:25
+              bracket @9:25
+                list_literal @9:15
+                  literal 1 @10:11
+                  literal 2 @13:14
+                binary_expr > @16:24
+                  name_ref "mark" @16:20
+                  literal 7 @23:24
+        value_projection @0:41
+          dot @28:40
+            name_ref "s" @28:29
+            value_projection @28:40
+              call "struct" @31:39
+  type: type @ (A, C)
+  plan:
+    %0 = function struct () : type
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = literal 1 : int
+    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
+    %4 = literal 2 : int
+    %5 = lift %4 to %1 zip_depth 0 : int @ (A,)
+    %6 = list_literal [%3, %5] depth 1 : int @ (A, B)
+    %7 = field_access %1 "mark" : int @ (A,)
+    %8 = lift %7 to %6 zip_depth 1 : int @ (A, B)
+    %9 = literal 7 : int
+    %10 = lift %9 to %6 zip_depth 0 : int @ (A, B)
+    %11 = function > (%8, %10) : bool @ (A, B)
+    %12 = filter %6 by %11 : int @ (A, C)
+    %13 = projection from %1 {s: %12} : {s: int @ (C,)} @ (A,)
+    %14 = field_access %13 "s" : int @ (A, C)
+    %15 = lift %0 to %14 zip_depth 0 : type @ (A, C)
+  result:
+    [
+      [],
+      [
+        "struct()",
+        "struct()"
+      ]
     ]
   '''
 # ---

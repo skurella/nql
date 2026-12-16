@@ -20,18 +20,18 @@ customer.{name, doubled: age * 2}
 LQP types:
 
 ```text
-Scan(customer)        : struct{name: text, age: int} @ (A,)
+Scan(customer)        : struct(name: text, age: int) @ (A,)
 FieldAccess(name)     : text @ (A,)
 FieldAccess(age)      : int @ (A,)
 Lit(2)                : int @ ()
 Lift(Lit(2))          : int @ (A,)
 Function(*, age, Lift(Lit(2))) : int @ (A,)  # both inputs are @ (A,)
-Projection            : struct{name: text, doubled: int} @ (A,)
+Projection            : struct(name: text, doubled: int) @ (A,)
 ```
 
 The struct projection output's field types do not include its list level. That is why the final
-type is `struct{name: text, doubled: int} @ (A,)`, not
-`struct{name: text @ (A,), doubled: int @ (A,)} @ (A,)`.
+type is `struct(name: text, doubled: int) @ (A,)`, not
+`struct(name: text @ (A,), doubled: int @ (A,)) @ (A,)`.
 
 ## Chained Struct Projection
 
@@ -44,7 +44,7 @@ customer.{x: age}.{y: x}
 The inner struct projection:
 
 ```text
-customer.{x: age} : struct{x: int} @ (A,)
+customer.{x: age} : struct(x: int) @ (A,)
 ```
 
 The outer struct projection reads `x` through field access:
@@ -56,7 +56,7 @@ FieldAccess(inner, "x") : int @ (A,)
 The output:
 
 ```text
-struct{y: int} @ (A,)
+struct(y: int) @ (A,)
 ```
 
 The key check is that `x`'s stored field type is `int @ ()`. If it were
@@ -74,8 +74,8 @@ customer.{orders: orders.{id, total: price * quantity}}
 Assume:
 
 ```text
-order row      : struct{id: int, price: float, quantity: int}
-customer       : struct{name: text, orders: order row @ (B,)} @ (A,)
+order row      : struct(id: int, price: float, quantity: int)
+customer       : struct(name: text, orders: order row @ (B,)) @ (A,)
 customer.orders: order row @ (A, B)
 ```
 
@@ -83,7 +83,7 @@ The inner struct projection over orders preserves `(A, B)`:
 
 ```text
 orders.{id, total: price * quantity}
-  : struct{id: int, total: float} @ (A, B)
+  : struct(id: int, total: float) @ (A, B)
 ```
 
 The outer struct projection has input cardinality `(A,)`. The `orders` field
@@ -93,7 +93,7 @@ suffix:
 
 ```text
 customer.{
-  orders: struct{id: int, total: float} @ (B,)
+  orders: struct(id: int, total: float) @ (B,)
 } @ (A,)
 ```
 
@@ -109,13 +109,13 @@ customer.{name, orders: orders.{owner: name}}
 Assume `orders` is a nested table field:
 
 ```text
-customer : struct{name: text, orders: struct{id: int} @ (B,)} @ (A,)
+customer : struct(name: text, orders: struct(id: int) @ (B,)) @ (A,)
 ```
 
 Inside the orders struct projection:
 
 ```text
-orders input : struct{id: int} @ (A, B)
+orders input : struct(id: int) @ (A, B)
 name         : text @ (A,) as read from the customer input
 name         : text @ (A, B) after the reference-site lift (zip_depth 1)
 ```
@@ -123,16 +123,16 @@ name         : text @ (A, B) after the reference-site lift (zip_depth 1)
 The inner output:
 
 ```text
-struct{owner: text} @ (A, B)
+struct(owner: text) @ (A, B)
 ```
 
 The outer output stores the nested suffix:
 
 ```text
-struct{
+struct(
   name: text,
-  orders: struct{owner: text} @ (B,)
-} @ (A,)
+  orders: struct(owner: text) @ (B,)
+) @ (A,)
 ```
 
 ## Top-Level Downcast to Singleton
@@ -143,10 +143,10 @@ Future query:
 sort(customer, by: desc(age))[0]
 ```
 
-- `customer : struct{name, age} @ (A,)`.
+- `customer : struct(name, age) @ (A,)`.
 - `sort(customer, by: desc(age))` preserves the stack (ordered flag on the
-  innermost alignment): `struct{name, age} @ (A,)`.
-- `[0]` pops the last axis: `struct{name, age} @ ()`.
+  innermost alignment): `struct(name, age) @ (A,)`.
+- `[0]` pops the last axis: `struct(name, age) @ ()`.
 
 `[0]` is the user-facing route from a one-axis many-shaped value to
 a singleton. There is no implicit downcast.
@@ -161,8 +161,8 @@ left_table.{joined: right_table[l_id = r_id]}
 
 Walk-through:
 
-- `left_table : struct{l_id, ...} @ (A,)`.
-- `right_table : struct{r_id, ...} @ (B,)` — different catalog
+- `left_table : struct(l_id, ...) @ (A,)`.
+- `right_table : struct(r_id, ...) @ (B,)` — different catalog
   entry, different alignment.
 - Inside the outer struct projection, the enclosing context is `(A,)`. Reading
   `right_table` produces `... @ (B,)`; the reference-site lift
@@ -175,8 +175,8 @@ Walk-through:
     reference to `(A, B)` (`zip_depth` 1), so the equality receives
     exact-cardinality operands and returns `bool @ (A, B)`.
   - Filter rule replaces the axis it filters, the first past `K`: `(A, B) → (A, B')`.
-- Field: `joined : struct{...} @ (A, B')`. Outer output:
-  `struct{joined: struct{...} @ (B',)} @ (A,)`.
+- Field: `joined : struct(...) @ (A, B')`. Outer output:
+  `struct(joined: struct(...) @ (B',)) @ (A,)`.
 
 A correlated equijoin via lateral scope reference plus explicit lifts:
 one `LiftNode` is the structural point where nesting happens, and

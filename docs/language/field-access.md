@@ -11,7 +11,7 @@ status: partial
 declaring `f`; otherwise it is an annotation error. On a list of
 structs it reads the field of each element, so `students.name` is a
 list of names. The result has the list levels of `x` followed by those
-of `f`: for `x: list(struct{f: list(int)})`, `x.f` is
+of `f`: for `x: list(struct(f: list(int)))`, `x.f` is
 `list(list(int))`.
 
 Nested struct fields are navigated with `.` path syntax:

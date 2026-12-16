@@ -64,6 +64,19 @@ def _is_shape_slot(node: lqp.LQPNode, slot: Slot) -> bool:
             return False
 
 
+def _passed_by(node: lqp.LQPNode, position: int, slot: Slot) -> str | None:
+    """How the parameter `slot` fills is passed, "position" or "name", for a
+    function's argument; the visitor makes a function's slots in the order
+    of its signature's parameters, each with its name as role."""
+    match node:
+        case lqp.FunctionNode(signature=signature):
+            parameter = signature.parameters[position]
+            assert parameter.name == slot.role, "FunctionNode slots follow its parameters"
+            return parameter.passed_by.value
+        case _:
+            return None
+
+
 class _PlanGraphVisitor(LQPVisitor[int]):
     """Appends each node to `nodes` and an edge from each of its slots to
     `edges`; a node's result is its id."""
@@ -143,8 +156,8 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 "target": idx,
                 "role": slot.role,
             }
-            if isinstance(node, lqp.FunctionNode):
-                edge["passed_by"] = node.signature.parameters[position].passed_by.value
+            if (passed_by := _passed_by(node, position, slot)) is not None:
+                edge["passed_by"] = passed_by
             if _is_shape_slot(node, slot):
                 edge["shape"] = True
             self.edges.append(edge)

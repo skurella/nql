@@ -38,10 +38,8 @@ table(name: text, orders: table(number: int, created: timestamp))
 ```
 
 A table is a list of structs: `table(name: text)` and
-`list(struct{name: text})` are the same type. The pages use both
-spellings, and write a struct type as `struct(name: text)` or
-`struct{name: text}`. A [list](lists.md) can also hold primitives or
-lists. Nothing gives a table's rows a defined order yet
+`list(struct(name: text))` are the same type. A [list](lists.md) can also
+hold primitives or lists. Nothing gives a table's rows a defined order yet
 ([ordering](ordering.md)); a [list literal](lists.md#list-literals)
 gives its elements in the written order.
 

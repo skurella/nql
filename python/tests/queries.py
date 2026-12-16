@@ -1972,6 +1972,11 @@ TYPE_VALUE_QUERIES = Queries(
         "rows[mark > 1000].(struct())",
         "rows.{name, t: struct(a: int)}",
         "group(rows[mark > 7], by: {name}).(value.(struct()))",
+        "rows.{s: [1, 2][mark > 7]}.(s.(struct()))",
+        (
+            "group([struct(a: int, b: text), struct(b: text, a: int), struct(a: int, b: text),"
+            " struct()].{t: it}, by: {t}).{t, n: count(value)}"
+        ),
         "rows.(c => struct())",
         "rows.{t: struct()}",
         "group(rows, by: {t: struct()})",

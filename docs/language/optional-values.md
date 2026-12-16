@@ -21,7 +21,7 @@ list, and a type is optional at most once. An optional field still belongs to it
 value is null; looking up an undeclared field remains an annotation error.
 
 The position of `?` matters. Suppose `transcript` has type
-`struct{marks: list(int?)}?`. Then `transcript.marks` has type
+`struct(marks: list(int?))?`. Then `transcript.marks` has type
 `list(int?)?`.
 
 | Value of `transcript` | Value of `transcript.marks` |
@@ -71,7 +71,7 @@ optional once.
 On a list that is not optional, `.{…}`, `.(e)` and `[p]` bind `it` to each
 element as it is, null included, so `it` may be optional. A bare field name
 `f` stands for `it.f` (or for the field of the enclosing element it resolves
-to), so on an element of type `struct{f: int}?` it skips a null element and
+to), so on an element of type `struct(f: int)?` it skips a null element and
 has type `int?`; field access `xs.f` does the same per element, and `*`
 expands to every field read this way, each optional. For `rows = [{f: 5}, null, {f: -1}]`:
 
@@ -88,7 +88,7 @@ For `marks = [6, null, 8]`, `marks.(it ?? 0)` is `[6, 0, 8]` of type
 `transcripts.marks` is `[null, [], [null, 8]]` of type `list(list(int?)?)`.
 
 The same body can therefore type differently on one optional value and on a
-list of them. For `r: struct{f: int}?`, `r.(f ?? 0)` is an annotation error:
+list of them. For `r: struct(f: int)?`, `r.(f ?? 0)` is an annotation error:
 the body applies only to a present `r`, so `f` is `int`. Write `r.f ?? 0`.
 
 An optional list skips null first and then applies the step to the present

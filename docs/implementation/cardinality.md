@@ -10,7 +10,7 @@ How NQL represents "one value", "many corresponding values", and
 nested many-shaped values in the contributor-facing type system and LQP.
 This is the design behind table support, but the page is not a
 user-facing language spec. User docs may continue to say `table(a int)`
-where this page says `struct{a: int} @ (A,)`.
+where this page says `struct(a: int) @ (A,)`.
 
 Every node in the [logical query plan](lqp.md) has an `NqlType`: a
 primitive, a struct or a list, and whether it may be null. List types
@@ -49,8 +49,8 @@ Notation:
 | --- | --- |
 | `int @ ()` | one integer |
 | `int @ (A,)` | one integer per row of a list with alignment A |
-| `struct{name: text, age: int} @ (A,)` | a flat table of customer-shaped rows |
-| `struct{id: int, total: float} @ (A, B)` | for each A row, many B rows |
+| `struct(name: text, age: int) @ (A,)` | a flat table of customer-shaped rows |
+| `struct(id: int, total: float) @ (A, B)` | for each A row, many B rows |
 | `int? @ (A?,)` | a list of optional integers that may itself be null |
 
 An *axis* is one position in a cardinality: one level of list nesting,
@@ -93,15 +93,15 @@ A schema type is row-relative. It describes the shape of one row and
 does not mention the table's outer alignment:
 
 ```text
-struct{name: text, age: int}
+struct(name: text, age: int)
 ```
 
 The catalog stores the row schema together with the alignment of the
 table's rows:
 
 ```text
-catalog["customer"] : struct{name: text, age: int} @ (A,)
-ScanNode(customer)  : struct{name: text, age: int} @ (A,)
+catalog["customer"] : struct(name: text, age: int) @ (A,)
+ScanNode(customer)  : struct(name: text, age: int) @ (A,)
 ```
 
 ### Field Type
@@ -112,7 +112,7 @@ ScanNode(customer)  : struct{name: text, age: int} @ (A,)
 For a flat table:
 
 ```text
-customer : struct{name: text, age: int} @ (A,)
+customer : struct(name: text, age: int) @ (A,)
 ```
 
 The `name` field is stored as `text @ ()`, not `text @ (A,)`, because it
@@ -122,10 +122,10 @@ For a nested table field:
 
 ```text
 customer_with_orders :
-  struct{
+  struct(
     name: text,
-    orders: struct{id: int, total: float} @ (B,)
-  } @ (A,)
+    orders: struct(id: int, total: float) @ (B,)
+  ) @ (A,)
 ```
 
 The `orders` field has type `... @ (B,)`: one customer row's orders.
@@ -164,7 +164,7 @@ outer read of `x` composes `(A,) ++ ()`, giving `int @ (A,)`, not
 For:
 
 ```text
-producer : struct{f: T @ R} @ C
+producer : struct(f: T @ R) @ C
 ```
 
 where `T @ R` is the field's type, field access has type:
@@ -186,7 +186,7 @@ The user-facing route from a one-axis many-shaped value to a
 singleton will be the explicit slice `[0]`:
 
 ```text
-(struct{...} @ (A,))[0] : struct{...} @ ()
+(struct(...) @ (A,))[0] : struct(...) @ ()
 ```
 
 ## Struct Projection Relativizes Fields

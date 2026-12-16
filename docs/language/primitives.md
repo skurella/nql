@@ -31,13 +31,13 @@ a struct with those fields in the written order, and `struct()` the type of
 pointwise to a list of types:
 
 ```
-int               -- the type int, "int" in JSON
-int?              -- the type int?
-(int?)?           -- execution error: a type is optional at most once
-list(int)         -- the type list(int)
-list(int?)?       -- the type list(int?)?
-list([int, text]) -- [list(int), list(text)]
+int                           -- the type int, "int" in JSON
+int?                          -- the type int?
+(int?)?                       -- execution error: a type is optional at most once
+list(int)                     -- the type list(int)
+list(int?)?                   -- the type list(int?)?
+list([int, text])             -- [list(int), list(text)]
 struct(name: text, mark: int) -- the type struct(name: text, mark: int)
-struct()          -- the type of {}
-struct(a: [int, text]) -- [struct(a: int), struct(a: text)]
+struct()                      -- the type of {}
+struct(a: [int, text])        -- [struct(a: int), struct(a: text)]
 ```

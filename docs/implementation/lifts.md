@@ -71,10 +71,10 @@ customer.{tag: 1}
 Types:
 
 ```text
-customer : struct{name: text} @ (A,)
+customer : struct(name: text) @ (A,)
 1        : int @ ()
 tag      : int @ (A,) after lift
-output   : struct{tag: int} @ (A,)
+output   : struct(tag: int) @ (A,)
 ```
 
 The LQP contains a lift from `int @ ()` to `int @ (A,)`. The output field
@@ -97,9 +97,9 @@ struct projection fields or struct literals:
 customers.{report: {totals: sales.total}}
 ```
 
-Here `sales` is `struct{...} @ (B,)` and the donor `customers` is
-`struct{...} @ (A,)`. The lift materializes the producer at
-`struct{...} @ (A, B)` by repeating the whole sales table once per
+Here `sales` is `struct(...) @ (B,)` and the donor `customers` is
+`struct(...) @ (A,)`. The lift materializes the producer at
+`struct(...) @ (A, B)` by repeating the whole sales table once per
 customer row, and `.total` reads it:
 
 ```text

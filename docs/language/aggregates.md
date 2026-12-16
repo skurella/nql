@@ -102,7 +102,7 @@ customer.{
   annotation error, and `sum(marks.(it ?? 0))` is `8`.
 - An aggregate carries the outermost `?` of the list it takes: a null
   list gives null. For `zs: list(int)?`, `count(zs)` is `int?`, and for
-  `transcript: struct{marks: list(int)}?`, `count(transcript.marks)` and
+  `transcript: struct(marks: list(int))?`, `count(transcript.marks)` and
   `transcript.(count(marks))` are both `int?`, null for a null
   transcript. For `min`, `max` and `avg`, null then means a null or an
   empty list. What an aggregate does with optional elements is

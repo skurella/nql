@@ -182,7 +182,7 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
 
   // A function's roles, its parameters' names, tell its arguments apart;
   // one argument passed by position needs none, as for a unary operator;
-  // one passed by name always shows it, since it names a field.
+  // one passed by name always shows it, since the call chose its name.
   const inputCounts = new Map<number, number>();
   for (const edge of graph.edges) {
     inputCounts.set(edge.target, (inputCounts.get(edge.target) ?? 0) + 1);

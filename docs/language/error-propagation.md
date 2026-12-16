@@ -30,7 +30,7 @@ step on a list that fails as a whole fails, and so does a value lifted onto
 it, since its rows are unknown. The plan may compute anything
 early, as long as an error from elsewhere does not propagate.
 
-In the table, `mark: int?`, `ys: list(int)?`, `r: struct{f: int}?`,
+In the table, `mark: int?`, `ys: list(int)?`, `r: struct(f: int)?`,
 `xs` is a list of ints, and `rows` is a list of structs with a field
 `mark: int?`.
 
@@ -47,7 +47,7 @@ In the table, `mark: int?`, `ys: list(int)?`, `r: struct{f: int}?`,
 | `mark + 1 // 0` for a null `mark` | raises |
 | `ys + 1 // 0` for a null `ys` | null |
 | `has_value(ys) and ys!.(it > 0)` for a null `ys` | raises |
-| `people.(address.(age!))`, for `people: list(struct{age: int?, address: struct{city: text}?})` | raises only for a person with an address and a null age |
+| `people.(address.(age!))`, for `people: list(struct(age: int?, address: struct(city: text)?))` | raises only for a person with an address and a null age |
 
 When several errors reach the result, which one is raised is the
 implementation's choice.

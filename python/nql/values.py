@@ -22,13 +22,17 @@ class StructKind:
 
     fields: tuple[tuple[str, "TypeValue"], ...]
 
+    def __post_init__(self) -> None:
+        names = [name for name, _ in self.fields]
+        assert len(set(names)) == len(names), f"StructKind repeats a field name in {names}"
+
 
 @dataclass(frozen=True)
 class TypeValue:
-    """A type as a value, the value of the name `int`, of `int?` or of
-    `list(int)` or `struct(a: int)`: its kind and whether a value of it may be null, as in
-    `NqlType`, but without alignments, since a type written in a query
-    belongs to no list. Its text is the type as a query writes it: `int`,
+    """A type as a value, the value of the name `int`, of `int?`, of
+    `list(int)` or of `struct(a: int)`: its kind and whether a value of it
+    may be null, as in `NqlType`, but without alignments, since a type
+    written in a query belongs to no list. Its text is the type as a query writes it: `int`,
     `int?`, `list(int?)?`, `struct(a: int)`."""
 
     kind: PrimitiveType | ListKind | StructKind
@@ -41,7 +45,9 @@ class TypeValue:
             case ListKind(item=item):
                 text = f"list({item})"
             case StructKind(fields=fields):
-                text = f"struct({', '.join(f'{name}: {kind}' for name, kind in fields)})"
+                text = (
+                    f"struct({', '.join(f'{name}: {field_type}' for name, field_type in fields)})"
+                )
         return f"{text}?" if self.optional else text
 
 
