@@ -35,7 +35,7 @@ from nql.functions.kernels import (
 from nql.functions.signatures import Parameter, PassedBy, Signature
 from nql.types.default_catalog import FLOAT, INT, TEXT
 from nql.types.element import BOOL, TYPE, PrimitiveType
-from nql.values import TypeValue, Value, error_among
+from nql.values import ListKind, TypeValue, Value, error_among
 
 
 @overload
@@ -129,6 +129,11 @@ def _operand(element: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
     )
 
 
+def _item(element: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
+    """The parameter of `list`: the type of the list's items."""
+    return (Parameter("item", element, PassedBy.POSITION, None, None),)
+
+
 def _arithmetic_signatures(
     operation: Callable[[Any, Any], Value],
 ) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
@@ -158,6 +163,11 @@ def _equality_signatures(
         Signature(_operands(TEXT, TEXT), BOOL, _typed(str, operation)),
         Signature(_operands(BOOL, BOOL), BOOL, _typed(bool, operation)),
     )
+
+
+def _list_of(item: TypeValue) -> Value:
+    """The list type of items of type `item`: `list(int)` of `int`."""
+    return TypeValue(ListKind(item), optional=False)
 
 
 def _optional(type_value: TypeValue) -> Value:
@@ -239,6 +249,11 @@ SCALAR_FUNCTIONS: dict[str, ScalarFunction] = {
     "?": ScalarFunction(
         "?",
         (Signature(_operand(TYPE), TYPE, _typed(TypeValue, _optional)),),
+        takes_null_and_error_elements=False,
+    ),
+    "list": ScalarFunction(
+        "list",
+        (Signature(_item(TYPE), TYPE, _typed(TypeValue, _list_of)),),
         takes_null_and_error_elements=False,
     ),
 }

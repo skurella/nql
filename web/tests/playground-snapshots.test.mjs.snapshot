@@ -42272,6 +42272,548 @@ error annotation at 0-6: "name 'struct' not in scope"
 check error: the run's error
 hover (none)
 
+query "list(int)"
+plan
+  %0 = literal int : type
+  %1 = function list (%0) : type
+graph root %1
+  %0 literal "int"  : type  span 5-8  tree type
+  %1 function "list"  : type  span 0-9  tree type
+  %0 -> %1 item
+result type type
+result "list(int)"
+hover
+  0-9 type
+  5-8 type
+
+query "list(int?)"
+plan
+  %0 = literal int : type
+  %1 = function ? (%0) : type
+  %2 = function list (%1) : type
+graph root %2
+  %0 literal "int"  : type  span 5-8  tree type
+  %1 function "?"  : type  span 5-9  tree type
+  %2 function "list"  : type  span 0-10  tree type
+  %0 -> %1 operand
+  %1 -> %2 item
+result type type
+result "list(int?)"
+hover
+  0-10 type
+  5-9 type
+  5-8 type
+
+query "list(int)?"
+plan
+  %0 = literal int : type
+  %1 = function list (%0) : type
+  %2 = function ? (%1) : type
+graph root %2
+  %0 literal "int"  : type  span 5-8  tree type
+  %1 function "list"  : type  span 0-9  tree type
+  %2 function "?"  : type  span 0-10  tree type
+  %0 -> %1 item
+  %1 -> %2 operand
+result type type
+result "list(int)?"
+hover
+  0-10 type
+  0-9 type
+  5-8 type
+
+query "list(list(text?))?"
+plan
+  %0 = literal text : type
+  %1 = function ? (%0) : type
+  %2 = function list (%1) : type
+  %3 = function list (%2) : type
+  %4 = function ? (%3) : type
+graph root %4
+  %0 literal "text"  : type  span 10-14  tree type
+  %1 function "?"  : type  span 10-15  tree type
+  %2 function "list"  : type  span 5-16  tree type
+  %3 function "list"  : type  span 0-17  tree type
+  %4 function "?"  : type  span 0-18  tree type
+  %0 -> %1 operand
+  %1 -> %2 item
+  %2 -> %3 item
+  %3 -> %4 operand
+result type type
+result "list(list(text?))?"
+hover
+  0-18 type
+  0-17 type
+  5-16 type
+  10-15 type
+  10-14 type
+
+query "(list(int)?)?"
+error execution at (none): "type 'list(int)?' is already optional"
+hover
+  0-13 type
+  1-11 type
+  1-10 type
+  6-9 type
+
+query "{t: list(int), n: 1}.n"
+plan
+  %0 = literal int : type
+  %1 = function list (%0) : type
+  %2 = literal 1 : int
+  %3 = struct {t: %1, n: %2} : {t: type, n: int}
+  %4 = field_access %3 "n" : int
+graph root %4
+  %0 literal "int"  : type  span 9-12  tree type
+  %1 function "list"  : type  span 4-13  tree type
+  %2 literal "1"  : int  span 18-19  tree int
+  %3 struct  : {t: type, n: int}  span 0-20  tree struct{t: type, n: int}
+  %4 field_access "n"  : int  span 0-22  tree int
+  %0 -> %1 item
+  %1 -> %3 t
+  %2 -> %3 n
+  %3 -> %4 producer
+result type int
+result 1
+hover
+  0-22 int
+  0-20 struct{t: type, n: int}
+  1-13 type
+  4-13 type
+  9-12 type
+  15-19 int
+  18-19 int
+
+query "{t: (list(int)?)?, n: 1}.n"
+plan
+  %0 = literal int : type
+  %1 = function list (%0) : type
+  %2 = function ? (%1) : type
+  %3 = function ? (%2) : type
+  %4 = literal 1 : int
+  %5 = struct {t: %3, n: %4} : {t: type, n: int}
+  %6 = field_access %5 "n" : int
+graph root %6
+  %0 literal "int"  : type  span 10-13  tree type
+  %1 function "list"  : type  span 5-14  tree type
+  %2 function "?"  : type  span 5-15  tree type
+  %3 function "?"  : type  span 4-17  tree type
+  %4 literal "1"  : int  span 22-23  tree int
+  %5 struct  : {t: type, n: int}  span 0-24  tree struct{t: type, n: int}
+  %6 field_access "n"  : int  span 0-26  tree int
+  %0 -> %1 item
+  %1 -> %2 operand
+  %2 -> %3 operand
+  %3 -> %5 t
+  %4 -> %5 n
+  %5 -> %6 producer
+result type int
+result 1
+hover
+  0-26 int
+  0-24 struct{t: type, n: int}
+  1-17 type
+  4-17 type
+  5-15 type
+  5-14 type
+  10-13 type
+  19-23 int
+  22-23 int
+
+query "[list(int), int]"
+plan
+  %0 = literal int : type
+  %1 = function list (%0) : type
+  %2 = literal int : type
+  %3 = list_literal [%1, %2] depth 0 : type @ (A,)
+graph root %3
+  %0 literal "int"  : type  span 6-9  tree type
+  %1 function "list"  : type  span 1-10  tree type
+  %2 literal "int"  : type  span 12-15  tree type
+  %3 list_literal  : type @ (A,)  alignments (A)  span 0-16  tree type@(A) other depth=0
+  %0 -> %1 item
+  %1 -> %3 0
+  %2 -> %3 1
+result type type@(A)
+result ["list(int)","int"]
+hover
+  0-16 type@(A)
+  1-10 type
+  6-9 type
+  12-15 type
+
+query "{list(int)}"
+error parse at 1-10: "could not infer the name of the field; give it a name, e.g. {n: ...}"
+  1 | {list(int)}
+    |  ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "list(int) = list(int)"
+error annotation at 0-21: "operator '=' not supported for these types"
+  1 | list(int) = list(int)
+    | ^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "list([int, text])"
+plan
+  %0 = literal int : type
+  %1 = literal text : type
+  %2 = list_literal [%0, %1] depth 0 : type @ (A,)
+  %3 = function list (%2) : type @ (A,)
+graph root %3
+  %0 literal "int"  : type  span 6-9  tree type
+  %1 literal "text"  : type  span 11-15  tree type
+  %2 list_literal  : type @ (A,)  alignments (A)  span 5-16  tree type@(A) other depth=0
+  %3 function "list"  : type @ (A,)  alignments (A)  span 0-17  tree type@(A)
+  %0 -> %2 0
+  %1 -> %2 1
+  %2 -> %3 item
+result type type@(A)
+result ["list(int)","list(text)"]
+hover
+  0-17 type@(A)
+  5-16 type@(A)
+  6-9 type
+  11-15 type
+
+query "list([[int], [text]])"
+plan
+  %0 = literal int : type
+  %1 = list_literal [%0] depth 0 : type @ (A,)
+  %2 = literal text : type
+  %3 = list_literal [%2] depth 0 : type @ (B,)
+  %4 = list_literal [%1, %3] depth 0 : type @ (C, D)
+  %5 = function list (%4) : type @ (C, D)
+graph root %5
+  %0 literal "int"  : type  span 7-10  tree type
+  %1 list_literal  : type @ (A,)  alignments (A)  span 6-11  tree type@(A) other depth=0
+  %2 literal "text"  : type  span 14-18  tree type
+  %3 list_literal  : type @ (B,)  alignments (B)  span 13-19  tree type@(B) other depth=0
+  %4 list_literal  : type @ (C, D)  alignments (C, D)  span 5-20  tree type@(C, D) other depth=0
+  %5 function "list"  : type @ (C, D)  alignments (C, D)  span 0-21  tree type@(C, D)
+  %0 -> %1 0
+  %2 -> %3 0
+  %1 -> %4 0
+  %3 -> %4 1
+  %4 -> %5 item
+result type type@(C, D)
+result [["list(int)"],["list(text)"]]
+hover
+  0-21 type@(A, B)
+  5-20 type@(A, B)
+  6-11 type@(C)
+  7-10 type
+  13-19 type@(D)
+  14-18 type
+
+query "count(list([int, text]))"
+plan
+  %0 = literal int : type
+  %1 = literal text : type
+  %2 = list_literal [%0, %1] depth 0 : type @ (A,)
+  %3 = function list (%2) : type @ (A,)
+  %4 = aggregate count %3 : int
+graph root %4
+  %0 literal "int"  : type  span 12-15  tree type
+  %1 literal "text"  : type  span 17-21  tree type
+  %2 list_literal  : type @ (A,)  alignments (A)  span 11-22  tree type@(A) other depth=0
+  %3 function "list"  : type @ (A,)  alignments (A)  span 6-23  tree type@(A)
+  %4 aggregate "count"  : int  span 0-24  tree int
+  %0 -> %2 0
+  %1 -> %2 1
+  %2 -> %3 item
+  %3 -> %4 operand
+result type int
+result 2
+hover
+  0-24 int
+  6-23 type@(A)
+  11-22 type@(A)
+  12-15 type
+  17-21 type
+
+query "[int, text].(list(it))"
+plan
+  %0 = literal int : type
+  %1 = literal text : type
+  %2 = list_literal [%0, %1] depth 0 : type @ (A,)
+  %3 = function list (%2) : type @ (A,)
+  %4 = projection %3 over %2 depth 1 : type @ (A,)
+graph root %4
+  %0 literal "int"  : type  span 1-4  tree type
+  %1 literal "text"  : type  span 6-10  tree type
+  %2 list_literal  : type @ (A,)  alignments (A)  span 0-11  tree type@(A) other depth=0
+  %3 function "list"  : type @ (A,)  alignments (A)  span 13-21  tree type@(A)
+  %4 projection  : type @ (A,)  alignments (A)  span 11-22  tree type@(A) other depth=1
+  %0 -> %2 0
+  %1 -> %2 1
+  %2 -> %3 item
+  %3 -> %4 value
+  %2 -> %4 input shape=true
+result type type@(A)
+result ["list(int)","list(text)"]
+hover
+  0-22 type@(A)
+  0-11 type@(A)
+  1-4 type
+  6-10 type
+  13-21 type@(A)
+  18-20 type@(A)
+
+query "list(rows)"
+error annotation at 0-10: "function 'list' not supported for this type"
+  1 | list(rows)
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "list({})"
+error annotation at 0-8: "function 'list' not supported for this type"
+  1 | list({})
+    | ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "list([])"
+error annotation at 5-7: "'[]' has no element type"
+  1 | list([])
+    |      ^^
+check error: the run's error
+hover (none)
+
+query "list((int?)?)"
+error execution at (none): "type 'int?' is already optional"
+hover
+  0-13 type
+  5-12 type
+  6-10 type
+  6-9 type
+
+query "list([int, text?]?)"
+error execution at (none): "type 'text?' is already optional"
+hover
+  0-19 type@(A)
+  5-18 type@(A)
+  5-17 type@(A)
+  6-9 type
+  11-16 type
+  11-15 type
+
+query "rows.(list(int))"
+plan
+  %0 = literal int : type
+  %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : type @ (A,)
+  %3 = function list (%2) : type @ (A,)
+  %4 = projection %3 over %1 depth 1 : type @ (A,)
+graph root %4
+  %0 literal "int"  : type  span 11-14  tree type
+  %1 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %2 lift  : type @ (A,)  alignments (A)  zip_depth 0  span 11-14  tree type@(A) other depth=1
+  %3 function "list"  : type @ (A,)  alignments (A)  span 6-15  tree type@(A)
+  %4 projection  : type @ (A,)  alignments (A)  span 4-16  tree type@(A) other depth=1
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 item
+  %3 -> %4 value
+  %1 -> %4 input shape=true
+result type type@(A)
+result ["list(int)","list(int)"]
+hover
+  0-16 type@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-15 type@(A)
+  11-14 type@(A)
+
+query "rows[mark > 1000].(list(int))"
+plan
+  %0 = literal int : type
+  %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %2 = field_access %1 "mark" : int @ (A,)
+  %3 = literal 1000 : int
+  %4 = lift %3 to %1 zip_depth 0 depth 1 : int @ (A,)
+  %5 = function > (%2, %4) : bool @ (A,)
+  %6 = filter %1 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+  %7 = lift %0 to %6 zip_depth 0 depth 1 : type @ (B,)
+  %8 = function list (%7) : type @ (B,)
+  %9 = projection %8 over %6 depth 1 : type @ (B,)
+graph root %9
+  %0 literal "int"  : type  span 24-27  tree type
+  %1 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %2 field_access "mark"  : int @ (A,)  alignments (A)  span 5-9  tree int@(A)
+  %3 literal "1000"  : int  span 12-16  tree int
+  %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 12-16  tree int@(A) other depth=1
+  %5 function ">"  : bool @ (A,)  alignments (A)  span 5-16  tree bool@(A)
+  %6 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 4-17  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %7 lift  : type @ (B,)  alignments (B)  zip_depth 0  span 24-27  tree type@(B) other depth=1
+  %8 function "list"  : type @ (B,)  alignments (B)  span 19-28  tree type@(B)
+  %9 projection  : type @ (B,)  alignments (B)  span 17-29  tree type@(B) other depth=1
+  %1 -> %2 producer
+  %3 -> %4 producer
+  %1 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+  %1 -> %6 input
+  %5 -> %6 predicate
+  %0 -> %7 producer
+  %6 -> %7 donor shape=true
+  %7 -> %8 item
+  %8 -> %9 value
+  %6 -> %9 input shape=true
+result type type@(B)
+result []
+hover
+  0-29 type@(A)
+  0-17 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  0-4 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  5-16 bool@(B)
+  5-9 int@(B)
+  12-16 int@(B)
+  19-28 type@(A)
+  24-27 type@(A)
+
+query "list(3)"
+error annotation at 0-7: "function 'list' not supported for this type"
+  1 | list(3)
+    | ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "list()"
+error annotation at 0-6: "function 'list' takes 1 argument, got 0"
+  1 | list()
+    | ^^^^^^
+check error: the run's error
+hover (none)
+
+query "list(int, int)"
+error annotation at 0-14: "function 'list' takes 1 argument, got 2"
+  1 | list(int, int)
+    | ^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "list(item: int)"
+error annotation at 5-14: "function 'list' has no parameter 'item'"
+  1 | list(item: int)
+    |      ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "list([int] , [text])"
+error annotation at 0-20: "function 'list' takes 1 argument, got 2"
+  1 | list([int] , [text])
+    | ^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "list?"
+error annotation at 0-4: "name 'list' not in scope"
+  1 | list?
+    | ^^^^
+check error: the run's error
+hover (none)
+
+query "list(list)"
+error annotation at 5-9: "name 'list' not in scope"
+  1 | list(list)
+    |      ^^^^
+check error: the run's error
+hover (none)
+
+query "{list: 1}.list"
+plan
+  %0 = literal 1 : int
+  %1 = struct {list: %0} : {list: int}
+  %2 = field_access %1 "list" : int
+graph root %2
+  %0 literal "1"  : int  span 7-8  tree int
+  %1 struct  : {list: int}  span 0-9  tree struct{list: int}
+  %2 field_access "list"  : int  span 0-14  tree int
+  %0 -> %1 list
+  %1 -> %2 producer
+result type int
+result 1
+hover
+  0-14 int
+  0-9 struct{list: int}
+  1-8 int
+  7-8 int
+
+query "{list: 1}.(list(int))"
+plan
+  %0 = literal int : type
+  %1 = function list (%0) : type
+  %2 = literal 1 : int
+  %3 = struct {list: %2} : {list: int}
+  %4 = projection %1 over %3 depth 0 : type
+graph root %4
+  %0 literal "int"  : type  span 16-19  tree type
+  %1 function "list"  : type  span 11-20  tree type
+  %2 literal "1"  : int  span 7-8  tree int
+  %3 struct  : {list: int}  span 0-9  tree struct{list: int}
+  %4 projection  : type  span 9-21  tree type other depth=0
+  %0 -> %1 item
+  %2 -> %3 list
+  %1 -> %4 value
+  %3 -> %4 input shape=true
+result type type
+result "list(int)"
+hover
+  0-21 type
+  0-9 struct{list: int}
+  1-8 int
+  7-8 int
+  11-20 type
+  16-19 type
+
+query "{list: int}.(list(list))"
+plan
+  %0 = literal int : type
+  %1 = struct {list: %0} : {list: type}
+  %2 = field_access %1 "list" : type
+  %3 = function list (%2) : type
+  %4 = projection %3 over %1 depth 0 : type
+graph root %4
+  %0 literal "int"  : type  span 7-10  tree type
+  %1 struct  : {list: type}  span 0-11  tree struct{list: type}
+  %2 field_access "list"  : type  span 18-22  tree type
+  %3 function "list"  : type  span 13-23  tree type
+  %4 projection  : type  span 11-24  tree type other depth=0
+  %0 -> %1 list
+  %1 -> %2 producer
+  %2 -> %3 item
+  %3 -> %4 value
+  %1 -> %4 input shape=true
+result type type
+result "list(int)"
+hover
+  0-24 type
+  0-11 struct{list: type}
+  1-10 type
+  7-10 type
+  13-23 type
+  18-22 type
+
+query "1 | list => list(int)"
+plan
+  %0 = literal int : type
+  %1 = function list (%0) : type
+graph root %1
+  %0 literal "int"  : type  span 17-20  tree type
+  %1 function "list"  : type  span 12-21  tree type
+  %0 -> %1 item
+result type type
+result "list(int)"
+hover
+  0-21 type
+  0-1 int
+  4-8 int
+  12-21 type
+  17-20 type
+
 `;
 
 exports[`python/tests/queries.py > value_projection 1`] = `

@@ -351,7 +351,7 @@ def test_a_scalar_function_called_by_name_applies_pointwise(
         ("sub(1, 2, 3)", "function 'sub' takes 1 or 2 arguments, got 3"),
         ("neg(x: 1)", "function 'neg' has no parameter 'x'"),
         ("neg(x: 1, x: 2)", "duplicate argument 'x'"),
-        ("neg(rows.code)", "unary 'neg' not supported for this type"),
+        ("neg(rows.code)", "function 'neg' not supported for this type"),
     ],
 )
 def test_a_scalar_function_called_by_name_checks_its_arguments(
