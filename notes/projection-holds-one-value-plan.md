@@ -90,3 +90,8 @@ differential executor test old _project vs Struct+Projection on nulls/errors/emp
 - Playground snapshot, origin/main vs branch: 1520 shared queries; results, errors, hover types identical; result-type letters differ in 5 (accepted, decision 6); plan/graph differ in 706; 4 new corpus queries.
 - querydiff compare origin/main (default sizes): 9882 queries, only `ok -> ok [plan, graph]` (5123); no value, error or outcome change.
 - Pending: larger querydiff run, implementation review, landing page + graph screenshots.
+
+## Later decisions
+7. A projection step's node spans its own `.(…)` suffix (owner).
+8. Plan graph labels each edge with its slot's name: a projection's input edge reads `input`, a lift's `donor` (owner: A).
+Review round 1 fixes applied: group keys through `it.(it).f`; docs (operator-cardinality table, lifts, worked-examples, rewrites-compared, name-lowering), `StructNode.empty()`, `ProjectionNode.is_donor`.
