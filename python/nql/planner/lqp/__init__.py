@@ -32,6 +32,7 @@ from nql.types.type import (
     same_kind,
     same_type,
     strip,
+    wrap,
 )
 from nql.values import Scalar, TypeValue
 
@@ -58,65 +59,89 @@ class LiteralNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
-class ProjectionNode(AbstractLQPNode):
-    """Assembles a struct from a set of named fields. Covers both struct
-    literals and projections over a named input — both lower to this node.
-    For singleton output (the cardinality of `output_type` is empty), `input` is
-    None and the fields reach their data through FieldAccessNodes (or
-    direct edges for sibling refs). For table output, `input` carries
-    the producing LQP node and serves as a uniform shape source — used
-    by the executor when fields don't naturally cover the input
-    (`customers.{}`) and as the donor for the lifts of names and literals
-    in its fields. Its cardinality is the output's.
-
-    Only a projection without fields may have an input with more axes than
-    its output; it then gives one empty struct per row of the output's
-    axes. That is the donor for a step whose elements are themselves
-    lists. For example, with `t = [[1, 2], [], [3]]` of type `int[][]`,
-    `t.{n: count(it)}` projects over `t`'s first axis only, one axis past
-    the enclosing context, and gives `[{n: 2}, {n: 0}, {n: 1}]`. Its
-    input and the donor for its lifts must be at that one axis: `t` itself
-    is at two, and a literal lifted to `t` would be too. So the builder
-    takes `ProjectionNode(fields=(), input=t)`, giving `[{}, {}, {}]`, as
-    the input of `{n: count(it)}`, whose input and output then have the
-    same cardinality."""
+class StructNode(AbstractLQPNode):
+    """A struct `{...}`: one struct per row of its cardinality `K`, from the
+    values its fields have in that row. Built for a struct literal, the
+    struct of a struct projection and a function argument's struct. Every
+    field starts with `K`. A struct without fields has nothing to give its
+    rows, so it is one struct, at `K = ()`; the builder lifts it to a longer
+    context, as it lifts a literal."""
 
     fields: tuple[tuple[str, LQPNode], ...]
-    input: LQPNode | None
 
     def __post_init__(self) -> None:
         output_cardinality = cardinality_of(self.output_type)
-        if output_cardinality:
-            assert self.input is not None, (
-                f"a projection with table output {output_cardinality} needs an input"
+        if not self.fields:
+            assert not output_cardinality, (
+                f"a struct without fields is one struct, not one per row of {output_cardinality}"
             )
-        else:
-            assert self.input is None, (
-                "a projection with single-struct output takes no input, got one at "
-                f"{cardinality_of(self.input.output_type)}"
-            )
-        if self.input is not None:
-            input_cardinality = cardinality_of(self.input.output_type)
-            if self.fields:
-                assert same_cardinality(input_cardinality, output_cardinality), (
-                    f"ProjectionNode input {input_cardinality} differs from output "
-                    f"{output_cardinality}"
-                )
-            else:
-                assert same_cardinality(
-                    input_cardinality[: len(output_cardinality)], output_cardinality
-                ), (
-                    f"ProjectionNode input {input_cardinality} does not start with output "
-                    f"{output_cardinality}"
-                )
-        assert not element_of(self.output_type).optional, "ProjectionNode output struct is optional"
+        assert not element_of(self.output_type).optional, "StructNode output struct is optional"
         for name, field in self.fields:
             field_cardinality = cardinality_of(field.output_type)
             assert same_cardinality(
                 field_cardinality[: len(output_cardinality)], output_cardinality
             ), (
-                f"ProjectionNode field {name!r} at {field_cardinality} "
+                f"StructNode field {name!r} at {field_cardinality} "
                 f"does not start with output {output_cardinality}"
+            )
+
+
+@dataclass(eq=False)
+class ProjectionNode(AbstractLQPNode):
+    """A projection step, `input.(value)` or `input.{...}`: one value per row
+    of `input`, the value `value` has in that row. `value` is built once per
+    row of `input`'s cardinality, the enclosing context `K` of its body, so
+    its cardinality starts with `K`, and the output is `value`'s type. For
+    `x.{...}`, `value` is the struct's `StructNode`.
+
+    One other shape is the donor for a step whose elements are themselves
+    lists: `value` is the struct `{}` without fields, at `()`, and the
+    output is one `{}` per row of the output's axes, a prefix of `input`'s
+    cardinality, shorter than it. For example, with `t = [[1, 2], [], [3]]`
+    of type `int[][]`, `t.{n: count(it)}` projects over `t`'s first axis
+    only, one axis past the enclosing context, and gives
+    `[{n: 2}, {n: 0}, {n: 1}]`. Its input and the donor for its lifts must
+    be at that one axis: `t` itself is at two, and a literal lifted to `t`
+    would be too. So the builder takes `ProjectionNode(input=t, value={})`,
+    giving `[{}, {}, {}]`, as the input of `.{n: count(it)}`."""
+
+    input: LQPNode
+    value: LQPNode
+
+    def __post_init__(self) -> None:
+        input_cardinality = cardinality_of(self.input.output_type)
+        value_cardinality = cardinality_of(self.value.output_type)
+        output_cardinality = cardinality_of(self.output_type)
+        if len(value_cardinality) < len(input_cardinality):
+            # The donor: one `{}` per row of a prefix of the input's axes.
+            assert isinstance(self.value, StructNode), (
+                "a ProjectionNode value shorter than its input is not a struct"
+            )
+            assert not self.value.fields, (
+                "a ProjectionNode value shorter than its input is not the struct {}"
+            )
+            assert len(output_cardinality) < len(input_cardinality), (
+                f"ProjectionNode donor output {output_cardinality} is not shorter than its "
+                f"input {input_cardinality}"
+            )
+            assert same_cardinality(
+                input_cardinality[: len(output_cardinality)], output_cardinality
+            ), (
+                f"ProjectionNode input {input_cardinality} does not start with output "
+                f"{output_cardinality}"
+            )
+            assert same_type(self.output_type, wrap(self.value.output_type, output_cardinality)), (
+                "ProjectionNode donor output is not one {} per row"
+            )
+        else:
+            assert same_cardinality(
+                value_cardinality[: len(input_cardinality)], input_cardinality
+            ), (
+                f"ProjectionNode value at {value_cardinality} does not start with its input "
+                f"{input_cardinality}"
+            )
+            assert same_type(self.output_type, self.value.output_type), (
+                "ProjectionNode output is not its value's type"
             )
 
 
@@ -678,6 +703,7 @@ class AssertPresentNode(AbstractLQPNode):
 type LQPNode = (
     LiteralNode
     | ListLiteralNode
+    | StructNode
     | ProjectionNode
     | FieldAccessNode
     | LiftNode

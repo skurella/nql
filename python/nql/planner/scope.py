@@ -22,8 +22,8 @@ class Context:
     nearest dot's body, projection, value projection, filter or `group`
     argument that encloses the expression in the query, or the donor that
     gives that input's rows. It is None outside all of them, where `K` is `()`. A name
-    or literal lifted to the context is lifted to `input`, and a struct's
-    projection takes it as its input."""
+    or literal lifted to the context is lifted to `input`, and a projection
+    step takes it as its input."""
 
     input: lqp.LQPNode | None
 

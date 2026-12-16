@@ -42,6 +42,7 @@
     %2 = literal 0 : int
     %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
     %4 = coalesce %1 %3 : int @ (A,)
+    %5 = projection %4 over %1 : int @ (A,)
   result:
     [
       36,
@@ -90,9 +91,10 @@
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
     %5 = function - (%1, %4) : int @ (A,)
     %6 = function // (%2, %5) : int @ (A,)
-    %7 = literal False : bool
-    %8 = lift %7 to %6 zip_depth 0 : bool @ (A,)
-    %9 = filter %6 by %8 : int @ (B,)
+    %7 = projection %6 over %1 : int @ (A,)
+    %8 = literal False : bool
+    %9 = lift %8 to %7 zip_depth 0 : bool @ (A,)
+    %10 = filter %7 by %9 : int @ (B,)
   result:
     []
   '''
@@ -122,10 +124,11 @@
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
     %5 = function - (%1, %4) : int @ (A,)
     %6 = function // (%2, %5) : int @ (A,)
-    %7 = literal 0 : int
-    %8 = lift %7 to %6 zip_depth 0 : int @ (A,)
-    %9 = function > (%6, %8) : bool @ (A,)
-    %10 = filter %6 by %9 : int @ (B,)
+    %7 = projection %6 over %1 : int @ (A,)
+    %8 = literal 0 : int
+    %9 = lift %8 to %7 zip_depth 0 : int @ (A,)
+    %10 = function > (%7, %9) : bool @ (A,)
+    %11 = filter %7 by %10 : int @ (B,)
   execution error:
     division by zero
   '''
@@ -308,7 +311,8 @@
     %7 = literal 5 : int
     %8 = lift %7 to %1 zip_depth 0 : int @ (A,)
     %9 = function > (%6, %8) : bool @ (A,)
-    %10 = aggregate all %9 : bool
+    %10 = projection %9 over %1 : bool @ (A,)
+    %11 = aggregate all %10 : bool
   result:
     false
   '''
@@ -360,7 +364,8 @@
     %8 = lift %7 to %1 zip_depth 0 : int @ (A,)
     %9 = function - (%8) : int @ (A,)
     %10 = function > (%6, %9) : bool @ (A,)
-    %11 = aggregate any %10 : bool
+    %11 = projection %10 over %1 : bool @ (A,)
+    %12 = aggregate any %11 : bool
   result:
     true
   '''
@@ -392,7 +397,8 @@
     %7 = literal 5 : int
     %8 = lift %7 to %1 zip_depth 0 : int @ (A,)
     %9 = function > (%6, %8) : bool @ (A,)
-    %10 = aggregate any %9 : bool
+    %10 = projection %9 over %1 : bool @ (A,)
+    %11 = aggregate any %10 : bool
   execution error:
     division by zero
   '''
@@ -424,7 +430,8 @@
     %7 = literal 0 : int
     %8 = lift %7 to %1 zip_depth 0 : int @ (A,)
     %9 = function > (%6, %8) : bool @ (A,)
-    %10 = aggregate any %9 : bool
+    %10 = projection %9 over %1 : bool @ (A,)
+    %11 = aggregate any %10 : bool
   result:
     true
   '''
@@ -464,8 +471,9 @@
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
     %5 = function - (%1, %4) : int @ (A,)
     %6 = function // (%2, %5) : int @ (A,)
-    %7 = cast %6 to float : float @ (A,)
-    %8 = aggregate avg %7 : float?
+    %7 = projection %6 over %1 : int @ (A,)
+    %8 = cast %7 to float : float @ (A,)
+    %9 = aggregate avg %8 : float?
   execution error:
     division by zero
   '''
@@ -493,21 +501,22 @@
   type: int
   plan:
     %0 = scan 'xs' : int @ (A,)
-    %1 = projection from %0 {a: %0} : {a: int} @ (A,)
-    %2 = literal 1 : int
-    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
-    %4 = field_access %1 "a" : int @ (A,)
-    %5 = literal 2 : int
-    %6 = lift %5 to %1 zip_depth 0 : int @ (A,)
-    %7 = function - (%4, %6) : int @ (A,)
-    %8 = function // (%3, %7) : int @ (A,)
-    %9 = projection from %1 {k: %8} : {k: int} @ (A,)
-    %10 = group %1 by %9 : {key: {k: int}, value: {a: int} @ (C,)} @ (B,)
-    %11 = field_access %10 "key" : {k: int} @ (B,)
-    %12 = field_access %11 "k" : int @ (B,)
-    %13 = field_access %10 "value" : {a: int} @ (B, C)
-    %14 = projection from %10 {k: %12, value: %13} : {k: int, value: {a: int} @ (C,)} @ (B,)
-    %15 = aggregate count %14 : int
+    %1 = struct {a: %0} : {a: int} @ (A,)
+    %2 = projection %1 over %0 : {a: int} @ (A,)
+    %3 = literal 1 : int
+    %4 = lift %3 to %2 zip_depth 0 : int @ (A,)
+    %5 = field_access %2 "a" : int @ (A,)
+    %6 = literal 2 : int
+    %7 = lift %6 to %2 zip_depth 0 : int @ (A,)
+    %8 = function - (%5, %7) : int @ (A,)
+    %9 = function // (%4, %8) : int @ (A,)
+    %10 = struct {k: %9} : {k: int} @ (A,)
+    %11 = group %2 by %10 : {key: {k: int}, value: {a: int} @ (C,)} @ (B,)
+    %12 = field_access %11 "key" : {k: int} @ (B,)
+    %13 = field_access %12 "k" : int @ (B,)
+    %14 = field_access %11 "value" : {a: int} @ (B, C)
+    %15 = struct {k: %13, value: %14} : {k: int, value: {a: int} @ (C,)} @ (B,)
+    %16 = aggregate count %15 : int
   execution error:
     division by zero
   '''
@@ -541,19 +550,20 @@
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
     %3 = function > (%0, %2) : bool @ (A,)
     %4 = filter %0 by %3 : int @ (B,)
-    %5 = projection from %4 {a: %4} : {a: int} @ (B,)
-    %6 = literal 1 : int
-    %7 = lift %6 to %5 zip_depth 0 : int @ (B,)
-    %8 = literal 0 : int
-    %9 = lift %8 to %5 zip_depth 0 : int @ (B,)
-    %10 = function // (%7, %9) : int @ (B,)
-    %11 = projection from %5 {k: %10} : {k: int} @ (B,)
-    %12 = group %5 by %11 : {key: {k: int}, value: {a: int} @ (D,)} @ (C,)
-    %13 = field_access %12 "key" : {k: int} @ (C,)
-    %14 = field_access %13 "k" : int @ (C,)
-    %15 = field_access %12 "value" : {a: int} @ (C, D)
-    %16 = projection from %12 {k: %14, value: %15} : {k: int, value: {a: int} @ (D,)} @ (C,)
-    %17 = aggregate count %16 : int
+    %5 = struct {a: %4} : {a: int} @ (B,)
+    %6 = projection %5 over %4 : {a: int} @ (B,)
+    %7 = literal 1 : int
+    %8 = lift %7 to %6 zip_depth 0 : int @ (B,)
+    %9 = literal 0 : int
+    %10 = lift %9 to %6 zip_depth 0 : int @ (B,)
+    %11 = function // (%8, %10) : int @ (B,)
+    %12 = struct {k: %11} : {k: int} @ (B,)
+    %13 = group %6 by %12 : {key: {k: int}, value: {a: int} @ (D,)} @ (C,)
+    %14 = field_access %13 "key" : {k: int} @ (C,)
+    %15 = field_access %14 "k" : int @ (C,)
+    %16 = field_access %13 "value" : {a: int} @ (C, D)
+    %17 = struct {k: %15, value: %16} : {k: int, value: {a: int} @ (D,)} @ (C,)
+    %18 = aggregate count %17 : int
   result:
     0
   '''
@@ -587,7 +597,8 @@
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "age" : int? @ (A,)
     %2 = assert_present %1 depth 1 : int @ (A,)
-    %3 = aggregate count %2 : int
+    %3 = projection %2 over %0 : int @ (A,)
+    %4 = aggregate count %3 : int
   result:
     3
   '''
@@ -631,7 +642,8 @@
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
     %5 = function - (%1, %4) : int @ (A,)
     %6 = function // (%2, %5) : int @ (A,)
-    %7 = aggregate count %6 : int
+    %7 = projection %6 over %1 : int @ (A,)
+    %8 = aggregate count %7 : int
   result:
     3
   '''
@@ -663,7 +675,9 @@
     %6 = lift %5 to %3 zip_depth 0 : int @ (A, A)
     %7 = function - (%3, %6) : int @ (A, A)
     %8 = function // (%4, %7) : int @ (A, A)
-    %9 = aggregate count %8 : int
+    %9 = projection %8 over %3 : int @ (A, A)
+    %10 = projection %9 over %2 : int @ (A, A)
+    %11 = aggregate count %10 : int
   result:
     3
   '''
@@ -1277,8 +1291,9 @@
     %2 = literal 1 : int
     %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
     %4 = function > (%1, %3) : bool @ (A,)
-    %5 = lift %0 to %4 zip_depth 0 : bool? @ (A,)
-    %6 = function or (%5, %4) : bool? @ (A,)
+    %5 = projection %4 over %1 : bool @ (A,)
+    %6 = lift %0 to %5 zip_depth 0 : bool? @ (A,)
+    %7 = function or (%6, %5) : bool? @ (A,)
   result:
     [
       null,
@@ -1370,7 +1385,8 @@
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "scores" : int @ (A, B?)
     %2 = assert_present %1 depth 1 : int @ (A, B)
-    %3 = flatten %2 : int @ (C,)
+    %3 = projection %2 over %0 : int @ (A, B)
+    %4 = flatten %3 : int @ (C,)
   execution error:
     '!' found null
   '''
@@ -1409,7 +1425,8 @@
     %0 = scan 'marks' : int? @ (A,)
     %1 = scan 'xs' : int @ (B,)
     %2 = lift %0 to %1 zip_depth 0 : int? @ (B, A)
-    %3 = flatten %2 : int? @ (C,)
+    %3 = projection %2 over %1 : int? @ (B, A)
+    %4 = flatten %3 : int? @ (C,)
   result:
     [
       6,
@@ -1446,7 +1463,8 @@
     %4 = function < (%1, %3) : bool @ (B,)
     %5 = filter %1 by %4 : int @ (C,)
     %6 = lift %0 to %5 zip_depth 0 : int? @ (C, A)
-    %7 = flatten %6 : int? @ (D,)
+    %7 = projection %6 over %5 : int? @ (C, A)
+    %8 = flatten %7 : int? @ (D,)
   result:
     [
       6,
@@ -1509,18 +1527,20 @@
     %0 = scan 'marks' : int? @ (A,)
     %1 = scan 'xs' : int @ (B,)
     %2 = lift %0 to %1 zip_depth 0 : int? @ (B, A)
-    %3 = flatten %2 : int? @ (C,)
-    %4 = projection from %3 {m: %3} : {m: int?} @ (C,)
-    %5 = field_access %4 "m" : int? @ (C,)
-    %6 = projection from %4 {m: %5} : {m: int?} @ (C,)
-    %7 = group %4 by %6 : {key: {m: int?}, value: {} @ (E,)} @ (D,)
-    %8 = field_access %7 "key" : {m: int?} @ (D,)
-    %9 = field_access %8 "m" : int? @ (D,)
-    %10 = field_access %7 "value" : {} @ (D, E)
-    %11 = aggregate count %10 : int @ (D,)
-    %12 = projection from %8 {n: %11} : {n: int} @ (D,)
-    %13 = field_access %12 "n" : int @ (D,)
-    %14 = projection from %7 {m: %9, n: %13} : {m: int?, n: int} @ (D,)
+    %3 = projection %2 over %1 : int? @ (B, A)
+    %4 = flatten %3 : int? @ (C,)
+    %5 = struct {m: %4} : {m: int?} @ (C,)
+    %6 = projection %5 over %4 : {m: int?} @ (C,)
+    %7 = field_access %6 "m" : int? @ (C,)
+    %8 = struct {m: %7} : {m: int?} @ (C,)
+    %9 = group %6 by %8 : {key: {m: int?}, value: {} @ (E,)} @ (D,)
+    %10 = field_access %9 "key" : {m: int?} @ (D,)
+    %11 = field_access %10 "m" : int? @ (D,)
+    %12 = field_access %9 "value" : {} @ (D, E)
+    %13 = aggregate count %12 : int @ (D,)
+    %14 = struct {n: %13} : {n: int} @ (D,)
+    %15 = field_access %14 "n" : int @ (D,)
+    %16 = struct {m: %11, n: %15} : {m: int?, n: int} @ (D,)
   result:
     [
       {
@@ -1567,23 +1587,24 @@
   type: {k: bool, n: int} @ (B,)
   plan:
     %0 = scan 'marks' : int? @ (A,)
-    %1 = projection from %0 {m: %0} : {m: int?} @ (A,)
-    %2 = field_access %1 "m" : int? @ (A,)
-    %3 = has_value %2 : bool @ (A,)
-    %4 = assert_present %2 depth 1 : int @ (A,)
-    %5 = literal 6 : int
-    %6 = lift %5 to %1 zip_depth 0 : int @ (A,)
-    %7 = function > (%4, %6) : bool @ (A,)
-    %8 = function and (%3, %7) : bool @ (A,)
-    %9 = projection from %1 {k: %8} : {k: bool} @ (A,)
-    %10 = group %1 by %9 : {key: {k: bool}, value: {m: int?} @ (C,)} @ (B,)
-    %11 = field_access %10 "key" : {k: bool} @ (B,)
-    %12 = field_access %11 "k" : bool @ (B,)
-    %13 = field_access %10 "value" : {m: int?} @ (B, C)
-    %14 = aggregate count %13 : int @ (B,)
-    %15 = projection from %11 {n: %14} : {n: int} @ (B,)
-    %16 = field_access %15 "n" : int @ (B,)
-    %17 = projection from %10 {k: %12, n: %16} : {k: bool, n: int} @ (B,)
+    %1 = struct {m: %0} : {m: int?} @ (A,)
+    %2 = projection %1 over %0 : {m: int?} @ (A,)
+    %3 = field_access %2 "m" : int? @ (A,)
+    %4 = has_value %3 : bool @ (A,)
+    %5 = assert_present %3 depth 1 : int @ (A,)
+    %6 = literal 6 : int
+    %7 = lift %6 to %2 zip_depth 0 : int @ (A,)
+    %8 = function > (%5, %7) : bool @ (A,)
+    %9 = function and (%4, %8) : bool @ (A,)
+    %10 = struct {k: %9} : {k: bool} @ (A,)
+    %11 = group %2 by %10 : {key: {k: bool}, value: {m: int?} @ (C,)} @ (B,)
+    %12 = field_access %11 "key" : {k: bool} @ (B,)
+    %13 = field_access %12 "k" : bool @ (B,)
+    %14 = field_access %11 "value" : {m: int?} @ (B, C)
+    %15 = aggregate count %14 : int @ (B,)
+    %16 = struct {n: %15} : {n: int} @ (B,)
+    %17 = field_access %16 "n" : int @ (B,)
+    %18 = struct {k: %13, n: %17} : {k: bool, n: int} @ (B,)
   result:
     [
       {
@@ -1634,15 +1655,15 @@
     %2 = literal 0 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
     %4 = coalesce %1 %3 : int @ (A,)
-    %5 = projection from %0 {a: %4} : {a: int} @ (A,)
+    %5 = struct {a: %4} : {a: int} @ (A,)
     %6 = group %0 by %5 : {key: {a: int}, value: {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)
     %7 = field_access %6 "key" : {a: int} @ (C,)
     %8 = field_access %7 "a" : int @ (C,)
     %9 = field_access %6 "value" : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, D)
     %10 = aggregate count %9 : int @ (C,)
-    %11 = projection from %7 {n: %10} : {n: int} @ (C,)
+    %11 = struct {n: %10} : {n: int} @ (C,)
     %12 = field_access %11 "n" : int @ (C,)
-    %13 = projection from %6 {a: %8, n: %12} : {a: int, n: int} @ (C,)
+    %13 = struct {a: %8, n: %12} : {a: int, n: int} @ (C,)
   result:
     [
       {
@@ -1683,16 +1704,16 @@
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "age" : int? @ (A,)
-    %2 = projection from %0 {b: %1} : {b: int?} @ (A,)
-    %3 = projection from %0 {a: %2} : {a: {b: int?}} @ (A,)
+    %2 = struct {b: %1} : {b: int?} @ (A,)
+    %3 = struct {a: %2} : {a: {b: int?}} @ (A,)
     %4 = group %0 by %3 : {key: {a: {b: int?}}, value: {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)
     %5 = field_access %4 "key" : {a: {b: int?}} @ (C,)
     %6 = field_access %5 "a" : {b: int?} @ (C,)
     %7 = field_access %4 "value" : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, D)
     %8 = aggregate count %7 : int @ (C,)
-    %9 = projection from %5 {n: %8} : {n: int} @ (C,)
+    %9 = struct {n: %8} : {n: int} @ (C,)
     %10 = field_access %9 "n" : int @ (C,)
-    %11 = projection from %4 {a: %6, n: %10} : {a: {b: int?}, n: int} @ (C,)
+    %11 = struct {a: %6, n: %10} : {a: {b: int?}, n: int} @ (C,)
     %12 = field_access %11 "a" : {b: int?} @ (C,)
   result:
     [
@@ -1729,15 +1750,15 @@
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "address" : {city: text}? @ (A,)
-    %2 = projection from %0 {address: %1} : {address: {city: text}?} @ (A,)
+    %2 = struct {address: %1} : {address: {city: text}?} @ (A,)
     %3 = group %0 by %2 : {key: {address: {city: text}?}, value: {name: text, age: int?, scores: int @ (B?,)} @ (D,)} @ (C,)
     %4 = field_access %3 "key" : {address: {city: text}?} @ (C,)
     %5 = field_access %4 "address" : {city: text}? @ (C,)
     %6 = field_access %3 "value" : {name: text, age: int?, scores: int @ (B?,)} @ (C, D)
     %7 = aggregate count %6 : int @ (C,)
-    %8 = projection from %4 {n: %7} : {n: int} @ (C,)
+    %8 = struct {n: %7} : {n: int} @ (C,)
     %9 = field_access %8 "n" : int @ (C,)
-    %10 = projection from %3 {address: %5, n: %9} : {address: {city: text}?, n: int} @ (C,)
+    %10 = struct {address: %5, n: %9} : {address: {city: text}?, n: int} @ (C,)
     %11 = field_access %10 "address" : {city: text}? @ (C,)
   result:
     [
@@ -1770,15 +1791,15 @@
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "age" : int? @ (A,)
-    %2 = projection from %0 {age: %1} : {age: int?} @ (A,)
+    %2 = struct {age: %1} : {age: int?} @ (A,)
     %3 = group %0 by %2 : {key: {age: int?}, value: {name: text, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)
     %4 = field_access %3 "key" : {age: int?} @ (C,)
     %5 = field_access %4 "age" : int? @ (C,)
     %6 = field_access %3 "value" : {name: text, address: {city: text}?, scores: int @ (B?,)} @ (C, D)
     %7 = aggregate count %6 : int @ (C,)
-    %8 = projection from %4 {n: %7} : {n: int} @ (C,)
+    %8 = struct {n: %7} : {n: int} @ (C,)
     %9 = field_access %8 "n" : int @ (C,)
-    %10 = projection from %3 {age: %5, n: %9} : {age: int?, n: int} @ (C,)
+    %10 = struct {age: %5, n: %9} : {age: int?, n: int} @ (C,)
   result:
     [
       {
@@ -1817,16 +1838,16 @@
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "name" : text @ (A,)
-    %2 = projection from %0 {name: %1} : {name: text} @ (A,)
+    %2 = struct {name: %1} : {name: text} @ (A,)
     %3 = group %0 by %2 : {key: {name: text}, value: {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)
     %4 = field_access %3 "key" : {name: text} @ (C,)
     %5 = field_access %4 "name" : text @ (C,)
     %6 = field_access %3 "value" : {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, D)
     %7 = field_access %6 "age" : int? @ (C, D)
     %8 = aggregate count %7 : int @ (C,)
-    %9 = projection from %4 {c: %8} : {c: int} @ (C,)
+    %9 = struct {c: %8} : {c: int} @ (C,)
     %10 = field_access %9 "c" : int @ (C,)
-    %11 = projection from %3 {name: %5, c: %10} : {name: text, c: int} @ (C,)
+    %11 = struct {name: %5, c: %10} : {name: text, c: int} @ (C,)
     %12 = field_access %11 "c" : int @ (C,)
   result:
     [
@@ -1857,15 +1878,15 @@
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "name" : text @ (A,)
-    %2 = projection from %0 {name: %1} : {name: text} @ (A,)
+    %2 = struct {name: %1} : {name: text} @ (A,)
     %3 = group %0 by %2 : {key: {name: text}, value: {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)
     %4 = field_access %3 "key" : {name: text} @ (C,)
     %5 = field_access %4 "name" : text @ (C,)
     %6 = field_access %3 "value" : {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, D)
     %7 = aggregate count %6 : int @ (C,)
-    %8 = projection from %4 {n: %7} : {n: int} @ (C,)
+    %8 = struct {n: %7} : {n: int} @ (C,)
     %9 = field_access %8 "n" : int @ (C,)
-    %10 = projection from %3 {name: %5, n: %9} : {name: text, n: int} @ (C,)
+    %10 = struct {name: %5, n: %9} : {name: text, n: int} @ (C,)
     %11 = field_access %10 "n" : int @ (C,)
   result:
     [
@@ -1940,15 +1961,15 @@
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "scores" : int @ (A, B?)
-    %2 = projection from %0 {scores: %1} : {scores: int @ (B?,)} @ (A,)
+    %2 = struct {scores: %1} : {scores: int @ (B?,)} @ (A,)
     %3 = group %0 by %2 : {key: {scores: int @ (B?,)}, value: {name: text, age: int?, address: {city: text}?} @ (D,)} @ (C,)
     %4 = field_access %3 "key" : {scores: int @ (B?,)} @ (C,)
     %5 = field_access %4 "scores" : int @ (C, B?)
     %6 = field_access %3 "value" : {name: text, age: int?, address: {city: text}?} @ (C, D)
     %7 = aggregate count %6 : int @ (C,)
-    %8 = projection from %4 {n: %7} : {n: int} @ (C,)
+    %8 = struct {n: %7} : {n: int} @ (C,)
     %9 = field_access %8 "n" : int @ (C,)
-    %10 = projection from %3 {scores: %5, n: %9} : {scores: int @ (B?,), n: int} @ (C,)
+    %10 = struct {scores: %5, n: %9} : {scores: int @ (B?,), n: int} @ (C,)
   result:
     [
       {
@@ -2000,14 +2021,15 @@
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
     %1 = assert_present %0 depth 1 : {f: int} @ (A,)
-    %2 = literal 1 : int
-    %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
-    %4 = projection from %1 {k: %3} : {k: int} @ (A,)
-    %5 = group %1 by %4 : {key: {k: int}, value: {f: int} @ (C,)} @ (B,)
-    %6 = field_access %5 "key" : {k: int} @ (B,)
-    %7 = field_access %6 "k" : int @ (B,)
-    %8 = field_access %5 "value" : {f: int} @ (B, C)
-    %9 = projection from %5 {k: %7, value: %8} : {k: int, value: {f: int} @ (C,)} @ (B,)
+    %2 = projection %1 over %0 : {f: int} @ (A,)
+    %3 = literal 1 : int
+    %4 = lift %3 to %2 zip_depth 0 : int @ (A,)
+    %5 = struct {k: %4} : {k: int} @ (A,)
+    %6 = group %2 by %5 : {key: {k: int}, value: {f: int} @ (C,)} @ (B,)
+    %7 = field_access %6 "key" : {k: int} @ (B,)
+    %8 = field_access %7 "k" : int @ (B,)
+    %9 = field_access %6 "value" : {f: int} @ (B, C)
+    %10 = struct {k: %8, value: %9} : {k: int, value: {f: int} @ (C,)} @ (B,)
   execution error:
     '!' found null
   '''
@@ -2049,18 +2071,19 @@
     %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
     %5 = function - (%0, %4) : int @ (A,)
     %6 = function // (%2, %5) : int @ (A,)
-    %7 = projection from %0 {a: %0, b: %6, c: %0} : {a: int, b: int, c: int} @ (A,)
-    %8 = field_access %7 "a" : int @ (A,)
-    %9 = projection from %7 {a: %8} : {a: int} @ (A,)
-    %10 = group %7 by %9 : {key: {a: int}, value: {b: int, c: int} @ (C,)} @ (B,)
-    %11 = field_access %10 "key" : {a: int} @ (B,)
-    %12 = field_access %11 "a" : int @ (B,)
-    %13 = field_access %10 "value" : {b: int, c: int} @ (B, C)
-    %14 = field_access %13 "c" : int @ (B, C)
-    %15 = aggregate sum %14 : int @ (B,)
-    %16 = projection from %11 {s: %15} : {s: int} @ (B,)
-    %17 = field_access %16 "s" : int @ (B,)
-    %18 = projection from %10 {a: %12, s: %17} : {a: int, s: int} @ (B,)
+    %7 = struct {a: %0, b: %6, c: %0} : {a: int, b: int, c: int} @ (A,)
+    %8 = projection %7 over %0 : {a: int, b: int, c: int} @ (A,)
+    %9 = field_access %8 "a" : int @ (A,)
+    %10 = struct {a: %9} : {a: int} @ (A,)
+    %11 = group %8 by %10 : {key: {a: int}, value: {b: int, c: int} @ (C,)} @ (B,)
+    %12 = field_access %11 "key" : {a: int} @ (B,)
+    %13 = field_access %12 "a" : int @ (B,)
+    %14 = field_access %11 "value" : {b: int, c: int} @ (B, C)
+    %15 = field_access %14 "c" : int @ (B, C)
+    %16 = aggregate sum %15 : int @ (B,)
+    %17 = struct {s: %16} : {s: int} @ (B,)
+    %18 = field_access %17 "s" : int @ (B,)
+    %19 = struct {a: %13, s: %18} : {a: int, s: int} @ (B,)
   result:
     [
       {
@@ -2100,20 +2123,21 @@
               name_ref "it" @45:47
   type: {k: int?, n: int} @ (B,)
   plan:
-    %0 = scan 'xs' : int @ (A,)
-    %1 = scan 'mark' : int?
-    %2 = lift %1 to %0 zip_depth 0 : int? @ (A,)
-    %3 = projection from %0 {k: %2} : {k: int?} @ (A,)
-    %4 = field_access %3 "k" : int? @ (A,)
-    %5 = projection from %3 {k: %4} : {k: int?} @ (A,)
-    %6 = group %3 by %5 : {key: {k: int?}, value: {} @ (C,)} @ (B,)
-    %7 = field_access %6 "key" : {k: int?} @ (B,)
-    %8 = field_access %7 "k" : int? @ (B,)
-    %9 = field_access %6 "value" : {} @ (B, C)
-    %10 = aggregate count %9 : int @ (B,)
-    %11 = projection from %7 {n: %10} : {n: int} @ (B,)
-    %12 = field_access %11 "n" : int @ (B,)
-    %13 = projection from %6 {k: %8, n: %12} : {k: int?, n: int} @ (B,)
+    %0 = scan 'mark' : int?
+    %1 = scan 'xs' : int @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : int? @ (A,)
+    %3 = struct {k: %2} : {k: int?} @ (A,)
+    %4 = projection %3 over %1 : {k: int?} @ (A,)
+    %5 = field_access %4 "k" : int? @ (A,)
+    %6 = struct {k: %5} : {k: int?} @ (A,)
+    %7 = group %4 by %6 : {key: {k: int?}, value: {} @ (C,)} @ (B,)
+    %8 = field_access %7 "key" : {k: int?} @ (B,)
+    %9 = field_access %8 "k" : int? @ (B,)
+    %10 = field_access %7 "value" : {} @ (B, C)
+    %11 = aggregate count %10 : int @ (B,)
+    %12 = struct {n: %11} : {n: int} @ (B,)
+    %13 = field_access %12 "n" : int @ (B,)
+    %14 = struct {k: %9, n: %13} : {k: int?, n: int} @ (B,)
   result:
     [
       {
@@ -2343,8 +2367,9 @@
     %4 = literal 0 : int
     %5 = lift %4 to %3 zip_depth 0 : int @ (A,)
     %6 = function > (%3, %5) : bool @ (A,)
-    %7 = lift %1 to %6 zip_depth 0 : bool @ (A,)
-    %8 = function and (%7, %6) : bool @ (A,)
+    %7 = projection %6 over %3 : bool @ (A,)
+    %8 = lift %1 to %7 zip_depth 0 : bool @ (A,)
+    %9 = function and (%8, %7) : bool @ (A,)
   execution error:
     '!' found null
   '''
@@ -2386,8 +2411,9 @@
     %4 = literal 0 : int
     %5 = lift %4 to %3 zip_depth 0 : int @ (A,)
     %6 = function > (%3, %5) : bool @ (A,)
-    %7 = lift %1 to %6 zip_depth 0 : bool @ (A,)
-    %8 = function and (%7, %6) : bool @ (A,)
+    %7 = projection %6 over %3 : bool @ (A,)
+    %8 = lift %1 to %7 zip_depth 0 : bool @ (A,)
+    %9 = function and (%8, %7) : bool @ (A,)
   result:
     [
       true,
@@ -2833,6 +2859,7 @@
     %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
     %5 = function > (%2, %4) : bool @ (A,)
     %6 = function and (%1, %5) : bool @ (A,)
+    %7 = projection %6 over %0 : bool @ (A,)
   result:
     [
       false,
@@ -2854,6 +2881,7 @@
   plan:
     %0 = scan 'marks' : int? @ (A,)
     %1 = has_value %0 : bool @ (A,)
+    %2 = projection %1 over %0 : bool @ (A,)
   result:
     [
       true,
@@ -2894,6 +2922,7 @@
     %9 = coalesce %0 %8 : int @ (A,)
     %10 = function // (%6, %9) : int @ (A,)
     %11 = function + (%3, %10) : int? @ (A,)
+    %12 = projection %11 over %0 : int? @ (A,)
   execution error:
     division by zero
   '''
@@ -2932,6 +2961,7 @@
     %11 = lift %10 to %0 zip_depth 0 : int @ (A,)
     %12 = function > (%9, %11) : bool @ (A,)
     %13 = function or (%6, %12) : bool @ (A,)
+    %14 = projection %13 over %0 : bool @ (A,)
   result:
     [
       false,
@@ -2961,6 +2991,7 @@
     %4 = literal 5 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
     %6 = function > (%3, %5) : bool @ (A,)
+    %7 = projection %6 over %0 : bool @ (A,)
   result:
     [
       true,
@@ -2985,6 +3016,7 @@
     %1 = literal 0 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
     %3 = coalesce %0 %2 : int @ (A,)
+    %4 = projection %3 over %0 : int @ (A,)
   result:
     [
       6,
@@ -3009,6 +3041,7 @@
     %1 = scan 'mark' : int?
     %2 = lift %1 to %0 zip_depth 0 : int? @ (A,)
     %3 = coalesce %0 %2 : int? @ (A,)
+    %4 = projection %3 over %0 : int? @ (A,)
   result:
     [
       6,
@@ -3030,6 +3063,7 @@
   plan:
     %0 = scan 'marks' : int? @ (A,)
     %1 = assert_present %0 depth 1 : int @ (A,)
+    %2 = projection %1 over %0 : int @ (A,)
   execution error:
     '!' found null
   '''
@@ -3072,6 +3106,7 @@
     %1 = has_value %0 : bool @ (A,)
     %2 = filter %0 by %1 : int? @ (B,)
     %3 = assert_present %2 depth 1 : int @ (B,)
+    %4 = projection %3 over %2 : int @ (B,)
   result:
     [
       6,
@@ -3150,7 +3185,8 @@
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
     %5 = function - (%1, %4) : int @ (A,)
     %6 = function // (%2, %5) : int @ (A,)
-    %7 = aggregate max %6 : int?
+    %7 = projection %6 over %1 : int @ (A,)
+    %8 = aggregate max %7 : int?
   execution error:
     division by zero
   '''
@@ -3276,7 +3312,8 @@
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
     %5 = function - (%1, %4) : int @ (A,)
     %6 = function // (%2, %5) : int @ (A,)
-    %7 = aggregate min %6 : int?
+    %7 = projection %6 over %1 : int @ (A,)
+    %8 = aggregate min %7 : int?
   execution error:
     division by zero
   '''
@@ -3366,6 +3403,7 @@
     %4 = function * (%1, %3) : int? @ (A,)
     %5 = assert_present %1 depth 1 : int @ (A,)
     %6 = function + (%4, %5) : int? @ (A,)
+    %7 = projection %6 over %0 : int? @ (A,)
   execution error:
     '!' found null
   '''
@@ -3387,6 +3425,7 @@
     %2 = literal 0 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
     %4 = coalesce %1 %3 : int @ (A,)
+    %5 = projection %4 over %0 : int @ (A,)
   result:
     [
       36,
@@ -3417,6 +3456,7 @@
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
     %6 = function // (%3, %5) : int @ (A,)
     %7 = coalesce %1 %6 : int @ (A,)
+    %8 = projection %7 over %0 : int @ (A,)
   execution error:
     division by zero
   '''
@@ -3435,6 +3475,7 @@
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "age" : int? @ (A,)
     %2 = assert_present %1 depth 1 : int @ (A,)
+    %3 = projection %2 over %0 : int @ (A,)
   execution error:
     '!' found null
   '''
@@ -3455,6 +3496,7 @@
     %1 = field_access %0 "scores" : int @ (A, B?)
     %2 = assert_present %1 depth 1 : int @ (A, B)
     %3 = aggregate count %2 : int @ (A,)
+    %4 = projection %3 over %0 : int @ (A,)
   execution error:
     '!' found null
   '''
@@ -3494,6 +3536,7 @@
     %11 = lift %10 to %0 zip_depth 0 : int @ (A,)
     %12 = function > (%9, %11) : bool @ (A,)
     %13 = function and (%2, %12) : bool @ (A,)
+    %14 = projection %13 over %0 : bool @ (A,)
   result:
     [
       true,
@@ -3529,8 +3572,10 @@
     %5 = lift %1 to %4 zip_depth 1 : int? @ (A, C)
     %6 = assert_present %5 depth 2 : int @ (A, C)
     %7 = function < (%4, %6) : bool @ (A, C)
-    %8 = lift %2 to %7 zip_depth 1 : bool @ (A, C)
-    %9 = function and (%8, %7) : bool @ (A, C)
+    %8 = projection %7 over %4 : bool @ (A, C)
+    %9 = lift %2 to %8 zip_depth 1 : bool @ (A, C)
+    %10 = function and (%9, %8) : bool @ (A, C)
+    %11 = projection %10 over %0 : bool @ (A, C)
   result:
     [
       [
@@ -3578,8 +3623,10 @@
     %4 = literal 3 : int
     %5 = lift %4 to %3 zip_depth 0 : int @ (A, B)
     %6 = function > (%3, %5) : bool @ (A, B)
-    %7 = aggregate any %6 : bool @ (A,)
-    %8 = function and (%2, %7) : bool @ (A,)
+    %7 = projection %6 over %3 : bool @ (A, B)
+    %8 = aggregate any %7 : bool @ (A,)
+    %9 = function and (%2, %8) : bool @ (A,)
+    %10 = projection %9 over %0 : bool @ (A,)
   result:
     [
       true,
@@ -3614,6 +3661,7 @@
     %6 = lift %5 to %0 zip_depth 0 : int @ (A,)
     %7 = function > (%4, %6) : bool @ (A,)
     %8 = function and (%2, %7) : bool @ (A,)
+    %9 = projection %8 over %0 : bool @ (A,)
   result:
     [
       true,
@@ -3648,8 +3696,10 @@
     %4 = literal 0 : int
     %5 = lift %4 to %3 zip_depth 0 : int @ (A, B)
     %6 = function > (%3, %5) : bool @ (A, B)
-    %7 = lift %2 to %6 zip_depth 1 : bool @ (A, B)
-    %8 = function and (%7, %6) : bool @ (A, B)
+    %7 = projection %6 over %3 : bool @ (A, B)
+    %8 = lift %2 to %7 zip_depth 1 : bool @ (A, B)
+    %9 = function and (%8, %7) : bool @ (A, B)
+    %10 = projection %9 over %0 : bool @ (A, B)
   execution error:
     '!' found null
   '''
@@ -3668,6 +3718,7 @@
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "scores" : int @ (A, B?)
     %2 = has_value %1 : bool @ (A,)
+    %3 = projection %2 over %0 : bool @ (A,)
   result:
     [
       true,
@@ -3697,6 +3748,8 @@
     %3 = field_access %1 "age" : int? @ (B,)
     %4 = lift %3 to %2 zip_depth 1 : int? @ (B, A)
     %5 = coalesce %2 %4 : int? @ (B, A)
+    %6 = projection %5 over %2 : int? @ (B, A)
+    %7 = projection %6 over %1 : int? @ (B, A)
   result:
     [
       [
@@ -3736,6 +3789,7 @@
     %3 = assert_present %2 depth 1 : int @ (A,)
     %4 = lift %3 to %1 zip_depth 1 : int @ (A, B?)
     %5 = function + (%1, %4) : int @ (A, B?)
+    %6 = projection %5 over %0 : int @ (A, B?)
   result:
     [
       [
@@ -3765,7 +3819,9 @@
     %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %2 = field_access %1 "scores" : int @ (A, B?)
     %3 = assert_present %2 depth 1 : int @ (A, B)
-    %4 = lift %0 to %3 zip_depth 0 : int @ (A, B)
+    %4 = projection %3 over %1 : int @ (A, B)
+    %5 = lift %0 to %4 zip_depth 0 : int @ (A, B)
+    %6 = projection %5 over %4 : int @ (A, B)
   execution error:
     '!' found null
   '''
@@ -3815,6 +3871,7 @@
     %7 = filter %2 by %6 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A, C)
     %8 = field_access %7 "scores" : int @ (A, C, B?)
     %9 = aggregate single %8 : int @ (A, D?)
+    %10 = projection %9 over %1 : int @ (A, D?)
   result:
     [
       null,
@@ -3982,7 +4039,8 @@
     %3 = literal 1 : int
     %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
     %5 = function + (%2, %4) : int? @ (A,)
-    %6 = projection from %0 {name: %1, n: %5} : {name: text, n: int?} @ (A,)
+    %6 = struct {name: %1, n: %5} : {name: text, n: int?} @ (A,)
+    %7 = projection %6 over %0 : {name: text, n: int?} @ (A,)
   result:
     [
       {
@@ -4021,8 +4079,9 @@
     %1 = field_access %0 "name" : text @ (A,)
     %2 = field_access %0 "scores" : int @ (A, B?)
     %3 = assert_present %2 depth 1 : int @ (A, B)
-    %4 = projection from %0 {name: %1, s: %3} : {name: text, s: int @ (B,)} @ (A,)
-    %5 = field_access %4 "name" : text @ (A,)
+    %4 = struct {name: %1, s: %3} : {name: text, s: int @ (B,)} @ (A,)
+    %5 = projection %4 over %0 : {name: text, s: int @ (B,)} @ (A,)
+    %6 = field_access %5 "name" : text @ (A,)
   result:
     [
       "Ada",
@@ -4102,6 +4161,7 @@
     %3 = filter %0 by %2 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
     %4 = field_access %3 "scores" : int @ (C, B?)
     %5 = assert_present %4 depth 1 : int @ (C, B)
+    %6 = projection %5 over %3 : int @ (C, B)
   result:
     [
       [
@@ -4284,6 +4344,7 @@
     %0 = literal 1 : int
     %1 = scan 'rows' : {f: int}? @ (A,)
     %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
+    %3 = projection %2 over %1 : int @ (A,)
   result:
     [
       1,
@@ -4309,6 +4370,7 @@
     %2 = literal 0 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
     %4 = coalesce %1 %3 : int @ (A,)
+    %5 = projection %4 over %0 : int @ (A,)
   result:
     [
       5,
@@ -4329,6 +4391,7 @@
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
     %1 = field_access %0 "f" : int? @ (A,)
+    %2 = projection %1 over %0 : int? @ (A,)
   result:
     [
       5,
@@ -4353,6 +4416,7 @@
     %1 = scan 'r' : {f: int}?
     %2 = lift %1 to %0 zip_depth 0 : {f: int}? @ (A,)
     %3 = coalesce %0 %2 : {f: int}? @ (A,)
+    %4 = projection %3 over %0 : {f: int}? @ (A,)
   result:
     [
       {
@@ -4384,9 +4448,10 @@
     %0 = scan 'rows' : {f: int}? @ (A,)
     %1 = literal 0 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = projection from %0 {f: %2} : {f: int} @ (A,)
+    %3 = struct {f: %2} : {f: int} @ (A,)
     %4 = coalesce %0 %3 : {f: int} @ (A,)
-    %5 = field_access %4 "f" : int @ (A,)
+    %5 = projection %4 over %0 : {f: int} @ (A,)
+    %6 = field_access %5 "f" : int @ (A,)
   result:
     [
       5,
@@ -4410,7 +4475,8 @@
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
     %1 = assert_present %0 depth 1 : {f: int} @ (A,)
-    %2 = field_access %1 "f" : int @ (A,)
+    %2 = projection %1 over %0 : {f: int} @ (A,)
+    %3 = field_access %2 "f" : int @ (A,)
   execution error:
     '!' found null
   '''
@@ -4447,7 +4513,8 @@
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
     %1 = field_access %0 "f" : int? @ (A,)
-    %2 = projection from %0 {f: %1} : {f: int?} @ (A,)
+    %2 = struct {f: %1} : {f: int?} @ (A,)
+    %3 = projection %2 over %0 : {f: int?} @ (A,)
   result:
     [
       {
@@ -4474,10 +4541,11 @@
             name_ref "mark" @9:13
   type: {a: int?} @ (A,)
   plan:
-    %0 = scan 'rows' : {f: int}? @ (A,)
-    %1 = scan 'mark' : int?
-    %2 = lift %1 to %0 zip_depth 0 : int? @ (A,)
-    %3 = projection from %0 {a: %2} : {a: int?} @ (A,)
+    %0 = scan 'mark' : int?
+    %1 = scan 'rows' : {f: int}? @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 : int? @ (A,)
+    %3 = struct {a: %2} : {a: int?} @ (A,)
+    %4 = projection %3 over %1 : {a: int?} @ (A,)
   result:
     [
       {
@@ -5046,7 +5114,8 @@
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
     %5 = function - (%1, %4) : int @ (A,)
     %6 = function // (%2, %5) : int @ (A,)
-    %7 = aggregate sum %6 : int
+    %7 = projection %6 over %1 : int @ (A,)
+    %8 = aggregate sum %7 : int
   execution error:
     division by zero
   '''
@@ -5080,7 +5149,8 @@
     %8 = literal 0 : int
     %9 = lift %8 to %1 zip_depth 0 : int @ (A,)
     %10 = coalesce %7 %9 : int @ (A,)
-    %11 = aggregate sum %10 : int
+    %11 = projection %10 over %1 : int @ (A,)
+    %12 = aggregate sum %11 : int
   result:
     0
   '''
@@ -5274,8 +5344,9 @@
     %8 = literal 0 : int
     %9 = lift %8 to %2 zip_depth 0 : int @ (A,)
     %10 = function > (%7, %9) : bool @ (A,)
-    %11 = lift %0 to %10 zip_depth 0 : bool @ (A,)
-    %12 = function or (%11, %10) : bool @ (A,)
+    %11 = projection %10 over %2 : bool @ (A,)
+    %12 = lift %0 to %11 zip_depth 0 : bool @ (A,)
+    %13 = function or (%12, %11) : bool @ (A,)
   result:
     [
       true,
@@ -5350,7 +5421,9 @@
     %5 = lift %4 to %2 zip_depth 0 : int @ (A,)
     %6 = function - (%2, %5) : int @ (A,)
     %7 = function // (%3, %6) : int @ (A,)
-    %8 = lift %0 to %7 zip_depth 0 : int @ (A,)
+    %8 = projection %7 over %2 : int @ (A,)
+    %9 = lift %0 to %8 zip_depth 0 : int @ (A,)
+    %10 = projection %9 over %8 : int @ (A,)
   result:
     [
       5,
@@ -5374,6 +5447,7 @@
     %1 = scan 'xs' : int @ (B,)
     %2 = lift %0 to %1 zip_depth 0 : int? @ (B, A)
     %3 = aggregate count %2 : int @ (B,)
+    %4 = projection %3 over %1 : int @ (B,)
   result:
     [
       3,
@@ -5397,6 +5471,7 @@
     %1 = scan 'xs' : int @ (A,)
     %2 = lift %0 to %1 zip_depth 0 : int? @ (A,)
     %3 = assert_present %2 depth 1 : int @ (A,)
+    %4 = projection %3 over %1 : int @ (A,)
   result:
     [
       5,
@@ -5420,6 +5495,7 @@
     %1 = scan 'xs' : int @ (C,)
     %2 = lift %0 to %1 zip_depth 0 : int @ (C, A, B?)
     %3 = flatten %2 : int @ (C, D)
+    %4 = projection %3 over %1 : int @ (C, D)
   result:
     [
       [
@@ -5452,6 +5528,7 @@
     %1 = scan 'xs' : int @ (B,)
     %2 = lift %0 to %1 zip_depth 0 : int @ (B, A?)
     %3 = has_value %2 : bool @ (B,)
+    %4 = projection %3 over %1 : bool @ (B,)
   result:
     [
       false,
@@ -5494,6 +5571,7 @@
     %11 = lift %10 to %0 zip_depth 0 : int @ (A,)
     %12 = function > (%9, %11) : bool @ (A,)
     %13 = function and (%3, %12) : bool @ (A,)
+    %14 = projection %13 over %0 : bool @ (A,)
   result:
     [
       false,
@@ -5525,6 +5603,7 @@
     %5 = filter %2 by %4 : int @ (A, B)
     %6 = aggregate max %5 : int? @ (A,)
     %7 = function + (%0, %6) : int? @ (A,)
+    %8 = projection %7 over %0 : int? @ (A,)
   result:
     [
       null,
@@ -5567,6 +5646,7 @@
     %11 = lift %10 to %0 zip_depth 0 : int @ (A,)
     %12 = function > (%9, %11) : bool @ (A,)
     %13 = function or (%3, %12) : bool @ (A,)
+    %14 = projection %13 over %0 : bool @ (A,)
   result:
     [
       false,
@@ -5603,6 +5683,7 @@
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
     %6 = function > (%0, %5) : bool @ (A,)
     %7 = function and (%3, %6) : bool @ (A,)
+    %8 = projection %7 over %0 : bool @ (A,)
   result:
     [
       false,
@@ -5633,13 +5714,14 @@
     %1 = literal 5 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
     %3 = function > (%0, %2) : bool @ (A,)
-    %4 = literal 1 : int
-    %5 = literal 0 : int
-    %6 = function // (%4, %5) : int
-    %7 = literal 1 : int
-    %8 = function = (%6, %7) : bool
-    %9 = lift %8 to %3 zip_depth 0 : bool @ (A,)
-    %10 = function and (%3, %9) : bool @ (A,)
+    %4 = projection %3 over %0 : bool @ (A,)
+    %5 = literal 1 : int
+    %6 = literal 0 : int
+    %7 = function // (%5, %6) : int
+    %8 = literal 1 : int
+    %9 = function = (%7, %8) : bool
+    %10 = lift %9 to %4 zip_depth 0 : bool @ (A,)
+    %11 = function and (%4, %10) : bool @ (A,)
   result:
     [
       false,
@@ -5679,6 +5761,7 @@
     %9 = lift %8 to %0 zip_depth 0 : int @ (A,)
     %10 = coalesce %7 %9 : int @ (A,)
     %11 = function > (%0, %10) : bool @ (A,)
+    %12 = projection %11 over %0 : bool @ (A,)
   result:
     [
       true,
@@ -5703,6 +5786,7 @@
     %1 = scan 'xs' : int @ (A,)
     %2 = lift %0 to %1 zip_depth 0 : int? @ (A,)
     %3 = coalesce %2 %1 : int @ (A,)
+    %4 = projection %3 over %1 : int @ (A,)
   result:
     [
       1,
@@ -5724,6 +5808,7 @@
     %0 = scan 'mark' : int?
     %1 = scan 'xs' : int @ (A,)
     %2 = lift %0 to %1 zip_depth 0 : int? @ (A,)
+    %3 = projection %2 over %1 : int? @ (A,)
   result:
     [
       null,
@@ -5745,6 +5830,7 @@
     %0 = scan 'zs' : int @ (A?,)
     %1 = scan 'xs' : int @ (B,)
     %2 = lift %0 to %1 zip_depth 0 : int @ (B, A?)
+    %3 = projection %2 over %1 : int @ (B, A?)
   result:
     [
       [
@@ -5781,16 +5867,18 @@
               literal 1 @19:20
   type: {b: int} @ (A,)
   plan:
-    %0 = scan 'xs' : int @ (A,)
+    %0 = literal 1 : int
     %1 = literal 1 : int
-    %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = literal 0 : int
-    %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
-    %5 = function // (%2, %4) : int @ (A,)
-    %6 = projection from %0 {a: %5} : {a: int} @ (A,)
-    %7 = literal 1 : int
-    %8 = lift %7 to %6 zip_depth 0 : int @ (A,)
-    %9 = projection from %6 {b: %8} : {b: int} @ (A,)
+    %2 = scan 'xs' : int @ (A,)
+    %3 = lift %1 to %2 zip_depth 0 : int @ (A,)
+    %4 = literal 0 : int
+    %5 = lift %4 to %2 zip_depth 0 : int @ (A,)
+    %6 = function // (%3, %5) : int @ (A,)
+    %7 = struct {a: %6} : {a: int} @ (A,)
+    %8 = projection %7 over %2 : {a: int} @ (A,)
+    %9 = lift %0 to %8 zip_depth 0 : int @ (A,)
+    %10 = struct {b: %9} : {b: int} @ (A,)
+    %11 = projection %10 over %8 : {b: int} @ (A,)
   result:
     [
       {
@@ -5843,7 +5931,8 @@
     %11 = lift %10 to %0 zip_depth 0 : int @ (A,)
     %12 = function > (%9, %11) : bool @ (A,)
     %13 = function and (%3, %12) : bool @ (A,)
-    %14 = projection from %0 {a: %3, b: %13} : {a: bool, b: bool} @ (A,)
+    %14 = struct {a: %3, b: %13} : {a: bool, b: bool} @ (A,)
+    %15 = projection %14 over %0 : {a: bool, b: bool} @ (A,)
   result:
     [
       {
@@ -5914,13 +6003,14 @@
     %4 = literal 1 : int
     %5 = lift %4 to %3 zip_depth 0 : int @ (B,)
     %6 = function > (%3, %5) : bool @ (B,)
-    %7 = literal 1 : int
-    %8 = literal 0 : int
-    %9 = function // (%7, %8) : int
-    %10 = literal 1 : int
-    %11 = function = (%9, %10) : bool
-    %12 = lift %11 to %6 zip_depth 0 : bool @ (B,)
-    %13 = function and (%6, %12) : bool @ (B,)
+    %7 = projection %6 over %3 : bool @ (B,)
+    %8 = literal 1 : int
+    %9 = literal 0 : int
+    %10 = function // (%8, %9) : int
+    %11 = literal 1 : int
+    %12 = function = (%10, %11) : bool
+    %13 = lift %12 to %7 zip_depth 0 : bool @ (B,)
+    %14 = function and (%7, %13) : bool @ (B,)
   result:
     []
   '''
@@ -6046,9 +6136,10 @@
     %2 = literal 0 : int
     %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
     %4 = function > (%1, %3) : bool @ (A,)
-    %5 = literal False : bool
-    %6 = lift %5 to %4 zip_depth 0 : bool @ (A,)
-    %7 = function and (%4, %6) : bool @ (A,)
+    %5 = projection %4 over %1 : bool @ (A,)
+    %6 = literal False : bool
+    %7 = lift %6 to %5 zip_depth 0 : bool @ (A,)
+    %8 = function and (%5, %7) : bool @ (A,)
   execution error:
     '!' found null
   '''
@@ -6251,7 +6342,7 @@
     %1 = literal 0 : int
     %2 = function // (%0, %1) : int
     %3 = literal 2 : int
-    %4 = projection {a: %2, b: %3} : {a: int, b: int}
+    %4 = struct {a: %2, b: %3} : {a: int, b: int}
     %5 = field_access %4 "b" : int
   result:
     2
@@ -6279,7 +6370,7 @@
     %4 = literal 1 : int
     %5 = function = (%3, %4) : bool
     %6 = function and (%0, %5) : bool
-    %7 = projection {a: %6} : {a: bool}
+    %7 = struct {a: %6} : {a: bool}
   result:
     {
       "a": false
@@ -6296,7 +6387,7 @@
   type: {a: int?}
   plan:
     %0 = scan 'mark' : int?
-    %1 = projection {a: %0} : {a: int?}
+    %1 = struct {a: %0} : {a: int?}
   result:
     {
       "a": null
@@ -6318,7 +6409,7 @@
   plan:
     %0 = literal True : bool
     %1 = function and (%0, %0) : bool
-    %2 = projection {a: %0, b: %1} : {a: bool, b: bool}
+    %2 = struct {a: %0, b: %1} : {a: bool, b: bool}
   result:
     {
       "a": true,
@@ -6338,7 +6429,7 @@
   plan:
     %0 = scan 'five' : int?
     %1 = assert_present %0 depth 0 : int
-    %2 = projection {five: %1} : {five: int}
+    %2 = struct {five: %1} : {five: int}
   result:
     {
       "five": 5
@@ -6373,7 +6464,8 @@
     %6 = lift %5 to %3 zip_depth 0 : int @ (A,)
     %7 = function - (%3, %6) : int @ (A,)
     %8 = function // (%4, %7) : int @ (A,)
-    %9 = projection {n: %1, s: %8} : {n: int, s: int @ (A,)}
+    %9 = projection %8 over %3 : int @ (A,)
+    %10 = struct {n: %1, s: %9} : {n: int, s: int @ (A,)}
   execution error:
     division by zero
   '''
@@ -6396,8 +6488,9 @@
     %0 = scan 'r5' : {f: int}?
     %1 = assert_present %0 depth 0 : {f: int}
     %2 = field_access %1 "f" : int
-    %3 = projection {f: %2} : {f: int}
-    %4 = projection {r5: %3} : {r5: {f: int}}
+    %3 = struct {f: %2} : {f: int}
+    %4 = projection %3 over %1 : {f: int}
+    %5 = struct {r5: %4} : {r5: {f: int}}
   result:
     {
       "r5": {

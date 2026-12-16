@@ -89,10 +89,11 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"literal {v!r}"
             case lqp.ScanNode(key=key):
                 expr = f"scan {key!r}"
-            case lqp.ProjectionNode(fields=fields, input=input_node):
+            case lqp.StructNode(fields=fields):
                 fields_str = ", ".join(f"{name}: {self.visit(child)}" for name, child in fields)
-                input_str = f" from {self.visit(input_node)}" if input_node is not None else ""
-                expr = f"projection{input_str} {{{fields_str}}}"
+                expr = f"struct {{{fields_str}}}"
+            case lqp.ProjectionNode(input=input_node, value=value):
+                expr = f"projection {self.visit(value)} over {self.visit(input_node)}"
             case lqp.ListLiteralNode(elements=elements, depth=depth):
                 elements_str = ", ".join(self.visit(element) for element in elements)
                 expr = f"list_literal [{elements_str}] depth {depth}"

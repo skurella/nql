@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import assert_never
 
 from nql.catalog import SchemaCatalog
@@ -145,9 +146,9 @@ class Builder:
                 result = self._visit_bracket(node, scope)
             case ast.FieldAccess():
                 result = self._visit_field_access(node, self._dot_source(scope))
-            case ast.StructProjection(struct=struct):
+            case ast.StructProjection():
                 source = self._dot_source(scope)
-                result = self._struct_projection(struct, source, scope)
+                result = self._struct_projection(node, source, scope)
             case ast.ValueProjection():
                 source = self._dot_source(scope)
                 result = self._value_projection(node, source, scope)
@@ -171,8 +172,8 @@ class Builder:
 
     def _record(self, node: ast.Expression, result: lqp.LQPNode) -> lqp.LQPNode:
         """Record `result` as the LQP of `node`. First span wins: a node
-        shared by a wrapper (`x.(e)` returns e's LQP) keeps the inner span,
-        and a sibling ref keeps its definition's."""
+        shared by a wrapper (a pipe returns its body's LQP) keeps the inner
+        span, and a sibling ref keeps its definition's."""
         self._spans.setdefault(result, self._own_span(node))
         self._built[id(node)] = result
         return result
@@ -253,17 +254,20 @@ class Builder:
         """The context of what is built once per row of `input_lqp`'s
         cardinality up to `depth`, `input_lqp` being written at `span`: a
         dot's body or a filter predicate. Its input is `input_lqp` when that
-        is all of its cardinality, and otherwise a donor, a projection
-        without fields at that cardinality, one `{}` per row, so each field of
+        is all of its cardinality, and otherwise a donor, a projection of the
+        struct `{}` at that cardinality, one `{}` per row, so each field of
         the element is a list."""
         cardinality = cardinality_of(input_lqp.output_type)
         if depth == len(cardinality):
             return Context(input_lqp)
+        empty_struct_type = NqlType(StructType(fields=()), optional=False)
+        empty_struct = lqp.StructNode(output_type=empty_struct_type, fields=())
         donor = lqp.ProjectionNode(
-            output_type=wrap(NqlType(StructType(fields=()), optional=False), cardinality[:depth]),
-            fields=(),
+            output_type=wrap(empty_struct_type, cardinality[:depth]),
             input=input_lqp,
+            value=empty_struct,
         )
+        self._spans.setdefault(empty_struct, span)
         self._spans.setdefault(donor, span)
         return Context(donor)
 
@@ -373,7 +377,7 @@ class Builder:
                 to: lqp.LQPNode,
                 *,
                 it: lqp.LQPNode | None = None,
-            ) -> lqp.ProjectionNode:
+            ) -> lqp.LQPNode:
                 raise AssertionError(f"a scalar function has no parameter {name!r}")
 
             def set_span(self, node: lqp.LQPNode, span: Span) -> None:
@@ -469,8 +473,8 @@ class Builder:
         around it."""
         if node.binder is not None:
             raise AnnotationError("a struct literal takes no binder", node.binder.span)
-        projection, _ = self._visit_struct(node.fields, scope)
-        return projection
+        struct, _ = self._visit_struct(node.fields, scope, node.span)
+        return struct
 
     def _visit_list_literal(self, node: ast.ListLiteral, scope: Scope) -> lqp.LQPNode:
         """`[e1, e2, ...]` is one list per row of its context `K`: each element
@@ -671,7 +675,7 @@ class Builder:
                 to: lqp.LQPNode,
                 *,
                 it: lqp.LQPNode | None = None,
-            ) -> lqp.ProjectionNode:
+            ) -> lqp.LQPNode:
                 struct = arguments[name]
                 if not isinstance(struct, ast.Struct):
                     parameter = next(p for p in function.parameters if p.name == name)
@@ -692,11 +696,11 @@ class Builder:
                 bound_name_frame = BoundNameFrame(
                     input_frame.input_lqp, bound_name=bound_name(struct.binder)
                 )
-                projection, spans = builder._visit_struct(
+                struct_lqp, spans = builder._visit_struct(
                     struct.fields,
                     scope.enter(Context(to), *input_frames, bound_name_frame),
+                    struct.span,
                 )
-                builder._spans.setdefault(projection, struct.span)
                 if it is not None:
                     # `it` spans its first read and, when the struct does not
                     # read it, the struct.
@@ -705,10 +709,10 @@ class Builder:
                     # A given argument has a type to show. A default is built
                     # from an AST that lives only during this call, so its
                     # `id` is not kept.
-                    builder._built[id(struct)] = projection
+                    builder._built[id(struct)] = struct_lqp
                     builder._record_binder(struct.binder, input_frame.input_lqp)
                 function_spans[name] = spans
-                return projection
+                return struct_lqp
 
             def set_span(self, node: lqp.LQPNode, span: Span) -> None:
                 builder._spans[node] = span
@@ -776,28 +780,49 @@ class Builder:
         return self.visit(node.body, scope.push(bound_name_frame))
 
     def _struct_projection(
-        self, struct: ast.Struct, input_lqp: lqp.LQPNode, scope: Scope
-    ) -> lqp.LQPNode:
-        """The step `.{...}`: `struct` applied to `input_lqp`, the source of
-        the dot whose body it starts, once per row of the context of `scope`,
-        the dot's body."""
-        self._record_binder(struct.binder, input_lqp)
-        input_frame = InputFrame(input_lqp)
-        bound_name_frame = BoundNameFrame(input_lqp, bound_name=bound_name(struct.binder))
-        projection, _ = self._visit_struct(struct.fields, scope.push(input_frame, bound_name_frame))
-        return projection
+        self, node: ast.StructProjection, input_lqp: lqp.LQPNode, scope: Scope
+    ) -> lqp.ProjectionNode:
+        """The step `.{b => fields}`, which is `.(b => {fields})`: the struct is
+        built once per element of `input_lqp`, the source of the dot whose
+        body it starts."""
+        struct = node.struct
+
+        def build_struct(element_scope: Scope) -> lqp.LQPNode:
+            struct_lqp, _ = self._visit_struct(struct.fields, element_scope, struct.span)
+            return struct_lqp
+
+        return self._projection(input_lqp, scope, struct.binder, build_struct)
 
     def _value_projection(
         self, node: ast.ValueProjection, input_lqp: lqp.LQPNode, scope: Scope
-    ) -> lqp.LQPNode:
-        """The step `.(expr)`, typed like one struct projection field (docs/language/projection.md):
-        `expr` is visited once per row of the context of `scope`, the body of
-        the dot whose source is `input_lqp`, so its type starts with that
-        context's cardinality. There is no node to assemble a struct: the
-        value per element is its LQP."""
-        self._record_binder(node.binder, input_lqp)
-        element_scope = self._element_scope(input_lqp, scope, scope.context, node.binder)
-        return self.visit(node.expr, element_scope)
+    ) -> lqp.ProjectionNode:
+        """The step `.(b => expr)`, typed like one struct projection field
+        (docs/language/projection.md): `expr` is built once per element of
+        `input_lqp`, the source of the dot whose body it is."""
+
+        def build_value(element_scope: Scope) -> lqp.LQPNode:
+            return self.visit(node.expr, element_scope)
+
+        return self._projection(input_lqp, scope, node.binder, build_value)
+
+    def _projection(
+        self,
+        input_lqp: lqp.LQPNode,
+        scope: Scope,
+        binder: ast.Binder | None,
+        build_value: Callable[[Scope], lqp.LQPNode],
+    ) -> lqp.ProjectionNode:
+        """A projection step applied to `input_lqp` in `scope`, the body of the
+        dot whose source is `input_lqp`: its value is built by `build_value`
+        once per row of the context of `scope`, with the element's fields in
+        scope and the element bound to `binder`, or `it` without one. The
+        projection's input is that context's input: `input_lqp`, or the donor
+        when its elements are lists."""
+        self._record_binder(binder, input_lqp)
+        value = build_value(self._element_scope(input_lqp, scope, scope.context, binder))
+        rows = scope.context.input
+        assert rows is not None, "a projection step outside a dot's body"
+        return lqp.ProjectionNode(output_type=value.output_type, input=rows, value=value)
 
     @staticmethod
     def _check_step_input(input_lqp: lqp.LQPNode, context: Context, span: Span) -> None:
@@ -841,7 +866,8 @@ class Builder:
         self,
         fields: list[ast.Field],
         scope: Scope,
-    ) -> tuple[lqp.ProjectionNode, dict[str, Span]]:
+        span: Span,
+    ) -> tuple[lqp.LQPNode, dict[str, Span]]:
         """A struct, of a struct literal, a projection or a function argument:
         one struct per row of the context of `scope`, with a growing output frame in which
         each field sees the fields before it. The caller pushes the frames of
@@ -855,10 +881,12 @@ class Builder:
         in context `(K,)`, a field `name: text @ (K,)` has type `text`, and a
         nested field `orders: {...} @ (K, B)` has type `{...} @ (B,)`.
 
-        Returns the struct's projection and, per output field, the span of
-        the field that produced it."""
+        A struct without fields is one `{}`, lifted to the context as a
+        literal is. The struct and its lift come from `span`, the struct's.
+
+        Returns the struct's LQP and, per output field, the span of the field
+        that produced it."""
         input_cardinality = scope.context.cardinality
-        projection_input = scope.context.input if input_cardinality else None
 
         output_frame = OutputFrame()
         field_scope = scope.push(output_frame)
@@ -894,15 +922,19 @@ class Builder:
                         raise AnnotationError(f"duplicate field {name!r}", field.span)
                     add(name, self.visit(expr, field_scope), field.span)
 
-        output_type = wrap(
-            NqlType(StructType(fields=tuple(out_fields)), optional=False), input_cardinality
+        struct_type = NqlType(StructType(fields=tuple(out_fields)), optional=False)
+
+        # A struct without fields has nothing to give its rows.
+        if not output_frame.entries:
+            empty_struct = lqp.StructNode(output_type=struct_type, fields=())
+            self._spans.setdefault(empty_struct, span)
+            return self._lift_to_context(empty_struct, 0, scope.context, span), spans
+
+        struct = lqp.StructNode(
+            output_type=wrap(struct_type, input_cardinality), fields=tuple(output_frame.entries)
         )
-        projection = lqp.ProjectionNode(
-            output_type=output_type,
-            fields=tuple(output_frame.entries),
-            input=projection_input,
-        )
-        return projection, spans
+        self._spans.setdefault(struct, span)
+        return struct, spans
 
 
 class _NodeSpans:

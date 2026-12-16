@@ -53,7 +53,7 @@ def lqp_graph(
 
 def _is_shape_slot(node: lqp.LQPNode, slot: Slot) -> bool:
     """Whether `slot` gives `node` its shape rather than data it computes
-    with: a table projection's `input` and a lift's `donor` (docs/implementation/lqp.md)."""
+    with: a projection's `input` and a lift's `donor` (docs/implementation/lqp.md)."""
     match node:
         case lqp.ProjectionNode():
             return slot.attribute == "input"
@@ -86,6 +86,8 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind, detail = "literal", _nql_literal(v)
             case lqp.ScanNode(key=key):
                 kind, detail = "scan", key
+            case lqp.StructNode():
+                kind = "struct"
             case lqp.ProjectionNode():
                 kind = "projection"
             case lqp.ListLiteralNode():

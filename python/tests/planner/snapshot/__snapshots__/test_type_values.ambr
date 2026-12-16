@@ -305,7 +305,8 @@
     %0 = literal float : type
     %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %2 = lift %0 to %1 zip_depth 0 : type @ (A,)
-    %3 = function ? (%2) : type @ (A,)
+    %3 = projection %2 over %1 : type @ (A,)
+    %4 = function ? (%3) : type @ (A,)
   result:
     [
       "float?",
@@ -326,6 +327,7 @@
     %0 = literal float : type
     %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %2 = lift %0 to %1 zip_depth 0 : type @ (A,)
+    %3 = projection %2 over %1 : type @ (A,)
   result:
     [
       "float",
@@ -366,7 +368,8 @@
     %1 = field_access %0 "name" : text @ (A,)
     %2 = literal float : type
     %3 = lift %2 to %0 zip_depth 0 : type @ (A,)
-    %4 = projection from %0 {name: %1, float: %3} : {name: text, float: type} @ (A,)
+    %4 = struct {name: %1, float: %3} : {name: text, float: type} @ (A,)
+    %5 = projection %4 over %0 : {name: text, float: type} @ (A,)
   result:
     [
       {
@@ -403,7 +406,8 @@
     %5 = function > (%2, %4) : bool @ (A,)
     %6 = filter %1 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
     %7 = lift %0 to %6 zip_depth 0 : type @ (B,)
-    %8 = function ? (%7) : type @ (B,)
+    %8 = projection %7 over %6 : type @ (B,)
+    %9 = function ? (%8) : type @ (B,)
   result:
     []
   '''
@@ -469,7 +473,7 @@
   type: type
   plan:
     %0 = literal int : type
-    %1 = projection {a: %0} : {a: type}
+    %1 = struct {a: %0} : {a: type}
     %2 = field_access %1 "a" : type
     %3 = function ? (%2) : type
   result:
@@ -488,7 +492,7 @@
   type: {int: int, b: int}
   plan:
     %0 = literal 1 : int
-    %1 = projection {int: %0, b: %0} : {int: int, b: int}
+    %1 = struct {int: %0, b: %0} : {int: int, b: int}
   result:
     {
       "b": 1,
@@ -516,7 +520,7 @@
   type: {int: type}
   plan:
     %0 = literal int : type
-    %1 = projection {int: %0} : {int: type}
+    %1 = struct {int: %0} : {int: type}
   result:
     {
       "int": "int"
@@ -538,7 +542,7 @@
     %0 = literal int : type
     %1 = literal text : type
     %2 = function ? (%1) : type
-    %3 = projection {t: %0, u: %2} : {t: type, u: type}
+    %3 = struct {t: %0, u: %2} : {t: type, u: type}
   result:
     {
       "t": "int",
@@ -559,8 +563,9 @@
   type: int
   plan:
     %0 = literal 1 : int
-    %1 = projection {text: %0} : {text: int}
+    %1 = struct {text: %0} : {text: int}
     %2 = field_access %1 "text" : int
+    %3 = projection %2 over %1 : int
   result:
     1
   '''

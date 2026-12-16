@@ -89,8 +89,8 @@
 # name: test_node_rejects_inconsistent_optional_flags[min_output_present]
   "AggregateNode output NqlType(kind=PrimitiveType(name='int'), optional=False) is not its signature's result: NqlType(kind=PrimitiveType(name='int'), optional=True)"
 # ---
-# name: test_node_rejects_inconsistent_optional_flags[projection_output_optional]
-  'ProjectionNode output struct is optional'
+# name: test_node_rejects_inconsistent_optional_flags[struct_output_optional]
+  'StructNode output struct is optional'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[unary_drops_optional]
   'FunctionNode output is not optional exactly where an argument is'
