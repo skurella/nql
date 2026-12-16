@@ -431,16 +431,12 @@ def test_long_operator_chain_visits_each_node_once_per_call(
 @pytest.mark.parametrize(
     ("source", "message"),
     [
-        ("describe(1)", "function 'describe' takes 0 positional arguments, got 1"),
-        ("describe(a: 1, a: 2)", "duplicate argument 'a'"),
         ("describe(a: 1.5)", "function 'describe' not supported for this type"),
         ('describe(a: 1, b: "x")', "function 'describe' not supported for these types"),
-        ("describe_after(a: 1)", "function 'describe_after' takes 1 positional argument, got 0"),
-        ("describe_after(1, head: 1)", "parameter 'head' of function 'describe_after' is passed"),
         ("describe(a: [1, 2], b: [3])", "cannot be applied between two lists"),
     ],
 )
-def test_a_call_of_a_variadic_function_checks_its_arguments(
+def test_a_call_of_a_variadic_function_checks_its_argument_types_and_lists(
     parser: Parser, source: str, message: str
 ) -> None:
     builder = Builder(build_casts_catalog(), functions=VARIADIC_FUNCTIONS)

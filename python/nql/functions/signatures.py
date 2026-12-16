@@ -3,6 +3,7 @@ element types, and the choice of the signature for a call. An LQP node
 holds the signature the LQP builder chose, which names the operator or
 aggregate that declares it."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, cast
@@ -141,6 +142,9 @@ class CallSignature[Declarer, Apply]:
 
     declared: Signature[Declarer, Apply]
     parameters: tuple[Parameter[PrimitiveType], ...]
+    # The implementation, taking one element per argument of the call, in
+    # order: built once, in `_implementation`.
+    apply: Apply = field(init=False, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         names = tuple(parameter.name for parameter in self.parameters)
@@ -153,7 +157,7 @@ class CallSignature[Declarer, Apply]:
         count = positional_count(self.parameters)
         assert all(
             parameter.passed_by is PassedBy.POSITION for parameter in self.parameters[:count]
-        )
+        ), f"call parameters {names} have a parameter passed by name before one by position"
         declared_by_position = tuple(
             parameter for parameter in self.declared.parameters if not parameter.variadic
         )
@@ -161,6 +165,28 @@ class CallSignature[Declarer, Apply]:
             f"call parameters {names} do not start with the parameters"
             f" of {self.declared.parameter_types}"
         )
+
+        # The rest are the arguments a variadic parameter takes: passed by
+        # name, of its type, and none where the declared signature has none.
+        rest = self.parameters[count:]
+        declared_variadic = [
+            parameter for parameter in self.declared.parameters if parameter.variadic
+        ]
+        if not declared_variadic:
+            assert not rest, (
+                f"call parameters {names} name arguments of a signature with no variadic"
+            )
+        else:
+            for parameter in rest:
+                assert parameter.passed_by is PassedBy.NAME, (
+                    f"call parameter {parameter.name!r} is not passed by name"
+                )
+                assert not parameter.variadic, f"call parameter {parameter.name!r} is variadic"
+                assert parameter.default is None, f"call parameter {parameter.name!r} has a default"
+                assert parameter.type == declared_variadic[0].type, (
+                    f"call parameter {parameter.name!r} is not of the variadic parameter's type"
+                )
+        object.__setattr__(self, "apply", self._implementation())
 
     @property
     def parameter_types(self) -> tuple[PrimitiveType, ...]:
@@ -175,8 +201,7 @@ class CallSignature[Declarer, Apply]:
     def declared_by(self) -> Declarer:
         return self.declared.declared_by
 
-    @property
-    def apply(self) -> Apply:
+    def _implementation(self) -> Apply:
         """The implementation, taking one element per argument of the call,
         in order. Arguments passed by name reach the declared one by
         keyword; where there are none it is the declared implementation
@@ -190,7 +215,8 @@ class CallSignature[Declarer, Apply]:
 
         def apply(*elements: object) -> object:
             keywords = dict(zip(names, elements[positional:], strict=True))
-            return self.declared.apply(*elements[:positional], **keywords)  # type: ignore[operator]
+            declared_apply = cast(Callable[..., object], self.declared.apply)
+            return declared_apply(*elements[:positional], **keywords)
 
         return cast(Apply, apply)
 

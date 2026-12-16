@@ -43,7 +43,7 @@ def test_an_aggregate_declaring_an_element_type_twice_is_rejected() -> None:
 
 
 def test_an_aggregate_s_signature_names_its_parameter_as_the_aggregate_does() -> None:
-    with pytest.raises(AssertionError, match="signature names"):
+    with pytest.raises(AssertionError, match="names or passes its parameters differently"):
         ScalarAggregateFunction(
             "sum",
             signatures=(Signature(positional(element=INT), INT, _fold),),

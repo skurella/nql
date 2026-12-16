@@ -75,6 +75,8 @@ def test_a_variadic_parameter_is_not_matched_by_its_declared_name(parser: Parser
         ("describe_after(a: 1)", "function 'describe_after' takes 1 positional argument, got 0"),
         ("describe_after(1, 2)", "function 'describe_after' takes 1 positional argument, got 2"),
         ("describe_after(1, head: 2)", "parameter 'head' of function 'describe_after' is passed"),
+        # `mix` has a signature of one parameter and one with a variadic parameter.
+        ("mix(1, a: 2)", "function 'mix' has no parameter 'a'"),
     ],
 )
 def test_a_call_of_a_variadic_function_checks_its_arguments(
@@ -82,6 +84,18 @@ def test_a_call_of_a_variadic_function_checks_its_arguments(
 ) -> None:
     with pytest.raises(AnnotationError, match=message):
         _bind(source, parser)
+
+
+def test_a_named_argument_is_taken_by_the_variadic_signature_the_positional_count_picks(
+    parser: Parser,
+) -> None:
+    """`mix` takes `(head)` or `(head, tail, **fields)`: `a` is taken only by
+    a call that gives two arguments by position."""
+    assert _bound_names(_bind("mix(1, 2, a: 3)", parser)) == [
+        ("head", PassedBy.POSITION),
+        ("tail", PassedBy.POSITION),
+        ("a", PassedBy.NAME),
+    ]
 
 
 def test_a_function_without_a_variadic_parameter_has_no_parameter_it_does_not_declare(
