@@ -672,6 +672,7 @@ class GroupFunction(ListFunction):
                         call.function_span("into", into_name),
                     )
                 call.set_span(into_access, call.function_span("into", into_name))
+
         # One struct per group; without fields, the struct `{}` lifted to
         # the groups.
         output_struct_type = NqlType(
@@ -686,6 +687,7 @@ class GroupFunction(ListFunction):
                 producer=empty_struct,
                 donor=group_lqp,
                 zip_depth=0,
+                depth=len(output_cardinality),
             )
         return lqp.StructNode(
             output_type=wrap(output_struct_type, output_cardinality), fields=output_fields

@@ -43,10 +43,10 @@ context of the last frame pushed on the scope ([scope](scope.md)): it is the
 context's input (a donor, for an `into:` struct), and there is none
 outside every projection, filter and `group` argument. When it
 lowers a projection `x.(e)`, it first builds `x`, then builds `e` in a
-context whose input is `x`'s LQP, or a donor with the step's rows (a
-projection of the struct `{}`: the `ProjectionNode` docstring says when
-the builder makes one), and holds that input and `e`'s LQP in a
-`ProjectionNode`, one value per element of `x`. A struct projection
+context whose input is `x`'s LQP, and holds that input and `e`'s LQP in
+a `ProjectionNode`, one value per element of `x`. When `x`'s elements
+are themselves lists, the context is the first axes of `x`, one fewer
+than all of them: its `depth`. A struct projection
 `x.{…}` is lowered as `x.({…})`. Each AST node
 is built exactly once; a name that resolves to a field of an input
 frame's element lowers to `FieldAccessNode(input, field)` over the

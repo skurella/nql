@@ -18,19 +18,23 @@ class Context:
     context of what is built under the frame, which the frame's names are
     paired with.
 
-    `input` is a node with one value per row of `K`: the input of the
-    nearest dot's body, projection, value projection, filter or `group`
-    argument that encloses the expression in the query, or the donor that
-    gives that input's rows. It is None outside all of them, where `K` is `()`. A name
-    or literal lifted to the context is lifted to `input`, and a projection
-    step takes it as its input."""
+    `input` is the node whose first `depth` axes are `K`: the input of the
+    nearest dot's body, projection step, filter or `group` argument that
+    encloses the expression in the query. It has more axes than `depth`
+    when that input's elements are themselves lists. It is None outside
+    all of them, where `K` is `()`. A name or literal lifted to the context
+    is lifted to `input`'s first `depth` axes, and a projection step takes
+    it as its input."""
 
     input: lqp.LQPNode | None
+    depth: int
 
     @property
     def cardinality(self) -> Cardinality:
-        """`K`: the cardinality of `input`, or `()` without one."""
-        return () if self.input is None else cardinality_of(self.input.output_type)
+        """`K`: the first `depth` axes of `input`, or `()` without one."""
+        if self.input is None:
+            return ()
+        return cardinality_of(self.input.output_type)[: self.depth]
 
 
 @dataclass
@@ -64,7 +68,7 @@ class InputFrame:
     applied to, as names. It binds no name; a `BoundNameFrame` above it
     binds the element. A field resolves to an `InputField` of `input_lqp`.
 
-    Its context is the input's rows, or fewer of them (a donor's), and then
+    Its context is the input's rows, or fewer of them, and then
     each field is a list of the input's elements in that row (`group`'s
     `into:`)."""
 
@@ -136,7 +140,7 @@ class Scope:
     def root(catalog: SchemaCatalog, type_catalog: TypeCatalog) -> Scope:
         """The scope a query starts in: the catalog's tables and the type
         names, in the context `()`."""
-        return Scope(((Context(None), CatalogFrame(catalog, type_catalog)),))
+        return Scope(((Context(None, 0), CatalogFrame(catalog, type_catalog)),))
 
     @property
     def context(self) -> Context:

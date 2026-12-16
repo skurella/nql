@@ -259,21 +259,9 @@ class Builder:
         """The context of what is built once per row of `input_lqp`'s
         cardinality up to `depth`, `input_lqp` being written at `span`: a
         dot's body or a filter predicate. Its input is `input_lqp` when that
-        is all of its cardinality, and otherwise a donor, a projection of the
-        struct `{}` at that cardinality, one `{}` per row, so each field of
-        the element is a list."""
-        cardinality = cardinality_of(input_lqp.output_type)
-        if depth == len(cardinality):
-            return Context(input_lqp)
-        empty_struct = lqp.StructNode.empty()
-        donor = lqp.ProjectionNode(
-            output_type=wrap(empty_struct.output_type, cardinality[:depth]),
-            input=input_lqp,
-            value=empty_struct,
-        )
-        self._spans.setdefault(empty_struct, span)
-        self._spans.setdefault(donor, span)
-        return Context(donor)
+        at its first `depth` axes: when that is not all of them, each element
+        is a list, and so is each of its fields."""
+        return Context(input_lqp, depth)
 
     def _visit_field_access(self, node: ast.FieldAccess, obj: lqp.LQPNode) -> lqp.LQPNode:
         """The step `.name` applied to `obj`."""
@@ -551,7 +539,7 @@ class Builder:
         if zip_depth == len(context.cardinality):
             return stored
         assert context.input is not None
-        return self._lift(stored, context.input, zip_depth, span)
+        return self._lift(stored, context.input, zip_depth, context.depth, span)
 
     def _cast(self, operand: lqp.LQPNode, conversion: Conversion, span: Span) -> lqp.CastNode:
         """`operand` converted by `conversion`, an implicit cast whose source
@@ -575,18 +563,19 @@ class Builder:
         """`producer` lifted to `donor` when it is shorter: it is one value per
         row of the context, so it is zipped with all its axes."""
         producer_depth = len(cardinality_of(producer.output_type))
-        if producer_depth >= len(cardinality_of(donor.output_type)):
+        donor_depth = len(cardinality_of(donor.output_type))
+        if producer_depth >= donor_depth:
             return producer
-        return self._lift(producer, donor, producer_depth, span)
+        return self._lift(producer, donor, producer_depth, donor_depth, span)
 
     def _lift(
-        self, producer: lqp.LQPNode, donor: lqp.LQPNode, zip_depth: int, span: Span
+        self, producer: lqp.LQPNode, donor: lqp.LQPNode, zip_depth: int, depth: int, span: Span
     ) -> lqp.LiftNode:
         """`producer` zipped with the first `zip_depth` axes of `donor` and
-        broadcast over the rest; its source is `span`."""
+        broadcast over the rest of its first `depth`; its source is `span`."""
         producer_type = producer.output_type
         output_cardinality = (
-            cardinality_of(donor.output_type) + cardinality_of(producer_type)[zip_depth:]
+            cardinality_of(donor.output_type)[:depth] + cardinality_of(producer_type)[zip_depth:]
         )
         lift = lqp.LiftNode(
             # A lift repeats values: the element is optional where the
@@ -595,6 +584,7 @@ class Builder:
             producer=producer,
             donor=donor,
             zip_depth=zip_depth,
+            depth=depth,
         )
         self._spans[lift] = span
         return lift
@@ -702,7 +692,11 @@ class Builder:
                 )
                 struct_lqp, spans = builder._visit_struct(
                     struct.fields,
-                    scope.enter(Context(to), *input_frames, bound_name_frame),
+                    scope.enter(
+                        Context(to, len(cardinality_of(to.output_type))),
+                        *input_frames,
+                        bound_name_frame,
+                    ),
                     struct.span,
                 )
                 if it is not None:
@@ -826,7 +820,10 @@ class Builder:
         value = build_value(self._element_scope(input_lqp, scope, scope.context, binder))
         assert scope.context.input is not None, "a projection step outside a dot's body"
         return lqp.ProjectionNode(
-            output_type=value.output_type, input=scope.context.input, value=value
+            output_type=value.output_type,
+            input=scope.context.input,
+            value=value,
+            depth=scope.context.depth,
         )
 
     @staticmethod

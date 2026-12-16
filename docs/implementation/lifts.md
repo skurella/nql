@@ -109,12 +109,15 @@ FieldAccess(LiftNode(producer=Scan(sales),
 
 Runtime evaluation does not interpret this as an optimized join or
 physical query plan. Each lift carries `zip_depth`, the number of
-leading axes over which the producer is paired with the donor; it is
-decided from the scope ([above](#pairing-by-position)).
+leading axes over which the producer is paired with the donor, and
+`depth`, the number of the donor's leading axes it lifts to: all of
+them, except for a lift to a context whose input's elements are
+themselves lists. Both are decided from the scope
+([above](#pairing-by-position)).
 Evaluation walks producer and donor values together:
 
 - zip the first `zip_depth` axes of producer and donor;
-- broadcast the producer across the donor's remaining axes;
+- broadcast the producer across the donor's next axes, up to `depth`;
 - keep whatever producer suffix remains as the inner value.
 
 For `customers.{x: orders.{order_id, return_ids: returns.return_id}}`,

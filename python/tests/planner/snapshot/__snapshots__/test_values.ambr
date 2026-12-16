@@ -79,7 +79,7 @@
     %4 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
     %5 = struct {title: %1, staff_name: %2, lectures: %3, labs: %4} : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %6 = struct {x: %5} : {x: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A,)
-    %7 = projection %6 over %0 : {x: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A,)
+    %7 = projection %6 over %0 depth 1 : {x: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A,)
   result:
     [
       {
@@ -410,7 +410,7 @@
     %2 = field_access %0 "course_title" : text @ (A,)
     %3 = field_access %0 "grade" : int @ (A,)
     %4 = struct {student_name: %1, course_title: %2, grade: %3} : {student_name: text, course_title: text, grade: int} @ (A,)
-    %5 = projection %4 over %0 : {student_name: text, course_title: text, grade: int} @ (A,)
+    %5 = projection %4 over %0 depth 1 : {student_name: text, course_title: text, grade: int} @ (A,)
   result:
     [
       {
@@ -774,7 +774,7 @@
     %5 = field_access %3 "not_a" : int
     %6 = field_access %3 "notes" : int
     %7 = struct {nothing: %4, not_a: %5, notes: %6} : {nothing: int, not_a: int, notes: int}
-    %8 = projection %7 over %3 : {nothing: int, not_a: int, notes: int}
+    %8 = projection %7 over %3 depth 0 : {nothing: int, not_a: int, notes: int}
   result:
     {
       "not_a": 2,
@@ -876,10 +876,10 @@
     %1 = field_access %0 "name" : text
     %2 = field_access %0 "weeks" : int
     %3 = struct {name: %1, weeks: %2} : {name: text, weeks: int}
-    %4 = projection %3 over %0 : {name: text, weeks: int}
+    %4 = projection %3 over %0 depth 0 : {name: text, weeks: int}
     %5 = field_access %4 "weeks" : int
     %6 = struct {weeks: %5} : {weeks: int}
-    %7 = projection %6 over %4 : {weeks: int}
+    %7 = projection %6 over %4 depth 0 : {weeks: int}
     %8 = struct {term: %7} : {term: {weeks: int}}
   result:
     {
@@ -909,7 +909,7 @@
     %1 = field_access %0 "name" : text
     %2 = field_access %0 "weeks" : int
     %3 = struct {name: %1, weeks: %2} : {name: text, weeks: int}
-    %4 = projection %3 over %0 : {name: text, weeks: int}
+    %4 = projection %3 over %0 depth 0 : {name: text, weeks: int}
     %5 = struct {term: %4} : {term: {name: text, weeks: int}}
   result:
     {
@@ -941,7 +941,7 @@
     %0 = scan 'term' : {name: text, weeks: int}
     %1 = field_access %0 "name" : text
     %2 = struct {name: %1} : {name: text}
-    %3 = projection %2 over %0 : {name: text}
+    %3 = projection %2 over %0 depth 0 : {name: text}
     %4 = field_access %3 "name" : text
     %5 = struct {term: %3, n: %4} : {term: {name: text}, n: text}
   result:

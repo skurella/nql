@@ -133,15 +133,17 @@ keeping the dispatch table small.
 The builder's type inference is the dispatch table.
 
 [Lifts](lifts.md#exact-inputs) has the table of operand cardinalities.
-Two nodes do record the length of `K`, as `depth`: `ListLiteralNode`
-and `AssertPresentNode`.
+Three nodes do record the length of `K`, as `depth`: `ListLiteralNode`,
+`AssertPresentNode` and `ProjectionNode`; a `LiftNode` records how many
+of its donor's axes it lifts to, as `depth`.
 
 ## A projection holds its input and one value
 
 A projection step `x.(e)` lowers to a **`ProjectionNode`** with an
 `input` edge to the rows the step is applied to, the input of the
 step's context, and a `value` edge to `e`: one value per row of its
-input. A struct projection `x.{…}` is `x.({…})`: its value is the
+input's first `depth` axes, fewer than all of them when the step's
+elements are themselves lists. A struct projection `x.{…}` is `x.({…})`: its value is the
 `StructNode` of its struct. For `{a: 1}.{b: a, c: b + 2}` above, the
 input is the struct `{a: 1}` and the value the struct `{b: …, c: …}`.
 The value often reads its input too, through a `FieldAccessNode`; the

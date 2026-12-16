@@ -304,8 +304,8 @@
   plan:
     %0 = literal float : type
     %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-    %2 = lift %0 to %1 zip_depth 0 : type @ (A,)
-    %3 = projection %2 over %1 : type @ (A,)
+    %2 = lift %0 to %1 depth 1 zip_depth 0 : type @ (A,)
+    %3 = projection %2 over %1 depth 1 : type @ (A,)
     %4 = function ? (%3) : type @ (A,)
   result:
     [
@@ -326,8 +326,8 @@
   plan:
     %0 = literal float : type
     %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-    %2 = lift %0 to %1 zip_depth 0 : type @ (A,)
-    %3 = projection %2 over %1 : type @ (A,)
+    %2 = lift %0 to %1 depth 1 zip_depth 0 : type @ (A,)
+    %3 = projection %2 over %1 depth 1 : type @ (A,)
   result:
     [
       "float",
@@ -367,9 +367,9 @@
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "name" : text @ (A,)
     %2 = literal float : type
-    %3 = lift %2 to %0 zip_depth 0 : type @ (A,)
+    %3 = lift %2 to %0 depth 1 zip_depth 0 : type @ (A,)
     %4 = struct {name: %1, float: %3} : {name: text, float: type} @ (A,)
-    %5 = projection %4 over %0 : {name: text, float: type} @ (A,)
+    %5 = projection %4 over %0 depth 1 : {name: text, float: type} @ (A,)
   result:
     [
       {
@@ -402,11 +402,11 @@
     %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %2 = field_access %1 "mark" : int @ (A,)
     %3 = literal 1000 : int
-    %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
+    %4 = lift %3 to %1 depth 1 zip_depth 0 : int @ (A,)
     %5 = function > (%2, %4) : bool @ (A,)
     %6 = filter %1 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
-    %7 = lift %0 to %6 zip_depth 0 : type @ (B,)
-    %8 = projection %7 over %6 : type @ (B,)
+    %7 = lift %0 to %6 depth 1 zip_depth 0 : type @ (B,)
+    %8 = projection %7 over %6 depth 1 : type @ (B,)
     %9 = function ? (%8) : type @ (B,)
   result:
     []
@@ -565,7 +565,7 @@
     %0 = literal 1 : int
     %1 = struct {text: %0} : {text: int}
     %2 = field_access %1 "text" : int
-    %3 = projection %2 over %1 : int
+    %3 = projection %2 over %1 depth 0 : int
   result:
     1
   '''

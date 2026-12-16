@@ -229,28 +229,28 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         "StructNode field 'x'",
     ),
     "projection_value_at_different_alignment": (
-        lambda: lqp.ProjectionNode(ints(b).output_type, rows(a), ints(b)),
+        lambda: lqp.ProjectionNode(ints(b).output_type, rows(a), ints(b), 1),
         "ProjectionNode value",
     ),
-    "projection_value_shorter_than_input": (
-        lambda: lqp.ProjectionNode(ints(a).output_type, rows(a, b), ints(a)),
-        "not a struct",
+    "projection_value_shorter_than_its_depth": (
+        lambda: lqp.ProjectionNode(ints(a).output_type, rows(a, b), ints(a), 2),
+        "ProjectionNode value",
+    ),
+    "projection_depth_past_input": (
+        lambda: lqp.ProjectionNode(ints(a, b).output_type, rows(a), ints(a, b), 2),
+        "ProjectionNode depth 2 is past",
     ),
     "projection_output_differs_from_value": (
-        lambda: lqp.ProjectionNode(ints(a, b).output_type, rows(a), ints(a)),
+        lambda: lqp.ProjectionNode(ints(a, b).output_type, rows(a), ints(a), 1),
         "ProjectionNode output is not its value's type",
     ),
-    "projection_donor_value_has_fields": (
-        lambda: lqp.ProjectionNode(row_type((a,)), rows(a, b), key_at()),
-        "not the struct {}",
+    "lift_depth_past_donor": (
+        lambda: lqp.LiftNode(ints(a, b).output_type, ints(), rows(a), 0, 2),
+        "LiftNode depth 2 is past",
     ),
-    "projection_donor_input_does_not_start_with_output": (
-        lambda: lqp.ProjectionNode(empty_struct((a,)), rows(b, a), lqp.StructNode.empty()),
-        "does not start with output",
-    ),
-    "projection_donor_output_as_long_as_input": (
-        lambda: lqp.ProjectionNode(empty_struct((a, b)), rows(a, b), lqp.StructNode.empty()),
-        "not shorter than its input",
+    "lift_zip_depth_not_below_depth": (
+        lambda: lqp.LiftNode(ints(a).output_type, ints(a), rows(a, b), 1, 1),
+        "zip_depth 1 leaves no donor level",
     ),
     "filter_singleton_input": (
         lambda: lqp.FilterNode(row_type(()), rows(), bools()),
@@ -744,14 +744,16 @@ def test_single_keeps_the_context_and_renames_the_element_list() -> None:
     assert node.context_depth == 1
 
 
-def test_projection_of_the_empty_struct_and_filter_take_rows_from_a_prefix() -> None:
+def test_projection_lift_and_filter_take_rows_from_a_prefix() -> None:
     # The rows of a step over `rows @ (a, b)` whose elements are the lists
-    # at axis `b`: one empty struct per row of `(a,)`, and a filter keeping
+    # at axis `b`: a projection and a lift at `(a,)`, and a filter keeping
     # or dropping whole lists by a predicate at `(a,)`.
-    lqp.ProjectionNode(empty_struct((a,)), rows(a, b), lqp.StructNode.empty())
+    lqp.ProjectionNode(ints(a).output_type, rows(a, b), ints(a), 1)
+    lqp.LiftNode(ints(a).output_type, ints(), rows(a, b), 0, 1)
     lqp.FilterNode(row_type((fresh(), b)), rows(a, b), bools(a))
     c = fresh()
-    lqp.ProjectionNode(empty_struct((a, b)), rows(a, b, c), lqp.StructNode.empty())
+    lqp.ProjectionNode(ints(a, b).output_type, rows(a, b, c), ints(a, b), 2)
+    lqp.LiftNode(ints(a, b).output_type, ints(), rows(a, b, c), 0, 2)
     lqp.FilterNode(row_type((a, fresh(), c)), rows(a, b, c), bools(a, b))
 
 

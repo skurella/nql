@@ -32,7 +32,6 @@ from nql.types.type import (
     same_kind,
     same_type,
     strip,
-    wrap,
 )
 from nql.values import Scalar, TypeValue
 
@@ -94,68 +93,34 @@ class StructNode(AbstractLQPNode):
 @dataclass(eq=False)
 class ProjectionNode(AbstractLQPNode):
     """A projection step, `input.(value)` or `input.{...}`: one value per row
-    of `input`, the value `value` has in that row. `value` is built once per
-    row of `input`'s cardinality, the enclosing context `K` of its body, so
-    its cardinality starts with `K`, and the output is `value`'s type. For
-    `x.{...}`, `value` is the struct's `StructNode`.
+    of the first `depth` axes of `input`, the value `value` has in that row.
+    `value` is built once per row of those axes, the enclosing context `K`
+    of its body, so its cardinality starts with `K`, and the output is
+    `value`'s type. For `x.{...}`, `value` is the struct's `StructNode`.
 
-    One other shape is the donor for a step whose elements are themselves
-    lists: `value` is the struct `{}` without fields, at `()`, and the
-    output is one `{}` per row of the output's axes, a prefix of `input`'s
-    cardinality, shorter than it. For example, with `t = [[1, 2], [], [3]]`
-    of type `int[][]`, `t.{n: count(it)}` projects over `t`'s first axis
-    only, one axis past the enclosing context, and gives
-    `[{n: 2}, {n: 0}, {n: 1}]`. Its input and the donor for its lifts must
-    be at that one axis: `t` itself is at two, and a literal lifted to `t`
-    would be too. So the builder takes `ProjectionNode(input=t, value={})`,
-    giving `[{}, {}, {}]`, as the input of `.{n: count(it)}`."""
+    `input` has more axes than `depth` when the step's elements are
+    themselves lists. For example, with `t = [[1, 2], [], [3]]` of type
+    `int[][]`, `t.{n: count(it)}` projects over `t`'s first axis only and
+    gives `[{n: 2}, {n: 0}, {n: 1}]`: its depth is 1."""
 
     input: LQPNode
     value: LQPNode
-
-    @property
-    def is_donor(self) -> bool:
-        """Whether this is the donor for a step whose elements are lists:
-        its value is at fewer axes than its input."""
-        value_depth = len(cardinality_of(self.value.output_type))
-        return value_depth < len(cardinality_of(self.input.output_type))
+    depth: int
 
     def __post_init__(self) -> None:
         input_cardinality = cardinality_of(self.input.output_type)
         value_cardinality = cardinality_of(self.value.output_type)
-        output_cardinality = cardinality_of(self.output_type)
-        if self.is_donor:
-            # One `{}` per row of a prefix of the input's axes.
-            assert isinstance(self.value, StructNode), (
-                "a ProjectionNode value shorter than its input is not a struct"
-            )
-            assert not self.value.fields, (
-                "a ProjectionNode value shorter than its input is not the struct {}"
-            )
-            assert output_cardinality, "ProjectionNode donor output is one struct, not a list"
-            assert len(output_cardinality) < len(input_cardinality), (
-                f"ProjectionNode donor output {output_cardinality} is not shorter than its "
-                f"input {input_cardinality}"
-            )
-            assert same_cardinality(
-                input_cardinality[: len(output_cardinality)], output_cardinality
-            ), (
-                f"ProjectionNode input {input_cardinality} does not start with output "
-                f"{output_cardinality}"
-            )
-            assert same_type(self.output_type, wrap(self.value.output_type, output_cardinality)), (
-                "ProjectionNode donor output is not one {} per row"
-            )
-        else:
-            assert same_cardinality(
-                value_cardinality[: len(input_cardinality)], input_cardinality
-            ), (
-                f"ProjectionNode value at {value_cardinality} does not start with its input "
-                f"{input_cardinality}"
-            )
-            assert same_type(self.output_type, self.value.output_type), (
-                "ProjectionNode output is not its value's type"
-            )
+        assert self.depth <= len(input_cardinality), (
+            f"ProjectionNode depth {self.depth} is past its input's cardinality"
+        )
+        context = input_cardinality[: self.depth]
+        assert same_cardinality(value_cardinality[: self.depth], context), (
+            f"ProjectionNode value at {value_cardinality} does not start with its input's "
+            f"first {self.depth} axes {context}"
+        )
+        assert same_type(self.output_type, self.value.output_type), (
+            "ProjectionNode output is not its value's type"
+        )
 
 
 @dataclass(eq=False)
@@ -245,23 +210,27 @@ class FieldAccessNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class LiftNode(AbstractLQPNode):
-    """Materializes a producer at the cardinality of `donor`, followed by the
-    producer's levels past `zip_depth`.
+    """Materializes a producer at the first `depth` levels of `donor`'s
+    cardinality, followed by the producer's levels past `zip_depth`.
 
     The first `zip_depth` levels of producer and donor are paired (zipped);
-    the producer is repeated (broadcast) over the donor's remaining levels.
-    The executor reads only the donor value's lengths; the donor's data is
-    otherwise irrelevant to the lifted result.
+    the producer is repeated (broadcast) over the donor's next levels, up to
+    `depth`. The executor reads only the donor value's lengths; the donor's
+    data is otherwise irrelevant to the lifted result.
     """
 
     producer: LQPNode
     donor: LQPNode
     zip_depth: int
+    depth: int
 
     def __post_init__(self) -> None:
         producer_cardinality = cardinality_of(self.producer.output_type)
-        donor_cardinality = cardinality_of(self.donor.output_type)
-        assert 0 <= self.zip_depth < len(donor_cardinality), (
+        donor_cardinality = cardinality_of(self.donor.output_type)[: self.depth]
+        assert self.depth <= len(cardinality_of(self.donor.output_type)), (
+            f"LiftNode depth {self.depth} is past its donor's cardinality"
+        )
+        assert 0 <= self.zip_depth < self.depth, (
             f"zip_depth {self.zip_depth} leaves no donor level to add to {donor_cardinality}"
         )
         assert same_cardinality(
