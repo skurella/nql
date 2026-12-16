@@ -575,10 +575,8 @@ class Builder:
         result = function.build(call)
 
         # The nodes the function built that no query text produced, such as
-        # its own node, span the call. A scalar function builds only its own
-        # node, which `visit` gives the call's span, and casts and lifts,
-        # which take their argument's, so there is nothing more to give.
-        CallSpanVisitor(self._spans, span, built_before_call).visit(result)
+        # its own node, span the call.
+        _CallSpanVisitor(self._spans, span, built_before_call).visit(result)
 
         # Every given argument is built, so its errors are reported and it has
         # a type to show.
@@ -921,7 +919,7 @@ class _NodeSpans:
         return len(self._entries) if entry is None else entry[2]
 
 
-class CallSpanVisitor(LQPVisitor[None]):
+class _CallSpanVisitor(LQPVisitor[None]):
     """Gives a call's span to the nodes its function built that have none. It
     visits the call's result and, through slots, the nodes it reads, but
     neither visits nor goes through the nodes `built_before_call` accepts: nodes

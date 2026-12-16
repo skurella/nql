@@ -91,8 +91,10 @@ class Call(ABC):
 
     @abstractmethod
     def arguments(self) -> tuple[Argument, ...]:
-        """Every argument of the call, in the order of the parameters
-        it binds, each built in the call's scope."""
+        """Every argument of the call, in the order of the parameters it
+        binds, each built in the call's scope. The call gives every one: a
+        function with a parameter a call may leave out asks for its
+        arguments one by one."""
 
     @abstractmethod
     def lift(self, producer: lqp.LQPNode, donor: lqp.LQPNode, span: Span) -> lqp.LQPNode:
