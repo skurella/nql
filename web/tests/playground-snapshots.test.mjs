@@ -179,10 +179,9 @@ function planGraph(graph) {
     lines.push(`  ${parts.join("  ")}${otherSuffix(nodeRest)}`);
   }
   for (const edge of edges) {
-    const { source, target, role, shape, passed_by, ...edgeRest } = edge;
+    const { source, target, role, shape, ...edgeRest } = edge;
     const shapeText = "shape" in edge ? ` shape=${showValue(shape)}` : "";
-    const passedByText = "passed_by" in edge ? ` passed_by=${showValue(passed_by)}` : "";
-    lines.push(`  %${source} -> %${target} ${role}${shapeText}${passedByText}${otherSuffix(edgeRest)}`);
+    lines.push(`  %${source} -> %${target} ${role}${shapeText}${otherSuffix(edgeRest)}`);
   }
   return lines;
 }

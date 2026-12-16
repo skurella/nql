@@ -41,8 +41,7 @@ def lqp_graph(
     same post-order walk, each shared node emitted once. `alignments` names the
     output type's cardinality, outermost first; empty for a singleton.
     A lift also carries its `zip_depth`, and an assert_present and a
-    list_literal their `depth`. Each argument edge of a function also has
-    `passed_by`, how its parameter is passed: "position" or "name".
+    list_literal their `depth`.
     `type_tree` is the output type as a schema-style tree. With `source_span`
     (e.g. `Builder.source_span`), nodes carry the `span` of query text they
     came from. Pass the `type_formatter` given to `format_lqp` to share its
@@ -62,19 +61,6 @@ def _is_shape_slot(node: lqp.LQPNode, slot: Slot) -> bool:
             return slot.attribute == "donor"
         case _:
             return False
-
-
-def _passed_by(node: lqp.LQPNode, position: int, slot: Slot) -> str | None:
-    """How the parameter `slot` fills is passed, "position" or "name", for a
-    function's argument; the visitor makes a function's slots in the order
-    of its signature's parameters, each with its name as role."""
-    match node:
-        case lqp.FunctionNode(signature=signature):
-            parameter = signature.parameters[position]
-            assert parameter.name == slot.role, "FunctionNode slots follow its parameters"
-            return parameter.passed_by.value
-        case _:
-            return None
 
 
 class _PlanGraphVisitor(LQPVisitor[int]):
@@ -150,14 +136,12 @@ class _PlanGraphVisitor(LQPVisitor[int]):
         if span is not None:
             entry["span"] = {"start": span.start, "end": span.end}
         self.nodes.append(entry)
-        for position, slot in enumerate(slots):
+        for slot in slots:
             edge: dict[str, Any] = {
                 "source": self.visit(slot.child),
                 "target": idx,
                 "role": slot.role,
             }
-            if (passed_by := _passed_by(node, position, slot)) is not None:
-                edge["passed_by"] = passed_by
             if _is_shape_slot(node, slot):
                 edge["shape"] = True
             self.edges.append(edge)

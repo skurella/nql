@@ -29,8 +29,8 @@ def test_shared_node_appears_once(catalog: SchemaCatalog) -> None:
     assert kinds == ["literal", "literal", "cast", "function", "projection"]
     assert graph["edges"] == [
         {"source": 1, "target": 2, "role": "operand"},
-        {"source": 0, "target": 3, "role": "left", "passed_by": "position"},
-        {"source": 2, "target": 3, "role": "right", "passed_by": "position"},
+        {"source": 0, "target": 3, "role": "left"},
+        {"source": 2, "target": 3, "role": "right"},
         {"source": 0, "target": 4, "role": "price"},
         {"source": 1, "target": 4, "role": "qty"},
         {"source": 3, "target": 4, "role": "total"},
@@ -228,27 +228,18 @@ def test_filter_and_projection_span_their_own_text(
     assert (kind, text) in spans_by_kind(source, catalog)
 
 
-def passed_by_of_function_edges(query: str, catalog: SchemaCatalog) -> list[tuple[str, str]]:
+def function_edge_roles(query: str, catalog: SchemaCatalog) -> list[str]:
     _, graph = build(query, catalog)
-    return [(e["role"], e["passed_by"]) for e in graph["edges"] if "passed_by" in e]
+    return [e["role"] for e in graph["edges"]]
 
 
-def test_a_function_edge_says_how_its_parameter_is_passed(catalog: SchemaCatalog) -> None:
-    assert passed_by_of_function_edges("1 + 2", catalog) == [
-        ("left", "position"),
-        ("right", "position"),
-    ]
-    assert passed_by_of_function_edges("struct(name: text, mark: int)", catalog) == [
-        ("name", "name"),
-        ("mark", "name"),
-    ]
+def test_a_function_edge_is_labelled_with_its_parameter_name(catalog: SchemaCatalog) -> None:
+    assert function_edge_roles("1 + 2", catalog) == ["left", "right"]
+    assert function_edge_roles("struct(name: text, mark: int)", catalog) == ["name", "mark"]
 
 
-def test_a_field_named_like_another_edge_label_is_passed_by_name(catalog: SchemaCatalog) -> None:
-    assert passed_by_of_function_edges("struct(donor: int, input: text)", catalog) == [
-        ("donor", "name"),
-        ("input", "name"),
-    ]
+def test_a_field_named_like_another_edge_label_keeps_its_name(catalog: SchemaCatalog) -> None:
+    assert function_edge_roles("struct(donor: int, input: text)", catalog) == ["donor", "input"]
 
 
 def test_struct_without_arguments_has_no_edge(catalog: SchemaCatalog) -> None:
