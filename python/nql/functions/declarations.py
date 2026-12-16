@@ -27,6 +27,7 @@ from nql.functions.signatures import (
     bind_signatures,
     check_signatures,
     choose_signature,
+    positional_count,
 )
 from nql.planner import lqp
 from nql.span import Span
@@ -125,7 +126,7 @@ class Call(ABC):
     @abstractmethod
     def set_span(self, node: lqp.LQPNode, span: Span) -> None:
         """Shows `node`, which the function built, as coming from `span` of
-        the query. A node a list function built and leaves without a span
+        the query. A node a function built and leaves without a span
         shows the call's."""
 
     @abstractmethod
@@ -142,8 +143,9 @@ class Function(ABC):
 
     `build` types a call and builds its LQP node. It asks the call for each
     argument when it needs it, so it decides the order of its checks, and
-    whether it asks for an argument built in the call's scope (`argument`) or
-    one applied to each element of a list (`apply_argument`)."""
+    whether it asks for an argument built in the call's scope (`argument`,
+    or `arguments` for all of them) or one applied to each element of a list
+    (`apply_argument`)."""
 
     name: str
 
@@ -223,12 +225,13 @@ class ScalarFunction(Function, ScalarOp):
     def __post_init__(self) -> None:
         super().__post_init__()
 
-        # Signatures with as many parameters bind a call alike.
+        # Signatures with as many positional parameters bind a call alike.
         parameter_lists = self.parameter_lists()
         for first, second in itertools.combinations(parameter_lists, 2):
-            if len(first) == len(second):
+            if positional_count(first) == positional_count(second):
                 assert _bound_alike(first, second), (
-                    f"{self.name}: signatures with {len(first)} parameter(s) name them differently"
+                    f"{self.name}: signatures with {positional_count(first)} positional"
+                    " parameter(s) name them differently"
                 )
 
     def parameter_lists(self) -> tuple[tuple[Parameter[object], ...], ...]:

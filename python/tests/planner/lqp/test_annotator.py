@@ -11,7 +11,8 @@ from nql.functions.declarations import ScalarFunction
 from nql.functions.kernels import ScalarApply, ScalarOp
 from nql.functions.signatures import Signature
 from nql.planner import ast, lqp
-from nql.planner.lqp.builder import Builder
+from nql.planner.lqp.builder import Builder, CallSpanVisitor
+from nql.planner.lqp.visitor import Slot
 from nql.planner.parser import Parser
 from nql.types.cardinality import Axis
 from nql.types.catalog import Conversion, TypeCatalog
@@ -383,3 +384,22 @@ def test_not_with_parentheses_is_the_operator(parser: Parser) -> None:
     plan = _build("not(true)", parser)
     assert isinstance(plan, lqp.FunctionNode)
     assert plan.signature.declared_by is default_catalog.SCALAR_FUNCTIONS["not"]
+
+
+def test_long_operator_chain_visits_each_node_once_per_call(
+    parser: Parser, catalog: SchemaCatalog, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A call's span visitor stops at its arguments, so a left-nested chain
+    of n operators visits O(n) nodes in all, not O(n^2)."""
+    visited = 0
+    original = CallSpanVisitor.visit_node
+
+    def counting(self: CallSpanVisitor, node: lqp.LQPNode, slots: tuple[Slot, ...]) -> None:
+        nonlocal visited
+        visited += 1
+        original(self, node, slots)
+
+    monkeypatch.setattr(CallSpanVisitor, "visit_node", counting)
+    terms = 100
+    Builder(catalog).build(parser.parse(" + ".join(["1"] * terms)))
+    assert visited <= 4 * terms
