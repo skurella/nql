@@ -97,3 +97,5 @@ differential executor test old _project vs Struct+Projection on nulls/errors/emp
 Review round 1 fixes applied: group keys through `it.(it).f`; docs (operator-cardinality table, lifts, worked-examples, rewrites-compared, name-lowering), `StructNode.empty()`, `ProjectionNode.is_donor`.
 
 Review round 2: no substantive findings; name-lowering sentence fixed. Plan graph edge-fit fix added. Leftovers for handover: projected_value assumes a projection equals its value (optional-steps change must revisit); group matches the lifted-{} shape and builds its own lift.
+
+PR #183 opened. Tooling re-adds the Claude Code footer to the description on every edit: on merge, pass the description without it as the squash body.
