@@ -257,3 +257,16 @@ field inside a struct is asked then.
   only when the PR itself changed or the rebase changes it fundamentally;
   every push re-runs CI. For #155: push after a commit's content changes,
   not after a plain rebase onto main.
+- #178 ("A parameter is one record", 3adc517) landed. The four commits are
+  ported onto it locally (branch `sort-rebuild-178` in the work worktree:
+  da6a6a1, 2cf1255, 955cc9b, 142766b; each passes ruff, pyright, pytest).
+  `ScalarSignature.parameters` are `Parameter[NqlType]` records (no
+  `parameter_names`); declared `Signature[Apply]` keeps #178's records
+  and drops its declarer binding; `Default.ELEMENT` lives in
+  `signatures.py`; `SortFunction` declares `parameters` with
+  `positional_parameter`/`named_parameter`. Not pushed (new rule): the
+  push goes with the next change to #155.
+- Owner on desc inside a struct: prefers that it counts; asked whether it
+  needs more code. Offered option 1 (sort reads directions from the key's
+  plan, into structs written in `by:`) vs option 2 (direction in struct
+  field types); recommended 1. Waiting.
