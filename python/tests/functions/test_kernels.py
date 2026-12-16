@@ -52,9 +52,16 @@ def test_an_operator_binds_the_signatures_it_declares() -> None:
     assert signature.declared_by is negate
 
 
-def test_a_scalar_op_takes_one_or_two_parameters() -> None:
+def test_a_scalar_op_takes_one_or_more_parameters() -> None:
     signature: Signature[ScalarOp, ScalarApply] = Signature(
         positional(a=INT, b=INT, c=INT), INT, _negate
     )
-    with pytest.raises(AssertionError, match=r"not one of \[1, 2\]"):
+    assert ScalarOp("f", (signature,), takes_null_and_error_elements=False).signatures == (
+        signature,
+    )
+
+
+def test_a_scalar_op_without_parameters_is_rejected() -> None:
+    signature: Signature[ScalarOp, ScalarApply] = Signature((), INT, _negate)
+    with pytest.raises(AssertionError, match=r"takes 0 parameter\(s\), fewer than 1"):
         ScalarOp("f", (signature,), takes_null_and_error_elements=False)

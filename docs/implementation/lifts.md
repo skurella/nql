@@ -26,8 +26,8 @@ alignments are never compared:
   `d < len(K)`. A table read inside a row (`d = 0`) is the whole
   table; a field of an outer current element is that element's field.
 - **A literal** is lifted to `K` with `zip_depth` 0.
-- **A binary operator** needs at least one operand at exactly `K`, one
-  value per row; it is lifted to the other with `zip_depth = len(K)`.
+- **A scalar function's argument** at exactly `K`, one value per row, is
+  lifted to the one that is a list with `zip_depth = len(K)`.
 
 So a name read inside a more deeply many-shaped context is lifted
 where it is read:
@@ -43,8 +43,8 @@ cardinality.
 
 Users still get the expected behavior for expressions like `age * 2`,
 but not because `FunctionNode` performs hidden cardinality widening:
-inside `K`, the operand at exactly `K` is lifted to the other. Two
-operands that are both lists in each row are an error
+inside `K`, the operands at exactly `K` are lifted to the one that is a
+list. Two operands that are both lists in each row are an error
 ([operators](../language/operators.md#at-most-one-list-operand)).
 
 | `K` | original left | original right | LQP inputs to binary op | result | Meaning |
