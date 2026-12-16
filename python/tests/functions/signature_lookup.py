@@ -10,14 +10,11 @@ from nql.types.element import ElementType, PrimitiveType
 from nql.values import Value
 
 
-def positional(
-    types: tuple[PrimitiveType, ...], names: tuple[str, ...]
-) -> tuple[Parameter[PrimitiveType], ...]:
-    """Parameters named `names` of the element types `types`, passed by
-    position."""
+def positional(**elements: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
+    """Parameters passed by position, each named by its keyword and of the
+    element type it is given."""
     return tuple(
-        Parameter(name, type, PassedBy.POSITION, None)
-        for name, type in zip(names, types, strict=True)
+        Parameter(name, element, PassedBy.POSITION, None) for name, element in elements.items()
     )
 
 

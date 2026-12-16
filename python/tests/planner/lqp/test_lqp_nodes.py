@@ -479,7 +479,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             _undeclared_signature(
                 SCALAR_FUNCTIONS["+"],
                 Signature(
-                    positional((INT, INT), ("left", "right")),
+                    positional(left=INT, right=INT),
                     INT,
                     _binary_signature("+", INT, INT).apply,
                 ),
@@ -521,9 +521,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             NqlType(BOOL, optional=False),
             _undeclared_signature(
                 SCALAR_FUNCTIONS["not"],
-                Signature(
-                    positional((BOOL,), ("operand",)), BOOL, _unary_signature("not", BOOL).apply
-                ),
+                Signature(positional(operand=BOOL), BOOL, _unary_signature("not", BOOL).apply),
             ),
             (bools(),),
         ),

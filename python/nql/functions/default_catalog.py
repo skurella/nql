@@ -118,9 +118,9 @@ def _operands(left: PrimitiveType, right: PrimitiveType) -> tuple[Parameter[Prim
     )
 
 
-def _operand(type: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
+def _operand(element: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
     """The parameter of a unary operator or of an aggregate."""
-    return (Parameter("operand", type, PassedBy.POSITION, None),)
+    return (Parameter("operand", element, PassedBy.POSITION, None),)
 
 
 def _arithmetic_signatures(

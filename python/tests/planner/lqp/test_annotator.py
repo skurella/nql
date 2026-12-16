@@ -244,8 +244,8 @@ def test_a_tie_between_operator_signatures_is_ambiguous(parser: Parser) -> None:
     """With `int -> float` and `int -> decimal` both implicit,
     `1 + 1` fits `+` on floats and on decimals alike."""
     float_and_decimal: tuple[Signature[ScalarOp, ScalarApply], ...] = (
-        Signature(positional((FLOAT, FLOAT), ("left", "right")), FLOAT, _identity_binary),
-        Signature(positional((_DECIMAL, _DECIMAL), ("left", "right")), _DECIMAL, _identity_binary),
+        Signature(positional(left=FLOAT, right=FLOAT), FLOAT, _identity_binary),
+        Signature(positional(left=_DECIMAL, right=_DECIMAL), _DECIMAL, _identity_binary),
     )
     functions = FunctionCatalog(
         {"+": ScalarFunction("+", float_and_decimal, takes_null_and_error_elements=False)}
@@ -305,14 +305,14 @@ def _functions_with_scalar_calls() -> FunctionCatalog:
     name, `sub` with one argument (negation) or two."""
     neg = ScalarFunction(
         "neg",
-        (Signature(positional((INT,), ("operand",)), INT, _negate),),
+        (Signature(positional(operand=INT), INT, _negate),),
         takes_null_and_error_elements=False,
     )
     sub = ScalarFunction(
         "sub",
         (
-            Signature(positional((INT,), ("operand",)), INT, _negate),
-            Signature(positional((INT, INT), ("left", "right")), INT, _subtract),
+            Signature(positional(operand=INT), INT, _negate),
+            Signature(positional(left=INT, right=INT), INT, _subtract),
         ),
         takes_null_and_error_elements=False,
     )
@@ -364,7 +364,7 @@ def test_an_operator_without_a_signature_for_its_operands_is_unknown(parser: Par
     """A catalog whose `-` only subtracts has no unary `-`."""
     minus = ScalarFunction(
         "-",
-        (Signature(positional((INT, INT), ("left", "right")), INT, _subtract),),
+        (Signature(positional(left=INT, right=INT), INT, _subtract),),
         takes_null_and_error_elements=False,
     )
     functions = FunctionCatalog({"-": minus})

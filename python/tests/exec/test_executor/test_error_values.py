@@ -27,7 +27,7 @@ def test_an_operator_implementation_that_raises_gives_an_error_value(
     int_type = NqlType(INT, optional=False)
     operand = lqp.LiteralNode(int_type, 1)
     raising_signature: Signature[ScalarOp, ScalarApply] = Signature(
-        positional((INT,), ("operand",)), INT, _raise
+        positional(operand=INT), INT, _raise
     )
     # Declaring the operator binds the signature to it.
     ScalarOp(

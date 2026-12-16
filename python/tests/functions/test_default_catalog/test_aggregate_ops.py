@@ -158,8 +158,8 @@ def test_a_tie_between_signatures_is_ambiguous() -> None:
     avg = ScalarAggregateFunction(
         "avg",
         signatures=(
-            Signature(positional((FLOAT,), ("operand",)), FLOAT, _identity_fold),
-            Signature(positional((decimal,), ("operand",)), decimal, _identity_fold),
+            Signature(positional(operand=FLOAT), FLOAT, _identity_fold),
+            Signature(positional(operand=decimal), decimal, _identity_fold),
         ),
         optional_result=True,
         takes_error_elements=False,

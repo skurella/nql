@@ -24,7 +24,7 @@ def test_a_function_from_the_builders_catalog_is_typed_built_and_run() -> None:
     passed to the builder is all a query needs."""
     product = ScalarAggregateFunction(
         "product",
-        signatures=(Signature(positional((INT,), ("operand",)), INT, _apply_product),),
+        signatures=(Signature(positional(operand=INT), INT, _apply_product),),
         optional_result=False,
         takes_error_elements=False,
     )

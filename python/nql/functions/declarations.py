@@ -6,7 +6,7 @@ through them; what a node holds for the executor is in
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from nql.errors import AnnotationError, UnsupportedError, singleton_message
 from nql.functions.kernels import (
@@ -59,8 +59,8 @@ class Argument:
 class Call(ABC):
     """A call of a function, as the function's `build` sees it: the
     call's span and context K, the type catalog, and its arguments, each
-    built when the function asks for it. A function asks for each argument the call gives exactly
-    once."""
+    built when the function asks for it. A function asks for each argument
+    the call gives exactly once."""
 
     @property
     @abstractmethod
@@ -83,8 +83,8 @@ class Call(ABC):
 
     @abstractmethod
     def argument(self, name: str) -> Argument:
-        """The argument `name` built in the call's scope: its LQP and where the query writes
-        it."""
+        """The argument `name` built in the call's scope: its LQP and where
+        the query writes it."""
 
     @abstractmethod
     def positional_arguments(self) -> tuple[Argument, ...]:
@@ -113,9 +113,9 @@ class Call(ABC):
         it: lqp.LQPNode | None = None,
         example: str,
     ) -> lqp.ProjectionNode:
-        """The projection of argument `name`, a struct, applied to each element of
-        `to`, whose fields are in scope by name; its binder, or `it`, names
-        the element. Given `it`, a node whose cardinality starts with `to`'s,
+        """The projection of argument `name`, a struct, applied to each
+        element of `to`, whose fields are in scope by name; its binder, or
+        `it`, names the element. Given `it`, a node whose cardinality starts with `to`'s,
         the argument binds `it`, or its binder's name, to it instead of the
         element, and its elements' fields are in scope by name, as
         lists when `it` is longer than `to`; `*` expands them (`group`'s
@@ -130,8 +130,8 @@ class Call(ABC):
 
     @abstractmethod
     def function_span(self, name: str, field: str) -> Span:
-        """The span of the field of the argument `name`, already
-        applied to each element of a list, that produced its output field `field`."""
+        """The span of the field of the argument `name`, already applied to
+        each element of a list, that produced its output field `field`."""
 
 
 @dataclass(frozen=True)
@@ -151,6 +151,37 @@ class Function(ABC):
     def build(self, call: Call) -> lqp.LQPNode: ...
 
 
+def _check_list_parameters(parameters: tuple[Parameter[None], ...]) -> None:
+    """Asserts that a list function's parameters have unique names, those
+    passed by position come before those passed by name, and each passed by
+    name has a default, which a call that leaves it out takes."""
+    names = tuple(parameter.name for parameter in parameters)
+    assert len(set(names)) == len(names), f"parameter names {names} repeat a name"
+    passed_by_name = False
+    for parameter in parameters:
+        match parameter.passed_by:
+            case PassedBy.POSITION:
+                assert not passed_by_name, (
+                    f"parameter {parameter.name!r} is passed by position after one passed by name"
+                )
+            case PassedBy.NAME:
+                passed_by_name = True
+                assert parameter.default is not None, (
+                    f"parameter {parameter.name!r} is passed by name and has no default"
+                )
+
+
+def positional_parameter(name: str) -> Parameter[None]:
+    """A list function's parameter passed by position."""
+    return Parameter(name, None, PassedBy.POSITION, None)
+
+
+def named_parameter(name: str, default: Default) -> Parameter[None]:
+    """A list function's parameter passed by name, which takes `default` when
+    a call leaves it out."""
+    return Parameter(name, None, PassedBy.NAME, default)
+
+
 @dataclass(frozen=True)
 class ListFunction(Function):
     """A function that takes its input whole at its enclosing context K: an
@@ -159,6 +190,11 @@ class ListFunction(Function):
     those passed by name."""
 
     parameters: ClassVar[tuple[Parameter[None], ...]]
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if "parameters" in vars(cls):
+            _check_list_parameters(cls.parameters)
 
 
 @dataclass(frozen=True)
@@ -275,7 +311,7 @@ class AggregateFunction(ListFunction, Aggregate):
     them with the same code. Each subclass is one way of finding the
     signature for an element."""
 
-    parameters = (Parameter("operand", None, PassedBy.POSITION, None),)
+    parameters = (positional_parameter("operand"),)
 
     def build(self, call: Call) -> lqp.LQPNode:
         """
@@ -389,10 +425,10 @@ class ScalarAggregateFunction(AggregateFunction):
             )
         if element_of(element).optional:
             return f"aggregate '{self.name}' takes a list of elements that are not optional"
-        (parameter,) = declared.parameter_types
+        (parameter,) = declared.parameters
         return AggregateSignature(
             declared_by=self,
-            element=NqlType(parameter, optional=False),
+            element=NqlType(parameter.type, optional=False),
             result=NqlType(declared.result, optional=self.optional_result),
             apply=declared.apply,
         )
@@ -439,9 +475,9 @@ class GroupFunction(ListFunction):
     """Partitions the immediate elements of its input by a key, `group`."""
 
     parameters = (
-        Parameter("input", None, PassedBy.POSITION, None),
-        Parameter("by", None, PassedBy.NAME, Default.ALL_FIELDS),
-        Parameter("into", None, PassedBy.NAME, Default.IT_AS_VALUE),
+        positional_parameter("input"),
+        named_parameter("by", Default.ALL_FIELDS),
+        named_parameter("into", Default.IT_AS_VALUE),
     )
 
     def build(self, call: Call) -> lqp.LQPNode:
@@ -622,7 +658,7 @@ class GroupFunction(ListFunction):
 class FlattenFunction(ListFunction):
     """Concatenates every axis of its input past K into one list, `flatten`."""
 
-    parameters = (Parameter("input", None, PassedBy.POSITION, None),)
+    parameters = (positional_parameter("input"),)
 
     def build(self, call: Call) -> lqp.LQPNode:
         """`flatten(x)` concatenates every axis of `x` past the enclosing
@@ -660,7 +696,7 @@ class FlattenFunction(ListFunction):
 class HasValueFunction(ListFunction):
     """`has_value(x)`: whether `x` is present."""
 
-    parameters = (Parameter("operand", None, PassedBy.POSITION, None),)
+    parameters = (positional_parameter("operand"),)
 
     def build(self, call: Call) -> lqp.LQPNode:
         """`has_value(x)` tests `x` once per row of the enclosing context K,
