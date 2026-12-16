@@ -20,7 +20,7 @@
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %1 = field_access %0 "title" : text @ (A,)
     %2 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %3 = lift %2 to %0 depth 1 zip_depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
     %4 = field_access %3 "lectures" : {week: int, title: text} @ (A, A, B)
     %5 = flatten %4 : {week: int, title: text} @ (A, D)
     %6 = aggregate count %5 : int @ (A,)
@@ -229,7 +229,7 @@
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
     %1 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
     %2 = field_access %1 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
-    %3 = lift %0 to %2 depth 2 zip_depth 0 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, B, A)
+    %3 = lift %0 to %2 zip_depth 0 depth 2 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A, B, A)
     %4 = field_access %3 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B, A, B)
     %5 = field_access %4 "modules" : {code: text, credits: int} @ (A, B, A, B, C)
     %6 = flatten %5 : {code: text, credits: int} @ (A, B, D)
@@ -309,7 +309,7 @@
     %3 = flatten %2 : {code: text, credits: int} @ (A, D)
     %4 = aggregate count %3 : int @ (A,)
     %5 = literal 2 : int
-    %6 = lift %5 to %0 depth 1 zip_depth 0 : int @ (A,)
+    %6 = lift %5 to %0 zip_depth 0 depth 1 : int @ (A,)
     %7 = function > (%4, %6) : bool @ (A,)
     %8 = filter %0 by %7 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (E,)
     %9 = field_access %8 "name" : text @ (E,)
@@ -341,7 +341,7 @@
     %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
     %2 = field_access %1 "title" : text @ (A, B)
     %3 = field_access %0 "staff_name" : text @ (A,)
-    %4 = lift %3 to %1 depth 2 zip_depth 1 : text @ (A, B)
+    %4 = lift %3 to %1 zip_depth 1 depth 2 : text @ (A, B)
     %5 = struct {title: %2, staff_name: %4} : {title: text, staff_name: text} @ (A, B)
     %6 = projection %5 over %1 depth 2 : {title: text, staff_name: text} @ (A, B)
     %7 = projection %6 over %0 depth 1 : {title: text, staff_name: text} @ (A, B)
@@ -408,7 +408,7 @@
     %2 = flatten %1 : {week: int, title: text} @ (D,)
     %3 = field_access %2 "week" : int @ (D,)
     %4 = literal 1 : int
-    %5 = lift %4 to %2 depth 1 zip_depth 0 : int @ (D,)
+    %5 = lift %4 to %2 zip_depth 0 depth 1 : int @ (D,)
     %6 = function = (%3, %5) : bool @ (D,)
     %7 = filter %2 by %6 : {week: int, title: text} @ (E,)
     %8 = field_access %7 "title" : text @ (E,)
@@ -619,7 +619,7 @@
     %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
     %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
     %3 = literal False : bool
-    %4 = lift %3 to %2 depth 3 zip_depth 0 : bool @ (A, B, C)
+    %4 = lift %3 to %2 zip_depth 0 depth 3 : bool @ (A, B, C)
     %5 = filter %2 by %4 : {code: text, credits: int} @ (A, B, D)
     %6 = flatten %5 : {code: text, credits: int} @ (E,)
   result:
@@ -642,7 +642,7 @@
   plan:
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
     %1 = literal False : bool
-    %2 = lift %1 to %0 depth 1 zip_depth 0 : bool @ (A,)
+    %2 = lift %1 to %0 zip_depth 0 depth 1 : bool @ (A,)
     %3 = filter %0 by %2 : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (D,)
     %4 = field_access %3 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D, B)
     %5 = field_access %4 "modules" : {code: text, credits: int} @ (D, B, C)
@@ -777,8 +777,8 @@
     %7 = struct {course_title: %5, value: %6} : {course_title: text, value: {student_name: text, grade: int} @ (C,)} @ (B,)
     %8 = field_access %7 "course_title" : text @ (B,)
     %9 = field_access %7 "value" : {student_name: text, grade: int} @ (B, C)
-    %10 = lift %8 to %9 depth 2 zip_depth 1 : text @ (B, C)
-    %11 = lift %9 to %9 depth 2 zip_depth 1 : {student_name: text, grade: int} @ (B, C, C)
+    %10 = lift %8 to %9 zip_depth 1 depth 2 : text @ (B, C)
+    %11 = lift %9 to %9 zip_depth 1 depth 2 : {student_name: text, grade: int} @ (B, C, C)
     %12 = aggregate count %11 : int @ (B, C)
     %13 = field_access %9 "student_name" : text @ (B, C)
     %14 = field_access %9 "grade" : int @ (B, C)

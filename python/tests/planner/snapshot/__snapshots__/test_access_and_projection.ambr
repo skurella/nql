@@ -360,7 +360,7 @@
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
     %1 = field_access %0 "cohort" : int @ (A,)
     %2 = literal 1 : int
-    %3 = lift %2 to %0 depth 1 zip_depth 0 : int @ (A,)
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : int @ (A,)
     %4 = function + (%1, %3) : int @ (A,)
     %5 = struct {next_cohort: %4} : {next_cohort: int} @ (A,)
     %6 = projection %5 over %0 depth 1 : {next_cohort: int} @ (A,)
@@ -463,7 +463,7 @@
   plan:
     %0 = scan 'term' : {name: text, weeks: int}
     %1 = scan 'students' : {name: text, cohort: int} @ (A,)
-    %2 = lift %0 to %1 depth 1 zip_depth 0 : {name: text, weeks: int} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : {name: text, weeks: int} @ (A,)
     %3 = field_access %2 "name" : text @ (A,)
     %4 = struct {name: %3} : {name: text} @ (A,)
     %5 = projection %4 over %2 depth 1 : {name: text} @ (A,)
@@ -539,7 +539,7 @@
   plan:
     %0 = struct {} : {}
     %1 = scan 'students' : {name: text, cohort: int} @ (A,)
-    %2 = lift %0 to %1 depth 1 zip_depth 0 : {} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : {} @ (A,)
     %3 = projection %2 over %1 depth 1 : {} @ (A,)
   result:
     [

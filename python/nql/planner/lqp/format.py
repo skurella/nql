@@ -101,8 +101,8 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f'field_access {self.visit(producer)} "{name}"'
             case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth, depth=depth):
                 expr = (
-                    f"lift {self.visit(producer)} to {self.visit(donor)} depth {depth} "
-                    f"zip_depth {zip_depth}"
+                    f"lift {self.visit(producer)} to {self.visit(donor)} zip_depth {zip_depth} "
+                    f"depth {depth}"
                 )
             case lqp.FilterNode(input=input_node, predicate=predicate):
                 expr = f"filter {self.visit(input_node)} by {self.visit(predicate)}"
