@@ -27,7 +27,8 @@ alignments are never compared:
   table; a field of an outer current element is that element's field.
 - **A literal** is lifted to `K` with `zip_depth` 0.
 - **A scalar function's argument** at exactly `K`, one value per row, is
-  lifted to the one that is a list with `zip_depth = len(K)`.
+  lifted to the argument that is a list, when there is one, with
+  `zip_depth = len(K)`.
 
 So a name read inside a more deeply many-shaped context is lifted
 where it is read:

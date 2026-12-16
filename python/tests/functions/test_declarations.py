@@ -74,7 +74,7 @@ def test_a_list_function_declaring_a_named_parameter_without_a_default_is_reject
         _list_function_declaring(Parameter("by", None, PassedBy.NAME, None, None))
 
 
-# --- a scalar function of three arguments -------------------------------------
+# --- ScalarFunction.build ----------------------------------------------------
 
 _INT_CELL = NqlType(INT, optional=False)
 _OPTIONAL_INT_CELL = NqlType(INT, optional=True)
