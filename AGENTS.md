@@ -127,7 +127,11 @@ These apply to every agent that prepares a PR:
   create. Keep a reviewed branch's commits when rebasing, so the
   reviewer still sees how each comment was addressed; collapse them
   only when replaying them one by one is so complex that the separate
-  commits no longer help.
+  commits no longer help. Push a rebased branch only when that PR
+  itself changed, or the rebase changes it fundamentally: rebasing a
+  stack onto a fix in its bottom PR does not re-push the PRs above,
+  since every push re-runs CI. The owner: "Don't push updates to all
+  PRs just [because] you're rebasing them - it wastes a lot of CI."
 - **Push by explicit refspec.** Push with `git push origin
   <local>:<remote>` and check the remote head with `git ls-remote`
   afterwards: when the local branch name differs from the PR branch, a
