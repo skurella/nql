@@ -1,0 +1,86 @@
+# Projection split: plan
+
+Goal (owner's words): "The projection node becomes a value projection: one value per row of its
+input, and no value where the input row is missing. A struct projection x.{…} puts a struct literal
+node inside it as its value." It "should also deduplicate some code in the LQP builder".
+This PR is a pure refactor: no query's result, error or hover type changes. The "no value where the
+input row is missing" rule is NOT in this PR (it belongs to the later optional-steps change; today
+`rows.{a: f}` over a list of optional structs gives a struct for a null element, and must keep doing so).
+
+## Settled by the owner
+
+1. Every projection step gets a ProjectionNode: `x.(e)` -> Projection(input, value: e) (main builds no
+   node for `x.(e)` today); `x.{f}` is built exactly as `x.({f})` (they already give identical plans
+   on main) -> Projection(input, value: Struct(f)).
+2. The fieldless donor of a step whose elements are lists (`_step_context`) becomes a projection whose
+   value is the singleton `{}`: Projection(input: t at (A, B), value: Struct{} at ()) : {} @ (A,).
+3. Display: node class `StructNode`, text `struct {b: %2, c: %4}`; projection text
+   `projection %5 over %1` (value, then input); plan graph kind `struct` (field-name roles on its
+   edges), projection keeps a dashed shape ("donor") input edge and a `value` edge; landing page plan
+   sample (web/components/LandingPage.tsx) updated.
+
+## Nodes (python/nql/planner/lqp/__init__.py)
+
+- `StructNode(fields)`: one struct per row of its cardinality K; every field starts with K; element not
+  optional; no input. A StructNode with no fields has K == () (it has nothing to give its rows).
+- `ProjectionNode(input, value)`: one value per row of `input`; output type is `value`'s type.
+  General case: input's cardinality is a prefix of value's (the context K), output == value's type.
+  Donor case (only): value is a StructNode with no fields at (), output is `{}` at a cardinality that is
+  a proper prefix of input's.
+
+## Builder (python/nql/planner/lqp/builder.py) — what is deduplicated
+
+- `_struct_projection` removed: `.{b => fields}` is built through the value projection path as
+  `.(b => {fields})` (binder recorded once, element scope from `_element_scope`). Today the two methods
+  set up the same frames in two ways (`push` vs `_element_scope`).
+- `_visit_struct` drops `projection_input = scope.context.input if input_cardinality else None`: a struct
+  is the same node bare, inside a projection, or as a function argument. With no fields in a non-empty
+  context, it is the singleton `{}` lifted to the context (`_lift_to_context`), as a literal is.
+- The projection node's input is the body context's input (`scope.context.input`): the dot source, or
+  the donor when the source's elements are lists.
+- `apply_argument` (function arguments `by:`, `into:`) returns Projection(to, struct).
+- `_step_context` donor built as decision 2.
+- `group`'s output rows (declarations.py): a struct of key + into fields (no projection: no step is
+  written), lifted onto the group node when it has no fields. `group`'s check of key fields reads the
+  fields from the key projection's value (a StructNode, or the lifted empty struct).
+
+## Executor
+
+- StructNode: `_apply_per_row(depth, assemble, *columns)` (depth 0: a dict).
+- ProjectionNode general: `_apply_per_row(len(input axes), lambda _row, v: v, input, value)`, so the
+  input's null lists / error values at its axes propagate as today's `_project` does (input walked with
+  the columns). Donor: `_apply_per_row(len(output axes), lambda _row: {}, input)`.
+- `_project` removed.
+
+## Display / tooling
+
+format.py, visitor.py (slots: projection `input`, `value`; struct `fields`), plan_graph.py
+(`_is_shape_slot`: projection input), web PlanGraph ROLE_KINDS add `struct`; web snapshot regenerated;
+landing page sample; screenshots before/after.
+
+## Docs
+
+Update statements made false: docs/implementation/lqp.md (ProjectionNode sections, example diagram),
+name-lowering.md, invariants.md (#15), operator-cardinality.md; check lifts.md, cardinality.md,
+scope.md. No direction pages.
+
+## Verification
+
+- Full suite; snapshots updated (plan text only — results/errors must not change: check the snapshot
+  diff touches only plan lines).
+- `tools/querydiff.py compare origin/main` on corpus + generated: only `plan` differences, no
+  value/error/kind differences.
+- Playground outputs on origin/main vs branch for every query in python/tests and web examples: results,
+  errors, hover types equal; plan text/graph differ as designed.
+
+## Settled after review
+4. Function arguments (`by:`, `into:`) give the struct alone (StructNode, or `{}` lifted when empty); no projection node.
+Review fixes: group's is_element_field looks through ProjectionNode (add `group(courses, by: {title: it.(title)})`,
+`by: {title: title.(it)}`, `by: {title: it.(c => c.title)}` to corpus); spans: projection of `.{}` gets suffix_span,
+StructNode gets the ast.Struct span (not recorded in _built), empty-struct lift gets the struct span;
+differential executor test old _project vs Struct+Projection on nulls/errors/empty lists at every depth; test `(error).(5)`-like depth-0.
+
+## Status
+- Implementation committed on branch `projection-holds-one-value` (WIP: docs, web, executor differential test, comparisons pending).
+- Open question to owner: rename `field_access` (recommended: keep).
+- Found: 5 snapshot types change alignment letters only (value now listed before input in the plan); check hover types, confirm with owner.
