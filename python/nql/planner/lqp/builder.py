@@ -28,7 +28,7 @@ from nql.planner.scope import (
 )
 from nql.span import Span
 from nql.types import default_catalog
-from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
+from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 from nql.types.catalog import Conversion, TypeCatalog
 from nql.types.element import BOOL, FieldDef, StructType
 from nql.types.type import (
@@ -691,6 +691,9 @@ class Builder:
                     ),
                     struct.span,
                 )
+                assert same_cardinality(
+                    cardinality_of(struct_lqp.output_type), cardinality_of(to.output_type)
+                ), "a function argument's struct is not one per element of what it is applied to"
                 if it is not None:
                     # `it` spans its first read and, when the struct does not
                     # read it, the struct.

@@ -277,6 +277,71 @@
     ]
   '''
 # ---
+# name: test_group_by[courses.{g: group(lectures, by: {a: 42}, into: {b: 1})}]
+  '''
+  query: courses.{g: group(lectures, by: {a: 42}, into: {b: 1})}
+  ast:
+    dot @0:55
+      name_ref "courses" @0:7
+      struct_projection @0:55
+        struct @8:55
+          named_field "g" @9:54
+            call "group" @12:54
+              name_ref "lectures" @18:26
+              named_arg "by" @28:39
+                struct @32:39
+                  named_field "a" @33:38
+                    literal 42 @36:38
+              named_arg "into" @41:53
+                struct @47:53
+                  named_field "b" @48:52
+                    literal 1 @51:52
+  type: {g: {a: int, b: int} @ (D,)} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = literal 42 : int
+    %3 = lift %2 to %1 zip_depth 0 depth 2 : int @ (A, B)
+    %4 = struct {a: %3} : {a: int} @ (A, B)
+    %5 = group %1 by %4 : {key: {a: int}, value: {week: int, title: text} @ (E,)} @ (A, D)
+    %6 = field_access %5 "key" : {a: int} @ (A, D)
+    %7 = field_access %6 "a" : int @ (A, D)
+    %8 = literal 1 : int
+    %9 = lift %8 to %6 zip_depth 0 depth 2 : int @ (A, D)
+    %10 = struct {b: %9} : {b: int} @ (A, D)
+    %11 = field_access %10 "b" : int @ (A, D)
+    %12 = struct {a: %7, b: %11} : {a: int, b: int} @ (A, D)
+    %13 = struct {g: %12} : {g: {a: int, b: int} @ (D,)} @ (A,)
+    %14 = projection %13 over %0 depth 1 : {g: {a: int, b: int} @ (D,)} @ (A,)
+  result:
+    [
+      {
+        "g": [
+          {
+            "a": 42,
+            "b": 1
+          }
+        ]
+      },
+      {
+        "g": [
+          {
+            "a": 42,
+            "b": 1
+          }
+        ]
+      },
+      {
+        "g": [
+          {
+            "a": 42,
+            "b": 1
+          }
+        ]
+      }
+    ]
+  '''
+# ---
 # name: test_group_by[courses.{title, g: group(flatten(courses.lectures), by: {week}).{week, n: count(value)}}]
   '''
   query: courses.{title, g: group(flatten(courses.lectures), by: {week}).{week, n: count(value)}}
@@ -1782,6 +1847,121 @@
         "title": "VLSI Design",
         "value": [
           {}
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_group_by[group(courses, by: {a: 42})]
+  '''
+  query: group(courses, by: {a: 42})
+  ast:
+    call "group" @0:27
+      name_ref "courses" @6:13
+      named_arg "by" @15:26
+        struct @19:26
+          named_field "a" @20:25
+            literal 42 @23:25
+  type: {a: int, value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = literal 42 : int
+    %2 = lift %1 to %0 zip_depth 0 depth 1 : int @ (A,)
+    %3 = struct {a: %2} : {a: int} @ (A,)
+    %4 = group %0 by %3 : {key: {a: int}, value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+    %5 = field_access %4 "key" : {a: int} @ (D,)
+    %6 = field_access %5 "a" : int @ (D,)
+    %7 = field_access %4 "value" : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, E)
+    %8 = struct {a: %6, value: %7} : {a: int, value: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  result:
+    [
+      {
+        "a": 42,
+        "value": [
+          {
+            "labs": [
+              {
+                "room": "Analog Lab",
+                "week": 1
+              },
+              {
+                "room": "Signals Lab",
+                "week": 2
+              }
+            ],
+            "lectures": [
+              {
+                "title": "Continuous-Time Signals",
+                "week": 1
+              },
+              {
+                "title": "Fourier Series",
+                "week": 2
+              },
+              {
+                "title": "Laplace Transforms",
+                "week": 3
+              }
+            ],
+            "staff_name": "Nyquist",
+            "title": "Signals and Systems"
+          },
+          {
+            "labs": [
+              {
+                "room": "Comms Lab",
+                "week": 1
+              },
+              {
+                "room": "Networks Lab",
+                "week": 2
+              }
+            ],
+            "lectures": [
+              {
+                "title": "Entropy",
+                "week": 1
+              },
+              {
+                "title": "Mutual Information",
+                "week": 2
+              },
+              {
+                "title": "Channel Capacity",
+                "week": 3
+              }
+            ],
+            "staff_name": "Shannon",
+            "title": "Information Theory"
+          },
+          {
+            "labs": [
+              {
+                "room": "Clean Room",
+                "week": 1
+              },
+              {
+                "room": "CAD Lab",
+                "week": 2
+              }
+            ],
+            "lectures": [
+              {
+                "title": "CMOS Logic",
+                "week": 1
+              },
+              {
+                "title": "Layout",
+                "week": 2
+              },
+              {
+                "title": "Timing",
+                "week": 3
+              }
+            ],
+            "staff_name": "Mead",
+            "title": "VLSI Design"
+          }
         ]
       }
     ]

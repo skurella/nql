@@ -257,6 +257,9 @@ GROUP_BY_QUERIES = Queries(
         "group(courses, by: {title: title.(it)})",
         "group(courses, by: {title: it.(c => c.title)}, into: {n: count(it)})",
         "group(courses, by: {}, into: {})",
+        # An argument is one struct per element, constant fields included.
+        "group(courses, by: {a: 42})",
+        "courses.{g: group(lectures, by: {a: 42}, into: {b: 1})}",
         "group(students, by: {cohort: it.(it).cohort})",
         "group(students, by: {cohort: it.(x => x).cohort})",
         "group(students, by: {cohort: it.(it).(cohort)})",

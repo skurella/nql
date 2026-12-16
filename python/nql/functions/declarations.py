@@ -114,8 +114,9 @@ class Call(ABC):
     ) -> lqp.LQPNode:
         """The struct of argument `name`, built once per element of `to`,
         whose fields are in scope by name; its binder, or `it`, names the
-        element. It is a `StructNode`, or without fields the struct `{}`
-        lifted to `to`. Given `it`, a node whose cardinality starts with
+        element. Its cardinality is `to`'s: every field is lifted to `to`,
+        so `by: {a: 42}` gives one `{a: 42}` per element of `to`, and
+        `by: {}` one `{}`. Given `it`, a node whose cardinality starts with
         `to`'s, the argument binds `it`, or its binder's name, to it instead
         of the element, and its elements' fields are in scope by name, as
         lists when `it` is longer than `to`; `*` expands them (`group`'s
