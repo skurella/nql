@@ -229,3 +229,14 @@ field inside a struct is asked then.
   comparisons), 127 error texts extended with the field. Branch pushed to
   `sort-prefix-spike` (714ba1b); #155 title and body updated. The PR tool
   re-adds the Claude footer on every edit: tell the owner.
+- Commit 3 review (Fable): no bug; applied: equality-only struct field
+  test, more corpus cases, field paths in errors (`field 'a.t'`), helpers
+  split, `optional_anywhere` moved to `types/type.py`, shared kernel
+  prelude, docs sentence moved, querydiff generator fixes numeric type per
+  field. Web snapshot refreshed at commit 3.
+- Commit 4 (`sort, ascending`, 18b828b) pushed. querydiff vs commit 3:
+  334 error -> ok, 67 error -> error, all queries calling `sort`. Fable
+  review running. Display choice to confirm with the owner: plan-graph
+  edges of `sort` show roles (input, key), as `group`'s do.
+- Next: ask the owner the open desc question (desc on a field inside a
+  struct value), then commit 5.
