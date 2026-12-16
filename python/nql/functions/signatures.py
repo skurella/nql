@@ -17,6 +17,8 @@ class Signature[Declarer, Apply]:
     element of the list it folds), the result's element type, and the
     implementation. Whether the result is optional is decided as for any
     call of it: an operand that is null, `min` of an empty list.
+    `parameter_names` names each parameter, each name once: `left` and
+    `right` for a binary operator; for an aggregate, the name of its operand.
 
     `declared_by` is the operator or aggregate that declares the signature,
     which binds it when it is built (`bind_signatures`), so an LQP node
@@ -26,7 +28,16 @@ class Signature[Declarer, Apply]:
     parameters: tuple[PrimitiveType, ...]
     result: PrimitiveType
     apply: Apply
+    parameter_names: tuple[str, ...] = field(kw_only=True)
     declared_by: Declarer = field(init=False, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        assert len(self.parameter_names) == len(self.parameters), (
+            f"parameter names {self.parameter_names} for parameters {self.parameters}"
+        )
+        assert len(set(self.parameter_names)) == len(self.parameter_names), (
+            f"parameter names {self.parameter_names} repeat a name"
+        )
 
 
 def bind_signatures[Declarer, Apply](

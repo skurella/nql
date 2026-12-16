@@ -434,88 +434,47 @@ class ScanNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
-class BinaryExprNode(AbstractLQPNode):
-    """`left op right`, through `signature`, the one of the operator's
-    signatures the LQP builder chose (the operator is its `declared_by`):
-    the operands' element types are its parameters, and the output's
-    element type is its result."""
+class FunctionNode(AbstractLQPNode):
+    """A call of a scalar function, such as `left + right` or `-operand`,
+    through `signature`, the one of the function's signatures the LQP
+    builder chose (the function is its `declared_by`): the arguments'
+    element types are its parameters, and the output's element type is its
+    result."""
 
     signature: Signature[ScalarOp, ScalarApply]
-    left: LQPNode
-    right: LQPNode
+    arguments: tuple[LQPNode, ...]
 
     def __post_init__(self) -> None:
-        # The signature is one of the operator's, takes the operands'
+        assert self.arguments, "FunctionNode has no arguments"
+
+        # The signature is one of the function's, takes the arguments'
         # elements and types the output.
-        operator = self.signature.declared_by
-        assert any(signature is self.signature for signature in operator.signatures), (
-            f"BinaryExprNode signature {self.signature.parameters} is not one of {operator.name}'s"
+        function = self.signature.declared_by
+        assert any(signature is self.signature for signature in function.signatures), (
+            f"FunctionNode signature {self.signature.parameters} is not one of {function.name}'s"
         )
-        operand_elements = (
-            element_kind(self.left.output_type),
-            element_kind(self.right.output_type),
-        )
-        assert operand_elements == self.signature.parameters, (
-            f"BinaryExprNode signature {self.signature.parameters}"
-            f" does not take its operands {operand_elements}"
+        argument_elements = tuple(element_kind(argument.output_type) for argument in self.arguments)
+        assert argument_elements == self.signature.parameters, (
+            f"FunctionNode signature {self.signature.parameters}"
+            f" does not take its arguments {argument_elements}"
         )
         assert element_kind(self.output_type) == self.signature.result, (
-            "BinaryExprNode output element is not its signature's result"
+            "FunctionNode output element is not its signature's result"
         )
-        # The operands and the output share their axes, and the output is
-        # optional where an operand is.
-        left_cardinality = cardinality_of(self.left.output_type)
-        right_cardinality = cardinality_of(self.right.output_type)
+
+        # The arguments and the output share their axes, and the output is
+        # optional where an argument is.
         output_cardinality = cardinality_of(self.output_type)
-        assert same_cardinality(left_cardinality, right_cardinality) and same_cardinality(
-            right_cardinality, output_cardinality
-        ), (
-            f"BinaryExprNode left {left_cardinality}, right {right_cardinality} "
-            f"and output {output_cardinality} differ"
+        for index, argument in enumerate(self.arguments):
+            argument_cardinality = cardinality_of(argument.output_type)
+            assert same_cardinality(argument_cardinality, output_cardinality), (
+                f"FunctionNode argument {index} {argument_cardinality}"
+                f" differs from output {output_cardinality}"
+            )
+        any_optional = any(element_of(argument.output_type).optional for argument in self.arguments)
+        assert element_of(self.output_type).optional == any_optional, (
+            "FunctionNode output is not optional exactly where an argument is"
         )
-        either_optional = (
-            element_of(self.left.output_type).optional
-            or element_of(self.right.output_type).optional
-        )
-        assert element_of(self.output_type).optional == either_optional, (
-            "BinaryExprNode output is not optional exactly where an operand is"
-        )
-
-
-@dataclass(eq=False)
-class UnaryExprNode(AbstractLQPNode):
-    """`op operand`, through `signature`, the one of the operator's
-    signatures the LQP builder chose (the operator is its `declared_by`):
-    the operand's element type is its parameter, and the output's element
-    type is its result."""
-
-    signature: Signature[ScalarOp, ScalarApply]
-    operand: LQPNode
-
-    def __post_init__(self) -> None:
-        # The signature is one of the operator's, takes the operand's
-        # element and types the output.
-        operator = self.signature.declared_by
-        assert any(signature is self.signature for signature in operator.signatures), (
-            f"UnaryExprNode signature {self.signature.parameters} is not one of {operator.name}'s"
-        )
-        operand_elements = (element_kind(self.operand.output_type),)
-        assert operand_elements == self.signature.parameters, (
-            f"UnaryExprNode signature {self.signature.parameters}"
-            f" does not take its operand {operand_elements}"
-        )
-        assert element_kind(self.output_type) == self.signature.result, (
-            "UnaryExprNode output element is not its signature's result"
-        )
-        # The output keeps the operand's axes and whether it is optional.
-        operand_cardinality = cardinality_of(self.operand.output_type)
-        output_cardinality = cardinality_of(self.output_type)
-        assert same_cardinality(operand_cardinality, output_cardinality), (
-            f"UnaryExprNode operand {operand_cardinality} differs from output {output_cardinality}"
-        )
-        assert (
-            element_of(self.output_type).optional == element_of(self.operand.output_type).optional
-        ), "UnaryExprNode output element optional differs from its operand's"
 
 
 @dataclass(eq=False)
@@ -724,8 +683,7 @@ type LQPNode = (
     | FilterNode
     | GroupByNode
     | FlattenNode
-    | BinaryExprNode
-    | UnaryExprNode
+    | FunctionNode
     | AggregateNode
     | ScanNode
     | CastNode
