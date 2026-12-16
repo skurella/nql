@@ -1,0 +1,8 @@
+[package]
+name = "raw"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+nql = { path = "/home/user/nql/rust/crates/nql" }
+serde_json = "1.0.157"
+[workspace]
