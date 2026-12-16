@@ -28,11 +28,11 @@ Base: branch `list-type-function`.
 
 ## Plan
 
-Paths are under `python/` of branch `list-type-function` at 18c0bf8, unless
-they start with `docs/` or `web/`. `planner/arguments.py` has uncommitted
-edits there (the "passed by position" error, #182); its line numbers are the
-working tree's. Sections 1 to 5 are implementation; the language facts are in
-section 6 and in the questions at the end.
+Paths are under `python/` of branch `list-type-function` at 7572929 (which
+has the "passed by position" error, #182), unless they start with `docs/` or
+`web/`. Sections 1 to 5 are implementation; the language facts are in section
+6 and in the questions at the end. `docs/directions/` is left alone: the
+owner updates it.
 
 ### 1. A variadic parameter, and the signature a call uses
 
@@ -63,8 +63,18 @@ Declaration checks, each an assert where the neighbouring ones are:
 - `_check_list_parameters` (`declarations.py:177-195`): no parameter of a list
   function is variadic (none needs it yet).
 - `_bound_alike` (`declarations.py:327-334`) also compares `variadic`.
-- `check_signatures(…, minimum=1)` (`nql/functions/kernels.py:55`) stays:
-  `struct` declares one parameter.
+  `ScalarAggregateFunction.__post_init__` (`declarations.py:436-442`) uses it
+  against `self.parameters` in place of its own comparison of names.
+- `check_signatures` (`signatures.py:173-194`): `minimum=1`
+  (`nql/functions/kernels.py:55`) stays, as `struct` declares one parameter;
+  its duplicate detection (lines 193-194) compares each parameter's type,
+  `passed_by` and `variadic`, not the types alone.
+- `_operator` (`nql/planner/lqp/builder.py:325`) counts a signature's
+  operands with `positional_count`, not `len(signature.parameters)`.
+- Docstrings this makes false, restated: `Signature` ("A parameter is passed
+  by position and has no default", `signatures.py:59-60`), `ScalarOp` ("each
+  with one or more parameters", `kernels.py:38-41`), `ScalarFunction` ("Its
+  arguments are positional … one or more", `declarations.py:232-234`).
 
 **`bind_arguments`** (`nql/planner/arguments.py:23-97`) expands the variadic
 parameter, so everything after it sees one parameter per argument:
@@ -99,62 +109,79 @@ class CallSignature[Declarer, Apply]:
     parameters: tuple[Parameter[PrimitiveType], ...]
     # __post_init__: none is variadic; each name once; those passed by
     # position come first and are `declared`'s.
-    # Properties: parameter_types (of `parameters`); result, apply and
-    # declared_by (of `declared`).
+    # Properties: parameter_types (of `parameters`); result and declared_by
+    # (of `declared`); apply (section 2).
 
 class Signature:
     def for_call(
-        self, bound: tuple[Parameter[object], ...]
+        self, positional: int, named: tuple[str, ...]
     ) -> CallSignature[Declarer, Apply] | None:
-        """This signature for a call whose arguments `bind_arguments` bound
-        to `bound`: each of `bound` with this signature's type for it, the
-        declared parameter of its name or else the variadic one. None where
-        the call binds another of the function's parameter lists: `bound`
-        has another number of parameters passed by position."""
+        """This signature for a call that gives `positional` arguments by
+        position and then the arguments `named`, in that order: its
+        parameters passed by position, then one parameter per name, the
+        declared one of that name or else the variadic one under that name.
+        None where the call binds another of the function's parameter
+        lists: it has another number of parameters passed by position."""
 ```
 
-The binder's result feeds signature choice:
+The call's argument names come from the binder, so signature choice does not
+bind again:
 
-- `Argument` (`declarations.py:53-58`) gains `parameter: Parameter[object]`,
-  the bound argument's; `_BuilderCall.argument` (`builder.py:643-650`) fills it.
-- `choose_signature(signatures, bound, arguments, type_catalog)`
-  (`signatures.py:130-170`): the candidates are `signature.for_call(bound)`
-  where not None, replacing the count filter (lines 142-144).
-  `SignatureChoice.signature` is the `CallSignature`.
-- Callers: `ScalarFunction.build` (`declarations.py:265`) passes its
-  arguments' parameters; `ScalarAggregateFunction.signature_for`
-  (`declarations.py:450`) passes `self.parameters`, whose names its
-  signatures share (`declarations.py:436-442`).
+- `Argument` (`declarations.py:53-58`) gains `name: str | None`, the name the
+  call gives the argument, None for one given by position;
+  `_BuilderCall.argument` (`builder.py:643-650`) fills it from the bound
+  argument's parameter.
+- `choose_signature(signatures, positional, named, arguments, type_catalog)`
+  (`signatures.py:130-170`): the candidates are
+  `signature.for_call(positional, named)` where not None, replacing the count
+  filter (lines 142-144). `SignatureChoice.signature` is the `CallSignature`.
+- Callers: `ScalarFunction.build` (`declarations.py:265`) passes the count of
+  its arguments without a name and the names of the others;
+  `ScalarAggregateFunction.signature_for` (`declarations.py:450`) passes `1`
+  and `()`.
 - `FunctionNode.signature: CallSignature[ScalarOp, ScalarApply]`
   (`nql/planner/lqp/__init__.py:437-478`): the "is one of the function's"
   assert (lines 452-456) checks `signature.declared`; the argument-types
   assert (lines 457-461) is unchanged, now over one parameter per argument.
 - Unchanged readers, through the properties: the visitor's slot roles
   (`nql/planner/lqp/visitor.py:47-51`), the plan graph's `detail`
-  (`nql/tooling/plan_graph.py:103-104`), the executor's `signature.apply`
-  and `signature.declared_by` (`nql/exec/executor.py:332-340`).
+  (`nql/tooling/plan_graph.py:103-104`), the executor
+  (`nql/exec/executor.py:332-340`).
 
 ### 2. The kernel gets arguments passed by name by keyword
 
-`_pointwise` and `_apply_per_row` (`executor.py:12-58`) stay as they are. The
-`FunctionNode` case (`executor.py:332-340`) wraps the kernel:
+One place knows the convention: `CallSignature.apply`. It takes one element
+per argument, in argument order, and calls the declared kernel with those
+passed by position as they are and those passed by name by keyword:
 
 ```python
-names = tuple(p.name for p in signature.parameters if p.passed_by is PassedBy.NAME)
-positional = len(arguments) - len(names)
+@property
+def apply(self) -> Apply:
+    names = tuple(p.name for p in self.parameters if p.passed_by is PassedBy.NAME)
+    positional = len(self.parameters) - len(names)
 
-def apply(*elements: Value) -> Value:
-    named = dict(zip(names, elements[positional:], strict=True))
-    return signature.apply(*elements[:positional], **named)
+    def bound(*elements: Value) -> Value:
+        named = dict(zip(names, elements[positional:], strict=True))
+        return self.declared.apply(*elements[:positional], **named)
+    ...
 ```
 
+(How this is typed for an aggregate's `Apply`, which takes one list, is for
+the implementer: a call signature without parameters passed by name can
+return `declared.apply` itself.)
+
+- The executor's `FunctionNode` case (`executor.py:332-340`), `_pointwise`
+  and `_apply_per_row` (`executor.py:12-58`) are unchanged. Null and error
+  elements are still handled per argument before the kernel runs
+  (`executor.py:50-56`): `struct(a: (int?)?)` is the execution error "type
+  'int?' is already optional".
 - A Python `**fields` keeps the written order, so `struct`'s kernel sees its
   fields in the order of the call:
   `def _struct_of(**fields: TypeValue) -> Value`.
-- Null and error elements are still handled before the kernel runs
-  (`executor.py:50-56`), per argument: `struct(a: (int?)?)` is the execution
-  error "type 'int?' is already optional".
-- `_typed` (`default_catalog.py:42-57`) also takes and checks `**named`.
+- `_typed` (`default_catalog.py:42-57`): `checked` also takes and checks
+  `**named`, and a third overload, `operation: Callable[..., Value]`, lets
+  pyright accept a kernel with keyword parameters (the two at lines 42-44
+  take one and two positional parameters).
 
 ### 3. No arguments: `struct()`
 
@@ -225,12 +252,20 @@ class TypeValue:
   `function + (%2, %3)` is unchanged.
 - `tests/plan_checks.py:25-43` reads the `%N` references of a line in order,
   so it holds.
-- Plan graph: nothing to change. The edge roles are the call signature's
-  parameter names, so the field names (`visitor.py:47-51`,
-  `plan_graph.py:139-146`). `web/components/PlanGraph.tsx:183` shows a
-  function's roles when it has several inputs; check `struct(name: text, mark:
-  int)` in the playground, and with one field (no role shown, as for a unary
-  operator).
+- Plan graph, Python: the edge roles are the call signature's parameter
+  names, so the field names (`visitor.py:47-51`), with no change. New: each
+  argument edge of a function also exports how its parameter is passed,
+  `"passed_by": "position" | "name"` (`plan_graph.py:139-146`; `PassedBy`'s
+  values), a raw fact; `web/lib/types.ts:55-61` gains the optional field.
+- Plan graph, web: a function with one input hides its role
+  (`web/components/PlanGraph.tsx:189-191`), so `struct(a: int)` and
+  `struct(b: int)` would draw alike. A role passed by name is always shown;
+  a role passed by position keeps today's rule.
+- To check in the playground, with before and after screenshots
+  (`web/AGENTS.md`): `struct()`, a function node with no inbound edge;
+  `struct(a: int)`; `struct(name: text, mark: int)`; `struct(donor: int)` and
+  `struct(input: int)`, whose labels read like those of other edges (a shape
+  edge is labelled "donor", `PlanGraph.tsx:203`).
 
 ### 6. What queries give
 
@@ -243,7 +278,7 @@ cited.
 | `struct(mark: int, name: text)` | `struct(mark: int, name: text)` |
 | `struct()` | `struct()` |
 | `struct(a: list(struct(b: text?))?)?` | `struct(a: list(struct(b: text?))?)?` |
-| `struct(it: int)`, `list(it: int)`, `group(rows, it: {name})` | parse error: 'it' is a reserved word and cannot name a field (today the last two: annotation error "function … has no parameter 'it'") |
+| `struct(it: int)`, `list(it: int)`, `group(rows, it: {name})` | parse error: 'it' is a reserved word and cannot name a field (branch `no-argument-named-it`) |
 | `struct(a: int, a: text)` | annotation error: duplicate argument 'a' (`arguments.py`, `_check_unique_named_arguments`) |
 | `struct(int)` | annotation error: function 'struct' takes 0 positional arguments, got 1 (`arguments.py:69-77`) |
 | `struct(a: 3)` | annotation error: function 'struct' not supported for this type (`declarations.py:266-267`) |
@@ -253,10 +288,9 @@ cited.
 | `struct(a: (int?)?)` | execution error: type 'int?' is already optional |
 | `{t: struct(a: (int?)?), n: 1}.n` | `1` |
 
-**`it:` in the parser.** `named_arg` (`nql/planner/parser.py:265-269`) calls
-`self._reject_it(name_tok, "field")`, as `named_field` does (`:97-99`); the
-error's span is the name. `docs/language/it-and-binders.md:47` gains "or an
-argument"; the comment at `tests/planner/test_parser.py:595` follows.
+**`it:` in the parser: done.** Branch `no-argument-named-it`, on top of
+`list-type-function`, makes `named_arg` (`nql/planner/parser.py:266-269`)
+reject the name as `named_field` does (`:97-99`). This plan builds on it.
 
 ### 7. Docs
 
@@ -294,6 +328,13 @@ argument"; the comment at `tests/planner/test_parser.py:595` follows.
   `count(struct(a: [int, text]))`, `struct(struct: int)`,
   `{struct: 1}.(struct(a: int))`, `1 | struct => struct(a: int)`. The
   pointwise lists have different sizes, an empty one included.
+  - No arguments under lists of different sizes, an empty one included:
+    `[[1], [], [2, 3]].(it.(struct()))`, `rows.(c => struct())`,
+    `rows.{t: struct()}`, `group(rows, by: {t: struct()})`.
+  - Composed: `struct()?`, `list(struct())`, `[struct(), struct(a: int)]`,
+    `struct(a: struct())`, `rows.(struct(a: struct()))`.
+  - Field names: `struct(null: int)`, `struct(donor: int)`.
+  - `group(rows, by: {name}, it: 1)`.
 - `tests/functions/test_signatures.py`: `Parameter`'s variadic checks; the
   `Signature` checks; `for_call` with and without a variadic parameter, and
   None for another count of positional parameters (`-` with one argument);
@@ -303,52 +344,54 @@ argument"; the comment at `tests/planner/test_parser.py:595` follows.
   test file of its own; today's binding tests are in
   `tests/planner/lqp/test_annotator.py`): expansion in written order, none,
   duplicates, a positional argument.
+- `tests/tooling/test_plan_graph.py`: `passed_by` on a function's argument edges.
 - `tests/planner/lqp/test_lqp_nodes.py`: a `FunctionNode` with no arguments
   must be at `()`. `tests/planner/lqp/test_format.py`: the plan text of
   arguments passed by name. `tests/exec/test_executor/`: arguments reach the
   kernel by keyword in written order; a null or error argument.
   `tests/test_values.py:8,31`: `StructKind`'s text and JSON.
-  `tests/planner/test_parser.py:595-613`: `f(it: 1)`.
 - Snapshots: `--snapshot-update` without `-n`/`-k`; `npm run
   test:update-snapshots` in `web/`.
-- `tools/querydiff.py compare <base>`: for the `it:` change, differences only
-  in queries with an argument named `it`, moving from annotation error to
-  parse error; for the variadic machinery, none; for `struct`, only queries
+- `tools/querydiff.py compare <base>`: for the variadic machinery, no
+  difference; for `struct`, only queries
   that call `struct`, moving from "unknown function 'struct'" to the results
   above. The generators write no call of `struct`, so the report says so and
   relies on the family; no generator is added.
 
 ### 9. How it is split
 
-Four PRs, each small enough to review alone:
-
-1. **An argument cannot be named `it`.** The parser change of section 6 with
-   its test and doc line. Independent of the rest.
-2. **A variadic parameter passed by name** (sections 1, 2, 3 and 5). No
-   function of the default catalog uses it, so no query changes and
-   querydiff reports nothing; it is checked through a test catalog, as the
-   three-parameter `clamp` checked scalar functions of any number of
-   arguments. Commits in order: the call signature with `choose_signature`
-   fed by the bound parameters (no variadic yet); `variadic` and the binder's
-   expansion; arguments by keyword and the plan text; no arguments.
-3. **`struct(name: T, …)`** (sections 4, 6, 8 and the first two doc items of
-   section 7): the kind, the catalog entry, the queries.
-4. **Docs write a struct type `struct(name: text)`** (the rest of section 7):
-   `.md` only, so CI skips the Python and web jobs. It can merge at any time.
+- **Done: an argument cannot be named `it`** (branch `no-argument-named-it`).
+- **A variadic parameter passed by name** (sections 1, 2, 3 and 5). No
+  function of the default catalog uses it, so it claims no output change:
+  querydiff reports nothing and `npm run test:update-snapshots` in `web/`
+  gives an empty diff (the playground comparison of plan text, plan graph,
+  hover types, results and errors). The graph's new `passed_by` field is the
+  one export that changes; if the playground snapshot records unknown edge
+  fields, that diff is the field alone and the PR says so. It is checked
+  through a test catalog, as the three-parameter `clamp` checked scalar
+  functions of any number of arguments. Commits in order: the call signature
+  with `choose_signature` given the call's argument names (no variadic yet);
+  `variadic` and the binder's expansion; arguments by keyword and the plan
+  text; no arguments; the graph's `passed_by` and the web rule for roles.
+- **`struct(name: T, …)`** (sections 4, 6, 8 and the first two doc items of
+  section 7): the kind, the catalog entry, the queries. The language tour,
+  the Language page's planned features and the roadmap are not touched:
+  deferred until explicit casts, as the owner decided for types as values.
+  That the deferral covers `struct` is an assumption to confirm (question 4).
+- **Docs write a struct type `struct(name: text)`** (the rest of section 7):
+  `.md` only, so CI skips the Python and web jobs. It can merge at any time.
 
 The call signature is not its own refactor PR: without `variadic` nothing can
-check it, as the refactor plan's review found. It is the first commit of
-PR 2, where `for_call` is tested in the same PR.
+check it, as the refactor plan's review found. It is the first commit of the
+variadic PR, where `for_call` is tested in the same PR.
 
 ## Assumptions for the reviewer to question
 
 Implementation choices made in this plan, none settled by the owner:
 
 - A call signature (`CallSignature`) rather than a wider `SignatureChoice`.
-- `for_call` takes the binder's parameters, rather than both the binder and
-  signature choice calling one shared expansion function.
-- `Argument.parameter` as the way a function's `build` sees what the binder
-  bound.
+- `Argument.name` as the way a function's `build` sees the names the binder
+  bound; `CallSignature.apply` as the one place that passes by keyword.
 - A call with no arguments is a node at `()` lifted to K, rather than a
   `FunctionNode` that holds the context's input as a `ProjectionNode` does.
 - `StructKind.fields` as a tuple of pairs rather than a record per field.
@@ -357,18 +400,21 @@ Implementation choices made in this plan, none settled by the owner:
 
 ## Questions for the owner
 
-1. **Language semantics.** `struct(a: int, a: text)` gives "duplicate
-   argument 'a'", the text of any call. A struct literal `{a: 1, a: 2}` has
-   its own text for a duplicate field. Keep the call's text (this plan), or
-   should `struct` say "field"?
-2. **Language semantics.** `struct(a: int,)`: the grammar allows a trailing
-   comma in any call (`nql/planner/grammar.lark:78-79`), so this is
-   `struct(a: int)`. Stated here only because it is new for a type.
-3. **Implementation (plan display).** The plan text writes a struct type as
-   `{name: text}` (`format.py:32-33`), e.g. `projection {} : {}`. "A struct
-   type is written only `struct(name: text)`" is taken here to cover docs and
-   type values, not the plan's types. Should the plan's types change too? It
-   would be its own PR: every snapshot with a struct changes.
-4. **Implementation (process).** Is the four-PR split right, in particular
-   PR 2 landing the variadic parameter before any function of the default
-   catalog uses it?
+1. **Language.** `struct(a: int, a: text)` gives "duplicate argument 'a'",
+   the text of any call. A struct literal `{a: 1, a: 2}` has its own text for
+   a duplicate field. Keep the call's text (this plan), or should `struct`
+   say "field"?
+2. **Display.** The plan graph always shows the role of an argument passed
+   by name, so `struct(a: int)` shows `a` on its one edge, where a unary
+   operator shows none; the graph export gains `passed_by` per argument
+   edge. A change to how the plan is displayed, to confirm, with screenshots
+   when built.
+3. **Display.** The plan text writes a struct type as `{name: text}`
+   (`format.py:32-33`), e.g. `projection {} : {}`. "A struct type is written
+   only `struct(name: text)`" is taken here to cover docs and type values,
+   not the plan's types. Should the plan's types change too? It would be its
+   own PR: every snapshot with a struct changes.
+4. **Process.** `struct` leaves the language tour, the Language page and the
+   roadmap alone until explicit casts, as for types as values. Confirm.
+5. **Process.** Is the split right, in particular the variadic parameter
+   landing before any function of the default catalog uses it?
