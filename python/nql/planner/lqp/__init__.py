@@ -451,11 +451,12 @@ class FunctionNode(AbstractLQPNode):
         # elements and types the output.
         function = self.signature.declared_by
         assert any(signature is self.signature for signature in function.signatures), (
-            f"FunctionNode signature {self.signature.parameters} is not one of {function.name}'s"
+            f"FunctionNode signature {self.signature.parameter_types}"
+            f" is not one of {function.name}'s"
         )
         argument_elements = tuple(element_kind(argument.output_type) for argument in self.arguments)
-        assert argument_elements == self.signature.parameters, (
-            f"FunctionNode signature {self.signature.parameters}"
+        assert argument_elements == self.signature.parameter_types, (
+            f"FunctionNode signature {self.signature.parameter_types}"
             f" does not take its arguments {argument_elements}"
         )
         assert element_kind(self.output_type) == self.signature.result, (

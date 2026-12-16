@@ -44,7 +44,7 @@ def _binary(name: str, depth: int, left: Value, right: Value) -> Value:
     """`left name right`, where the operands have `depth` axes."""
     element = _ELEMENTS[name]
     operator = SCALAR_FUNCTIONS[name]
-    (signature,) = [s for s in operator.signatures if s.parameters == (element, element)]
+    (signature,) = [s for s in operator.signatures if s.parameter_types == (element, element)]
     operand_type = _operand_type(name, depth)
     catalog = SchemaCatalog()
     catalog.register("left", operand_type, left)
@@ -64,7 +64,7 @@ def _unary(name: str, depth: int, operand: Value) -> Value:
     """`name operand`, where the operand has `depth` axes."""
     element = _ELEMENTS[name]
     operator = SCALAR_FUNCTIONS[name]
-    (signature,) = [s for s in operator.signatures if s.parameters == (element,)]
+    (signature,) = [s for s in operator.signatures if s.parameter_types == (element,)]
     operand_type = _operand_type(name, depth)
     catalog = SchemaCatalog()
     catalog.register("operand", operand_type, operand)

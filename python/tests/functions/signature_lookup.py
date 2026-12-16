@@ -5,9 +5,18 @@ or apply a signature directly."""
 from collections.abc import Callable
 
 from nql.functions.kernels import ScalarOp
-from nql.functions.signatures import Signature
+from nql.functions.signatures import Parameter, PassedBy, Signature
 from nql.types.element import ElementType, PrimitiveType
 from nql.values import Value
+
+
+def positional(**elements: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
+    """Parameters passed by position, each named by its keyword and of the
+    element type it is given."""
+    return tuple(
+        Parameter(name, element, PassedBy.POSITION, None, None)
+        for name, element in elements.items()
+    )
 
 
 def declared_signature[Declarer, Apply](
@@ -16,7 +25,7 @@ def declared_signature[Declarer, Apply](
     """The one of `signatures` whose parameters are exactly `arguments`, or
     None."""
     for signature in signatures:
-        if signature.parameters == arguments:
+        if signature.parameter_types == arguments:
             return signature
     return None
 

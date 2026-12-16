@@ -12,6 +12,7 @@ from nql.types.element import BOOL, ElementType, PrimitiveType, StructType
 from nql.types.type import NqlType, wrap
 from nql.values import ErrorValue, Value
 from tests.catalogs import table_alignment
+from tests.functions.signature_lookup import positional
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [
     TEXT,
@@ -157,8 +158,8 @@ def test_a_tie_between_signatures_is_ambiguous() -> None:
     avg = ScalarAggregateFunction(
         "avg",
         signatures=(
-            Signature((FLOAT,), FLOAT, _identity_fold, parameter_names=("operand",)),
-            Signature((decimal,), decimal, _identity_fold, parameter_names=("operand",)),
+            Signature(positional(operand=FLOAT), FLOAT, _identity_fold),
+            Signature(positional(operand=decimal), decimal, _identity_fold),
         ),
         optional_result=True,
         takes_error_elements=False,

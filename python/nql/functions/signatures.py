@@ -10,6 +10,46 @@ from nql.types.catalog import Conversion, TypeCatalog
 from nql.types.element import ElementType, PrimitiveType
 
 
+class PassedBy(Enum):
+    """How a call gives a parameter its argument."""
+
+    # By its place among the call's arguments.
+    POSITION = "position"
+    # By its name, `by: {status}`.
+    NAME = "name"
+
+
+class Default(Enum):
+    """An argument the LQP builder supplies when a call leaves out a
+    parameter."""
+
+    # The whole element, the `{*}` struct: group's `by:` key.
+    ALL_FIELDS = "all_fields"
+    # The applied-to list as `value`, the `{value: it}` struct: group's `into:`.
+    IT_AS_VALUE = "it_as_value"
+
+
+@dataclass(frozen=True)
+class Parameter[Type]:
+    """A parameter of a function: its name, its `type`, how a call passes it
+    and, for a parameter passed by name, the argument a call that leaves it
+    out takes. `example` is an argument that would do, which an error about
+    an invalid argument shows, or None where the declaration gives none. A
+    signature's parameter has the element type it takes as its `type`; a
+    list function's has `None`, as its arguments are not typed by the
+    declaration."""
+
+    name: str
+    type: Type
+    passed_by: PassedBy
+    default: Default | None
+    example: str | None
+
+    def __post_init__(self) -> None:
+        if self.passed_by is PassedBy.POSITION:
+            assert self.default is None, f"parameter {self.name!r} is positional and has a default"
+
+
 @dataclass(frozen=True)
 class Signature[Declarer, Apply]:
     """An operator or aggregate declared for one list of parameter element
@@ -17,27 +57,32 @@ class Signature[Declarer, Apply]:
     element of the list it folds), the result's element type, and the
     implementation. Whether the result is optional is decided as for any
     call of it: an operand that is null, `min` of an empty list.
-    `parameter_names` names each parameter, each name once: `left` and
-    `right` for a binary operator; for an aggregate, the name of its operand.
+    Each parameter has a name, each name once: `left` and `right` for a
+    binary operator; for an aggregate, the name of its operand. A parameter
+    is passed by position and has no default.
 
     `declared_by` is the operator or aggregate that declares the signature,
     which binds it when it is built (`bind_signatures`), so an LQP node
     holds only the signature. It is left out of comparison, hashing and
     repr, which would otherwise recurse into the declarer's signatures."""
 
-    parameters: tuple[PrimitiveType, ...]
+    parameters: tuple[Parameter[PrimitiveType], ...]
     result: PrimitiveType
     apply: Apply
-    parameter_names: tuple[str, ...] = field(kw_only=True)
     declared_by: Declarer = field(init=False, compare=False, repr=False)
 
     def __post_init__(self) -> None:
-        assert len(self.parameter_names) == len(self.parameters), (
-            f"parameter names {self.parameter_names} for parameters {self.parameters}"
-        )
-        assert len(set(self.parameter_names)) == len(self.parameter_names), (
-            f"parameter names {self.parameter_names} repeat a name"
-        )
+        names = tuple(parameter.name for parameter in self.parameters)
+        assert len(set(names)) == len(names), f"parameter names {names} repeat a name"
+        for parameter in self.parameters:
+            assert parameter.passed_by is PassedBy.POSITION, (
+                f"signature parameter {parameter.name!r} is not passed by position"
+            )
+
+    @property
+    def parameter_types(self) -> tuple[PrimitiveType, ...]:
+        """The element type of each parameter."""
+        return tuple(parameter.type for parameter in self.parameters)
 
 
 def bind_signatures[Declarer, Apply](
@@ -47,7 +92,7 @@ def bind_signatures[Declarer, Apply](
     signature is declared by one operator or aggregate only."""
     for signature in signatures:
         assert not hasattr(signature, "declared_by"), (
-            f"signature {signature.parameters} is already declared by {signature.declared_by}"
+            f"signature {signature.parameter_types} is already declared by {signature.declared_by}"
         )
         object.__setattr__(signature, "declared_by", declarer)
 
@@ -64,13 +109,14 @@ class SignatureChoice[Declarer, Apply]:
     def __post_init__(self) -> None:
         parameters = self.signature.parameters
         assert len(self.conversions) == len(parameters), (
-            f"{len(self.conversions)} conversions for parameters {parameters}"
+            f"{len(self.conversions)} conversions for parameters {self.signature.parameter_types}"
         )
         for conversion, parameter in zip(self.conversions, parameters, strict=True):
             if conversion is not None:
                 assert conversion.implicit, "an implicit cast of a conversion not declared implicit"
-                assert conversion.target == parameter, (
-                    f"a conversion to {conversion.target.name} for a parameter {parameter.name}"
+                assert conversion.target == parameter.type, (
+                    f"a conversion to {conversion.target.name}"
+                    f" for a parameter {parameter.type.name}"
                 )
 
 
@@ -103,9 +149,11 @@ def choose_signature[Declarer, Apply](
     for signature in candidates:
         conversions: list[Conversion | None] = []
         for argument, parameter in zip(arguments, signature.parameters, strict=True):
-            if argument == parameter:
+            if argument == parameter.type:
                 conversions.append(None)
-            elif (conversion := type_catalog.implicit_conversion(argument, parameter)) is not None:
+            elif (
+                conversion := type_catalog.implicit_conversion(argument, parameter.type)
+            ) is not None:
                 conversions.append(conversion)
             else:
                 break
@@ -131,8 +179,8 @@ def check_signatures[Declarer, Apply](
     have the same parameters."""
     for signature in signatures:
         assert len(signature.parameters) in arities, (
-            f"{owner}: signature {signature.parameters} takes"
+            f"{owner}: signature {signature.parameter_types} takes"
             f" {len(signature.parameters)} parameter(s), not one of {sorted(arities)}"
         )
-    parameters = [signature.parameters for signature in signatures]
+    parameters = [signature.parameter_types for signature in signatures]
     assert len(parameters) == len(set(parameters)), f"{owner}: a signature is declared twice"

@@ -46,8 +46,8 @@ def _slots(node: lqp.LQPNode) -> tuple[Slot, ...]:
             return (Slot("input", "input", input_node),)
         case lqp.FunctionNode(signature=signature, arguments=arguments):
             return tuple(
-                Slot("arguments", name, argument)
-                for name, argument in zip(signature.parameter_names, arguments, strict=True)
+                Slot("arguments", parameter.name, argument)
+                for parameter, argument in zip(signature.parameters, arguments, strict=True)
             )
         case lqp.CoalesceNode(value=value, fallback=fallback):
             return (Slot("value", "value", value), Slot("fallback", "fallback", fallback))

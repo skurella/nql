@@ -1,7 +1,8 @@
 """Binding a call's arguments to the parameters of the function it calls."""
 
 from nql.errors import AnnotationError
-from nql.functions.declarations import Default, ListFunction, ScalarFunction
+from nql.functions.declarations import ListFunction, ScalarFunction
+from nql.functions.signatures import Default, PassedBy
 from nql.planner import ast
 from nql.span import Span
 
@@ -13,9 +14,15 @@ def bind_arguments(node: ast.Call, function: ListFunction) -> dict[str, ast.Expr
     duplicate named argument, a named argument the function does not
     have, and the number of positional arguments."""
     _check_unique_named_arguments(node)
+    positional_parameters = [
+        parameter for parameter in function.parameters if parameter.passed_by is PassedBy.POSITION
+    ]
+    named_parameters = [
+        parameter for parameter in function.parameters if parameter.passed_by is PassedBy.NAME
+    ]
 
     # Check that each named argument names a named parameter.
-    named_parameter_names = {parameter.name for parameter in function.named_parameters}
+    named_parameter_names = {parameter.name for parameter in named_parameters}
     for named_arg in node.named_args:
         if named_arg.name not in named_parameter_names:
             raise AnnotationError(
@@ -24,11 +31,11 @@ def bind_arguments(node: ast.Call, function: ListFunction) -> dict[str, ast.Expr
 
     # Check the number of positional arguments; the text says "positional"
     # only where the function also takes named arguments.
-    if len(node.args) != len(function.positional_parameters):
-        kind = "positional argument" if function.named_parameters else "argument"
-        plural = "" if len(function.positional_parameters) == 1 else "s"
+    if len(node.args) != len(positional_parameters):
+        kind = "positional argument" if named_parameters else "argument"
+        plural = "" if len(positional_parameters) == 1 else "s"
         raise AnnotationError(
-            f"function {node.name!r} takes {len(function.positional_parameters)}"
+            f"function {node.name!r} takes {len(positional_parameters)}"
             f" {kind}{plural}, got {len(node.args)}",
             node.span,
         )
@@ -37,13 +44,17 @@ def bind_arguments(node: ast.Call, function: ListFunction) -> dict[str, ast.Expr
     # synthesizing the default of a named parameter the call leaves out.
     arguments = {
         parameter.name: argument
-        for parameter, argument in zip(function.positional_parameters, node.args, strict=True)
+        for parameter, argument in zip(positional_parameters, node.args, strict=True)
     }
     given = {named_arg.name: named_arg.expr for named_arg in node.named_args}
-    for parameter in function.named_parameters:
+    for parameter in named_parameters:
         if parameter.name in given:
             arguments[parameter.name] = given[parameter.name]
         else:
+            if parameter.default is None:
+                raise AnnotationError(
+                    f"function {node.name!r} needs argument {parameter.name!r}", node.span
+                )
             arguments[parameter.name] = _default_argument(parameter.default, node.span)
     return arguments
 

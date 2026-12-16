@@ -19,7 +19,7 @@ from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
 from nql.types.element import BOOL, ElementType, FieldDef, StructType
 from nql.types.type import NqlType, cardinality_of, relative_field_type, wrap
 from tests.catalogs import table_alignment
-from tests.functions.signature_lookup import declared_signature
+from tests.functions.signature_lookup import declared_signature, positional
 
 
 def _over(
@@ -479,10 +479,9 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             _undeclared_signature(
                 SCALAR_FUNCTIONS["+"],
                 Signature(
-                    (INT, INT),
+                    positional(left=INT, right=INT),
                     INT,
                     _binary_signature("+", INT, INT).apply,
-                    parameter_names=("left", "right"),
                 ),
             ),
             (ints(), ints()),
@@ -522,9 +521,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             NqlType(BOOL, optional=False),
             _undeclared_signature(
                 SCALAR_FUNCTIONS["not"],
-                Signature(
-                    (BOOL,), BOOL, _unary_signature("not", BOOL).apply, parameter_names=("operand",)
-                ),
+                Signature(positional(operand=BOOL), BOOL, _unary_signature("not", BOOL).apply),
             ),
             (bools(),),
         ),
