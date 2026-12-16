@@ -15,8 +15,8 @@
     %0 = scan 'mark' : int?
     %1 = literal 1 : int
     %2 = literal 0 : int
-    %3 = function // %1 %2 : int
-    %4 = function + %0 %3 : int?
+    %3 = function // (%1, %2) : int
+    %4 = function + (%0, %3) : int?
     %5 = literal 3 : int
     %6 = coalesce %4 %5 : int
   execution error:
@@ -88,8 +88,8 @@
     %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
     %3 = literal 2 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
-    %5 = function - %1 %4 : int @ (A,)
-    %6 = function // %2 %5 : int @ (A,)
+    %5 = function - (%1, %4) : int @ (A,)
+    %6 = function // (%2, %5) : int @ (A,)
     %7 = literal False : bool
     %8 = lift %7 to %6 zip_depth 0 : bool @ (A,)
     %9 = filter %6 by %8 : int @ (B,)
@@ -120,11 +120,11 @@
     %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
     %3 = literal 2 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
-    %5 = function - %1 %4 : int @ (A,)
-    %6 = function // %2 %5 : int @ (A,)
+    %5 = function - (%1, %4) : int @ (A,)
+    %6 = function // (%2, %5) : int @ (A,)
     %7 = literal 0 : int
     %8 = lift %7 to %6 zip_depth 0 : int @ (A,)
-    %9 = function > %6 %8 : bool @ (A,)
+    %9 = function > (%6, %8) : bool @ (A,)
     %10 = filter %6 by %9 : int @ (B,)
   execution error:
     division by zero
@@ -139,7 +139,7 @@
   type: int?
   plan:
     %0 = scan 'mark' : int?
-    %1 = function - %0 : int?
+    %1 = function - (%0) : int?
   result:
     null
   '''
@@ -153,7 +153,7 @@
   type: int? @ (A,)
   plan:
     %0 = scan 'marks' : int? @ (A,)
-    %1 = function - %0 : int? @ (A,)
+    %1 = function - (%0) : int? @ (A,)
   result:
     [
       -6,
@@ -177,11 +177,11 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 0 : int
-    %2 = function // %0 %1 : int
+    %2 = function // (%0, %1) : int
     %3 = literal 1 : int
-    %4 = function = %2 %3 : bool
+    %4 = function = (%2, %3) : bool
     %5 = literal False : bool
-    %6 = function and %4 %5 : bool
+    %6 = function and (%4, %5) : bool
   result:
     false
   '''
@@ -201,11 +201,11 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 0 : int
-    %2 = function // %0 %1 : int
+    %2 = function // (%0, %1) : int
     %3 = literal 1 : int
-    %4 = function = %2 %3 : bool
+    %4 = function = (%2, %3) : bool
     %5 = literal True : bool
-    %6 = function and %4 %5 : bool
+    %6 = function and (%4, %5) : bool
   execution error:
     division by zero
   '''
@@ -225,11 +225,11 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 0 : int
-    %2 = function // %0 %1 : int
+    %2 = function // (%0, %1) : int
     %3 = literal 1 : int
-    %4 = function = %2 %3 : bool
+    %4 = function = (%2, %3) : bool
     %5 = literal True : bool
-    %6 = function or %4 %5 : bool
+    %6 = function or (%4, %5) : bool
   result:
     true
   '''
@@ -276,7 +276,7 @@
     %1 = scan 'five' : int?
     %2 = literal 0 : int
     %3 = coalesce %1 %2 : int
-    %4 = function < %0 %3 : bool
+    %4 = function < (%0, %3) : bool
   result:
     true
   '''
@@ -303,11 +303,11 @@
     %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
     %3 = literal 2 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
-    %5 = function - %1 %4 : int @ (A,)
-    %6 = function // %2 %5 : int @ (A,)
+    %5 = function - (%1, %4) : int @ (A,)
+    %6 = function // (%2, %5) : int @ (A,)
     %7 = literal 5 : int
     %8 = lift %7 to %1 zip_depth 0 : int @ (A,)
-    %9 = function > %6 %8 : bool @ (A,)
+    %9 = function > (%6, %8) : bool @ (A,)
     %10 = aggregate all %9 : bool
   result:
     false
@@ -354,12 +354,12 @@
     %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
     %3 = literal 2 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
-    %5 = function - %1 %4 : int @ (A,)
-    %6 = function // %2 %5 : int @ (A,)
+    %5 = function - (%1, %4) : int @ (A,)
+    %6 = function // (%2, %5) : int @ (A,)
     %7 = literal 5 : int
     %8 = lift %7 to %1 zip_depth 0 : int @ (A,)
-    %9 = function - %8 : int @ (A,)
-    %10 = function > %6 %9 : bool @ (A,)
+    %9 = function - (%8) : int @ (A,)
+    %10 = function > (%6, %9) : bool @ (A,)
     %11 = aggregate any %10 : bool
   result:
     true
@@ -387,11 +387,11 @@
     %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
     %3 = literal 2 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
-    %5 = function - %1 %4 : int @ (A,)
-    %6 = function // %2 %5 : int @ (A,)
+    %5 = function - (%1, %4) : int @ (A,)
+    %6 = function // (%2, %5) : int @ (A,)
     %7 = literal 5 : int
     %8 = lift %7 to %1 zip_depth 0 : int @ (A,)
-    %9 = function > %6 %8 : bool @ (A,)
+    %9 = function > (%6, %8) : bool @ (A,)
     %10 = aggregate any %9 : bool
   execution error:
     division by zero
@@ -419,11 +419,11 @@
     %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
     %3 = literal 1 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
-    %5 = function - %1 %4 : int @ (A,)
-    %6 = function // %2 %5 : int @ (A,)
+    %5 = function - (%1, %4) : int @ (A,)
+    %6 = function // (%2, %5) : int @ (A,)
     %7 = literal 0 : int
     %8 = lift %7 to %1 zip_depth 0 : int @ (A,)
-    %9 = function > %6 %8 : bool @ (A,)
+    %9 = function > (%6, %8) : bool @ (A,)
     %10 = aggregate any %9 : bool
   result:
     true
@@ -462,8 +462,8 @@
     %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
     %3 = literal 2 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
-    %5 = function - %1 %4 : int @ (A,)
-    %6 = function // %2 %5 : int @ (A,)
+    %5 = function - (%1, %4) : int @ (A,)
+    %6 = function // (%2, %5) : int @ (A,)
     %7 = cast %6 to float : float @ (A,)
     %8 = aggregate avg %7 : float?
   execution error:
@@ -499,8 +499,8 @@
     %4 = field_access %1 "a" : int @ (A,)
     %5 = literal 2 : int
     %6 = lift %5 to %1 zip_depth 0 : int @ (A,)
-    %7 = function - %4 %6 : int @ (A,)
-    %8 = function // %3 %7 : int @ (A,)
+    %7 = function - (%4, %6) : int @ (A,)
+    %8 = function // (%3, %7) : int @ (A,)
     %9 = projection from %1 {k: %8} : {k: int} @ (A,)
     %10 = group %1 by %9 : {key: {k: int}, value: {a: int} @ (C,)} @ (B,)
     %11 = field_access %10 "key" : {k: int} @ (B,)
@@ -539,14 +539,14 @@
     %0 = scan 'xs' : int @ (A,)
     %1 = literal 5 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = function > %0 %2 : bool @ (A,)
+    %3 = function > (%0, %2) : bool @ (A,)
     %4 = filter %0 by %3 : int @ (B,)
     %5 = projection from %4 {a: %4} : {a: int} @ (B,)
     %6 = literal 1 : int
     %7 = lift %6 to %5 zip_depth 0 : int @ (B,)
     %8 = literal 0 : int
     %9 = lift %8 to %5 zip_depth 0 : int @ (B,)
-    %10 = function // %7 %9 : int @ (B,)
+    %10 = function // (%7, %9) : int @ (B,)
     %11 = projection from %5 {k: %10} : {k: int} @ (B,)
     %12 = group %5 by %11 : {key: {k: int}, value: {a: int} @ (D,)} @ (C,)
     %13 = field_access %12 "key" : {k: int} @ (C,)
@@ -629,8 +629,8 @@
     %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
     %3 = literal 2 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
-    %5 = function - %1 %4 : int @ (A,)
-    %6 = function // %2 %5 : int @ (A,)
+    %5 = function - (%1, %4) : int @ (A,)
+    %6 = function // (%2, %5) : int @ (A,)
     %7 = aggregate count %6 : int
   result:
     3
@@ -661,8 +661,8 @@
     %4 = lift %0 to %3 zip_depth 0 : int @ (A, A)
     %5 = literal 2 : int
     %6 = lift %5 to %3 zip_depth 0 : int @ (A, A)
-    %7 = function - %3 %6 : int @ (A, A)
-    %8 = function // %4 %7 : int @ (A, A)
+    %7 = function - (%3, %6) : int @ (A, A)
+    %8 = function // (%4, %7) : int @ (A, A)
     %9 = aggregate count %8 : int
   result:
     3
@@ -689,11 +689,11 @@
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
     %3 = literal 2 : int
     %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
-    %5 = function - %0 %4 : int @ (A,)
-    %6 = function // %2 %5 : int @ (A,)
+    %5 = function - (%0, %4) : int @ (A,)
+    %6 = function // (%2, %5) : int @ (A,)
     %7 = literal 0 : int
     %8 = lift %7 to %0 zip_depth 0 : int @ (A,)
-    %9 = function > %6 %8 : bool @ (A,)
+    %9 = function > (%6, %8) : bool @ (A,)
     %10 = filter %0 by %9 : int @ (B,)
     %11 = aggregate count %10 : int
   execution error:
@@ -759,7 +759,7 @@
     %0 = scan 'empty_zs' : int @ (A?,)
     %1 = literal 1 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A?,)
-    %3 = function + %0 %2 : int @ (A?,)
+    %3 = function + (%0, %2) : int @ (A?,)
   result:
     []
   '''
@@ -780,10 +780,10 @@
     %0 = literal False : bool
     %1 = literal 1 : int
     %2 = literal 0 : int
-    %3 = function // %1 %2 : int
+    %3 = function // (%1, %2) : int
     %4 = literal 1 : int
-    %5 = function = %3 %4 : bool
-    %6 = function and %0 %5 : bool
+    %5 = function = (%3, %4) : bool
+    %6 = function and (%0, %5) : bool
   result:
     false
   '''
@@ -799,7 +799,7 @@
   plan:
     %0 = literal False : bool
     %1 = scan 'flag' : bool?
-    %2 = function and %0 %1 : bool?
+    %2 = function and (%0, %1) : bool?
   result:
     false
   '''
@@ -820,10 +820,10 @@
     %0 = literal False : bool
     %1 = literal 1 : int
     %2 = literal 0 : int
-    %3 = function // %1 %2 : int
+    %3 = function // (%1, %2) : int
     %4 = literal 1 : int
-    %5 = function = %3 %4 : bool
-    %6 = function or %0 %5 : bool
+    %5 = function = (%3, %4) : bool
+    %6 = function or (%0, %5) : bool
   execution error:
     division by zero
   '''
@@ -839,7 +839,7 @@
   plan:
     %0 = literal False : bool
     %1 = scan 'flag' : bool?
-    %2 = function or %0 %1 : bool?
+    %2 = function or (%0, %1) : bool?
   result:
     null
   '''
@@ -855,7 +855,7 @@
   plan:
     %0 = scan 'five' : int?
     %1 = literal 1 : int
-    %2 = function + %0 %1 : int?
+    %2 = function + (%0, %1) : int?
   result:
     6
   '''
@@ -872,7 +872,7 @@
     %0 = scan 'five' : int?
     %1 = scan 'xs' : int @ (A,)
     %2 = lift %0 to %1 zip_depth 0 : int? @ (A,)
-    %3 = function + %2 %1 : int? @ (A,)
+    %3 = function + (%2, %1) : int? @ (A,)
   result:
     [
       6,
@@ -892,7 +892,7 @@
   plan:
     %0 = scan 'five' : int?
     %1 = literal 0 : int
-    %2 = function > %0 %1 : bool?
+    %2 = function > (%0, %1) : bool?
   result:
     true
   '''
@@ -911,7 +911,7 @@
     %0 = scan 'five' : int?
     %1 = literal 0 : int
     %2 = literal 2 : int
-    %3 = function * %1 %2 : int
+    %3 = function * (%1, %2) : int
     %4 = coalesce %0 %3 : int
   result:
     5
@@ -932,7 +932,7 @@
     %1 = literal 0 : int
     %2 = coalesce %0 %1 : int
     %3 = literal 5 : int
-    %4 = function = %2 %3 : bool
+    %4 = function = (%2, %3) : bool
   result:
     true
   '''
@@ -952,7 +952,7 @@
     %1 = literal 0 : int
     %2 = coalesce %0 %1 : int
     %3 = literal 3 : int
-    %4 = function > %2 %3 : bool
+    %4 = function > (%2, %3) : bool
   result:
     true
   '''
@@ -976,7 +976,7 @@
     %1 = literal 0 : int
     %2 = coalesce %0 %1 : int
     %3 = literal 1 : int
-    %4 = function + %2 %3 : int
+    %4 = function + (%2, %3) : int
   result:
     6
   '''
@@ -1011,7 +1011,7 @@
     %0 = scan 'five' : int?
     %1 = literal 1 : int
     %2 = literal 0 : int
-    %3 = function // %1 %2 : int
+    %3 = function // (%1, %2) : int
     %4 = coalesce %0 %3 : int
   result:
     5
@@ -1047,7 +1047,7 @@
     %0 = scan 'five' : int?
     %1 = assert_present %0 depth 0 : int
     %2 = literal 1 : int
-    %3 = function + %1 %2 : int
+    %3 = function + (%1, %2) : int
   result:
     6
   '''
@@ -1077,7 +1077,7 @@
   plan:
     %0 = scan 'five' : int?
     %1 = literal 5 : int
-    %2 = function != %0 %1 : bool?
+    %2 = function != (%0, %1) : bool?
   result:
     false
   '''
@@ -1107,7 +1107,7 @@
   plan:
     %0 = scan 'flag' : bool?
     %1 = scan 'flag' : bool?
-    %2 = function = %0 %1 : bool?
+    %2 = function = (%0, %1) : bool?
   result:
     null
   '''
@@ -1127,8 +1127,8 @@
     %0 = scan 'flag' : bool?
     %1 = literal 1 : int
     %2 = literal 2 : int
-    %3 = function = %1 %2 : bool
-    %4 = function not %3 : bool
+    %3 = function = (%1, %2) : bool
+    %4 = function not (%3) : bool
     %5 = coalesce %0 %4 : bool
   result:
     true
@@ -1146,7 +1146,7 @@
   plan:
     %0 = scan 'flag' : bool?
     %1 = literal True : bool
-    %2 = function not %1 : bool
+    %2 = function not (%1) : bool
     %3 = coalesce %0 %2 : bool
   result:
     false
@@ -1167,7 +1167,7 @@
     %1 = literal False : bool
     %2 = coalesce %0 %1 : bool
     %3 = literal True : bool
-    %4 = function or %2 %3 : bool
+    %4 = function or (%2, %3) : bool
   result:
     true
   '''
@@ -1197,7 +1197,7 @@
     %1 = literal True : bool
     %2 = coalesce %0 %1 : bool
     %3 = literal False : bool
-    %4 = function and %2 %3 : bool
+    %4 = function and (%2, %3) : bool
   result:
     false
   '''
@@ -1218,10 +1218,10 @@
     %0 = scan 'flag' : bool?
     %1 = literal 1 : int
     %2 = literal 0 : int
-    %3 = function // %1 %2 : int
+    %3 = function // (%1, %2) : int
     %4 = literal 1 : int
-    %5 = function = %3 %4 : bool
-    %6 = function and %0 %5 : bool?
+    %5 = function = (%3, %4) : bool
+    %6 = function and (%0, %5) : bool?
   execution error:
     division by zero
   '''
@@ -1237,7 +1237,7 @@
   plan:
     %0 = scan 'flag' : bool?
     %1 = literal False : bool
-    %2 = function and %0 %1 : bool?
+    %2 = function and (%0, %1) : bool?
   result:
     false
   '''
@@ -1253,7 +1253,7 @@
   plan:
     %0 = scan 'flag' : bool?
     %1 = literal True : bool
-    %2 = function or %0 %1 : bool?
+    %2 = function or (%0, %1) : bool?
   result:
     true
   '''
@@ -1276,9 +1276,9 @@
     %1 = scan 'xs' : int @ (A,)
     %2 = literal 1 : int
     %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
-    %4 = function > %1 %3 : bool @ (A,)
+    %4 = function > (%1, %3) : bool @ (A,)
     %5 = lift %0 to %4 zip_depth 0 : bool? @ (A,)
-    %6 = function or %5 %4 : bool? @ (A,)
+    %6 = function or (%5, %4) : bool? @ (A,)
   result:
     [
       null,
@@ -1443,7 +1443,7 @@
     %1 = scan 'xs' : int @ (B,)
     %2 = literal 3 : int
     %3 = lift %2 to %1 zip_depth 0 : int @ (B,)
-    %4 = function < %1 %3 : bool @ (B,)
+    %4 = function < (%1, %3) : bool @ (B,)
     %5 = filter %1 by %4 : int @ (C,)
     %6 = lift %0 to %5 zip_depth 0 : int? @ (C, A)
     %7 = flatten %6 : int? @ (D,)
@@ -1573,8 +1573,8 @@
     %4 = assert_present %2 depth 1 : int @ (A,)
     %5 = literal 6 : int
     %6 = lift %5 to %1 zip_depth 0 : int @ (A,)
-    %7 = function > %4 %6 : bool @ (A,)
-    %8 = function and %3 %7 : bool @ (A,)
+    %7 = function > (%4, %6) : bool @ (A,)
+    %8 = function and (%3, %7) : bool @ (A,)
     %9 = projection from %1 {k: %8} : {k: bool} @ (A,)
     %10 = group %1 by %9 : {key: {k: bool}, value: {m: int?} @ (C,)} @ (B,)
     %11 = field_access %10 "key" : {k: bool} @ (B,)
@@ -2047,8 +2047,8 @@
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
     %3 = literal 2 : int
     %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
-    %5 = function - %0 %4 : int @ (A,)
-    %6 = function // %2 %5 : int @ (A,)
+    %5 = function - (%0, %4) : int @ (A,)
+    %6 = function // (%2, %5) : int @ (A,)
     %7 = projection from %0 {a: %0, b: %6, c: %0} : {a: int, b: int, c: int} @ (A,)
     %8 = field_access %7 "a" : int @ (A,)
     %9 = projection from %7 {a: %8} : {a: int} @ (A,)
@@ -2165,7 +2165,7 @@
     %1 = has_value %0 : bool
     %2 = scan 'flag' : bool?
     %3 = assert_present %2 depth 0 : bool
-    %4 = function and %1 %3 : bool
+    %4 = function and (%1, %3) : bool
   result:
     false
   '''
@@ -2185,8 +2185,8 @@
     %0 = scan 'mark' : int?
     %1 = literal 1 : int
     %2 = literal 0 : int
-    %3 = function // %1 %2 : int
-    %4 = function + %0 %3 : int?
+    %3 = function // (%1, %2) : int
+    %4 = function + (%0, %3) : int?
     %5 = has_value %4 : bool
   execution error:
     division by zero
@@ -2269,7 +2269,7 @@
   plan:
     %0 = scan 'marks' : int? @ (A,)
     %1 = has_value %0 : bool @ (A,)
-    %2 = function not %1 : bool @ (A,)
+    %2 = function not (%1) : bool @ (A,)
     %3 = filter %0 by %2 : int? @ (B,)
     %4 = aggregate single %3 : int?
     %5 = has_value %4 : bool
@@ -2296,7 +2296,7 @@
     %1 = field_access %0 "name" : text @ (A,)
     %2 = literal 'Bo' : text
     %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
-    %4 = function = %1 %3 : bool @ (A,)
+    %4 = function = (%1, %3) : bool @ (A,)
     %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
     %6 = field_access %5 "scores" : int @ (C, B?)
     %7 = aggregate single %6 : int @ (D?,)
@@ -2342,9 +2342,9 @@
     %3 = assert_present %2 depth 0 : int @ (A,)
     %4 = literal 0 : int
     %5 = lift %4 to %3 zip_depth 0 : int @ (A,)
-    %6 = function > %3 %5 : bool @ (A,)
+    %6 = function > (%3, %5) : bool @ (A,)
     %7 = lift %1 to %6 zip_depth 0 : bool @ (A,)
-    %8 = function and %7 %6 : bool @ (A,)
+    %8 = function and (%7, %6) : bool @ (A,)
   execution error:
     '!' found null
   '''
@@ -2385,9 +2385,9 @@
     %3 = assert_present %2 depth 0 : int @ (A,)
     %4 = literal 0 : int
     %5 = lift %4 to %3 zip_depth 0 : int @ (A,)
-    %6 = function > %3 %5 : bool @ (A,)
+    %6 = function > (%3, %5) : bool @ (A,)
     %7 = lift %1 to %6 zip_depth 0 : bool @ (A,)
-    %8 = function and %7 %6 : bool @ (A,)
+    %8 = function and (%7, %6) : bool @ (A,)
   result:
     [
       true,
@@ -2423,8 +2423,8 @@
     %0 = scan 'mark' : int?
     %1 = literal 1 : int
     %2 = literal 0 : int
-    %3 = function // %1 %2 : int
-    %4 = function + %0 %3 : int?
+    %3 = function // (%1, %2) : int
+    %4 = function + (%0, %3) : int?
   execution error:
     division by zero
   '''
@@ -2440,7 +2440,7 @@
   plan:
     %0 = scan 'mark' : int?
     %1 = literal 1 : int
-    %2 = function + %0 %1 : int?
+    %2 = function + (%0, %1) : int?
   result:
     null
   '''
@@ -2457,7 +2457,7 @@
     %0 = scan 'mark' : int?
     %1 = scan 'xs' : int @ (A,)
     %2 = lift %0 to %1 zip_depth 0 : int? @ (A,)
-    %3 = function + %2 %1 : int? @ (A,)
+    %3 = function + (%2, %1) : int? @ (A,)
   result:
     [
       null,
@@ -2478,7 +2478,7 @@
     %0 = scan 'mark' : int?
     %1 = scan 'zs' : int @ (A?,)
     %2 = lift %0 to %1 zip_depth 0 : int? @ (A?,)
-    %3 = function + %2 %1 : int? @ (A?,)
+    %3 = function + (%2, %1) : int? @ (A?,)
   result:
     [
       null,
@@ -2546,7 +2546,7 @@
     %0 = scan 'mark' : int?
     %1 = literal 1 : int
     %2 = literal 0 : int
-    %3 = function // %1 %2 : int
+    %3 = function // (%1, %2) : int
     %4 = coalesce %0 %3 : int
   execution error:
     division by zero
@@ -2587,7 +2587,7 @@
     %2 = coalesce %0 %1 : int?
     %3 = literal 0 : int
     %4 = literal 1 : int
-    %5 = function + %3 %4 : int
+    %5 = function + (%3, %4) : int
     %6 = coalesce %2 %5 : int
   result:
     5
@@ -2631,7 +2631,7 @@
     %2 = coalesce %0 %1 : int?
     %3 = literal 1 : int
     %4 = literal 0 : int
-    %5 = function // %3 %4 : int
+    %5 = function // (%3, %4) : int
     %6 = coalesce %2 %5 : int
   result:
     5
@@ -2688,8 +2688,8 @@
     %1 = has_value %0 : bool
     %2 = assert_present %0 depth 0 : int
     %3 = literal 0 : int
-    %4 = function > %2 %3 : bool
-    %5 = function and %1 %4 : bool
+    %4 = function > (%2, %3) : bool
+    %5 = function and (%1, %4) : bool
   result:
     false
   '''
@@ -2709,7 +2709,7 @@
   plan:
     %0 = scan 'mark' : int?
     %1 = literal 1 : int
-    %2 = function + %0 %1 : int?
+    %2 = function + (%0, %1) : int?
   result:
     null
   '''
@@ -2774,7 +2774,7 @@
     %0 = scan 'marks' : int? @ (A,)
     %1 = literal 1 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = function + %0 %2 : int? @ (A,)
+    %3 = function + (%0, %2) : int? @ (A,)
   result:
     [
       7,
@@ -2831,8 +2831,8 @@
     %2 = assert_present %0 depth 1 : int @ (A,)
     %3 = literal 6 : int
     %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
-    %5 = function > %2 %4 : bool @ (A,)
-    %6 = function and %1 %5 : bool @ (A,)
+    %5 = function > (%2, %4) : bool @ (A,)
+    %6 = function and (%1, %5) : bool @ (A,)
   result:
     [
       false,
@@ -2885,15 +2885,15 @@
     %0 = scan 'marks' : int? @ (A,)
     %1 = literal 0 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = function * %0 %2 : int? @ (A,)
+    %3 = function * (%0, %2) : int? @ (A,)
     %4 = literal 0 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
     %6 = coalesce %0 %5 : int @ (A,)
     %7 = literal 0 : int
     %8 = lift %7 to %0 zip_depth 0 : int @ (A,)
     %9 = coalesce %0 %8 : int @ (A,)
-    %10 = function // %6 %9 : int @ (A,)
-    %11 = function + %3 %10 : int? @ (A,)
+    %10 = function // (%6, %9) : int @ (A,)
+    %11 = function + (%3, %10) : int? @ (A,)
   execution error:
     division by zero
   '''
@@ -2924,14 +2924,14 @@
     %3 = coalesce %0 %2 : int @ (A,)
     %4 = literal 0 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
-    %6 = function = %3 %5 : bool @ (A,)
+    %6 = function = (%3, %5) : bool @ (A,)
     %7 = literal 0 : int
     %8 = lift %7 to %0 zip_depth 0 : int @ (A,)
     %9 = coalesce %0 %8 : int @ (A,)
     %10 = literal 7 : int
     %11 = lift %10 to %0 zip_depth 0 : int @ (A,)
-    %12 = function > %9 %11 : bool @ (A,)
-    %13 = function or %6 %12 : bool @ (A,)
+    %12 = function > (%9, %11) : bool @ (A,)
+    %13 = function or (%6, %12) : bool @ (A,)
   result:
     [
       false,
@@ -2960,7 +2960,7 @@
     %3 = coalesce %0 %2 : int @ (A,)
     %4 = literal 5 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
-    %6 = function > %3 %5 : bool @ (A,)
+    %6 = function > (%3, %5) : bool @ (A,)
   result:
     [
       true,
@@ -3098,7 +3098,7 @@
     %3 = coalesce %0 %2 : int @ (A,)
     %4 = literal 5 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
-    %6 = function > %3 %5 : bool @ (A,)
+    %6 = function > (%3, %5) : bool @ (A,)
     %7 = filter %0 by %6 : int? @ (B,)
   result:
     [
@@ -3148,8 +3148,8 @@
     %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
     %3 = literal 2 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
-    %5 = function - %1 %4 : int @ (A,)
-    %6 = function // %2 %5 : int @ (A,)
+    %5 = function - (%1, %4) : int @ (A,)
+    %6 = function // (%2, %5) : int @ (A,)
     %7 = aggregate max %6 : int?
   execution error:
     division by zero
@@ -3173,7 +3173,7 @@
     %3 = filter %0 by %2 : int @ (B,)
     %4 = aggregate max %3 : int?
     %5 = literal 1 : int
-    %6 = function + %4 %5 : int?
+    %6 = function + (%4, %5) : int?
   result:
     null
   '''
@@ -3274,8 +3274,8 @@
     %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
     %3 = literal 2 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
-    %5 = function - %1 %4 : int @ (A,)
-    %6 = function // %2 %5 : int @ (A,)
+    %5 = function - (%1, %4) : int @ (A,)
+    %6 = function // (%2, %5) : int @ (A,)
     %7 = aggregate min %6 : int?
   execution error:
     division by zero
@@ -3325,7 +3325,7 @@
     %0 = scan 'flag' : bool?
     %1 = literal False : bool
     %2 = coalesce %0 %1 : bool
-    %3 = function not %2 : bool
+    %3 = function not (%2) : bool
   result:
     true
   '''
@@ -3339,7 +3339,7 @@
   type: bool?
   plan:
     %0 = scan 'flag' : bool?
-    %1 = function not %0 : bool?
+    %1 = function not (%0) : bool?
   result:
     null
   '''
@@ -3363,9 +3363,9 @@
     %1 = field_access %0 "age" : int? @ (A,)
     %2 = literal 0 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = function * %1 %3 : int? @ (A,)
+    %4 = function * (%1, %3) : int? @ (A,)
     %5 = assert_present %1 depth 1 : int @ (A,)
-    %6 = function + %4 %5 : int? @ (A,)
+    %6 = function + (%4, %5) : int? @ (A,)
   execution error:
     '!' found null
   '''
@@ -3415,7 +3415,7 @@
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
     %4 = literal 0 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
-    %6 = function // %3 %5 : int @ (A,)
+    %6 = function // (%3, %5) : int @ (A,)
     %7 = coalesce %1 %6 : int @ (A,)
   execution error:
     division by zero
@@ -3487,13 +3487,13 @@
     %4 = lift %3 to %0 zip_depth 0 : int @ (A, C)
     %5 = lift %1 to %4 zip_depth 1 : int? @ (A, C)
     %6 = assert_present %5 depth 2 : int @ (A, C)
-    %7 = function < %4 %6 : bool @ (A, C)
+    %7 = function < (%4, %6) : bool @ (A, C)
     %8 = filter %4 by %7 : int @ (A, D)
     %9 = aggregate count %8 : int @ (A,)
     %10 = literal 0 : int
     %11 = lift %10 to %0 zip_depth 0 : int @ (A,)
-    %12 = function > %9 %11 : bool @ (A,)
-    %13 = function and %2 %12 : bool @ (A,)
+    %12 = function > (%9, %11) : bool @ (A,)
+    %13 = function and (%2, %12) : bool @ (A,)
   result:
     [
       true,
@@ -3528,9 +3528,9 @@
     %4 = lift %3 to %0 zip_depth 0 : int @ (A, C)
     %5 = lift %1 to %4 zip_depth 1 : int? @ (A, C)
     %6 = assert_present %5 depth 2 : int @ (A, C)
-    %7 = function < %4 %6 : bool @ (A, C)
+    %7 = function < (%4, %6) : bool @ (A, C)
     %8 = lift %2 to %7 zip_depth 1 : bool @ (A, C)
-    %9 = function and %8 %7 : bool @ (A, C)
+    %9 = function and (%8, %7) : bool @ (A, C)
   result:
     [
       [
@@ -3577,9 +3577,9 @@
     %3 = assert_present %1 depth 1 : int @ (A, B)
     %4 = literal 3 : int
     %5 = lift %4 to %3 zip_depth 0 : int @ (A, B)
-    %6 = function > %3 %5 : bool @ (A, B)
+    %6 = function > (%3, %5) : bool @ (A, B)
     %7 = aggregate any %6 : bool @ (A,)
-    %8 = function and %2 %7 : bool @ (A,)
+    %8 = function and (%2, %7) : bool @ (A,)
   result:
     [
       true,
@@ -3612,8 +3612,8 @@
     %4 = aggregate count %3 : int @ (A,)
     %5 = literal 1 : int
     %6 = lift %5 to %0 zip_depth 0 : int @ (A,)
-    %7 = function > %4 %6 : bool @ (A,)
-    %8 = function and %2 %7 : bool @ (A,)
+    %7 = function > (%4, %6) : bool @ (A,)
+    %8 = function and (%2, %7) : bool @ (A,)
   result:
     [
       true,
@@ -3647,9 +3647,9 @@
     %3 = assert_present %1 depth 1 : int @ (A, B)
     %4 = literal 0 : int
     %5 = lift %4 to %3 zip_depth 0 : int @ (A, B)
-    %6 = function > %3 %5 : bool @ (A, B)
+    %6 = function > (%3, %5) : bool @ (A, B)
     %7 = lift %2 to %6 zip_depth 1 : bool @ (A, B)
-    %8 = function and %7 %6 : bool @ (A, B)
+    %8 = function and (%7, %6) : bool @ (A, B)
   execution error:
     '!' found null
   '''
@@ -3735,7 +3735,7 @@
     %2 = field_access %0 "age" : int? @ (A,)
     %3 = assert_present %2 depth 1 : int @ (A,)
     %4 = lift %3 to %1 zip_depth 1 : int @ (A, B?)
-    %5 = function + %1 %4 : int @ (A, B?)
+    %5 = function + (%1, %4) : int @ (A, B?)
   result:
     [
       [
@@ -3811,7 +3811,7 @@
     %3 = field_access %2 "name" : text @ (A, A)
     %4 = literal 'Bo' : text
     %5 = lift %4 to %2 zip_depth 0 : text @ (A, A)
-    %6 = function = %3 %5 : bool @ (A, A)
+    %6 = function = (%3, %5) : bool @ (A, A)
     %7 = filter %2 by %6 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A, C)
     %8 = field_access %7 "scores" : int @ (A, C, B?)
     %9 = aggregate single %8 : int @ (A, D?)
@@ -3908,7 +3908,7 @@
     %1 = field_access %0 "scores" : int @ (A, B?)
     %2 = scan 'five' : int?
     %3 = lift %2 to %1 zip_depth 0 : int? @ (A, B?)
-    %4 = function + %1 %3 : int? @ (A, B?)
+    %4 = function + (%1, %3) : int? @ (A, B?)
   result:
     [
       [
@@ -3981,7 +3981,7 @@
     %2 = field_access %0 "age" : int? @ (A,)
     %3 = literal 1 : int
     %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
-    %5 = function + %2 %4 : int? @ (A,)
+    %5 = function + (%2, %4) : int? @ (A,)
     %6 = projection from %0 {name: %1, n: %5} : {name: text, n: int?} @ (A,)
   result:
     [
@@ -4072,8 +4072,8 @@
     %3 = assert_present %1 depth 1 : int @ (A,)
     %4 = literal 30 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
-    %6 = function > %3 %5 : bool @ (A,)
-    %7 = function and %2 %6 : bool @ (A,)
+    %6 = function > (%3, %5) : bool @ (A,)
+    %7 = function and (%2, %6) : bool @ (A,)
     %8 = filter %0 by %7 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
     %9 = field_access %8 "name" : text @ (C,)
   result:
@@ -4124,7 +4124,7 @@
     %0 = scan 'price' : float?
     %1 = literal 2 : int
     %2 = cast %1 to float : float
-    %3 = function * %0 %2 : float?
+    %3 = function * (%0, %2) : float?
   result:
     19.0
   '''
@@ -4512,7 +4512,7 @@
     %4 = coalesce %1 %3 : int @ (A,)
     %5 = literal 0 : int
     %6 = lift %5 to %0 zip_depth 0 : int @ (A,)
-    %7 = function > %4 %6 : bool @ (A,)
+    %7 = function > (%4, %6) : bool @ (A,)
     %8 = filter %0 by %7 : {f: int}? @ (B,)
   result:
     [
@@ -4561,8 +4561,8 @@
     %3 = field_access %2 "f" : int @ (A,)
     %4 = literal 0 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
-    %6 = function > %3 %5 : bool @ (A,)
-    %7 = function and %1 %6 : bool @ (A,)
+    %6 = function > (%3, %5) : bool @ (A,)
+    %7 = function and (%1, %6) : bool @ (A,)
     %8 = filter %0 by %7 : {f: int}? @ (B,)
   result:
     [
@@ -4723,7 +4723,7 @@
     %3 = coalesce %0 %2 : int @ (A,)
     %4 = literal 8 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
-    %6 = function = %3 %5 : bool @ (A,)
+    %6 = function = (%3, %5) : bool @ (A,)
     %7 = filter %0 by %6 : int? @ (B,)
     %8 = aggregate single %7 : int?
   result:
@@ -4746,7 +4746,7 @@
   plan:
     %0 = scan 'marks' : int? @ (A,)
     %1 = has_value %0 : bool @ (A,)
-    %2 = function not %1 : bool @ (A,)
+    %2 = function not (%1) : bool @ (A,)
     %3 = filter %0 by %2 : int? @ (B,)
     %4 = aggregate single %3 : int?
     %5 = literal 3 : int
@@ -4769,7 +4769,7 @@
   plan:
     %0 = scan 'marks' : int? @ (A,)
     %1 = has_value %0 : bool @ (A,)
-    %2 = function not %1 : bool @ (A,)
+    %2 = function not (%1) : bool @ (A,)
     %3 = filter %0 by %2 : int? @ (B,)
     %4 = aggregate single %3 : int?
   result:
@@ -4808,7 +4808,7 @@
     %1 = field_access %0 "name" : text @ (A,)
     %2 = literal 'Ada' : text
     %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
-    %4 = function = %1 %3 : bool @ (A,)
+    %4 = function = (%1, %3) : bool @ (A,)
     %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
     %6 = field_access %5 "address" : {city: text}? @ (C,)
     %7 = aggregate single %6 : {city: text}?
@@ -4837,7 +4837,7 @@
     %1 = field_access %0 "name" : text @ (A,)
     %2 = literal 'Ada' : text
     %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
-    %4 = function = %1 %3 : bool @ (A,)
+    %4 = function = (%1, %3) : bool @ (A,)
     %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
     %6 = field_access %5 "scores" : int @ (C, B?)
     %7 = aggregate single %6 : int @ (D?,)
@@ -4867,7 +4867,7 @@
     %1 = field_access %0 "name" : text @ (A,)
     %2 = literal 'Bo' : text
     %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
-    %4 = function = %1 %3 : bool @ (A,)
+    %4 = function = (%1, %3) : bool @ (A,)
     %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
     %6 = aggregate single %5 : {name: text, age: int?, address: {city: text}?, scores: int @ (D?,)}
     %7 = field_access %6 "scores" : int @ (D?,)
@@ -4893,7 +4893,7 @@
     %1 = field_access %0 "name" : text @ (A,)
     %2 = literal 'Bo' : text
     %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
-    %4 = function = %1 %3 : bool @ (A,)
+    %4 = function = (%1, %3) : bool @ (A,)
     %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
     %6 = field_access %5 "scores" : int @ (C, B?)
     %7 = aggregate single %6 : int @ (D?,)
@@ -4929,7 +4929,7 @@
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
     %1 = has_value %0 : bool @ (A,)
-    %2 = function not %1 : bool @ (A,)
+    %2 = function not (%1) : bool @ (A,)
     %3 = filter %0 by %2 : {f: int}? @ (B,)
     %4 = aggregate single %3 : {f: int}?
   result:
@@ -4950,7 +4950,7 @@
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
     %1 = has_value %0 : bool @ (A,)
-    %2 = function not %1 : bool @ (A,)
+    %2 = function not (%1) : bool @ (A,)
     %3 = filter %0 by %2 : {marks: int? @ (B,)}? @ (C,)
     %4 = aggregate single %3 : {marks: int? @ (D,)}?
   result:
@@ -5044,8 +5044,8 @@
     %2 = lift %0 to %1 zip_depth 0 : int @ (A,)
     %3 = literal 2 : int
     %4 = lift %3 to %1 zip_depth 0 : int @ (A,)
-    %5 = function - %1 %4 : int @ (A,)
-    %6 = function // %2 %5 : int @ (A,)
+    %5 = function - (%1, %4) : int @ (A,)
+    %6 = function // (%2, %5) : int @ (A,)
     %7 = aggregate sum %6 : int
   execution error:
     division by zero
@@ -5074,7 +5074,7 @@
     %2 = lift %0 to %1 zip_depth 0 : int @ (A, A)
     %3 = literal 5 : int
     %4 = lift %3 to %2 zip_depth 0 : int @ (A, A)
-    %5 = function > %2 %4 : bool @ (A, A)
+    %5 = function > (%2, %4) : bool @ (A, A)
     %6 = filter %2 by %5 : int @ (A, B)
     %7 = aggregate max %6 : int? @ (A,)
     %8 = literal 0 : int
@@ -5180,11 +5180,11 @@
     %1 = literal False : bool
     %2 = literal 1 : int
     %3 = literal 0 : int
-    %4 = function // %2 %3 : int
+    %4 = function // (%2, %3) : int
     %5 = literal 1 : int
-    %6 = function = %4 %5 : bool
-    %7 = function or %1 %6 : bool
-    %8 = function and %0 %7 : bool
+    %6 = function = (%4, %5) : bool
+    %7 = function or (%1, %6) : bool
+    %8 = function and (%0, %7) : bool
   execution error:
     division by zero
   '''
@@ -5200,7 +5200,7 @@
   plan:
     %0 = literal True : bool
     %1 = scan 'flag' : bool?
-    %2 = function and %0 %1 : bool?
+    %2 = function and (%0, %1) : bool?
   result:
     null
   '''
@@ -5221,10 +5221,10 @@
     %0 = literal True : bool
     %1 = literal 1 : int
     %2 = literal 0 : int
-    %3 = function // %1 %2 : int
+    %3 = function // (%1, %2) : int
     %4 = literal 1 : int
-    %5 = function = %3 %4 : bool
-    %6 = function or %0 %5 : bool
+    %5 = function = (%3, %4) : bool
+    %6 = function or (%0, %5) : bool
   result:
     true
   '''
@@ -5240,7 +5240,7 @@
   plan:
     %0 = literal True : bool
     %1 = scan 'flag' : bool?
-    %2 = function or %0 %1 : bool?
+    %2 = function or (%0, %1) : bool?
   result:
     true
   '''
@@ -5269,13 +5269,13 @@
     %3 = lift %1 to %2 zip_depth 0 : int @ (A,)
     %4 = literal 2 : int
     %5 = lift %4 to %2 zip_depth 0 : int @ (A,)
-    %6 = function - %2 %5 : int @ (A,)
-    %7 = function // %3 %6 : int @ (A,)
+    %6 = function - (%2, %5) : int @ (A,)
+    %7 = function // (%3, %6) : int @ (A,)
     %8 = literal 0 : int
     %9 = lift %8 to %2 zip_depth 0 : int @ (A,)
-    %10 = function > %7 %9 : bool @ (A,)
+    %10 = function > (%7, %9) : bool @ (A,)
     %11 = lift %0 to %10 zip_depth 0 : bool @ (A,)
-    %12 = function or %11 %10 : bool @ (A,)
+    %12 = function or (%11, %10) : bool @ (A,)
   result:
     [
       true,
@@ -5348,8 +5348,8 @@
     %3 = lift %1 to %2 zip_depth 0 : int @ (A,)
     %4 = literal 2 : int
     %5 = lift %4 to %2 zip_depth 0 : int @ (A,)
-    %6 = function - %2 %5 : int @ (A,)
-    %7 = function // %3 %6 : int @ (A,)
+    %6 = function - (%2, %5) : int @ (A,)
+    %7 = function // (%3, %6) : int @ (A,)
     %8 = lift %0 to %7 zip_depth 0 : int @ (A,)
   result:
     [
@@ -5483,17 +5483,17 @@
     %0 = scan 'xs' : int @ (A,)
     %1 = literal 2 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = function != %0 %2 : bool @ (A,)
+    %3 = function != (%0, %2) : bool @ (A,)
     %4 = literal 10 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
     %6 = literal 2 : int
     %7 = lift %6 to %0 zip_depth 0 : int @ (A,)
-    %8 = function - %0 %7 : int @ (A,)
-    %9 = function // %5 %8 : int @ (A,)
+    %8 = function - (%0, %7) : int @ (A,)
+    %9 = function // (%5, %8) : int @ (A,)
     %10 = literal 0 : int
     %11 = lift %10 to %0 zip_depth 0 : int @ (A,)
-    %12 = function > %9 %11 : bool @ (A,)
-    %13 = function and %3 %12 : bool @ (A,)
+    %12 = function > (%9, %11) : bool @ (A,)
+    %13 = function and (%3, %12) : bool @ (A,)
   result:
     [
       false,
@@ -5524,7 +5524,7 @@
     %4 = lift %3 to %2 zip_depth 0 : bool @ (A, A)
     %5 = filter %2 by %4 : int @ (A, B)
     %6 = aggregate max %5 : int? @ (A,)
-    %7 = function + %0 %6 : int? @ (A,)
+    %7 = function + (%0, %6) : int? @ (A,)
   result:
     [
       null,
@@ -5556,17 +5556,17 @@
     %0 = scan 'xs' : int @ (A,)
     %1 = literal 2 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = function = %0 %2 : bool @ (A,)
+    %3 = function = (%0, %2) : bool @ (A,)
     %4 = literal 10 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
     %6 = literal 2 : int
     %7 = lift %6 to %0 zip_depth 0 : int @ (A,)
-    %8 = function - %0 %7 : int @ (A,)
-    %9 = function // %5 %8 : int @ (A,)
+    %8 = function - (%0, %7) : int @ (A,)
+    %9 = function // (%5, %8) : int @ (A,)
     %10 = literal 0 : int
     %11 = lift %10 to %0 zip_depth 0 : int @ (A,)
-    %12 = function > %9 %11 : bool @ (A,)
-    %13 = function or %3 %12 : bool @ (A,)
+    %12 = function > (%9, %11) : bool @ (A,)
+    %13 = function or (%3, %12) : bool @ (A,)
   result:
     [
       false,
@@ -5598,11 +5598,11 @@
     %0 = scan 'xs' : int @ (A,)
     %1 = literal 1 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = function > %0 %2 : bool @ (A,)
+    %3 = function > (%0, %2) : bool @ (A,)
     %4 = literal 2 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
-    %6 = function > %0 %5 : bool @ (A,)
-    %7 = function and %3 %6 : bool @ (A,)
+    %6 = function > (%0, %5) : bool @ (A,)
+    %7 = function and (%3, %6) : bool @ (A,)
   result:
     [
       false,
@@ -5632,14 +5632,14 @@
     %0 = scan 'xs' : int @ (A,)
     %1 = literal 5 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = function > %0 %2 : bool @ (A,)
+    %3 = function > (%0, %2) : bool @ (A,)
     %4 = literal 1 : int
     %5 = literal 0 : int
-    %6 = function // %4 %5 : int
+    %6 = function // (%4, %5) : int
     %7 = literal 1 : int
-    %8 = function = %6 %7 : bool
+    %8 = function = (%6, %7) : bool
     %9 = lift %8 to %3 zip_depth 0 : bool @ (A,)
-    %10 = function and %3 %9 : bool @ (A,)
+    %10 = function and (%3, %9) : bool @ (A,)
   result:
     [
       false,
@@ -5672,13 +5672,13 @@
     %2 = lift %1 to %0 zip_depth 0 : int @ (A, A)
     %3 = literal 5 : int
     %4 = lift %3 to %2 zip_depth 0 : int @ (A, A)
-    %5 = function > %2 %4 : bool @ (A, A)
+    %5 = function > (%2, %4) : bool @ (A, A)
     %6 = filter %2 by %5 : int @ (A, B)
     %7 = aggregate max %6 : int? @ (A,)
     %8 = literal 0 : int
     %9 = lift %8 to %0 zip_depth 0 : int @ (A,)
     %10 = coalesce %7 %9 : int @ (A,)
-    %11 = function > %0 %10 : bool @ (A,)
+    %11 = function > (%0, %10) : bool @ (A,)
   result:
     [
       true,
@@ -5786,7 +5786,7 @@
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
     %3 = literal 0 : int
     %4 = lift %3 to %0 zip_depth 0 : int @ (A,)
-    %5 = function // %2 %4 : int @ (A,)
+    %5 = function // (%2, %4) : int @ (A,)
     %6 = projection from %0 {a: %5} : {a: int} @ (A,)
     %7 = literal 1 : int
     %8 = lift %7 to %6 zip_depth 0 : int @ (A,)
@@ -5832,17 +5832,17 @@
     %0 = scan 'xs' : int @ (A,)
     %1 = literal 2 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = function != %0 %2 : bool @ (A,)
+    %3 = function != (%0, %2) : bool @ (A,)
     %4 = literal 10 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
     %6 = literal 2 : int
     %7 = lift %6 to %0 zip_depth 0 : int @ (A,)
-    %8 = function - %0 %7 : int @ (A,)
-    %9 = function // %5 %8 : int @ (A,)
+    %8 = function - (%0, %7) : int @ (A,)
+    %9 = function // (%5, %8) : int @ (A,)
     %10 = literal 0 : int
     %11 = lift %10 to %0 zip_depth 0 : int @ (A,)
-    %12 = function > %9 %11 : bool @ (A,)
-    %13 = function and %3 %12 : bool @ (A,)
+    %12 = function > (%9, %11) : bool @ (A,)
+    %13 = function and (%3, %12) : bool @ (A,)
     %14 = projection from %0 {a: %3, b: %13} : {a: bool, b: bool} @ (A,)
   result:
     [
@@ -5880,9 +5880,9 @@
     %3 = filter %0 by %2 : int @ (B,)
     %4 = literal 1 : int
     %5 = literal 0 : int
-    %6 = function // %4 %5 : int
+    %6 = function // (%4, %5) : int
     %7 = lift %6 to %3 zip_depth 0 : int @ (B,)
-    %8 = function + %3 %7 : int @ (B,)
+    %8 = function + (%3, %7) : int @ (B,)
   result:
     []
   '''
@@ -5913,14 +5913,14 @@
     %3 = filter %0 by %2 : int @ (B,)
     %4 = literal 1 : int
     %5 = lift %4 to %3 zip_depth 0 : int @ (B,)
-    %6 = function > %3 %5 : bool @ (B,)
+    %6 = function > (%3, %5) : bool @ (B,)
     %7 = literal 1 : int
     %8 = literal 0 : int
-    %9 = function // %7 %8 : int
+    %9 = function // (%7, %8) : int
     %10 = literal 1 : int
-    %11 = function = %9 %10 : bool
+    %11 = function = (%9, %10) : bool
     %12 = lift %11 to %6 zip_depth 0 : bool @ (B,)
-    %13 = function and %6 %12 : bool @ (B,)
+    %13 = function and (%6, %12) : bool @ (B,)
   result:
     []
   '''
@@ -5945,16 +5945,16 @@
     %0 = scan 'xs' : int @ (A,)
     %1 = literal 5 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A,)
-    %3 = function > %0 %2 : bool @ (A,)
+    %3 = function > (%0, %2) : bool @ (A,)
     %4 = filter %0 by %3 : int @ (B,)
     %5 = literal 1 : int
     %6 = lift %5 to %4 zip_depth 0 : int @ (B,)
     %7 = literal 0 : int
     %8 = lift %7 to %4 zip_depth 0 : int @ (B,)
-    %9 = function // %6 %8 : int @ (B,)
+    %9 = function // (%6, %8) : int @ (B,)
     %10 = literal 1 : int
     %11 = lift %10 to %4 zip_depth 0 : int @ (B,)
-    %12 = function = %9 %11 : bool @ (B,)
+    %12 = function = (%9, %11) : bool @ (B,)
     %13 = filter %4 by %12 : int @ (C,)
   result:
     []
@@ -5974,9 +5974,9 @@
     %0 = scan 'ys' : int @ (A?,)
     %1 = literal 1 : int
     %2 = literal 0 : int
-    %3 = function // %1 %2 : int
+    %3 = function // (%1, %2) : int
     %4 = lift %3 to %0 zip_depth 0 : int @ (A?,)
-    %5 = function + %0 %4 : int @ (A?,)
+    %5 = function + (%0, %4) : int @ (A?,)
   result:
     null
   '''
@@ -5993,7 +5993,7 @@
     %0 = scan 'ys' : int @ (A?,)
     %1 = literal 1 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A?,)
-    %3 = function + %0 %2 : int @ (A?,)
+    %3 = function + (%0, %2) : int @ (A?,)
   result:
     null
   '''
@@ -6045,10 +6045,10 @@
     %1 = assert_present %0 depth 0 : int @ (A,)
     %2 = literal 0 : int
     %3 = lift %2 to %1 zip_depth 0 : int @ (A,)
-    %4 = function > %1 %3 : bool @ (A,)
+    %4 = function > (%1, %3) : bool @ (A,)
     %5 = literal False : bool
     %6 = lift %5 to %4 zip_depth 0 : bool @ (A,)
-    %7 = function and %4 %6 : bool @ (A,)
+    %7 = function and (%4, %6) : bool @ (A,)
   execution error:
     '!' found null
   '''
@@ -6112,7 +6112,7 @@
     %0 = scan 'zs' : int @ (A?,)
     %1 = literal 1 : int
     %2 = lift %1 to %0 zip_depth 0 : int @ (A?,)
-    %3 = function + %0 %2 : int @ (A?,)
+    %3 = function + (%0, %2) : int @ (A?,)
   result:
     [
       2,
@@ -6249,7 +6249,7 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 0 : int
-    %2 = function // %0 %1 : int
+    %2 = function // (%0, %1) : int
     %3 = literal 2 : int
     %4 = projection {a: %2, b: %3} : {a: int, b: int}
     %5 = field_access %4 "b" : int
@@ -6275,10 +6275,10 @@
     %0 = literal False : bool
     %1 = literal 1 : int
     %2 = literal 0 : int
-    %3 = function // %1 %2 : int
+    %3 = function // (%1, %2) : int
     %4 = literal 1 : int
-    %5 = function = %3 %4 : bool
-    %6 = function and %0 %5 : bool
+    %5 = function = (%3, %4) : bool
+    %6 = function and (%0, %5) : bool
     %7 = projection {a: %6} : {a: bool}
   result:
     {
@@ -6317,7 +6317,7 @@
   type: {a: bool, b: bool}
   plan:
     %0 = literal True : bool
-    %1 = function and %0 %0 : bool
+    %1 = function and (%0, %0) : bool
     %2 = projection {a: %0, b: %1} : {a: bool, b: bool}
   result:
     {
@@ -6371,8 +6371,8 @@
     %4 = lift %2 to %3 zip_depth 0 : int @ (A,)
     %5 = literal 2 : int
     %6 = lift %5 to %3 zip_depth 0 : int @ (A,)
-    %7 = function - %3 %6 : int @ (A,)
-    %8 = function // %4 %7 : int @ (A,)
+    %7 = function - (%3, %6) : int @ (A,)
+    %8 = function // (%4, %7) : int @ (A,)
     %9 = projection {n: %1, s: %8} : {n: int, s: int @ (A,)}
   execution error:
     division by zero

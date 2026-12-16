@@ -107,8 +107,8 @@ class _FormatVisitor(LQPVisitor[str]):
             case lqp.FlattenNode(input=input_node):
                 expr = f"flatten {self.visit(input_node)}"
             case lqp.FunctionNode(signature=signature, arguments=arguments):
-                argument_ids = " ".join(self.visit(argument) for argument in arguments)
-                expr = f"function {signature.declared_by.name} {argument_ids}"
+                argument_ids = ", ".join(self.visit(argument) for argument in arguments)
+                expr = f"function {signature.declared_by.name} ({argument_ids})"
             case lqp.AggregateNode(signature=signature, operand=operand):
                 expr = f"aggregate {signature.declared_by.name} {self.visit(operand)}"
             case lqp.CastNode(operand=operand):

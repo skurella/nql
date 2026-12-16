@@ -8,7 +8,7 @@
   type: float
   plan:
     %0 = literal 0.0 : float
-    %1 = function - %0 : float
+    %1 = function - (%0) : float
   result:
     -0.0
   '''
@@ -22,7 +22,7 @@
   type: int @ (A, B)
   plan:
     %0 = scan 'xss' : int @ (A, B)
-    %1 = function - %0 : int @ (A, B)
+    %1 = function - (%0) : int @ (A, B)
   result:
     [
       [
@@ -44,7 +44,7 @@
   type: int @ (A?,)
   plan:
     %0 = scan 'ys' : int @ (A?,)
-    %1 = function - %0 : int @ (A?,)
+    %1 = function - (%0) : int @ (A?,)
   result:
     [
       -1,
@@ -61,7 +61,7 @@
   type: int? @ (A?,)
   plan:
     %0 = scan 'zn' : int? @ (A?,)
-    %1 = function - %0 : int? @ (A?,)
+    %1 = function - (%0) : int? @ (A?,)
   result:
     null
   '''
@@ -75,7 +75,7 @@
   type: int? @ (A?,)
   plan:
     %0 = scan 'zs' : int? @ (A?,)
-    %1 = function - %0 : int? @ (A?,)
+    %1 = function - (%0) : int? @ (A?,)
   result:
     [
       -1,
@@ -111,7 +111,7 @@
     %2 = field_access %1 "mark" : int @ (A,)
     %3 = cast %2 to float : float @ (A,)
     %4 = lift %0 to %3 zip_depth 0 : float @ (A,)
-    %5 = function * %4 %3 : float @ (A,)
+    %5 = function * (%4, %3) : float @ (A,)
   result:
     [
       3.5,
@@ -143,7 +143,7 @@
     %0 = literal 1 : int
     %1 = cast %0 to float : float
     %2 = literal 1.5 : float
-    %3 = function + %1 %2 : float
+    %3 = function + (%1, %2) : float
   result:
     2.5
   '''
@@ -160,7 +160,7 @@
     %0 = literal 1 : int
     %1 = cast %0 to float : float
     %2 = literal 1.0 : float
-    %3 = function = %1 %2 : bool
+    %3 = function = (%1, %2) : bool
   result:
     true
   '''
@@ -189,7 +189,7 @@
     %0 = literal 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 : int
     %1 = cast %0 to float : float
     %2 = literal 0.5 : float
-    %3 = function + %1 %2 : float
+    %3 = function + (%1, %2) : float
   execution error:
     operand or result too large for a float
   '''
@@ -206,7 +206,7 @@
     %0 = literal 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 : int
     %1 = cast %0 to float : float
     %2 = literal 0.5 : float
-    %3 = function < %1 %2 : bool
+    %3 = function < (%1, %2) : bool
   execution error:
     operand or result too large for a float
   '''
@@ -239,7 +239,7 @@
     %2 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %3 = field_access %2 "weight" : float @ (A,)
     %4 = lift %1 to %3 zip_depth 0 : float @ (A,)
-    %5 = function * %4 %3 : float @ (A,)
+    %5 = function * (%4, %3) : float @ (A,)
   result:
     [
       1.0,
@@ -259,7 +259,7 @@
     %0 = literal 2.0 : float
     %1 = literal 2 : int
     %2 = cast %1 to float : float
-    %3 = function = %0 %2 : bool
+    %3 = function = (%0, %2) : bool
   result:
     true
   '''
@@ -287,7 +287,7 @@
   plan:
     %0 = literal 7 : int
     %1 = literal 2 : int
-    %2 = function / %0 %1 : float
+    %2 = function / (%0, %1) : float
   result:
     3.5
   '''
@@ -304,7 +304,7 @@
     %0 = literal 9007199254740993 : int
     %1 = cast %0 to float : float
     %2 = literal 9007199254740992.0 : float
-    %3 = function = %1 %2 : bool
+    %3 = function = (%1, %2) : bool
   result:
     true
   '''
@@ -321,7 +321,7 @@
     %0 = literal 9007199254740995 : int
     %1 = cast %0 to float : float
     %2 = literal 9007199254740996.0 : float
-    %3 = function < %1 %2 : bool
+    %3 = function < (%1, %2) : bool
   result:
     false
   '''
@@ -403,7 +403,7 @@
     %2 = literal 1 : int
     %3 = projection from %0 {} : {} @ (A,)
     %4 = lift %2 to %3 zip_depth 0 : int @ (A,)
-    %5 = function = %1 %4 : bool @ (A,)
+    %5 = function = (%1, %4) : bool @ (A,)
     %6 = filter %0 by %5 : int @ (C, B)
     %7 = aggregate single %6 : int @ (D,)
     %8 = cast %7 to float : float @ (D,)
@@ -424,7 +424,7 @@
     %0 = scan 'big' : int
     %1 = cast %0 to float : float
     %2 = literal 9007199254740992.0 : float
-    %3 = function != %1 %2 : bool
+    %3 = function != (%1, %2) : bool
   result:
     false
   '''
@@ -441,7 +441,7 @@
     %0 = scan 'big' : int
     %1 = cast %0 to float : float
     %2 = literal 1.0 : float
-    %3 = function * %1 %2 : float
+    %3 = function * (%1, %2) : float
   result:
     9007199254740992.0
   '''
@@ -458,7 +458,7 @@
     %0 = scan 'big' : int
     %1 = cast %0 to float : float
     %2 = literal 0.5 : float
-    %3 = function + %1 %2 : float
+    %3 = function + (%1, %2) : float
   result:
     9007199254740992.0
   '''
@@ -474,7 +474,7 @@
   plan:
     %0 = scan 'big' : int
     %1 = literal 3 : int
-    %2 = function / %0 %1 : float
+    %2 = function / (%0, %1) : float
   result:
     3002399751580331.0
   '''
@@ -490,7 +490,7 @@
   plan:
     %0 = scan 'big' : int
     %1 = literal 2 : int
-    %2 = function // %0 %1 : int
+    %2 = function // (%0, %1) : int
   result:
     4503599627370496
   '''
@@ -507,7 +507,7 @@
     %0 = scan 'big' : int
     %1 = cast %0 to float : float
     %2 = literal 9007199254740992.0 : float
-    %3 = function < %1 %2 : bool
+    %3 = function < (%1, %2) : bool
   result:
     false
   '''
@@ -524,7 +524,7 @@
     %0 = scan 'big' : int
     %1 = cast %0 to float : float
     %2 = literal 9007199254740992.0 : float
-    %3 = function <= %1 %2 : bool
+    %3 = function <= (%1, %2) : bool
   result:
     true
   '''
@@ -541,7 +541,7 @@
     %0 = scan 'big' : int
     %1 = cast %0 to float : float
     %2 = literal 9007199254740992.0 : float
-    %3 = function = %1 %2 : bool
+    %3 = function = (%1, %2) : bool
   result:
     true
   '''
@@ -558,7 +558,7 @@
     %0 = scan 'big' : int
     %1 = cast %0 to float : float
     %2 = literal 9007199254740992.0 : float
-    %3 = function > %1 %2 : bool
+    %3 = function > (%1, %2) : bool
   result:
     false
   '''
@@ -575,7 +575,7 @@
     %0 = scan 'big' : int
     %1 = cast %0 to float : float
     %2 = literal 9007199254740992.0 : float
-    %3 = function >= %1 %2 : bool
+    %3 = function >= (%1, %2) : bool
   result:
     true
   '''
@@ -594,7 +594,7 @@
     %1 = aggregate count %0 : int
     %2 = cast %1 to float : float
     %3 = literal 0.5 : float
-    %4 = function * %2 %3 : float
+    %4 = function * (%2, %3) : float
   result:
     1.0
   '''
@@ -673,7 +673,7 @@
     %8 = aggregate sum %7 : float @ (B,)
     %9 = aggregate count %6 : int @ (B,)
     %10 = cast %9 to float : float @ (B,)
-    %11 = function + %8 %10 : float @ (B,)
+    %11 = function + (%8, %10) : float @ (B,)
     %12 = projection from %4 {s: %11} : {s: float} @ (B,)
     %13 = field_access %12 "s" : float @ (B,)
     %14 = projection from %3 {code: %5, s: %13} : {code: text, s: float} @ (B,)
@@ -763,7 +763,7 @@
     %2 = cast %1 to float : float @ (A,)
     %3 = literal 1.0 : float
     %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
-    %5 = function * %2 %4 : float @ (A,)
+    %5 = function * (%2, %4) : float @ (A,)
     %6 = projection from %0 {k: %5} : {k: float} @ (A,)
     %7 = group %0 by %6 : {key: {k: float}, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
     %8 = field_access %7 "key" : {k: float} @ (B,)
@@ -929,7 +929,7 @@
     %2 = aggregate sum %1 : float
     %3 = aggregate count %0 : int
     %4 = cast %3 to float : float
-    %5 = function + %2 %4 : float
+    %5 = function + (%2, %4) : float
   result:
     4.0
   '''
@@ -953,7 +953,7 @@
     %2 = cast %1 to float? : float? @ (A,)
     %3 = literal 1.0 : float
     %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
-    %5 = function * %2 %4 : float? @ (A,)
+    %5 = function * (%2, %4) : float? @ (A,)
     %6 = literal 1 : int
     %7 = lift %6 to %0 zip_depth 0 : int @ (A,)
     %8 = cast %7 to float : float @ (A,)
@@ -984,7 +984,7 @@
     %2 = cast %1 to float? : float? @ (A,)
     %3 = literal 1.0 : float
     %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
-    %5 = function * %2 %4 : float? @ (A,)
+    %5 = function * (%2, %4) : float? @ (A,)
     %6 = scan 'big' : int
     %7 = lift %6 to %0 zip_depth 0 : int @ (A,)
     %8 = cast %7 to float : float @ (A,)
@@ -1009,7 +1009,7 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "weight" : float @ (A,)
-    %2 = function - %1 : float @ (A,)
+    %2 = function - (%1) : float @ (A,)
   result:
     [
       -0.5,
@@ -1035,7 +1035,7 @@
     %3 = cast %2 to float : float @ (A,)
     %4 = literal 0.5 : float
     %5 = lift %4 to %1 zip_depth 0 : float @ (A,)
-    %6 = function * %3 %5 : float @ (A,)
+    %6 = function * (%3, %5) : float @ (A,)
   result:
     [
       4503599627370496.0,
@@ -1059,7 +1059,7 @@
     %1 = field_access %0 "bonus" : int? @ (A,)
     %2 = cast %1 to float? : float? @ (A,)
     %3 = field_access %0 "weight" : float @ (A,)
-    %4 = function * %2 %3 : float? @ (A,)
+    %4 = function * (%2, %3) : float? @ (A,)
   result:
     [
       1.0,
@@ -1084,7 +1084,7 @@
     %2 = cast %1 to float? : float? @ (A,)
     %3 = literal 0.5 : float
     %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
-    %5 = function + %2 %4 : float? @ (A,)
+    %5 = function + (%2, %4) : float? @ (A,)
   result:
     [
       2.5,
@@ -1201,7 +1201,7 @@
     %3 = cast %2 to float : float @ (A,)
     %4 = literal 0.5 : float
     %5 = lift %4 to %0 zip_depth 0 : float @ (A,)
-    %6 = function * %3 %5 : float @ (A,)
+    %6 = function * (%3, %5) : float @ (A,)
   execution error:
     '!' found null
   '''
@@ -1222,7 +1222,7 @@
     %1 = field_access %0 "mark" : int @ (A,)
     %2 = literal 3 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = function % %1 %3 : int @ (A,)
+    %4 = function % (%1, %3) : int @ (A,)
   result:
     [
       1,
@@ -1249,9 +1249,9 @@
     %2 = cast %1 to float : float @ (A,)
     %3 = literal 0.5 : float
     %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
-    %5 = function * %2 %4 : float @ (A,)
+    %5 = function * (%2, %4) : float @ (A,)
     %6 = cast %1 to float : float @ (A,)
-    %7 = function + %5 %6 : float @ (A,)
+    %7 = function + (%5, %6) : float @ (A,)
   result:
     [
       10.5,
@@ -1281,7 +1281,7 @@
     %4 = lift %3 to %0 zip_depth 0 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A, A)
     %5 = field_access %4 "weight" : float @ (A, A)
     %6 = aggregate sum %5 : float @ (A,)
-    %7 = function * %2 %6 : float @ (A,)
+    %7 = function * (%2, %6) : float @ (A,)
   result:
     [
       14.0,
@@ -1305,7 +1305,7 @@
     %1 = field_access %0 "mark" : int @ (A,)
     %2 = scan 'big' : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = function + %1 %3 : int @ (A,)
+    %4 = function + (%1, %3) : int @ (A,)
   result:
     [
       9007199254741000,
@@ -1329,7 +1329,7 @@
     %1 = field_access %0 "mark" : int @ (A,)
     %2 = cast %1 to float : float @ (A,)
     %3 = field_access %0 "weight" : float @ (A,)
-    %4 = function + %2 %3 : float @ (A,)
+    %4 = function + (%2, %3) : float @ (A,)
   result:
     [
       7.5,
@@ -1354,7 +1354,7 @@
     %2 = cast %1 to float : float @ (A,)
     %3 = literal 0.5 : float
     %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
-    %5 = function - %2 %4 : float @ (A,)
+    %5 = function - (%2, %4) : float @ (A,)
   result:
     [
       6.5,
@@ -1378,7 +1378,7 @@
     %1 = field_access %0 "mark" : int @ (A,)
     %2 = literal 2 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = function / %1 %3 : float @ (A,)
+    %4 = function / (%1, %3) : float @ (A,)
   result:
     [
       3.5,
@@ -1402,7 +1402,7 @@
     %1 = field_access %0 "mark" : int @ (A,)
     %2 = literal 2 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = function // %1 %3 : int @ (A,)
+    %4 = function // (%1, %3) : int @ (A,)
   result:
     [
       3,
@@ -1443,7 +1443,7 @@
     %1 = field_access %0 "mark" : int @ (A,)
     %2 = cast %1 to float : float @ (A,)
     %3 = field_access %0 "weight" : float @ (A,)
-    %4 = function < %2 %3 : bool @ (A,)
+    %4 = function < (%2, %3) : bool @ (A,)
   result:
     [
       false,
@@ -1468,7 +1468,7 @@
     %2 = cast %1 to float : float @ (A,)
     %3 = literal 7.0 : float
     %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
-    %5 = function = %2 %4 : bool @ (A,)
+    %5 = function = (%2, %4) : bool @ (A,)
   result:
     [
       true,
@@ -1492,7 +1492,7 @@
     %1 = field_access %0 "mark" : int @ (A,)
     %2 = cast %1 to float : float @ (A,)
     %3 = field_access %0 "weight" : float @ (A,)
-    %4 = function = %2 %3 : bool @ (A,)
+    %4 = function = (%2, %3) : bool @ (A,)
   result:
     [
       false,
@@ -1520,7 +1520,7 @@
     %2 = literal 2 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
     %4 = cast %3 to float : float @ (A,)
-    %5 = function * %1 %4 : float @ (A,)
+    %5 = function * (%1, %4) : float @ (A,)
   result:
     [
       1.0,
@@ -1550,7 +1550,7 @@
     %5 = lift %4 to %1 zip_depth 0 : int @ (A,)
     %6 = cast %5 to float : float @ (A,)
     %7 = lift %6 to %3 zip_depth 1 : float @ (A, A)
-    %8 = function * %3 %7 : float @ (A, A)
+    %8 = function * (%3, %7) : float @ (A, A)
   result:
     [
       [
@@ -1610,7 +1610,7 @@
     %1 = field_access %0 "weight" : float @ (A,)
     %2 = literal 0.5 : float
     %3 = lift %2 to %0 zip_depth 0 : float @ (A,)
-    %4 = function != %1 %3 : bool @ (A,)
+    %4 = function != (%1, %3) : bool @ (A,)
   result:
     [
       false,
@@ -1635,7 +1635,7 @@
     %2 = literal 1 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
     %4 = cast %3 to float : float @ (A,)
-    %5 = function % %1 %4 : float @ (A,)
+    %5 = function % (%1, %4) : float @ (A,)
   result:
     [
       0.5,
@@ -1660,7 +1660,7 @@
     %2 = literal 2 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
     %4 = cast %3 to float : float @ (A,)
-    %5 = function * %1 %4 : float @ (A,)
+    %5 = function * (%1, %4) : float @ (A,)
   result:
     [
       1.0,
@@ -1703,7 +1703,7 @@
     %3 = cast %2 to float : float @ (C, A, B)
     %4 = field_access %1 "weight" : float @ (C,)
     %5 = lift %4 to %3 zip_depth 1 : float @ (C, A, B)
-    %6 = function * %3 %5 : float @ (C, A, B)
+    %6 = function * (%3, %5) : float @ (C, A, B)
   result:
     [
       [
@@ -1743,7 +1743,7 @@
     %2 = cast %1 to float : float @ (A,)
     %3 = literal 0.5 : float
     %4 = lift %3 to %2 zip_depth 0 : float @ (A,)
-    %5 = function * %2 %4 : float @ (A,)
+    %5 = function * (%2, %4) : float @ (A,)
   result:
     [
       3.5,
@@ -1789,7 +1789,7 @@
     %2 = literal 2 : int
     %3 = cast %2 to float : float
     %4 = lift %3 to %1 zip_depth 0 : float @ (A,)
-    %5 = function * %1 %4 : float @ (A,)
+    %5 = function * (%1, %4) : float @ (A,)
   result:
     [
       1.0,
@@ -1818,7 +1818,7 @@
     %2 = field_access %0 "weight" : float @ (A,)
     %3 = field_access %0 "mark" : int @ (A,)
     %4 = cast %3 to float : float @ (A,)
-    %5 = function + %2 %4 : float @ (A,)
+    %5 = function + (%2, %4) : float @ (A,)
     %6 = projection from %0 {name: %1, w: %5} : {name: text, w: float} @ (A,)
   result:
     [
@@ -1850,7 +1850,7 @@
     %3 = cast %2 to float : float @ (A,)
     %4 = literal 9007199254740992.0 : float
     %5 = lift %4 to %0 zip_depth 0 : float @ (A,)
-    %6 = function > %3 %5 : bool @ (A,)
+    %6 = function > (%3, %5) : bool @ (A,)
     %7 = filter %0 by %6 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
   result:
     []
@@ -1876,8 +1876,8 @@
     %4 = literal 10 : int
     %5 = lift %4 to %0 zip_depth 0 : int @ (A,)
     %6 = cast %5 to float : float @ (A,)
-    %7 = function * %3 %6 : float @ (A,)
-    %8 = function < %2 %7 : bool @ (A,)
+    %7 = function * (%3, %6) : float @ (A,)
+    %8 = function < (%2, %7) : bool @ (A,)
     %9 = filter %0 by %8 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
   result:
     [
@@ -1907,7 +1907,7 @@
     %2 = cast %1 to float : float @ (A,)
     %3 = literal 7.5 : float
     %4 = lift %3 to %0 zip_depth 0 : float @ (A,)
-    %5 = function > %2 %4 : bool @ (A,)
+    %5 = function > (%2, %4) : bool @ (A,)
     %6 = filter %0 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
   result:
     [
@@ -1937,7 +1937,7 @@
     %2 = literal 1 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
     %4 = cast %3 to float : float @ (A,)
-    %5 = function > %1 %4 : bool @ (A,)
+    %5 = function > (%1, %4) : bool @ (A,)
     %6 = filter %0 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
   result:
     [
@@ -1971,7 +1971,7 @@
     %1 = field_access %0 "mark" : int @ (A,)
     %2 = literal 7 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = function = %1 %3 : bool @ (A,)
+    %4 = function = (%1, %3) : bool @ (A,)
     %5 = filter %0 by %4 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
     %6 = field_access %5 "bonus" : int? @ (B,)
     %7 = aggregate single %6 : int?
@@ -2002,13 +2002,13 @@
     %1 = field_access %0 "mark" : int @ (A,)
     %2 = literal 7 : int
     %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
-    %4 = function = %1 %3 : bool @ (A,)
+    %4 = function = (%1, %3) : bool @ (A,)
     %5 = filter %0 by %4 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
     %6 = field_access %5 "mark" : int @ (B,)
     %7 = aggregate single %6 : int
     %8 = cast %7 to float : float
     %9 = literal 0.5 : float
-    %10 = function + %8 %9 : float
+    %10 = function + (%8, %9) : float
   result:
     7.5
   '''
@@ -2049,7 +2049,7 @@
     %3 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %4 = aggregate count %3 : int
     %5 = cast %4 to float : float
-    %6 = function / %2 %5 : float
+    %6 = function / (%2, %5) : float
   result:
     1.0
   '''
@@ -2115,7 +2115,7 @@
     %5 = aggregate sum %4 : float
     %6 = literal 0 : int
     %7 = cast %6 to float : float
-    %8 = function = %5 %7 : bool
+    %8 = function = (%5, %7) : bool
   result:
     true
   '''
@@ -2219,7 +2219,7 @@
     %1 = cast %0 to float : float @ (A, B)
     %2 = literal 0.5 : float
     %3 = lift %2 to %1 zip_depth 0 : float @ (A, B)
-    %4 = function * %1 %3 : float @ (A, B)
+    %4 = function * (%1, %3) : float @ (A, B)
   result:
     [
       [
@@ -2271,7 +2271,7 @@
     %3 = projection from %0 {} : {} @ (A,)
     %4 = lift %2 to %3 zip_depth 0 : float @ (A,)
     %5 = lift %4 to %1 zip_depth 1 : float @ (A, B)
-    %6 = function * %1 %5 : float @ (A, B)
+    %6 = function * (%1, %5) : float @ (A, B)
   result:
     [
       [
@@ -2303,7 +2303,7 @@
     %1 = cast %0 to float : float @ (A, B)
     %2 = literal 0.5 : float
     %3 = lift %2 to %0 zip_depth 0 : float @ (A, B)
-    %4 = function * %1 %3 : float @ (A, B)
+    %4 = function * (%1, %3) : float @ (A, B)
   result:
     [
       [
@@ -2334,7 +2334,7 @@
     %1 = cast %0 to float : float @ (A, B)
     %2 = literal 1.5 : float
     %3 = lift %2 to %0 zip_depth 0 : float @ (A, B)
-    %4 = function > %1 %3 : bool @ (A, B)
+    %4 = function > (%1, %3) : bool @ (A, B)
     %5 = filter %0 by %4 : int @ (A, C)
   result:
     [
@@ -2360,7 +2360,7 @@
     %1 = cast %0 to float : float @ (A?,)
     %2 = literal 0.5 : float
     %3 = lift %2 to %1 zip_depth 0 : float @ (A?,)
-    %4 = function * %1 %3 : float @ (A?,)
+    %4 = function * (%1, %3) : float @ (A?,)
   result:
     [
       0.5,
@@ -2381,7 +2381,7 @@
     %1 = cast %0 to float? : float? @ (A?,)
     %2 = literal 0.5 : float
     %3 = lift %2 to %1 zip_depth 0 : float @ (A?,)
-    %4 = function * %1 %3 : float? @ (A?,)
+    %4 = function * (%1, %3) : float? @ (A?,)
   result:
     null
   '''
@@ -2399,7 +2399,7 @@
     %1 = cast %0 to float? : float? @ (A?,)
     %2 = literal 0.5 : float
     %3 = lift %2 to %1 zip_depth 0 : float @ (A?,)
-    %4 = function * %1 %3 : float? @ (A?,)
+    %4 = function * (%1, %3) : float? @ (A?,)
   result:
     [
       0.5,
@@ -2437,7 +2437,7 @@
     %0 = literal 1 : int
     %1 = cast %0 to float : float
     %2 = literal 0.5 : float
-    %3 = function * %1 %2 : float
+    %3 = function * (%1, %2) : float
     %4 = projection {a: %0, b: %3} : {a: int, b: float}
   result:
     {
