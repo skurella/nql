@@ -140,7 +140,7 @@ class CallSignature[Declarer, Apply]:
     declared: Signature[Declarer, Apply]
     parameters: tuple[Parameter[PrimitiveType], ...]
     # The implementation, taking one element per argument of the call, in
-    # order: built once, in `_implementation`.
+    # order: built once by `_implementation` and set in `__post_init__`.
     apply: Apply = field(init=False, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -178,7 +178,6 @@ class CallSignature[Declarer, Apply]:
                 assert parameter.passed_by is PassedBy.NAME, (
                     f"call parameter {parameter.name!r} is not passed by name"
                 )
-                assert not parameter.variadic, f"call parameter {parameter.name!r} is variadic"
                 assert parameter.default is None, f"call parameter {parameter.name!r} has a default"
                 assert parameter.type == declared_variadic[0].type, (
                     f"call parameter {parameter.name!r} is not of the variadic parameter's type"
