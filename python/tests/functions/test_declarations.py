@@ -1,11 +1,14 @@
 import pytest
 
 from nql.functions.declarations import (
+    GroupFunction,
     ListFunction,
     ScalarAggregateFunction,
+    ScalarFunction,
     named_parameter,
     positional_parameter,
 )
+from nql.functions.default_catalog import FUNCTION_CATALOG
 from nql.functions.signatures import Default, Parameter, PassedBy, Signature
 from nql.types.default_catalog import FLOAT, INT
 from nql.values import Value
@@ -13,6 +16,14 @@ from tests.functions.signature_lookup import positional
 
 
 def _fold(values: list[Value]) -> Value:
+    return None
+
+
+def _negate(operand: Value) -> Value:
+    return None
+
+
+def _add(left: Value, right: Value) -> Value:
     return None
 
 
@@ -37,6 +48,40 @@ def test_an_aggregate_s_signature_names_its_parameter_as_the_aggregate_does() ->
             optional_result=False,
             takes_error_elements=False,
         )
+
+
+def test_a_scalar_function_naming_the_parameters_of_signatures_differently_is_rejected() -> None:
+    with pytest.raises(AssertionError, match="name them differently"):
+        ScalarFunction(
+            "+",
+            signatures=(
+                Signature(positional(left=INT, right=INT), INT, _add),
+                Signature(positional(a=FLOAT, b=FLOAT), FLOAT, _add),
+            ),
+            takes_null_and_error_elements=False,
+        )
+
+
+def test_a_scalar_function_gives_the_parameters_of_its_signatures_by_count_without_types() -> None:
+    function = ScalarFunction(
+        "-",
+        signatures=(
+            Signature(positional(operand=INT), INT, _negate),
+            Signature(positional(left=INT, right=INT), INT, _add),
+            Signature(positional(left=FLOAT, right=FLOAT), FLOAT, _add),
+        ),
+        takes_null_and_error_elements=False,
+    )
+    assert function.signatures_parameters() == {
+        1: (positional_parameter("operand"),),
+        2: (positional_parameter("left"), positional_parameter("right")),
+    }
+
+
+def test_a_list_function_gives_its_parameters_by_their_number_passed_by_position() -> None:
+    function = FUNCTION_CATALOG.function("group")
+    assert function is not None
+    assert function.signatures_parameters() == {1: GroupFunction.parameters}
 
 
 def _list_function_declaring(*parameters: Parameter[None]) -> type[ListFunction]:

@@ -20,8 +20,8 @@ class PassedBy(Enum):
 
 
 class Default(Enum):
-    """An argument the LQP builder supplies when a call leaves out a
-    parameter."""
+    """The argument a call that leaves out a parameter takes: the LQP builder
+    applies `ALL_FIELDS`, and `group` lowers `IT_AS_VALUE` itself."""
 
     # The whole element, the `{*}` struct: group's `by:` key.
     ALL_FIELDS = "all_fields"
@@ -35,9 +35,9 @@ class Parameter[Type]:
     and, for a parameter passed by name, the argument a call that leaves it
     out takes. `example` is an argument that would do, which an error about
     an invalid argument shows, or None where the declaration gives none. A
-    signature's parameter has the element type it takes as its `type`; a
-    list function's has `None`, as its arguments are not typed by the
-    declaration."""
+    signature's parameter has the element type it takes as its `type`. A
+    parameter a call binds (`Function.signatures_parameters`) has no type:
+    its `type` is `None`."""
 
     name: str
     type: Type
@@ -175,8 +175,9 @@ def choose_signature[Declarer, Apply](
 def check_signatures[Declarer, Apply](
     owner: str, signatures: tuple[Signature[Declarer, Apply], ...], arities: frozenset[int]
 ) -> None:
-    """Each signature has a number of parameters in `arities`, and no two
-    have the same parameters."""
+    """There is a signature, each has a number of parameters in `arities`,
+    and no two have the same parameters."""
+    assert signatures, f"{owner}: no signature"
     for signature in signatures:
         assert len(signature.parameters) in arities, (
             f"{owner}: signature {signature.parameter_types} takes"
