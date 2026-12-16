@@ -6,7 +6,6 @@ through them; what a node holds for the executor is in
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from enum import Enum
 from typing import ClassVar
 
 from nql.errors import AnnotationError, UnsupportedError, singleton_message
@@ -18,7 +17,10 @@ from nql.functions.kernels import (
     ScalarOp,
 )
 from nql.functions.signatures import (
+    Default,
     NoSignature,
+    Parameter,
+    PassedBy,
     Signature,
     SignatureChoice,
     bind_signatures,
@@ -45,54 +47,10 @@ from nql.types.type import (
 )
 
 
-class Default(Enum):
-    """An argument the LQP builder supplies when a call leaves out a
-    parameter."""
-
-    # The whole element, the `{*}` struct: group's `by:` key.
-    ALL_FIELDS = "all_fields"
-    # The applied-to list as `value`, the `{value: it}` struct: group's `into:`.
-    IT_AS_VALUE = "it_as_value"
-
-
-class Scoping(Enum):
-    """Where a parameter's argument is evaluated. A function asks for each
-    argument through the `Call` method of its scoping, and the builder
-    checks the two agree."""
-
-    # In the call's own scope: one value per row of the call's context K.
-    VALUE = "value"
-    # A function of an element, which the callee applies to each element of
-    # a list it names, like the struct of a projection over that list.
-    FUNCTION = "function"
-
-
-@dataclass(frozen=True)
-class Parameter:
-    """A parameter, and where its argument is evaluated. A `FUNCTION`
-    argument is a struct; its `example` is shown when it is not."""
-
-    name: str
-    scoping: Scoping = field(default=Scoping.VALUE, kw_only=True)
-    example: str = field(default="", kw_only=True)
-
-    def __post_init__(self) -> None:
-        if self.scoping is Scoping.FUNCTION:
-            assert self.example, f"function parameter {self.name!r} needs an example"
-
-
-@dataclass(frozen=True)
-class NamedParameter(Parameter):
-    """A parameter passed by name, and the argument a call that leaves it
-    out takes."""
-
-    default: Default
-
-
 @dataclass(frozen=True)
 class Argument:
-    """A `VALUE` argument of a call: its LQP, and its source span, the
-    argument as the query writes it."""
+    """An argument of a call built in the call's scope (`Call.argument`): its
+    LQP, and its source span, the argument as the query writes it."""
 
     lqp: lqp.LQPNode
     span: Span
@@ -101,8 +59,7 @@ class Argument:
 class Call(ABC):
     """A call of a function, as the function's `build` sees it: the
     call's span and context K, the type catalog, and its arguments, each
-    built when the function asks for it, in the scoping its parameter
-    declares. A function asks for each argument the call gives exactly
+    built when the function asks for it. A function asks for each argument the call gives exactly
     once."""
 
     @property
@@ -126,7 +83,7 @@ class Call(ABC):
 
     @abstractmethod
     def argument(self, name: str) -> Argument:
-        """The `VALUE` argument `name`: its LQP and where the query writes
+        """The argument `name` built in the call's scope: its LQP and where the query writes
         it."""
 
     @abstractmethod
@@ -154,14 +111,16 @@ class Call(ABC):
         to: lqp.LQPNode,
         *,
         it: lqp.LQPNode | None = None,
+        example: str,
     ) -> lqp.ProjectionNode:
-        """The projection of a `FUNCTION` argument applied to each element of
+        """The projection of argument `name`, a struct, applied to each element of
         `to`, whose fields are in scope by name; its binder, or `it`, names
         the element. Given `it`, a node whose cardinality starts with `to`'s,
         the argument binds `it`, or its binder's name, to it instead of the
         element, and its elements' fields are in scope by name, as
         lists when `it` is longer than `to`; `*` expands them (`group`'s
-        `into:`, applied to the key)."""
+        `into:`, applied to the key). An argument that is not a struct is an
+        error that shows `example`, a struct that would do."""
 
     @abstractmethod
     def set_span(self, node: lqp.LQPNode, span: Span) -> None:
@@ -171,8 +130,8 @@ class Call(ABC):
 
     @abstractmethod
     def function_span(self, name: str, field: str) -> Span:
-        """The span of the field of the `FUNCTION` argument `name`, already
-        applied, that produced its output field `field`."""
+        """The span of the field of the argument `name`, already
+        applied to each element of a list, that produced its output field `field`."""
 
 
 @dataclass(frozen=True)
@@ -182,7 +141,9 @@ class Function(ABC):
     executor handle a function.
 
     `build` types a call and builds its LQP node. It asks the call for each
-    argument when it needs it, so it decides the order of its checks."""
+    argument when it needs it, so it decides the order of its checks, and
+    whether it asks for an argument built in the call's scope (`argument`) or
+    one applied to each element of a list (`apply_argument`)."""
 
     name: str
 
@@ -194,11 +155,10 @@ class Function(ABC):
 class ListFunction(Function):
     """A function that takes its input whole at its enclosing context K: an
     aggregate, `group`, `flatten` or `has_value`. Each subclass declares the
-    parameters all its instances share: positional ones, passed by position
-    only, then named ones."""
+    parameters all its instances share, those passed by position before
+    those passed by name."""
 
-    positional_parameters: ClassVar[tuple[Parameter, ...]]
-    named_parameters: ClassVar[tuple[NamedParameter, ...]] = ()
+    parameters: ClassVar[tuple[Parameter[None], ...]]
 
 
 @dataclass(frozen=True)
@@ -315,7 +275,7 @@ class AggregateFunction(ListFunction, Aggregate):
     them with the same code. Each subclass is one way of finding the
     signature for an element."""
 
-    positional_parameters = (Parameter("operand"),)
+    parameters = (Parameter("operand", None, PassedBy.POSITION, None),)
 
     def build(self, call: Call) -> lqp.LQPNode:
         """
@@ -397,11 +357,12 @@ class ScalarAggregateFunction(AggregateFunction):
     def __post_init__(self) -> None:
         check_signatures(self.name, self.signatures, frozenset({1}))
 
-        # Each signature names its parameter as the aggregate does.
-        operand_names = tuple(parameter.name for parameter in self.positional_parameters)
+        # Each signature names its parameters as the aggregate does.
+        operand_names = tuple(parameter.name for parameter in self.parameters)
         for signature in self.signatures:
-            assert signature.parameter_names == operand_names, (
-                f"{self.name}: signature names {signature.parameter_names}, not {operand_names}"
+            signature_names = tuple(parameter.name for parameter in signature.parameters)
+            assert signature_names == operand_names, (
+                f"{self.name}: signature names {signature_names}, not {operand_names}"
             )
         bind_signatures(self, self.signatures)
 
@@ -428,7 +389,7 @@ class ScalarAggregateFunction(AggregateFunction):
             )
         if element_of(element).optional:
             return f"aggregate '{self.name}' takes a list of elements that are not optional"
-        (parameter,) = declared.parameters
+        (parameter,) = declared.parameter_types
         return AggregateSignature(
             declared_by=self,
             element=NqlType(parameter, optional=False),
@@ -477,12 +438,10 @@ class SingleFunction(AggregateFunction):
 class GroupFunction(ListFunction):
     """Partitions the immediate elements of its input by a key, `group`."""
 
-    positional_parameters = (Parameter("input"),)
-    named_parameters = (
-        NamedParameter("by", Default.ALL_FIELDS, scoping=Scoping.FUNCTION, example="{status}"),
-        NamedParameter(
-            "into", Default.IT_AS_VALUE, scoping=Scoping.FUNCTION, example="{n: count(it)}"
-        ),
+    parameters = (
+        Parameter("input", None, PassedBy.POSITION, None),
+        Parameter("by", None, PassedBy.NAME, Default.ALL_FIELDS),
+        Parameter("into", None, PassedBy.NAME, Default.IT_AS_VALUE),
     )
 
     def build(self, call: Call) -> lqp.LQPNode:
@@ -528,7 +487,7 @@ class GroupFunction(ListFunction):
             )
 
         # Evaluate the key per element.
-        key_lqp = call.apply_argument("by", to=input_lqp)
+        key_lqp = call.apply_argument("by", to=input_lqp, example="{status}")
         key_struct = struct_element(key_lqp.output_type)
 
         # A key cannot be named `value`, whether written out or expanded by `*`.
@@ -621,7 +580,9 @@ class GroupFunction(ListFunction):
             # `into:` is applied to the key, once per group: the key's fields
             # are in scope, `it` is the group's elements, and their fields
             # are lists.
-            into_lqp = call.apply_argument("into", to=group_key_lqp, it=group_value_lqp)
+            into_lqp = call.apply_argument(
+                "into", to=group_key_lqp, it=group_value_lqp, example="{n: count(it)}"
+            )
             into_struct = struct_element(into_lqp.output_type)
             into_field_lqps = tuple(
                 (
@@ -661,7 +622,7 @@ class GroupFunction(ListFunction):
 class FlattenFunction(ListFunction):
     """Concatenates every axis of its input past K into one list, `flatten`."""
 
-    positional_parameters = (Parameter("input"),)
+    parameters = (Parameter("input", None, PassedBy.POSITION, None),)
 
     def build(self, call: Call) -> lqp.LQPNode:
         """`flatten(x)` concatenates every axis of `x` past the enclosing
@@ -699,7 +660,7 @@ class FlattenFunction(ListFunction):
 class HasValueFunction(ListFunction):
     """`has_value(x)`: whether `x` is present."""
 
-    positional_parameters = (Parameter("operand"),)
+    parameters = (Parameter("operand", None, PassedBy.POSITION, None),)
 
     def build(self, call: Call) -> lqp.LQPNode:
         """`has_value(x)` tests `x` once per row of the enclosing context K,

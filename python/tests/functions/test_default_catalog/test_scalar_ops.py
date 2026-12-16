@@ -34,7 +34,7 @@ def _chosen(
             converted_to = tuple(
                 None if conversion is None else conversion.target.name for conversion in conversions
             )
-            return signature.parameters, converted_to
+            return signature.parameter_types, converted_to
         case NoSignature() as no_signature:
             return no_signature
 

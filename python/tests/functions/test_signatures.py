@@ -2,7 +2,10 @@ import pytest
 
 from nql.functions.kernels import ScalarApply, ScalarOp
 from nql.functions.signatures import (
+    Default,
     NoSignature,
+    Parameter,
+    PassedBy,
     Signature,
     SignatureChoice,
     check_signatures,
@@ -12,6 +15,7 @@ from nql.types.catalog import Conversion, TypeCatalog
 from nql.types.default_catalog import FLOAT, INT, DefaultTypeCatalog
 from nql.types.element import PrimitiveType
 from nql.values import Value
+from tests.functions.signature_lookup import positional
 
 
 def _add(a: Value, b: Value) -> Value:
@@ -25,16 +29,19 @@ def _negate(a: Value) -> Value:
 def test_a_signature_with_the_wrong_number_of_parameters_is_rejected() -> None:
     with pytest.raises(AssertionError, match=r"takes 1 parameter\(s\), not one of \[2\]"):
         signature: Signature[ScalarOp, ScalarApply] = Signature(
-            (INT,), INT, _negate, parameter_names=("operand",)
+            positional((INT,), ("operand",)), INT, _negate
         )
         check_signatures("-", (signature,), frozenset({2}))
 
 
-def test_a_signature_names_each_parameter_once() -> None:
-    with pytest.raises(AssertionError, match="parameter names"):
-        Signature((INT, INT), INT, _add, parameter_names=("left",))
+def test_a_signature_takes_parameters_passed_by_position_and_names_each_once() -> None:
+    named = Parameter("left", INT, PassedBy.NAME, Default.ALL_FIELDS)
+    with pytest.raises(AssertionError, match="not passed by position"):
+        Signature((named,), INT, _negate)
+    with pytest.raises(AssertionError, match="positional and has a default"):
+        Parameter("left", INT, PassedBy.POSITION, Default.ALL_FIELDS)
     with pytest.raises(AssertionError, match="repeat a name"):
-        Signature((INT, INT), INT, _add, parameter_names=("left", "left"))
+        Signature(positional((INT, INT), ("left", "left")), INT, _add)
 
 
 # --- choose_signature ---------------------------------------------------------
@@ -57,7 +64,7 @@ def _type_catalog(*implicit: tuple[PrimitiveType, PrimitiveType]) -> TypeCatalog
 
 
 def _arithmetic(*types: PrimitiveType) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
-    return tuple(Signature((t, t), t, _add, parameter_names=("left", "right")) for t in types)
+    return tuple(Signature(positional((t, t), ("left", "right")), t, _add) for t in types)
 
 
 def _choice(
@@ -70,7 +77,7 @@ def _choice(
     match choose_signature(signatures, arguments, type_catalog):
         case SignatureChoice(signature=signature, conversions=conversions):
             targets = tuple(None if c is None else c.target for c in conversions)
-            return signature.parameters, targets
+            return signature.parameter_types, targets
         case NoSignature() as no_signature:
             return no_signature
 
@@ -80,7 +87,7 @@ def test_only_signatures_with_as_many_parameters_as_arguments_are_considered() -
     one argument considers only the former."""
     type_catalog = _type_catalog((INT, FLOAT))
     negation: Signature[ScalarOp, ScalarApply] = Signature(
-        (FLOAT,), FLOAT, _negate, parameter_names=("operand",)
+        positional((FLOAT,), ("operand",)), FLOAT, _negate
     )
     match choose_signature((*_arithmetic(INT), negation), (INT,), type_catalog):
         case SignatureChoice(signature=signature, conversions=conversions):
@@ -136,7 +143,7 @@ def test_several_signatures_with_the_fewest_conversions_tie() -> None:
 
 def test_a_choice_converts_to_its_parameters() -> None:
     signature: Signature[ScalarOp, ScalarApply] = Signature(
-        (INT, INT), INT, _add, parameter_names=("left", "right")
+        positional((INT, INT), ("left", "right")), INT, _add
     )
     with pytest.raises(AssertionError, match="a conversion to float for a parameter int"):
         SignatureChoice(signature, (Conversion(INT8, FLOAT, implicit=True, apply=_convert), None))

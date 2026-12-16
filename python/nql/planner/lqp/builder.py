@@ -8,10 +8,9 @@ from nql.functions.declarations import (
     Argument,
     Call,
     ListFunction,
-    Parameter,
     ScalarFunction,
-    Scoping,
 )
+from nql.functions.signatures import PassedBy
 from nql.planner import ast, lqp
 from nql.planner.arguments import bind_arguments, bind_scalar_arguments
 from nql.planner.lqp.visitor import LQPVisitor, Slot
@@ -381,6 +380,7 @@ class Builder:
                 to: lqp.LQPNode,
                 *,
                 it: lqp.LQPNode | None = None,
+                example: str,
             ) -> lqp.ProjectionNode:
                 raise AssertionError(f"a scalar function has no parameter {name!r}")
 
@@ -606,8 +606,8 @@ class Builder:
         against the function's parameters (`bind_arguments`, or for a
         scalar function `bind_scalar_arguments`) before any is visited.
         The function then types the call and builds its node
-        (`Function.build`), asking for each argument when it needs it; the
-        builder builds it in the scoping its parameter declares.
+        (`Function.build`), asking for each argument when it needs it, built
+        in the call's scope or applied to each element of a list, as it asks.
         """
         # Resolve the function. An operator spelled as a keyword is reached
         # only as an operator: `and(a, b)` calls no function.
@@ -624,14 +624,14 @@ class Builder:
             case function:
                 raise AssertionError(f"{function.name}: an unknown kind of function")
         arguments: dict[str, ast.Expression] = bind_arguments(node, function)
-        parameters: dict[str, Parameter] = {
-            parameter.name: parameter
-            for parameter in (*function.positional_parameters, *function.named_parameters)
-        }
         # The parameters the call gives an argument for: the positional ones
         # and the named ones it writes. Every other argument is a default.
         given_parameters: set[str] = {
-            *(parameter.name for parameter in function.positional_parameters),
+            *(
+                parameter.name
+                for parameter in function.parameters
+                if parameter.passed_by is PassedBy.POSITION
+            ),
             *(named_arg.name for named_arg in node.named_args),
         }
         # Per function argument applied so far, the span of the field that
@@ -656,7 +656,6 @@ class Builder:
                 return builder._type_catalog
 
             def argument(self, name: str) -> Argument:
-                assert parameters[name].scoping is Scoping.VALUE
                 argument = arguments[name]
                 return Argument(builder.visit(argument, scope), argument.span)
 
@@ -680,16 +679,15 @@ class Builder:
                 to: lqp.LQPNode,
                 *,
                 it: lqp.LQPNode | None = None,
+                example: str,
             ) -> lqp.ProjectionNode:
-                parameter = parameters[name]
-                assert parameter.scoping is Scoping.FUNCTION
                 builder._argument_inputs.add(to)
                 if it is not None:
                     builder._argument_inputs.add(it)
                 struct = arguments[name]
                 if not isinstance(struct, ast.Struct):
                     raise AnnotationError(
-                        f"'{name}:' must be a struct, e.g. {name}: {parameter.example}",
+                        f"'{name}:' must be a struct, e.g. {name}: {example}",
                         struct.span,
                     )
                 # Applied to each element of `to`, in the context of `to`: a

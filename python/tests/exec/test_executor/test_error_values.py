@@ -13,6 +13,7 @@ from nql.types.type import NqlType
 from nql.values import ErrorValue, Value
 from tests.catalogs import build_optional_catalog
 from tests.exec.test_executor.raw_executor import RawExecutor
+from tests.functions.signature_lookup import positional
 
 
 def _raise(_value: Value) -> Value:
@@ -26,7 +27,7 @@ def test_an_operator_implementation_that_raises_gives_an_error_value(
     int_type = NqlType(INT, optional=False)
     operand = lqp.LiteralNode(int_type, 1)
     raising_signature: Signature[ScalarOp, ScalarApply] = Signature(
-        (INT,), INT, _raise, parameter_names=("operand",)
+        positional((INT,), ("operand",)), INT, _raise
     )
     # Declaring the operator binds the signature to it.
     ScalarOp(
