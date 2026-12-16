@@ -260,6 +260,21 @@ def test_a_tie_between_operator_signatures_is_ambiguous(parser: Parser) -> None:
     assert plan.signature.parameter_types == (FLOAT, FLOAT)
 
 
+def test_a_tie_between_signatures_of_a_function_called_by_name_is_ambiguous(
+    parser: Parser,
+) -> None:
+    float_and_decimal: tuple[Signature[ScalarOp, ScalarApply], ...] = (
+        Signature(positional(left=FLOAT, right=FLOAT), FLOAT, _identity_binary),
+        Signature(positional(left=_DECIMAL, right=_DECIMAL), _DECIMAL, _identity_binary),
+    )
+    functions = FunctionCatalog(
+        {"pick": ScalarFunction("pick", float_and_decimal, takes_null_and_error_elements=False)}
+    )
+    type_catalog = _type_catalog((INT, FLOAT), (INT, _DECIMAL))
+    with pytest.raises(AnnotationError, match="function 'pick' is ambiguous for these types"):
+        _build("pick(1, 1)", parser, functions=functions, type_catalog=type_catalog)
+
+
 def _identity_binary(left: Value, right: Value) -> Value:
     return left
 
@@ -352,6 +367,7 @@ def test_a_scalar_function_called_by_name_applies_pointwise(
         ("neg(x: 1)", "function 'neg' has no parameter 'x'"),
         ("neg(x: 1, x: 2)", "duplicate argument 'x'"),
         ("neg(rows.code)", "function 'neg' not supported for this type"),
+        ("sub(1, rows.code)", "function 'sub' not supported for these types"),
     ],
 )
 def test_a_scalar_function_called_by_name_checks_its_arguments(

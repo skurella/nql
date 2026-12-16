@@ -2007,8 +2007,8 @@ TYPE_VALUE_QUERIES = Queries(
         "list(int, int)",
         "list(item: int)",
         "list([int] , [text])",
-        # `list` is no name, so it is no field's name either; a field called
-        # `list` hides nothing.
+        # Bare `list` is not a name in scope; a field or binder called `list`
+        # is an ordinary name and does not hide the function.
         "list?",
         "list(list)",
         "{list: 1}.list",
