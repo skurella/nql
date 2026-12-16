@@ -11,12 +11,13 @@ Base: branch `list-type-function`.
   `struct{name: text}`.
 - Plan text: `function struct (name: %0, mark: %1)`.
 - `struct()` is the type of the empty struct `{}`.
-- Plan graph: an argument passed by name is always labelled with its name,
-  even as a function's only argument (`struct(a: int)` shows `a`).
-  Arguments passed by position keep today's rule: labelled when the function
-  has more than one (`left`, `right`), unlabelled when it is the only one
-  (`-a`). Owner: "`struct(a: int)` should definitely have a label in the
-  graph in this case."
+- Plan graph: every edge into a function node is labelled with its
+  parameter's name, a function's only argument included (`-a` shows
+  `operand`, `struct(a: int)` shows `a`). The `passed_by` export goes.
+  Owner: "Maybe let's just always label. `operand` doesn't really hurt
+  readability, and it's more consistent."
+- The plan text keeps writing a struct type `{a: int}`.
+- The language tour, Language page and roadmap wait until explicit casts.
 - An argument written `it: value` is a parse error in every call, with the
   text a field called `it` gets ("'it' is a reserved word and cannot name a
   field"). Owner: "Since `it` isn't widely supported, let's have a parse
