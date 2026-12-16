@@ -4,8 +4,7 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 
 ## Active sessions
 - type catalog (session_01K7W2LZuAuUzqxiPgZA4oyz): `list(int)` type function next, then explicit casts and generic signatures. Holds the follow-ups: walk per list level, `relative_field_type` rename, list literal common type.
-- optional (session_01K7W2LYRi96B6ibEn8CZNc8): #135, #136, the `??` fix. Steps-on-optional design with the owner (prototype branch steps-on-optional-prototype). Builds on the projection node PR.
-- projection node (session_01K7W2LZzf3yrh9mFFG1eVMn): split ProjectionNode into a value projection and a struct literal node. A pure refactor.
+- optional (session_01K7W2LYRi96B6ibEn8CZNc8): #135, #136, the `??` fix. Steps-on-optional design with the owner (prototype branch steps-on-optional-prototype). #183 (projection node split) merged as 255c60e; told to rebase. Got the `projected_value` / group `is_element_field` handover item.
 - semi-structured (session_01K7W2LZ8gEWW1p8MnvJW1at): #138 design notes.
 - sort (session_01K7W2LYcAgrTabTHhVarpbP): #155 spike, being rebuilt by its own child (plan on branch sort-rebuild-plan).
 - alignment (session_01K7W2LZXDoj4woxuwVzTbQL): alignment identity direction.
@@ -22,6 +21,8 @@ Optional values and `dynamic` come first: NQL must feel good with semi-structure
 - List literal follow-up 1, `[1, 2.5]` giving `[1.0, 2.5]`: the owner hasn't said who does it. I recommended the type catalog session.
 
 ## Leftover work, no session
+- GroupFunction.build is too long (owner draft comment on #183, undecided). Proposal from the projection node session: split into `_group_input(call)`, `_check_key_names(call, key_lqp, input_lqp, input_struct)`, `_into_fields(call, group_key_lqp, group_value_lqp, value_type, key_names)`; build keeps ~80 lines. Pure refactor. Owner decided group keeps its `{}` special cases.
+- The owner's own pending draft review on #183 (id 6372443006) is still pending; only the owner can discard it.
 - Integer indexing, punted by the owner. Direction: "Integer indexing (Agreed)" in docs/directions/2026-11-10-language-evolution.md. Build fresh on main, with #83 as a reference only. Mint like `single` with `with_fresh_first_lists(t, Minted.PICKED)`. Open decisions for the owner: go-ahead on the feature; whether an index out of range is an error or a null `T?` (recommend null); whether names in the index resolve in the filter's scope or where the bracket is written (recommend where written).
 - Tighter LQP node checks, now that one check covers a whole type. Check with querydiff.
 - A querydiff generator for the optional catalog. Who takes it is unanswered.
@@ -34,8 +35,9 @@ Optional values and `dynamic` come first: NQL must feel good with semi-structure
 - Test restructure backlog (#141): sort ERROR_QUERIES into families; standalone query tests into families; own-catalog tests into families; fold the overlap of test_parser and test_type_spans; rename test_annotator to mirror builder.py.
 
 ## Branches the owner deletes by hand
-single, aggregate-signature, type-walk, type-walk-single, type-helpers, nested-list-types, list-literal, split-types-module; row-access* only on the owner's word.
+single, aggregate-signature, type-walk, type-walk-single, type-helpers, nested-list-types, list-literal, split-types-module, projection-holds-one-value, projection-holds-one-value-notes (holds the decisions log); row-access* only on the owner's word.
 
 ## Rule ideas the owner hasn't answered
+- From the projection node (#183): when the owner questions a special case, first say why it exists and show the smallest change that removes it with existing mechanics, before any redesign; threads of the owner's own pending review, answered in chat, don't block a merge the owner approved (report them as pending); a change to a node's slots or edges takes a screenshot of a plan graph where an edge loops around a subtree.
 - From `single` (#91): draft a feature PR and stop porting it while refactors of its code are queued; one settled Fable recommendation before proposing an API change; node invariants assert specific properties, not a rerun of the typing; every example shown to the owner is run.
 - Older: optional session (lead with the core idea; a temporary restriction beats a stopgap; the querydiff generator changes with the language); #153 learnings; slicing learnings; core review learnings.
