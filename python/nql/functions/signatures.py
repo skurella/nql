@@ -174,15 +174,25 @@ def choose_signature[Declarer, Apply](
 
 
 def check_signatures[Declarer, Apply](
-    owner: str, signatures: tuple[Signature[Declarer, Apply], ...], arities: frozenset[int]
+    owner: str,
+    signatures: tuple[Signature[Declarer, Apply], ...],
+    *,
+    minimum: int,
+    maximum: int | None = None,
 ) -> None:
-    """Each signature has a number of parameters in `arities`, and no two
-    have the same parameters."""
+    """Each signature has at least `minimum` parameters, and at most `maximum`
+    where there is one, and no two have the same parameters."""
     for signature in signatures:
-        assert len(signature.parameters) in arities, (
-            f"{owner}: signature {signature.parameter_types} takes"
-            f" {len(signature.parameters)} parameter(s), not one of {sorted(arities)}"
+        count = len(signature.parameters)
+        assert count >= minimum, (
+            f"{owner}: signature {signature.parameter_types} takes {count} parameter(s),"
+            f" fewer than {minimum}"
         )
+        if maximum is not None:
+            assert count <= maximum, (
+                f"{owner}: signature {signature.parameter_types} takes {count} parameter(s),"
+                f" more than {maximum}"
+            )
     parameters = [signature.parameter_types for signature in signatures]
     assert len(parameters) == len(set(parameters)), f"{owner}: a signature is declared twice"
 

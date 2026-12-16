@@ -14,7 +14,6 @@ from nql.functions.kernels import (
     Aggregate,
     AggregateApply,
     AggregateSignature,
-    ScalarApply,
     ScalarOp,
 )
 from nql.functions.signatures import (
@@ -221,8 +220,8 @@ class ScalarFunction(Function, ScalarOp):
     arguments a list in each row of the context K, lifted as an operator's
     operand is (docs/language/operators.md). The operators other than `??`
     are scalar functions. Its arguments are positional, as many as one of
-    its signatures has parameters; `build` chooses the signature by the
-    arguments' element types and builds a `FunctionNode`."""
+    its signatures has parameters, one or more; `build` chooses the
+    signature by the arguments' element types and builds a `FunctionNode`."""
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -265,65 +264,44 @@ class ScalarFunction(Function, ScalarOp):
             _converted(call, argument, conversion)
             for argument, conversion in zip(arguments, conversions, strict=True)
         )
-        match converted:
-            case (operand,):
-                return lqp.FunctionNode(
-                    output_type=wrap(
-                        NqlType(
-                            signature.result, optional=element_of(operand.output_type).optional
-                        ),
-                        cardinality_of(operand.output_type),
-                    ),
-                    signature=signature,
-                    arguments=(operand,),
-                )
-            case (left, right):
-                return self._build_binary(call, signature, left, right, arguments)
-            case _:
-                raise AssertionError(f"{self.name}: {len(converted)} arguments")
-
-    def _build_binary(
-        self,
-        call: Call,
-        signature: Signature[ScalarOp, ScalarApply],
-        left: lqp.LQPNode,
-        right: lqp.LQPNode,
-        arguments: tuple[Argument, ...],
-    ) -> lqp.LQPNode:
-        """Both operands start with the context K. At least one must be at
-        exactly K, one value per row; it is lifted to the other. Two operands
-        that are both lists in each row are a type error: which of their
-        elements pair is not decided by their cardinalities."""
-        left_argument, right_argument = arguments
         depth = len(call.context)
-        assert same_cardinality(cardinality_of(left.output_type)[:depth], call.context)
-        assert same_cardinality(cardinality_of(right.output_type)[:depth], call.context)
-        left_is_list = len(cardinality_of(left.output_type)) > depth
-        right_is_list = len(cardinality_of(right.output_type)) > depth
-        if left_is_list and right_is_list:
-            raise AnnotationError(
-                f"operator '{self.name}' cannot be applied between two lists;"
-                " write it inside a value projection, e.g. items.(count * price)",
-                call.span,
-            )
-        cardinality = cardinality_of(left.output_type if left_is_list else right.output_type)
-        # The shorter operand is one value per row of the context: pair it
-        # with those rows.
-        lifted_left = call.lift(left, right, left_argument.span)
-        lifted_right = call.lift(right, lifted_left, right_argument.span)
+        # Every argument starts with the context K; those longer than K are lists.
+        for argument in converted:
+            assert same_cardinality(cardinality_of(argument.output_type)[:depth], call.context)
+        list_arguments = [
+            argument for argument in converted if len(cardinality_of(argument.output_type)) > depth
+        ]
+        # The other arguments are one value per row of K: pair each with the
+        # rows of the list argument. With no list argument nothing is lifted.
+        match list_arguments:
+            case []:
+                lifted = converted
+                cardinality = call.context
+            case [donor]:
+                lifted = tuple(
+                    call.lift(argument, donor, original.span)
+                    for argument, original in zip(converted, arguments, strict=True)
+                )
+                cardinality = cardinality_of(donor.output_type)
+            case _:
+                # Which elements of two lists pair is not decided by their cardinalities.
+                raise AnnotationError(
+                    f"operator '{self.name}' cannot be applied between two lists;"
+                    " write it inside a value projection, e.g. items.(count * price)",
+                    call.span,
+                )
         return lqp.FunctionNode(
-            # A null operand gives null. The lifted operands share their axes,
+            # A null argument gives null. The lifted arguments share their axes,
             # so only the element can differ.
             output_type=wrap(
                 NqlType(
                     signature.result,
-                    optional=element_of(lifted_left.output_type).optional
-                    or element_of(lifted_right.output_type).optional,
+                    optional=any(element_of(argument.output_type).optional for argument in lifted),
                 ),
                 cardinality,
             ),
             signature=signature,
-            arguments=(lifted_left, lifted_right),
+            arguments=lifted,
         )
 
 
@@ -434,7 +412,7 @@ class ScalarAggregateFunction(AggregateFunction):
     optional_result: bool = field(kw_only=True)
 
     def __post_init__(self) -> None:
-        check_signatures(self.name, self.signatures, frozenset({1}))
+        check_signatures(self.name, self.signatures, minimum=1, maximum=1)
 
         # Each signature names its parameters as the aggregate does.
         operand_names = tuple(parameter.name for parameter in self.parameters)
