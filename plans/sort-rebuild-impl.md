@@ -240,3 +240,16 @@ field inside a struct is asked then.
   edges of `sort` show roles (input, key), as `group`'s do.
 - Next: ask the owner the open desc question (desc on a field inside a
   struct value), then commit 5.
+- Sort review (Fable): no code bug. Applied: docs that still said `sort`
+  is planned (functions, syntax-summary, operator-cardinality, alignments,
+  lqp, name-lowering, invariants); sort.md on optional elements with `by:`;
+  corpus cases (`*` in by:, outer names, binders on lists, sort of sort,
+  sort in filters, optional structs); tour example that visibly reorders;
+  querydiff sort in filters, pipes, group's into:; names (`context_depth`);
+  three more SortNode violation tests. Kept: ordering.md's "no type records
+  the order" follows owner decision 1 (lists carry no ordered flag).
+  Skipped (nit): pointing the "field is a list" error at the field's span.
+  Amended commit pushed (e162f5c); querydiff vs commit 3: 419 error -> ok,
+  108 error -> error, all calling sort.
+- Waiting on the owner: desc inside a struct value (asked, recommended
+  option A: it does not count).
