@@ -243,9 +243,10 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
 
     @v_args(meta=True)
     def value_projection(self, meta: Meta, children: list[object]) -> ValueProjection:
+        own = self._meta_span(meta)
         binder = cast(Binder | None, children[0])
         expr = cast(Expression, children[1])
-        return ValueProjection(span=self._meta_span(meta), expr=expr, binder=binder)
+        return ValueProjection(span=own, expr=expr, suffix_span=own, binder=binder)
 
     @v_args(meta=True)
     def bracket(self, meta: Meta, children: list[object]) -> Bracket:

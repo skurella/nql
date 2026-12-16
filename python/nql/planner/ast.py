@@ -203,6 +203,8 @@ class ValueProjection(Node):
     """The step `.(<expr>)`, a value projection (docs/language/projection.md)."""
 
     expr: Expression
+    # The value projection's own text, `.(...)`.
+    suffix_span: Span
     binder: Binder | None = None
 
 

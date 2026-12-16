@@ -181,10 +181,14 @@ class Builder:
 
     @staticmethod
     def _own_span(node: ast.Expression) -> Span:
-        """The query text of `node` itself: a bracket or struct projection is
-        its own `[...]` / `.{...}`, not its input."""
+        """The query text of `node` itself: a bracket or projection step is its
+        own `[...]`, `.{...}` or `.(...)`, not its input."""
         match node:
-            case ast.Bracket(suffix_span=span) | ast.StructProjection(suffix_span=span):
+            case (
+                ast.Bracket(suffix_span=span)
+                | ast.StructProjection(suffix_span=span)
+                | ast.ValueProjection(suffix_span=span)
+            ):
                 return span
             case _:
                 return node.span
