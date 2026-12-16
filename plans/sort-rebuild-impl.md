@@ -279,3 +279,9 @@ field inside a struct is asked then.
   other than its result (`call.set_span`, or cast/lift/apply_argument).
   `SortFunction` builds only its result `SortNode`; check on rebase, and
   give `desc`/`asc` the same care.
+- #183 (255c60e) landed: the projection node is split into a struct node
+  and a projection of one value. On rebase: `SortFunction` reads the
+  `by:` struct's fields from the new nodes, and option 1 of the desc
+  question (reading directions from the key's plan) recurses through
+  struct nodes. Rebase once, before the desc commit, onto main with
+  #181, #183, #184.
