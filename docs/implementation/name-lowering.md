@@ -37,12 +37,11 @@ In the plan of `{a: 1}.{b: a, c: b + 2}`
 
 ## Where a field is read from
 
-The builder finds a `ProjectionNode`'s
-[input](lqp.md#a-projection-holds-its-input-and-one-value) in the context
-of the last frame pushed on the scope ([scope](scope.md)): the parent LQP is the
+The builder finds the parent LQP, which lifts and a projection's
+[input](lqp.md#a-projection-holds-its-input-and-one-value) take, in the
+context of the last frame pushed on the scope ([scope](scope.md)): it is the
 context's input (a donor, for an `into:` struct), and there is none
-outside every struct projection, projection, filter and `group`
-argument. When it
+outside every projection, filter and `group` argument. When it
 lowers a projection `x.(e)`, it first builds `x`, then builds `e` in a
 context whose input is `x`'s LQP, or a donor with the step's rows (a
 projection of the struct `{}`: the `ProjectionNode` docstring says when
