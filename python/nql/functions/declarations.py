@@ -111,7 +111,6 @@ class Call(ABC):
         to: lqp.LQPNode,
         *,
         it: lqp.LQPNode | None = None,
-        example: str,
     ) -> lqp.ProjectionNode:
         """The projection of argument `name`, a struct, applied to each
         element of `to`, whose fields are in scope by name; its binder, or
@@ -120,7 +119,7 @@ class Call(ABC):
         instead of the element, and its elements' fields are in scope by
         name, as lists when `it` is longer than `to`; `*` expands them
         (`group`'s `into:`, applied to the key). An argument that is not a
-        struct is an error that shows `example`, a struct that would do."""
+        struct is an error that shows the parameter's `example`, a struct that would do."""
 
     @abstractmethod
     def set_span(self, node: lqp.LQPNode, span: Span) -> None:
@@ -151,7 +150,7 @@ class Function(ABC):
     def build(self, call: Call) -> lqp.LQPNode: ...
 
 
-def _check_list_parameters(parameters: tuple[Parameter[None], ...]) -> None:
+def _check_list_function_parameters(parameters: tuple[Parameter[None], ...]) -> None:
     """Asserts that a list function's parameters have unique names, those
     passed by position come before those passed by name, and each passed by
     name has a default, which a call that leaves it out takes."""
@@ -161,9 +160,12 @@ def _check_list_parameters(parameters: tuple[Parameter[None], ...]) -> None:
     # Those passed by position come first.
     positional = tuple(p for p in parameters if p.passed_by is PassedBy.POSITION)
     named = tuple(p for p in parameters if p.passed_by is PassedBy.NAME)
-    assert parameters == (*positional, *named), (
-        f"parameters {names} pass one by position after one by name"
-    )
+    if parameters != (*positional, *named):
+        after_named = parameters[parameters.index(named[0]) :]
+        late = next(p for p in after_named if p.passed_by is PassedBy.POSITION)
+        raise AssertionError(
+            f"parameter {late.name!r} is passed by position after one passed by name"
+        )
 
     # Each passed by name has a default.
     for parameter in named:
@@ -174,13 +176,13 @@ def _check_list_parameters(parameters: tuple[Parameter[None], ...]) -> None:
 
 def positional_parameter(name: str) -> Parameter[None]:
     """A list function's parameter passed by position."""
-    return Parameter(name, None, PassedBy.POSITION, None)
+    return Parameter(name, None, PassedBy.POSITION, None, None)
 
 
-def named_parameter(name: str, default: Default) -> Parameter[None]:
+def named_parameter(name: str, default: Default, example: str) -> Parameter[None]:
     """A list function's parameter passed by name, which takes `default` when
-    a call leaves it out."""
-    return Parameter(name, None, PassedBy.NAME, default)
+    a call leaves it out; `example` is an argument that would do."""
+    return Parameter(name, None, PassedBy.NAME, default, example)
 
 
 @dataclass(frozen=True)
@@ -195,7 +197,7 @@ class ListFunction(Function):
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         if "parameters" in vars(cls):
-            _check_list_parameters(cls.parameters)
+            _check_list_function_parameters(cls.parameters)
 
 
 @dataclass(frozen=True)
@@ -477,8 +479,8 @@ class GroupFunction(ListFunction):
 
     parameters = (
         positional_parameter("input"),
-        named_parameter("by", Default.ALL_FIELDS),
-        named_parameter("into", Default.IT_AS_VALUE),
+        named_parameter("by", Default.ALL_FIELDS, "{status}"),
+        named_parameter("into", Default.IT_AS_VALUE, "{n: count(it)}"),
     )
 
     def build(self, call: Call) -> lqp.LQPNode:
@@ -524,7 +526,7 @@ class GroupFunction(ListFunction):
             )
 
         # Evaluate the key per element.
-        key_lqp = call.apply_argument("by", to=input_lqp, example="{status}")
+        key_lqp = call.apply_argument("by", to=input_lqp)
         key_struct = struct_element(key_lqp.output_type)
 
         # A key cannot be named `value`, whether written out or expanded by `*`.
@@ -617,9 +619,7 @@ class GroupFunction(ListFunction):
             # `into:` is applied to the key, once per group: the key's fields
             # are in scope, `it` is the group's elements, and their fields
             # are lists.
-            into_lqp = call.apply_argument(
-                "into", to=group_key_lqp, it=group_value_lqp, example="{n: count(it)}"
-            )
+            into_lqp = call.apply_argument("into", to=group_key_lqp, it=group_value_lqp)
             into_struct = struct_element(into_lqp.output_type)
             into_field_lqps = tuple(
                 (

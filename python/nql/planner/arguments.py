@@ -51,6 +51,10 @@ def bind_arguments(node: ast.Call, function: ListFunction) -> dict[str, ast.Expr
         if parameter.name in given:
             arguments[parameter.name] = given[parameter.name]
         else:
+            if parameter.default is None:
+                raise AnnotationError(
+                    f"function {node.name!r} needs argument {parameter.name!r}", node.span
+                )
             arguments[parameter.name] = _default_argument(parameter.default, node.span)
     return arguments
 
@@ -83,11 +87,9 @@ def _check_unique_named_arguments(node: ast.Call) -> None:
         seen.add(named_arg.name)
 
 
-def _default_argument(default: Default | None, span: Span) -> ast.Expression:
+def _default_argument(default: Default, span: Span) -> ast.Expression:
     """The argument a call that leaves out a parameter gets, at the call's span."""
     match default:
-        case None:
-            raise AssertionError("a named parameter has a default")
         case Default.ALL_FIELDS:
             return ast.Struct(span=span, fields=[ast.Star(span=span)])
         case Default.IT_AS_VALUE:

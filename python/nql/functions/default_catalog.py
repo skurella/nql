@@ -113,14 +113,14 @@ def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
 def _operands(left: PrimitiveType, right: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
     """The parameters of a binary operator."""
     return (
-        Parameter("left", left, PassedBy.POSITION, None),
-        Parameter("right", right, PassedBy.POSITION, None),
+        Parameter("left", left, PassedBy.POSITION, None, None),
+        Parameter("right", right, PassedBy.POSITION, None, None),
     )
 
 
 def _operand(element: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
     """The parameter of a unary operator or of an aggregate."""
-    return (Parameter("operand", element, PassedBy.POSITION, None),)
+    return (Parameter("operand", element, PassedBy.POSITION, None, None),)
 
 
 def _arithmetic_signatures(

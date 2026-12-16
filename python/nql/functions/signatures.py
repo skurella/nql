@@ -33,14 +33,17 @@ class Default(Enum):
 class Parameter[Type]:
     """A parameter of a function: its name, its `type`, how a call passes it
     and, for a parameter passed by name, the argument a call that leaves it
-    out takes. A signature's parameter has the element type it takes as its
-    `type`; a list function's has `None`, as its arguments are not typed
-    by the declaration."""
+    out takes. `example` is an argument that would do, which an error about
+    an invalid argument shows, or None where the declaration gives none. A
+    signature's parameter has the element type it takes as its `type`; a
+    list function's has `None`, as its arguments are not typed by the
+    declaration."""
 
     name: str
     type: Type
     passed_by: PassedBy
     default: Default | None
+    example: str | None
 
     def __post_init__(self) -> None:
         if self.passed_by is PassedBy.POSITION:

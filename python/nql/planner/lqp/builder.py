@@ -380,7 +380,6 @@ class Builder:
                 to: lqp.LQPNode,
                 *,
                 it: lqp.LQPNode | None = None,
-                example: str,
             ) -> lqp.ProjectionNode:
                 raise AssertionError(f"a scalar function has no parameter {name!r}")
 
@@ -679,15 +678,15 @@ class Builder:
                 to: lqp.LQPNode,
                 *,
                 it: lqp.LQPNode | None = None,
-                example: str,
             ) -> lqp.ProjectionNode:
                 builder._argument_inputs.add(to)
                 if it is not None:
                     builder._argument_inputs.add(it)
                 struct = arguments[name]
                 if not isinstance(struct, ast.Struct):
+                    parameter = next(p for p in function.parameters if p.name == name)
                     raise AnnotationError(
-                        f"'{name}:' must be a struct, e.g. {name}: {example}",
+                        f"'{name}:' must be a struct, e.g. {name}: {parameter.example}",
                         struct.span,
                     )
                 # Applied to each element of `to`, in the context of `to`: a

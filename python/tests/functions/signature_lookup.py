@@ -14,7 +14,8 @@ def positional(**elements: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...
     """Parameters passed by position, each named by its keyword and of the
     element type it is given."""
     return tuple(
-        Parameter(name, element, PassedBy.POSITION, None) for name, element in elements.items()
+        Parameter(name, element, PassedBy.POSITION, None, None)
+        for name, element in elements.items()
     )
 
 
