@@ -270,3 +270,8 @@ field inside a struct is asked then.
   needs more code. Offered option 1 (sort reads directions from the key's
   plan, into structs written in `by:`) vs option 2 (direction in struct
   field types); recommended 1. Waiting.
+- #181 (0fe22e1) landed: function nodes print `function + (%2, %3)` in the
+  plan text. On the next rebase, regenerate plan-text snapshots rather than
+  merging them. Display question for the owner (after the desc question):
+  should `sort %a by %b`, `desc %a`, `asc %a` follow the new style, e.g.
+  `sort (%a, by: %b)`?
