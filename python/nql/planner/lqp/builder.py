@@ -215,9 +215,9 @@ class Builder:
         source = self.visit(node.source, scope)
         context_depth = len(scope.context.cardinality)
         is_list = len(cardinality_of(source.output_type)) > context_depth
-        body_context = self._step_context(
-            source, context_depth + 1 if is_list else context_depth, node.source.span
-        )
+        # The body's rows: the source's elements, its first axis past `K`
+        # when it is a list there; when they are lists too, so are their fields.
+        body_context = Context(source, context_depth + 1 if is_list else context_depth)
         # The step written with the dot needs a source it supports.
         self._check_step_input(source, scope.context, node.source.span)
         return self.visit(node.body, scope.enter(body_context, BoundNameFrame(source)))
@@ -239,7 +239,7 @@ class Builder:
         self._check_step_input(operand, scope.context, node.operand.span)
 
         # Build the predicate once per element.
-        predicate_context = self._step_context(operand, context_depth + 1, node.operand.span)
+        predicate_context = Context(operand, context_depth + 1)
         return self._filter(node, operand, scope, predicate_context)
 
     @staticmethod
@@ -254,14 +254,6 @@ class Builder:
                 return source
             case _:
                 raise AssertionError("a step outside a dot's body")
-
-    def _step_context(self, input_lqp: lqp.LQPNode, depth: int, span: Span) -> Context:
-        """The context of what is built once per row of `input_lqp`'s
-        cardinality up to `depth`, `input_lqp` being written at `span`: a
-        dot's body or a filter predicate. Its input is `input_lqp` when that
-        at its first `depth` axes: when that is not all of them, each element
-        is a list, and so is each of its fields."""
-        return Context(input_lqp, depth)
 
     def _visit_field_access(self, node: ast.FieldAccess, obj: lqp.LQPNode) -> lqp.LQPNode:
         """The step `.name` applied to `obj`."""
