@@ -58,66 +58,69 @@ class LiteralNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
-class ProjectionNode(AbstractLQPNode):
-    """Assembles a struct from a set of named fields. Covers both struct
-    literals and projections over a named input — both lower to this node.
-    For singleton output (the cardinality of `output_type` is empty), `input` is
-    None and the fields reach their data through FieldAccessNodes (or
-    direct edges for sibling refs). For table output, `input` carries
-    the producing LQP node and serves as a uniform shape source — used
-    by the executor when fields don't naturally cover the input
-    (`customers.{}`) and as the donor for the lifts of names and literals
-    in its fields. Its cardinality is the output's.
-
-    Only a projection without fields may have an input with more axes than
-    its output; it then gives one empty struct per row of the output's
-    axes. That is the donor for a step whose elements are themselves
-    lists. For example, with `t = [[1, 2], [], [3]]` of type `int[][]`,
-    `t.{n: count(it)}` projects over `t`'s first axis only, one axis past
-    the enclosing context, and gives `[{n: 2}, {n: 0}, {n: 1}]`. Its
-    input and the donor for its lifts must be at that one axis: `t` itself
-    is at two, and a literal lifted to `t` would be too. So the builder
-    takes `ProjectionNode(fields=(), input=t)`, giving `[{}, {}, {}]`, as
-    the input of `{n: count(it)}`, whose input and output then have the
-    same cardinality."""
+class StructNode(AbstractLQPNode):
+    """A struct `{...}`: one struct per row of its cardinality `K`, from the
+    values its fields have in that row. Built for a struct literal, the
+    struct of a struct projection and a function argument's struct. Every
+    field starts with `K`. A struct without fields has nothing to give its
+    rows, so it is one struct, at `K = ()`; the builder lifts it to a longer
+    context, as it lifts a literal."""
 
     fields: tuple[tuple[str, LQPNode], ...]
-    input: LQPNode | None
+
+    @staticmethod
+    def empty() -> StructNode:
+        """The struct `{}`."""
+        return StructNode(output_type=NqlType(StructType(fields=()), optional=False), fields=())
 
     def __post_init__(self) -> None:
         output_cardinality = cardinality_of(self.output_type)
-        if output_cardinality:
-            assert self.input is not None, (
-                f"a projection with table output {output_cardinality} needs an input"
+        if not self.fields:
+            assert not output_cardinality, (
+                f"a struct without fields is one struct, not one per row of {output_cardinality}"
             )
-        else:
-            assert self.input is None, (
-                "a projection with single-struct output takes no input, got one at "
-                f"{cardinality_of(self.input.output_type)}"
-            )
-        if self.input is not None:
-            input_cardinality = cardinality_of(self.input.output_type)
-            if self.fields:
-                assert same_cardinality(input_cardinality, output_cardinality), (
-                    f"ProjectionNode input {input_cardinality} differs from output "
-                    f"{output_cardinality}"
-                )
-            else:
-                assert same_cardinality(
-                    input_cardinality[: len(output_cardinality)], output_cardinality
-                ), (
-                    f"ProjectionNode input {input_cardinality} does not start with output "
-                    f"{output_cardinality}"
-                )
-        assert not element_of(self.output_type).optional, "ProjectionNode output struct is optional"
+        assert not element_of(self.output_type).optional, "StructNode output struct is optional"
         for name, field in self.fields:
             field_cardinality = cardinality_of(field.output_type)
             assert same_cardinality(
                 field_cardinality[: len(output_cardinality)], output_cardinality
             ), (
-                f"ProjectionNode field {name!r} at {field_cardinality} "
+                f"StructNode field {name!r} at {field_cardinality} "
                 f"does not start with output {output_cardinality}"
             )
+
+
+@dataclass(eq=False)
+class ProjectionNode(AbstractLQPNode):
+    """A projection step, `input.(value)` or `input.{...}`: one value per row
+    of the first `depth` axes of `input`, the value `value` has in that row.
+    `value` is built once per row of those axes, the enclosing context `K`
+    of its body, so its cardinality starts with `K`, and the output is
+    `value`'s type. For `x.{...}`, `value` is the struct's `StructNode`.
+
+    `input` has more axes than `depth` when the step's elements are
+    themselves lists. For example, with `t = [[1, 2], [], [3]]` of type
+    `int[][]`, `t.{n: count(it)}` projects over `t`'s first axis only and
+    gives `[{n: 2}, {n: 0}, {n: 1}]`: its depth is 1."""
+
+    input: LQPNode
+    value: LQPNode
+    depth: int
+
+    def __post_init__(self) -> None:
+        input_cardinality = cardinality_of(self.input.output_type)
+        value_cardinality = cardinality_of(self.value.output_type)
+        assert self.depth <= len(input_cardinality), (
+            f"ProjectionNode depth {self.depth} is past its input's cardinality"
+        )
+        context = input_cardinality[: self.depth]
+        assert same_cardinality(value_cardinality[: self.depth], context), (
+            f"ProjectionNode value at {value_cardinality} does not start with its input's "
+            f"first {self.depth} axes {context}"
+        )
+        assert same_type(self.output_type, self.value.output_type), (
+            "ProjectionNode output is not its value's type"
+        )
 
 
 @dataclass(eq=False)
@@ -207,23 +210,27 @@ class FieldAccessNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class LiftNode(AbstractLQPNode):
-    """Materializes a producer at the cardinality of `donor`, followed by the
-    producer's levels past `zip_depth`.
+    """Materializes a producer at the first `depth` levels of `donor`'s
+    cardinality, followed by the producer's levels past `zip_depth`.
 
     The first `zip_depth` levels of producer and donor are paired (zipped);
-    the producer is repeated (broadcast) over the donor's remaining levels.
-    The executor reads only the donor value's lengths; the donor's data is
-    otherwise irrelevant to the lifted result.
+    the producer is repeated (broadcast) over the donor's next levels, up to
+    `depth`. The executor reads only the donor value's lengths; the donor's
+    data is otherwise irrelevant to the lifted result.
     """
 
     producer: LQPNode
     donor: LQPNode
     zip_depth: int
+    depth: int
 
     def __post_init__(self) -> None:
         producer_cardinality = cardinality_of(self.producer.output_type)
-        donor_cardinality = cardinality_of(self.donor.output_type)
-        assert 0 <= self.zip_depth < len(donor_cardinality), (
+        donor_cardinality = cardinality_of(self.donor.output_type)[: self.depth]
+        assert self.depth <= len(cardinality_of(self.donor.output_type)), (
+            f"LiftNode depth {self.depth} is past its donor's cardinality"
+        )
+        assert 0 <= self.zip_depth < self.depth, (
             f"zip_depth {self.zip_depth} leaves no donor level to add to {donor_cardinality}"
         )
         assert same_cardinality(
@@ -297,9 +304,9 @@ class FilterNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class GroupByNode(AbstractLQPNode):
-    """Partitions `input` rows by `key`, a projection over `input` giving one
-    key struct per row. Each output row is `{key, value}`: the group's key
-    struct, and `value`, a nested table of the group's rows. The node's
+    """Partitions `input` rows by `key`, one key struct per row of `input`.
+    Each output row is `{key, value}`: the group's key struct, and `value`,
+    a nested table of the group's rows. The node's
     `output_type` is load-bearing: `value` rows keep exactly the input fields
     listed by `value`'s type, which `group`'s declaration decides.
 
@@ -678,6 +685,7 @@ class AssertPresentNode(AbstractLQPNode):
 type LQPNode = (
     LiteralNode
     | ListLiteralNode
+    | StructNode
     | ProjectionNode
     | FieldAccessNode
     | LiftNode

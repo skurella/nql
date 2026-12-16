@@ -104,9 +104,9 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
     ),
     "field_access_drops_optional": lambda: lqp.FieldAccessNode(_int(), rows(optional=True), "x"),
     "lift_drops_optional": lambda: lqp.LiftNode(
-        _int(_axis(a)), ints(optional=True), ints(_axis(a)), 0
+        _int(_axis(a)), ints(optional=True), ints(_axis(a)), 0, 1
     ),
-    "projection_output_optional": lambda: lqp.ProjectionNode(_row(optional=True), (), None),
+    "struct_output_optional": lambda: lqp.StructNode(_row(optional=True), (("x", ints()),)),
     "filter_drops_element_optional": lambda: lqp.FilterNode(
         _int(_axis(b)), ints(_axis(a), optional=True), bools(_axis(a))
     ),

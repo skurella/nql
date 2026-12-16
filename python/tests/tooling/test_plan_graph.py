@@ -23,10 +23,10 @@ def build(source: str, catalog: SchemaCatalog) -> tuple[str, dict[str, Any]]:
 
 def test_shared_node_appears_once(catalog: SchemaCatalog) -> None:
     # `qty`, an int, is cast to float for `*`; its literal is shared by the
-    # cast and the projection.
+    # cast and the struct.
     _, graph = build("{price: 79.0, qty: 2, total: price * qty}", catalog)
     kinds = [node["kind"] for node in graph["nodes"]]
-    assert kinds == ["literal", "literal", "cast", "function", "projection"]
+    assert kinds == ["literal", "literal", "cast", "function", "struct"]
     assert graph["edges"] == [
         {"source": 1, "target": 2, "role": "operand"},
         {"source": 0, "target": 3, "role": "left"},
@@ -159,7 +159,7 @@ def test_sibling_ref_shares_its_definition_span(catalog: SchemaCatalog) -> None:
         ("literal", "2"),
         ("cast", "qty"),
         ("function", "price * qty"),
-        ("projection", "{price: 79.0, qty: 2, total: price * qty}"),
+        ("struct", "{price: 79.0, qty: 2, total: price * qty}"),
     ]
 
 
@@ -183,29 +183,29 @@ def test_builder_added_nodes_take_the_source_they_stand_for(catalog: SchemaCatal
     spans = spans_by_kind("students[cohort >= 2023]", catalog)
     assert ("lift", "2023") in spans
     spans = spans_by_kind("group(students, by: {cohort})", catalog)
-    assert ("projection", "{cohort}") in spans
+    assert ("struct", "{cohort}") in spans
     spans = spans_by_kind("students.{*}", catalog)
     assert ("field_access", "*") in spans
 
 
 def test_group_into_spans(catalog: SchemaCatalog) -> None:
-    # Under `into:`, the group node, its key and the projection that puts
-    # the key's fields before `into:`'s span the call. A key field spans its
+    # Under `into:`, the group node, its key and the struct that puts the
+    # key's fields before `into:`'s span the call. A key field spans its
     # `by:` field, and each of `into:`'s fields its `into:` field. `it` spans
-    # its first use, and the `into:` projection its struct.
+    # its first use, and the `into:` struct its struct.
     source = "group(students, by: {cohort}, into: {n: count(it)})"
     assert spans_by_kind(source, catalog) == [
         ("scan", "students"),
         ("field_access", "cohort"),
-        ("projection", "{cohort}"),
+        ("struct", "{cohort}"),
         ("group", source),
         ("field_access", source),
         ("field_access", "cohort"),
         ("field_access", "it"),
         ("aggregate", "count(it)"),
-        ("projection", "{n: count(it)}"),
+        ("struct", "{n: count(it)}"),
         ("field_access", "n: count(it)"),
-        ("projection", source),
+        ("struct", source),
     ]
 
 
@@ -214,6 +214,10 @@ def test_group_into_spans(catalog: SchemaCatalog) -> None:
     [
         ("students[cohort > 2023].{name}", "filter", "[cohort > 2023]"),
         ("students[cohort > 2023].{name}", "projection", ".{name}"),
+        ("students[cohort > 2023].{name}", "struct", "{name}"),
+        ("students[cohort > 2023].(name)", "projection", ".(name)"),
+        ("courses.(lectures.(week))", "projection", ".(week)"),
+        ("( students ) . ( name )", "projection", ". ( name )"),
         ("(students | it).{name}", "projection", ".{name}"),
         ("((students)) [cohort > 2023]", "filter", "[cohort > 2023]"),
         ("students\n  .{name}", "projection", ".{name}"),

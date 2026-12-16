@@ -32,9 +32,9 @@ Under row-major execution:
   by the same `FieldAccessNode` that handles struct field reads —
   dispatch on producer cardinality).
 - `customer.{}` evaluates to `[{}, {}, ...]`; the row list carries the
-  length even with no fields. The length comes from the
-  struct projection's `input` edge
-  ([LQP](lqp.md#a-projectionnode-keeps-an-edge-to-its-input)).
+  length even with no fields. The length comes from the struct `{}`
+  lifted to `customer`
+  ([LQP](lqp.md#a-projection-holds-its-input-and-one-value)).
 - Nested tables are ordinary fields whose values are lists of rows.
 
 The type system and LQP still control behavior. A binary op whose output

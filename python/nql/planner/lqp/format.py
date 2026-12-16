@@ -89,17 +89,21 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"literal {v!r}"
             case lqp.ScanNode(key=key):
                 expr = f"scan {key!r}"
-            case lqp.ProjectionNode(fields=fields, input=input_node):
+            case lqp.StructNode(fields=fields):
                 fields_str = ", ".join(f"{name}: {self.visit(child)}" for name, child in fields)
-                input_str = f" from {self.visit(input_node)}" if input_node is not None else ""
-                expr = f"projection{input_str} {{{fields_str}}}"
+                expr = f"struct {{{fields_str}}}"
+            case lqp.ProjectionNode(input=input_node, value=value, depth=depth):
+                expr = f"projection {self.visit(value)} over {self.visit(input_node)} depth {depth}"
             case lqp.ListLiteralNode(elements=elements, depth=depth):
                 elements_str = ", ".join(self.visit(element) for element in elements)
                 expr = f"list_literal [{elements_str}] depth {depth}"
             case lqp.FieldAccessNode(producer=producer, field_name=name):
                 expr = f'field_access {self.visit(producer)} "{name}"'
-            case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth):
-                expr = f"lift {self.visit(producer)} to {self.visit(donor)} zip_depth {zip_depth}"
+            case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth, depth=depth):
+                expr = (
+                    f"lift {self.visit(producer)} to {self.visit(donor)} zip_depth {zip_depth} "
+                    f"depth {depth}"
+                )
             case lqp.FilterNode(input=input_node, predicate=predicate):
                 expr = f"filter {self.visit(input_node)} by {self.visit(predicate)}"
             case lqp.GroupByNode(input=input_node, key=key_node):

@@ -13,9 +13,9 @@ operators. Not all operators exist yet.
 | --- | --- | --- |
 | Scan | `() -> (A,)` | A is the catalog-stored alignment for the table; shared across all references to that catalog entry. |
 | Field access | `struct{f: T @ R} @ C -> T @ (C ++ R)` | The field's type under the producer's list levels. |
-| Struct projection `x.{…}` | the cardinality of `x` up to its immediate elements | Each field's type is its value's type without the result's list levels. Carries an explicit `input` edge when its cardinality is non-empty. |
-| Projection `x.(e)` | the cardinality of `x` up to its immediate elements, followed by the axes of `e` | No node of its own: the LQP of `e`. |
-| Lift | `producer @ C -> producer @ (donor.cardinality ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest. Donor's value is read only for shape. [Lifts](lifts.md#pairing-by-position) says where the builder inserts one. |
+| Struct `{…}` | the enclosing context `K` | Each field's type is its value's type without `K`. A struct without fields is at `()`, lifted to `K`. |
+| Projection `x.(e)` | the cardinality of `x` up to its immediate elements, followed by the axes of `e` | `e`'s cardinality. A struct projection `x.{…}` is `x.({…})`. |
+| Lift | `producer @ C -> producer @ (donor.cardinality[:depth] ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest of its first `depth`. Donor's value is read only for shape. [Lifts](lifts.md#pairing-by-position) says where the builder inserts one. |
 | Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists are an annotation error. |
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Cast | preserves operand cardinality | |
@@ -35,9 +35,9 @@ from aggregate even when the top-level cardinality transition looks
 similar.
 
 An aggregate shortens a cardinality and a `LiftNode` extends it;
-`FilterNode` and `ProjectionNode` preserve its depth (a `ProjectionNode`
-without fields may keep only a prefix of its input's axes; the
-`ProjectionNode` docstring says when the builder makes one).
+`FilterNode` preserves its depth, and a `ProjectionNode` gives its
+value's, which starts with its input's first `depth` axes (fewer than
+the input's when the step's elements are themselves lists).
 
 `??`, `has_value` and `!` are `CoalesceNode`, `HasValueNode` and
 `AssertPresentNode`; each acts on the value its operand has in each row

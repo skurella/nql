@@ -252,6 +252,17 @@ GROUP_BY_QUERIES = Queries(
         # including an element field named `value`.
         "group(results, by: {student_name}).{v: value.{*}}",
         "group(courses, by: {title})",
+        # A key is that element field however a step spells it.
+        "group(courses, by: {title: it.(title)})",
+        "group(courses, by: {title: title.(it)})",
+        "group(courses, by: {title: it.(c => c.title)}, into: {n: count(it)})",
+        "group(courses, by: {}, into: {})",
+        # An argument is one struct per element, constant fields included.
+        "group(courses, by: {a: 42})",
+        "courses.{g: group(lectures, by: {a: 42}, into: {b: 1})}",
+        "group(students, by: {cohort: it.(it).cohort})",
+        "group(students, by: {cohort: it.(x => x).cohort})",
+        "group(students, by: {cohort: it.(it).(cohort)})",
         "group(group(results, by: {student_name}), by: {student_name})",
         # Inside a body over `value`, a key name resolves outward to the group row.
         "group(results, by: {student_name}).{student_name, v: value.{student_name, grade}}",

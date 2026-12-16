@@ -34,8 +34,10 @@
     %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
     %2 = field_access %1 "week" : int @ (A, B)
     %3 = field_access %0 "staff_name" : text @ (A,)
-    %4 = lift %3 to %1 zip_depth 1 : text @ (A, B)
-    %5 = projection from %1 {week: %2, s: %4} : {week: int, s: text} @ (A, B)
+    %4 = lift %3 to %1 zip_depth 1 depth 2 : text @ (A, B)
+    %5 = struct {week: %2, s: %4} : {week: int, s: text} @ (A, B)
+    %6 = projection %5 over %1 depth 2 : {week: int, s: text} @ (A, B)
+    %7 = projection %6 over %0 depth 1 : {week: int, s: text} @ (A, B)
   result:
     [
       [
@@ -100,7 +102,8 @@
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
     %2 = field_access %1 "title" : text @ (A, B)
-    %3 = projection from %1 {title: %2} : {title: text} @ (A, B)
+    %3 = struct {title: %2} : {title: text} @ (A, B)
+    %4 = projection %3 over %1 depth 2 : {title: text} @ (A, B)
   result:
     [
       [
@@ -161,9 +164,10 @@
     %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
     %2 = field_access %1 "week" : int @ (A, B)
     %3 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %4 = lift %3 to %1 zip_depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B, A)
+    %4 = lift %3 to %1 zip_depth 0 depth 2 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B, A)
     %5 = field_access %4 "title" : text @ (A, B, A)
-    %6 = projection from %1 {week: %2, c: %5} : {week: int, c: text @ (A,)} @ (A, B)
+    %6 = struct {week: %2, c: %5} : {week: int, c: text @ (A,)} @ (A, B)
+    %7 = projection %6 over %1 depth 2 : {week: int, c: text @ (A,)} @ (A, B)
   result:
     [
       [
@@ -267,21 +271,22 @@
                     name_ref "results" @54:61
                     field_access "grade" @54:67
                   literal 5 @70:71
-  type: {all_results: {grades: int @ (D,), curved: int @ (D,)}} @ (A,)
+  type: {all_results: {grades: int @ (A,), curved: int @ (A,)}} @ (B,)
   plan:
-    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (D,)
-    %2 = lift %1 to %0 zip_depth 0 : {student_name: text, course_title: text, grade: int} @ (A, D)
-    %3 = field_access %2 "grade" : int @ (A, D)
-    %4 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (D,)
-    %5 = lift %4 to %0 zip_depth 0 : {student_name: text, course_title: text, grade: int} @ (A, D)
-    %6 = field_access %5 "grade" : int @ (A, D)
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (B,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : {student_name: text, course_title: text, grade: int} @ (B, A)
+    %3 = field_access %2 "grade" : int @ (B, A)
+    %4 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %5 = lift %4 to %1 zip_depth 0 depth 1 : {student_name: text, course_title: text, grade: int} @ (B, A)
+    %6 = field_access %5 "grade" : int @ (B, A)
     %7 = literal 5 : int
-    %8 = lift %7 to %0 zip_depth 0 : int @ (A,)
-    %9 = lift %8 to %6 zip_depth 1 : int @ (A, D)
-    %10 = function + (%6, %9) : int @ (A, D)
-    %11 = projection from %0 {grades: %3, curved: %10} : {grades: int @ (D,), curved: int @ (D,)} @ (A,)
-    %12 = projection from %0 {all_results: %11} : {all_results: {grades: int @ (D,), curved: int @ (D,)}} @ (A,)
+    %8 = lift %7 to %1 zip_depth 0 depth 1 : int @ (B,)
+    %9 = lift %8 to %6 zip_depth 1 depth 2 : int @ (B, A)
+    %10 = function + (%6, %9) : int @ (B, A)
+    %11 = struct {grades: %3, curved: %10} : {grades: int @ (A,), curved: int @ (A,)} @ (B,)
+    %12 = struct {all_results: %11} : {all_results: {grades: int @ (A,), curved: int @ (A,)}} @ (B,)
+    %13 = projection %12 over %1 depth 1 : {all_results: {grades: int @ (A,), curved: int @ (A,)}} @ (B,)
   result:
     [
       {
@@ -349,14 +354,15 @@
                 dot @31:44
                   name_ref "results" @31:38
                   field_access "grade" @31:44
-  type: {all_results: {grades: int @ (D,)}} @ (A,)
+  type: {all_results: {grades: int @ (A,)}} @ (B,)
   plan:
-    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (D,)
-    %2 = lift %1 to %0 zip_depth 0 : {student_name: text, course_title: text, grade: int} @ (A, D)
-    %3 = field_access %2 "grade" : int @ (A, D)
-    %4 = projection from %0 {grades: %3} : {grades: int @ (D,)} @ (A,)
-    %5 = projection from %0 {all_results: %4} : {all_results: {grades: int @ (D,)}} @ (A,)
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (B,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : {student_name: text, course_title: text, grade: int} @ (B, A)
+    %3 = field_access %2 "grade" : int @ (B, A)
+    %4 = struct {grades: %3} : {grades: int @ (A,)} @ (B,)
+    %5 = struct {all_results: %4} : {all_results: {grades: int @ (A,)}} @ (B,)
+    %6 = projection %5 over %1 depth 1 : {all_results: {grades: int @ (A,)}} @ (B,)
   result:
     [
       {
@@ -411,16 +417,18 @@
                         name_ref "student_name" @38:50
                       named_field "grade" @52:57
                         name_ref "grade" @52:57
-  type: {all_results: {rows: {student_name: text, grade: int} @ (D,)}} @ (A,)
+  type: {all_results: {rows: {student_name: text, grade: int} @ (A,)}} @ (B,)
   plan:
-    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (D,)
-    %2 = lift %1 to %0 zip_depth 0 : {student_name: text, course_title: text, grade: int} @ (A, D)
-    %3 = field_access %2 "student_name" : text @ (A, D)
-    %4 = field_access %2 "grade" : int @ (A, D)
-    %5 = projection from %2 {student_name: %3, grade: %4} : {student_name: text, grade: int} @ (A, D)
-    %6 = projection from %0 {rows: %5} : {rows: {student_name: text, grade: int} @ (D,)} @ (A,)
-    %7 = projection from %0 {all_results: %6} : {all_results: {rows: {student_name: text, grade: int} @ (D,)}} @ (A,)
+    %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
+    %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (B,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : {student_name: text, course_title: text, grade: int} @ (B, A)
+    %3 = field_access %2 "student_name" : text @ (B, A)
+    %4 = field_access %2 "grade" : int @ (B, A)
+    %5 = struct {student_name: %3, grade: %4} : {student_name: text, grade: int} @ (B, A)
+    %6 = projection %5 over %2 depth 2 : {student_name: text, grade: int} @ (B, A)
+    %7 = struct {rows: %6} : {rows: {student_name: text, grade: int} @ (A,)} @ (B,)
+    %8 = struct {all_results: %7} : {all_results: {rows: {student_name: text, grade: int} @ (A,)}} @ (B,)
+    %9 = projection %8 over %1 depth 1 : {all_results: {rows: {student_name: text, grade: int} @ (A,)}} @ (B,)
   result:
     [
       {
@@ -521,13 +529,15 @@
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-    %2 = lift %0 to %1 zip_depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
-    %3 = projection from %1 {y: %2} : {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)
-    %4 = projection from %0 {c: %0, x: %3} : {c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, x: {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (B,)} @ (A,)
-    %5 = field_access %4 "x" : {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)
-    %6 = field_access %5 "y" : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
-    %7 = field_access %6 "lectures" : {week: int, title: text} @ (A, B, B)
-    %8 = field_access %7 "week" : int @ (A, B, B)
+    %2 = lift %0 to %1 zip_depth 1 depth 2 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
+    %3 = struct {y: %2} : {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)
+    %4 = projection %3 over %1 depth 2 : {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)
+    %5 = struct {c: %0, x: %4} : {c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, x: {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (B,)} @ (A,)
+    %6 = projection %5 over %0 depth 1 : {c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, x: {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (B,)} @ (A,)
+    %7 = field_access %6 "x" : {y: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A, B)
+    %8 = field_access %7 "y" : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
+    %9 = field_access %8 "lectures" : {week: int, title: text} @ (A, B, B)
+    %10 = field_access %9 "week" : int @ (A, B, B)
   result:
     [
       [
@@ -600,8 +610,9 @@
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %2 = lift %1 to %0 zip_depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
-    %3 = projection from %0 {current: %0, nested: %2} : {current: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, nested: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)} @ (A,)
+    %2 = lift %1 to %0 zip_depth 0 depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
+    %3 = struct {current: %0, nested: %2} : {current: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, nested: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)} @ (A,)
+    %4 = projection %3 over %0 depth 1 : {current: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, nested: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)} @ (A,)
   result:
     [
       {
@@ -969,11 +980,12 @@
             name_ref "title" @41:46
   type: {department: text, course: text} @ (A,)
   plan:
-    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = scan 'department' : text
-    %2 = lift %1 to %0 zip_depth 0 : text @ (A,)
-    %3 = field_access %0 "title" : text @ (A,)
-    %4 = projection from %0 {department: %2, course: %3} : {department: text, course: text} @ (A,)
+    %0 = scan 'department' : text
+    %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : text @ (A,)
+    %3 = field_access %1 "title" : text @ (A,)
+    %4 = struct {department: %2, course: %3} : {department: text, course: text} @ (A,)
+    %5 = projection %4 over %1 depth 1 : {department: text, course: text} @ (A,)
   result:
     [
       {
@@ -1008,10 +1020,11 @@
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %2 = lift %1 to %0 zip_depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
     %3 = field_access %2 "lectures" : {week: int, title: text} @ (A, A, B)
     %4 = aggregate count %3 : int @ (A,)
-    %5 = projection from %0 {n: %4} : {n: int} @ (A,)
+    %5 = struct {n: %4} : {n: int} @ (A,)
+    %6 = projection %5 over %1 depth 1 : {n: int} @ (A,)
   result:
     [
       {
@@ -1044,11 +1057,12 @@
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %2 = lift %1 to %0 zip_depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
     %3 = field_access %2 "lectures" : {week: int, title: text} @ (A, A, B)
     %4 = flatten %3 : {week: int, title: text} @ (A, D)
     %5 = aggregate count %4 : int @ (A,)
-    %6 = projection from %0 {n: %5} : {n: int} @ (A,)
+    %6 = struct {n: %5} : {n: int} @ (A,)
+    %7 = projection %6 over %1 depth 1 : {n: int} @ (A,)
   result:
     [
       {
@@ -1087,10 +1101,12 @@
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
     %2 = field_access %1 "week" : int @ (A, B)
-    %3 = lift %2 to %1 zip_depth 1 : int @ (A, B, B)
-    %4 = lift %2 to %3 zip_depth 2 : int @ (A, B, B)
+    %3 = lift %2 to %1 zip_depth 1 depth 2 : int @ (A, B, B)
+    %4 = lift %2 to %3 zip_depth 2 depth 3 : int @ (A, B, B)
     %5 = function + (%4, %3) : int @ (A, B, B)
-    %6 = projection from %0 {p: %2, q: %5} : {p: int @ (B,), q: int @ (B, B)} @ (A,)
+    %6 = projection %5 over %1 depth 2 : int @ (A, B, B)
+    %7 = struct {p: %2, q: %6} : {p: int @ (B,), q: int @ (B, B)} @ (A,)
+    %8 = projection %7 over %0 depth 1 : {p: int @ (B,), q: int @ (B, B)} @ (A,)
   result:
     [
       {
@@ -1189,7 +1205,9 @@
     %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
     %2 = field_access %1 "week" : int @ (A, B)
     %3 = function + (%2, %2) : int @ (A, B)
-    %4 = projection from %0 {q: %3} : {q: int @ (B,)} @ (A,)
+    %4 = projection %3 over %1 depth 2 : int @ (A, B)
+    %5 = struct {q: %4} : {q: int @ (B,)} @ (A,)
+    %6 = projection %5 over %0 depth 1 : {q: int @ (B,)} @ (A,)
   result:
     [
       {
@@ -1237,10 +1255,11 @@
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %1 = field_access %0 "title" : text @ (A,)
     %2 = scan 'term' : {name: text, weeks: int}
-    %3 = lift %2 to %0 zip_depth 0 : {name: text, weeks: int} @ (A,)
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : {name: text, weeks: int} @ (A,)
     %4 = field_access %3 "name" : text @ (A,)
-    %5 = projection from %0 {course: %1, term: %4} : {course: text, term: text} @ (A,)
-    %6 = projection from %0 {report: %5} : {report: {course: text, term: text}} @ (A,)
+    %5 = struct {course: %1, term: %4} : {course: text, term: text} @ (A,)
+    %6 = struct {report: %5} : {report: {course: text, term: text}} @ (A,)
+    %7 = projection %6 over %0 depth 1 : {report: {course: text, term: text}} @ (A,)
   result:
     [
       {
@@ -1289,9 +1308,11 @@
     %1 = field_access %0 "title" : text @ (A,)
     %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
     %3 = field_access %2 "week" : int @ (A, B)
-    %4 = lift %1 to %2 zip_depth 1 : text @ (A, B)
-    %5 = projection from %2 {week: %3, c: %4} : {week: int, c: text} @ (A, B)
-    %6 = projection from %0 {t: %1, x: %5} : {t: text, x: {week: int, c: text} @ (B,)} @ (A,)
+    %4 = lift %1 to %2 zip_depth 1 depth 2 : text @ (A, B)
+    %5 = struct {week: %3, c: %4} : {week: int, c: text} @ (A, B)
+    %6 = projection %5 over %2 depth 2 : {week: int, c: text} @ (A, B)
+    %7 = struct {t: %1, x: %6} : {t: text, x: {week: int, c: text} @ (B,)} @ (A,)
+    %8 = projection %7 over %0 depth 1 : {t: text, x: {week: int, c: text} @ (B,)} @ (A,)
   result:
     [
       {
@@ -1370,10 +1391,12 @@
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %1 = field_access %0 "title" : text @ (A,)
     %2 = scan 'students' : {name: text, cohort: int} @ (D,)
-    %3 = lift %2 to %0 zip_depth 0 : {name: text, cohort: int} @ (A, D)
-    %4 = lift %1 to %3 zip_depth 1 : text @ (A, D)
-    %5 = projection from %3 {n: %4} : {n: text} @ (A, D)
-    %6 = projection from %0 {t: %1, x: %5} : {t: text, x: {n: text} @ (D,)} @ (A,)
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : {name: text, cohort: int} @ (A, D)
+    %4 = lift %1 to %3 zip_depth 1 depth 2 : text @ (A, D)
+    %5 = struct {n: %4} : {n: text} @ (A, D)
+    %6 = projection %5 over %3 depth 2 : {n: text} @ (A, D)
+    %7 = struct {t: %1, x: %6} : {t: text, x: {n: text} @ (D,)} @ (A,)
+    %8 = projection %7 over %0 depth 1 : {t: text, x: {n: text} @ (D,)} @ (A,)
   result:
     [
       {
@@ -1438,8 +1461,9 @@
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %1 = field_access %0 "title" : text @ (A,)
     %2 = scan 'students' : {name: text, cohort: int} @ (D,)
-    %3 = lift %2 to %0 zip_depth 0 : {name: text, cohort: int} @ (A, D)
-    %4 = projection from %0 {title: %1, students: %3} : {title: text, students: {name: text, cohort: int} @ (D,)} @ (A,)
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : {name: text, cohort: int} @ (A, D)
+    %4 = struct {title: %1, students: %3} : {title: text, students: {name: text, cohort: int} @ (D,)} @ (A,)
+    %5 = projection %4 over %0 depth 1 : {title: text, students: {name: text, cohort: int} @ (D,)} @ (A,)
   result:
     [
       {
@@ -1514,13 +1538,14 @@
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %2 = lift %1 to %0 zip_depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
     %3 = field_access %2 "title" : text @ (A, A)
     %4 = literal 'VLSI Design' : text
-    %5 = lift %4 to %2 zip_depth 0 : text @ (A, A)
+    %5 = lift %4 to %2 zip_depth 0 depth 2 : text @ (A, A)
     %6 = function = (%3, %5) : bool @ (A, A)
     %7 = filter %2 by %6 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D)
-    %8 = projection from %0 {x: %7} : {x: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)} @ (A,)
+    %8 = struct {x: %7} : {x: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)} @ (A,)
+    %9 = projection %8 over %1 depth 1 : {x: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)} @ (A,)
   result:
     [
       {
@@ -1642,10 +1667,12 @@
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-    %2 = lift %1 to %1 zip_depth 1 : {week: int, title: text} @ (A, B, B)
+    %2 = lift %1 to %1 zip_depth 1 depth 2 : {week: int, title: text} @ (A, B, B)
     %3 = aggregate count %2 : int @ (A, B)
-    %4 = projection from %1 {n: %3} : {n: int} @ (A, B)
-    %5 = projection from %0 {x: %4} : {x: {n: int} @ (B,)} @ (A,)
+    %4 = struct {n: %3} : {n: int} @ (A, B)
+    %5 = projection %4 over %1 depth 2 : {n: int} @ (A, B)
+    %6 = struct {x: %5} : {x: {n: int} @ (B,)} @ (A,)
+    %7 = projection %6 over %0 depth 1 : {x: {n: int} @ (B,)} @ (A,)
   result:
     [
       {
@@ -1712,16 +1739,18 @@
   type: {x: {y: bool @ (D,)} @ (B,)} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-    %2 = field_access %0 "staff_name" : text @ (A,)
-    %3 = lift %2 to %1 zip_depth 1 : text @ (A, B)
+    %1 = field_access %0 "staff_name" : text @ (A,)
+    %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %3 = lift %1 to %2 zip_depth 1 depth 2 : text @ (A, B)
     %4 = scan 'students' : {name: text, cohort: int} @ (D,)
-    %5 = lift %4 to %1 zip_depth 0 : {name: text, cohort: int} @ (A, B, D)
+    %5 = lift %4 to %2 zip_depth 0 depth 2 : {name: text, cohort: int} @ (A, B, D)
     %6 = field_access %5 "name" : text @ (A, B, D)
-    %7 = lift %3 to %6 zip_depth 2 : text @ (A, B, D)
+    %7 = lift %3 to %6 zip_depth 2 depth 3 : text @ (A, B, D)
     %8 = function = (%7, %6) : bool @ (A, B, D)
-    %9 = projection from %1 {y: %8} : {y: bool @ (D,)} @ (A, B)
-    %10 = projection from %0 {x: %9} : {x: {y: bool @ (D,)} @ (B,)} @ (A,)
+    %9 = struct {y: %8} : {y: bool @ (D,)} @ (A, B)
+    %10 = projection %9 over %2 depth 2 : {y: bool @ (D,)} @ (A, B)
+    %11 = struct {x: %10} : {x: {y: bool @ (D,)} @ (B,)} @ (A,)
+    %12 = projection %11 over %0 depth 1 : {x: {y: bool @ (D,)} @ (B,)} @ (A,)
   result:
     [
       {
@@ -1822,12 +1851,14 @@
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %1 = scan 'students' : {name: text, cohort: int} @ (D,)
-    %2 = lift %1 to %0 zip_depth 0 : {name: text, cohort: int} @ (A, D)
-    %3 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %4 = lift %3 to %2 zip_depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D, A)
+    %2 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %3 = lift %1 to %2 zip_depth 0 depth 1 : {name: text, cohort: int} @ (A, D)
+    %4 = lift %0 to %3 zip_depth 0 depth 2 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, D, A)
     %5 = aggregate count %4 : int @ (A, D)
-    %6 = projection from %2 {n: %5} : {n: int} @ (A, D)
-    %7 = projection from %0 {x: %6} : {x: {n: int} @ (D,)} @ (A,)
+    %6 = struct {n: %5} : {n: int} @ (A, D)
+    %7 = projection %6 over %3 depth 2 : {n: int} @ (A, D)
+    %8 = struct {x: %7} : {x: {n: int} @ (D,)} @ (A,)
+    %9 = projection %8 over %2 depth 1 : {x: {n: int} @ (D,)} @ (A,)
   result:
     [
       {
@@ -1891,13 +1922,15 @@
   type: {x: {n: int} @ (D,)} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = scan 'students' : {name: text, cohort: int} @ (D,)
-    %2 = lift %1 to %0 zip_depth 0 : {name: text, cohort: int} @ (A, D)
-    %3 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
-    %4 = lift %3 to %2 zip_depth 1 : {week: int, title: text} @ (A, D, B)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = scan 'students' : {name: text, cohort: int} @ (D,)
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : {name: text, cohort: int} @ (A, D)
+    %4 = lift %1 to %3 zip_depth 1 depth 2 : {week: int, title: text} @ (A, D, B)
     %5 = aggregate count %4 : int @ (A, D)
-    %6 = projection from %2 {n: %5} : {n: int} @ (A, D)
-    %7 = projection from %0 {x: %6} : {x: {n: int} @ (D,)} @ (A,)
+    %6 = struct {n: %5} : {n: int} @ (A, D)
+    %7 = projection %6 over %3 depth 2 : {n: int} @ (A, D)
+    %8 = struct {x: %7} : {x: {n: int} @ (D,)} @ (A,)
+    %9 = projection %8 over %0 depth 1 : {x: {n: int} @ (D,)} @ (A,)
   result:
     [
       {
@@ -1957,11 +1990,13 @@
                 name_ref "name" @18:22
   type: {x: text} @ (A,)
   plan:
-    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = scan 'term' : {name: text, weeks: int}
-    %2 = lift %1 to %0 zip_depth 0 : {name: text, weeks: int} @ (A,)
+    %0 = scan 'term' : {name: text, weeks: int}
+    %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : {name: text, weeks: int} @ (A,)
     %3 = field_access %2 "name" : text @ (A,)
-    %4 = projection from %0 {x: %3} : {x: text} @ (A,)
+    %4 = projection %3 over %2 depth 1 : text @ (A,)
+    %5 = struct {x: %4} : {x: text} @ (A,)
+    %6 = projection %5 over %1 depth 1 : {x: text} @ (A,)
   result:
     [
       {
@@ -1995,13 +2030,15 @@
                     name_ref "title" @30:35
   type: {x: {n: text, t: text}} @ (A,)
   plan:
-    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %1 = scan 'term' : {name: text, weeks: int}
-    %2 = lift %1 to %0 zip_depth 0 : {name: text, weeks: int} @ (A,)
+    %0 = scan 'term' : {name: text, weeks: int}
+    %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : {name: text, weeks: int} @ (A,)
     %3 = field_access %2 "name" : text @ (A,)
-    %4 = field_access %0 "title" : text @ (A,)
-    %5 = projection from %2 {n: %3, t: %4} : {n: text, t: text} @ (A,)
-    %6 = projection from %0 {x: %5} : {x: {n: text, t: text}} @ (A,)
+    %4 = field_access %1 "title" : text @ (A,)
+    %5 = struct {n: %3, t: %4} : {n: text, t: text} @ (A,)
+    %6 = projection %5 over %2 depth 1 : {n: text, t: text} @ (A,)
+    %7 = struct {x: %6} : {x: {n: text, t: text}} @ (A,)
+    %8 = projection %7 over %1 depth 1 : {x: {n: text, t: text}} @ (A,)
   result:
     [
       {
@@ -2040,6 +2077,7 @@
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
     %1 = field_access %0 "cohort" : int @ (A,)
     %2 = function + (%1, %1) : int @ (A,)
+    %3 = projection %2 over %0 depth 1 : int @ (A,)
   result:
     [
       4048,
@@ -2075,15 +2113,17 @@
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
     %1 = scan 'students' : {name: text, cohort: int} @ (A,)
-    %2 = lift %1 to %0 zip_depth 0 : {name: text, cohort: int} @ (A, A)
-    %3 = projection from %0 {current: %0, nested: %2} : {current: {name: text, cohort: int}, nested: {name: text, cohort: int} @ (A,)} @ (A,)
-    %4 = field_access %3 "nested" : {name: text, cohort: int} @ (A, A)
-    %5 = field_access %4 "cohort" : int @ (A, A)
-    %6 = field_access %3 "current" : {name: text, cohort: int} @ (A,)
-    %7 = field_access %6 "cohort" : int @ (A,)
-    %8 = lift %7 to %5 zip_depth 1 : int @ (A, A)
-    %9 = function - (%5, %8) : int @ (A, A)
-    %10 = projection from %3 {d: %9} : {d: int @ (A,)} @ (A,)
+    %2 = lift %1 to %0 zip_depth 0 depth 1 : {name: text, cohort: int} @ (A, A)
+    %3 = struct {current: %0, nested: %2} : {current: {name: text, cohort: int}, nested: {name: text, cohort: int} @ (A,)} @ (A,)
+    %4 = projection %3 over %0 depth 1 : {current: {name: text, cohort: int}, nested: {name: text, cohort: int} @ (A,)} @ (A,)
+    %5 = field_access %4 "nested" : {name: text, cohort: int} @ (A, A)
+    %6 = field_access %5 "cohort" : int @ (A, A)
+    %7 = field_access %4 "current" : {name: text, cohort: int} @ (A,)
+    %8 = field_access %7 "cohort" : int @ (A,)
+    %9 = lift %8 to %6 zip_depth 1 depth 2 : int @ (A, A)
+    %10 = function - (%6, %9) : int @ (A, A)
+    %11 = struct {d: %10} : {d: int @ (A,)} @ (A,)
+    %12 = projection %11 over %4 depth 1 : {d: int @ (A,)} @ (A,)
   result:
     [
       {
@@ -2122,10 +2162,11 @@
             name_ref "department" @22:32
   type: {department: text} @ (A,)
   plan:
-    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
-    %1 = scan 'department' : text
-    %2 = lift %1 to %0 zip_depth 0 : text @ (A,)
-    %3 = projection from %0 {department: %2} : {department: text} @ (A,)
+    %0 = scan 'department' : text
+    %1 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : text @ (A,)
+    %3 = struct {department: %2} : {department: text} @ (A,)
+    %4 = projection %3 over %1 depth 1 : {department: text} @ (A,)
   result:
     [
       {
@@ -2161,12 +2202,13 @@
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
     %1 = field_access %0 "name" : text @ (A,)
     %2 = scan 'students' : {name: text, cohort: int} @ (A,)
-    %3 = lift %2 to %0 zip_depth 0 : {name: text, cohort: int} @ (A, A)
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : {name: text, cohort: int} @ (A, A)
     %4 = field_access %3 "name" : text @ (A, A)
-    %5 = lift %1 to %3 zip_depth 1 : text @ (A, A)
+    %5 = lift %1 to %3 zip_depth 1 depth 2 : text @ (A, A)
     %6 = function = (%4, %5) : bool @ (A, A)
     %7 = filter %3 by %6 : {name: text, cohort: int} @ (A, B)
-    %8 = projection from %0 {n: %1, m: %7} : {n: text, m: {name: text, cohort: int} @ (B,)} @ (A,)
+    %8 = struct {n: %1, m: %7} : {n: text, m: {name: text, cohort: int} @ (B,)} @ (A,)
+    %9 = projection %8 over %0 depth 1 : {n: text, m: {name: text, cohort: int} @ (B,)} @ (A,)
   result:
     [
       {
@@ -2216,8 +2258,9 @@
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
     %1 = field_access %0 "name" : text @ (A,)
     %2 = scan 'department' : text
-    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
-    %4 = projection from %0 {name: %1, department: %3} : {name: text, department: text} @ (A,)
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : text @ (A,)
+    %4 = struct {name: %1, department: %3} : {name: text, department: text} @ (A,)
+    %5 = projection %4 over %0 depth 1 : {name: text, department: text} @ (A,)
   result:
     [
       {
@@ -2257,13 +2300,14 @@
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
     %1 = field_access %0 "name" : text @ (A,)
     %2 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (B,)
-    %3 = lift %2 to %0 zip_depth 0 : {student_name: text, course_title: text, grade: int} @ (A, B)
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : {student_name: text, course_title: text, grade: int} @ (A, B)
     %4 = field_access %3 "student_name" : text @ (A, B)
-    %5 = lift %1 to %3 zip_depth 1 : text @ (A, B)
+    %5 = lift %1 to %3 zip_depth 1 depth 2 : text @ (A, B)
     %6 = function = (%4, %5) : bool @ (A, B)
     %7 = filter %3 by %6 : {student_name: text, course_title: text, grade: int} @ (A, C)
     %8 = aggregate count %7 : int @ (A,)
-    %9 = projection from %0 {name: %1, n: %8} : {name: text, n: int} @ (A,)
+    %9 = struct {name: %1, n: %8} : {name: text, n: int} @ (A,)
+    %10 = projection %9 over %0 depth 1 : {name: text, n: int} @ (A,)
   result:
     [
       {
@@ -2298,8 +2342,9 @@
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
     %1 = field_access %0 "name" : text @ (A,)
     %2 = scan 'term' : {name: text, weeks: int}
-    %3 = lift %2 to %0 zip_depth 0 : {name: text, weeks: int} @ (A,)
-    %4 = projection from %0 {name: %1, term: %3} : {name: text, term: {name: text, weeks: int}} @ (A,)
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : {name: text, weeks: int} @ (A,)
+    %4 = struct {name: %1, term: %3} : {name: text, term: {name: text, weeks: int}} @ (A,)
+    %5 = projection %4 over %0 depth 1 : {name: text, term: {name: text, weeks: int}} @ (A,)
   result:
     [
       {
@@ -2348,10 +2393,12 @@
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
     %1 = field_access %0 "name" : text @ (A,)
     %2 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (B,)
-    %3 = lift %2 to %0 zip_depth 0 : {student_name: text, course_title: text, grade: int} @ (A, B)
-    %4 = lift %1 to %3 zip_depth 1 : text @ (A, B)
-    %5 = projection from %3 {n: %4} : {n: text} @ (A, B)
-    %6 = projection from %0 {name: %1, x: %5} : {name: text, x: {n: text} @ (B,)} @ (A,)
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : {student_name: text, course_title: text, grade: int} @ (A, B)
+    %4 = lift %1 to %3 zip_depth 1 depth 2 : text @ (A, B)
+    %5 = struct {n: %4} : {n: text} @ (A, B)
+    %6 = projection %5 over %3 depth 2 : {n: text} @ (A, B)
+    %7 = struct {name: %1, x: %6} : {name: text, x: {n: text} @ (B,)} @ (A,)
+    %8 = projection %7 over %0 depth 1 : {name: text, x: {n: text} @ (B,)} @ (A,)
   result:
     [
       {
@@ -2427,9 +2474,10 @@
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
     %1 = field_access %0 "name" : text @ (A,)
     %2 = scan 'department' : text
-    %3 = lift %2 to %0 zip_depth 0 : text @ (A,)
-    %4 = projection from %0 {name: %1, department: %3} : {name: text, department: text} @ (A,)
-    %5 = projection from %0 {report: %4} : {report: {name: text, department: text}} @ (A,)
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : text @ (A,)
+    %4 = struct {name: %1, department: %3} : {name: text, department: text} @ (A,)
+    %5 = struct {report: %4} : {report: {name: text, department: text}} @ (A,)
+    %6 = projection %5 over %0 depth 1 : {report: {name: text, department: text}} @ (A,)
   result:
     [
       {
@@ -2473,11 +2521,12 @@
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
     %1 = field_access %0 "cohort" : int @ (A,)
     %2 = scan 'students' : {name: text, cohort: int} @ (A,)
-    %3 = lift %2 to %0 zip_depth 0 : {name: text, cohort: int} @ (A, A)
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : {name: text, cohort: int} @ (A, A)
     %4 = field_access %3 "cohort" : int @ (A, A)
     %5 = aggregate sum %4 : int @ (A,)
     %6 = function / (%1, %5) : float @ (A,)
-    %7 = projection from %0 {share: %6} : {share: float} @ (A,)
+    %7 = struct {share: %6} : {share: float} @ (A,)
+    %8 = projection %7 over %0 depth 1 : {share: float} @ (A,)
   result:
     [
       {
@@ -2506,11 +2555,12 @@
               field_access "name" @21:30
   type: {term_name: text} @ (A,)
   plan:
-    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
-    %1 = scan 'term' : {name: text, weeks: int}
-    %2 = lift %1 to %0 zip_depth 0 : {name: text, weeks: int} @ (A,)
+    %0 = scan 'term' : {name: text, weeks: int}
+    %1 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : {name: text, weeks: int} @ (A,)
     %3 = field_access %2 "name" : text @ (A,)
-    %4 = projection from %0 {term_name: %3} : {term_name: text} @ (A,)
+    %4 = struct {term_name: %3} : {term_name: text} @ (A,)
+    %5 = projection %4 over %1 depth 1 : {term_name: text} @ (A,)
   result:
     [
       {
@@ -2539,8 +2589,8 @@
   type: {a: int, b: {c: int}}
   plan:
     %0 = literal 1 : int
-    %1 = projection {c: %0} : {c: int}
-    %2 = projection {a: %0, b: %1} : {a: int, b: {c: int}}
+    %1 = struct {c: %0} : {c: int}
+    %2 = struct {a: %0, b: %1} : {a: int, b: {c: int}}
   result:
     {
       "a": 1,
@@ -2572,10 +2622,11 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 2 : int
-    %2 = projection {x: %1} : {x: int}
+    %2 = struct {x: %1} : {x: int}
     %3 = field_access %2 "x" : int
-    %4 = projection {x: %3, a: %0} : {x: int, a: int}
-    %5 = projection {a: %0, b: %4} : {a: int, b: {x: int, a: int}}
+    %4 = struct {x: %3, a: %0} : {x: int, a: int}
+    %5 = projection %4 over %2 depth 0 : {x: int, a: int}
+    %6 = struct {a: %0, b: %5} : {a: int, b: {x: int, a: int}}
   result:
     {
       "a": 1,
@@ -2599,7 +2650,7 @@
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
     %1 = scan 'students' : {name: text, cohort: int} @ (A,)
-    %2 = projection {a: %0, b: %1} : {a: {name: text, cohort: int} @ (A,), b: {name: text, cohort: int} @ (A,)}
+    %2 = struct {a: %0, b: %1} : {a: {name: text, cohort: int} @ (A,), b: {name: text, cohort: int} @ (A,)}
   result:
     {
       "a": [
@@ -2646,7 +2697,7 @@
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
     %1 = field_access %0 "name" : text @ (A,)
-    %2 = projection {student_names: %1} : {student_names: text @ (A,)}
+    %2 = struct {student_names: %1} : {student_names: text @ (A,)}
   result:
     {
       "student_names": [
@@ -2670,7 +2721,7 @@
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
     %1 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (B,)
-    %2 = projection {students: %0, results: %1} : {students: {name: text, cohort: int} @ (A,), results: {student_name: text, course_title: text, grade: int} @ (B,)}
+    %2 = struct {students: %0, results: %1} : {students: {name: text, cohort: int} @ (A,), results: {student_name: text, course_title: text, grade: int} @ (B,)}
   result:
     {
       "results": [
@@ -2734,9 +2785,14 @@
   type: {b: int}
   plan:
     %0 = literal 1 : int
-    %1 = projection {x: %0} : {x: int}
+    %1 = struct {x: %0} : {x: int}
     %2 = field_access %1 "x" : int
-    %3 = projection {b: %2} : {b: int}
+    %3 = struct {b: %2} : {b: int}
+    %4 = literal 1 : int
+    %5 = function + (%2, %4) : int
+    %6 = struct {a: %5} : {a: int}
+    %7 = projection %3 over %6 depth 0 : {b: int}
+    %8 = projection %7 over %1 depth 0 : {b: int}
   result:
     {
       "b": 1
@@ -2760,7 +2816,10 @@
   type: {a: int, b: int}
   plan:
     %0 = literal 1 : int
-    %1 = projection {a: %0, b: %0} : {a: int, b: int}
+    %1 = struct {a: %0, b: %0} : {a: int, b: int}
+    %2 = literal 1 : int
+    %3 = struct {x: %2} : {x: int}
+    %4 = projection %1 over %3 depth 0 : {a: int, b: int}
   result:
     {
       "a": 1,
@@ -2792,13 +2851,15 @@
   type: {y: {w: int, x: int}}
   plan:
     %0 = literal 2 : int
-    %1 = projection {w: %0} : {w: int}
+    %1 = struct {w: %0} : {w: int}
     %2 = field_access %1 "w" : int
     %3 = literal 1 : int
-    %4 = projection {x: %3} : {x: int}
+    %4 = struct {x: %3} : {x: int}
     %5 = field_access %4 "x" : int
-    %6 = projection {w: %2, x: %5} : {w: int, x: int}
-    %7 = projection {y: %6} : {y: {w: int, x: int}}
+    %6 = struct {w: %2, x: %5} : {w: int, x: int}
+    %7 = projection %6 over %1 depth 0 : {w: int, x: int}
+    %8 = struct {y: %7} : {y: {w: int, x: int}}
+    %9 = projection %8 over %4 depth 0 : {y: {w: int, x: int}}
   result:
     {
       "y": {

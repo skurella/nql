@@ -25,7 +25,8 @@ alignments are never compared:
   `K ++ c[d:]`, through a `LiftNode` with `zip_depth = d` when
   `d < len(K)`. A table read inside a row (`d = 0`) is the whole
   table; a field of an outer current element is that element's field.
-- **A literal** is lifted to `K` with `zip_depth` 0.
+- **A literal**, and a struct without fields, is lifted to `K` with
+  `zip_depth` 0.
 - **A binary operator** needs at least one operand at exactly `K`, one
   value per row; it is lifted to the other with `zip_depth = len(K)`.
 
@@ -108,12 +109,15 @@ FieldAccess(LiftNode(producer=Scan(sales),
 
 Runtime evaluation does not interpret this as an optimized join or
 physical query plan. Each lift carries `zip_depth`, the number of
-leading axes over which the producer is paired with the donor; it is
-decided from the scope ([above](#pairing-by-position)).
+leading axes over which the producer is paired with the donor, and
+`depth`, the number of the donor's leading axes it lifts to: all of
+them, except for a lift to a context whose input's elements are
+themselves lists. Both are decided from the scope
+([above](#pairing-by-position)).
 Evaluation walks producer and donor values together:
 
 - zip the first `zip_depth` axes of producer and donor;
-- broadcast the producer across the donor's remaining axes;
+- broadcast the producer across the donor's next axes, up to `depth`;
 - keep whatever producer suffix remains as the inner value.
 
 For `customers.{x: orders.{order_id, return_ids: returns.return_id}}`,

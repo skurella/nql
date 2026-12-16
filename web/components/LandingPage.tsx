@@ -304,12 +304,13 @@ export default function LandingPage({ turnstileSiteKey }: { turnstileSiteKey: st
             </div>
             <div className="codeBlock fadeUp">
               <pre>{`%0 = literal 1 : int
-%1 = projection {a: %0} : {a: int}
+%1 = struct {a: %0} : {a: int}
 `}<span className="sc">-- %2 is shared: b and c's left operand both reference it</span>{`
 %2 = field_access %1 "a" : int
 %3 = literal 2 : int
 %4 = function + (%2, %3) : int
-%5 = projection {b: %2, c: %4} : {b: int, c: int}`}</pre>
+%5 = struct {b: %2, c: %4} : {b: int, c: int}
+%6 = projection %5 over %1 depth 0 : {b: int, c: int}`}</pre>
             </div>
             <p className="prose" style={{ marginTop: "0.65rem" }}>
               SSA output for <code>{"{a: 1}.{b: a, c: b + 2}"}</code>. Toggle "Show query plan" in the

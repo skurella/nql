@@ -222,7 +222,9 @@ def _build(source: str, parser: Parser, **builder_arguments: Any) -> lqp.LQPNode
 
 
 def test_coalesce_casts_an_optional_fallback(parser: Parser) -> None:
-    plan = _build("rows.((bonus * 1.0) ?? bonus)", parser)
+    projection = _build("rows.((bonus * 1.0) ?? bonus)", parser)
+    assert isinstance(projection, lqp.ProjectionNode)
+    plan = projection.value
     assert isinstance(plan, lqp.CoalesceNode)
     fallback = plan.fallback
     assert isinstance(fallback, lqp.CastNode)

@@ -111,16 +111,18 @@ class Call(ABC):
         to: lqp.LQPNode,
         *,
         it: lqp.LQPNode | None = None,
-    ) -> lqp.ProjectionNode:
-        """The projection of argument `name`, a struct, applied to each
-        element of `to`, whose fields are in scope by name; its binder, or
-        `it`, names the element. Given `it`, a node whose cardinality starts
-        with `to`'s, the argument binds `it`, or its binder's name, to it
-        instead of the element, and its elements' fields are in scope by
-        name, as lists when `it` is longer than `to`; `*` expands them
-        (`group`'s `into:`, applied to the key). An argument that is not a
-        struct is an error that shows the parameter's `example`, a struct that would do.
-        The projection shows as coming from the struct, and `it`, when it has
+    ) -> lqp.LQPNode:
+        """The struct of argument `name`, built once per element of `to`,
+        whose fields are in scope by name; its binder, or `it`, names the
+        element. Its cardinality is `to`'s: every field is lifted to `to`,
+        so `by: {a: 42}` gives one `{a: 42}` per element of `to`, and
+        `by: {}` one `{}`. Given `it`, a node whose cardinality starts with
+        `to`'s, the argument binds `it`, or its binder's name, to it instead
+        of the element, and its elements' fields are in scope by name, as
+        lists when `it` is longer than `to`; `*` expands them (`group`'s
+        `into:`, applied to the key). An argument that is not a struct is an
+        error that shows the parameter's `example`, a struct that would do.
+        The struct shows as coming from the struct, and `it`, when it has
         no span yet, from its first read in the struct or else the struct."""
 
     @abstractmethod
@@ -475,6 +477,16 @@ class SingleFunction(AggregateFunction):
         )
 
 
+def projected_value(node: lqp.LQPNode) -> lqp.LQPNode:
+    """`node`, or the value a projection step `node` gives, through every
+    projection: `x.(it)` gives `x`'s values."""
+    match node:
+        case lqp.ProjectionNode(value=value):
+            return projected_value(value)
+        case _:
+            return node
+
+
 @dataclass(frozen=True)
 class GroupFunction(ListFunction):
     """Partitions the immediate elements of its input by a key, `group`."""
@@ -543,15 +555,25 @@ class GroupFunction(ListFunction):
         # language: such a key could be computed fine. It guards against a
         # key that silently replaces the element field the user meant to keep.
         # The key's plan decides, however it is spelled: `grade`,
-        # `it.grade`, or a sibling that reads it.
+        # `it.grade`, `it.(grade)`, `it.(it).grade`, or a sibling that reads it.
         def is_element_field(name: str, key_field: lqp.LQPNode) -> bool:
-            match key_field:
+            match projected_value(key_field):
                 case lqp.FieldAccessNode(producer=producer, field_name=field_name):
-                    return producer is input_lqp and field_name == name
+                    if field_name != name:
+                        return False
+                    return projected_value(producer) is projected_value(input_lqp)
                 case _:
                     return False
 
-        for name, key_field in key_lqp.fields:
+        match key_lqp:
+            case lqp.StructNode(fields=key_fields):
+                pass
+            case lqp.LiftNode(producer=lqp.StructNode(fields=())):
+                # `by: {}`, the struct `{}` lifted to the elements.
+                key_fields = ()
+            case _:
+                raise AssertionError("a group key that is not a struct")
+        for name, key_field in key_fields:
             if input_struct.has_field(name) and not is_element_field(name, key_field):
                 raise AnnotationError(
                     f"group key {name!r} is not a pure field reference; give the key"
@@ -651,15 +673,25 @@ class GroupFunction(ListFunction):
                         call.function_span("into", into_name),
                     )
                 call.set_span(into_access, call.function_span("into", into_name))
-        return lqp.ProjectionNode(
-            output_type=wrap(
-                NqlType(
-                    StructType(fields=(*key_struct.fields, *into_struct.fields)), optional=False
-                ),
-                output_cardinality,
-            ),
-            fields=(*key_field_lqps, *into_field_lqps),
-            input=group_lqp,
+
+        # One struct per group; without fields, the struct `{}` lifted to
+        # the groups.
+        output_struct_type = NqlType(
+            StructType(fields=(*key_struct.fields, *into_struct.fields)), optional=False
+        )
+        output_fields = (*key_field_lqps, *into_field_lqps)
+        if not output_fields:
+            empty_struct = lqp.StructNode.empty()
+            call.set_span(empty_struct, call.span)
+            return lqp.LiftNode(
+                output_type=wrap(output_struct_type, output_cardinality),
+                producer=empty_struct,
+                donor=group_lqp,
+                zip_depth=0,
+                depth=len(output_cardinality),
+            )
+        return lqp.StructNode(
+            output_type=wrap(output_struct_type, output_cardinality), fields=output_fields
         )
 
 
