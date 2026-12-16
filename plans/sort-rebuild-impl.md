@@ -216,3 +216,16 @@ field inside a struct is asked then.
   `bool?` predicate). Tour gets `customers[name < "C"].name`. Fable review
   of commits 1-2 running. `plans/direction-page-at-cd6b7d5.md` keeps the
   direction page as #155 had it, since the force-push replaces that branch.
+- 2026-12-16: Fable review of commits 1-2: nothing blocking. Applied:
+  timestamps compare as the instant (time order, the owner's default; no
+  offset = UTC); `holds` is `operator.lt` etc.; docs keep the rule in
+  `operators.md` only, drop the forward `sort` claim; builder tests for an
+  equality-only primitive and one with no comparison; `ScalarSignature`
+  name checks tested. Not done, reported: `min`/`max` still numeric-only
+  (open question for the owner); an implicit cast can give `<` to an
+  unordered primitive (stated in the commit message); comparison
+  signatures are rebuilt per call (no CSE yet).
+- Commit 3 committed; querydiff vs commit 2: 300 error -> ok (struct
+  comparisons), 127 error texts extended with the field. Branch pushed to
+  `sort-prefix-spike` (714ba1b); #155 title and body updated. The PR tool
+  re-adds the Claude footer on every edit: tell the owner.
