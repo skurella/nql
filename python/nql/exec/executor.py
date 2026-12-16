@@ -89,12 +89,16 @@ def _struct(columns: dict[str, Value], depth: int) -> Value:
     return _apply_per_row(depth, assemble, *columns.values())
 
 
-def _project(input_value: Value, value: Value, depth: int) -> Value:
+def _project(input_value: Value, value: Value, depth: int, *, skips_null: bool) -> Value:
     """The value `value` has in each row of the first `depth` axes of
     `input_value`. Where the input has an error value or a null list on the
-    way to a row, so does the result."""
+    way to a row, so does the result. With `skips_null`, the input is one
+    optional value per row, and where it is null or an error value the
+    result is that, whatever `value` holds there."""
 
-    def value_in_row(_input_row: Value, row_value: Value) -> Value:
+    def value_in_row(input_row: Value, row_value: Value) -> Value:
+        if skips_null and (input_row is None or isinstance(input_row, ErrorValue)):
+            return input_row
         return row_value
 
     return _apply_per_row(depth, value_in_row, input_value, value)
@@ -124,6 +128,9 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
     def keep_matching(elements: Value, keeps: Value) -> Value:
         if (error := error_among([elements, keeps])) is not None:
             return error
+        if elements is None:
+            # An optional list that is null.
+            return None
         assert isinstance(elements, list)
         assert isinstance(keeps, list)
         if (error := error_among(keeps)) is not None:
@@ -155,6 +162,9 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: 
     def group_rows(rows: Value, row_keys: Value) -> Value:
         if (error := error_among([rows, row_keys])) is not None:
             return error
+        if rows is None:
+            # An optional list that is null.
+            return None
         assert isinstance(rows, list)
         assert isinstance(row_keys, list)
         if (error := first_error(row_keys)) is not None:
@@ -212,6 +222,9 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     `input_depth - context_depth` axes of `value` concatenated into one list."""
 
     def concatenate(nested: Value) -> Value:
+        if nested is None:
+            # An optional list that is null.
+            return None
         return _concatenate_axes(nested, input_depth - context_depth)
 
     return _apply_per_row(context_depth, concatenate, value)
@@ -228,6 +241,9 @@ def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) 
     def fold(operand_row: Value) -> Value:
         if isinstance(operand_row, ErrorValue):
             return operand_row
+        if operand_row is None:
+            # An optional list that is null.
+            return None
         assert isinstance(operand_row, list)
         if (
             not signature.declared_by.takes_error_elements
@@ -295,8 +311,12 @@ class Executor:
             case lqp.StructNode(fields=fields):
                 columns = {name: self._value(child) for name, child in fields}
                 return _struct(columns, len(cardinality_of(node.output_type)))
-            case lqp.ProjectionNode(input=input_node, value=value_node, depth=depth):
-                return _project(self._value(input_node), self._value(value_node), depth)
+            case lqp.ProjectionNode(
+                input=input_node, value=value_node, depth=depth, skips_null=skips_null
+            ):
+                return _project(
+                    self._value(input_node), self._value(value_node), depth, skips_null=skips_null
+                )
             case lqp.ListLiteralNode(elements=elements, depth=depth):
                 return _apply_per_row(
                     depth, _list_of, *(self._value(element) for element in elements)

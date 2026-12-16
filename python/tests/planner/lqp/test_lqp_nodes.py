@@ -229,19 +229,19 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         "StructNode field 'x'",
     ),
     "projection_value_at_different_alignment": (
-        lambda: lqp.ProjectionNode(ints(b).output_type, rows(a), ints(b), 1),
+        lambda: lqp.ProjectionNode(ints(b).output_type, rows(a), ints(b), 1, False),
         "ProjectionNode value",
     ),
     "projection_value_shorter_than_its_depth": (
-        lambda: lqp.ProjectionNode(ints(a).output_type, rows(a, b), ints(a), 2),
+        lambda: lqp.ProjectionNode(ints(a).output_type, rows(a, b), ints(a), 2, False),
         "ProjectionNode value",
     ),
     "projection_depth_past_input": (
-        lambda: lqp.ProjectionNode(ints(a, b).output_type, rows(a), ints(a, b), 2),
+        lambda: lqp.ProjectionNode(ints(a, b).output_type, rows(a), ints(a, b), 2, False),
         "ProjectionNode depth 2 is past",
     ),
     "projection_output_differs_from_value": (
-        lambda: lqp.ProjectionNode(ints(a, b).output_type, rows(a), ints(a), 1),
+        lambda: lqp.ProjectionNode(ints(a, b).output_type, rows(a), ints(a), 1, False),
         "ProjectionNode output is not its value's type",
     ),
     "lift_depth_past_donor": (
@@ -748,11 +748,11 @@ def test_projection_lift_and_filter_take_rows_from_a_prefix() -> None:
     # The rows of a step over `rows @ (a, b)` whose elements are the lists
     # at axis `b`: a projection and a lift at `(a,)`, and a filter keeping
     # or dropping whole lists by a predicate at `(a,)`.
-    lqp.ProjectionNode(ints(a).output_type, rows(a, b), ints(a), 1)
+    lqp.ProjectionNode(ints(a).output_type, rows(a, b), ints(a), 1, False)
     lqp.LiftNode(ints(a).output_type, ints(), rows(a, b), 0, 1)
     lqp.FilterNode(row_type((fresh(), b)), rows(a, b), bools(a))
     c = fresh()
-    lqp.ProjectionNode(ints(a, b).output_type, rows(a, b, c), ints(a, b), 2)
+    lqp.ProjectionNode(ints(a, b).output_type, rows(a, b, c), ints(a, b), 2, False)
     lqp.LiftNode(ints(a, b).output_type, ints(), rows(a, b, c), 0, 2)
     lqp.FilterNode(row_type((a, fresh(), c)), rows(a, b, c), bools(a, b))
 

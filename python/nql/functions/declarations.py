@@ -40,7 +40,6 @@ from nql.types.type import (
     element_kind,
     element_of,
     is_optional_at,
-    is_optional_from,
     strip,
     struct_element,
     wrap,
@@ -350,12 +349,6 @@ class AggregateFunction(ListFunction, Aggregate):
                 call.span,
             )
 
-        # An aggregate of an optional list is not supported yet.
-        if is_optional_at(operand_type, len(cardinality)):
-            raise UnsupportedError(
-                f"aggregate '{self.name}' of an optional list is not supported yet", call.span
-            )
-
         # The type of one element of the folded list.
         element = strip(operand_type, len(cardinality) + 1)
 
@@ -380,6 +373,9 @@ class AggregateFunction(ListFunction, Aggregate):
         # (docs/implementation/alignments.md); a result that is a list keeps
         # its axes after K.
         output_per_row = with_fresh_first_lists(signature.result, Minted.PICKED)
+        # Of an optional list, the result is null where the list is.
+        if is_optional_at(operand_type, len(cardinality)):
+            output_per_row = NqlType(output_per_row.kind, optional=True)
         return lqp.AggregateNode(
             output_type=wrap(output_per_row, cardinality),
             signature=signature,
@@ -479,9 +475,9 @@ class SingleFunction(AggregateFunction):
 
 def projected_value(node: lqp.LQPNode) -> lqp.LQPNode:
     """`node`, or the value a projection step `node` gives, through every
-    projection: `x.(it)` gives `x`'s values."""
+    projection that does not skip null: `x.(it)` gives `x`'s values."""
     match node:
-        case lqp.ProjectionNode(value=value):
+        case lqp.ProjectionNode(value=value, skips_null=False):
             return projected_value(value)
         case _:
             return node
@@ -534,10 +530,12 @@ class GroupFunction(ListFunction):
                 " flatten first: group(flatten(...), ...)",
                 call.span,
             )
-        if is_optional_from(input_type, len(call.context)):
+        if element_of(input_type).optional:
             raise UnsupportedError(
-                "group of an optional list or optional elements is not supported yet", call.span
+                "group of a list with optional elements is not supported yet", call.span
             )
+        # Of an optional list, the groups are null where the list is.
+        optional_list = is_optional_at(input_type, len(call.context))
 
         # Evaluate the key per element.
         key_lqp = call.apply_argument("by", to=input_lqp)
@@ -593,7 +591,10 @@ class GroupFunction(ListFunction):
         )
         # The groups partition the input's elements, once per row of the
         # context.
-        output_cardinality = (*call.context, Axis(Alignment(Minted.GROUPS), optional=False))
+        output_cardinality = (
+            *call.context,
+            Axis(Alignment(Minted.GROUPS), optional=optional_list),
+        )
         group_struct = StructType(
             fields=(
                 FieldDef(name="key", field_type=NqlType(key_struct, optional=False)),
@@ -720,14 +721,14 @@ class FlattenFunction(ListFunction):
                 " it needs a nested list",
                 call.span,
             )
-        # An optional list is not supported yet; a null inner list adds no
-        # elements.
-        if is_optional_at(input_type, len(context)):
-            raise UnsupportedError("flatten of an optional list is not supported yet", call.span)
+        # Of an optional list, the result is null where the list is; a null
+        # inner list adds no elements.
+        optional_list = is_optional_at(input_type, len(context))
         return lqp.FlattenNode(
             # Concatenating keeps the elements as they are.
             output_type=wrap(
-                element_of(input_type), (*context, Axis(Alignment(Minted.ROWS), optional=False))
+                element_of(input_type),
+                (*context, Axis(Alignment(Minted.ROWS), optional=optional_list)),
             ),
             input=input_lqp,
         )

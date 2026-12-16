@@ -56,7 +56,11 @@ def per_list(input_lqp: lqp.LQPNode, cardinality: Cardinality) -> lqp.Projection
         depth=len(cardinality),
     )
     return lqp.ProjectionNode(
-        output_type=output_type, input=input_lqp, value=lift, depth=len(cardinality)
+        output_type=output_type,
+        input=input_lqp,
+        value=lift,
+        depth=len(cardinality),
+        skips_null=False,
     )
 
 

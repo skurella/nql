@@ -93,6 +93,9 @@ class BoundNameFrame:
 
     input_lqp: lqp.LQPNode
     bound_name: str = ast.IT
+    # A dot's frame only: its source is one optional value per row of the
+    # context, so the step its body starts with skips null.
+    skips_null: bool = False
 
     def lookup(self, name: str) -> lqp.LQPNode | None:
         if name == self.bound_name:

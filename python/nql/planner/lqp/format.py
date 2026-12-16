@@ -94,6 +94,8 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"struct {{{fields_str}}}"
             case lqp.ProjectionNode(input=input_node, value=value, depth=depth):
                 expr = f"projection {self.visit(value)} over {self.visit(input_node)} depth {depth}"
+                if node.skips_null:
+                    expr += " skips_null"
             case lqp.ListLiteralNode(elements=elements, depth=depth):
                 elements_str = ", ".join(self.visit(element) for element in elements)
                 expr = f"list_literal [{elements_str}] depth {depth}"
