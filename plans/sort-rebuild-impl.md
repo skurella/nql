@@ -308,3 +308,10 @@ field inside a struct is asked then.
   say `function '+' not supported for these types` (no `operator`/`unary`).
   Regenerate #155's snapshots and update the comparison error texts
   (`function '<' not supported for these types: field ...`) on rebase.
+- Naming overlap: `ScalarSignature`, the type catalog session's
+  `CallSignature` and main's `AggregateSignature` are one thing (the
+  signature a call resolves to). The generic signatures session will
+  propose one name, held by `FunctionNode` and `AggregateNode`. Don't
+  introduce a new name: on the rebase, take the relayed name if it has
+  arrived, otherwise keep `AggregateSignature`'s shape under a neutral
+  placeholder and rename when it comes.
