@@ -292,3 +292,7 @@ field inside a struct is asked then.
   positional-argument count to parameters (likely replaces `arities`).
   Adapt `ScalarFunction` (signature_for), the comparison functions and
   `sort` on the rebase before the desc commit.
+- Awareness: a "generic signatures" session designs `count(list(T)) -> int`
+  etc. Keep commit 1's mechanism as small as comparisons need; told the
+  brief's author its scope (signature_for on whole element types, no type
+  variables).
