@@ -45,7 +45,7 @@ class Parameter[Type]:
     out takes. `example` is an argument that would do, which an error about
     an invalid argument shows, or None where the declaration gives none. A
     signature's parameter has the type pattern it takes as its `type`. A
-    parameter of a list function has no type: its `type` is `None`."""
+    parameter of a `ParameterList` has no type: its `type` is `None`."""
 
     name: str
     type: Type
@@ -56,10 +56,6 @@ class Parameter[Type]:
     def __post_init__(self) -> None:
         if self.passed_by is PassedBy.POSITION:
             assert self.default is None, f"parameter {self.name!r} is positional and has a default"
-
-
-# One list of parameters a call binds. A list function's may have no type.
-type ParameterList = tuple[Parameter[TypePattern | None], ...]
 
 
 def positional_parameter[Type](name: str, type: Type) -> Parameter[Type]:
@@ -75,22 +71,63 @@ def named_parameter(name: str, default: Default, example: str) -> Parameter[None
     )
 
 
-def positional_parameter_count(parameters: ParameterList) -> int:
+def positional_parameter_count(parameters: tuple[Parameter[Any], ...]) -> int:
     """The number of `parameters` a call passes by position."""
     return sum(parameter.passed_by is PassedBy.POSITION for parameter in parameters)
 
 
 @dataclass(frozen=True)
-class Signature[Declarer, Apply, Pattern: TypePattern, Result: ResultPattern]:
+class ParameterList:
+    """The parameters of a function, which a call binds: each has a name,
+    each name once; those passed by position come before those passed by
+    name, and each passed by name has a default, which a call that leaves it
+    out takes. A variable is in one parameter only. A parameter whose `type`
+    is None takes any argument and is checked by the function's `build`, as
+    `group`'s `by:` and `into:` are."""
+
+    parameters: tuple[Parameter[TypePattern | None], ...]
+
+    def __post_init__(self) -> None:
+        names = tuple(parameter.name for parameter in self.parameters)
+        assert len(set(names)) == len(names), f"parameter names {names} repeat a name"
+
+        # Those passed by position come first.
+        positional = tuple(p for p in self.parameters if p.passed_by is PassedBy.POSITION)
+        named = tuple(p for p in self.parameters if p.passed_by is PassedBy.NAME)
+        if self.parameters != (*positional, *named):
+            after_named = self.parameters[self.parameters.index(named[0]) :]
+            late = next(p for p in after_named if p.passed_by is PassedBy.POSITION)
+            raise AssertionError(
+                f"parameter {late.name!r} is passed by position after one passed by name"
+            )
+
+        # Each passed by name has a default.
+        for parameter in named:
+            assert parameter.default is not None, (
+                f"parameter {parameter.name!r} is passed by name and has no default"
+            )
+
+        # A variable is in one parameter only.
+        patterns = [p.type for p in self.parameters if p.type is not None]
+        variables = [variable for pattern in patterns for variable in variables_of(pattern)]
+        assert len(set(variables)) == len(variables), f"parameters {names} repeat a variable"
+
+    @property
+    def positional_count(self) -> int:
+        """The number of parameters a call passes by position."""
+        return sum(parameter.passed_by is PassedBy.POSITION for parameter in self.parameters)
+
+
+@dataclass(frozen=True)
+class Signature[Declarer, Apply, Pattern: TypePattern, Result: ResultPattern](ParameterList):
     """An operator or aggregate declared for one list of parameter type
     patterns: the pattern of each parameter (for an aggregate, of the list it
-    folds), the result's pattern, and the implementation. A parameter's
-    pattern has no `?`. The result is a primitive, an optional one or a variable
-    of the parameters; a list pattern would need an alignment of its own. `Pattern`
-    and `Result` are the kinds of pattern the declarer allows: a scalar
-    function's are primitives. Each parameter has a name, each name once: `left`
-    and `right` for a binary operator; for an aggregate, the name of its
-    operand. A parameter is passed by position and has no default.
+    folds), the result's pattern, and the implementation. A result is a
+    primitive, an optional one or a variable of the parameters; a list pattern
+    would need an alignment of its own. `Pattern` and `Result` are the kinds of pattern
+    the declarer allows: a scalar function's are primitives. For a binary
+    operator the parameters are `left` and `right`; for an aggregate, its
+    operand. Every parameter has a pattern and is passed by position.
 
     `declared_by` is the operator or aggregate that declares the signature,
     which binds it when it is built (`bind_signatures`), so an LQP node
@@ -103,8 +140,7 @@ class Signature[Declarer, Apply, Pattern: TypePattern, Result: ResultPattern]:
     declared_by: Declarer = field(init=False, compare=False, repr=False)
 
     def __post_init__(self) -> None:
-        names = tuple(parameter.name for parameter in self.parameters)
-        assert len(set(names)) == len(names), f"parameter names {names} repeat a name"
+        super().__post_init__()
         for parameter in self.parameters:
             assert parameter.passed_by is PassedBy.POSITION, (
                 f"signature parameter {parameter.name!r} is not passed by position"

@@ -8,6 +8,7 @@ from nql.functions.signatures import (
     Default,
     NoSignature,
     Parameter,
+    ParameterList,
     PassedBy,
     Signature,
     SignatureChoice,
@@ -95,6 +96,34 @@ def test_a_signature_takes_only_parameters_passed_by_position() -> None:
 def test_a_signature_names_each_parameter_once() -> None:
     with pytest.raises(AssertionError, match="repeat a name"):
         Signature(positional(left=INT) + positional(left=INT), INT, _add)
+
+
+def test_a_parameter_list_names_each_parameter_once() -> None:
+    with pytest.raises(AssertionError, match="repeat a name"):
+        ParameterList(positional(input=INT) + positional(input=INT))
+
+
+def test_a_parameter_list_passes_a_parameter_by_position_before_those_passed_by_name() -> None:
+    by = Parameter(
+        name="by", type=None, passed_by=PassedBy.NAME, default=Default.ALL_FIELDS, example="{k}"
+    )
+    with pytest.raises(
+        AssertionError, match="parameter 'input' is passed by position after one passed by name"
+    ):
+        ParameterList((by, *positional(input=INT)))
+
+
+def test_a_parameter_list_gives_each_parameter_passed_by_name_a_default() -> None:
+    by = Parameter(name="by", type=None, passed_by=PassedBy.NAME, default=None, example=None)
+    with pytest.raises(AssertionError, match="passed by name and has no default"):
+        ParameterList((by,))
+
+
+def test_a_parameter_list_counts_the_parameters_passed_by_position() -> None:
+    by = Parameter(
+        name="by", type=None, passed_by=PassedBy.NAME, default=Default.ALL_FIELDS, example="{k}"
+    )
+    assert ParameterList((*positional(input=INT), by)).positional_count == 1
 
 
 # --- choose_signature ---------------------------------------------------------
