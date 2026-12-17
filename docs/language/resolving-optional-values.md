@@ -61,6 +61,3 @@ not make the list null.
 
 - `??` on lists, including a list fallback for a list's elements, as in
   `marks ?? xs`.
-- `has_value`, `??` and `!` after a step on an optional value, as in
-  `has_value(transcript.marks)`
-  ([optional values](optional-values.md#not-implemented-yet)).

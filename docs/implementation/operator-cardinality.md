@@ -14,12 +14,12 @@ operators. Not all operators exist yet.
 | Scan | `() -> (A,)` | A is the catalog-stored alignment for the table; shared across all references to that catalog entry. |
 | Field access | `struct{f: T @ R} @ C -> T @ (C ++ R)` | The field's type under the producer's list levels. |
 | Struct `{…}` | the enclosing context `K` | Each field's type is its value's type without `K`. A struct without fields is at `()`, lifted to `K`. |
-| Projection `x.(e)` | the cardinality of `x` up to its immediate elements, followed by the axes of `e` | `e`'s cardinality. A struct projection `x.{…}` is `x.({…})`. |
+| Projection `x.(e)` | the cardinality of `x` up to its immediate elements, followed by the axes of `e` | `e`'s cardinality. A struct projection `x.{…}` is `x.({…})`. Where `x`'s immediate elements are optional, see [the projection node](lqp.md#a-projection-holds-its-input-and-one-value). |
 | Lift | `producer @ C -> producer @ (donor.cardinality[:depth] ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest of its first `depth`. Donor's value is read only for shape. [Lifts](lifts.md#pairing-by-position) says where the builder inserts one. |
 | Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists are an annotation error. |
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Cast | preserves operand cardinality | |
-| Filter | `K ++ (A,) ++ R -> K ++ (A',) ++ R` | `A` is the first axis past `K`. Keeps or drops the elements on `A`, lists when `R` is non-empty. Fresh alignment for `A` because the row set changes. |
+| Filter | `K ++ (A,) ++ R -> K ++ (A',) ++ R` | `A` is the first axis past `K`. Keeps or drops the elements on `A`, lists when `R` is non-empty. Of an optional list, `A'` is optional. Fresh alignment for `A` because the row set changes. |
 | GroupBy | `K ++ (A,) -> K ++ (G,)`, plus `value @ (V,)` | Groups the immediate elements, the rows on `A` ([group](../language/group.md)). Of an optional list, the grouped axis is optional. Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
 | Aggregate | `K ++ (A,) ++ R -> K`; `single`: `-> K ++ R'` | Folds `A`, the first axis past `K`; its elements are `@ R`, lists when `R` is non-empty ([aggregates](../language/aggregates.md)); of an optional list, its result is optional. `single` gives the one element, so its result is at `K ++ R'`, where the first list on each path into the element gets a fresh alignment ([alignments](alignments.md)). |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |

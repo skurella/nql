@@ -80,6 +80,15 @@ with the rows of that frame's context ([lifts](lifts.md#pairing-by-position)).
 the dot's bound-name frame is pushed first and the step's frames above
 it. A bracket `x[p]` is not a dot.
 
+When the element a projection step applies to may be null, `x` being one
+optional value per row of `K` or a list with optional elements, the step's
+frames are built over `x!`, the value read as present (an
+`AssertPresentNode` that shows as a written `!` does, with the source span
+of `x`): `it` and the fields have the types of a present value. A body that
+does not read `it` or a field adds no `x!`. A filter's frames are built over
+the elements as they are, and a step on an optional list adds no `x!`: its
+frames are built over the list as it is.
+
 A bound-name frame sits above the input frame of its element, so a
 bound name is found before the element's fields. Frames that a step
 pushed are gone after it: the next step's input frame is derived from
