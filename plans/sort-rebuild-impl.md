@@ -299,3 +299,6 @@ field inside a struct is asked then.
 - Generic signatures session agrees: `signature_for` lands first with
   `Parameter[NqlType]`; keep the struct comparison branch as is (in effect
   `=(T, T) -> bool`), don't grow it; it moves onto constrained generics later.
+- #180 (aeec946) landed: `ScalarFunction.build` has one path for any number
+  of arguments; `check_signatures` takes `minimum`/`maximum`. Adapt commit 1
+  (`signature_for`, `arities`) on the planned rebase.
