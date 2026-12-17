@@ -10,7 +10,6 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 - alignment (session_01K7W2LZXDoj4woxuwVzTbQL): alignment identity direction.
 - Other orchestrators: web (session_01K7W2LYmQ4y7JdoJzxV98CZ), Rust port (session_01K7W2LZjAtXJefNyVxubmiK).
 
-- `??` / has_value / `!` on a list's optional elements (session_01K7W2LbAzT2kgbstWhQDFcC), child of the optional session: the owner chose A2 (resolve the outermost `?` from the outside in). Own PR off main; #135 rebases on it. Settles the `customers.phone!` question.
 - generic signatures (session_01K7W2LYRTWAw4Mqrdh197F4), child of the type catalog session: count(list(T)) -> int, single(list(T)) -> T, one declaration per aggregate. Overlaps sort's declarations (told sort) and "one equality and one order".
 
 ## Rules PR
@@ -24,6 +23,7 @@ Optional values and `dynamic` come first: NQL must feel good with semi-structure
 - List literal follow-up 1, `[1, 2.5]` giving `[1.0, 2.5]`: the owner hasn't said who does it. I recommended the type catalog session.
 
 ## Leftover work, no session
+- From #185 (`??`/has_value/`!` on a list's optional elements, merged 5948ee9): `??` with a list fallback (`marks ?? xs`) is "not supported yet" by owner decision, pairing open for later; tests/conftest.py `assert_equivalent` can't state an equivalence where both sides raise (`marks!` ≡ `marks.(it!)`); querydiff's generators never apply `??`/has_value/`!` to a list of optional elements (the #185 ad-hoc generator, 18,060 queries, could be folded in); docs/language/syntax-summary.md 22-24 still say `T? → T` only. Owner updates the type-catalog direction page (lines 318, 325) themselves.
 - GroupFunction.build is too long (owner draft comment on #183, undecided). Proposal from the projection node session: split into `_group_input(call)`, `_check_key_names(call, key_lqp, input_lqp, input_struct)`, `_into_fields(call, group_key_lqp, group_value_lqp, value_type, key_names)`; build keeps ~80 lines. Pure refactor. Owner decided group keeps its `{}` special cases.
 - The owner's own pending draft review on #183 (id 6372443006) is still pending; only the owner can discard it.
 - Integer indexing, punted by the owner. Direction: "Integer indexing (Agreed)" in docs/directions/2026-11-10-language-evolution.md. Build fresh on main, with #83 as a reference only. Mint like `single` with `with_fresh_first_lists(t, Minted.PICKED)`. Open decisions for the owner: go-ahead on the feature; whether an index out of range is an error or a null `T?` (recommend null); whether names in the index resolve in the filter's scope or where the bracket is written (recommend where written).
@@ -41,6 +41,7 @@ Optional values and `dynamic` come first: NQL must feel good with semi-structure
 single, aggregate-signature, type-walk, type-walk-single, type-helpers, nested-list-types, list-literal, split-types-module, projection-holds-one-value, projection-holds-one-value-notes (holds the decisions log); row-access* only on the owner's word.
 
 ## Rule ideas the owner hasn't answered
+- From #185: on an empty HTTP 500 from the merge call, check the PR is still unmerged and retry after a few minutes (auto-merge refuses a full description body, 413); /ship passes the squash body from the description file, never from the PR; web/AGENTS.md screenshot rule: a worktree with its own `npm ci` can run `next dev` on another port (symlinked node_modules fails).
 - From the projection node (#183): when the owner questions a special case, first say why it exists and show the smallest change that removes it with existing mechanics, before any redesign; threads of the owner's own pending review, answered in chat, don't block a merge the owner approved (report them as pending); a change to a node's slots or edges takes a screenshot of a plan graph where an edge loops around a subtree.
 - From `single` (#91): draft a feature PR and stop porting it while refactors of its code are queued; one settled Fable recommendation before proposing an API change; node invariants assert specific properties, not a rerun of the typing; every example shown to the owner is run.
 - Older: optional session (lead with the core idea; a temporary restriction beats a stopgap; the querydiff generator changes with the language); #153 learnings; slicing learnings; core review learnings.
