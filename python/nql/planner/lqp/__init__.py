@@ -619,7 +619,8 @@ class CoalesceNode(AbstractLQPNode):
     """`value ?? fallback`: per value resolved, `value` where it is present,
     otherwise `fallback`. The values resolved are those at the outermost
     optional level of `value` going inward from the enclosing context `K`:
-    one per row of `K`, or the elements of a list that is not optional.
+    one per row of `K`, or, in a list that is not optional, the values at
+    its first optional level.
     Both sides have the output's cardinality, of the same element type: the
     builder lifts the fallback, one value per row of `K`, to each value
     resolved, and casts a side whose element converts to the other's."""

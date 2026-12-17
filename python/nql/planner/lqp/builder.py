@@ -332,7 +332,7 @@ class Builder:
             node.fallback.span,
         )
         value_is_one_per_row = len(cardinality_of(value_type)) == depth
-        value_is_list = len(cardinality_of(value_type)) > resolved_depth
+        resolved_is_list = len(cardinality_of(value_type)) > resolved_depth
         fallback_is_list = len(cardinality_of(fallback_type)) > depth
 
         # A list fallback never matches one value per row; with a list value,
@@ -343,8 +343,8 @@ class Builder:
                 raise mismatch
             raise UnsupportedError("'??' on lists is not supported yet", node.span)
 
-        # A list value with a fallback that is one value never matches.
-        if value_is_list:
+        # A value resolved that is a list never matches one value.
+        if resolved_is_list:
             raise mismatch
 
         # The element: the same on both sides, or the side whose element
