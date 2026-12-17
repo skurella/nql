@@ -221,6 +221,17 @@ def is_optional_from(nql_type: NqlType, depth: int) -> bool:
     return element_of(here).optional
 
 
+def first_optional_at(nql_type: NqlType, depth: int) -> int | None:
+    """The outermost level at or inside `depth` whose value may be null,
+    going inward from `depth`: the first depth from `depth` on at which
+    `is_optional_at` holds, or `None` when nothing there or deeper is.
+    Struct fields are not entered."""
+    for level in range(depth, len(cardinality_of(nql_type)) + 1):
+        if is_optional_at(nql_type, level):
+            return level
+    return None
+
+
 def present_at(nql_type: NqlType, depth: int) -> NqlType:
     """`nql_type` with the value `depth` levels in present: the list along
     axis `depth`, or past the last axis the element, is not optional."""

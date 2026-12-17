@@ -68,6 +68,28 @@
     5
   '''
 # ---
+# name: test_optional[(transcripts.marks!) ?? 0]
+  '''
+  query: (transcripts.marks!) ?? 0
+  ast:
+    coalesce @0:25
+      assert_present @1:19
+        dot @1:18
+          name_ref "transcripts" @1:12
+          field_access "marks" @1:18
+      literal 0 @24:25
+  type: int @ (A, B)
+  plan:
+    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+    %1 = field_access %0 "marks" : int? @ (A, B?)
+    %2 = assert_present %1 depth 1 : int? @ (A, B)
+    %3 = literal 0 : int
+    %4 = lift %3 to %2 zip_depth 0 depth 2 : int @ (A, B)
+    %5 = coalesce %2 %4 : int @ (A, B)
+  execution error:
+    '!' found null
+  '''
+# ---
 # name: test_optional[(xs.(1 // (it - 2)))[false]]
   '''
   query: (xs.(1 // (it - 2)))[false]
@@ -282,6 +304,76 @@
     %4 = function < (%0, %3) : bool
   result:
     true
+  '''
+# ---
+# name: test_optional[[five] ?? mark!]
+  '''
+  query: [five] ?? mark!
+  ast:
+    coalesce @0:15
+      list_literal @0:6
+        name_ref "five" @1:5
+      assert_present @10:15
+        name_ref "mark" @10:14
+  type: int @ (A,)
+  plan:
+    %0 = scan 'five' : int?
+    %1 = list_literal [%0] depth 0 : int? @ (A,)
+    %2 = scan 'mark' : int?
+    %3 = assert_present %2 depth 0 : int
+    %4 = lift %3 to %1 zip_depth 0 depth 1 : int @ (A,)
+    %5 = coalesce %1 %4 : int @ (A,)
+  result:
+    [
+      5
+    ]
+  '''
+# ---
+# name: test_optional[[mark!, five] ?? 0]
+  '''
+  query: [mark!, five] ?? 0
+  ast:
+    coalesce @0:18
+      list_literal @0:13
+        assert_present @1:6
+          name_ref "mark" @1:5
+        name_ref "five" @8:12
+      literal 0 @17:18
+  type: int @ (A,)
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = assert_present %0 depth 0 : int
+    %2 = scan 'five' : int?
+    %3 = list_literal [%1, %2] depth 0 : int? @ (A,)
+    %4 = literal 0 : int
+    %5 = lift %4 to %3 zip_depth 0 depth 1 : int @ (A,)
+    %6 = coalesce %3 %5 : int @ (A,)
+  execution error:
+    '!' found null
+  '''
+# ---
+# name: test_optional[[mark, five] ?? 0]
+  '''
+  query: [mark, five] ?? 0
+  ast:
+    coalesce @0:17
+      list_literal @0:12
+        name_ref "mark" @1:5
+        name_ref "five" @7:11
+      literal 0 @16:17
+  type: int @ (A,)
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = scan 'five' : int?
+    %2 = list_literal [%0, %1] depth 0 : int? @ (A,)
+    %3 = literal 0 : int
+    %4 = lift %3 to %2 zip_depth 0 depth 1 : int @ (A,)
+    %5 = coalesce %2 %4 : int @ (A,)
+  result:
+    [
+      0,
+      5
+    ]
   '''
 # ---
 # name: test_optional[all(xs.(1 // (it - 2) > 5))]
@@ -568,6 +660,22 @@
     0
   '''
 # ---
+# name: test_optional[count(marks!)]
+  '''
+  query: count(marks!)
+  ast:
+    call "count" @0:13
+      assert_present @6:12
+        name_ref "marks" @6:11
+  type: int
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = assert_present %0 depth 1 : int @ (A,)
+    %2 = aggregate count %1 : int
+  result:
+    3
+  '''
+# ---
 # name: test_optional[count(marks)]
   '''
   query: count(marks)
@@ -759,6 +867,20 @@
   
     1 | customer.address.city
       | ^^^^^^^^
+  '''
+# ---
+# name: test_optional[deep!]
+  '''
+  query: deep!
+  ast:
+    assert_present @0:5
+      name_ref "deep" @0:4
+  type: int @ (A, B, C)
+  plan:
+    %0 = scan 'deep' : int @ (A, B, C?)
+    %1 = assert_present %0 depth 2 : int @ (A, B, C)
+  execution error:
+    '!' found null
   '''
 # ---
 # name: test_optional[empty_zs + 1]
@@ -1896,6 +2018,58 @@
     ]
   '''
 # ---
+# name: test_optional[group(people, by: {name}, into: {s: has_value(age)})]
+  '''
+  query: group(people, by: {name}, into: {s: has_value(age)})
+  ast:
+    call "group" @0:52
+      name_ref "people" @6:12
+      named_arg "by" @14:24
+        struct @18:24
+          named_field "name" @19:23
+            name_ref "name" @19:23
+      named_arg "into" @26:51
+        struct @32:51
+          named_field "s" @33:50
+            call "has_value" @36:50
+              name_ref "age" @46:49
+  type: {name: text, s: bool @ (D,)} @ (C,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = struct {name: %1} : {name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {name: text}, value: {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)
+    %4 = field_access %3 "key" : {name: text} @ (C,)
+    %5 = field_access %4 "name" : text @ (C,)
+    %6 = field_access %3 "value" : {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, D)
+    %7 = field_access %6 "age" : int? @ (C, D)
+    %8 = has_value %7 : bool @ (C, D)
+    %9 = struct {s: %8} : {s: bool @ (D,)} @ (C,)
+    %10 = field_access %9 "s" : bool @ (C, D)
+    %11 = struct {name: %5, s: %10} : {name: text, s: bool @ (D,)} @ (C,)
+  result:
+    [
+      {
+        "name": "Ada",
+        "s": [
+          true
+        ]
+      },
+      {
+        "name": "Bo",
+        "s": [
+          false
+        ]
+      },
+      {
+        "name": "Cy",
+        "s": [
+          true
+        ]
+      }
+    ]
+  '''
+# ---
 # name: test_optional[group(people, by: {name}, into: {s: sum(age ?? 0)})]
   '''
   query: group(people, by: {name}, into: {s: sum(age ?? 0)})
@@ -1913,11 +2087,39 @@
               coalesce @40:48
                 name_ref "age" @40:43
                 literal 0 @47:48
-  annotation error:
-    '??' needs an optional value on its left
-  
-    1 | group(people, by: {name}, into: {s: sum(age ?? 0)})
-      |                                         ^^^
+  type: {name: text, s: int} @ (C,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = struct {name: %1} : {name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {name: text}, value: {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)
+    %4 = field_access %3 "key" : {name: text} @ (C,)
+    %5 = field_access %4 "name" : text @ (C,)
+    %6 = field_access %3 "value" : {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, D)
+    %7 = field_access %6 "age" : int? @ (C, D)
+    %8 = literal 0 : int
+    %9 = lift %8 to %4 zip_depth 0 depth 1 : int @ (C,)
+    %10 = lift %9 to %7 zip_depth 1 depth 2 : int @ (C, D)
+    %11 = coalesce %7 %10 : int @ (C, D)
+    %12 = aggregate sum %11 : int @ (C,)
+    %13 = struct {s: %12} : {s: int} @ (C,)
+    %14 = field_access %13 "s" : int @ (C,)
+    %15 = struct {name: %5, s: %14} : {name: text, s: int} @ (C,)
+  result:
+    [
+      {
+        "name": "Ada",
+        "s": 36
+      },
+      {
+        "name": "Bo",
+        "s": 0
+      },
+      {
+        "name": "Cy",
+        "s": 20
+      }
+    ]
   '''
 # ---
 # name: test_optional[group(people, by: {name}, into: {s: sum(age)})]
@@ -2160,6 +2362,30 @@
       | ^^^^^^^^^^^^
   '''
 # ---
+# name: test_optional[has_value(deep)]
+  '''
+  query: has_value(deep)
+  ast:
+    call "has_value" @0:15
+      name_ref "deep" @10:14
+  type: bool @ (A, B)
+  plan:
+    %0 = scan 'deep' : int @ (A, B, C?)
+    %1 = has_value %0 : bool @ (A, B)
+  result:
+    [
+      [
+        true,
+        false
+      ],
+      [
+        false,
+        true
+      ],
+      []
+    ]
+  '''
+# ---
 # name: test_optional[has_value(five)]
   '''
   query: has_value(five)
@@ -2250,11 +2476,16 @@
   ast:
     call "has_value" @0:16
       name_ref "marks" @10:15
-  annotation error:
-    has_value needs an optional value
-  
-    1 | has_value(marks)
-      | ^^^^^^^^^^^^^^^^
+  type: bool @ (A,)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = has_value %0 : bool @ (A,)
+  result:
+    [
+      true,
+      false,
+      true
+    ]
   '''
 # ---
 # name: test_optional[has_value(max(xs[false]))]
@@ -2276,6 +2507,63 @@
     %5 = has_value %4 : bool
   result:
     false
+  '''
+# ---
+# name: test_optional[has_value(nested)]
+  '''
+  query: has_value(nested)
+  ast:
+    call "has_value" @0:17
+      name_ref "nested" @10:16
+  type: bool @ (A,)
+  plan:
+    %0 = scan 'nested' : int @ (A, B?)
+    %1 = has_value %0 : bool @ (A,)
+  result:
+    [
+      true,
+      false,
+      true
+    ]
+  '''
+# ---
+# name: test_optional[has_value(people.scores)]
+  '''
+  query: has_value(people.scores)
+  ast:
+    call "has_value" @0:24
+      dot @10:23
+        name_ref "people" @10:16
+        field_access "scores" @10:23
+  type: bool @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = has_value %1 : bool @ (A,)
+  result:
+    [
+      true,
+      false,
+      true
+    ]
+  '''
+# ---
+# name: test_optional[has_value(rows)]
+  '''
+  query: has_value(rows)
+  ast:
+    call "has_value" @0:15
+      name_ref "rows" @10:14
+  type: bool @ (A,)
+  plan:
+    %0 = scan 'rows' : {f: int}? @ (A,)
+    %1 = has_value %0 : bool @ (A,)
+  result:
+    [
+      true,
+      false,
+      true
+    ]
   '''
 # ---
 # name: test_optional[has_value(single(marks[not has_value(it)]))]
@@ -2342,6 +2630,46 @@
   
     1 | has_value(transcript.marks)
       |           ^^^^^^^^^^
+  '''
+# ---
+# name: test_optional[has_value(transcripts.marks!)]
+  '''
+  query: has_value(transcripts.marks!)
+  ast:
+    call "has_value" @0:29
+      assert_present @10:28
+        dot @10:27
+          name_ref "transcripts" @10:21
+          field_access "marks" @10:27
+  type: bool @ (A, B)
+  plan:
+    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+    %1 = field_access %0 "marks" : int? @ (A, B?)
+    %2 = assert_present %1 depth 1 : int? @ (A, B)
+    %3 = has_value %2 : bool @ (A, B)
+  execution error:
+    '!' found null
+  '''
+# ---
+# name: test_optional[has_value(transcripts.marks)]
+  '''
+  query: has_value(transcripts.marks)
+  ast:
+    call "has_value" @0:28
+      dot @10:27
+        name_ref "transcripts" @10:21
+        field_access "marks" @10:27
+  type: bool @ (A,)
+  plan:
+    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+    %1 = field_access %0 "marks" : int? @ (A, B?)
+    %2 = has_value %1 : bool @ (A,)
+  result:
+    [
+      false,
+      true,
+      true
+    ]
   '''
 # ---
 # name: test_optional[has_value(ys) and ys!.(it > 0)]
@@ -2816,11 +3144,93 @@
     coalesce @0:10
       name_ref "marks" @0:5
       literal 0 @9:10
-  annotation error:
-    '??' needs an optional value on its left
+  type: int @ (A,)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = literal 0 : int
+    %2 = lift %1 to %0 zip_depth 0 depth 1 : int @ (A,)
+    %3 = coalesce %0 %2 : int @ (A,)
+  result:
+    [
+      6,
+      0,
+      8
+    ]
+  '''
+# ---
+# name: test_optional[marks ?? 1.5]
+  '''
+  query: marks ?? 1.5
+  ast:
+    coalesce @0:12
+      name_ref "marks" @0:5
+      literal 1.5 @9:12
+  type: float @ (A,)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = cast %0 to float? : float? @ (A,)
+    %2 = literal 1.5 : float
+    %3 = lift %2 to %1 zip_depth 0 depth 1 : float @ (A,)
+    %4 = coalesce %1 %3 : float @ (A,)
+  result:
+    [
+      6.0,
+      1.5,
+      8.0
+    ]
+  '''
+# ---
+# name: test_optional[marks ?? marks]
+  '''
+  query: marks ?? marks
+  ast:
+    coalesce @0:14
+      name_ref "marks" @0:5
+      name_ref "marks" @9:14
+  unsupported:
+    '??' on lists is not supported yet
   
-    1 | marks ?? 0
-      | ^^^^^
+    1 | marks ?? marks
+      | ^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_optional[marks ?? xs]
+  '''
+  query: marks ?? xs
+  ast:
+    coalesce @0:11
+      name_ref "marks" @0:5
+      name_ref "xs" @9:11
+  unsupported:
+    '??' on lists is not supported yet
+  
+    1 | marks ?? xs
+      | ^^^^^^^^^^^
+  '''
+# ---
+# name: test_optional[marks | it ?? 0]
+  '''
+  query: marks | it ?? 0
+  ast:
+    pipe @0:15
+      input:
+        name_ref "marks" @0:5
+      body:
+        coalesce @8:15
+          name_ref "it" @8:10
+          literal 0 @14:15
+  type: int @ (A,)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = literal 0 : int
+    %2 = lift %1 to %0 zip_depth 0 depth 1 : int @ (A,)
+    %3 = coalesce %0 %2 : int @ (A,)
+  result:
+    [
+      6,
+      0,
+      8
+    ]
   '''
 # ---
 # name: test_optional[marks!]
@@ -2829,11 +3239,12 @@
   ast:
     assert_present @0:6
       name_ref "marks" @0:5
-  annotation error:
-    '!' needs an optional value
-  
-    1 | marks!
-      | ^^^^^
+  type: int @ (A,)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = assert_present %0 depth 1 : int @ (A,)
+  execution error:
+    '!' found null
   '''
 # ---
 # name: test_optional[marks.(has_value(it) and it! > 6)]
@@ -3088,6 +3499,68 @@
       | ^^^^^^^^^^
   '''
 # ---
+# name: test_optional[marks.(marks ?? it)]
+  '''
+  query: marks.(marks ?? it)
+  ast:
+    dot @0:19
+      name_ref "marks" @0:5
+      value_projection @0:19
+        coalesce @7:18
+          name_ref "marks" @7:12
+          name_ref "it" @16:18
+  type: int? @ (A, A)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = scan 'marks' : int? @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : int? @ (A, A)
+    %3 = lift %1 to %2 zip_depth 1 depth 2 : int? @ (A, A)
+    %4 = coalesce %2 %3 : int? @ (A, A)
+    %5 = projection %4 over %1 depth 1 : int? @ (A, A)
+  result:
+    [
+      [
+        6,
+        6,
+        8
+      ],
+      [
+        6,
+        null,
+        8
+      ],
+      [
+        6,
+        8,
+        8
+      ]
+    ]
+  '''
+# ---
+# name: test_optional[marks[false] ?? (mark!)]
+  '''
+  query: marks[false] ?? (mark!)
+  ast:
+    coalesce @0:23
+      bracket @0:12
+        name_ref "marks" @0:5
+        literal False @6:11
+      assert_present @17:22
+        name_ref "mark" @17:21
+  type: int @ (B,)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = literal False : bool
+    %2 = lift %1 to %0 zip_depth 0 depth 1 : bool @ (A,)
+    %3 = filter %0 by %2 : int? @ (B,)
+    %4 = scan 'mark' : int?
+    %5 = assert_present %4 depth 0 : int
+    %6 = lift %5 to %3 zip_depth 0 depth 1 : int @ (B,)
+    %7 = coalesce %3 %6 : int @ (B,)
+  result:
+    []
+  '''
+# ---
 # name: test_optional[marks[has_value(it)].(it!)]
   '''
   query: marks[has_value(it)].(it!)
@@ -3112,6 +3585,21 @@
       6,
       8
     ]
+  '''
+# ---
+# name: test_optional[marks[has_value(marks)]]
+  '''
+  query: marks[has_value(marks)]
+  ast:
+    bracket @0:23
+      name_ref "marks" @0:5
+      call "has_value" @6:22
+        name_ref "marks" @16:21
+  annotation error:
+    filter predicate has incompatible cardinality: it's a list for each element
+  
+    1 | marks[has_value(marks)]
+      |       ^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_optional[marks[it ?? 0 > 5]]
@@ -3316,6 +3804,48 @@
     %8 = aggregate min %7 : int?
   execution error:
     division by zero
+  '''
+# ---
+# name: test_optional[nested ?? 0]
+  '''
+  query: nested ?? 0
+  ast:
+    coalesce @0:11
+      name_ref "nested" @0:6
+      literal 0 @10:11
+  annotation error:
+    '??' fallback must have the type of the value on its left
+  
+    1 | nested ?? 0
+      |           ^
+  '''
+# ---
+# name: test_optional[nested ?? xs]
+  '''
+  query: nested ?? xs
+  ast:
+    coalesce @0:12
+      name_ref "nested" @0:6
+      name_ref "xs" @10:12
+  unsupported:
+    '??' on lists is not supported yet
+  
+    1 | nested ?? xs
+      | ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_optional[nested!]
+  '''
+  query: nested!
+  ast:
+    assert_present @0:7
+      name_ref "nested" @0:6
+  type: int @ (A, B)
+  plan:
+    %0 = scan 'nested' : int @ (A, B?)
+    %1 = assert_present %0 depth 1 : int @ (A, B)
+  execution error:
+    '!' found null
   '''
 # ---
 # name: test_optional[nested.(has_value(it))]
@@ -3727,6 +4257,70 @@
     ]
   '''
 # ---
+# name: test_optional[people.(marks ?? age!)]
+  '''
+  query: people.(marks ?? age!)
+  ast:
+    dot @0:22
+      name_ref "people" @0:6
+      value_projection @0:22
+        coalesce @8:21
+          name_ref "marks" @8:13
+          assert_present @17:21
+            name_ref "age" @17:20
+  type: int @ (B, A)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (C?,)} @ (B,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : int? @ (B, A)
+    %3 = field_access %1 "age" : int? @ (B,)
+    %4 = assert_present %3 depth 1 : int @ (B,)
+    %5 = lift %4 to %2 zip_depth 1 depth 2 : int @ (B, A)
+    %6 = coalesce %2 %5 : int @ (B, A)
+    %7 = projection %6 over %1 depth 1 : int @ (B, A)
+  execution error:
+    '!' found null
+  '''
+# ---
+# name: test_optional[people.(marks ?? age)]
+  '''
+  query: people.(marks ?? age)
+  ast:
+    dot @0:21
+      name_ref "people" @0:6
+      value_projection @0:21
+        coalesce @8:20
+          name_ref "marks" @8:13
+          name_ref "age" @17:20
+  type: int? @ (B, A)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (C?,)} @ (B,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : int? @ (B, A)
+    %3 = field_access %1 "age" : int? @ (B,)
+    %4 = lift %3 to %2 zip_depth 1 depth 2 : int? @ (B, A)
+    %5 = coalesce %2 %4 : int? @ (B, A)
+    %6 = projection %5 over %1 depth 1 : int? @ (B, A)
+  result:
+    [
+      [
+        6,
+        36,
+        8
+      ],
+      [
+        6,
+        null,
+        8
+      ],
+      [
+        6,
+        20,
+        8
+      ]
+    ]
+  '''
+# ---
 # name: test_optional[people.(marks.(it ?? age))]
   '''
   query: people.(marks.(it ?? age))
@@ -3931,6 +4525,30 @@
       | ^^^^^^^^^^^^^^
   '''
 # ---
+# name: test_optional[people.age ?? mark]
+  '''
+  query: people.age ?? mark
+  ast:
+    coalesce @0:18
+      dot @0:10
+        name_ref "people" @0:6
+        field_access "age" @0:10
+      name_ref "mark" @14:18
+  type: int? @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "age" : int? @ (A,)
+    %2 = scan 'mark' : int?
+    %3 = lift %2 to %1 zip_depth 0 depth 1 : int? @ (A,)
+    %4 = coalesce %1 %3 : int? @ (A,)
+  result:
+    [
+      36,
+      null,
+      20
+    ]
+  '''
+# ---
 # name: test_optional[people.age.(it ?? 0)]
   '''
   query: people.age.(it ?? 0)
@@ -3975,6 +4593,22 @@
       null,
       []
     ]
+  '''
+# ---
+# name: test_optional[people.scores ?? 0]
+  '''
+  query: people.scores ?? 0
+  ast:
+    coalesce @0:18
+      dot @0:13
+        name_ref "people" @0:6
+        field_access "scores" @0:13
+      literal 0 @17:18
+  annotation error:
+    '??' fallback must have the type of the value on its left
+  
+    1 | people.scores ?? 0
+      |                  ^
   '''
 # ---
 # name: test_optional[people.scores[it > 3]]
@@ -4138,6 +4772,32 @@
   result:
     [
       "Ada"
+    ]
+  '''
+# ---
+# name: test_optional[people[has_value(age)].age!]
+  '''
+  query: people[has_value(age)].age!
+  ast:
+    assert_present @0:27
+      dot @0:26
+        bracket @0:22
+          name_ref "people" @0:6
+          call "has_value" @7:21
+            name_ref "age" @17:20
+        field_access "age" @0:26
+  type: int @ (C,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "age" : int? @ (A,)
+    %2 = has_value %1 : bool @ (A,)
+    %3 = filter %0 by %2 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+    %4 = field_access %3 "age" : int? @ (C,)
+    %5 = assert_present %4 depth 1 : int @ (C,)
+  result:
+    [
+      36,
+      20
     ]
   '''
 # ---
@@ -4331,6 +4991,50 @@
       | ^^
   '''
 # ---
+# name: test_optional[rows ?? r5]
+  '''
+  query: rows ?? r5
+  ast:
+    coalesce @0:10
+      name_ref "rows" @0:4
+      name_ref "r5" @8:10
+  type: {f: int}? @ (A,)
+  plan:
+    %0 = scan 'rows' : {f: int}? @ (A,)
+    %1 = scan 'r5' : {f: int}?
+    %2 = lift %1 to %0 zip_depth 0 depth 1 : {f: int}? @ (A,)
+    %3 = coalesce %0 %2 : {f: int}? @ (A,)
+  result:
+    [
+      {
+        "f": 5
+      },
+      {
+        "f": 5
+      },
+      {
+        "f": -1
+      }
+    ]
+  '''
+# ---
+# name: test_optional[rows!.f]
+  '''
+  query: rows!.f
+  ast:
+    dot @0:7
+      assert_present @0:5
+        name_ref "rows" @0:4
+      field_access "f" @0:7
+  type: int @ (A,)
+  plan:
+    %0 = scan 'rows' : {f: int}? @ (A,)
+    %1 = assert_present %0 depth 1 : {f: int} @ (A,)
+    %2 = field_access %1 "f" : int @ (A,)
+  execution error:
+    '!' found null
+  '''
+# ---
 # name: test_optional[rows.(1)]
   '''
   query: rows.(1)
@@ -4479,6 +5183,30 @@
     %3 = field_access %2 "f" : int @ (A,)
   execution error:
     '!' found null
+  '''
+# ---
+# name: test_optional[rows.f ?? 0]
+  '''
+  query: rows.f ?? 0
+  ast:
+    coalesce @0:11
+      dot @0:6
+        name_ref "rows" @0:4
+        field_access "f" @0:6
+      literal 0 @10:11
+  type: int @ (A,)
+  plan:
+    %0 = scan 'rows' : {f: int}? @ (A,)
+    %1 = field_access %0 "f" : int? @ (A,)
+    %2 = literal 0 : int
+    %3 = lift %2 to %1 zip_depth 0 depth 1 : int @ (A,)
+    %4 = coalesce %1 %3 : int @ (A,)
+  result:
+    [
+      5,
+      0,
+      -1
+    ]
   '''
 # ---
 # name: test_optional[rows.f]
@@ -5051,6 +5779,25 @@
       | ^^^^^^^^^
   '''
 # ---
+# name: test_optional[sum(marks ?? 0)]
+  '''
+  query: sum(marks ?? 0)
+  ast:
+    call "sum" @0:15
+      coalesce @4:14
+        name_ref "marks" @4:9
+        literal 0 @13:14
+  type: int
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = literal 0 : int
+    %2 = lift %1 to %0 zip_depth 0 depth 1 : int @ (A,)
+    %3 = coalesce %0 %2 : int @ (A,)
+    %4 = aggregate sum %3 : int
+  result:
+    14
+  '''
+# ---
 # name: test_optional[sum(marks)]
   '''
   query: sum(marks)
@@ -5190,6 +5937,75 @@
       | ^^^^^^^^^^
   '''
 # ---
+# name: test_optional[transcripts.(marks ?? 0)]
+  '''
+  query: transcripts.(marks ?? 0)
+  ast:
+    dot @0:24
+      name_ref "transcripts" @0:11
+      value_projection @0:24
+        coalesce @13:23
+          name_ref "marks" @13:18
+          literal 0 @22:23
+  annotation error:
+    '??' fallback must have the type of the value on its left
+  
+    1 | transcripts.(marks ?? 0)
+      |                       ^
+  '''
+# ---
+# name: test_optional[transcripts.marks ?? 0]
+  '''
+  query: transcripts.marks ?? 0
+  ast:
+    coalesce @0:22
+      dot @0:17
+        name_ref "transcripts" @0:11
+        field_access "marks" @0:17
+      literal 0 @21:22
+  annotation error:
+    '??' fallback must have the type of the value on its left
+  
+    1 | transcripts.marks ?? 0
+      |                      ^
+  '''
+# ---
+# name: test_optional[transcripts.marks!!]
+  '''
+  query: transcripts.marks!!
+  ast:
+    assert_present @0:19
+      assert_present @0:18
+        dot @0:17
+          name_ref "transcripts" @0:11
+          field_access "marks" @0:17
+  type: int @ (A, B)
+  plan:
+    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+    %1 = field_access %0 "marks" : int? @ (A, B?)
+    %2 = assert_present %1 depth 1 : int? @ (A, B)
+    %3 = assert_present %2 depth 2 : int @ (A, B)
+  execution error:
+    '!' found null
+  '''
+# ---
+# name: test_optional[transcripts.marks!]
+  '''
+  query: transcripts.marks!
+  ast:
+    assert_present @0:18
+      dot @0:17
+        name_ref "transcripts" @0:11
+        field_access "marks" @0:17
+  type: int? @ (A, B)
+  plan:
+    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+    %1 = field_access %0 "marks" : int? @ (A, B?)
+    %2 = assert_present %1 depth 1 : int? @ (A, B)
+  execution error:
+    '!' found null
+  '''
+# ---
 # name: test_optional[transcripts.marks.{a: it}]
   '''
   query: transcripts.marks.{a: it}
@@ -5226,6 +6042,49 @@
       [],
       [
         null,
+        8
+      ]
+    ]
+  '''
+# ---
+# name: test_optional[transcripts[has_value(it)].(it!.marks ?? count(it!.marks))]
+  '''
+  query: transcripts[has_value(it)].(it!.marks ?? count(it!.marks))
+  ast:
+    dot @0:58
+      bracket @0:26
+        name_ref "transcripts" @0:11
+        call "has_value" @12:25
+          name_ref "it" @22:24
+      value_projection @0:58
+        coalesce @28:57
+          dot @28:37
+            assert_present @28:31
+              name_ref "it" @28:30
+            field_access "marks" @28:37
+          call "count" @41:57
+            dot @47:56
+              assert_present @47:50
+                name_ref "it" @47:49
+              field_access "marks" @47:56
+  type: int @ (C, B)
+  plan:
+    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+    %1 = has_value %0 : bool @ (A,)
+    %2 = filter %0 by %1 : {marks: int? @ (B,)}? @ (C,)
+    %3 = assert_present %2 depth 1 : {marks: int? @ (B,)} @ (C,)
+    %4 = field_access %3 "marks" : int? @ (C, B)
+    %5 = assert_present %2 depth 1 : {marks: int? @ (B,)} @ (C,)
+    %6 = field_access %5 "marks" : int? @ (C, B)
+    %7 = aggregate count %6 : int @ (C,)
+    %8 = lift %7 to %4 zip_depth 1 depth 2 : int @ (C, B)
+    %9 = coalesce %4 %8 : int @ (C, B)
+    %10 = projection %9 over %2 depth 1 : int @ (C, B)
+  result:
+    [
+      [],
+      [
+        2,
         8
       ]
     ]
@@ -5814,6 +6673,44 @@
       null,
       null,
       null
+    ]
+  '''
+# ---
+# name: test_optional[xs.(marks ?? it)]
+  '''
+  query: xs.(marks ?? it)
+  ast:
+    dot @0:16
+      name_ref "xs" @0:2
+      value_projection @0:16
+        coalesce @4:15
+          name_ref "marks" @4:9
+          name_ref "it" @13:15
+  type: int @ (B, A)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = scan 'xs' : int @ (B,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : int? @ (B, A)
+    %3 = lift %1 to %2 zip_depth 1 depth 2 : int @ (B, A)
+    %4 = coalesce %2 %3 : int @ (B, A)
+    %5 = projection %4 over %1 depth 1 : int @ (B, A)
+  result:
+    [
+      [
+        6,
+        1,
+        8
+      ],
+      [
+        6,
+        2,
+        8
+      ],
+      [
+        6,
+        3,
+        8
+      ]
     ]
   '''
 # ---

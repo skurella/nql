@@ -33,7 +33,6 @@ Other binary operators at the same precedence, `??` included, group from the lef
 so `mark > avg(marks) ?? 0` is `mark > (avg(marks) ?? 0)`. `!` is a
 postfix operator with the precedence of a step; `mark!=0` is
 `mark != 0`. Unlike a step, `!` applies to everything before it:
-`people.age!` is `(people.age)!`, an annotation error since the list is
-never null; write `people.(age!)`. The postfix `?` of a
+`people.age!` is `(people.age)!`, which asserts each age present. The postfix `?` of a
 [type](primitives.md#types-as-values) binds the same way. The lexer takes
 the longest match, so `int??` is `int ??`, a parse error.

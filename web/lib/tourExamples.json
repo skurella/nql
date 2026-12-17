@@ -143,6 +143,9 @@
           "query": "customers.{name, phone: phone ?? \"none\"}"
         },
         {
+          "query": "customers.phone ?? \"none\""
+        },
+        {
           "query": "customers[has_value(phone)].{name, phone!}"
         },
         {

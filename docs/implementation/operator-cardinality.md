@@ -40,8 +40,10 @@ value's, which starts with its input's first `depth` axes (fewer than
 the input's when the step's elements are themselves lists).
 
 `??`, `has_value` and `!` are `CoalesceNode`, `HasValueNode` and
-`AssertPresentNode`; each acts on the value its operand has in each row
-of `K` ([resolving optional values](../language/resolving-optional-values.md)).
+`AssertPresentNode`; each acts on the outermost optional level of its
+operand going inward from `K`: the value in each row of `K`, or the
+elements of a list that is not optional
+([resolving optional values](../language/resolving-optional-values.md)).
 
 Single-row slices, range slices, `sort` and union are planned:
 [slices](../language/slices.md), [sort](../language/sort.md),

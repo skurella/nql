@@ -196,3 +196,13 @@ def test_node_rejects_inconsistent_optional_flags(
     with pytest.raises(AssertionError) as exc_info:
         build()
     assert str(exc_info.value) == snapshot
+
+
+def test_nodes_resolve_optional_elements_below_the_context() -> None:
+    # `has_value`, `??` and `!` on a list's optional elements, at top level:
+    # each node's checks accept a level below the context.
+    lqp.HasValueNode(
+        wrap(NqlType(BOOL, optional=False), (_axis(a),)), ints(_axis(a), optional=True)
+    )
+    lqp.CoalesceNode(_int(_axis(a)), ints(_axis(a), optional=True), ints(_axis(a)))
+    lqp.AssertPresentNode(_int(_axis(a)), ints(_axis(a), optional=True), depth=1)

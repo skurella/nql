@@ -30,6 +30,9 @@ alignments are never compared:
 - **A scalar function's argument** at exactly `K`, one value per row, is
   lifted to the argument that is a list, when there is one, with
   `zip_depth = len(K)`.
+- **The fallback of `??`**, one value per row of `K`, is lifted to the
+  values it resolves with `zip_depth = len(K)` when they are the
+  elements of a list.
 
 So a name read inside a more deeply many-shaped context is lifted
 where it is read:

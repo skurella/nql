@@ -616,10 +616,13 @@ class CastNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class CoalesceNode(AbstractLQPNode):
-    """`value ?? fallback`: per row of the enclosing context `K`, `value`
-    where it is present, otherwise `fallback`. Both are one value per row
-    of `K`, of the same element type: the builder casts a side whose element
-    converts to the other's."""
+    """`value ?? fallback`: per value resolved, `value` where it is present,
+    otherwise `fallback`. The values resolved are those at the outermost
+    optional level of `value` going inward from the enclosing context `K`:
+    one per row of `K`, or the elements of a list that is not optional.
+    Both sides have the output's cardinality, of the same element type: the
+    builder lifts the fallback, one value per row of `K`, to each value
+    resolved, and casts a side whose element converts to the other's."""
 
     value: LQPNode
     fallback: LQPNode
@@ -645,9 +648,10 @@ class CoalesceNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class HasValueNode(AbstractLQPNode):
-    """`has_value(operand)`: per row of the enclosing context `K`, whether
-    `operand` is present there. `K` is the output's cardinality; the operand
-    is one value or one list per row of `K`."""
+    """`has_value(operand)`: per value at the outermost optional level of
+    `operand` going inward from the enclosing context `K`, whether it is
+    present. That level is the output's cardinality; the operand is one
+    value or one list per row of it."""
 
     operand: LQPNode
 
@@ -664,9 +668,10 @@ class HasValueNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class AssertPresentNode(AbstractLQPNode):
-    """`operand!`: `operand` with its value `depth` levels in, one value or
-    one list per row of the enclosing context `K`, present; null there is
-    an execution error."""
+    """`operand!`: `operand` with its value `depth` levels in present; null
+    there is an execution error. `depth` is the outermost optional level of
+    `operand` going inward from the enclosing context `K`: `K`'s depth, or
+    deeper on a list that is not optional."""
 
     operand: LQPNode
     depth: int
