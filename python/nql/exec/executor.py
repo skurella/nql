@@ -71,12 +71,16 @@ def _struct(columns: dict[str, Value], depth: int) -> Value:
     return _apply_per_row(depth, assemble, *columns.values())
 
 
-def _project(input_value: Value, value: Value, depth: int) -> Value:
+def _project(input_value: Value, value: Value, depth: int, *, skips_null: bool) -> Value:
     """The value `value` has in each row of the first `depth` axes of
     `input_value`. Where the input has an error value or a null list on the
-    way to a row, so does the result."""
+    way to a row, so does the result. With `skips_null`, the input's value in a
+    row may be null, and where it is null or an error value the result is
+    that, whatever `value` holds there."""
 
-    def value_in_row(_input_row: Value, row_value: Value) -> Value:
+    def value_in_row(input_row: Value, row_value: Value) -> Value:
+        if skips_null and (input_row is None or isinstance(input_row, ErrorValue)):
+            return input_row
         return row_value
 
     return _apply_per_row(depth, value_in_row, input_value, value)
@@ -273,7 +277,12 @@ class Executor:
                 columns = {name: self._value(child) for name, child in fields}
                 return _struct(columns, len(cardinality_of(node.output_type)))
             case lqp.ProjectionNode(input=input_node, value=value_node, depth=depth):
-                return _project(self._value(input_node), self._value(value_node), depth)
+                return _project(
+                    self._value(input_node),
+                    self._value(value_node),
+                    depth,
+                    skips_null=node.skips_null,
+                )
             case lqp.ListLiteralNode(elements=elements, depth=depth):
                 return _apply_per_row(
                     depth, _list_of, *(self._value(element) for element in elements)

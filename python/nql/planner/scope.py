@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 from nql.catalog import SchemaCatalog
 from nql.planner import ast, lqp
+from nql.span import Span
 from nql.types.cardinality import Cardinality, same_cardinality
 from nql.types.catalog import TypeCatalog
 from nql.types.element import BOOL, TYPE, StructType
@@ -93,6 +94,9 @@ class BoundNameFrame:
 
     input_lqp: lqp.LQPNode
     bound_name: str = ast.IT
+    # A dot's frame: where the query writes its source, the span of the `x!`
+    # that a step skipping null reads.
+    source_span: Span | None = None
 
     def lookup(self, name: str) -> lqp.LQPNode | None:
         if name == self.bound_name:
