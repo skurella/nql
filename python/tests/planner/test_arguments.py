@@ -53,7 +53,17 @@ def test_a_list_function_binds_its_parameters_whatever_named_arguments_are_given
 
 def test_a_call_naming_a_parameter_the_function_lacks_is_an_error() -> None:
     assert _error("group", 1, "nope") == ("function 'group' has no parameter 'nope'", Span(1, 5))
-    assert _error("group", 1, "input") == ("function 'group' has no parameter 'input'", Span(1, 5))
+
+
+def test_a_call_naming_a_parameter_passed_by_position_says_so() -> None:
+    assert _error("group", 1, "input") == (
+        "parameter 'input' of function 'group' is passed by position",
+        Span(1, 5),
+    )
+    assert _error("-", 1, "right") == (
+        "parameter 'right' of function '-' is passed by position",
+        Span(1, 5),
+    )
 
 
 def test_a_call_giving_a_number_of_arguments_the_function_lacks_is_an_error() -> None:

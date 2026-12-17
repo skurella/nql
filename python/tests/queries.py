@@ -1978,6 +1978,43 @@ TYPE_VALUE_QUERIES = Queries(
         "type",
         "list",
         "struct",
+        # `list(T)` is the list type of items of type T; `?` applies to it.
+        "list(int)",
+        "list(int?)",
+        "list(int)?",
+        "list(list(text?))?",
+        "(list(int)?)?",
+        "{t: list(int), n: 1}.n",
+        "{t: (list(int)?)?, n: 1}.n",
+        "[list(int), int]",
+        "{list(int)}",
+        "list(int) = list(int)",
+        # `list` is pointwise: a list of types gives a list of list types.
+        "list([int, text])",
+        "list([[int], [text]])",
+        "count(list([int, text]))",
+        "[int, text].(list(it))",
+        "list(rows)",
+        "list({})",
+        "list([])",
+        "list((int?)?)",
+        "list([int, text?]?)",
+        "rows.(list(int))",
+        "rows[mark > 1000].(list(int))",
+        # A call by name has the arguments of a function, a type each.
+        "list(3)",
+        "list()",
+        "list(int, int)",
+        "list(item: int)",
+        "list([int] , [text])",
+        # Bare `list` is not a name in scope; a field or binder called `list`
+        # is an ordinary name and does not hide the function.
+        "list?",
+        "list(list)",
+        "{list: 1}.list",
+        "{list: 1}.(list(int))",
+        "{list: int}.(list(list))",
+        "1 | list => list(int)",
     ],
 )
 

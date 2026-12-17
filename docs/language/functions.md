@@ -24,12 +24,11 @@ function applies it to what it chooses, as a
 [struct projection](struct-projection.md) applies its struct to each element, and it
 may start with a [binder](it-and-binders.md).
 
-A scalar function, one that takes single values such as a future
-`round(x)`, follows the rules for
+A scalar function, one that takes single values such as `list(int)` or a
+future `round(x)`, follows the rules for
 [scalar operators](operators.md): it applies pointwise, and for
 `price: float?`, `round(price)` is `float?`.
 
 ## Not implemented yet
 
-- Scalar functions: there is none yet.
 - [`sort`](sort.md), [`prefix`](prefix.md) and [`recurse`](recurse.md).

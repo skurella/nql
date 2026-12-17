@@ -253,11 +253,26 @@ def test_a_tie_between_operator_signatures_is_ambiguous(parser: Parser) -> None:
         {"+": ScalarFunction("+", float_and_decimal, takes_null_and_error_elements=False)}
     )
     type_catalog = _type_catalog((INT, FLOAT), (INT, _DECIMAL))
-    with pytest.raises(AnnotationError, match="operator '\\+' is ambiguous for these types"):
+    with pytest.raises(AnnotationError, match="function '\\+' is ambiguous for these types"):
         _build("1 + 1", parser, functions=functions, type_catalog=type_catalog)
     plan = _build("1 + 1.5", parser, functions=functions, type_catalog=type_catalog)
     assert isinstance(plan, lqp.FunctionNode)
     assert plan.signature.parameter_types == (FLOAT, FLOAT)
+
+
+def test_a_tie_between_signatures_of_a_function_called_by_name_is_ambiguous(
+    parser: Parser,
+) -> None:
+    float_and_decimal: tuple[Signature[ScalarOp, ScalarApply], ...] = (
+        Signature(positional(left=FLOAT, right=FLOAT), FLOAT, _identity_binary),
+        Signature(positional(left=_DECIMAL, right=_DECIMAL), _DECIMAL, _identity_binary),
+    )
+    functions = FunctionCatalog(
+        {"pick": ScalarFunction("pick", float_and_decimal, takes_null_and_error_elements=False)}
+    )
+    type_catalog = _type_catalog((INT, FLOAT), (INT, _DECIMAL))
+    with pytest.raises(AnnotationError, match="function 'pick' is ambiguous for these types"):
+        _build("pick(1, 1)", parser, functions=functions, type_catalog=type_catalog)
 
 
 def _identity_binary(left: Value, right: Value) -> Value:
@@ -350,8 +365,11 @@ def test_a_scalar_function_called_by_name_applies_pointwise(
         ("neg(1, 2)", "function 'neg' takes 1 argument, got 2"),
         ("sub(1, 2, 3)", "function 'sub' takes 1 or 2 arguments, got 3"),
         ("neg(x: 1)", "function 'neg' has no parameter 'x'"),
+        ("neg(operand: 1)", "parameter 'operand' of function 'neg' is passed by position"),
+        ("sub(1, right: 2)", "parameter 'right' of function 'sub' is passed by position"),
         ("neg(x: 1, x: 2)", "duplicate argument 'x'"),
-        ("neg(rows.code)", "unary 'neg' not supported for this type"),
+        ("neg(rows.code)", "function 'neg' not supported for this type"),
+        ("sub(1, rows.code)", "function 'sub' not supported for these types"),
     ],
 )
 def test_a_scalar_function_called_by_name_checks_its_arguments(

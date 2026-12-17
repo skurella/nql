@@ -58,10 +58,10 @@ class Argument:
 
 
 class Call(ABC):
-    """A call of a function, as the function's `build` sees it: the
-    call's span and context K, the type catalog, and its arguments, each
-    built when the function asks for it. A function asks for each argument
-    the call gives exactly once."""
+    """A call of a function, as the function's `build` sees it: the call's
+    span and context K, the type catalog,
+    and its arguments, each built when the function asks for it. A function
+    asks for each argument the call gives exactly once."""
 
     @property
     @abstractmethod
@@ -258,13 +258,9 @@ class ScalarFunction(Function, ScalarOp):
         arguments = tuple(call.argument(parameter.name) for parameter in call.parameters)
         kinds = tuple(element_kind(argument.lqp.output_type) for argument in arguments)
 
-        # The signature for the arguments' element types. The error texts
-        # name an operator, as every scalar function is one.
-        match arguments:
-            case (_,):
-                what, types = f"unary '{self.name}'", "this type"
-            case _:
-                what, types = f"operator '{self.name}'", "these types"
+        # The signature for the arguments' element types.
+        types = "this type" if len(arguments) == 1 else "these types"
+        what = f"function '{self.name}'"
         match choose_signature(self.signatures, kinds, call.type_catalog):
             case NoSignature.NONE_FITS:
                 raise AnnotationError(f"{what} not supported for {types}", call.span)
@@ -307,7 +303,7 @@ class ScalarFunction(Function, ScalarOp):
             case _:
                 # Which elements of two lists pair is not decided by their cardinalities.
                 raise AnnotationError(
-                    f"operator '{self.name}' cannot be applied between two lists;"
+                    f"{what} cannot be applied between two lists;"
                     " write it inside a value projection, e.g. items.(count * price)",
                     call.span,
                 )

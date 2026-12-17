@@ -35,7 +35,7 @@ from nql.functions.kernels import (
 from nql.functions.signatures import Parameter, PassedBy, Signature
 from nql.types.default_catalog import FLOAT, INT, TEXT
 from nql.types.element import BOOL, TYPE, PrimitiveType
-from nql.values import TypeValue, Value, error_among
+from nql.values import ListKind, TypeValue, Value, error_among
 
 
 @overload
@@ -160,6 +160,11 @@ def _equality_signatures(
     )
 
 
+def _list_of(item: TypeValue) -> Value:
+    """The list type of items of type `item`: `list(int)` of `int`."""
+    return TypeValue(ListKind(item), optional=False)
+
+
 def _optional(type_value: TypeValue) -> Value:
     """The optional type of a type that is not optional: `int?` of `int`. A
     type is optional at most once, so `?` of `int?` raises."""
@@ -239,6 +244,26 @@ SCALAR_FUNCTIONS: dict[str, ScalarFunction] = {
     "?": ScalarFunction(
         "?",
         (Signature(_operand(TYPE), TYPE, _typed(TypeValue, _optional)),),
+        takes_null_and_error_elements=False,
+    ),
+    "list": ScalarFunction(
+        "list",
+        (
+            Signature(
+                # The type of the list's items.
+                (
+                    Parameter(
+                        name="item",
+                        type=TYPE,
+                        passed_by=PassedBy.POSITION,
+                        default=None,
+                        example=None,
+                    ),
+                ),
+                TYPE,
+                _typed(TypeValue, _list_of),
+            ),
+        ),
         takes_null_and_error_elements=False,
     ),
 }
