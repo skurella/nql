@@ -204,8 +204,15 @@ type catalog's conversion from that type then applies, so `"12.5"::float`
 is `12.5`. An array converts to `list(T)` when every element converts to
 `T`; a single value is not wrapped. An object converts to `struct{…}` by
 field name: extra fields are ignored, a missing field is null, so it must
-be optional, and the whole value fails when one field fails. Anything
-converts to `dynamic`. None of these conversions is implicit.
+be optional, and the whole value fails when one field fails. These
+conversions from `dynamic` are explicit only.
+
+**Every type converts to `dynamic`, implicitly** (the owner's decision).
+So where `??` resolves a list's optional elements, `events.amount ?? 0` is
+`[10, "12.5", 0, [3, 4]]` of type `list(dynamic)`: the `0` becomes a
+dynamic value. No operator or aggregate takes `dynamic`, so this does not
+let one compute on a dynamic value: `events.(it.id + 1)` stays an
+annotation error.
 
 **A dynamic field read is optional**, so a cast that drops the `?` needs
 `!`:
@@ -299,7 +306,6 @@ orders are on the table:
   shape. Inferring a schema from sample data could come later, as a tool
   that suggests the cast.
 - **Playground**: how dynamic values and the `dynamic` type are shown.
-- **Typed to dynamic**: whether `x::dynamic` exists for typed `x`.
 - **`has_field`**: whether to offer a test for a missing field.
 - **Packages**: the
   [packages notes](https://github.com/skurella/nql/blob/claude/laughing-ramanujan-luv7ni/docs/2026-11-22%20packages.md)

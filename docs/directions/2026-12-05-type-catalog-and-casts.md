@@ -120,7 +120,8 @@ A conversion is a declaration in the type catalog that a value of one
 primitive can become a value of another, with the function that does it.
 Every conversion is either **declared implicit**, so the builder may insert
 it, or used only by explicit casts. The semi-structured work adds
-conversions from and to `dynamic`; none of them is implicit.
+conversions from and to `dynamic`: those to `dynamic` are implicit, those
+from it are not.
 
 ### Cast node
 
