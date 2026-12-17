@@ -5,6 +5,7 @@ through them; what a node holds for the executor is in
 `nql.functions.kernels`."""
 
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
@@ -76,6 +77,13 @@ class Call(ABC):
         """The type catalog, whose implicit conversions a function chooses
         its signature with."""
 
+    @property
+    @abstractmethod
+    def parameters(self) -> tuple[Parameter[None], ...]:
+        """The parameters the call binds: the entry of the function's
+        `signatures_parameters` for the number of arguments the call gives
+        by position."""
+
     @abstractmethod
     def uses_default_argument(self, name: str) -> bool:
         """Whether the call leaves out the argument for `name`, so that it
@@ -83,14 +91,8 @@ class Call(ABC):
 
     @abstractmethod
     def argument(self, name: str) -> Argument:
-        """The argument `name` built in the call's scope: its LQP and where
-        the query writes it."""
-
-    @abstractmethod
-    def positional_arguments(self) -> tuple[Argument, ...]:
-        """Each positional argument of a scalar function's call, in order,
-        built in the call's scope: an operator's operands, or the arguments
-        a call by name writes."""
+        """The argument the call gives for parameter `name`, built in the
+        call's scope: its LQP and where the query writes it."""
 
     @abstractmethod
     def lift(self, producer: lqp.LQPNode, donor: lqp.LQPNode, span: Span) -> lqp.LQPNode:
@@ -123,7 +125,9 @@ class Call(ABC):
         `into:`, applied to the key). An argument that is not a struct is an
         error that shows the parameter's `example`, a struct that would do.
         The struct shows as coming from the struct, and `it`, when it has
-        no span yet, from its first read in the struct or else the struct."""
+        no span yet, from its first read in the struct or else the struct.
+        When the call leaves the argument out, the function applies its
+        default, `{*}`; `group` handles a left-out `into:` itself."""
 
     @abstractmethod
     def set_span(self, node: lqp.LQPNode, span: Span) -> None:
@@ -149,6 +153,15 @@ class Function(ABC):
     one applied to each element of a list (`apply_argument`)."""
 
     name: str
+
+    @abstractmethod
+    def signatures_parameters(self) -> Mapping[int, tuple[Parameter[None], ...]]:
+        """The parameters a call binds, by the number of arguments it gives
+        by position. A scalar function has an entry for each number of
+        parameters its signatures have: their names, without their types.
+        A list function has one entry, its `parameters`. The key of an entry
+        is its number of parameters passed by position, and all entries pass
+        the same parameters by name."""
 
     @abstractmethod
     def build(self, call: Call) -> lqp.LQPNode: ...
@@ -179,7 +192,7 @@ def _check_list_function_parameters(parameters: tuple[Parameter[None], ...]) -> 
 
 
 def positional_parameter(name: str) -> Parameter[None]:
-    """A list function's parameter passed by position."""
+    """A parameter passed by position, with no type."""
     return Parameter(name, None, PassedBy.POSITION, None, None)
 
 
@@ -203,6 +216,12 @@ class ListFunction(Function):
         if "parameters" in vars(cls):
             _check_list_function_parameters(cls.parameters)
 
+    def signatures_parameters(self) -> Mapping[int, tuple[Parameter[None], ...]]:
+        positional_parameter_count = sum(
+            parameter.passed_by is PassedBy.POSITION for parameter in self.parameters
+        )
+        return {positional_parameter_count: self.parameters}
+
 
 @dataclass(frozen=True)
 class ScalarFunction(Function, ScalarOp):
@@ -213,8 +232,28 @@ class ScalarFunction(Function, ScalarOp):
     its signatures has parameters; `build` chooses the signature by the
     arguments' element types and builds a `FunctionNode`."""
 
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        # Signatures with as many parameters name them alike, so a call binds
+        # the same parameters whichever of them it ends up with.
+        names_by_count: dict[int, tuple[str, ...]] = {}
+        for signature in self.signatures:
+            names = tuple(parameter.name for parameter in signature.parameters)
+            first = names_by_count.setdefault(len(names), names)
+            assert first == names, (
+                f"{self.name}: signatures with {len(names)} parameter(s) name them differently"
+            )
+
+    def signatures_parameters(self) -> Mapping[int, tuple[Parameter[None], ...]]:
+        return {
+            len(signature.parameters): tuple(
+                positional_parameter(parameter.name) for parameter in signature.parameters
+            )
+            for signature in self.signatures
+        }
+
     def build(self, call: Call) -> lqp.LQPNode:
-        arguments = call.positional_arguments()
+        arguments = tuple(call.argument(parameter.name) for parameter in call.parameters)
         kinds = tuple(element_kind(argument.lqp.output_type) for argument in arguments)
         # The error texts name an operator, as every scalar function is one.
         match arguments:

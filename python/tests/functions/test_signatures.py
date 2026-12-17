@@ -34,6 +34,11 @@ def test_a_signature_with_the_wrong_number_of_parameters_is_rejected() -> None:
         check_signatures("-", (signature,), frozenset({2}))
 
 
+def test_no_signature_is_rejected() -> None:
+    with pytest.raises(AssertionError, match="no signature"):
+        check_signatures("nothing", (), frozenset({1, 2}))
+
+
 def test_a_positional_parameter_has_no_default() -> None:
     with pytest.raises(AssertionError, match="positional and has a default"):
         Parameter("left", INT, PassedBy.POSITION, Default.ALL_FIELDS, None)
