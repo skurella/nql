@@ -26,6 +26,21 @@
    #136 is closed. If #135 is too big to review, parts move back into a
    reopened #136. (Owner, 2026-12-16.)
 
+7. Language change A (owner, 2026-12-17):
+   - A1: a projection `.(e)` / `.{…}` skips a missing value whether it is
+     one optional value or a list's element; inside, `it` is always
+     present. Filters `[p]` still see every element. This removes the
+     `skips_null` flag: a projection skips exactly when its input is
+     optional at its depth. `x!` stays. Goes into #135.
+   - A2: `??`, `has_value` and `!` resolve the outermost `?` from the
+     outside in: on a list that is not optional, its elements'. Its own PR
+     off main, in a child session (brief in `a2-brief.md`); lands before
+     #135 adopts A1.
+   - B (a step `.?` that binds each value as it is) stays possible later;
+     it does not clash with A. C (swap `.` and `?.`) is dropped.
+   - For semi-structured data: implicit conversions to `dynamic` will be
+     added, so `events.amount ?? 0` works on `list(dynamic?)`.
+
 ## Open
 
 - Confirm `x!` in place of assume_present (worked on that basis, not yet
