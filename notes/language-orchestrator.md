@@ -4,11 +4,13 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 
 ## Active sessions
 - type catalog (session_01K7W2LZuAuUzqxiPgZA4oyz): `list(int)` type function next, then explicit casts and generic signatures. Holds the follow-ups: walk per list level, `relative_field_type` rename, list literal common type.
-- optional (session_01K7W2LYRi96B6ibEn8CZNc8): #135, #136, the `??` fix. Steps-on-optional design with the owner (prototype branch steps-on-optional-prototype). #183 (projection node split) merged as 255c60e; told to rebase. Got the `projected_value` / group `is_element_field` handover item.
+- optional (session_01K7W2LYRi96B6ibEn8CZNc8): #135, #136, the `??` fix. Steps-on-optional design with the owner (prototype branch steps-on-optional-prototype). #183 (projection node split) merged as 255c60e; told to rebase. Got the `projected_value` / group `is_element_field` handover item. Owner chose A1: a projection skips a list's missing elements (in #135). Owner, for semi-structured: implicit conversions to `dynamic` (relayed).
 - semi-structured (session_01K7W2LZ8gEWW1p8MnvJW1at): #138 design notes.
 - sort (session_01K7W2LYcAgrTabTHhVarpbP): #155 spike, being rebuilt by its own child (plan on branch sort-rebuild-plan).
 - alignment (session_01K7W2LZXDoj4woxuwVzTbQL): alignment identity direction.
 - Other orchestrators: web (session_01K7W2LYmQ4y7JdoJzxV98CZ), Rust port (session_01K7W2LZjAtXJefNyVxubmiK).
+
+- `??` / has_value / `!` on a list's optional elements (session_01K7W2LbAzT2kgbstWhQDFcC), child of the optional session: the owner chose A2 (resolve the outermost `?` from the outside in). Own PR off main; #135 rebases on it. Settles the `customers.phone!` question.
 
 ## Rules PR
 - #177 (rules-plans-in-git) is open. #146 merged as 8b8e68e.
