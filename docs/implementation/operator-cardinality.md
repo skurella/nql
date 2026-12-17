@@ -20,12 +20,12 @@ operators. Not all operators exist yet.
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
 | Cast | preserves operand cardinality | |
 | Filter | `K ++ (A,) ++ R -> K ++ (A',) ++ R` | `A` is the first axis past `K`. Keeps or drops the elements on `A`, lists when `R` is non-empty. Fresh alignment for `A` because the row set changes. |
-| GroupBy | `K ++ (A,) -> K ++ (G,)`, plus `value @ (V,)` | Groups the immediate elements, the rows on `A` ([group](../language/group.md)). Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
-| Aggregate | `K ++ (A,) ++ R -> K`; `single`: `-> K ++ R'` | Folds `A`, the first axis past `K`; its elements are `@ R`, lists when `R` is non-empty ([aggregates](../language/aggregates.md)). `single` gives the one element, so its result is at `K ++ R'`, where the first list on each path into the element gets a fresh alignment ([alignments](alignments.md)). |
+| GroupBy | `K ++ (A,) -> K ++ (G,)`, plus `value @ (V,)` | Groups the immediate elements, the rows on `A` ([group](../language/group.md)). Of an optional list, the grouped axis is optional. Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
+| Aggregate | `K ++ (A,) ++ R -> K`; `single`: `-> K ++ R'` | Folds `A`, the first axis past `K`; its elements are `@ R`, lists when `R` is non-empty ([aggregates](../language/aggregates.md)); of an optional list, its result is optional. `single` gives the one element, so its result is at `K ++ R'`, where the first list on each path into the element gets a fresh alignment ([alignments](alignments.md)). |
 | Single row slice `[0]` | `(..., A) -> (...)` | Explicit many-to-one conversion (downcast a one-axis many-shaped value to a singleton). |
 | Range slice | `(..., A) -> (..., A')` | Fresh innermost alignment. |
 | `sort` | preserves stack | Ordered flag on the innermost alignment. |
-| Flatten | `K ++ C -> K ++ (F,)`, `C` at least two axes | Concatenates every axis in `C` into one list with a fresh alignment F, once per row of `K`: `flatten(degrees.years.modules)` is every module. |
+| Flatten | `K ++ C -> K ++ (F,)`, `C` at least two axes | Concatenates every axis in `C` into one list with a fresh alignment F, once per row of `K`: `flatten(degrees.years.modules)` is every module. Of an optional list, `F` is optional. |
 | List literal `[e1, …]` | elements at `K ++ R` -> `K ++ (L,) ++ R'` | One list per row of `K`; `L` and the axes of `R'` are fresh. |
 | Union `T @ (..., A), T @ (..., B)` | both inputs' innermost replaced by a fresh shared alignment C; outer prefixes must match | Mints a fresh innermost alignment from two inputs whose innermost alignments are typically unrelated. The outer prefixes must be alignment-equal; the innermost are not (combining them is union's job). |
 

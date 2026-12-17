@@ -2,8 +2,8 @@
 # name: test_node_rejects_inconsistent_optional_flags[aggregate_folds_optional_elements]
   "AggregateNode signature is for NqlType(kind=PrimitiveType(name='int'), optional=False), but the folded list's elements are NqlType(kind=PrimitiveType(name='int'), optional=True)"
 # ---
-# name: test_node_rejects_inconsistent_optional_flags[aggregate_folds_optional_list]
-  'AggregateNode folds an optional list'
+# name: test_node_rejects_inconsistent_optional_flags[aggregate_of_optional_list_is_present]
+  'AggregateNode of an optional list is not optional'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[aggregate_output_optional]
   "AggregateNode output NqlType(kind=PrimitiveType(name='int'), optional=True) is not its signature's result: NqlType(kind=PrimitiveType(name='int'), optional=False)"
@@ -44,8 +44,8 @@
 # name: test_node_rejects_inconsistent_optional_flags[coalesce_value_not_optional]
   'CoalesceNode value is not optional'
 # ---
-# name: test_node_rejects_inconsistent_optional_flags[count_folds_optional_list]
-  'AggregateNode folds an optional list'
+# name: test_node_rejects_inconsistent_optional_flags[count_of_optional_list_is_present]
+  'AggregateNode of an optional list is not optional'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[field_access_drops_optional]
   "FieldAccessNode output is not the effective type of field 'x'"
@@ -62,11 +62,11 @@
 # name: test_node_rejects_inconsistent_optional_flags[flatten_drops_element_optional]
   "FlattenNode output element optional differs from its input's"
 # ---
-# name: test_node_rejects_inconsistent_optional_flags[flatten_of_optional_list]
-  'FlattenNode input is an optional list'
+# name: test_node_rejects_inconsistent_optional_flags[flatten_of_optional_list_is_present]
+  "FlattenNode output list is not optional exactly where its input's is"
 # ---
-# name: test_node_rejects_inconsistent_optional_flags[flatten_output_list_optional]
-  'FlattenNode output list is optional'
+# name: test_node_rejects_inconsistent_optional_flags[flatten_output_list_optional_of_a_present_list]
+  "FlattenNode output list is not optional exactly where its input's is"
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[has_value_operand_not_optional]
   'HasValueNode operand is not optional'

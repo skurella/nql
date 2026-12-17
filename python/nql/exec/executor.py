@@ -155,6 +155,9 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: 
     def group_rows(rows: Value, row_keys: Value) -> Value:
         if (error := error_among([rows, row_keys])) is not None:
             return error
+        if rows is None:
+            # An optional list that is null.
+            return None
         assert isinstance(rows, list)
         assert isinstance(row_keys, list)
         if (error := first_error(row_keys)) is not None:
@@ -212,6 +215,9 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     `input_depth - context_depth` axes of `value` concatenated into one list."""
 
     def concatenate(nested: Value) -> Value:
+        if nested is None:
+            # An optional list that is null.
+            return None
         return _concatenate_axes(nested, input_depth - context_depth)
 
     return _apply_per_row(context_depth, concatenate, value)
@@ -228,6 +234,9 @@ def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) 
     def fold(operand_row: Value) -> Value:
         if isinstance(operand_row, ErrorValue):
             return operand_row
+        if operand_row is None:
+            # An optional list that is null.
+            return None
         assert isinstance(operand_row, list)
         if (
             not signature.declared_by.takes_error_elements

@@ -84,7 +84,7 @@ order.{
 
 - `month(created)` in the `by:` example above: there are no scalar
   functions yet ([functions](functions.md)).
-- `group` of an optional list, and over a list with optional elements.
+- `group` over a list with optional elements.
 - Grouping by a cast ([casts](casts.md)):
 
   ```

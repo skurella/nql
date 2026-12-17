@@ -116,19 +116,19 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
     "filter_on_optional_predicate": lambda: lqp.FilterNode(
         _int(_axis(b)), ints(_axis(a)), bools(_axis(a), optional=True)
     ),
-    "aggregate_folds_optional_list": lambda: lqp.AggregateNode(
+    "aggregate_of_optional_list_is_present": lambda: lqp.AggregateNode(
         _int(), _aggregate_signature(_sum(), INT), ints(_axis(a, optional=True))
     ),
     "aggregate_folds_optional_elements": lambda: lqp.AggregateNode(
         _int(), _aggregate_signature(_sum(), INT), ints(_axis(a), optional=True)
     ),
-    "flatten_of_optional_list": lambda: lqp.FlattenNode(
+    "flatten_of_optional_list_is_present": lambda: lqp.FlattenNode(
         _int(_axis(Alignment(Minted.ROWS))), ints(_axis(a, optional=True), _axis(b))
     ),
     "flatten_drops_element_optional": lambda: lqp.FlattenNode(
         _int(_axis(Alignment(Minted.ROWS))), ints(_axis(a), _axis(b), optional=True)
     ),
-    "flatten_output_list_optional": lambda: lqp.FlattenNode(
+    "flatten_output_list_optional_of_a_present_list": lambda: lqp.FlattenNode(
         _int(_axis(Alignment(Minted.ROWS), optional=True)), ints(_axis(a), _axis(b))
     ),
     "aggregate_output_optional": lambda: lqp.AggregateNode(
@@ -137,7 +137,7 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
     "min_output_present": lambda: lqp.AggregateNode(
         _int(), _aggregate_signature(_aggregate("min"), INT), ints(_axis(a))
     ),
-    "count_folds_optional_list": lambda: lqp.AggregateNode(
+    "count_of_optional_list_is_present": lambda: lqp.AggregateNode(
         _int(),
         _aggregate_signature(_aggregate("count"), INT),
         ints(_axis(a, optional=True)),

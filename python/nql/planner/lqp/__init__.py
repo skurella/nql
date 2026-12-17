@@ -26,7 +26,6 @@ from nql.types.type import (
     element_kind,
     element_of,
     is_optional_at,
-    is_optional_from,
     present_at,
     relative_field_type,
     same_kind,
@@ -332,10 +331,12 @@ class GroupByNode(AbstractLQPNode):
         assert same_cardinality(input_cardinality[:-1], context), (
             f"GroupByNode input {input_cardinality} is not one axis past its context {context}"
         )
-        assert not is_optional_from(self.input.output_type, len(context)), (
-            "GroupByNode input is an optional list or has optional elements"
+        assert not element_of(self.input.output_type).optional, (
+            "GroupByNode input has optional elements"
         )
-        assert not output_cardinality[-1].optional, "GroupByNode groups list is optional"
+        assert output_cardinality[-1].optional == input_cardinality[-1].optional, (
+            "GroupByNode groups list is not optional exactly where its input's is"
+        )
         assert not has_alignment(input_cardinality, output_cardinality[-1].alignment), (
             f"GroupByNode output {output_cardinality} does not mint a fresh alignment "
             f"for its groups (input {input_cardinality})"
@@ -414,12 +415,11 @@ class FlattenNode(AbstractLQPNode):
             f"FlattenNode input {input_cardinality} does not have two axes past its "
             f"context {context}"
         )
-        # The list at K is present (inner lists past it may be null), and so
-        # is the concatenated list.
-        assert not is_optional_at(self.input.output_type, len(context)), (
-            "FlattenNode input is an optional list"
-        )
-        assert not output_cardinality[-1].optional, "FlattenNode output list is optional"
+        # The concatenated list is optional exactly where the list at K is;
+        # inner lists past it may be null.
+        assert output_cardinality[-1].optional == is_optional_at(
+            self.input.output_type, len(context)
+        ), "FlattenNode output list is not optional exactly where its input's is"
         # The concatenated list has a fresh alignment.
         assert not has_alignment(input_cardinality, output_cardinality[-1].alignment), (
             f"FlattenNode output {output_cardinality} does not mint a fresh "
@@ -517,13 +517,13 @@ class AggregateNode(AbstractLQPNode):
     def __post_init__(self) -> None:
         operand_type = self.operand.output_type
         operand_cardinality = cardinality_of(operand_type)
-        # The operand has a list past `K` to fold, which is not optional.
+        # The operand has a list past `K` to fold, which may be optional.
         depth = self.context_depth
         assert depth < len(operand_cardinality), (
             f"AggregateNode output {cardinality_of(self.output_type)} "
             f"leaves nothing of operand {operand_cardinality} to fold"
         )
-        assert not is_optional_at(operand_type, depth), "AggregateNode folds an optional list"
+        optional_list = is_optional_at(operand_type, depth)
 
         # The signature is for the folded list's elements, and its result is
         # the output per row of `K` apart from alignments. Whether it is the
@@ -536,6 +536,10 @@ class AggregateNode(AbstractLQPNode):
         )
         result = self.signature.result
         output_per_row = strip(self.output_type, depth)
+        # Of an optional list, the output is null where the list is.
+        if optional_list:
+            assert output_per_row.optional, "AggregateNode of an optional list is not optional"
+            result = NqlType(result.kind, optional=True)
         assert same_type(output_per_row, result, alignments=False), (
             f"AggregateNode output {self.output_type} is not its signature's result: {result}"
         )

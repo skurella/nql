@@ -53,7 +53,7 @@ rather than repeat it. Start with the two lists of invariants,
 | [Functions](language/functions.md) | A function is called by name; aggregates and list functions take a list as it is, and a struct argument is applied to what the function chooses. | partial |
 | [Aggregates](language/aggregates.md) | `count`, `single`, `sum`, `avg`, `min`, `max`, `any` and `all` give one value from the immediate elements of a list. | partial |
 | [Group](language/group.md) | `group(x, by: {…}, into: {…})` partitions the immediate elements of a list by a key and gives one row per group. | partial |
-| [Flatten](language/flatten.md) | `flatten(x)` concatenates every list level of `x` beneath the enclosing context into one list. | partial |
+| [Flatten](language/flatten.md) | `flatten(x)` concatenates every list level of `x` beneath the enclosing context into one list. | implemented |
 
 ### Optional values and errors
 
