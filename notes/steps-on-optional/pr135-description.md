@@ -18,15 +18,18 @@ A step on an optional value skips null: where the value is null the step gives n
 
 ## Queries whose result changes
 
-`tools/querydiff.py compare origin/main --generated 8000 --numeric 2000 --seed 3`, 17,267 queries (corpus and generated, including the optional catalog, which the generator now covers):
+`tools/querydiff.py compare origin/main --generated 8000 --numeric 2000 --seed 3`, 17,271 queries (corpus and generated, including the optional catalog, which the generator now covers):
 
-- **error → ok, 1,544**: steps on optional values and optional lists, lists of optional lists, and aggregates, `group` and `flatten` of optional lists, all "not supported yet" on main.
-- **error → error, 1,727**: a "not supported yet" message replaced by the real error it hid, such as a `bool?` filter predicate, `??` or `!` on a present value, or `group` over optional elements.
-- **ok → error, 20**, all from projections now skipping a list's missing elements:
-  - 18 resolve the element inside the projection, now present: `marks.(it ?? 0)`, `marks.(has_value(it))`, `marks.(it!)`, `rows.(f ?? 0)`, `rows.(it ?? r)`, `(people.age).(it ?? 0)` and similar, one a filter predicate that became `bool?`. Each has a form outside the projection: `marks ?? 0`, `has_value(marks)`, `marks!`, `rows.f ?? 0`.
-  - 2 group a struct projection over optional values, `group(marks.{m: it}, …)`: the structs are now optional, and `group` over optional elements is not supported yet.
-- **ok → ok with a different value, 5**: a projection over a list with missing elements whose body does not read the element, such as `marks.(r => zs)`, now gives null for the missing ones.
-- **ok → ok, other differences**: plans, hovers and binder types inside projections over optional elements.
+- **error → ok, 1,546**: steps on optional values and optional lists, lists of optional lists, and aggregates, `group` and `flatten` of optional lists, all "not supported yet" on main.
+- **error → error, 1,725**: a "not supported yet" message replaced by the real error it hid, such as a `bool?` filter predicate, `??` or `!` on a present value, or `group` over optional elements.
+- **ok → error, 8**, all from projections now skipping a list's missing elements:
+  - 6 resolve the element inside the projection, where it is now present: `marks.(it ?? 0)`, `marks.(has_value(it))`, `marks.(it!)`, `rows.(f ?? 0)`, `rows.(it!).f`, `people.(marks.(it ?? age))`. Each has a form outside the projection: `marks ?? 0`, `has_value(marks)`, `marks!`, `rows.f ?? 0`, `rows!.f`, `people.(marks ?? age)`.
+  - 1 filters by a predicate that is now `bool?`, as the projection before it now gives optional elements.
+  - 1 is lost for now: `group(marks.{m: it}, by: {m})`. Structs built over a list's optional values are now optional, and `group` over optional elements is not supported yet, so grouping by a bare optional value cannot be written. Grouping by an optional field of present structs still works: `group(people.{a: age}, by: {a})`.
+- **ok → ok with a different value or type, 63**: a projection over a list with missing elements now gives null for them, and its result type is optional there. `rows.(1)` was `[1, 1, 1]` and is `[1, null, 1]`; `marks.{m: it}` was a list of `{m: int?}` and is a list of `{m: int}?`.
+- **ok → ok, plans and hovers only, 20**: `it` and binders inside such projections are typed present.
+
+Corpus queries that resolved a list's missing element inside a projection are rewritten in the form that resolves it on the list, and the projection forms are kept as annotation errors.
 
 ## Docs and site
 
