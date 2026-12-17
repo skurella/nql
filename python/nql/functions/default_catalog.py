@@ -129,15 +129,6 @@ def _operand(element: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
     )
 
 
-def _item(element: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
-    """The parameter of `list`: the type of the list's items."""
-    return (
-        Parameter(
-            name="item", type=element, passed_by=PassedBy.POSITION, default=None, example=None
-        ),
-    )
-
-
 def _arithmetic_signatures(
     operation: Callable[[Any, Any], Value],
 ) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
@@ -257,7 +248,22 @@ SCALAR_FUNCTIONS: dict[str, ScalarFunction] = {
     ),
     "list": ScalarFunction(
         "list",
-        (Signature(_item(TYPE), TYPE, _typed(TypeValue, _list_of)),),
+        (
+            Signature(
+                # The type of the list's items.
+                (
+                    Parameter(
+                        name="item",
+                        type=TYPE,
+                        passed_by=PassedBy.POSITION,
+                        default=None,
+                        example=None,
+                    ),
+                ),
+                TYPE,
+                _typed(TypeValue, _list_of),
+            ),
+        ),
         takes_null_and_error_elements=False,
     ),
 }
