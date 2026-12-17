@@ -962,7 +962,7 @@
           name_ref "it" @18:20
           name_ref "it" @23:25
   annotation error:
-    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | students.cohort | it + it
       |                   ^^^^^^^

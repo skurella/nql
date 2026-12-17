@@ -7,7 +7,6 @@ through them; what a node holds for the executor is in
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from enum import Enum, auto
 from typing import Any, ClassVar
 
 from nql.errors import AnnotationError, UnsupportedError, singleton_message
@@ -58,26 +57,15 @@ class Argument:
     span: Span
 
 
-class Callee(Enum):
-    """How a query writes the function it calls."""
-
-    OPERATOR = auto()  # `a + b`, `-a`, `t?`
-    NAME = auto()  # `list(t)`, by name with its arguments in parentheses
-
-
 class Call(ABC):
     """A call of a function, as the function's `build` sees it: the call's
-    span and context K, the type catalog, how the query writes the callee,
+    span and context K, the type catalog,
     and its arguments, each built when the function asks for it. A function
     asks for each argument the call gives exactly once."""
 
     @property
     @abstractmethod
     def span(self) -> Span: ...
-
-    @property
-    @abstractmethod
-    def callee(self) -> Callee: ...
 
     @property
     @abstractmethod
@@ -270,16 +258,9 @@ class ScalarFunction(Function, ScalarOp):
         arguments = tuple(call.argument(parameter.name) for parameter in call.parameters)
         kinds = tuple(element_kind(argument.lqp.output_type) for argument in arguments)
 
-        # The signature for the arguments' element types. The error texts
-        # name the callee as the query writes it.
+        # The signature for the arguments' element types.
         types = "this type" if len(arguments) == 1 else "these types"
-        match call.callee, arguments:
-            case Callee.OPERATOR, (_,):
-                what = f"unary '{self.name}'"
-            case Callee.OPERATOR, _:
-                what = f"operator '{self.name}'"
-            case Callee.NAME, _:
-                what = f"function '{self.name}'"
+        what = f"function '{self.name}'"
         match choose_signature(self.signatures, kinds, call.type_catalog):
             case NoSignature.NONE_FITS:
                 raise AnnotationError(f"{what} not supported for {types}", call.span)

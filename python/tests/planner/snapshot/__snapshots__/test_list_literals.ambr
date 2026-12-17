@@ -244,7 +244,7 @@
         literal 3 @10:11
         literal 4 @13:14
   annotation error:
-    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | [1, 2] + [3, 4]
       | ^^^^^^^^^^^^^^^
@@ -262,7 +262,7 @@
         literal 1 @10:11
         literal 2 @13:14
   annotation error:
-    operator '=' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '=' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | [1, 2] = [1, 2]
       | ^^^^^^^^^^^^^^^
@@ -2457,7 +2457,7 @@
           name_ref "it" @5:7
           name_ref "it" @10:12
   annotation error:
-    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | xss.(it + it)
       |      ^^^^^^^
@@ -2593,7 +2593,7 @@
               name_ref "it" @26:28
               name_ref "a" @31:32
   annotation error:
-    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | {a: rows.mark, b: [a, a].(it + a)}
       |                           ^^^^^^

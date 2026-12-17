@@ -6391,7 +6391,7 @@
       name_ref "xs" @0:2
       name_ref "marks" @5:10
   annotation error:
-    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | xs + marks
       | ^^^^^^^^^^

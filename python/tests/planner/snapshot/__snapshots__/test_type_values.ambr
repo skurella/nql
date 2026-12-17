@@ -76,7 +76,7 @@
     unary_expr ? @0:2
       literal 1 @0:1
   annotation error:
-    unary '?' not supported for this type
+    function '?' not supported for this type
   
     1 | 1?
       | ^^
@@ -307,7 +307,7 @@
       name_ref "int" @0:3
       name_ref "int" @6:9
   annotation error:
-    operator '=' not supported for these types
+    function '=' not supported for these types
   
     1 | int = int
       | ^^^^^^^^^
@@ -536,7 +536,7 @@
       call "list" @12:21
         name_ref "int" @17:20
   annotation error:
-    operator '=' not supported for these types
+    function '=' not supported for these types
   
     1 | list(int) = list(int)
       | ^^^^^^^^^^^^^^^^^^^^^
@@ -776,7 +776,7 @@
         name_ref "rows" @0:4
         field_access "mark" @0:9
   annotation error:
-    unary '?' not supported for this type
+    function '?' not supported for this type
   
     1 | rows.mark?
       | ^^^^^^^^^^

@@ -1438,7 +1438,7 @@
           name_ref "mark" @6:10
           literal 2.0 @14:17
   annotation error:
-    operator '//' not supported for these types
+    function '//' not supported for these types
   
     1 | rows.(mark // 2.0)
       |       ^^^^^^^^^^^
@@ -1705,7 +1705,7 @@
           name_ref "weight" @6:12
           literal 2 @16:17
   annotation error:
-    operator '//' not supported for these types
+    function '//' not supported for these types
   
     1 | rows.(weight // 2)
       |       ^^^^^^^^^^^
@@ -2490,7 +2490,7 @@
         named_field "a" @10:16
           literal 1.0 @13:16
   annotation error:
-    operator '=' not supported for these types
+    function '=' not supported for these types
   
     1 | {a: 1} = {a: 1.0}
       | ^^^^^^^^^^^^^^^^^

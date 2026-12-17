@@ -10497,21 +10497,21 @@ hover
   7-13 float@(A)
 
 query "rows.(weight // 2)"
-error annotation at 6-17: "operator '//' not supported for these types"
+error annotation at 6-17: "function '//' not supported for these types"
   1 | rows.(weight // 2)
     |       ^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "rows.(mark // 2.0)"
-error annotation at 6-17: "operator '//' not supported for these types"
+error annotation at 6-17: "function '//' not supported for these types"
   1 | rows.(mark // 2.0)
     |       ^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "{a: 1} = {a: 1.0}"
-error annotation at 0-17: "operator '=' not supported for these types"
+error annotation at 0-17: "function '=' not supported for these types"
   1 | {a: 1} = {a: 1.0}
     | ^^^^^^^^^^^^^^^^^
 check error: the run's error
@@ -12089,70 +12089,70 @@ check error: the run's error
 hover (none)
 
 query "\\"x\\" + 1"
-error annotation at 0-7: "operator '+' not supported for these types"
+error annotation at 0-7: "function '+' not supported for these types"
   1 | "x" + 1
     | ^^^^^^^
 check error: the run's error
 hover (none)
 
 query "true + 1"
-error annotation at 0-8: "operator '+' not supported for these types"
+error annotation at 0-8: "function '+' not supported for these types"
   1 | true + 1
     | ^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "7 // 2.0"
-error annotation at 0-8: "operator '//' not supported for these types"
+error annotation at 0-8: "function '//' not supported for these types"
   1 | 7 // 2.0
     | ^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "7.0 // 2"
-error annotation at 0-8: "operator '//' not supported for these types"
+error annotation at 0-8: "function '//' not supported for these types"
   1 | 7.0 // 2
     | ^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "7 / 2 // 3"
-error annotation at 0-10: "operator '//' not supported for these types"
+error annotation at 0-10: "function '//' not supported for these types"
   1 | 7 / 2 // 3
     | ^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "\\"a\\" * 2"
-error annotation at 0-7: "operator '*' not supported for these types"
+error annotation at 0-7: "function '*' not supported for these types"
   1 | "a" * 2
     | ^^^^^^^
 check error: the run's error
 hover (none)
 
 query "\\"a\\" % 2"
-error annotation at 0-7: "operator '%' not supported for these types"
+error annotation at 0-7: "function '%' not supported for these types"
   1 | "a" % 2
     | ^^^^^^^
 check error: the run's error
 hover (none)
 
 query "true % 2"
-error annotation at 0-8: "operator '%' not supported for these types"
+error annotation at 0-8: "function '%' not supported for these types"
   1 | true % 2
     | ^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "1 % \\"a\\""
-error annotation at 0-7: "operator '%' not supported for these types"
+error annotation at 0-7: "function '%' not supported for these types"
   1 | 1 % "a"
     | ^^^^^^^
 check error: the run's error
 hover (none)
 
 query "-\\"x\\""
-error annotation at 0-4: "unary '-' not supported for this type"
+error annotation at 0-4: "function '-' not supported for this type"
   1 | -"x"
     | ^^^^
 check error: the run's error
@@ -12285,70 +12285,70 @@ check error: the run's error
 hover (none)
 
 query "1 and true"
-error annotation at 0-10: "operator 'and' not supported for these types"
+error annotation at 0-10: "function 'and' not supported for these types"
   1 | 1 and true
     | ^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "1 or true"
-error annotation at 0-9: "operator 'or' not supported for these types"
+error annotation at 0-9: "function 'or' not supported for these types"
   1 | 1 or true
     | ^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "not 1"
-error annotation at 0-5: "unary 'not' not supported for this type"
+error annotation at 0-5: "function 'not' not supported for this type"
   1 | not 1
     | ^^^^^
 check error: the run's error
 hover (none)
 
 query "not \\"x\\""
-error annotation at 0-7: "unary 'not' not supported for this type"
+error annotation at 0-7: "function 'not' not supported for this type"
   1 | not "x"
     | ^^^^^^^
 check error: the run's error
 hover (none)
 
 query "1 < \\"a\\""
-error annotation at 0-7: "operator '<' not supported for these types"
+error annotation at 0-7: "function '<' not supported for these types"
   1 | 1 < "a"
     | ^^^^^^^
 check error: the run's error
 hover (none)
 
 query "\\"a\\" < \\"b\\""
-error annotation at 0-9: "operator '<' not supported for these types"
+error annotation at 0-9: "function '<' not supported for these types"
   1 | "a" < "b"
     | ^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "true < false"
-error annotation at 0-12: "operator '<' not supported for these types"
+error annotation at 0-12: "function '<' not supported for these types"
   1 | true < false
     | ^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "1 = \\"a\\""
-error annotation at 0-7: "operator '=' not supported for these types"
+error annotation at 0-7: "function '=' not supported for these types"
   1 | 1 = "a"
     | ^^^^^^^
 check error: the run's error
 hover (none)
 
 query "1 = true"
-error annotation at 0-8: "operator '=' not supported for these types"
+error annotation at 0-8: "function '=' not supported for these types"
   1 | 1 = true
     | ^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "{x: 1} = {x: 1}"
-error annotation at 0-15: "operator '=' not supported for these types"
+error annotation at 0-15: "function '=' not supported for these types"
   1 | {x: 1} = {x: 1}
     | ^^^^^^^^^^^^^^^
 check error: the run's error
@@ -12369,91 +12369,91 @@ check error: the run's error
 hover (none)
 
 query "students.cohort + students[cohort >= 2024].cohort"
-error annotation at 0-49: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 0-49: "function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | students.cohort + students[cohort >= 2024].cohort
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "courses.lectures.week + courses.lectures[week > 1].week"
-error annotation at 0-55: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 0-55: "function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | courses.lectures.week + courses.lectures[week > 1].week
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "students.cohort + students.cohort"
-error annotation at 0-33: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 0-33: "function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | students.cohort + students.cohort
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "courses.{q: lectures.week + lectures.week}"
-error annotation at 12-41: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 12-41: "function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | courses.{q: lectures.week + lectures.week}
     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "sum(courses.lectures.week * courses.lectures.week)"
-error annotation at 4-49: "operator '*' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 4-49: "function '*' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | sum(courses.lectures.week * courses.lectures.week)
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "degrees.{x: years.modules.credits + years.year}"
-error annotation at 12-46: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 12-46: "function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | degrees.{x: years.modules.credits + years.year}
     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "group(results, by: {student_name}).{d: value.grade - value.grade}"
-error annotation at 39-64: "operator '-' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 39-64: "function '-' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | group(results, by: {student_name}).{d: value.grade - value.grade}
     |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "group(courses, by: {k: lectures.week + lectures.week})"
-error annotation at 23-52: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 23-52: "function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | group(courses, by: {k: lectures.week + lectures.week})
     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "courses[any(lectures.week > 1 and lectures.week < 3)]"
-error annotation at 12-51: "operator 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 12-51: "function 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | courses[any(lectures.week > 1 and lectures.week < 3)]
     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "courses.{a: lectures.week, b: a + a}"
-error annotation at 30-35: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 30-35: "function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | courses.{a: lectures.week, b: a + a}
     |                               ^^^^^
 check error: the run's error
 hover (none)
 
 query "courses.lectures.week + courses.title"
-error annotation at 0-37: "operator '+' not supported for these types"
+error annotation at 0-37: "function '+' not supported for these types"
   1 | courses.lectures.week + courses.title
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "students.cohort = students.cohort"
-error annotation at 0-33: "operator '=' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 0-33: "function '=' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | students.cohort = students.cohort
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "students.cohort > 2023 and students.cohort < 2025"
-error annotation at 0-49: "operator 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 0-49: "function 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | students.cohort > 2023 and students.cohort < 2025
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
@@ -12495,14 +12495,14 @@ check error: the run's error
 hover (none)
 
 query "students.{c: cohort}.c + students.cohort"
-error annotation at 0-40: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 0-40: "function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | students.{c: cohort}.c + students.cohort
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "degrees.{d: it, x: degrees.{a: d.years.year + years.year}}"
-error annotation at 31-56: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 31-56: "function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | degrees.{d: it, x: degrees.{a: d.years.year + years.year}}
     |                                ^^^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
@@ -26223,28 +26223,28 @@ hover
   5-6 int
 
 query "[1, 2] + [3, 4]"
-error annotation at 0-15: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 0-15: "function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | [1, 2] + [3, 4]
     | ^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "xss.(it + it)"
-error annotation at 5-12: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 5-12: "function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | xss.(it + it)
     |      ^^^^^^^
 check error: the run's error
 hover (none)
 
 query "{a: rows.mark, b: [a, a].(it + a)}"
-error annotation at 26-32: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 26-32: "function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | {a: rows.mark, b: [a, a].(it + a)}
     |                           ^^^^^^
 check error: the run's error
 hover (none)
 
 query "[1, 2] = [1, 2]"
-error annotation at 0-15: "operator '=' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 0-15: "function '=' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | [1, 2] = [1, 2]
     | ^^^^^^^^^^^^^^^
 check error: the run's error
@@ -31122,7 +31122,7 @@ hover
   8-12 int@(B?, C)
 
 query "xs + marks"
-error annotation at 0-10: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 0-10: "function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | xs + marks
     | ^^^^^^^^^^
 check error: the run's error
@@ -36618,7 +36618,7 @@ check error: the run's error
 hover (none)
 
 query "students.cohort | it + it"
-error annotation at 18-25: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 18-25: "function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | students.cohort | it + it
     |                   ^^^^^^^
 check error: the run's error
@@ -42217,14 +42217,14 @@ hover
   11-14 int
 
 query "1?"
-error annotation at 0-2: "unary '?' not supported for this type"
+error annotation at 0-2: "function '?' not supported for this type"
   1 | 1?
     | ^^
 check error: the run's error
 hover (none)
 
 query "rows.mark?"
-error annotation at 0-10: "unary '?' not supported for this type"
+error annotation at 0-10: "function '?' not supported for this type"
   1 | rows.mark?
     | ^^^^^^^^^^
 check error: the run's error
@@ -42245,7 +42245,7 @@ check error: the run's error
 hover (none)
 
 query "int = int"
-error annotation at 0-9: "operator '=' not supported for these types"
+error annotation at 0-9: "function '=' not supported for these types"
   1 | int = int
     | ^^^^^^^^^
 check error: the run's error
@@ -42450,7 +42450,7 @@ check error: the run's error
 hover (none)
 
 query "list(int) = list(int)"
-error annotation at 0-21: "operator '=' not supported for these types"
+error annotation at 0-21: "function '=' not supported for these types"
   1 | list(int) = list(int)
     | ^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
@@ -44210,7 +44210,7 @@ hover
   26-28 struct@(A, B){week: int, title: text}
 
 query "{a: students.cohort, b: students.cohort}.(a + b)"
-error annotation at 42-47: "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
+error annotation at 42-47: "function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)"
   1 | {a: students.cohort, b: students.cohort}.(a + b)
     |                                           ^^^^^
 check error: the run's error

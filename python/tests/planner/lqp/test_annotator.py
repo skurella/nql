@@ -253,7 +253,7 @@ def test_a_tie_between_operator_signatures_is_ambiguous(parser: Parser) -> None:
         {"+": ScalarFunction("+", float_and_decimal, takes_null_and_error_elements=False)}
     )
     type_catalog = _type_catalog((INT, FLOAT), (INT, _DECIMAL))
-    with pytest.raises(AnnotationError, match="operator '\\+' is ambiguous for these types"):
+    with pytest.raises(AnnotationError, match="function '\\+' is ambiguous for these types"):
         _build("1 + 1", parser, functions=functions, type_catalog=type_catalog)
     plan = _build("1 + 1.5", parser, functions=functions, type_catalog=type_catalog)
     assert isinstance(plan, lqp.FunctionNode)
