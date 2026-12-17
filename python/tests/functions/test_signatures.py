@@ -49,11 +49,19 @@ def test_no_signature_is_rejected() -> None:
 
 def test_a_positional_parameter_has_no_default() -> None:
     with pytest.raises(AssertionError, match="positional and has a default"):
-        Parameter("left", INT, PassedBy.POSITION, Default.ALL_FIELDS, None)
+        Parameter(
+            name="left",
+            type=INT,
+            passed_by=PassedBy.POSITION,
+            default=Default.ALL_FIELDS,
+            example=None,
+        )
 
 
 def test_a_signature_takes_only_parameters_passed_by_position() -> None:
-    named = Parameter("left", INT, PassedBy.NAME, Default.ALL_FIELDS, None)
+    named = Parameter(
+        name="left", type=INT, passed_by=PassedBy.NAME, default=Default.ALL_FIELDS, example=None
+    )
     with pytest.raises(AssertionError, match="not passed by position"):
         Signature((named,), INT, _negate)
 

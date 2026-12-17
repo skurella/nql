@@ -29,7 +29,7 @@ class Default(Enum):
     IT_AS_VALUE = "it_as_value"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Parameter[Type]:
     """A parameter of a function: its name, its `type`, how a call passes it
     and, for a parameter passed by name, the argument a call that leaves it

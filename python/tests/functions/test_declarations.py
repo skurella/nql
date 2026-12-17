@@ -115,7 +115,9 @@ def test_a_list_function_declaring_a_positional_parameter_after_a_named_one_is_r
 
 def test_a_list_function_declaring_a_named_parameter_without_a_default_is_rejected() -> None:
     with pytest.raises(AssertionError, match="passed by name and has no default"):
-        _list_function_declaring(Parameter("by", None, PassedBy.NAME, None, None))
+        _list_function_declaring(
+            Parameter(name="by", type=None, passed_by=PassedBy.NAME, default=None, example=None)
+        )
 
 
 # --- ScalarFunction.build ----------------------------------------------------
