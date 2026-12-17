@@ -12,12 +12,7 @@ from nql.functions.declarations import (
     ScalarFunction,
 )
 from nql.functions.patterns import TypePattern
-from nql.functions.signatures import (
-    Default,
-    Parameter,
-    ParameterList,
-    PassedBy,
-)
+from nql.functions.signatures import Default, Parameter, ParameterList, PassedBy
 from nql.planner import ast, lqp
 from nql.planner.arguments import call_parameters
 from nql.planner.scope import (
@@ -307,7 +302,7 @@ class Builder:
                 pass
             case _:
                 raise AnnotationError(f"unknown {kind} {symbol!r}", span)
-        if not any(len(signature.parameters) == arity for signature in function.signatures):
+        if not any(entry.positional_count == arity for entry in function.signatures):
             raise AnnotationError(f"unknown {kind} {symbol!r}", span)
         return function
 
@@ -583,10 +578,10 @@ class Builder:
             span: Span,
         ) -> None:
             self._builder = builder
-            self._parameters = parameters
+            self._parameters = parameters.parameters
             # The argument the call gives for each parameter, by name.
             positional_parameter_names = [
-                p.name for p in parameters if p.passed_by is PassedBy.POSITION
+                p.name for p in self._parameters if p.passed_by is PassedBy.POSITION
             ]
             self._given: dict[str, ast.Expression] = {
                 **dict(zip(positional_parameter_names, positional, strict=True)),

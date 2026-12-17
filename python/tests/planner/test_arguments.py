@@ -30,7 +30,7 @@ def _function(name: str) -> Function:
 
 def _parameter_names(name: str, positional: int, *names: str) -> tuple[str, ...]:
     parameters = call_parameters(_function(name), positional, _named(*names), CALL_SPAN)
-    return tuple(parameter.name for parameter in parameters)
+    return tuple(parameter.name for parameter in parameters.parameters)
 
 
 def _error(name: str, positional: int, *names: str) -> tuple[str, Span]:

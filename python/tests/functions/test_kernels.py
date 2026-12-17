@@ -89,12 +89,3 @@ def test_an_aggregate_declaring_a_parameter_list_twice_is_rejected() -> None:
             ),
             takes_error_elements=False,
         )
-
-
-def test_an_aggregate_s_signature_names_its_parameter_operand() -> None:
-    with pytest.raises(AssertionError, match="signature names"):
-        Aggregate(
-            "sum",
-            (Signature(positional(element=ListPattern(INT)), INT, _fold),),
-            takes_error_elements=False,
-        )

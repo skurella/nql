@@ -81,7 +81,4 @@ class Aggregate:
 
     def __post_init__(self) -> None:
         check_signatures(self.name, self.signatures, minimum=1, maximum=1)
-        for signature in self.signatures:
-            names = tuple(parameter.name for parameter in signature.parameters)
-            assert names == (OPERAND,), f"{self.name}: signature names {names}, not ({OPERAND!r},)"
         bind_signatures(self, self.signatures)

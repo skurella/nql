@@ -71,11 +71,6 @@ def named_parameter(name: str, default: Default, example: str) -> Parameter[None
     )
 
 
-def positional_parameter_count(parameters: tuple[Parameter[Any], ...]) -> int:
-    """The number of `parameters` a call passes by position."""
-    return sum(parameter.passed_by is PassedBy.POSITION for parameter in parameters)
-
-
 @dataclass(frozen=True)
 class ParameterList:
     """The parameters of a function, which a call binds: each has a name,
@@ -146,13 +141,10 @@ class Signature[Declarer, Apply, Pattern: TypePattern, Result: ResultPattern](Pa
                 f"signature parameter {parameter.name!r} is not passed by position"
             )
 
-        # A variable is in one parameter only, and a result's variable is in it.
+        # A result's variable is in a parameter.
         parameter_variables = [
             variable for parameter in self.parameters for variable in variables_of(parameter.type)
         ]
-        assert len(set(parameter_variables)) == len(parameter_variables), (
-            f"signature {self.parameter_patterns} has a variable in more than one parameter"
-        )
         for variable in variables_of(self.result):
             assert variable in parameter_variables, (
                 f"signature result {self.result} has variable {variable.name} that no parameter has"
@@ -305,8 +297,7 @@ def check_signatures(
     maximum: int | None = None,
 ) -> None:
     """There is a signature, each has at least `minimum` parameters, and at
-    most `maximum` where there is one, no two have the same parameters, and
-    signatures with as many parameters name them alike."""
+    most `maximum` where there is one, no two have the same parameters."""
     assert signatures, f"{owner}: no signature"
     for signature in signatures:
         count = len(signature.parameters)
@@ -321,13 +312,3 @@ def check_signatures(
             )
     parameters = [signature.parameter_patterns for signature in signatures]
     assert len(parameters) == len(set(parameters)), f"{owner}: a signature is declared twice"
-
-    # Signatures with as many parameters name them alike, so a call binds the
-    # same parameters whichever of them it ends up with.
-    names_by_count: dict[int, tuple[str, ...]] = {}
-    for signature in signatures:
-        names = tuple(parameter.name for parameter in signature.parameters)
-        first = names_by_count.setdefault(len(names), names)
-        assert first == names, (
-            f"{owner}: signatures with {len(names)} parameter(s) name them differently"
-        )

@@ -5,22 +5,24 @@ through them; what a node holds for the executor is in
 `nql.functions.kernels`."""
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, ClassVar
 
 from nql.errors import AnnotationError, UnsupportedError, singleton_message
-from nql.functions.kernels import OPERAND, Aggregate, ScalarOp
+from nql.functions.kernels import (
+    OPERAND,
+    Aggregate,
+    AggregateSignature,
+    ScalarOp,
+    ScalarSignature,
+)
+from nql.functions.patterns import match as match_patterns
 from nql.functions.signatures import (
     Default,
     NoSignature,
     ParameterList,
     PassedBy,
-    Signature,
     SignatureChoice,
     choose_signature,
-    named_parameter,
-    positional_parameter,
 )
 from nql.planner import lqp
 from nql.span import Span
@@ -75,8 +77,8 @@ class Call(ABC):
     @abstractmethod
     def parameter_names(self) -> tuple[str, ...]:
         """The names of the parameters the call binds: those of the
-        function's `signatures_parameters` with as many passed by position as
-        the call gives, which agree on them."""
+        function's `signatures` with as many parameters passed by position
+        as the call gives arguments by position, which all name them alike."""
 
     @abstractmethod
     def uses_default_argument(self, name: str) -> bool:
@@ -147,49 +149,26 @@ class Function(ABC):
     one applied to each element of a list (`apply_argument`)."""
 
     name: str
+    signatures: tuple[ParameterList, ...]
 
-    @abstractmethod
-    def signatures_parameters(self) -> tuple[ParameterList, ...]:
-        """The parameter lists a call binds one of: a scalar function's and
-        an aggregate's are its signatures' parameters, and any other list
-        function has the one list of its `parameters`. Signatures with as many
-        parameters name them alike (`check_signatures` asserts it); their
-        parameters are all passed by position, without a default or an
-        `example`."""
+    def __post_init__(self) -> None:
+        # Signatures with as many parameters passed by position agree on
+        # all but their types, so a call binds the same parameters whichever
+        # of them it ends up with.
+        first_by_count: dict[int, list[tuple[str, PassedBy, Default | None, str | None]]] = {}
+        for signature in self.signatures:
+            facts = [
+                (parameter.name, parameter.passed_by, parameter.default, parameter.example)
+                for parameter in signature.parameters
+            ]
+            first = first_by_count.setdefault(signature.positional_count, facts)
+            assert first == facts, (
+                f"{self.name}: signatures with {signature.positional_count} positional"
+                " parameter(s) differ in more than their types"
+            )
 
     @abstractmethod
     def build(self, call: Call) -> lqp.LQPNode: ...
-
-
-def _parameters_of(
-    signatures: Iterable[Signature[Any, Any, Any, Any]],
-) -> tuple[ParameterList, ...]:
-    """The parameters of each of `signatures`."""
-    return tuple(signature.parameters for signature in signatures)
-
-
-def _check_list_function_parameters(parameters: ParameterList) -> None:
-    """Asserts that a list function's parameters have unique names, those
-    passed by position come before those passed by name, and each passed by
-    name has a default, which a call that leaves it out takes."""
-    names = tuple(parameter.name for parameter in parameters)
-    assert len(set(names)) == len(names), f"parameter names {names} repeat a name"
-
-    # Those passed by position come first.
-    positional = tuple(p for p in parameters if p.passed_by is PassedBy.POSITION)
-    named = tuple(p for p in parameters if p.passed_by is PassedBy.NAME)
-    if parameters != (*positional, *named):
-        after_named = parameters[parameters.index(named[0]) :]
-        late = next(p for p in after_named if p.passed_by is PassedBy.POSITION)
-        raise AssertionError(
-            f"parameter {late.name!r} is passed by position after one passed by name"
-        )
-
-    # Each passed by name has a default.
-    for parameter in named:
-        assert parameter.default is not None, (
-            f"parameter {parameter.name!r} is passed by name and has no default"
-        )
 
 
 @dataclass(frozen=True)
@@ -197,23 +176,21 @@ class ListFunction(Function):
     """A function that takes its input whole at its enclosing context K: an
     aggregate, `group`, `flatten` or `has_value`."""
 
-
-@dataclass(frozen=True)
-class ParametersListFunction(ListFunction):
-    """A list function that is not declared by signatures: `group`, `flatten`
-    or `has_value`. Each subclass declares the parameters all its instances
-    share as `parameters`, those passed by position before those passed by
-    name."""
-
-    parameters: ClassVar[ParameterList]
-
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        super().__init_subclass__(**kwargs)
-        if "parameters" in vars(cls):
-            _check_list_function_parameters(cls.parameters)
-
-    def signatures_parameters(self) -> tuple[ParameterList, ...]:
-        return (self.parameters,)
+    def assert_input_matches_declared(self, call: Call, input_type: NqlType) -> None:
+        """Asserts that the input a call's `build` accepted, as one list per
+        row of K and present where it is optional, matches the pattern of the
+        first parameter the function declares: its checks decide, and the
+        declaration documents them."""
+        (declared,) = self.signatures
+        match declared.parameters[0].type:
+            case None:
+                raise AssertionError(f"{self.name}: its input parameter has no pattern")
+            case pattern:
+                per_row = strip(input_type, len(call.context))
+                present = NqlType(per_row.kind, optional=False)
+                assert match_patterns((pattern,), (present,), call.type_catalog) is not None, (
+                    f"{self.name}: input {present} does not match its declared {pattern}"
+                )
 
 
 @dataclass(frozen=True)
@@ -225,8 +202,11 @@ class ScalarFunction(Function, ScalarOp):
     its signatures has parameters, one or more; `build` chooses the
     signature by the arguments' element types and builds a `FunctionNode`."""
 
-    def signatures_parameters(self) -> tuple[ParameterList, ...]:
-        return _parameters_of(self.signatures)
+    signatures: tuple[ScalarSignature, ...]
+
+    def __post_init__(self) -> None:
+        Function.__post_init__(self)
+        ScalarOp.__post_init__(self)
 
     def build(self, call: Call) -> lqp.LQPNode:
         arguments = tuple(call.argument(name) for name in call.parameter_names)
@@ -317,8 +297,14 @@ class AggregateFunction(ListFunction, Aggregate):
     handle all of them with the same code. A call binds the one parameter
     its signatures name alike."""
 
-    def signatures_parameters(self) -> tuple[ParameterList, ...]:
-        return _parameters_of(self.signatures)
+    signatures: tuple[AggregateSignature, ...]
+
+    def __post_init__(self) -> None:
+        Function.__post_init__(self)
+        Aggregate.__post_init__(self)
+        for signature in self.signatures:
+            names = tuple(parameter.name for parameter in signature.parameters)
+            assert names == (OPERAND,), f"{self.name}: signature names {names}, not ({OPERAND!r},)"
 
     def build(self, call: Call) -> lqp.LQPNode:
         """
@@ -422,14 +408,8 @@ def projected_value(node: lqp.LQPNode) -> lqp.LQPNode:
 
 
 @dataclass(frozen=True)
-class GroupFunction(ParametersListFunction):
+class GroupFunction(ListFunction):
     """Partitions the immediate elements of its input by a key, `group`."""
-
-    parameters = (
-        positional_parameter("input", None),
-        named_parameter("by", Default.ALL_FIELDS, "{status}"),
-        named_parameter("into", Default.IT_AS_VALUE, "{n: count(it)}"),
-    )
 
     def build(self, call: Call) -> lqp.LQPNode:
         """`group(x, by: {k1, k2})`. The `by:` struct is the key: it
@@ -474,6 +454,8 @@ class GroupFunction(ParametersListFunction):
             )
         # Of an optional list, the groups are null where the list is.
         optional_list = is_optional_at(input_type, len(call.context))
+
+        self.assert_input_matches_declared(call, input_type)
 
         # Evaluate the key per element.
         key_lqp = call.apply_argument("by", to=input_lqp)
@@ -635,10 +617,8 @@ class GroupFunction(ParametersListFunction):
 
 
 @dataclass(frozen=True)
-class FlattenFunction(ParametersListFunction):
+class FlattenFunction(ListFunction):
     """Concatenates every axis of its input past K into one list, `flatten`."""
-
-    parameters = (positional_parameter("input", None),)
 
     def build(self, call: Call) -> lqp.LQPNode:
         """`flatten(x)` concatenates every axis of `x` past the enclosing
@@ -662,6 +642,7 @@ class FlattenFunction(ParametersListFunction):
         # Of an optional list, the result is null where the list is; a null
         # inner list adds no elements.
         optional_list = is_optional_at(input_type, len(context))
+        self.assert_input_matches_declared(call, input_type)
         return lqp.FlattenNode(
             # Concatenating keeps the elements as they are.
             output_type=wrap(
@@ -673,10 +654,8 @@ class FlattenFunction(ParametersListFunction):
 
 
 @dataclass(frozen=True)
-class HasValueFunction(ParametersListFunction):
+class HasValueFunction(ListFunction):
     """`has_value(x)`: whether `x` is present."""
-
-    parameters = (positional_parameter("operand", None),)
 
     def build(self, call: Call) -> lqp.LQPNode:
         """`has_value(x)` tests the outermost `?` of `x` going inward from

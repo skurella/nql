@@ -38,7 +38,14 @@ from nql.functions.patterns import (
     TypePattern,
     TypeVariable,
 )
-from nql.functions.signatures import Parameter, Signature, positional_parameter
+from nql.functions.signatures import (
+    Default,
+    Parameter,
+    ParameterList,
+    Signature,
+    named_parameter,
+    positional_parameter,
+)
 from nql.types.default_catalog import FLOAT, INT, TEXT
 from nql.types.element import BOOL, TYPE, PrimitiveType
 from nql.values import ListKind, TypeValue, Value, error_among
@@ -393,9 +400,24 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
         signatures=(Signature(_operand(ListPattern(BOOL)), BOOL, _apply_all),),
         takes_error_elements=True,
     ),
-    "group": GroupFunction("group"),
-    "flatten": FlattenFunction("flatten"),
-    "has_value": HasValueFunction("has_value"),
+    "group": GroupFunction(
+        "group",
+        signatures=(
+            ParameterList(
+                (
+                    positional_parameter("input", ListPattern(T)),
+                    named_parameter("by", Default.ALL_FIELDS, "{status}"),
+                    named_parameter("into", Default.IT_AS_VALUE, "{n: count(it)}"),
+                )
+            ),
+        ),
+    ),
+    "flatten": FlattenFunction(
+        "flatten", signatures=(ParameterList((positional_parameter("input", ListPattern(T)),)),)
+    ),
+    "has_value": HasValueFunction(
+        "has_value", signatures=(ParameterList((positional_parameter("operand", T),)),)
+    ),
 }
 
 # What the LQP builder uses when given no function catalog.

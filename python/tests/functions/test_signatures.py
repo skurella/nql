@@ -291,15 +291,8 @@ def test_a_result_variable_is_in_a_parameter() -> None:
 
 
 def test_a_variable_is_in_one_parameter_only() -> None:
-    with pytest.raises(AssertionError, match="a variable in more than one parameter"):
+    with pytest.raises(AssertionError, match="repeat a variable"):
         Signature(positional(left=T, right=T), T, _add)
-
-
-def test_a_signature_with_the_same_number_of_parameters_names_them_alike() -> None:
-    first: ScalarSignature = Signature(positional(left=INT, right=INT), INT, _add)
-    second: ScalarSignature = Signature(positional(a=FLOAT, b=FLOAT), FLOAT, _add)
-    with pytest.raises(AssertionError, match="name them differently"):
-        check_signatures("+", (first, second), minimum=1)
 
 
 def test_a_call_signature_has_the_types_its_declared_patterns_match() -> None:
