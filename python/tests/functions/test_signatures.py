@@ -27,16 +27,24 @@ def _negate(a: Value) -> Value:
 
 
 def test_a_signature_with_the_wrong_number_of_parameters_is_rejected() -> None:
-    with pytest.raises(AssertionError, match=r"takes 1 parameter\(s\), not one of \[2\]"):
+    with pytest.raises(AssertionError, match=r"takes 1 parameter\(s\), fewer than 2"):
         signature: Signature[ScalarOp, ScalarApply] = Signature(
             positional(operand=INT), INT, _negate
         )
-        check_signatures("-", (signature,), frozenset({2}))
+        check_signatures("-", (signature,), minimum=2)
+
+
+def test_a_signature_with_too_many_parameters_is_rejected() -> None:
+    signature: Signature[ScalarOp, ScalarApply] = Signature(
+        positional(left=INT, right=INT), INT, _add
+    )
+    with pytest.raises(AssertionError, match=r"takes 2 parameter\(s\), more than 1"):
+        check_signatures("-", (signature,), minimum=1, maximum=1)
 
 
 def test_no_signature_is_rejected() -> None:
     with pytest.raises(AssertionError, match="no signature"):
-        check_signatures("nothing", (), frozenset({1, 2}))
+        check_signatures("nothing", (), minimum=1)
 
 
 def test_a_positional_parameter_has_no_default() -> None:
