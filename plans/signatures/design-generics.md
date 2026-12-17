@@ -1,6 +1,6 @@
 # Generic signatures: design
 
-Status: draft, revised after review round 3. Branch `generic-signatures-design`, on `main` at
+Status: draft, revised after review round 4. Branch `generic-signatures-design`, on `main` at
 `54fecf4` (#182).
 
 ## 1. Goal
@@ -79,10 +79,10 @@ matched against depends on the kind of function. No query's meaning changes: thi
 declarations are read.
 
 - **A scalar function's parameter** is matched against one element as the function applies to it.
-  The rules for optional operands and lists in `docs/language/operators.md` (pointwise application
-  through the one argument with lists past `K`, the others lifted to it; a null operand gives null)
-  are applied first and unchanged: the argument's lists and every `?` on its way to the element are
-  removed, and the element's own `?` too. So `1 + students.cohort` matches `+(left: int, right:
+  As on `main`, a pattern is matched against the element's primitive (`element_kind`: every list
+  and `?` on the way removed), and then the rules for optional operands and lists in
+  `docs/language/operators.md` apply unchanged (pointwise application through the one argument with
+  lists past `K`, the others lifted to it; a null operand gives null). So `1 + students.cohort` matches `+(left: int, right:
   int) -> int` per cohort, and `mark = 2.5` matches `=(left: float, right: float)` with `mark`
   converted; whether the result is optional is decided by those rules, as today.
 - **A list function's parameter** is matched against the argument per row of `K`: the part of its
@@ -118,14 +118,16 @@ class ListPattern:
 
 @dataclass(frozen=True)
 class TypeVariable:
-    """`T`: stands for one whole type that each call decides, `?` included."""
+    """`T`: stands for one whole type that each call decides, `?` included.
+    A variable in a result appears in a parameter (asserted)."""
     name: str
 
 
 type TypePattern = PrimitivePattern | ListPattern | TypeVariable
 ```
 
-- **Where `?` may appear.** Only on a primitive in a result: `min(list(int)) -> int?`. A parameter's pattern holds
+- **Where `?` may appear.** Only on a primitive in a result: `min(list(int)) -> int?`. `T?` in a
+  result (the docs write `min, max | T | T?`, `aggregates.md:74`) is deferred with decision 4. A parameter's pattern holds
   no `?` (asserted where a signature is declared): no function needs one, and a `?` in a parameter
   needs a rule of its own (Kotlin, Swift and C# let a `T?` parameter take a `T` as well), decided
   when a function needs it.
@@ -134,11 +136,16 @@ type TypePattern = PrimitivePattern | ListPattern | TypeVariable
 - **Who creates it.** Declarations in `functions/default_catalog.py`, through `PrimitivePattern`,
   `ListPattern` and `TypeVariable` directly or small local helpers named for what they declare
   (`_operand`, as today). **Who reads it.** `match` (4.3), and the error messages (4.7).
-- **Relation to `NqlType` and `TypeValue`** (context). `NqlType` holds alignments; `TypeValue`
+- **Relation to `NqlType` and `TypeValue`** (decision 3). `NqlType` holds alignments; `TypeValue`
   (with `ListKind`, #182) is a type as a value, without alignments, and its text is how the
-  language writes a type (`list(int?)?`). A pattern adds variables. It could instead be `TypeValue`
-  with a variable kind; kept separate because a value never holds a variable and a declaration is
-  never a value. `TypeValue`'s text is the precedent for printing a pattern.
+  language writes a type (`list(int?)?`). A pattern is a type without alignments plus variables.
+  - *Separate `TypePattern` (recommended).* A value never holds a variable, so `TypeValue` and the
+    executor never meet one; a declaration never needs to be a value. Cost: a third type
+    representation, and the later error texts need a printer for it (`TypeValue`'s text is the
+    precedent).
+  - *`TypeValue` with a variable kind.* One representation of "a type without alignments" and one
+    printer. Cost: every reader of a `TypeValue` (the `list` and `?` type functions, `==` on types,
+    the executor) must handle or rule out a variable, which no query can produce.
 
 ### 4.3 Matching (implementation)
 
@@ -147,10 +154,15 @@ def match(
     patterns: tuple[TypePattern, ...],
     arguments: tuple[NqlType, ...],
     type_catalog: TypeCatalog,
-) -> Match | Mismatch:
-    """How `arguments` fit `patterns`. A `Match` holds the substitution and,
-    per argument, the implicit conversion it needs or None; a `Mismatch`
-    says which argument does not fit."""
+) -> Match | None:
+    """How `arguments` match `patterns`, or None where they do not."""
+
+
+@dataclass(frozen=True)
+class Match:
+    substitution: Mapping[TypeVariable, NqlType]
+    # Per argument, the implicit conversion it needs, or None.
+    conversions: tuple[Conversion | None, ...]
 ```
 
 The rules, applied to what 4.1 matches:
@@ -181,8 +193,11 @@ alignments for the result's first lists (`with_fresh_first_lists`), as today.
 **Ranking.** `choose_signature` keeps its rule: of the signatures that match, the one needing the
 fewest conversions; a tie is an error. A function does not declare both a signature with a
 variable and one without for the same number of parameters (asserted), so no tie between them can
-arise; section 7 lists the ranking rule as a question for the first function that needs it. Its
-own filter by number of parameters goes: it gets the candidates binding found (4.6).
+arise; section 7 lists the ranking rule as a question for the first function that needs it.
+`choose_signature` is the one entry point from a function's signatures, the argument types (4.1)
+and the type catalog to a call signature: it returns a `SignatureChoice` (the call signature and
+the conversions) or `NoSignature`. Tests that build nodes by hand go through it, as they go through
+`signature_for` today.
 
 ### 4.4 `Signature` and `CallSignature` (implementation)
 
@@ -198,31 +213,35 @@ class Signature[Declarer, Apply]:
 
 @dataclass(frozen=True)
 class CallSignature[Declarer, Apply]:
-    """A kernel function's signature as one call uses it: the function, the
-    types its parameters matched (after any conversion, as 4.1 describes per
-    kind of function: one element for a scalar function, the argument per
-    row of K for an aggregate), the result type with the substitution
-    applied, and the implementation the executor calls."""
-    declared_by: Declarer
+    """A declared signature instantiated for one call: its parameter and
+    result patterns with the substitution applied, after any conversion.
+    Null propagation is not in it: it is in the node's output type."""
+    declared: Signature[Declarer, Apply]
     parameters: tuple[Parameter[NqlType], ...]
     result: NqlType
+    # The declared signature's, unless the call wraps it (variadic
+    # parameters pass named arguments as keywords).
     apply: Apply
+
+    @property
+    def declared_by(self) -> Declarer:
+        return self.declared.declared_by
 ```
 
-- `CallSignature` holds `apply` itself rather than reading it from a declared signature: the
-  variadic-parameters work computes its own `apply` (named arguments passed as keywords), and in PR
-  1 `count` and `single` have no declared signature to point at.
-- **Node invariants.** `FunctionNode` checks that its call signature's `declared_by` is a scalar
-  function with a signature whose `apply` the call signature's is or wraps (dropped if variadic
-  makes it unrecognisable; it replaces today's "one of the function's signatures"), that each
-  parameter's type is its argument's element with `?` removed, and that the result's kind is its
-  output's element kind; whether the output is optional is checked as today. `AggregateNode` checks
-  that `parameters[0]`'s type is its operand per row of `K`, apart from alignments, and that its
-  output per row of `K` is `result` apart from the fresh first lists, as it checks `element` and
-  `result` today.
-- It is `AggregateSignature` generalised: `element` becomes `parameters[0]`'s type, which is the
-  whole list per row of `K`.
-- The scalar functions' `ScalarSignature` that the sort work plans is the same record.
+- **One meaning for both nodes.** The types are always the declaration instantiated. A scalar
+  function's patterns are primitives, so its parameters and result are non-optional primitives:
+  `1 + mark` holds result `int`, and the node's output is `int?` by null propagation. An
+  aggregate's are what its patterns say: `avg` holds parameter `list(float)` and result `float?`,
+  since `avg` declares `-> float?`.
+- **Node invariants.** `FunctionNode` checks, as today, that `declared` is one of its function's
+  signatures, that each parameter's type is its argument's element kind, and that the result's kind
+  is its output's element kind. `AggregateNode` checks that `parameters[0]`'s type is its operand
+  per row of `K` apart from alignments, and that its output per row of `K` is `result` apart from
+  the fresh first lists, as it checks `element` and `result` today. Holding `declared` lets a node
+  re-check with `match` later; `main`'s "not re-checked" comment stays true for now.
+- It is `AggregateSignature` generalised (`element` becomes `parameters[0]`'s type, the whole list
+  per row of `K`), the scalar functions' `ScalarSignature` the sort work plans, and the variadic
+  branch's `CallSignature`, which already holds `declared` and its own `apply`.
 - For `and` and `or`, whose kernel takes null elements (`takes_null_and_error_elements`), the
   parameters say `bool` though the kernel may get `null`; that flag says so, as today.
 
@@ -245,8 +264,8 @@ def _operand(pattern: TypePattern) -> tuple[Parameter[TypePattern], ...]:
 "sum": AggregateFunction(
     "sum",
     signatures=(
-        Signature(_operand(ListPattern(INT_, optional=False)), INT_, _typed_fold(int, _sum_from(0))),
-        Signature(_operand(ListPattern(FLOAT_, optional=False)), FLOAT_, _typed_fold(float, _sum_from(0.0))),
+        Signature(_operand(ListPattern(INT_)), INT_, _typed_fold(int, _sum_from(0))),
+        Signature(_operand(ListPattern(FLOAT_)), FLOAT_, _typed_fold(float, _sum_from(0.0))),
     ),
     takes_error_elements=False,
 ),
@@ -263,7 +282,7 @@ The rest, in the docs' notation:
 | `avg` | `avg(operand: list(float)) -> float?` |
 | `any`, `all` | `(operand: list(bool)) -> bool` |
 | scalar functions | as today, each type a primitive pattern: `+(left: int, right: int) -> int`, … |
-| `has_value` | parameters only: `(operand: T)` (decision 2) |
+| `has_value` | parameters only: `(operand: T)` (decision 1) |
 | `flatten` | parameters only: `(input: list(T))` (`list(list(T))` would reject `flatten(nested)`) |
 | `group` | parameters only: `(input: list(T), by:, into:)`, `by:` and `into:` untyped |
 
@@ -271,7 +290,7 @@ What goes: `CountFunction`, `SingleFunction`, `ScalarAggregateFunction` (one `Ag
 with `signatures`), `optional_result` (the result pattern says `?`), `Aggregate.signature_for`,
 `AggregateSignature`, `positional_parameter`, `signatures_parameters()`.
 
-**`group`, `flatten`, `has_value` (decision 2 for the owner).** They have no result a pattern can
+**`group`, `flatten`, `has_value` (decision 1 for the owner).** They have no result a pattern can
 describe and no `apply`:
 
 - `group`'s result is built from its `by:` and `into:` structs; it needs its input's elements to be
@@ -281,31 +300,46 @@ describe and no `apply`:
 - `has_value` resolves the outermost `?` going inward from `K` (#185): `has_value(marks)` is one
   bool per mark, and `has_value(mark)` is one bool.
 
-So each declares typed parameters, which binding reads and `match` checks, and its `build` types the
-rest. The alternative, a `Signature` with `result=None` and `apply=None`, is what
-`design-call-binding.md` (Alternative 3) rejected as temporary structure; for these three it would
-be permanent, which is worse.
+Their `build`'s checks are stricter than any pattern here (`list(T)` matches `flatten(students)`,
+`group(courses.lectures.week)` and `group(courses.lectures, by: {week})`, which `main` rejects;
+`T` matches anything), so those checks stay as they are and still decide. The declared types say
+what binding and readers rely on, and the builder asserts that every call these functions accept
+matches them, so the declarations cannot drift from `build`.
+
+How they are declared (decision 1):
+
+- *Parameters only (recommended).* `group`, `flatten`, `has_value` declare one typed parameter
+  list; kernel functions declare `signatures`. What binding reads is `parameter_lists` (4.6). Cost:
+  your target "`signatures_parameters()` becomes `function.signatures`" holds for kernel functions
+  only.
+- *A parameters-only base that `Signature` extends.* `ParameterList(parameters)`, and
+  `Signature(ParameterList)` adds `result` and `apply`; every function has
+  `signatures: tuple[ParameterList, ...]`, kernel functions' all `Signature`s. Keeps
+  `function.signatures` for all. Cost: readers that need a result or `apply` narrow with `match` on
+  the class.
+- *A `Signature` with `result=None` and `apply=None`*, which `design-call-binding.md` (Alternative
+  3) rejected as temporary; for these three it would be permanent. Not recommended.
 
 ### 4.6 What replaces `signatures_parameters()` (implementation)
 
 Every `Function` has `parameter_lists: tuple[tuple[Parameter[TypePattern | None], ...], ...]`: a
 kernel function's are its signatures' parameters, the others declare one list. (`None` is only
-`group`'s `by:` and `into:`.)
+`group`'s `by:` and `into:`.) Under decision 1's second option this is `function.signatures`.
 
 - `call_parameters` (`planner/arguments.py`) returns the **candidate lists**: those with as many
   parameters passed by position as the call gives. Lists with the same number of parameters name
   them alike and agree on `passed_by`, `default` and `example` (asserted, moved from
   `ScalarFunction.__post_init__` to `Function`); only their types differ (`sum`, `-`). `Call` reads
-  names, `passed_by`, `default` and `example` from them as it does today, and the function's
-  `build` gives the candidates to `choose_signature`.
+  names, `passed_by`, `default` and `example` from them as it does today.
 - `Builder._operator` checks the same lists. The variadic-parameters work later expands a list per
   call here.
 
 ### 4.7 Errors when no declaration matches
 
-**In this work (implementation): `main`'s texts and error kinds stay.** On a mismatch, the function
-runs `main`'s hand checks, in `main`'s order, to say why; they are no longer what decides whether a
-call is accepted. So every refactor keeps every message and whether it is an annotation error or
+**In this work (implementation; decision 2): `main`'s texts and error kinds stay.** For kernel
+functions, on a mismatch the function runs `main`'s hand checks, in `main`'s order, to say why;
+they no longer decide whether a call is accepted. For `group`, `flatten`, `has_value` the checks
+stay as they are (4.5). So every refactor keeps every message and whether it is an annotation error or
 "not supported yet", which `querydiff` checks. Examples it must keep: `sum(courses.lectures.title)`
 "not supported for this type" but `sum(courses.lectures.week)` "flatten first"; `any(marks)` and
 `sum(marks)` differ; `sum(mark)` "nothing to fold"; `count(zs)` "not supported yet";
@@ -322,6 +356,13 @@ types in the language's syntax, including structs (hover writes `{name: text}`, 
 (`flatten first`, `not optional`, `nothing to fold beneath the enclosing context`) go. It also makes
 visible that `int` in `+(int, int)` takes `int?` and lists while in `sum(list(int))` it takes
 neither (4.1).
+
+**Cost of keeping the texts until then.** Telling `main`'s aggregate messages apart needs `main`'s
+element-kind choice, which looks inside the list pattern, ignores lists and `?`, and asks whether
+any signature takes the element's primitive: the body of today's
+`ScalarAggregateFunction.signature_for`, about 30 lines, kept as the diagnosis beside `match`. It is
+deleted only when the derived texts land. The alternative is to derive the texts in PR 1, making it
+a behaviour change rather than a refactor.
 
 ## 5. How languages in common use do it (context)
 
@@ -341,10 +382,10 @@ neither (4.1).
 - **Variadic parameters** (to be redone on `main` by the parent session): its call signature, with
   a variadic parameter expanded per argument, is the record of 4.4.
 - **sort's refactor** plans `ScalarOp.signature_for` returning a `ScalarSignature` with
-  `Parameter[NqlType]`: the record of 4.4, and the hand-typing that PR 2 removes from aggregates.
+  `Parameter[NqlType]`: the record of 4.4, and the hand-typing that PR 1 removes from aggregates.
   Which lands first is the orchestrator's to propose (AGENTS.md: features wait for the refactor that
   reshapes them).
-- Three efforts need `CallSignature`: shared groundwork, proposed as its own first PR.
+- Three efforts need `CallSignature`: it lands in PR 1 (section 8), which variadic parameters and sort then build on.
 
 ## 7. For the first function with a variable in several parameters (not this work)
 
@@ -357,33 +398,38 @@ Swift's `T: Comparable`) and "`T` is a struct" for `group` come then too.
 
 ## 8. PR split (recommendation)
 
-1. **Refactor: one call signature.** `CallSignature` (4.4), held by `FunctionNode` and
-   `AggregateNode`; `AggregateSignature` goes; `signature_for` returns a call signature. No
-   patterns yet. Shared groundwork for generics, variadic parameters and sort.
-2. **Refactor: kernel functions declared by type patterns.** `TypePattern`, `match`; `Signature`
-   over patterns; one `AggregateFunction`; `count` and `single` declare `list(T)`;
+1. **Refactor: kernel functions declared by type patterns.** `TypePattern`, `match`; `Signature`
+   over patterns; `CallSignature` (4.4) held by `FunctionNode` and `AggregateNode`; one
+   `AggregateFunction`; `count` and `single` declare `list(T)`; `AggregateSignature`,
    `CountFunction`, `SingleFunction`, `ScalarAggregateFunction`, `signature_for` go. `main`'s
-   hand checks become the diagnosis after a mismatch (4.7): no text changes.
-3. **Refactor: typed parameters for every function.** `parameter_lists`; `group`, `flatten`,
-   `has_value` declare typed parameters, checked by `match`, their hand checks the diagnosis after
-   a mismatch; `signatures_parameters()` and `positional_parameter` go; `None` stays only for
-   `group`'s `by:` and `into:`; binding returns the candidate lists.
+   hand checks become the diagnosis after a mismatch (4.7): no text changes. `CallSignature` is the
+   groundwork variadic parameters and sort need; it cannot land alone, since `count` and `single`
+   have no declared signature before this PR.
+2. **Refactor: typed parameters for every function.** `parameter_lists` (or `signatures`, decision
+   1); `group`, `flatten`, `has_value` declare typed parameters, their checks unchanged and an
+   assert that an accepted call matches; `signatures_parameters()` and `positional_parameter` go;
+   `None` stays only for `group`'s `by:` and `into:`; binding returns the candidate lists.
 
 Later: the derived error texts (4.7), a behaviour change of its own.
 
 Each refactor compares the playground's outputs (plan text, plan graph, hover types, results,
 errors) on `origin/main` and the branch for every query in `python/tests` and the web examples, and
-runs `tools/querydiff.py compare origin/main` with generated queries, since PRs 2 and 3 replace
-accept/reject logic.
+runs generated queries on `origin/main` and the branch, since both PRs replace accept/reject
+logic: `tools/querydiff.py compare origin/main`, plus a grid of every list function over every
+catalog path and form on all three catalogs (`querydiff` generates no `flatten` or `has_value` and
+nothing on the optional catalog; a review round ran such a grid, about 28,000 queries, against a
+model of the matching).
 
 ## 9. Decisions for the owner
 
-1. **(implementation)** `group`, `flatten`, `has_value` declare typed parameters only, not
-   signatures, so not every function has `signatures`; `parameter_lists` replaces
-   `signatures_parameters()` (4.5, 4.6). Recommended. First: it changes your stated target.
-2. **(implementation)** The PR split, with the call signature first as shared groundwork, and
-   `main`'s error texts kept through the refactors (4.7, 8). Recommended.
-3. **(language, deferred)** How several arguments decide one `T`, and a `?` in a parameter: not
-   needed by this work; decided with sort's `=(T, T)` (4.3, 7). Recommended to defer.
-4. **(language, later)** Error texts derived from the declarations (4.7): its own proposal after the
-   refactors.
+1. **(implementation)** How `group`, `flatten`, `has_value` are declared (4.5): parameters only
+   (recommended), or a parameters-only base that `Signature` extends so every function keeps
+   `signatures`. First: it decides what replaces `signatures_parameters()`, your stated target.
+2. **(implementation)** `main`'s error texts kept through the refactors, at the cost of a
+   30-line diagnosis beside `match` until the derived texts land (4.7). Recommended.
+3. **(implementation)** `TypePattern` separate from `TypeValue` (4.2). Recommended.
+4. **(language, deferred)** How several arguments decide one `T`, a `?` in a parameter, `T?` in a
+   result: not needed by this work; decided with sort's `=(T, T)` (4.3, 7).
+5. **(language, later)** Error texts derived from the declarations (4.7), its own proposal.
+
+Settled by the design, not asked: what nodes hold (`CallSignature`, 4.4), and the PR split (8).
