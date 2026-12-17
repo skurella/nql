@@ -11,6 +11,7 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 - Other orchestrators: web (session_01K7W2LYmQ4y7JdoJzxV98CZ), Rust port (session_01K7W2LZjAtXJefNyVxubmiK).
 
 - `??` / has_value / `!` on a list's optional elements (session_01K7W2LbAzT2kgbstWhQDFcC), child of the optional session: the owner chose A2 (resolve the outermost `?` from the outside in). Own PR off main; #135 rebases on it. Settles the `customers.phone!` question.
+- generic signatures (session_01K7W2LYRTWAw4Mqrdh197F4), child of the type catalog session: count(list(T)) -> int, single(list(T)) -> T, one declaration per aggregate. Overlaps sort's declarations (told sort) and "one equality and one order".
 
 ## Rules PR
 - #177 (rules-plans-in-git) is open. #146 merged as 8b8e68e.
