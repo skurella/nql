@@ -6252,7 +6252,7 @@
     null
   '''
 # ---
-# name: test_optional[single(ys)]
+# name: test_optional[single(ys)0]
   '''
   query: single(ys)
   ast:
@@ -6264,6 +6264,34 @@
     %1 = aggregate single %0 : int?
   result:
     null
+  '''
+# ---
+# name: test_optional[single(ys)1]
+  '''
+  query: single(ys)
+  ast:
+    call "single" @0:10
+      name_ref "ys" @7:9
+  type: int?
+  plan:
+    %0 = scan 'ys' : int @ (A?,)
+    %1 = aggregate single %0 : int?
+  result:
+    null
+  '''
+# ---
+# name: test_optional[single(zs)]
+  '''
+  query: single(zs)
+  ast:
+    call "single" @0:10
+      name_ref "zs" @7:9
+  type: int?
+  plan:
+    %0 = scan 'zs' : int @ (A?,)
+    %1 = aggregate single %0 : int?
+  execution error:
+    single needs exactly one element, got 2 elements
   '''
 # ---
 # name: test_optional[sum(grid)]

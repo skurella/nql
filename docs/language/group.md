@@ -85,6 +85,9 @@ order.{
 - `month(created)` in the `by:` example above: there are no scalar
   functions yet ([functions](functions.md)).
 - `group` over a list with optional elements.
+- A step inside `by:` or `into:` of a `group` of an optional list, as in
+  `group(opt_rows, by: {k2: it.k})`
+  ([optional values](optional-values.md#not-implemented-yet)).
 - Grouping by a cast ([casts](casts.md)):
 
   ```

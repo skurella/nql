@@ -35274,6 +35274,26 @@ hover
   8-19 int?@(A)
   12-18 int@(A, B?)
 
+query "single(ys)"
+plan
+  %0 = scan 'ys' : int @ (A?,)
+  %1 = aggregate single %0 : int?
+graph root %1
+  %0 scan "ys"  : int @ (A?,)  alignments (A)  span 7-9  tree int@(A?)
+  %1 aggregate "single"  : int?  span 0-10  tree int?
+  %0 -> %1 operand
+result type int?
+result null
+hover
+  0-10 int?
+  7-9 int@(A?)
+
+query "single(zs)"
+error execution at (none): "single needs exactly one element, got 2 elements"
+hover
+  0-10 int?
+  7-9 int@(A?)
+
 query "any(zs)"
 error annotation at 0-7: "aggregate 'any' not supported for this type"
   1 | any(zs)

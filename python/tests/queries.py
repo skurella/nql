@@ -1620,6 +1620,8 @@ OPTIONAL_QUERIES = Queries(
         "avg(ys)",
         "people.(min(scores))",
         "people.(max(scores))",
+        "single(ys)",
+        "single(zs)",
         # Its elements are checked as for a present list: these are
         # annotation errors.
         "any(zs)",

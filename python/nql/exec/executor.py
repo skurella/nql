@@ -227,9 +227,10 @@ def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) 
     """Once per row of the aggregate's enclosing context K, the first
     `context_depth` axes, reduces the list there with `signature.apply`: its
     elements are the values on the operand's next axis, lists when the
-    operand has more axes. A list that is an error value gives that error;
-    so does an element that is one, unless the aggregate takes error
-    elements. An `apply` that raises gives an error value."""
+    operand has more axes. A list that is null gives null, and one that is
+    an error value gives that error; so does an element that is one, unless
+    the aggregate takes error elements. An `apply` that raises gives an error
+    value."""
 
     def fold(operand_row: Value) -> Value:
         if isinstance(operand_row, ErrorValue):

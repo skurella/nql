@@ -492,8 +492,9 @@ class AggregateNode(AbstractLQPNode):
     starts with `K` and is longer; any axes past the folded one belong to
     its elements. `signature` is its aggregate's (`declared_by`) for those
     elements (`signature_for`). The output's cardinality starts with `K`
-    too, and its type per row of `K` is the signature's `result`, which may
-    be a list (`single`), whose axes then follow `K`. The result's first
+    too, and its type per row of `K` is the signature's `result`, made
+    optional when the folded list is, which may be a list (`single`), whose
+    axes then follow `K`. The result's first
     lists (`first_lists`) leave the rows of the folded list they were in, so
     the node mints a fresh alignment for each, one per alignment they had;
     what is inside them keeps its alignments."""
@@ -538,7 +539,6 @@ class AggregateNode(AbstractLQPNode):
         output_per_row = strip(self.output_type, depth)
         # Of an optional list, the output is null where the list is.
         if optional_list:
-            assert output_per_row.optional, "AggregateNode of an optional list is not optional"
             result = NqlType(result.kind, optional=True)
         assert same_type(output_per_row, result, alignments=False), (
             f"AggregateNode output {self.output_type} is not its signature's result: {result}"

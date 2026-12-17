@@ -4,7 +4,6 @@ the list is null."""
 import pytest
 
 from nql.catalog import SchemaCatalog
-from nql.exec.executor import Executor
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from nql.types.cardinality import Axis
@@ -12,11 +11,12 @@ from nql.types.default_catalog import INT
 from nql.types.element import FieldDef, StructType
 from nql.types.type import NqlType, wrap
 from nql.values import Value
-from tests.catalogs import build_optional_catalog, table_alignment
+from tests.catalogs import table_alignment
+from tests.type_checked_executor import TypeCheckedExecutor
 
 
 def _run(source: str, catalog: SchemaCatalog) -> Value:
-    return Executor(catalog).execute(Builder(catalog).build(Parser().parse(source)))
+    return TypeCheckedExecutor(catalog).execute(Builder(catalog).build(Parser().parse(source)))
 
 
 def _null_lists_catalog() -> SchemaCatalog:
@@ -38,16 +38,6 @@ def _null_lists_catalog() -> SchemaCatalog:
     return catalog
 
 
-# Each query with its result on the optional catalog. `people` is Ada
-# (scores [3, 4]), Bo (scores null) and Cy (scores []).
-ON_THE_OPTIONAL_CATALOG: list[tuple[str, Value]] = [
-    ("people.(count(scores))", [2, None, 0]),
-    ("people.(sum(scores))", [7, None, 0]),
-    ("people.(max(scores))", [4, None, None]),
-    ("count(ys)", None),
-    ("count(zs)", 2),
-]
-
 # Each query with its result on a catalog of null optional lists.
 ON_NULL_LISTS: list[tuple[str, Value]] = [
     ("count(ns)", None),
@@ -57,11 +47,6 @@ ON_NULL_LISTS: list[tuple[str, Value]] = [
     ("flatten(nns)", None),
     ("count(flatten(nns))", None),
 ]
-
-
-@pytest.mark.parametrize(("source", "expected"), ON_THE_OPTIONAL_CATALOG)
-def test_a_null_list_gives_null(source: str, expected: Value) -> None:
-    assert _run(source, build_optional_catalog()) == expected
 
 
 @pytest.mark.parametrize(("source", "expected"), ON_NULL_LISTS)
