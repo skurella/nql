@@ -45915,46 +45915,6 @@ hover
   11-15 text@(A)
   17-22 text?@(A)
 
-query "customers.{name, phone: phone ?? \\"none\\"}"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "name" : text @ (A,)
-  %2 = field_access %0 "phone" : text? @ (A,)
-  %3 = literal 'none' : text
-  %4 = lift %3 to %0 zip_depth 0 depth 1 : text @ (A,)
-  %5 = coalesce %2 %4 : text @ (A,)
-  %6 = struct {name: %1, phone: %5} : {name: text, phone: text} @ (A,)
-  %7 = projection %6 over %0 depth 1 : {name: text, phone: text} @ (A,)
-graph root %7
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "name"  : text @ (A,)  alignments (A)  span 11-15  tree text@(A)
-  %2 field_access "phone"  : text? @ (A,)  alignments (A)  span 24-29  tree text?@(A)
-  %3 literal "\\"none\\""  : text  span 33-39  tree text
-  %4 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 33-39  tree text@(A) other depth=1
-  %5 coalesce  : text @ (A,)  alignments (A)  span 24-39  tree text@(A)
-  %6 struct  : {name: text, phone: text} @ (A,)  alignments (A)  span 10-40  tree struct@(A){name: text, phone: text}
-  %7 projection  : {name: text, phone: text} @ (A,)  alignments (A)  span 9-40  tree struct@(A){name: text, phone: text} other depth=1
-  %0 -> %1 producer
-  %0 -> %2 producer
-  %3 -> %4 producer
-  %0 -> %4 donor shape=true
-  %2 -> %5 value
-  %4 -> %5 fallback
-  %1 -> %6 name
-  %5 -> %6 phone
-  %6 -> %7 value
-  %0 -> %7 input shape=true
-result type struct@(A){name: text, phone: text}
-result [{"name":"Alice","phone":"+31 20 555 0101"},{"name":"Bob","phone":"none"},{"name":"Carol","phone":"none"}]
-hover
-  0-40 struct@(A){name: text, phone: text}
-  0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  11-15 text@(A)
-  17-39 text@(A)
-  24-39 text@(A)
-  24-29 text?@(A)
-  33-39 text@(A)
-
 query "customers.phone ?? \\"none\\""
 plan
   %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)

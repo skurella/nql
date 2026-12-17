@@ -140,9 +140,6 @@
           "query": "customers.{name, phone}"
         },
         {
-          "query": "customers.{name, phone: phone ?? \"none\"}"
-        },
-        {
           "query": "customers.phone ?? \"none\""
         },
         {
