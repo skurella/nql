@@ -376,6 +376,63 @@
     ]
   '''
 # ---
+# name: test_optional[[marks, marks] ?? mark]
+  '''
+  query: [marks, marks] ?? mark
+  ast:
+    coalesce @0:22
+      list_literal @0:14
+        name_ref "marks" @1:6
+        name_ref "marks" @8:13
+      name_ref "mark" @18:22
+  type: int? @ (B, C)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = scan 'marks' : int? @ (A,)
+    %2 = list_literal [%0, %1] depth 0 : int? @ (B, C)
+    %3 = scan 'mark' : int?
+    %4 = lift %3 to %2 zip_depth 0 depth 2 : int? @ (B, C)
+    %5 = coalesce %2 %4 : int? @ (B, C)
+  result:
+    [
+      [
+        6,
+        null,
+        8
+      ],
+      [
+        6,
+        null,
+        8
+      ]
+    ]
+  '''
+# ---
+# name: test_optional[[marks] ?? 0]
+  '''
+  query: [marks] ?? 0
+  ast:
+    coalesce @0:12
+      list_literal @0:7
+        name_ref "marks" @1:6
+      literal 0 @11:12
+  type: int @ (B, C)
+  plan:
+    %0 = scan 'marks' : int? @ (A,)
+    %1 = list_literal [%0] depth 0 : int? @ (B, C)
+    %2 = literal 0 : int
+    %3 = lift %2 to %1 zip_depth 0 depth 2 : int @ (B, C)
+    %4 = coalesce %1 %3 : int @ (B, C)
+  result:
+    [
+      [
+        6,
+        0,
+        8
+      ]
+    ]
+  '''
+# ---
 # name: test_optional[all(xs.(1 // (it - 2) > 5))]
   '''
   query: all(xs.(1 // (it - 2) > 5))
@@ -2018,6 +2075,39 @@
     ]
   '''
 # ---
+# name: test_optional[group(people, by: {name}, into: {s: age!})]
+  '''
+  query: group(people, by: {name}, into: {s: age!})
+  ast:
+    call "group" @0:42
+      name_ref "people" @6:12
+      named_arg "by" @14:24
+        struct @18:24
+          named_field "name" @19:23
+            name_ref "name" @19:23
+      named_arg "into" @26:41
+        struct @32:41
+          named_field "s" @33:40
+            assert_present @36:40
+              name_ref "age" @36:39
+  type: {name: text, s: int @ (D,)} @ (C,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = struct {name: %1} : {name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {name: text}, value: {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)
+    %4 = field_access %3 "key" : {name: text} @ (C,)
+    %5 = field_access %4 "name" : text @ (C,)
+    %6 = field_access %3 "value" : {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, D)
+    %7 = field_access %6 "age" : int? @ (C, D)
+    %8 = assert_present %7 depth 2 : int @ (C, D)
+    %9 = struct {s: %8} : {s: int @ (D,)} @ (C,)
+    %10 = field_access %9 "s" : int @ (C, D)
+    %11 = struct {name: %5, s: %10} : {name: text, s: int @ (D,)} @ (C,)
+  execution error:
+    '!' found null
+  '''
+# ---
 # name: test_optional[group(people, by: {name}, into: {s: has_value(age)})]
   '''
   query: group(people, by: {name}, into: {s: has_value(age)})
@@ -2360,6 +2450,24 @@
   
     1 | has_value(1)
       | ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_optional[has_value([ys])]
+  '''
+  query: has_value([ys])
+  ast:
+    call "has_value" @0:15
+      list_literal @10:14
+        name_ref "ys" @11:13
+  type: bool @ (B,)
+  plan:
+    %0 = scan 'ys' : int @ (A?,)
+    %1 = list_literal [%0] depth 0 : int @ (B, C?)
+    %2 = has_value %1 : bool @ (B,)
+  result:
+    [
+      false
+    ]
   '''
 # ---
 # name: test_optional[has_value(deep)]
@@ -2848,7 +2956,7 @@
       name_ref "mark" @0:4
       literal 'none' @8:14
   annotation error:
-    '??' fallback must have the type of the value on its left
+    '??' fallback must have the type of the optional value on its left
   
     1 | mark ?? "none"
       |         ^^^^^^
@@ -3015,7 +3123,7 @@
       name_ref "mark" @0:4
       name_ref "xs" @8:10
   annotation error:
-    '??' fallback must have the type of the value on its left
+    '??' fallback must have the type of the optional value on its left
   
     1 | mark ?? xs
       |         ^^
@@ -3814,7 +3922,7 @@
       name_ref "nested" @0:6
       literal 0 @10:11
   annotation error:
-    '??' fallback must have the type of the value on its left
+    '??' fallback must have the type of the optional value on its left
   
     1 | nested ?? 0
       |           ^
@@ -4121,6 +4229,45 @@
       [
         true,
         true,
+        true
+      ]
+    ]
+  '''
+# ---
+# name: test_optional[people.(has_value(people.age))]
+  '''
+  query: people.(has_value(people.age))
+  ast:
+    dot @0:30
+      name_ref "people" @0:6
+      value_projection @0:30
+        call "has_value" @8:29
+          dot @18:28
+            name_ref "people" @18:24
+            field_access "age" @18:28
+  type: bool @ (A, A)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A, A)
+    %3 = field_access %2 "age" : int? @ (A, A)
+    %4 = has_value %3 : bool @ (A, A)
+    %5 = projection %4 over %1 depth 1 : bool @ (A, A)
+  result:
+    [
+      [
+        true,
+        false,
+        true
+      ],
+      [
+        true,
+        false,
+        true
+      ],
+      [
+        true,
+        false,
         true
       ]
     ]
@@ -4605,7 +4752,7 @@
         field_access "scores" @0:13
       literal 0 @17:18
   annotation error:
-    '??' fallback must have the type of the value on its left
+    '??' fallback must have the type of the optional value on its left
   
     1 | people.scores ?? 0
       |                  ^
@@ -4938,7 +5085,7 @@
         named_field "f" @7:13
           literal 1.5 @10:13
   annotation error:
-    '??' fallback must have the type of the value on its left
+    '??' fallback must have the type of the optional value on its left
   
     1 | r5 ?? {f: 1.5}
       |       ^^^^^^^^
@@ -4954,7 +5101,7 @@
         named_field "f" @7:14
           name_ref "mark" @10:14
   annotation error:
-    '??' fallback must have the type of the value on its left
+    '??' fallback must have the type of the optional value on its left
   
     1 | r5 ?? {f: mark}
       |       ^^^^^^^^^
@@ -5465,7 +5612,7 @@
         named_field "marks" @20:29
           name_ref "xs" @27:29
   annotation error:
-    '??' fallback must have the type of the value on its left
+    '??' fallback must have the type of the optional value on its left
   
     1 | s_null ?? {g: mark, marks: xs}
       |           ^^^^^^^^^^^^^^^^^^^^
@@ -5937,6 +6084,28 @@
       | ^^^^^^^^^^
   '''
 # ---
+# name: test_optional[transcripts!.marks ?? 0]
+  '''
+  query: transcripts!.marks ?? 0
+  ast:
+    coalesce @0:23
+      dot @0:18
+        assert_present @0:12
+          name_ref "transcripts" @0:11
+        field_access "marks" @0:18
+      literal 0 @22:23
+  type: int @ (A, B)
+  plan:
+    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+    %1 = assert_present %0 depth 1 : {marks: int? @ (B,)} @ (A,)
+    %2 = field_access %1 "marks" : int? @ (A, B)
+    %3 = literal 0 : int
+    %4 = lift %3 to %2 zip_depth 0 depth 2 : int @ (A, B)
+    %5 = coalesce %2 %4 : int @ (A, B)
+  execution error:
+    '!' found null
+  '''
+# ---
 # name: test_optional[transcripts.(marks ?? 0)]
   '''
   query: transcripts.(marks ?? 0)
@@ -5948,7 +6117,7 @@
           name_ref "marks" @13:18
           literal 0 @22:23
   annotation error:
-    '??' fallback must have the type of the value on its left
+    '??' fallback must have the type of the optional value on its left
   
     1 | transcripts.(marks ?? 0)
       |                       ^
@@ -5964,7 +6133,7 @@
         field_access "marks" @0:17
       literal 0 @21:22
   annotation error:
-    '??' fallback must have the type of the value on its left
+    '??' fallback must have the type of the optional value on its left
   
     1 | transcripts.marks ?? 0
       |                      ^
@@ -6993,7 +7162,7 @@
       name_ref "ys" @0:2
       literal 0 @6:7
   annotation error:
-    '??' fallback must have the type of the value on its left
+    '??' fallback must have the type of the optional value on its left
   
     1 | ys ?? 0
       |       ^

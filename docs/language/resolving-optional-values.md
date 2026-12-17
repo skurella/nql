@@ -38,7 +38,7 @@ annotation errors.
 
 | Expression | Meaning |
 | --- | --- |
-| `x ?? fallback` | For `x: T?` and `fallback: T`, the result is `T`; with `fallback: T?` it is `T?`. If one side is `int` and the other `float`, the result is `float` (or `float?`) and a present `int` is converted. Gives each value of `x` resolved when present, otherwise the fallback. The fallback is one value per row of `K`, used for each value resolved, and must have their type apart from the `?` and the `int`/`float` conversion, so for `mark: int?` and `xs: list(int)`, `mark ?? xs` is an annotation error. |
+| `x ?? fallback` | For `x: T?` and `fallback: T`, the result is `T`; with `fallback: T?` it is `T?`. If one side is `int` and the other `float`, the result is `float` (or `float?`) and a present `int` is converted. Each value resolved is kept where present and replaced by the fallback where null. The fallback is one value per row of `K`, used for each value resolved, and must have their type apart from the `?` and the `int`/`float` conversion, so for `mark: int?` and `xs: list(int)`, `mark ?? xs` is an annotation error. |
 | `has_value(x)` | For `x: T?`, a `bool` that is not optional: true exactly when `x` is present. |
 | `x!` | For `x: T?`, the present `T`, or an execution error on null ([where it propagates](error-propagation.md)). |
 

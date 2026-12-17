@@ -133,9 +133,10 @@ keeping the dispatch table small.
 The builder's type inference is the dispatch table.
 
 [Lifts](lifts.md#exact-inputs) has the table of operand cardinalities.
-Three nodes do record the length of `K`, as `depth`: `ListLiteralNode`,
-`AssertPresentNode` and `ProjectionNode`; a `LiftNode` records how many
-of its donor's axes it lifts to, as `depth`.
+Two nodes do record the length of `K`, as `depth`: `ListLiteralNode`
+and `ProjectionNode`; an `AssertPresentNode` records the level it makes
+present, and a `LiftNode` how many of its donor's axes it lifts to, as
+`depth`.
 
 ## A projection holds its input and one value
 

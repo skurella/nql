@@ -39,9 +39,9 @@ from nql.types.type import (
     effective_field_type,
     element_kind,
     element_of,
-    first_optional_at,
     is_optional_at,
     is_optional_from,
+    outermost_optional_depth,
     strip,
     struct_element,
     wrap,
@@ -770,12 +770,12 @@ class HasValueFunction(ListFunction):
         first optional level. For `ys: list(int)?`, `has_value(ys)` is one
         bool; for `marks: list(int?)`, one bool per mark."""
         operand = call.argument("operand").lqp
-        depth = first_optional_at(operand.output_type, len(call.context))
-        if depth is None:
+        resolved_depth = outermost_optional_depth(operand.output_type, len(call.context))
+        if resolved_depth is None:
             raise AnnotationError("has_value needs an optional value", call.span)
         return lqp.HasValueNode(
             output_type=wrap(
-                NqlType(BOOL, optional=False), cardinality_of(operand.output_type)[:depth]
+                NqlType(BOOL, optional=False), cardinality_of(operand.output_type)[:resolved_depth]
             ),
             operand=operand,
         )

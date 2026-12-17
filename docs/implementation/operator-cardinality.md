@@ -41,8 +41,8 @@ the input's when the step's elements are themselves lists).
 
 `??`, `has_value` and `!` are `CoalesceNode`, `HasValueNode` and
 `AssertPresentNode`; each acts on the outermost optional level of its
-operand going inward from `K`: the value in each row of `K`, or the
-elements of a list that is not optional
+operand going inward from `K`: the value in each row of `K`, or, in a
+list that is not optional, its first optional level
 ([resolving optional values](../language/resolving-optional-values.md)).
 
 Single-row slices, range slices, `sort` and union are planned:

@@ -221,7 +221,7 @@ def is_optional_from(nql_type: NqlType, depth: int) -> bool:
     return element_of(here).optional
 
 
-def first_optional_at(nql_type: NqlType, depth: int) -> int | None:
+def outermost_optional_depth(nql_type: NqlType, depth: int) -> int | None:
     """The outermost level at or inside `depth` whose value may be null,
     going inward from `depth`: the first depth from `depth` on at which
     `is_optional_at` holds, or `None` when nothing there or deeper is.

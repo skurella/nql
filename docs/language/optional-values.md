@@ -83,7 +83,7 @@ expands to every field read this way, each optional. For `rows = [{f: 5}, null, 
 | `rows[(f ?? 0) > 0]` | `[{f: 5}]` |
 | `rows[has_value(it)]` | `[{f: 5}, {f: -1}]`, with the type of `rows` |
 
-For `marks = [6, null, 8]`, `marks ?? 0` is `[6, 0, 8]` of type
+For `marks = [6, null, 8]`, `marks.(it ?? 0)` is `[6, 0, 8]` of type
 `list(int)`. For a list `transcripts` of the transcripts above,
 `transcripts.marks` is `[null, [], [null, 8]]` of type `list(list(int?)?)`.
 

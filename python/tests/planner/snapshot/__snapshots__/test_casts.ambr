@@ -1159,7 +1159,7 @@
           name_ref "bonus" @6:11
           name_ref "code" @15:19
   annotation error:
-    '??' fallback must have the type of the value on its left
+    '??' fallback must have the type of the optional value on its left
   
     1 | rows.(bonus ?? code)
       |                ^^^^
@@ -2183,7 +2183,7 @@
             field_access "a" @8:12
           literal 0 @16:17
   annotation error:
-    '??' fallback must have the type of the value on its left
+    '??' fallback must have the type of the optional value on its left
   
     1 | visits.(it.a ?? 0)
       |                 ^

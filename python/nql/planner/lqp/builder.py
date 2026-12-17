@@ -38,8 +38,8 @@ from nql.types.type import (
     effective_field_type,
     element_kind,
     element_of,
-    first_optional_at,
     is_optional_at,
+    outermost_optional_depth,
     present_at,
     relative_field_type,
     same_kind,
@@ -323,25 +323,28 @@ class Builder:
         depth = len(scope.context.cardinality)
 
         # The level resolved: the outermost optional one from `K` inward.
-        resolved = first_optional_at(value_type, depth)
-        if resolved is None:
+        resolved_depth = outermost_optional_depth(value_type, depth)
+        if resolved_depth is None:
             raise AnnotationError("'??' needs an optional value on its left", node.value.span)
 
         mismatch = AnnotationError(
-            "'??' fallback must have the type of the value on its left", node.fallback.span
+            "'??' fallback must have the type of the optional value on its left",
+            node.fallback.span,
         )
-        value_is_list = len(cardinality_of(value_type)) > resolved
+        value_is_one_per_row = len(cardinality_of(value_type)) == depth
+        value_is_list = len(cardinality_of(value_type)) > resolved_depth
         fallback_is_list = len(cardinality_of(fallback_type)) > depth
 
-        # Two lists: the result would need a fresh alignment, or for a list
-        # fallback on a list's elements a pairing, not implemented yet.
-        if value_is_list and fallback_is_list:
-            raise UnsupportedError("'??' on lists is not supported yet", node.span)
-        if fallback_is_list and resolved > depth:
+        # A list fallback never matches one value per row; with a list value,
+        # or for a list's elements, the result would need a fresh alignment
+        # or a pairing, not implemented yet.
+        if fallback_is_list:
+            if value_is_one_per_row:
+                raise mismatch
             raise UnsupportedError("'??' on lists is not supported yet", node.span)
 
-        # One value and a list never match.
-        if value_is_list != fallback_is_list:
+        # A list value with a fallback that is one value never matches.
+        if value_is_list:
             raise mismatch
 
         # The element: the same on both sides, or the side whose element
@@ -383,13 +386,15 @@ class Builder:
         made present: the value per row of `K` or, on a list that is not
         optional, the first optional level inside it."""
         operand = self.visit(node.operand, scope)
-        depth = first_optional_at(operand.output_type, len(scope.context.cardinality))
-        if depth is None:
+        resolved_depth = outermost_optional_depth(
+            operand.output_type, len(scope.context.cardinality)
+        )
+        if resolved_depth is None:
             raise AnnotationError("'!' needs an optional value", node.operand.span)
         return lqp.AssertPresentNode(
-            output_type=present_at(operand.output_type, depth),
+            output_type=present_at(operand.output_type, resolved_depth),
             operand=operand,
-            depth=depth,
+            depth=resolved_depth,
         )
 
     def _visit_struct_literal(self, node: ast.Struct, scope: Scope) -> lqp.LQPNode:

@@ -1491,6 +1491,13 @@ OPTIONAL_QUERIES = Queries(
         "people.(marks ?? age!)",
         "[five] ?? mark!",
         "marks[false] ?? (mark!)",
+        # More than one level in.
+        "[marks] ?? 0",
+        "[marks, marks] ?? mark",
+        "transcripts!.marks ?? 0",
+        "has_value([ys])",
+        "people.(has_value(people.age))",
+        "group(people, by: {name}, into: {s: age!})",
         # A list fallback on a list's elements is `??` on lists.
         "marks ?? xs",
         "marks ?? marks",
@@ -1675,7 +1682,9 @@ RESOLVING_OPTIONAL_EQUIVALENCES = Equivalences(
     [
         ("marks ?? 0", "marks.(it ?? 0)"),
         ("has_value(marks)", "marks.(has_value(it))"),
-        ("count(marks!)", "count(marks.(it!))"),
+        ("people[has_value(age)].age!", "people[has_value(age)].(age!)"),
+        ("people.(marks ?? age)", "people.(marks.(m => m ?? age))"),
+        ("has_value(people.age)", "people.(has_value(age))"),
         ("rows.f ?? 0", "rows.(f ?? 0)"),
         ("people.age ?? -1", "people.(age ?? -1)"),
     ],
