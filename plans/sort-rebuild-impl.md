@@ -285,3 +285,10 @@ field inside a struct is asked then.
   question (reading directions from the key's plan) recurses through
   struct nodes. Rebase once, before the desc commit, onto main with
   #181, #183, #184.
+- #179 (9c48de2) landed: every call goes through `Builder._call` and one
+  `_BuilderCall`; `call_parameters` replaces `bind_arguments` and
+  `bind_scalar_arguments`; `Call.parameters` replaces
+  `positional_arguments()`; `Function.signatures_parameters()` maps a
+  positional-argument count to parameters (likely replaces `arities`).
+  Adapt `ScalarFunction` (signature_for), the comparison functions and
+  `sort` on the rebase before the desc commit.
