@@ -193,13 +193,15 @@ def _check_list_function_parameters(parameters: tuple[Parameter[None], ...]) -> 
 
 def positional_parameter(name: str) -> Parameter[None]:
     """A parameter passed by position, with no type."""
-    return Parameter(name, None, PassedBy.POSITION, None, None)
+    return Parameter(name=name, type=None, passed_by=PassedBy.POSITION, default=None, example=None)
 
 
 def named_parameter(name: str, default: Default, example: str) -> Parameter[None]:
     """A list function's parameter passed by name, which takes `default` when
     a call leaves it out; `example` is an argument that would do."""
-    return Parameter(name, None, PassedBy.NAME, default, example)
+    return Parameter(
+        name=name, type=None, passed_by=PassedBy.NAME, default=default, example=example
+    )
 
 
 @dataclass(frozen=True)
