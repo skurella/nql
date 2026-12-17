@@ -31,5 +31,4 @@ future `round(x)`, follows the rules for
 
 ## Not implemented yet
 
-- Scalar functions other than `list`.
 - [`sort`](sort.md), [`prefix`](prefix.md) and [`recurse`](recurse.md).

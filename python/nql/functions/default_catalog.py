@@ -131,7 +131,11 @@ def _operand(element: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
 
 def _item(element: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
     """The parameter of `list`: the type of the list's items."""
-    return (Parameter("item", element, PassedBy.POSITION, None, None),)
+    return (
+        Parameter(
+            name="item", type=element, passed_by=PassedBy.POSITION, default=None, example=None
+        ),
+    )
 
 
 def _arithmetic_signatures(
