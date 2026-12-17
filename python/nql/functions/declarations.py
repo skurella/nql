@@ -41,6 +41,7 @@ from nql.types.type import (
     element_of,
     is_optional_at,
     is_optional_from,
+    outermost_optional_depth,
     strip,
     struct_element,
     wrap,
@@ -763,13 +764,18 @@ class HasValueFunction(ListFunction):
     parameters = (positional_parameter("operand"),)
 
     def build(self, call: Call) -> lqp.LQPNode:
-        """`has_value(x)` tests `x` once per row of the enclosing context K,
-        and does not lift over a list: for `ys: list(int)?`, `has_value(ys)`
-        is one bool."""
+        """`has_value(x)` tests the outermost `?` of `x` going inward from
+        the enclosing context K: once per row of K where `x` is optional
+        there, or on a list that is not optional, once per value at its
+        first optional level. For `ys: list(int)?`, `has_value(ys)` is one
+        bool; for `marks: list(int?)`, one bool per mark."""
         operand = call.argument("operand").lqp
-        if not is_optional_at(operand.output_type, len(call.context)):
+        resolved_depth = outermost_optional_depth(operand.output_type, len(call.context))
+        if resolved_depth is None:
             raise AnnotationError("has_value needs an optional value", call.span)
         return lqp.HasValueNode(
-            output_type=wrap(NqlType(BOOL, optional=False), call.context),
+            output_type=wrap(
+                NqlType(BOOL, optional=False), cardinality_of(operand.output_type)[:resolved_depth]
+            ),
             operand=operand,
         )

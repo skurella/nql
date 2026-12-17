@@ -1430,7 +1430,9 @@ OPTIONAL_QUERIES = Queries(
         "sum(people.age)",
         "any(marks.(it > 0))",
         "group(people, by: {name}, into: {s: sum(age)})",
-        # `??`, has_value and `!` take an optional value.
+        # `??`, has_value and `!` resolve the outermost `?` going inward from
+        # the enclosing context: on a list that is not optional, the first
+        # optional level inside it; with nothing optional, an error.
         "xs ?? 0",
         "1 ?? 0",
         "marks ?? 0",
@@ -1450,6 +1452,56 @@ OPTIONAL_QUERIES = Queries(
         # Structs whose list fields have different alignments are different types.
         "s_null ?? {g: mark, marks: xs}",
         "group(people, by: {name}, into: {s: sum(age ?? 0)})",
+        "group(people, by: {name}, into: {s: has_value(age)})",
+        "count(marks!)",
+        "has_value(nested)",
+        "nested!",
+        "nested ?? 0",
+        "has_value(deep)",
+        "deep!",
+        "rows.f ?? 0",
+        "has_value(rows)",
+        "rows!.f",
+        "rows ?? r5",
+        "marks ?? 1.5",
+        "sum(marks ?? 0)",
+        "marks | it ?? 0",
+        "[mark, five] ?? 0",
+        "has_value(people.scores)",
+        "people.scores ?? 0",
+        "people.age ?? mark",
+        "people[has_value(age)].age!",
+        "marks[has_value(marks)]",
+        # One level is resolved: on an optional list of optional elements,
+        # the list.
+        "has_value(transcripts.marks)",
+        "transcripts.marks!",
+        "transcripts.marks!!",
+        "transcripts.marks ?? 0",
+        "transcripts.(marks ?? 0)",
+        # A fallback lifted to elements, from rows of different sizes.
+        "people.(marks ?? age)",
+        "transcripts[has_value(it)].(it!.marks ?? count(it!.marks))",
+        "xs.(marks ?? it)",
+        "marks.(marks ?? it)",
+        # Error values in the elements resolved, and in the fallback.
+        "(transcripts.marks!) ?? 0",
+        "has_value(transcripts.marks!)",
+        "[mark!, five] ?? 0",
+        "people.(marks ?? age!)",
+        "[five] ?? mark!",
+        "marks[false] ?? (mark!)",
+        # More than one level in.
+        "[marks] ?? 0",
+        "[marks, marks] ?? mark",
+        "transcripts!.marks ?? 0",
+        "has_value([ys])",
+        "people.(has_value(people.age))",
+        "group(people, by: {name}, into: {s: age!})",
+        # A list fallback on a list's elements is `??` on lists.
+        "marks ?? xs",
+        "marks ?? marks",
+        "nested ?? xs",
         # `!` on a null value is an execution error.
         "mark!",
         "ys!",
@@ -1616,6 +1668,25 @@ OPTIONAL_QUERIES = Queries(
         'people.(single(people[name = "Bo"].scores))',
         'has_value(single(people[name = "Bo"].scores))',
         'single(people[name = "Ada"].scores)!',
+    ],
+)
+
+
+# `??`, has_value and `!` on a list that is not optional resolve its optional
+# elements, as a projection that resolves each element does
+# (docs/language/resolving-optional-values.md).
+RESOLVING_OPTIONAL_EQUIVALENCES = Equivalences(
+    "resolving_optional_equivalences",
+    EquivalenceKind.TYPE_AND_RESULT,
+    OPTIONAL,
+    [
+        ("marks ?? 0", "marks.(it ?? 0)"),
+        ("has_value(marks)", "marks.(has_value(it))"),
+        ("people[has_value(age)].age!", "people[has_value(age)].(age!)"),
+        ("people.(marks ?? age)", "people.(marks.(m => m ?? age))"),
+        ("has_value(people.age)", "people.(has_value(age))"),
+        ("rows.f ?? 0", "rows.(f ?? 0)"),
+        ("people.age ?? -1", "people.(age ?? -1)"),
     ],
 )
 

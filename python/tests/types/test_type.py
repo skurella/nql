@@ -13,6 +13,7 @@ from nql.types.type import (
     element_of,
     is_optional_at,
     is_optional_from,
+    outermost_optional_depth,
     relative_field_type,
     same_kind,
     same_type,
@@ -145,6 +146,18 @@ def test_optional_from_looks_at_that_level_and_deeper() -> None:
     assert is_optional_from(nql_type, 0)
     assert not is_optional_from(nql_type, 1)
     assert is_optional_from(NqlType(INT, optional=True), 0)
+
+
+def test_outermost_optional_depth_goes_inward_from_the_depth() -> None:
+    # list(list(int?)?): the inner lists and the element may be null.
+    nql_type = wrap(
+        NqlType(INT, optional=True),
+        (Axis(table_alignment(), optional=False), Axis(table_alignment(), optional=True)),
+    )
+    assert [outermost_optional_depth(nql_type, depth) for depth in range(3)] == [1, 1, 2]
+    assert outermost_optional_depth(NqlType(INT, optional=False), 0) is None
+    present_lists = wrap(NqlType(INT, optional=False), (Axis(table_alignment(), optional=False),))
+    assert outermost_optional_depth(present_lists, 0) is None
 
 
 def _ints_in(name: str, *, list_optional: bool, element_optional: bool) -> NqlType:

@@ -39,6 +39,7 @@ from nql.types.type import (
     element_kind,
     element_of,
     is_optional_at,
+    outermost_optional_depth,
     present_at,
     relative_field_type,
     same_kind,
@@ -307,34 +308,44 @@ class Builder:
         return function
 
     def _visit_coalesce(self, node: ast.Coalesce, scope: Scope) -> lqp.LQPNode:
-        """`x ?? fallback` (docs/language/resolving-optional-values.md): per
-        row of the context `K`, `x` is optional, and the fallback has `x`'s
-        element type, or one side's element converts to the other's by a
-        conversion declared implicit, and that side is cast. The result is
-        optional where the fallback is."""
+        """`x ?? fallback` (docs/language/resolving-optional-values.md): it
+        resolves the outermost `?` of `x` going inward from the context `K`,
+        the value per row of `K` or, on a list that is not optional, the
+        first optional level inside it. The fallback is one value per row of
+        `K`, lifted to each value resolved, and has the element type of `x`,
+        or one side's element converts to the other's by a conversion
+        declared implicit, and that side is cast. The result is optional
+        where the fallback is."""
         value = self.visit(node.value, scope)
         fallback = self.visit(node.fallback, scope)
         value_type = value.output_type
         fallback_type = fallback.output_type
         depth = len(scope.context.cardinality)
 
-        # The value must be optional per row of the context.
-        if not is_optional_at(value_type, depth):
+        # The level resolved: the outermost optional one from `K` inward.
+        resolved_depth = outermost_optional_depth(value_type, depth)
+        if resolved_depth is None:
             raise AnnotationError("'??' needs an optional value on its left", node.value.span)
 
         mismatch = AnnotationError(
-            "'??' fallback must have the type of the value on its left", node.fallback.span
+            "'??' fallback must have the type of the optional value on its left",
+            node.fallback.span,
         )
-        value_is_list = len(cardinality_of(value_type)) > depth
+        value_is_one_per_row = len(cardinality_of(value_type)) == depth
+        resolved_is_list = len(cardinality_of(value_type)) > resolved_depth
         fallback_is_list = len(cardinality_of(fallback_type)) > depth
 
-        # One value and a list never match.
-        if value_is_list != fallback_is_list:
-            raise mismatch
-
-        # Two lists: the result would need a fresh alignment, not implemented yet.
-        if value_is_list:
+        # A list fallback never matches one value per row; with a list value,
+        # or for a list's elements, the result would need a fresh alignment
+        # or a pairing, not implemented yet.
+        if fallback_is_list:
+            if value_is_one_per_row:
+                raise mismatch
             raise UnsupportedError("'??' on lists is not supported yet", node.span)
+
+        # A value resolved that is a list never matches one value.
+        if resolved_is_list:
+            raise mismatch
 
         # The element: the same on both sides, or the side whose element
         # converts to the other's by an implicit conversion is cast.
@@ -355,6 +366,9 @@ class Builder:
                     fallback = self._cast(fallback, conversion, node.fallback.span)
                 case _:
                     raise mismatch
+
+        # The fallback, one value per row of `K`, lifted to each value resolved.
+        fallback = self._lift_operand(fallback, value, node.fallback.span)
         return lqp.CoalesceNode(
             output_type=wrap(
                 NqlType(
@@ -368,16 +382,19 @@ class Builder:
         )
 
     def _visit_assert_present(self, node: ast.AssertPresent, scope: Scope) -> lqp.LQPNode:
-        """`x!`: `x`, optional per row of the context `K`, made present
-        there."""
+        """`x!`: `x` with its outermost `?` going inward from the context `K`
+        made present: the value per row of `K` or, on a list that is not
+        optional, the first optional level inside it."""
         operand = self.visit(node.operand, scope)
-        depth = len(scope.context.cardinality)
-        if not is_optional_at(operand.output_type, depth):
+        resolved_depth = outermost_optional_depth(
+            operand.output_type, len(scope.context.cardinality)
+        )
+        if resolved_depth is None:
             raise AnnotationError("'!' needs an optional value", node.operand.span)
         return lqp.AssertPresentNode(
-            output_type=present_at(operand.output_type, depth),
+            output_type=present_at(operand.output_type, resolved_depth),
             operand=operand,
-            depth=depth,
+            depth=resolved_depth,
         )
 
     def _visit_struct_literal(self, node: ast.Struct, scope: Scope) -> lqp.LQPNode:
