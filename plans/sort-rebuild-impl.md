@@ -302,3 +302,5 @@ field inside a struct is asked then.
 - #180 (aeec946) landed: `ScalarFunction.build` has one path for any number
   of arguments; `check_signatures` takes `minimum`/`maximum`. Adapt commit 1
   (`signature_for`, `arities`) on the planned rebase.
+- #186 (c161806) landed: `Parameter(...)` is keyword-only; every
+  construction in the rebuilt commits passes keywords after the rebase.
