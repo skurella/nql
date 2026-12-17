@@ -142,6 +142,15 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         _aggregate_signature(_aggregate("count"), INT),
         ints(_axis(a, optional=True)),
     ),
+    "projection_of_an_optional_value_output_present": lambda: lqp.ProjectionNode(
+        _int(), ints(optional=True), ints(), 0
+    ),
+    "projection_of_a_present_value_output_optional": lambda: lqp.ProjectionNode(
+        _int(optional=True), ints(), ints(), 0
+    ),
+    "projection_of_optional_elements_output_present": lambda: lqp.ProjectionNode(
+        _int(_axis(a)), ints(_axis(a), optional=True), ints(_axis(a)), 1
+    ),
     "literal_optional": lambda: lqp.LiteralNode(_int(optional=True), 1),
     "coalesce_value_not_optional": lambda: lqp.CoalesceNode(_int(), ints(), ints()),
     "coalesce_drops_fallback_optional": lambda: lqp.CoalesceNode(
