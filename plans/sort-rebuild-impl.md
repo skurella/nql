@@ -304,3 +304,7 @@ field inside a struct is asked then.
   (`signature_for`, `arities`) on the planned rebase.
 - #186 (c161806) landed: `Parameter(...)` is keyword-only; every
   construction in the rebuilt commits passes keywords after the rebase.
+- #182 (54fecf4) landed: `list(T)` type values; scalar-function errors now
+  say `function '+' not supported for these types` (no `operator`/`unary`).
+  Regenerate #155's snapshots and update the comparison error texts
+  (`function '<' not supported for these types: field ...`) on rebase.
