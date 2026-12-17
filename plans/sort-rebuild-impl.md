@@ -296,3 +296,6 @@ field inside a struct is asked then.
   etc. Keep commit 1's mechanism as small as comparisons need; told the
   brief's author its scope (signature_for on whole element types, no type
   variables).
+- Generic signatures session agrees: `signature_for` lands first with
+  `Parameter[NqlType]`; keep the struct comparison branch as is (in effect
+  `=(T, T) -> bool`), don't grow it; it moves onto constrained generics later.
