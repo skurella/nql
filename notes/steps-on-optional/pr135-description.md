@@ -30,4 +30,4 @@ A step on an optional value skips null: where the value is null the step gives n
 
 ## Docs and site
 
-The optional values, resolving, aggregates, group, flatten, field access and error propagation pages, and the implementation pages for the LQP, scope, execution and operator cardinality. The tour's optional values section gains `flatten(customers.orders.items).{name, off: discount.{amount: it, share: it / price}}`, and the roadmap marks optional values as done.
+The optional values, resolving, aggregates, group, flatten, field access and error propagation pages, and the implementation pages for the LQP, scope, execution and operator cardinality. The tour's optional values section gains `flatten(customers.orders.items).{name, off: discount.{amount: it, net: price - it}}`, a struct per discount that is null where an item has none, and the roadmap marks optional values as done.
