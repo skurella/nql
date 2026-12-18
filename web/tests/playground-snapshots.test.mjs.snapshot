@@ -25474,7 +25474,7 @@ graph root %6
   %1 literal "3"  : int  span 6-7  tree int
   %2 list_literal  : int @ (B,)  alignments (B)  span 5-8  tree int@(B) other depth=0
   %3 list_literal  : int @ (C, D?)  alignments (C, D)  span 0-9  tree int@(C, D?) other depth=0
-  %4 assert_present  : int @ (C, D)  alignments (C, D)  span 0-9  tree int@(C, D) other depth=1
+  %4 assert_present  : int @ (C, D)  alignments (C, D)  span 9-21  tree int@(C, D) other depth=1
   %5 aggregate "count"  : int @ (C,)  alignments (C)  span 11-20  tree int@(C)
   %6 projection  : int? @ (C,)  alignments (C)  span 9-21  tree int?@(C) other depth=1
   %1 -> %2 0
@@ -28753,7 +28753,7 @@ plan
   %3 = projection %2 over %0 depth 1 : int? @ (A,)
 graph root %3
   %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 0-4  tree struct?@(A){f: int}
-  %1 assert_present  : {f: int} @ (A,)  alignments (A)  span 0-4  tree struct@(A){f: int} other depth=1
+  %1 assert_present  : {f: int} @ (A,)  alignments (A)  span 4-8  tree struct@(A){f: int} other depth=1
   %2 field_access "f"  : int @ (A,)  alignments (A)  span 6-7  tree int@(A)
   %3 projection  : int? @ (A,)  alignments (A)  span 4-8  tree int?@(A) other depth=1
   %0 -> %1 operand
@@ -28820,7 +28820,7 @@ plan
   %4 = projection %3 over %0 depth 1 : {f: int}? @ (A,)
 graph root %4
   %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 0-4  tree struct?@(A){f: int}
-  %1 assert_present  : {f: int} @ (A,)  alignments (A)  span 0-4  tree struct@(A){f: int} other depth=1
+  %1 assert_present  : {f: int} @ (A,)  alignments (A)  span 4-8  tree struct@(A){f: int} other depth=1
   %2 field_access "f"  : int @ (A,)  alignments (A)  span 6-7  tree int@(A)
   %3 struct  : {f: int} @ (A,)  alignments (A)  span 5-8  tree struct@(A){f: int}
   %4 projection  : {f: int}? @ (A,)  alignments (A)  span 4-8  tree struct?@(A){f: int} other depth=1
@@ -31752,7 +31752,7 @@ plan
   %7 = projection %6 over %0 depth 1 : int @ (A, B?)
 graph root %7
   %0 scan "transcripts"  : {marks: int? @ (B,)}? @ (A,)  alignments (A)  span 0-11  tree struct?@(A){marks: int?@(B)}
-  %1 assert_present  : {marks: int? @ (B,)} @ (A,)  alignments (A)  span 0-11  tree struct@(A){marks: int?@(B)} other depth=1
+  %1 assert_present  : {marks: int? @ (B,)} @ (A,)  alignments (A)  span 11-24  tree struct@(A){marks: int?@(B)} other depth=1
   %2 field_access "marks"  : int? @ (A, B)  alignments (A, B)  span 13-18  tree int?@(A, B)
   %3 literal "0"  : int  span 22-23  tree int
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 22-23  tree int@(A) other depth=1
@@ -31824,7 +31824,7 @@ plan
   %6 = projection %5 over %0 depth 1 : int @ (A, B?)
 graph root %6
   %0 scan "transcripts"  : {marks: int? @ (B,)}? @ (A,)  alignments (A)  span 0-11  tree struct?@(A){marks: int?@(B)}
-  %1 assert_present  : {marks: int? @ (B,)} @ (A,)  alignments (A)  span 0-11  tree struct@(A){marks: int?@(B)} other depth=1
+  %1 assert_present  : {marks: int? @ (B,)} @ (A,)  alignments (A)  span 11-35  tree struct@(A){marks: int?@(B)} other depth=1
   %2 field_access "marks"  : int? @ (A, B)  alignments (A, B)  span 13-18  tree int?@(A, B)
   %3 aggregate "count"  : int @ (A,)  alignments (A)  span 22-34  tree int@(A)
   %4 lift  : int @ (A, B)  alignments (A, B)  zip_depth 1  span 22-34  tree int@(A, B) other depth=2
@@ -31894,7 +31894,7 @@ graph root %6
   %0 scan "marks"  : int? @ (A,)  alignments (A)  span 7-12  tree int?@(A)
   %1 scan "marks"  : int? @ (A,)  alignments (A)  span 0-5  tree int?@(A)
   %2 lift  : int? @ (A, A)  alignments (A, A)  zip_depth 0  span 7-12  tree int?@(A, A) other depth=1
-  %3 assert_present  : int @ (A,)  alignments (A)  span 0-5  tree int@(A) other depth=1
+  %3 assert_present  : int @ (A,)  alignments (A)  span 5-19  tree int@(A) other depth=1
   %4 lift  : int @ (A, A)  alignments (A, A)  zip_depth 1  span 16-18  tree int@(A, A) other depth=2
   %5 coalesce  : int @ (A, A)  alignments (A, A)  span 7-18  tree int@(A, A)
   %6 projection  : int @ (A, A?)  alignments (A, A)  span 5-19  tree int@(A, A?) other depth=1
@@ -35465,7 +35465,7 @@ plan
   %4 = projection %3 over %0 depth 0 : int?
 graph root %4
   %0 scan "s_null"  : {g: int?, marks: int @ (A,)}?  span 0-6  tree struct?{g: int?, marks: int@(A)}
-  %1 assert_present  : {g: int?, marks: int @ (A,)}  span 0-6  tree struct{g: int?, marks: int@(A)} other depth=0
+  %1 assert_present  : {g: int?, marks: int @ (A,)}  span 6-21  tree struct{g: int?, marks: int@(A)} other depth=0
   %2 field_access "marks"  : int @ (A,)  alignments (A)  span 14-19  tree int@(A)
   %3 aggregate "count"  : int  span 8-20  tree int
   %4 projection  : int?  span 6-21  tree int? other depth=0
@@ -36607,7 +36607,7 @@ plan
   %3 = projection %2 over %0 depth 0 : int?
 graph root %3
   %0 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %1 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %1 assert_present  : {f: int}  span 1-5  tree struct{f: int} other depth=0
   %2 field_access "f"  : int  span 3-4  tree int
   %3 projection  : int?  span 1-5  tree int? other depth=0
   %0 -> %1 operand
@@ -36629,7 +36629,7 @@ plan
   %3 = projection %2 over %0 depth 0 : int?
 graph root %3
   %0 scan "r5"  : {f: int}?  span 0-2  tree struct?{f: int}
-  %1 assert_present  : {f: int}  span 0-2  tree struct{f: int} other depth=0
+  %1 assert_present  : {f: int}  span 2-6  tree struct{f: int} other depth=0
   %2 field_access "f"  : int  span 4-5  tree int
   %3 projection  : int?  span 2-6  tree int? other depth=0
   %0 -> %1 operand
@@ -36652,7 +36652,7 @@ plan
   %4 = projection %3 over %0 depth 0 : {f: int}?
 graph root %4
   %0 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %1 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %1 assert_present  : {f: int}  span 1-5  tree struct{f: int} other depth=0
   %2 field_access "f"  : int  span 3-4  tree int
   %3 struct  : {f: int}  span 2-5  tree struct{f: int}
   %4 projection  : {f: int}?  span 1-5  tree struct?{f: int} other depth=0
@@ -36679,7 +36679,7 @@ plan
   %6 = projection %5 over %0 depth 0 : {f: int, g: int}?
 graph root %6
   %0 scan "r5"  : {f: int}?  span 0-2  tree struct?{f: int}
-  %1 assert_present  : {f: int}  span 0-2  tree struct{f: int} other depth=0
+  %1 assert_present  : {f: int}  span 2-16  tree struct{f: int} other depth=0
   %2 field_access "f"  : int  span 4-5  tree int
   %3 literal "1"  : int  span 14-15  tree int
   %4 function "+"  : int  span 10-15  tree int
@@ -36735,7 +36735,7 @@ plan
 graph root %7
   %0 scan "xs"  : int @ (A,)  alignments (A)  span 4-6  tree int@(A)
   %1 scan "r5"  : {f: int}?  span 0-2  tree struct?{f: int}
-  %2 assert_present  : {f: int}  span 0-2  tree struct{f: int} other depth=0
+  %2 assert_present  : {f: int}  span 2-16  tree struct{f: int} other depth=0
   %3 field_access "f"  : int  span 13-14  tree int
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 13-14  tree int@(A) other depth=1
   %5 function "+"  : int @ (A,)  alignments (A)  span 8-14  tree int@(A)
@@ -36770,7 +36770,7 @@ plan
   %3 = projection %2 over %0 depth 0 : int @ (A?,)
 graph root %3
   %0 scan "s"  : {g: int?, marks: int @ (A,)}?  span 0-1  tree struct?{g: int?, marks: int@(A)}
-  %1 assert_present  : {g: int?, marks: int @ (A,)}  span 0-1  tree struct{g: int?, marks: int@(A)} other depth=0
+  %1 assert_present  : {g: int?, marks: int @ (A,)}  span 1-9  tree struct{g: int?, marks: int@(A)} other depth=0
   %2 field_access "marks"  : int @ (A,)  alignments (A)  span 3-8  tree int@(A)
   %3 projection  : int @ (A?,)  alignments (A)  span 1-9  tree int@(A?) other depth=0
   %0 -> %1 operand
@@ -36796,7 +36796,7 @@ plan
   %7 = projection %6 over %0 depth 0 : int @ (B?,)
 graph root %7
   %0 scan "s_null"  : {g: int?, marks: int @ (A,)}?  span 0-6  tree struct?{g: int?, marks: int@(A)}
-  %1 assert_present  : {g: int?, marks: int @ (A,)}  span 0-6  tree struct{g: int?, marks: int@(A)} other depth=0
+  %1 assert_present  : {g: int?, marks: int @ (A,)}  span 6-22  tree struct{g: int?, marks: int@(A)} other depth=0
   %2 field_access "marks"  : int @ (A,)  alignments (A)  span 8-13  tree int@(A)
   %3 literal "1"  : int  span 19-20  tree int
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 19-20  tree int@(A) other depth=1
@@ -37221,7 +37221,7 @@ plan
   %4 = projection %3 over %0 depth 1 : int? @ (A,)
 graph root %4
   %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 0-4  tree struct?@(A){f: int}
-  %1 assert_present  : {f: int} @ (A,)  alignments (A)  span 0-4  tree struct@(A){f: int} other depth=1
+  %1 assert_present  : {f: int} @ (A,)  alignments (A)  span 4-13  tree struct@(A){f: int} other depth=1
   %2 field_access "f"  : int @ (A,)  alignments (A)  span 10-11  tree int@(A)
   %3 projection  : int @ (A,)  alignments (A)  span 8-12  tree int@(A) other depth=1
   %4 projection  : int? @ (A,)  alignments (A)  span 4-13  tree int?@(A) other depth=1
@@ -37251,7 +37251,7 @@ plan
   %6 = projection %5 over %0 depth 1 : int? @ (A,)
 graph root %6
   %0 scan "marks"  : int? @ (A,)  alignments (A)  span 0-5  tree int?@(A)
-  %1 assert_present  : int @ (A,)  alignments (A)  span 0-5  tree int@(A) other depth=1
+  %1 assert_present  : int @ (A,)  alignments (A)  span 5-19  tree int@(A) other depth=1
   %2 literal "1"  : int  span 16-17  tree int
   %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 16-17  tree int@(A) other depth=1
   %4 function "+"  : int @ (A,)  alignments (A)  span 11-17  tree int@(A)
@@ -37288,7 +37288,7 @@ plan
 graph root %5
   %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
   %1 field_access "address"  : {city: text}? @ (A,)  alignments (A)  span 8-15  tree struct?@(A){city: text}
-  %2 assert_present  : {city: text} @ (A,)  alignments (A)  span 8-15  tree struct@(A){city: text} other depth=1
+  %2 assert_present  : {city: text} @ (A,)  alignments (A)  span 15-22  tree struct@(A){city: text} other depth=1
   %3 field_access "city"  : text @ (A,)  alignments (A)  span 17-21  tree text@(A)
   %4 projection  : text? @ (A,)  alignments (A)  span 15-22  tree text?@(A) other depth=1
   %5 projection  : text? @ (A,)  alignments (A)  span 6-23  tree text?@(A) other depth=1
@@ -37319,9 +37319,9 @@ plan
   %6 = projection %5 over %0 depth 0 : text?
 graph root %6
   %0 scan "customer"  : {address: {city: text}?}?  span 0-8  tree struct?{address: struct?{city: text}}
-  %1 assert_present  : {address: {city: text}?}  span 0-8  tree struct{address: struct?{city: text}} other depth=0
+  %1 assert_present  : {address: {city: text}?}  span 8-25  tree struct{address: struct?{city: text}} other depth=0
   %2 field_access "address"  : {city: text}?  span 10-17  tree struct?{city: text}
-  %3 assert_present  : {city: text}  span 10-17  tree struct{city: text} other depth=0
+  %3 assert_present  : {city: text}  span 17-24  tree struct{city: text} other depth=0
   %4 field_access "city"  : text  span 19-23  tree text
   %5 projection  : text?  span 17-24  tree text? other depth=0
   %6 projection  : text?  span 8-25  tree text? other depth=0
@@ -37351,7 +37351,7 @@ plan
   %4 = projection %3 over %0 depth 1 : int? @ (A, B?)
 graph root %4
   %0 scan "transcripts"  : {marks: int? @ (B,)}? @ (A,)  alignments (A)  span 0-11  tree struct?@(A){marks: int?@(B)}
-  %1 assert_present  : {marks: int? @ (B,)} @ (A,)  alignments (A)  span 0-11  tree struct@(A){marks: int?@(B)} other depth=1
+  %1 assert_present  : {marks: int? @ (B,)} @ (A,)  alignments (A)  span 11-24  tree struct@(A){marks: int?@(B)} other depth=1
   %2 field_access "marks"  : int? @ (A, B)  alignments (A, B)  span 17-22  tree int?@(A, B)
   %3 projection  : int? @ (A, B)  alignments (A, B)  span 15-23  tree int?@(A, B) other depth=1
   %4 projection  : int? @ (A, B?)  alignments (A, B)  span 11-24  tree int?@(A, B?) other depth=1
@@ -37381,7 +37381,7 @@ plan
   %6 = projection %5 over %0 depth 0 : int @ (A?,)
 graph root %6
   %0 scan "transcript"  : {marks: int? @ (A,)}?  span 0-10  tree struct?{marks: int?@(A)}
-  %1 assert_present  : {marks: int? @ (A,)}  span 0-10  tree struct{marks: int?@(A)} other depth=0
+  %1 assert_present  : {marks: int? @ (A,)}  span 10-23  tree struct{marks: int?@(A)} other depth=0
   %2 field_access "marks"  : int? @ (A,)  alignments (A)  span 12-17  tree int?@(A)
   %3 literal "0"  : int  span 21-22  tree int
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 21-22  tree int@(A) other depth=1
@@ -37572,7 +37572,7 @@ graph root %6
   %0 scan "r"  : {f: int}?  span 4-5  tree struct?{f: int}
   %1 scan "xs"  : int @ (A,)  alignments (A)  span 0-2  tree int@(A)
   %2 lift  : {f: int}? @ (A,)  alignments (A)  zip_depth 0  span 4-5  tree struct?@(A){f: int} other depth=1
-  %3 assert_present  : {f: int} @ (A,)  alignments (A)  span 4-5  tree struct@(A){f: int} other depth=1
+  %3 assert_present  : {f: int} @ (A,)  alignments (A)  span 5-9  tree struct@(A){f: int} other depth=1
   %4 field_access "f"  : int @ (A,)  alignments (A)  span 7-8  tree int@(A)
   %5 projection  : int? @ (A,)  alignments (A)  span 5-9  tree int?@(A) other depth=1
   %6 projection  : int? @ (A,)  alignments (A)  span 2-10  tree int?@(A) other depth=1
@@ -37684,7 +37684,7 @@ plan
 graph root %7
   %0 scan "xs"  : int @ (A,)  alignments (A)  span 3-5  tree int@(A)
   %1 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %2 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %2 assert_present  : {f: int}  span 1-14  tree struct{f: int} other depth=0
   %3 field_access "f"  : int  span 11-12  tree int
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 11-12  tree int@(A) other depth=1
   %5 function ">"  : bool @ (A,)  alignments (A)  span 6-12  tree bool@(A)
@@ -37724,7 +37724,7 @@ plan
   %8 = projection %7 over %0 depth 0 : {f: int, t: int @ (B,)}?
 graph root %8
   %0 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %1 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %1 assert_present  : {f: int}  span 1-20  tree struct{f: int} other depth=0
   %2 field_access "f"  : int  span 3-4  tree int
   %3 scan "xs"  : int @ (A,)  alignments (A)  span 9-11  tree int@(A)
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 17-18  tree int@(A) other depth=1
@@ -37772,7 +37772,7 @@ plan
 graph root %9
   %0 scan "xs"  : int @ (A,)  alignments (A)  span 10-12  tree int@(A)
   %1 scan "rows"  : {f: int}? @ (B,)  alignments (B)  span 0-4  tree struct?@(B){f: int}
-  %2 assert_present  : {f: int} @ (B,)  alignments (B)  span 0-4  tree struct@(B){f: int} other depth=1
+  %2 assert_present  : {f: int} @ (B,)  alignments (B)  span 4-22  tree struct@(B){f: int} other depth=1
   %3 lift  : int @ (B, A)  alignments (B, A)  zip_depth 0  span 10-12  tree int@(B, A) other depth=1
   %4 field_access "f"  : int @ (B,)  alignments (B)  span 18-19  tree int@(B)
   %5 lift  : int @ (B, A)  alignments (B, A)  zip_depth 1  span 18-19  tree int@(B, A) other depth=2
@@ -37821,7 +37821,7 @@ plan
 graph root %8
   %0 scan "xs"  : int @ (A,)  alignments (A)  span 7-9  tree int@(A)
   %1 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %2 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %2 assert_present  : {f: int}  span 1-20  tree struct{f: int} other depth=0
   %3 field_access "f"  : int  span 16-17  tree int
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 16-17  tree int@(A) other depth=1
   %5 function "+"  : int @ (A,)  alignments (A)  span 11-17  tree int@(A)
@@ -37865,7 +37865,7 @@ plan
 graph root %8
   %0 scan "xs"  : int @ (A,)  alignments (A)  span 7-9  tree int@(A)
   %1 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %2 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %2 assert_present  : {f: int}  span 1-20  tree struct{f: int} other depth=0
   %3 field_access "f"  : int  span 16-17  tree int
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 16-17  tree int@(A) other depth=1
   %5 function "+"  : int @ (A,)  alignments (A)  span 11-17  tree int@(A)
@@ -37910,7 +37910,7 @@ plan
 graph root %9
   %0 scan "xs"  : int @ (A,)  alignments (A)  span 7-9  tree int@(A)
   %1 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %2 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %2 assert_present  : {f: int}  span 1-20  tree struct{f: int} other depth=0
   %3 field_access "f"  : int  span 16-17  tree int
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 16-17  tree int@(A) other depth=1
   %5 function "+"  : int @ (A,)  alignments (A)  span 11-17  tree int@(A)
@@ -37956,7 +37956,7 @@ plan
 graph root %8
   %0 scan "xs"  : int @ (A,)  alignments (A)  span 7-9  tree int@(A)
   %1 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %2 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %2 assert_present  : {f: int}  span 1-20  tree struct{f: int} other depth=0
   %3 field_access "f"  : int  span 16-17  tree int
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 16-17  tree int@(A) other depth=1
   %5 function ">"  : bool @ (A,)  alignments (A)  span 11-17  tree bool@(A)
@@ -38000,7 +38000,7 @@ plan
 graph root %8
   %0 scan "xs"  : int @ (A,)  alignments (A)  span 7-9  tree int@(A)
   %1 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %2 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %2 assert_present  : {f: int}  span 1-20  tree struct{f: int} other depth=0
   %3 field_access "f"  : int  span 16-17  tree int
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 16-17  tree int@(A) other depth=1
   %5 function ">"  : bool @ (A,)  alignments (A)  span 11-17  tree bool@(A)
@@ -38046,7 +38046,7 @@ plan
 graph root %10
   %0 scan "xs"  : int @ (A,)  alignments (A)  span 14-16  tree int@(A)
   %1 scan "rows"  : {f: int}? @ (B,)  alignments (B)  span 0-4  tree struct?@(B){f: int}
-  %2 assert_present  : {f: int} @ (B,)  alignments (B)  span 0-4  tree struct@(B){f: int} other depth=1
+  %2 assert_present  : {f: int} @ (B,)  alignments (B)  span 4-28  tree struct@(B){f: int} other depth=1
   %3 lift  : int @ (B, A)  alignments (B, A)  zip_depth 0  span 14-16  tree int@(B, A) other depth=1
   %4 field_access "f"  : int @ (B,)  alignments (B)  span 23-24  tree int@(B)
   %5 lift  : int @ (B, A)  alignments (B, A)  zip_depth 1  span 23-24  tree int@(B, A) other depth=2
@@ -38110,7 +38110,7 @@ plan
 graph root %20
   %0 scan "xs"  : int @ (A,)  alignments (A)  span 14-16  tree int@(A)
   %1 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %2 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %2 assert_present  : {f: int}  span 1-76  tree struct{f: int} other depth=0
   %3 lift  : {f: int} @ (A,)  alignments (A)  zip_depth 0  span 28-29  tree struct@(A){f: int} other depth=1
   %4 field_access "f"  : int @ (A,)  alignments (A)  span 28-31  tree int@(A)
   %5 struct  : {a: int, b: int} @ (A,)  alignments (A)  span 17-32  tree struct@(A){a: int, b: int}
@@ -38199,7 +38199,7 @@ plan
   %12 = projection %11 over %0 depth 0 : {f: int, value: {} @ (C,)} @ (B?,)
 graph root %12
   %0 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %1 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %1 assert_present  : {f: int}  span 1-31  tree struct{f: int} other depth=0
   %2 scan "xs"  : int @ (A,)  alignments (A)  span 14-16  tree int@(A)
   %3 lift  : {f: int} @ (A,)  alignments (A)  zip_depth 0  span 18-19  tree struct@(A){f: int} other depth=1
   %4 projection  : {f: int} @ (A,)  alignments (A)  span 16-20  tree struct@(A){f: int} other depth=1
@@ -38259,7 +38259,7 @@ plan
   %13 = projection %12 over %0 depth 0 : {z: int, value: {f: int} @ (C,)} @ (B?,)
 graph root %13
   %0 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %1 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %1 assert_present  : {f: int}  span 1-39  tree struct{f: int} other depth=0
   %2 scan "xs"  : int @ (A,)  alignments (A)  span 8-10  tree int@(A)
   %3 lift  : {f: int} @ (A,)  alignments (A)  zip_depth 0  span 12-13  tree struct@(A){f: int} other depth=1
   %4 projection  : {f: int} @ (A,)  alignments (A)  span 10-14  tree struct@(A){f: int} other depth=1
@@ -38453,7 +38453,7 @@ plan
 graph root %14
   %0 scan "xs"  : int @ (A,)  alignments (A)  span 9-11  tree int@(A)
   %1 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %2 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %2 assert_present  : {f: int}  span 1-36  tree struct{f: int} other depth=0
   %3 field_access "f"  : int  span 23-24  tree int
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 23-24  tree int@(A) other depth=1
   %5 struct  : {a: int, b: int} @ (A,)  alignments (A)  span 12-25  tree struct@(A){a: int, b: int}
@@ -38522,7 +38522,7 @@ graph root %13
   %1 struct  : {a: int} @ (A,)  alignments (A)  span 12-19  tree struct@(A){a: int}
   %2 projection  : {a: int} @ (A,)  alignments (A)  span 11-19  tree struct@(A){a: int} other depth=1
   %3 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %4 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %4 assert_present  : {f: int}  span 1-33  tree struct{f: int} other depth=0
   %5 field_access "f"  : int  span 29-30  tree int
   %6 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 29-30  tree int@(A) other depth=1
   %7 struct  : {k: int} @ (A,)  alignments (A)  span 25-31  tree struct@(A){k: int}
@@ -38579,7 +38579,7 @@ plan
   %10 = projection %9 over %0 depth 0 : int @ (B?,)
 graph root %10
   %0 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %1 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %1 assert_present  : {f: int}  span 1-24  tree struct{f: int} other depth=0
   %2 field_access "f"  : int  span 19-20  tree int
   %3 scan "xs"  : int @ (A,)  alignments (A)  span 15-17  tree int@(A)
   %4 scan "xs"  : int @ (A,)  alignments (A)  span 11-13  tree int@(A)
@@ -38633,7 +38633,7 @@ plan
 graph root %13
   %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
   %1 field_access "address"  : {city: text}? @ (A,)  alignments (A)  span 8-15  tree struct?@(A){city: text}
-  %2 assert_present  : {city: text} @ (A,)  alignments (A)  span 8-15  tree struct@(A){city: text} other depth=1
+  %2 assert_present  : {city: text} @ (A,)  alignments (A)  span 15-41  tree struct@(A){city: text} other depth=1
   %3 field_access "city"  : text @ (A,)  alignments (A)  span 33-37  tree text@(A)
   %4 scan "xs"  : int @ (C,)  alignments (C)  span 29-31  tree int@(C)
   %5 scan "xs"  : int @ (C,)  alignments (C)  span 25-27  tree int@(C)
@@ -38715,7 +38715,7 @@ graph root %21
   %10 field_access "a"  : int @ (B, D)  alignments (B, D)  span 40-41  tree int@(B, D)
   %11 field_access "value"  : {} @ (B, D, E)  alignments (B, D, E)  span 60-62  tree struct@(B, D, E){}
   %12 aggregate "count"  : int @ (B, D)  alignments (B, D)  span 54-63  tree int@(B, D)
-  %13 assert_present  : {city: text} @ (B,)  alignments (B)  span 8-15  tree struct@(B){city: text} other depth=1
+  %13 assert_present  : {city: text} @ (B,)  alignments (B)  span 15-75  tree struct@(B){city: text} other depth=1
   %14 field_access "city"  : text @ (B,)  alignments (B)  span 68-72  tree text@(B)
   %15 lift  : text @ (B, D)  alignments (B, D)  zip_depth 1  span 68-72  tree text@(B, D) other depth=2
   %16 struct  : {n: int, c: text} @ (B, D)  alignments (B, D)  span 50-73  tree struct@(B, D){n: int, c: text}
@@ -38791,7 +38791,7 @@ plan
   %10 = projection %9 over %0 depth 0 : int?
 graph root %10
   %0 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %1 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %1 assert_present  : {f: int}  span 1-22  tree struct{f: int} other depth=0
   %2 field_access "f"  : int  span 18-19  tree int
   %3 scan "xs"  : int @ (A,)  alignments (A)  span 7-9  tree int@(A)
   %4 literal "false"  : bool  span 10-15  tree bool
@@ -38841,7 +38841,7 @@ plan
   %10 = projection %9 over %0 depth 0 : int?
 graph root %10
   %0 scan "r"  : {f: int}?  span 0-1  tree struct?{f: int}
-  %1 assert_present  : {f: int}  span 0-1  tree struct{f: int} other depth=0
+  %1 assert_present  : {f: int}  span 1-27  tree struct{f: int} other depth=0
   %2 field_access "f"  : int  span 14-15  tree int
   %3 scan "xs"  : int @ (A,)  alignments (A)  span 3-5  tree int@(A)
   %4 literal "false"  : bool  span 6-11  tree bool
@@ -38891,12 +38891,12 @@ plan
   %8 = projection %7 over %5 depth 0 : int? @ (A?,)
 graph root %8
   %0 scan "transcript"  : {marks: int? @ (A,)}?  span 0-10  tree struct?{marks: int?@(A)}
-  %1 assert_present  : {marks: int? @ (A,)}  span 0-10  tree struct{marks: int?@(A)} other depth=0
+  %1 assert_present  : {marks: int? @ (A,)}  span 10-31  tree struct{marks: int?@(A)} other depth=0
   %2 field_access "marks"  : int? @ (A,)  alignments (A)  span 21-26  tree int?@(A)
   %3 aggregate "count"  : int  span 15-27  tree int
   %4 struct  : {a: int, marks: int? @ (A,)}  span 11-31  tree struct{a: int, marks: int?@(A)}
   %5 projection  : {a: int, marks: int? @ (A,)}?  span 10-31  tree struct?{a: int, marks: int?@(A)} other depth=0
-  %6 assert_present  : {a: int, marks: int? @ (A,)}  span 0-31  tree struct{a: int, marks: int?@(A)} other depth=0
+  %6 assert_present  : {a: int, marks: int? @ (A,)}  span 31-39  tree struct{a: int, marks: int?@(A)} other depth=0
   %7 field_access "marks"  : int? @ (A,)  alignments (A)  span 33-38  tree int?@(A)
   %8 projection  : int? @ (A?,)  alignments (A)  span 31-39  tree int?@(A?) other depth=0
   %0 -> %1 operand
@@ -38933,7 +38933,7 @@ plan
   %7 = projection %6 over %0 depth 0 : int @ (A?,)
 graph root %7
   %0 scan "s_null"  : {g: int?, marks: int @ (A,)}?  span 0-6  tree struct?{g: int?, marks: int@(A)}
-  %1 assert_present  : {g: int?, marks: int @ (A,)}  span 0-6  tree struct{g: int?, marks: int@(A)} other depth=0
+  %1 assert_present  : {g: int?, marks: int @ (A,)}  span 6-24  tree struct{g: int?, marks: int@(A)} other depth=0
   %2 field_access "g"  : int?  span 15-16  tree int?
   %3 field_access "marks"  : int @ (A,)  alignments (A)  span 8-13  tree int@(A)
   %4 lift  : int? @ (A,)  alignments (A)  zip_depth 0  span 15-16  tree int?@(A) other depth=1
@@ -38971,7 +38971,7 @@ plan
   %4 = projection %3 over %0 depth 0 : bool?
 graph root %4
   %0 scan "s_null"  : {g: int?, marks: int @ (A,)}?  span 0-6  tree struct?{g: int?, marks: int@(A)}
-  %1 assert_present  : {g: int?, marks: int @ (A,)}  span 0-6  tree struct{g: int?, marks: int@(A)} other depth=0
+  %1 assert_present  : {g: int?, marks: int @ (A,)}  span 6-21  tree struct{g: int?, marks: int@(A)} other depth=0
   %2 field_access "g"  : int?  span 18-19  tree int?
   %3 has_value  : bool  span 8-20  tree bool
   %4 projection  : bool?  span 6-21  tree bool? other depth=0
@@ -39001,7 +39001,7 @@ plan
 graph root %7
   %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
   %1 field_access "address"  : {city: text}? @ (A,)  alignments (A)  span 8-15  tree struct?@(A){city: text}
-  %2 assert_present  : {city: text} @ (A,)  alignments (A)  span 8-15  tree struct@(A){city: text} other depth=1
+  %2 assert_present  : {city: text} @ (A,)  alignments (A)  span 15-34  tree struct@(A){city: text} other depth=1
   %3 field_access "city"  : text @ (A,)  alignments (A)  span 20-24  tree text@(A)
   %4 field_access "name"  : text @ (A,)  alignments (A)  span 29-33  tree text@(A)
   %5 struct  : {c: text, n: text} @ (A,)  alignments (A)  span 16-34  tree struct@(A){c: text, n: text}
@@ -39036,7 +39036,7 @@ plan
   %2 = projection %1 over %0 depth 1 : int @ (A, B?)
 graph root %2
   %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 0-6  tree int@(A, B?)
-  %1 assert_present  : int @ (A, B)  alignments (A, B)  span 0-6  tree int@(A, B) other depth=1
+  %1 assert_present  : int @ (A, B)  alignments (A, B)  span 6-11  tree int@(A, B) other depth=1
   %2 projection  : int @ (A, B?)  alignments (A, B)  span 6-11  tree int@(A, B?) other depth=1
   %0 -> %1 operand
   %1 -> %2 value
@@ -39076,7 +39076,7 @@ plan
   %3 = projection %2 over %0 depth 1 : {n: int @ (B,)}? @ (A,)
 graph root %3
   %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 0-6  tree int@(A, B?)
-  %1 assert_present  : int @ (A, B)  alignments (A, B)  span 0-6  tree int@(A, B) other depth=1
+  %1 assert_present  : int @ (A, B)  alignments (A, B)  span 6-14  tree int@(A, B) other depth=1
   %2 struct  : {n: int @ (B,)} @ (A,)  alignments (A)  span 7-14  tree struct@(A){n: int@(B)}
   %3 projection  : {n: int @ (B,)}? @ (A,)  alignments (A)  span 6-14  tree struct?@(A){n: int@(B)} other depth=1
   %0 -> %1 operand
@@ -39102,7 +39102,7 @@ plan
   %6 = projection %5 over %2 depth 2 : int @ (A, B?)
 graph root %6
   %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 0-6  tree int@(A, B?)
-  %1 assert_present  : int @ (A, B)  alignments (A, B)  span 0-6  tree int@(A, B) other depth=1
+  %1 assert_present  : int @ (A, B)  alignments (A, B)  span 6-11  tree int@(A, B) other depth=1
   %2 projection  : int @ (A, B?)  alignments (A, B)  span 6-11  tree int@(A, B?) other depth=1
   %3 literal "1"  : int  span 18-19  tree int
   %4 lift  : int @ (A, B?)  alignments (A, B)  zip_depth 0  span 18-19  tree int@(A, B?) other depth=2
@@ -39226,7 +39226,7 @@ plan
 graph root %4
   %0 scan "transcripts"  : {marks: int? @ (B,)}? @ (A,)  alignments (A)  span 0-11  tree struct?@(A){marks: int?@(B)}
   %1 field_access "marks"  : int? @ (A, B?)  alignments (A, B)  span 0-17  tree int?@(A, B?)
-  %2 assert_present  : int @ (A, B?)  alignments (A, B)  span 0-17  tree int@(A, B?) other depth=2
+  %2 assert_present  : int @ (A, B?)  alignments (A, B)  span 17-25  tree int@(A, B?) other depth=2
   %3 struct  : {a: int} @ (A, B?)  alignments (A, B)  span 18-25  tree struct@(A, B?){a: int}
   %4 projection  : {a: int}? @ (A, B?)  alignments (A, B)  span 17-25  tree struct?@(A, B?){a: int} other depth=2
   %0 -> %1 producer
@@ -39251,7 +39251,7 @@ plan
   %3 = projection %2 over %0 depth 1 : int @ (A, B, C?)
 graph root %3
   %0 scan "deep"  : int @ (A, B, C?)  alignments (A, B, C)  span 0-4  tree int@(A, B, C?)
-  %1 assert_present  : int @ (A, B, C)  alignments (A, B, C)  span 6-8  tree int@(A, B, C) other depth=2
+  %1 assert_present  : int @ (A, B, C)  alignments (A, B, C)  span 8-13  tree int@(A, B, C) other depth=2
   %2 projection  : int @ (A, B, C?)  alignments (A, B, C)  span 8-13  tree int@(A, B, C?) other depth=2
   %3 projection  : int @ (A, B, C?)  alignments (A, B, C)  span 4-14  tree int@(A, B, C?) other depth=1
   %0 -> %1 operand
@@ -39281,7 +39281,7 @@ plan
 graph root %7
   %0 scan "deep"  : int @ (A, B, C?)  alignments (A, B, C)  span 0-4  tree int@(A, B, C?)
   %1 projection  : int @ (A, B, C?)  alignments (A, B, C)  span 4-9  tree int@(A, B, C?) other depth=1
-  %2 assert_present  : int @ (A, B, C)  alignments (A, B, C)  span 0-9  tree int@(A, B, C) other depth=2
+  %2 assert_present  : int @ (A, B, C)  alignments (A, B, C)  span 9-14  tree int@(A, B, C) other depth=2
   %3 projection  : int @ (A, B, C?)  alignments (A, B, C)  span 9-14  tree int@(A, B, C?) other depth=2
   %4 literal "1"  : int  span 21-22  tree int
   %5 lift  : int @ (A, B, C?)  alignments (A, B, C)  zip_depth 0  span 21-22  tree int@(A, B, C?) other depth=3
@@ -39544,7 +39544,7 @@ graph root %9
   %1 scan "ys"  : int @ (C?,)  alignments (C)  span 0-2  tree int@(C?)
   %2 lift  : int @ (C?, A, B?)  alignments (C, A, B)  zip_depth 0  span 4-10  tree int@(C?, A, B?) other depth=1
   %3 projection  : int @ (C?, A, B?)  alignments (C, A, B)  span 2-11  tree int@(C?, A, B?) other depth=1
-  %4 assert_present  : int @ (C?, A, B)  alignments (C, A, B)  span 0-11  tree int@(C?, A, B) other depth=2
+  %4 assert_present  : int @ (C?, A, B)  alignments (C, A, B)  span 11-16  tree int@(C?, A, B) other depth=2
   %5 projection  : int @ (C?, A, B?)  alignments (C, A, B)  span 11-16  tree int@(C?, A, B?) other depth=2
   %6 literal "1"  : int  span 23-24  tree int
   %7 lift  : int @ (C?, A, B?)  alignments (C, A, B)  zip_depth 0  span 23-24  tree int@(C?, A, B?) other depth=3
@@ -39635,9 +39635,9 @@ plan
   %4 = projection %3 over %2 depth 1 : int @ (A, B?)
 graph root %4
   %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 1-7  tree int@(A, B?)
-  %1 assert_present  : int @ (A, B)  alignments (A, B)  span 1-7  tree int@(A, B) other depth=1
+  %1 assert_present  : int @ (A, B)  alignments (A, B)  span 7-12  tree int@(A, B) other depth=1
   %2 projection  : int @ (A, B?)  alignments (A, B)  span 7-12  tree int@(A, B?) other depth=1
-  %3 assert_present  : int @ (A, B)  alignments (A, B)  span 1-12  tree int@(A, B) other depth=1
+  %3 assert_present  : int @ (A, B)  alignments (A, B)  span 13-18  tree int@(A, B) other depth=1
   %4 projection  : int @ (A, B?)  alignments (A, B)  span 13-18  tree int@(A, B?) other depth=1
   %0 -> %1 operand
   %1 -> %2 value
@@ -39665,7 +39665,7 @@ plan
   %6 = projection %5 over %2 depth 2 : int @ (A, B?)
 graph root %6
   %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 0-6  tree int@(A, B?)
-  %1 assert_present  : int @ (A, B)  alignments (A, B)  span 9-11  tree int@(A, B) other depth=1
+  %1 assert_present  : int @ (A, B)  alignments (A, B)  span 11-16  tree int@(A, B) other depth=1
   %2 projection  : int @ (A, B?)  alignments (A, B)  span 11-16  tree int@(A, B?) other depth=1
   %3 literal "1"  : int  span 23-24  tree int
   %4 lift  : int @ (A, B?)  alignments (A, B)  zip_depth 0  span 23-24  tree int@(A, B?) other depth=2
@@ -40002,7 +40002,7 @@ plan
 graph root %5
   %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
   %1 field_access "address"  : {city: text}? @ (A,)  alignments (A)  span 0-14  tree struct?@(A){city: text}
-  %2 assert_present  : {city: text} @ (A,)  alignments (A)  span 0-14  tree struct@(A){city: text} other depth=1
+  %2 assert_present  : {city: text} @ (A,)  alignments (A)  span 14-21  tree struct@(A){city: text} other depth=1
   %3 field_access "city"  : text @ (A,)  alignments (A)  span 16-20  tree text@(A)
   %4 struct  : {city: text} @ (A,)  alignments (A)  span 15-21  tree struct@(A){city: text}
   %5 projection  : {city: text}? @ (A,)  alignments (A)  span 14-21  tree struct?@(A){city: text} other depth=1
@@ -40048,7 +40048,7 @@ plan
 graph root %8
   %0 scan "xs"  : int @ (A,)  alignments (A)  span 8-10  tree int@(A)
   %1 scan "r5"  : {f: int}?  span 0-2  tree struct?{f: int}
-  %2 assert_present  : {f: int}  span 0-2  tree struct{f: int} other depth=0
+  %2 assert_present  : {f: int}  span 2-21  tree struct{f: int} other depth=0
   %3 field_access "f"  : int  span 17-18  tree int
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 17-18  tree int@(A) other depth=1
   %5 function "+"  : int @ (A,)  alignments (A)  span 12-18  tree int@(A)
@@ -40092,7 +40092,7 @@ plan
 graph root %8
   %0 scan "xs"  : int @ (A,)  alignments (A)  span 8-10  tree int@(A)
   %1 scan "r5"  : {f: int}?  span 0-2  tree struct?{f: int}
-  %2 assert_present  : {f: int}  span 0-2  tree struct{f: int} other depth=0
+  %2 assert_present  : {f: int}  span 2-21  tree struct{f: int} other depth=0
   %3 field_access "f"  : int  span 17-18  tree int
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 17-18  tree int@(A) other depth=1
   %5 function "+"  : int @ (A,)  alignments (A)  span 12-18  tree int@(A)
@@ -40137,7 +40137,7 @@ plan
   %10 = projection %9 over %0 depth 0 : int @ (B?,)
 graph root %10
   %0 scan "r5"  : {f: int}?  span 0-2  tree struct?{f: int}
-  %1 assert_present  : {f: int}  span 0-2  tree struct{f: int} other depth=0
+  %1 assert_present  : {f: int}  span 2-25  tree struct{f: int} other depth=0
   %2 field_access "f"  : int  span 20-21  tree int
   %3 scan "xs"  : int @ (A,)  alignments (A)  span 16-18  tree int@(A)
   %4 scan "xs"  : int @ (A,)  alignments (A)  span 12-14  tree int@(A)
@@ -40198,7 +40198,7 @@ plan
 graph root %20
   %0 scan "xs"  : int @ (A,)  alignments (A)  span 15-17  tree int@(A)
   %1 scan "r5"  : {f: int}?  span 0-2  tree struct?{f: int}
-  %2 assert_present  : {f: int}  span 0-2  tree struct{f: int} other depth=0
+  %2 assert_present  : {f: int}  span 2-77  tree struct{f: int} other depth=0
   %3 lift  : {f: int} @ (A,)  alignments (A)  zip_depth 0  span 29-30  tree struct@(A){f: int} other depth=1
   %4 field_access "f"  : int @ (A,)  alignments (A)  span 29-32  tree int@(A)
   %5 struct  : {a: int, b: int} @ (A,)  alignments (A)  span 18-33  tree struct@(A){a: int, b: int}
@@ -40297,7 +40297,7 @@ plan
   %5 = projection %4 over %0 depth 1 : int? @ (A,)
 graph root %5
   %0 scan "marks"  : int? @ (A,)  alignments (A)  span 0-5  tree int?@(A)
-  %1 assert_present  : int @ (A,)  alignments (A)  span 0-5  tree int@(A) other depth=1
+  %1 assert_present  : int @ (A,)  alignments (A)  span 5-14  tree int@(A) other depth=1
   %2 literal "2"  : int  span 12-13  tree int
   %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 12-13  tree int@(A) other depth=1
   %4 function "*"  : int @ (A,)  alignments (A)  span 7-13  tree int@(A)
@@ -40326,7 +40326,7 @@ plan
   %3 = projection %2 over %0 depth 1 : {m: int}? @ (A,)
 graph root %3
   %0 scan "marks"  : int? @ (A,)  alignments (A)  span 0-5  tree int?@(A)
-  %1 assert_present  : int @ (A,)  alignments (A)  span 0-5  tree int@(A) other depth=1
+  %1 assert_present  : int @ (A,)  alignments (A)  span 5-13  tree int@(A) other depth=1
   %2 struct  : {m: int} @ (A,)  alignments (A)  span 6-13  tree struct@(A){m: int}
   %3 projection  : {m: int}? @ (A,)  alignments (A)  span 5-13  tree struct?@(A){m: int} other depth=1
   %0 -> %1 operand
@@ -40352,7 +40352,7 @@ plan
   %6 = projection %5 over %0 depth 1 : int? @ (A,)
 graph root %6
   %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 0-4  tree struct?@(A){f: int}
-  %1 assert_present  : {f: int} @ (A,)  alignments (A)  span 0-4  tree struct@(A){f: int} other depth=1
+  %1 assert_present  : {f: int} @ (A,)  alignments (A)  span 4-12  tree struct@(A){f: int} other depth=1
   %2 field_access "f"  : int @ (A,)  alignments (A)  span 6-7  tree int@(A)
   %3 literal "2"  : int  span 10-11  tree int
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 10-11  tree int@(A) other depth=1
@@ -40387,7 +40387,7 @@ plan
   %7 = projection %6 over %0 depth 1 : {f: int, g: int}? @ (A,)
 graph root %7
   %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 0-4  tree struct?@(A){f: int}
-  %1 assert_present  : {f: int} @ (A,)  alignments (A)  span 0-4  tree struct@(A){f: int} other depth=1
+  %1 assert_present  : {f: int} @ (A,)  alignments (A)  span 4-18  tree struct@(A){f: int} other depth=1
   %2 field_access "f"  : int @ (A,)  alignments (A)  span 6-7  tree int@(A)
   %3 literal "1"  : int  span 16-17  tree int
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 16-17  tree int@(A) other depth=1
@@ -40423,7 +40423,7 @@ plan
   %3 = projection %2 over %0 depth 1 : int? @ (A,)
 graph root %3
   %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 0-6  tree int@(A, B?)
-  %1 assert_present  : int @ (A, B)  alignments (A, B)  span 0-6  tree int@(A, B) other depth=1
+  %1 assert_present  : int @ (A, B)  alignments (A, B)  span 6-18  tree int@(A, B) other depth=1
   %2 aggregate "count"  : int @ (A,)  alignments (A)  span 8-17  tree int@(A)
   %3 projection  : int? @ (A,)  alignments (A)  span 6-18  tree int?@(A) other depth=1
   %0 -> %1 operand
@@ -40452,7 +40452,7 @@ graph root %7
   %0 scan "marks"  : int? @ (A,)  alignments (A)  span 0-5  tree int?@(A)
   %1 has_value  : bool @ (A,)  alignments (A)  span 6-19  tree bool@(A)
   %2 filter  : int? @ (B,)  alignments (B)  span 5-20  tree int?@(B)
-  %3 assert_present  : int @ (B,)  alignments (B)  span 0-20  tree int@(B) other depth=1
+  %3 assert_present  : int @ (B,)  alignments (B)  span 20-29  tree int@(B) other depth=1
   %4 literal "2"  : int  span 27-28  tree int
   %5 lift  : int @ (B,)  alignments (B)  zip_depth 0  span 27-28  tree int@(B) other depth=1
   %6 function "*"  : int @ (B,)  alignments (B)  span 22-28  tree int@(B)
@@ -51407,7 +51407,7 @@ graph root %12
   %3 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (E,)  alignments (E)  span 0-31  tree struct@(E){name: text, quantity: int, price: float, discount: float?}
   %4 field_access "name"  : text @ (E,)  alignments (E)  span 36-40  tree text@(E)
   %5 field_access "discount"  : float? @ (E,)  alignments (E)  span 49-57  tree float?@(E)
-  %6 assert_present  : float @ (E,)  alignments (E)  span 49-57  tree float@(E) other depth=1
+  %6 assert_present  : float @ (E,)  alignments (E)  span 57-87  tree float@(E) other depth=1
   %7 field_access "price"  : float @ (E,)  alignments (E)  span 76-81  tree float@(E)
   %8 function "-"  : float @ (E,)  alignments (E)  span 76-86  tree float@(E)
   %9 struct  : {amount: float, net: float} @ (E,)  alignments (E)  span 58-87  tree struct@(E){amount: float, net: float}

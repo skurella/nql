@@ -497,11 +497,9 @@ class SingleFunction(AggregateFunction):
 
 def projected_value(node: lqp.LQPNode) -> lqp.LQPNode:
     """`node`, or the value a projection step `node` gives, through every
-    projection whose input cannot be null: `x.(it)` gives `x`'s values."""
+    projection: `x.(it)` gives `x`'s values."""
     match node:
-        case lqp.ProjectionNode(input=input_node, value=value, depth=depth) if not is_optional_at(
-            input_node.output_type, depth
-        ):
+        case lqp.ProjectionNode(value=value):
             return projected_value(value)
         case _:
             return node

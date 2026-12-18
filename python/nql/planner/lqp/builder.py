@@ -220,7 +220,7 @@ class Builder:
         # The body's rows: the source's elements, its first axis past `K`
         # when it is a list there; when they are lists too, so are their fields.
         body_context = Context(source, context_depth + 1 if is_list else context_depth)
-        dot_frame = BoundNameFrame(source, source_span=node.source.span)
+        dot_frame = BoundNameFrame(source)
         return self.visit(node.body, scope.enter(body_context, dot_frame))
 
     def _visit_bracket(self, node: ast.Bracket, scope: Scope) -> lqp.LQPNode:
@@ -251,17 +251,6 @@ class Builder:
         match frame:
             case BoundNameFrame(input_lqp=source, bound_name=ast.IT):
                 return source
-            case _:
-                raise AssertionError("a step outside a dot's body")
-
-    @staticmethod
-    def _dot_source_span(scope: Scope) -> Span:
-        """Where the query writes the source of the dot whose body is being
-        built in `scope` (see `_dot_source`)."""
-        _, frame = scope.records[-1]
-        match frame:
-            case BoundNameFrame(source_span=Span() as span, bound_name=ast.IT):
-                return span
             case _:
                 raise AssertionError("a step outside a dot's body")
 
@@ -768,7 +757,7 @@ class Builder:
             struct_lqp, _ = self._visit_struct(struct.fields, element_scope, struct.span)
             return struct_lqp
 
-        return self._projection(input_lqp, scope, struct.binder, build_struct)
+        return self._projection(input_lqp, scope, struct.binder, build_struct, self._own_span(node))
 
     def _value_projection(
         self, node: ast.ValueProjection, input_lqp: lqp.LQPNode, scope: Scope
@@ -780,7 +769,7 @@ class Builder:
         def build_value(element_scope: Scope) -> lqp.LQPNode:
             return self.visit(node.expr, element_scope)
 
-        return self._projection(input_lqp, scope, node.binder, build_value)
+        return self._projection(input_lqp, scope, node.binder, build_value, self._own_span(node))
 
     def _projection(
         self,
@@ -788,6 +777,7 @@ class Builder:
         scope: Scope,
         binder: ast.Binder | None,
         build_value: Callable[[Scope], lqp.LQPNode],
+        span: Span,
     ) -> lqp.ProjectionNode:
         """A projection step applied to `input_lqp` in `scope`, the body of the
         dot whose source is `input_lqp`: its value is built by `build_value`
@@ -803,7 +793,7 @@ class Builder:
         skips_null = is_optional_at(input_lqp.output_type, context.depth)
         element = input_lqp
         if skips_null:
-            element = self._present(input_lqp, context.depth, self._dot_source_span(scope))
+            element = self._present(input_lqp, context.depth, span)
         self._record_binder(binder, element)
         value = build_value(self._element_scope(element, scope, context, binder))
         output_type = value.output_type
@@ -815,7 +805,7 @@ class Builder:
 
     def _present(self, value: lqp.LQPNode, depth: int, span: Span) -> lqp.AssertPresentNode:
         """`value!`, `value` read as present `depth` levels in: what the body
-        of a step that skips null reads, spanned at the step's source `span`."""
+        of a step that skips null reads, spanned at the step's own text `span`."""
         present = lqp.AssertPresentNode(
             output_type=present_at(value.output_type, depth), operand=value, depth=depth
         )
