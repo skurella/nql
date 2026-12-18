@@ -38,8 +38,3 @@ An `ordered_table` is accepted anywhere a `table` is expected (it is a subtype).
 | [`recurse`](recurse.md) | Always produces an `ordered_table`. |
 
 `flatten(group(T, by: {k}).(value.{k, *}))` groups rows and immediately ungroups them, returning the original rows as a plain unordered `table`. This can be useful deliberately — for example, to strip ordering from an `ordered_table`.
-
-## Direction
-
-Whether order stays a separate type is not settled. A list literal
-gives its elements in the written order ([lists](lists.md)).
