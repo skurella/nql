@@ -146,6 +146,3 @@ customer.orders.{
 - `min` and `max` of `text` and `timestamp` elements: they accept only
   numeric elements, so `max(orders.created)` above is an annotation
   error.
-- `count(transcript.marks)` and `transcript.(count(marks))`, which need
-  a step on an optional value
-  ([optional values](optional-values.md#not-implemented-yet)).

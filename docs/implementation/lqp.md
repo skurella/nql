@@ -150,6 +150,15 @@ input is the struct `{a: 1}` and the value the struct `{b: …, c: …}`.
 The value often reads its input too, through a `FieldAccessNode`; the
 duplicate edge is execution-free (memoization de-dupes).
 
+A projection gives null where its input's row is null, whatever its value
+holds there. Where its input is optional at its depth, one optional value
+per row of `K` or a list's optional element, its output is that of its
+value, made optional, and the value is built over `input!` (an
+`AssertPresentNode`): in a null row, what it reads of the input are error
+values, which the projection drops with the rest of its value there. `x.f` on an optional struct is still a `FieldAccessNode`, which
+gives null for a null struct, and a step on an optional list adds no node: the optional axis stays
+in its context.
+
 A **`StructNode`** is one struct per row of its cardinality, from its
 fields, and has no input edge, whether it is a struct literal, the
 struct of a struct projection or a function argument's struct: every

@@ -26,6 +26,7 @@ from nql.types.type import (
     element_kind,
     element_of,
     is_optional_at,
+    optional_at,
     present_at,
     relative_field_type,
     same_kind,
@@ -100,7 +101,13 @@ class ProjectionNode(AbstractLQPNode):
     `input` has more axes than `depth` when the step's elements are
     themselves lists. For example, with `t = [[1, 2], [], [3]]` of type
     `int[][]`, `t.{n: count(it)}` projects over `t`'s first axis only and
-    gives `[{n: 2}, {n: 0}, {n: 1}]`: its depth is 1."""
+    gives `[{n: 2}, {n: 0}, {n: 1}]`: its depth is 1.
+
+    Where `input`'s row is null the output is null, whatever `value` holds
+    there (docs/language/optional-values.md). So where `input` is optional
+    at `depth`, one optional value per row or a list's optional element, the
+    output is `value`'s type made optional, and the builder builds `value`
+    over `input!`."""
 
     input: LQPNode
     value: LQPNode
@@ -117,8 +124,11 @@ class ProjectionNode(AbstractLQPNode):
             f"ProjectionNode value at {value_cardinality} does not start with its input's "
             f"first {self.depth} axes {context}"
         )
-        assert same_type(self.output_type, self.value.output_type), (
-            "ProjectionNode output is not its value's type"
+        output = self.value.output_type
+        if is_optional_at(self.input.output_type, self.depth):
+            output = optional_at(output, self.depth)
+        assert same_type(self.output_type, output), (
+            "ProjectionNode output is not its value's type, made optional where its input is"
         )
 
 

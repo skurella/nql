@@ -227,3 +227,9 @@ def present_at(nql_type: NqlType, depth: int) -> NqlType:
     axis `depth`, or past the last axis the element, is not optional."""
     here = strip(nql_type, depth)
     return wrap(NqlType(here.kind, optional=False), cardinality_of(nql_type)[:depth])
+
+
+def optional_at(nql_type: NqlType, depth: int) -> NqlType:
+    """`nql_type` with the value `depth` levels in optional."""
+    here = strip(nql_type, depth)
+    return wrap(NqlType(here.kind, optional=True), cardinality_of(nql_type)[:depth])
