@@ -50,9 +50,9 @@ The goal is to replace these with one mechanism:
    chooses a signature for each call and inserts an **implicit cast** where
    an operand must be converted, so `??` needs no `to_float`.
 3. A query can write an **explicit cast**, `x::T`, between primitives.
-4. Implicit and explicit casts are one LQP node. The semi-structured design
-   (`docs/2026-11-28 semi-structured.md` on branch `semi-structured-design`,
-   #138) adds a type `dynamic`, for values whose shape is known only when
+4. Implicit and explicit casts are one LQP node. The
+   [semi-structured data](2026-11-28-semi-structured.md) direction adds a
+   type `dynamic`, for values whose shape is known only when
    the query runs, such as parsed JSON. Its casts of dynamic values extend
    this node instead of building a second mechanism.
 
@@ -120,7 +120,8 @@ A conversion is a declaration in the type catalog that a value of one
 primitive can become a value of another, with the function that does it.
 Every conversion is either **declared implicit**, so the builder may insert
 it, or used only by explicit casts. The semi-structured work adds
-conversions from and to `dynamic`; none of them is implicit.
+conversions from and to `dynamic`: those to `dynamic` are implicit, those
+from it are not.
 
 ### Cast node
 
