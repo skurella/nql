@@ -67,3 +67,28 @@ test("postfix ? and ??", () => {
   const spans = tokenizeNql("int? ?? x").filter((s) => s.token === "operator");
   assert.deepEqual(spans.map((s) => s.text), ["?", "??"]);
 });
+
+// The target of a cast is coloured as a type: its name, the names inside a
+// call such as `list(...)`, and a trailing `?` is an operator or part of the
+// type's token; `::` and `::?` are one operator token each.
+const castCases = [
+  ["x::float", [["::", "operator"], ["float", "castType"]]],
+  ["x::?float", [["::?", "operator"], ["float", "castType"]]],
+  ["x::float?", [["::", "operator"], ["float?", "castType"]]],
+  ["x::list(int)", [["::", "operator"], ["list", "castType"], ["(", "bracket"], ["int", "castType"], [")", "bracket"]]],
+  [
+    "x::?list(list(int?))?",
+    [["::?", "operator"], ["list", "castType"], ["(", "bracket"], ["list", "castType"], ["(", "bracket"], ["int?", "castType"], [")", "bracket"], [")", "bracket"], ["?", "operator"]],
+  ],
+  ["x::(y) + z", [["::", "operator"], ["(", "bracket"], ["y", "castType"], [")", "bracket"], ["+", "operator"], ["z", "name"]]],
+  ["x::int??0", [["::", "operator"], ["int", "castType"], ["??", "operator"], ["0", "number"]]],
+  ["x::int + f(y)", [["::", "operator"], ["int", "castType"], ["+", "operator"], ["f", "call"], ["(", "bracket"], ["y", "name"], [")", "bracket"]]],
+  ["x::list(int) and y", [["::", "operator"], ["list", "castType"], ["(", "bracket"], ["int", "castType"], [")", "bracket"], ["and", "keyword"], ["y", "name"]]],
+];
+
+for (const [query, expected] of castCases) {
+  test(`cast target in ${JSON.stringify(query)}`, () => {
+    const spans = tokenizeNql(query).filter((s) => s.token !== null && s.text !== "x");
+    assert.deepEqual(spans.map((s) => [s.text, s.token]), expected);
+  });
+}

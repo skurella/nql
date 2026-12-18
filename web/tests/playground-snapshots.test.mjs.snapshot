@@ -1643,7 +1643,7 @@ plan
 graph root %3
   %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 4-12  tree struct@(A){name: text, cohort: int}
   %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 4-19  tree int@(A)
-  %2 cast "float"  : float @ (A,)  alignments (A)  span 4-19  tree float@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 4-19  tree float@(A) other cast_if=false depth=1
   %3 aggregate "avg"  : float?  span 0-20  tree float?
   %0 -> %1 producer
   %1 -> %2 operand
@@ -1667,7 +1667,7 @@ plan
 graph root %6
   %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 4-12  tree struct@(A){name: text, cohort: int}
   %1 field_access "cohort"  : int @ (A,)  alignments (A)  span 4-19  tree int@(A)
-  %2 cast "float"  : float @ (A,)  alignments (A)  span 4-19  tree float@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 4-19  tree float@(A) other cast_if=false depth=1
   %3 literal "1.0"  : float  span 22-25  tree float
   %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 22-25  tree float@(A) other depth=1
   %5 function "*"  : float @ (A,)  alignments (A)  span 4-25  tree float@(A)
@@ -2030,7 +2030,7 @@ graph root %6
   %2 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 13-18  tree bool@(A) other depth=1
   %3 filter  : {name: text, cohort: int} @ (B,)  alignments (B)  span 12-19  tree struct@(B){name: text, cohort: int}
   %4 field_access "cohort"  : int @ (B,)  alignments (B)  span 4-26  tree int@(B)
-  %5 cast "float"  : float @ (B,)  alignments (B)  span 4-26  tree float@(B)
+  %5 cast "float"  : float @ (B,)  alignments (B)  span 4-26  tree float@(B) other cast_if=false depth=1
   %6 aggregate "avg"  : float?  span 0-27  tree float?
   %1 -> %2 producer
   %0 -> %2 donor shape=true
@@ -2155,7 +2155,7 @@ graph root %9
   %3 field_access "modules"  : {code: text, credits: int} @ (A, B, C)  alignments (A, B, C)  span 33-46  tree struct@(A, B, C){code: text, credits: int}
   %4 field_access "credits"  : int @ (A, B, C)  alignments (A, B, C)  span 33-54  tree int@(A, B, C)
   %5 flatten  : int @ (A, D)  alignments (A, D)  span 25-55  tree int@(A, D)
-  %6 cast "float"  : float @ (A, D)  alignments (A, D)  span 25-55  tree float@(A, D)
+  %6 cast "float"  : float @ (A, D)  alignments (A, D)  span 25-55  tree float@(A, D) other cast_if=false depth=2
   %7 aggregate "avg"  : float? @ (A,)  alignments (A)  span 21-56  tree float?@(A)
   %8 struct  : {name: text, mean: float?} @ (A,)  alignments (A)  span 8-57  tree struct@(A){name: text, mean: float?}
   %9 projection  : {name: text, mean: float?} @ (A,)  alignments (A)  span 7-57  tree struct@(A){name: text, mean: float?} other depth=1
@@ -2337,7 +2337,7 @@ graph root %6
   %2 field_access "modules"  : {code: text, credits: int} @ (A, B, C)  alignments (A, B, C)  span 12-33  tree struct@(A, B, C){code: text, credits: int}
   %3 field_access "credits"  : int @ (A, B, C)  alignments (A, B, C)  span 12-41  tree int@(A, B, C)
   %4 flatten  : int @ (D,)  alignments (D)  span 4-42  tree int@(D)
-  %5 cast "float"  : float @ (D,)  alignments (D)  span 4-42  tree float@(D)
+  %5 cast "float"  : float @ (D,)  alignments (D)  span 4-42  tree float@(D) other cast_if=false depth=1
   %6 aggregate "avg"  : float?  span 0-43  tree float?
   %0 -> %1 producer
   %1 -> %2 producer
@@ -7556,10 +7556,10 @@ graph root %18
   %5 field_access "student_name"  : text @ (B,)  alignments (B)  span 20-32  tree text@(B)
   %6 field_access "value"  : {course_title: text, grade: int} @ (B, C)  alignments (B, C)  span 50-51  tree struct@(B, C){course_title: text, grade: int}
   %7 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 56-61  tree int@(B, C)
-  %8 cast "float"  : float @ (B, C)  alignments (B, C)  span 56-61  tree float@(B, C)
+  %8 cast "float"  : float @ (B, C)  alignments (B, C)  span 56-61  tree float@(B, C) other cast_if=false depth=2
   %9 lift  : {course_title: text, grade: int} @ (B, C, C)  alignments (B, C, C)  zip_depth 1  span 68-69  tree struct@(B, C, C){course_title: text, grade: int} other depth=2
   %10 field_access "grade"  : int @ (B, C, C)  alignments (B, C, C)  span 68-75  tree int@(B, C, C)
-  %11 cast "float"  : float @ (B, C, C)  alignments (B, C, C)  span 68-75  tree float@(B, C, C)
+  %11 cast "float"  : float @ (B, C, C)  alignments (B, C, C)  span 68-75  tree float@(B, C, C) other cast_if=false depth=3
   %12 aggregate "avg"  : float? @ (B, C)  alignments (B, C)  span 64-76  tree float?@(B, C)
   %13 function "-"  : float? @ (B, C)  alignments (B, C)  span 56-76  tree float?@(B, C)
   %14 struct  : {d: float?} @ (B, C)  alignments (B, C)  span 52-77  tree struct@(B, C){d: float?}
@@ -9220,7 +9220,7 @@ plan
   %3 = function = (%1, %2) : bool
 graph root %3
   %0 scan "big"  : int  span 0-3  tree int
-  %1 cast "float"  : float  span 0-3  tree float
+  %1 cast "float"  : float  span 0-3  tree float other cast_if=false depth=0
   %2 literal "9007199254740992.0"  : float  span 6-24  tree float
   %3 function "="  : bool  span 0-24  tree bool
   %0 -> %1 operand
@@ -9241,7 +9241,7 @@ plan
   %3 = function != (%1, %2) : bool
 graph root %3
   %0 scan "big"  : int  span 0-3  tree int
-  %1 cast "float"  : float  span 0-3  tree float
+  %1 cast "float"  : float  span 0-3  tree float other cast_if=false depth=0
   %2 literal "9007199254740992.0"  : float  span 7-25  tree float
   %3 function "!="  : bool  span 0-25  tree bool
   %0 -> %1 operand
@@ -9262,7 +9262,7 @@ plan
   %3 = function < (%1, %2) : bool
 graph root %3
   %0 scan "big"  : int  span 0-3  tree int
-  %1 cast "float"  : float  span 0-3  tree float
+  %1 cast "float"  : float  span 0-3  tree float other cast_if=false depth=0
   %2 literal "9007199254740992.0"  : float  span 6-24  tree float
   %3 function "<"  : bool  span 0-24  tree bool
   %0 -> %1 operand
@@ -9283,7 +9283,7 @@ plan
   %3 = function <= (%1, %2) : bool
 graph root %3
   %0 scan "big"  : int  span 0-3  tree int
-  %1 cast "float"  : float  span 0-3  tree float
+  %1 cast "float"  : float  span 0-3  tree float other cast_if=false depth=0
   %2 literal "9007199254740992.0"  : float  span 7-25  tree float
   %3 function "<="  : bool  span 0-25  tree bool
   %0 -> %1 operand
@@ -9304,7 +9304,7 @@ plan
   %3 = function > (%1, %2) : bool
 graph root %3
   %0 scan "big"  : int  span 0-3  tree int
-  %1 cast "float"  : float  span 0-3  tree float
+  %1 cast "float"  : float  span 0-3  tree float other cast_if=false depth=0
   %2 literal "9007199254740992.0"  : float  span 6-24  tree float
   %3 function ">"  : bool  span 0-24  tree bool
   %0 -> %1 operand
@@ -9325,7 +9325,7 @@ plan
   %3 = function >= (%1, %2) : bool
 graph root %3
   %0 scan "big"  : int  span 0-3  tree int
-  %1 cast "float"  : float  span 0-3  tree float
+  %1 cast "float"  : float  span 0-3  tree float other cast_if=false depth=0
   %2 literal "9007199254740992.0"  : float  span 7-25  tree float
   %3 function ">="  : bool  span 0-25  tree bool
   %0 -> %1 operand
@@ -9346,7 +9346,7 @@ plan
   %3 = function = (%1, %2) : bool
 graph root %3
   %0 literal "9007199254740993"  : int  span 0-16  tree int
-  %1 cast "float"  : float  span 0-16  tree float
+  %1 cast "float"  : float  span 0-16  tree float other cast_if=false depth=0
   %2 literal "9007199254740992.0"  : float  span 19-37  tree float
   %3 function "="  : bool  span 0-37  tree bool
   %0 -> %1 operand
@@ -9367,7 +9367,7 @@ plan
   %3 = function < (%1, %2) : bool
 graph root %3
   %0 literal "9007199254740995"  : int  span 0-16  tree int
-  %1 cast "float"  : float  span 0-16  tree float
+  %1 cast "float"  : float  span 0-16  tree float other cast_if=false depth=0
   %2 literal "9007199254740996.0"  : float  span 19-37  tree float
   %3 function "<"  : bool  span 0-37  tree bool
   %0 -> %1 operand
@@ -9394,7 +9394,7 @@ graph root %7
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 scan "big"  : int  span 5-8  tree int
   %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 5-8  tree int@(A) other depth=1
-  %3 cast "float"  : float @ (A,)  alignments (A)  span 5-8  tree float@(A)
+  %3 cast "float"  : float @ (A,)  alignments (A)  span 5-8  tree float@(A) other cast_if=false depth=1
   %4 literal "9007199254740992.0"  : float  span 11-29  tree float
   %5 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 11-29  tree float@(A) other depth=1
   %6 function ">"  : bool @ (A,)  alignments (A)  span 5-29  tree bool@(A)
@@ -9425,7 +9425,7 @@ plan
   %3 = function + (%1, %2) : float
 graph root %3
   %0 scan "big"  : int  span 0-3  tree int
-  %1 cast "float"  : float  span 0-3  tree float
+  %1 cast "float"  : float  span 0-3  tree float other cast_if=false depth=0
   %2 literal "0.5"  : float  span 6-9  tree float
   %3 function "+"  : float  span 0-9  tree float
   %0 -> %1 operand
@@ -9446,7 +9446,7 @@ plan
   %3 = function * (%1, %2) : float
 graph root %3
   %0 scan "big"  : int  span 0-3  tree int
-  %1 cast "float"  : float  span 0-3  tree float
+  %1 cast "float"  : float  span 0-3  tree float other cast_if=false depth=0
   %2 literal "1.0"  : float  span 6-9  tree float
   %3 function "*"  : float  span 0-9  tree float
   %0 -> %1 operand
@@ -9540,7 +9540,7 @@ graph root %6
   %1 field_access "weight"  : float @ (A,)  alignments (A)  span 6-12  tree float@(A)
   %2 literal "2"  : int  span 15-16  tree int
   %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 15-16  tree int@(A) other depth=1
-  %4 cast "float"  : float @ (A,)  alignments (A)  span 15-16  tree float@(A)
+  %4 cast "float"  : float @ (A,)  alignments (A)  span 15-16  tree float@(A) other cast_if=false depth=1
   %5 function "*"  : float @ (A,)  alignments (A)  span 6-16  tree float@(A)
   %6 projection  : float @ (A,)  alignments (A)  span 4-17  tree float@(A) other depth=1
   %0 -> %1 producer
@@ -9572,7 +9572,7 @@ graph root %5
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "weight"  : float @ (A,)  alignments (A)  span 0-11  tree float@(A)
   %2 literal "2"  : int  span 14-15  tree int
-  %3 cast "float"  : float  span 14-15  tree float
+  %3 cast "float"  : float  span 14-15  tree float other cast_if=false depth=0
   %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 14-15  tree float@(A) other depth=1
   %5 function "*"  : float @ (A,)  alignments (A)  span 0-15  tree float@(A)
   %0 -> %1 producer
@@ -9600,7 +9600,7 @@ plan
 graph root %5
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
-  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 6-11  tree float?@(A)
+  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 6-11  tree float?@(A) other cast_if=false depth=1
   %3 field_access "weight"  : float @ (A,)  alignments (A)  span 15-21  tree float@(A)
   %4 coalesce  : float @ (A,)  alignments (A)  span 6-21  tree float@(A)
   %5 projection  : float @ (A,)  alignments (A)  span 4-22  tree float@(A) other depth=1
@@ -9642,7 +9642,7 @@ graph root %10
   %5 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 11-21  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
   %6 field_access "mark"  : int @ (B,)  alignments (B)  span 7-26  tree int@(B)
   %7 aggregate "single"  : int  span 0-27  tree int
-  %8 cast "float"  : float  span 0-27  tree float
+  %8 cast "float"  : float  span 0-27  tree float other cast_if=false depth=0
   %9 literal "0.5"  : float  span 30-33  tree float
   %10 function "+"  : float  span 0-33  tree float
   %0 -> %1 producer
@@ -9689,7 +9689,7 @@ graph root %8
   %4 function "="  : bool @ (A,)  alignments (A)  span 15-28  tree bool@(A)
   %5 filter  : int @ (C, B)  alignments (C, B)  span 14-29  tree int@(C, B)
   %6 aggregate "single"  : int @ (D,)  alignments (D)  span 4-30  tree int@(D)
-  %7 cast "float"  : float @ (D,)  alignments (D)  span 4-30  tree float@(D)
+  %7 cast "float"  : float @ (D,)  alignments (D)  span 4-30  tree float@(D) other cast_if=false depth=1
   %8 aggregate "avg"  : float?  span 0-31  tree float?
   %0 -> %1 operand
   %2 -> %3 producer
@@ -9735,7 +9735,7 @@ graph root %10
   %5 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 11-21  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
   %6 field_access "bonus"  : int? @ (B,)  alignments (B)  span 7-27  tree int?@(B)
   %7 aggregate "single"  : int?  span 0-28  tree int?
-  %8 cast "float?"  : float?  span 0-28  tree float?
+  %8 cast "float?"  : float?  span 0-28  tree float? other cast_if=false depth=0
   %9 literal "1.5"  : float  span 32-35  tree float
   %10 coalesce  : float  span 0-35  tree float
   %0 -> %1 producer
@@ -9774,7 +9774,7 @@ plan
 graph root %5
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "mark"  : int @ (A,)  alignments (A)  span 0-9  tree int@(A)
-  %2 cast "float"  : float @ (A,)  alignments (A)  span 0-9  tree float@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 0-9  tree float@(A) other cast_if=false depth=1
   %3 literal "0.5"  : float  span 12-15  tree float
   %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 12-15  tree float@(A) other depth=1
   %5 function "*"  : float @ (A,)  alignments (A)  span 0-15  tree float@(A)
@@ -9804,7 +9804,7 @@ graph root %5
   %0 literal "0.5"  : float  span 0-3  tree float
   %1 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %2 field_access "mark"  : int @ (A,)  alignments (A)  span 6-15  tree int@(A)
-  %3 cast "float"  : float @ (A,)  alignments (A)  span 6-15  tree float@(A)
+  %3 cast "float"  : float @ (A,)  alignments (A)  span 6-15  tree float@(A) other cast_if=false depth=1
   %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 0-3  tree float@(A) other depth=1
   %5 function "*"  : float @ (A,)  alignments (A)  span 0-15  tree float@(A)
   %1 -> %2 producer
@@ -9831,7 +9831,7 @@ plan
   %5 = function * (%4, %3) : float @ (A,)
 graph root %5
   %0 literal "2"  : int  span 0-1  tree int
-  %1 cast "float"  : float  span 0-1  tree float
+  %1 cast "float"  : float  span 0-1  tree float other cast_if=false depth=0
   %2 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 4-8  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %3 field_access "weight"  : float @ (A,)  alignments (A)  span 4-15  tree float@(A)
   %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 0-1  tree float@(A) other depth=1
@@ -9869,7 +9869,7 @@ graph root %9
   %3 field_access "weight"  : float @ (A, A)  alignments (A, A)  span 6-17  tree float@(A, A)
   %4 literal "2"  : int  span 20-21  tree int
   %5 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 20-21  tree int@(A) other depth=1
-  %6 cast "float"  : float @ (A,)  alignments (A)  span 20-21  tree float@(A)
+  %6 cast "float"  : float @ (A,)  alignments (A)  span 20-21  tree float@(A) other cast_if=false depth=1
   %7 lift  : float @ (A, A)  alignments (A, A)  zip_depth 1  span 20-21  tree float@(A, A) other depth=2
   %8 function "*"  : float @ (A, A)  alignments (A, A)  span 6-21  tree float@(A, A)
   %9 projection  : float @ (A, A)  alignments (A, A)  span 4-22  tree float@(A, A) other depth=1
@@ -9909,7 +9909,7 @@ graph root %7
   %0 scan "big"  : int  span 6-9  tree int
   %1 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 6-9  tree int@(A) other depth=1
-  %3 cast "float"  : float @ (A,)  alignments (A)  span 6-9  tree float@(A)
+  %3 cast "float"  : float @ (A,)  alignments (A)  span 6-9  tree float@(A) other cast_if=false depth=1
   %4 literal "0.5"  : float  span 12-15  tree float
   %5 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 12-15  tree float@(A) other depth=1
   %6 function "*"  : float @ (A,)  alignments (A)  span 6-15  tree float@(A)
@@ -9946,7 +9946,7 @@ graph root %7
   %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 6-9  tree int@(A, B)
   %1 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)  alignments (C)  span 0-4  tree struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}
   %2 lift  : int @ (C, A, B)  alignments (C, A, B)  zip_depth 0  span 6-9  tree int@(C, A, B) other depth=1
-  %3 cast "float"  : float @ (C, A, B)  alignments (C, A, B)  span 6-9  tree float@(C, A, B)
+  %3 cast "float"  : float @ (C, A, B)  alignments (C, A, B)  span 6-9  tree float@(C, A, B) other cast_if=false depth=3
   %4 field_access "weight"  : float @ (C,)  alignments (C)  span 12-18  tree float@(C)
   %5 lift  : float @ (C, A, B)  alignments (C, A, B)  zip_depth 1  span 12-18  tree float@(C, A, B) other depth=3
   %6 function "*"  : float @ (C, A, B)  alignments (C, A, B)  span 6-18  tree float@(C, A, B)
@@ -9979,7 +9979,7 @@ plan
   %4 = function * (%1, %3) : float @ (A, B)
 graph root %4
   %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 0-3  tree int@(A, B)
-  %1 cast "float"  : float @ (A, B)  alignments (A, B)  span 0-3  tree float@(A, B)
+  %1 cast "float"  : float @ (A, B)  alignments (A, B)  span 0-3  tree float@(A, B) other cast_if=false depth=2
   %2 literal "0.5"  : float  span 6-9  tree float
   %3 lift  : float @ (A, B)  alignments (A, B)  zip_depth 0  span 6-9  tree float@(A, B) other depth=2
   %4 function "*"  : float @ (A, B)  alignments (A, B)  span 0-9  tree float@(A, B)
@@ -10006,7 +10006,7 @@ plan
   %6 = projection %5 over %0 depth 1 : float @ (A, B)
 graph root %6
   %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 0-3  tree int@(A, B)
-  %1 cast "float"  : float @ (A, B)  alignments (A, B)  span 5-7  tree float@(A, B)
+  %1 cast "float"  : float @ (A, B)  alignments (A, B)  span 5-7  tree float@(A, B) other cast_if=false depth=2
   %2 literal "0.5"  : float  span 10-13  tree float
   %3 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 10-13  tree float@(A) other depth=1
   %4 lift  : float @ (A, B)  alignments (A, B)  zip_depth 1  span 10-13  tree float@(A, B) other depth=2
@@ -10044,11 +10044,11 @@ plan
 graph root %8
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-10  tree float@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-10  tree float@(A) other cast_if=false depth=1
   %3 literal "0.5"  : float  span 13-16  tree float
   %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 13-16  tree float@(A) other depth=1
   %5 function "*"  : float @ (A,)  alignments (A)  span 6-16  tree float@(A)
-  %6 cast "float"  : float @ (A,)  alignments (A)  span 19-23  tree float@(A)
+  %6 cast "float"  : float @ (A,)  alignments (A)  span 19-23  tree float@(A) other cast_if=false depth=1
   %7 function "+"  : float @ (A,)  alignments (A)  span 6-23  tree float@(A)
   %8 projection  : float @ (A,)  alignments (A)  span 4-24  tree float@(A) other depth=1
   %0 -> %1 producer
@@ -10081,7 +10081,7 @@ plan
   %3 = function + (%1, %2) : float
 graph root %3
   %0 literal "1"  : int  span 0-1  tree int
-  %1 cast "float"  : float  span 0-1  tree float
+  %1 cast "float"  : float  span 0-1  tree float other cast_if=false depth=0
   %2 literal "1.5"  : float  span 4-7  tree float
   %3 function "+"  : float  span 0-7  tree float
   %0 -> %1 operand
@@ -10120,7 +10120,7 @@ plan
   %3 = function = (%1, %2) : bool
 graph root %3
   %0 literal "1"  : int  span 0-1  tree int
-  %1 cast "float"  : float  span 0-1  tree float
+  %1 cast "float"  : float  span 0-1  tree float other cast_if=false depth=0
   %2 literal "1.0"  : float  span 4-7  tree float
   %3 function "="  : bool  span 0-7  tree bool
   %0 -> %1 operand
@@ -10142,7 +10142,7 @@ plan
 graph root %3
   %0 literal "2.0"  : float  span 0-3  tree float
   %1 literal "2"  : int  span 6-7  tree int
-  %2 cast "float"  : float  span 6-7  tree float
+  %2 cast "float"  : float  span 6-7  tree float other cast_if=false depth=0
   %3 function "="  : bool  span 0-7  tree bool
   %1 -> %2 operand
   %0 -> %3 left
@@ -10165,7 +10165,7 @@ plan
 graph root %5
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-10  tree float@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-10  tree float@(A) other cast_if=false depth=1
   %3 field_access "weight"  : float @ (A,)  alignments (A)  span 13-19  tree float@(A)
   %4 function "+"  : float @ (A,)  alignments (A)  span 6-19  tree float@(A)
   %5 projection  : float @ (A,)  alignments (A)  span 4-20  tree float@(A) other depth=1
@@ -10197,7 +10197,7 @@ plan
 graph root %6
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-10  tree float@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-10  tree float@(A) other cast_if=false depth=1
   %3 literal "0.5"  : float  span 13-16  tree float
   %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 13-16  tree float@(A) other depth=1
   %5 function "-"  : float @ (A,)  alignments (A)  span 6-16  tree float@(A)
@@ -10326,7 +10326,7 @@ graph root %6
   %1 field_access "weight"  : float @ (A,)  alignments (A)  span 6-12  tree float@(A)
   %2 literal "1"  : int  span 15-16  tree int
   %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 15-16  tree int@(A) other depth=1
-  %4 cast "float"  : float @ (A,)  alignments (A)  span 15-16  tree float@(A)
+  %4 cast "float"  : float @ (A,)  alignments (A)  span 15-16  tree float@(A) other cast_if=false depth=1
   %5 function "%"  : float @ (A,)  alignments (A)  span 6-16  tree float@(A)
   %6 projection  : float @ (A,)  alignments (A)  span 4-17  tree float@(A) other depth=1
   %0 -> %1 producer
@@ -10357,7 +10357,7 @@ plan
 graph root %5
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-10  tree float@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-10  tree float@(A) other cast_if=false depth=1
   %3 field_access "weight"  : float @ (A,)  alignments (A)  span 13-19  tree float@(A)
   %4 function "<"  : bool @ (A,)  alignments (A)  span 6-19  tree bool@(A)
   %5 projection  : bool @ (A,)  alignments (A)  span 4-20  tree bool@(A) other depth=1
@@ -10388,7 +10388,7 @@ plan
 graph root %5
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-10  tree float@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-10  tree float@(A) other cast_if=false depth=1
   %3 field_access "weight"  : float @ (A,)  alignments (A)  span 13-19  tree float@(A)
   %4 function "="  : bool @ (A,)  alignments (A)  span 6-19  tree bool@(A)
   %5 projection  : bool @ (A,)  alignments (A)  span 4-20  tree bool@(A) other depth=1
@@ -10420,7 +10420,7 @@ plan
 graph root %6
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-10  tree float@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-10  tree float@(A) other cast_if=false depth=1
   %3 literal "7.0"  : float  span 13-16  tree float
   %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 13-16  tree float@(A) other depth=1
   %5 function "="  : bool @ (A,)  alignments (A)  span 6-16  tree bool@(A)
@@ -10576,7 +10576,7 @@ plan
 graph root %3
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 4-8  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "mark"  : int @ (A,)  alignments (A)  span 4-13  tree int@(A)
-  %2 cast "float"  : float @ (A,)  alignments (A)  span 4-13  tree float@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 4-13  tree float@(A) other cast_if=false depth=1
   %3 aggregate "avg"  : float?  span 0-14  tree float?
   %0 -> %1 producer
   %1 -> %2 operand
@@ -10763,7 +10763,7 @@ graph root %8
   %4 field_access "weight"  : float @ (B,)  alignments (B)  span 4-22  tree float@(B)
   %5 aggregate "sum"  : float  span 0-23  tree float
   %6 literal "0"  : int  span 26-27  tree int
-  %7 cast "float"  : float  span 26-27  tree float
+  %7 cast "float"  : float  span 26-27  tree float other cast_if=false depth=0
   %8 function "="  : bool  span 0-27  tree bool
   %1 -> %2 producer
   %0 -> %2 donor shape=true
@@ -10800,7 +10800,7 @@ graph root %6
   %2 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 9-14  tree bool@(A) other depth=1
   %3 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 8-15  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
   %4 field_access "mark"  : int @ (B,)  alignments (B)  span 4-20  tree int@(B)
-  %5 cast "float"  : float @ (B,)  alignments (B)  span 4-20  tree float@(B)
+  %5 cast "float"  : float @ (B,)  alignments (B)  span 4-20  tree float@(B) other cast_if=false depth=1
   %6 aggregate "avg"  : float?  span 0-21  tree float?
   %1 -> %2 producer
   %0 -> %2 donor shape=true
@@ -10826,7 +10826,7 @@ plan
   %3 = projection %2 over %0 depth 1 : float? @ (A,)
 graph root %3
   %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 0-3  tree int@(A, B)
-  %1 cast "float"  : float @ (A, B)  alignments (A, B)  span 9-11  tree float@(A, B)
+  %1 cast "float"  : float @ (A, B)  alignments (A, B)  span 9-11  tree float@(A, B) other cast_if=false depth=2
   %2 aggregate "avg"  : float? @ (A,)  alignments (A)  span 5-12  tree float?@(A)
   %3 projection  : float? @ (A,)  alignments (A)  span 3-13  tree float?@(A) other depth=1
   %0 -> %1 operand
@@ -10851,7 +10851,7 @@ plan
 graph root %4
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 aggregate "count"  : int  span 0-11  tree int
-  %2 cast "float"  : float  span 0-11  tree float
+  %2 cast "float"  : float  span 0-11  tree float other cast_if=false depth=0
   %3 literal "0.5"  : float  span 14-17  tree float
   %4 function "*"  : float  span 0-17  tree float
   %0 -> %1 operand
@@ -10881,7 +10881,7 @@ graph root %6
   %2 aggregate "sum"  : float  span 0-16  tree float
   %3 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 25-29  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %4 aggregate "count"  : int  span 19-30  tree int
-  %5 cast "float"  : float  span 19-30  tree float
+  %5 cast "float"  : float  span 19-30  tree float other cast_if=false depth=0
   %6 function "/"  : float  span 0-30  tree float
   %0 -> %1 producer
   %1 -> %2 operand
@@ -10912,7 +10912,7 @@ graph root %5
   %1 field_access "weight"  : float @ (A,)  alignments (A)  span 11-20  tree float@(A)
   %2 aggregate "sum"  : float  span 7-21  tree float
   %3 aggregate "count"  : int  span 24-33  tree int
-  %4 cast "float"  : float  span 24-33  tree float
+  %4 cast "float"  : float  span 24-33  tree float other cast_if=false depth=0
   %5 function "+"  : float  span 7-33  tree float
   %0 -> %1 producer
   %1 -> %2 operand
@@ -10946,7 +10946,7 @@ plan
 graph root %8
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
-  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-10  tree float@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-10  tree float@(A) other cast_if=false depth=1
   %3 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 17-21  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %4 lift  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A, A)  alignments (A, A)  zip_depth 0  span 17-21  tree struct@(A, A){name: text, mark: int, weight: float, bonus: int?, code: text} other depth=1
   %5 field_access "weight"  : float @ (A, A)  alignments (A, A)  span 17-28  tree float@(A, A)
@@ -10983,7 +10983,7 @@ plan
 graph root %3
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "mark"  : int @ (A,)  alignments (A)  span 0-9  tree int@(A)
-  %2 cast "float"  : float @ (A,)  alignments (A)  span 16-18  tree float@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 16-18  tree float@(A) other cast_if=false depth=1
   %3 aggregate "avg"  : float?  span 12-19  tree float?
   %0 -> %1 producer
   %1 -> %2 operand
@@ -11021,7 +11021,7 @@ graph root %12
   %5 field_access "code"  : text @ (B,)  alignments (B)  span 17-21  tree text@(B)
   %6 field_access "value"  : {name: text, mark: int, weight: float, bonus: int?} @ (B, C)  alignments (B, C)  span 30-44  tree struct@(B, C){name: text, mark: int, weight: float, bonus: int?}
   %7 field_access "mark"  : int @ (B, C)  alignments (B, C)  span 38-42  tree int@(B, C)
-  %8 cast "float"  : float @ (B, C)  alignments (B, C)  span 38-42  tree float@(B, C)
+  %8 cast "float"  : float @ (B, C)  alignments (B, C)  span 38-42  tree float@(B, C) other cast_if=false depth=2
   %9 aggregate "avg"  : float? @ (B,)  alignments (B)  span 34-43  tree float?@(B)
   %10 struct  : {m: float?} @ (B,)  alignments (B)  span 30-44  tree struct@(B){m: float?}
   %11 field_access "m"  : float? @ (B,)  alignments (B)  span 31-43  tree float?@(B)
@@ -11073,7 +11073,7 @@ graph root %8
   %4 field_access "weight"  : float @ (B,)  alignments (B)  span 4-22  tree float@(B)
   %5 aggregate "min"  : float?  span 0-23  tree float?
   %6 literal "0"  : int  span 27-28  tree int
-  %7 cast "float"  : float  span 27-28  tree float
+  %7 cast "float"  : float  span 27-28  tree float other cast_if=false depth=0
   %8 coalesce  : float  span 0-28  tree float
   %1 -> %2 producer
   %0 -> %2 donor shape=true
@@ -11138,7 +11138,7 @@ plan
 graph root %6
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
-  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 6-11  tree float?@(A)
+  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 6-11  tree float?@(A) other cast_if=false depth=1
   %3 literal "0.5"  : float  span 15-18  tree float
   %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 15-18  tree float@(A) other depth=1
   %5 coalesce  : float @ (A,)  alignments (A)  span 6-18  tree float@(A)
@@ -11176,13 +11176,13 @@ plan
 graph root %10
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 7-12  tree int?@(A)
-  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 7-12  tree float?@(A)
+  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 7-12  tree float?@(A) other cast_if=false depth=1
   %3 literal "1.0"  : float  span 15-18  tree float
   %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 15-18  tree float@(A) other depth=1
   %5 function "*"  : float? @ (A,)  alignments (A)  span 7-18  tree float?@(A)
   %6 literal "1"  : int  span 23-24  tree int
   %7 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 23-24  tree int@(A) other depth=1
-  %8 cast "float"  : float @ (A,)  alignments (A)  span 23-24  tree float@(A)
+  %8 cast "float"  : float @ (A,)  alignments (A)  span 23-24  tree float@(A) other cast_if=false depth=1
   %9 coalesce  : float @ (A,)  alignments (A)  span 6-24  tree float@(A)
   %10 projection  : float @ (A,)  alignments (A)  span 4-25  tree float@(A) other depth=1
   %0 -> %1 producer
@@ -11225,13 +11225,13 @@ plan
 graph root %10
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 7-12  tree int?@(A)
-  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 7-12  tree float?@(A)
+  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 7-12  tree float?@(A) other cast_if=false depth=1
   %3 literal "1.0"  : float  span 15-18  tree float
   %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 15-18  tree float@(A) other depth=1
   %5 function "*"  : float? @ (A,)  alignments (A)  span 7-18  tree float?@(A)
   %6 scan "big"  : int  span 23-26  tree int
   %7 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 23-26  tree int@(A) other depth=1
-  %8 cast "float"  : float @ (A,)  alignments (A)  span 23-26  tree float@(A)
+  %8 cast "float"  : float @ (A,)  alignments (A)  span 23-26  tree float@(A) other cast_if=false depth=1
   %9 coalesce  : float @ (A,)  alignments (A)  span 6-26  tree float@(A)
   %10 projection  : float @ (A,)  alignments (A)  span 4-27  tree float@(A) other depth=1
   %0 -> %1 producer
@@ -11270,7 +11270,7 @@ plan
 graph root %6
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
-  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 6-11  tree float?@(A)
+  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 6-11  tree float?@(A) other cast_if=false depth=1
   %3 literal "0.5"  : float  span 14-17  tree float
   %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 14-17  tree float@(A) other depth=1
   %5 function "+"  : float? @ (A,)  alignments (A)  span 6-17  tree float?@(A)
@@ -11303,7 +11303,7 @@ plan
 graph root %5
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
-  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 6-11  tree float?@(A)
+  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 6-11  tree float?@(A) other cast_if=false depth=1
   %3 field_access "weight"  : float @ (A,)  alignments (A)  span 14-20  tree float@(A)
   %4 function "*"  : float? @ (A,)  alignments (A)  span 6-20  tree float?@(A)
   %5 projection  : float? @ (A,)  alignments (A)  span 4-21  tree float?@(A) other depth=1
@@ -11347,7 +11347,7 @@ graph root %6
   %1 field_access "weight"  : float @ (A,)  alignments (A)  span 5-11  tree float@(A)
   %2 literal "1"  : int  span 14-15  tree int
   %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 14-15  tree int@(A) other depth=1
-  %4 cast "float"  : float @ (A,)  alignments (A)  span 14-15  tree float@(A)
+  %4 cast "float"  : float @ (A,)  alignments (A)  span 14-15  tree float@(A) other cast_if=false depth=1
   %5 function ">"  : bool @ (A,)  alignments (A)  span 5-15  tree bool@(A)
   %6 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 4-16  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
   %0 -> %1 producer
@@ -11379,7 +11379,7 @@ plan
 graph root %6
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "mark"  : int @ (A,)  alignments (A)  span 5-9  tree int@(A)
-  %2 cast "float"  : float @ (A,)  alignments (A)  span 5-9  tree float@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 5-9  tree float@(A) other cast_if=false depth=1
   %3 literal "7.5"  : float  span 12-15  tree float
   %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 12-15  tree float@(A) other depth=1
   %5 function ">"  : bool @ (A,)  alignments (A)  span 5-15  tree bool@(A)
@@ -11416,11 +11416,11 @@ plan
 graph root %9
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "mark"  : int @ (A,)  alignments (A)  span 5-9  tree int@(A)
-  %2 cast "float"  : float @ (A,)  alignments (A)  span 5-9  tree float@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 5-9  tree float@(A) other cast_if=false depth=1
   %3 field_access "weight"  : float @ (A,)  alignments (A)  span 12-18  tree float@(A)
   %4 literal "10"  : int  span 21-23  tree int
   %5 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 21-23  tree int@(A) other depth=1
-  %6 cast "float"  : float @ (A,)  alignments (A)  span 21-23  tree float@(A)
+  %6 cast "float"  : float @ (A,)  alignments (A)  span 21-23  tree float@(A) other cast_if=false depth=1
   %7 function "*"  : float @ (A,)  alignments (A)  span 12-23  tree float@(A)
   %8 function "<"  : bool @ (A,)  alignments (A)  span 5-23  tree bool@(A)
   %9 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 4-24  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
@@ -11458,7 +11458,7 @@ plan
   %6 = projection %5 over %0 depth 1 : int @ (A, C)
 graph root %6
   %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 0-3  tree int@(A, B)
-  %1 cast "float"  : float @ (A, B)  alignments (A, B)  span 8-10  tree float@(A, B)
+  %1 cast "float"  : float @ (A, B)  alignments (A, B)  span 8-10  tree float@(A, B) other cast_if=false depth=2
   %2 literal "1.5"  : float  span 13-16  tree float
   %3 lift  : float @ (A, B)  alignments (A, B)  zip_depth 0  span 13-16  tree float@(A, B) other depth=2
   %4 function ">"  : bool @ (A, B)  alignments (A, B)  span 8-16  tree bool@(A, B)
@@ -11538,7 +11538,7 @@ plan
 graph root %11
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "mark"  : int @ (A,)  alignments (A)  span 20-24  tree int@(A)
-  %2 cast "float"  : float @ (A,)  alignments (A)  span 20-24  tree float@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 20-24  tree float@(A) other cast_if=false depth=1
   %3 literal "1.0"  : float  span 27-30  tree float
   %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 27-30  tree float@(A) other depth=1
   %5 function "*"  : float @ (A,)  alignments (A)  span 20-30  tree float@(A)
@@ -11590,7 +11590,7 @@ plan
 graph root %10
   %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
   %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 20-25  tree int?@(A)
-  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 20-25  tree float?@(A)
+  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 20-25  tree float?@(A) other cast_if=false depth=1
   %3 field_access "weight"  : float @ (A,)  alignments (A)  span 29-35  tree float@(A)
   %4 coalesce  : float @ (A,)  alignments (A)  span 20-35  tree float@(A)
   %5 struct  : {k: float} @ (A,)  alignments (A)  span 16-36  tree struct@(A){k: float}
@@ -11652,7 +11652,7 @@ graph root %14
   %7 field_access "weight"  : float @ (B, C)  alignments (B, C)  span 38-44  tree float@(B, C)
   %8 aggregate "sum"  : float @ (B,)  alignments (B)  span 34-45  tree float@(B)
   %9 aggregate "count"  : int @ (B,)  alignments (B)  span 48-57  tree int@(B)
-  %10 cast "float"  : float @ (B,)  alignments (B)  span 48-57  tree float@(B)
+  %10 cast "float"  : float @ (B,)  alignments (B)  span 48-57  tree float@(B) other cast_if=false depth=1
   %11 function "+"  : float @ (B,)  alignments (B)  span 34-57  tree float@(B)
   %12 struct  : {s: float} @ (B,)  alignments (B)  span 30-58  tree struct@(B){s: float}
   %13 field_access "s"  : float @ (B,)  alignments (B)  span 31-57  tree float@(B)
@@ -11700,7 +11700,7 @@ plan
   %4 = struct {a: %0, b: %3} : {a: int, b: float}
 graph root %4
   %0 literal "1"  : int  span 4-5  tree int
-  %1 cast "float"  : float  span 10-11  tree float
+  %1 cast "float"  : float  span 10-11  tree float other cast_if=false depth=0
   %2 literal "0.5"  : float  span 14-17  tree float
   %3 function "*"  : float  span 10-17  tree float
   %4 struct  : {a: int, b: float}  span 0-18  tree struct{a: int, b: float}
@@ -11735,7 +11735,7 @@ graph root %7
   %1 field_access "name"  : text @ (A,)  alignments (A)  span 6-10  tree text@(A)
   %2 field_access "weight"  : float @ (A,)  alignments (A)  span 15-21  tree float@(A)
   %3 field_access "mark"  : int @ (A,)  alignments (A)  span 24-28  tree int@(A)
-  %4 cast "float"  : float @ (A,)  alignments (A)  span 24-28  tree float@(A)
+  %4 cast "float"  : float @ (A,)  alignments (A)  span 24-28  tree float@(A) other cast_if=false depth=1
   %5 function "+"  : float @ (A,)  alignments (A)  span 15-28  tree float@(A)
   %6 struct  : {name: text, w: float} @ (A,)  alignments (A)  span 5-29  tree struct@(A){name: text, w: float}
   %7 projection  : {name: text, w: float} @ (A,)  alignments (A)  span 4-29  tree struct@(A){name: text, w: float} other depth=1
@@ -11774,7 +11774,7 @@ graph root %6
   %1 field_access "weight"  : float @ (A,)  alignments (A)  span 11-19  tree float@(A)
   %2 literal "2"  : int  span 22-23  tree int
   %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 22-23  tree int@(A) other depth=1
-  %4 cast "float"  : float @ (A,)  alignments (A)  span 22-23  tree float@(A)
+  %4 cast "float"  : float @ (A,)  alignments (A)  span 22-23  tree float@(A) other cast_if=false depth=1
   %5 function "*"  : float @ (A,)  alignments (A)  span 11-23  tree float@(A)
   %6 projection  : float @ (A,)  alignments (A)  span 4-24  tree float@(A) other depth=1
   %0 -> %1 producer
@@ -11807,7 +11807,7 @@ plan
   %6 = projection %5 over %0 depth 1 : float @ (A, B)
 graph root %6
   %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 0-3  tree int@(A, B)
-  %1 cast "float"  : float @ (A, B)  alignments (A, B)  span 9-11  tree float@(A, B)
+  %1 cast "float"  : float @ (A, B)  alignments (A, B)  span 9-11  tree float@(A, B) other cast_if=false depth=2
   %2 literal "0.5"  : float  span 14-17  tree float
   %3 lift  : float @ (A, B)  alignments (A, B)  zip_depth 0  span 14-17  tree float@(A, B) other depth=2
   %4 function "*"  : float @ (A, B)  alignments (A, B)  span 9-17  tree float@(A, B)
@@ -11898,7 +11898,7 @@ plan
   %4 = function * (%1, %3) : float @ (A?,)
 graph root %4
   %0 scan "ys"  : int @ (A?,)  alignments (A)  span 0-2  tree int@(A?)
-  %1 cast "float"  : float @ (A?,)  alignments (A)  span 0-2  tree float@(A?)
+  %1 cast "float"  : float @ (A?,)  alignments (A)  span 0-2  tree float@(A?) other cast_if=false depth=1
   %2 literal "0.5"  : float  span 5-8  tree float
   %3 lift  : float @ (A?,)  alignments (A)  zip_depth 0  span 5-8  tree float@(A?) other depth=1
   %4 function "*"  : float @ (A?,)  alignments (A)  span 0-8  tree float@(A?)
@@ -11923,7 +11923,7 @@ plan
   %4 = function * (%1, %3) : float? @ (A?,)
 graph root %4
   %0 scan "zn"  : int? @ (A?,)  alignments (A)  span 0-2  tree int?@(A?)
-  %1 cast "float?"  : float? @ (A?,)  alignments (A)  span 0-2  tree float?@(A?)
+  %1 cast "float?"  : float? @ (A?,)  alignments (A)  span 0-2  tree float?@(A?) other cast_if=false depth=1
   %2 literal "0.5"  : float  span 5-8  tree float
   %3 lift  : float @ (A?,)  alignments (A)  zip_depth 0  span 5-8  tree float@(A?) other depth=1
   %4 function "*"  : float? @ (A?,)  alignments (A)  span 0-8  tree float?@(A?)
@@ -11948,7 +11948,7 @@ plan
   %4 = function * (%1, %3) : float? @ (A?,)
 graph root %4
   %0 scan "zs"  : int? @ (A?,)  alignments (A)  span 0-2  tree int?@(A?)
-  %1 cast "float?"  : float? @ (A?,)  alignments (A)  span 0-2  tree float?@(A?)
+  %1 cast "float?"  : float? @ (A?,)  alignments (A)  span 0-2  tree float?@(A?) other cast_if=false depth=1
   %2 literal "0.5"  : float  span 5-8  tree float
   %3 lift  : float @ (A?,)  alignments (A)  zip_depth 0  span 5-8  tree float@(A?) other depth=1
   %4 function "*"  : float? @ (A?,)  alignments (A)  span 0-8  tree float?@(A?)
@@ -12060,7 +12060,7 @@ graph root %8
   %3 field_access "c"  : float? @ (A,)  alignments (A)  span 8-16  tree float?@(A)
   %4 literal "0"  : int  span 20-21  tree int
   %5 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 20-21  tree int@(A) other depth=1
-  %6 cast "float"  : float @ (A,)  alignments (A)  span 20-21  tree float@(A)
+  %6 cast "float"  : float @ (A,)  alignments (A)  span 20-21  tree float@(A) other cast_if=false depth=1
   %7 coalesce  : float @ (A,)  alignments (A)  span 8-21  tree float@(A)
   %8 projection  : float @ (A,)  alignments (A)  span 6-22  tree float@(A) other depth=1
   %0 -> %1 producer
@@ -13312,6 +13312,1947 @@ error annotation at 31-35: "name 'nope' not in scope"
   1 | students.{name, -- a comment
   2 |   nope}
     |   ^^^^
+check error: the run's error
+hover (none)
+
+`;
+
+exports[`python/tests/queries.py > explicit_casts 1`] = `
+
+query "rows.mark::list(float)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to list(float) : float @ (A,)
+graph root %2
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 0-9  tree int@(A)
+  %2 cast "list(float)"  : float @ (A,)  alignments (A)  span 0-22  tree float@(A) other cast_if=false depth=0
+  %0 -> %1 producer
+  %1 -> %2 operand
+result type float@(A)
+result [7,8]
+hover
+  0-22 float@(A)
+  0-9 int@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  11-22 type
+  16-21 type
+
+query "rows.(mark::float)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to float : float @ (A,)
+  %3 = projection %2 over %0 depth 1 : float @ (A,)
+graph root %3
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-17  tree float@(A) other cast_if=false depth=1
+  %3 projection  : float @ (A,)  alignments (A)  span 4-18  tree float@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type float@(A)
+result [7,8]
+hover
+  0-18 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-17 float@(A)
+  6-10 int@(A)
+  12-17 type@(A)
+
+query "rows.(mark::text)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to text : text @ (A,)
+  %3 = projection %2 over %0 depth 1 : text @ (A,)
+graph root %3
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
+  %2 cast "text"  : text @ (A,)  alignments (A)  span 6-16  tree text@(A) other cast_if=false depth=1
+  %3 projection  : text @ (A,)  alignments (A)  span 4-17  tree text@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type text@(A)
+result ["7","8"]
+hover
+  0-17 text@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-16 text@(A)
+  6-10 int@(A)
+  12-16 type@(A)
+
+query "rows.(mark::float?)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to float? : float? @ (A,)
+  %3 = projection %2 over %0 depth 1 : float? @ (A,)
+graph root %3
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
+  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 6-18  tree float?@(A) other cast_if=false depth=1
+  %3 projection  : float? @ (A,)  alignments (A)  span 4-19  tree float?@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type float?@(A)
+result [7,8]
+hover
+  0-19 float?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-18 float?@(A)
+  6-10 int@(A)
+  12-18 type@(A)
+  12-17 type@(A)
+
+query "rows.mark::list(int)?"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to list(int)? : int @ (A?,)
+graph root %2
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 0-9  tree int@(A)
+  %2 cast "list(int)?"  : int @ (A?,)  alignments (A)  span 0-21  tree int@(A?) other cast_if=false depth=0
+  %0 -> %1 producer
+  %1 -> %2 operand
+result type int@(A?)
+result [7,8]
+hover
+  0-21 int@(A?)
+  0-9 int@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  11-21 type
+  11-20 type
+  16-19 type
+
+query "visits.a::list(int)"
+error annotation at 0-19: "cannot cast a struct to int"
+  1 | visits.a::list(int)
+    | ^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.mark::list(float?)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to list(float?) : float? @ (A,)
+graph root %2
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 0-9  tree int@(A)
+  %2 cast "list(float?)"  : float? @ (A,)  alignments (A)  span 0-23  tree float?@(A) other cast_if=false depth=0
+  %0 -> %1 producer
+  %1 -> %2 operand
+result type float?@(A)
+result [7,8]
+hover
+  0-23 float?@(A)
+  0-9 int@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  11-23 type
+  16-22 type
+  16-21 type
+
+query "rows.(mark::int)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to int : int @ (A,)
+  %3 = projection %2 over %0 depth 1 : int @ (A,)
+graph root %3
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
+  %2 cast "int"  : int @ (A,)  alignments (A)  span 6-15  tree int@(A) other cast_if=false depth=1
+  %3 projection  : int @ (A,)  alignments (A)  span 4-16  tree int@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type int@(A)
+result [7,8]
+hover
+  0-16 int@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-15 int@(A)
+  6-10 int@(A)
+  12-15 type@(A)
+
+query "rows.(mark::float::int::text)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to float : float @ (A,)
+  %3 = cast %2 to int : int @ (A,)
+  %4 = cast %3 to text : text @ (A,)
+  %5 = projection %4 over %0 depth 1 : text @ (A,)
+graph root %5
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-17  tree float@(A) other cast_if=false depth=1
+  %3 cast "int"  : int @ (A,)  alignments (A)  span 6-22  tree int@(A) other cast_if=false depth=1
+  %4 cast "text"  : text @ (A,)  alignments (A)  span 6-28  tree text@(A) other cast_if=false depth=1
+  %5 projection  : text @ (A,)  alignments (A)  span 4-29  tree text@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 operand
+  %3 -> %4 operand
+  %4 -> %5 value
+  %0 -> %5 input shape=true
+result type text@(A)
+result ["7","8"]
+hover
+  0-29 text@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-28 text@(A)
+  6-22 int@(A)
+  6-17 float@(A)
+  6-10 int@(A)
+  12-17 type@(A)
+  19-22 type@(A)
+  24-28 type@(A)
+
+query "rows.(weight::int)"
+error execution at (none): "cannot cast 0.5 to int"
+hover
+  0-18 int@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-17 int@(A)
+  6-12 float@(A)
+  14-17 type@(A)
+
+query "rows.(weight::?int)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "weight" : float @ (A,)
+  %2 = cast? %1 to int : int? @ (A,)
+  %3 = projection %2 over %0 depth 1 : int? @ (A,)
+graph root %3
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 6-12  tree float@(A)
+  %2 cast "int"  : int? @ (A,)  alignments (A)  span 6-18  tree int?@(A) other cast_if=true depth=1
+  %3 projection  : int? @ (A,)  alignments (A)  span 4-19  tree int?@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type int?@(A)
+result [null,null]
+hover
+  0-19 int?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-18 int?@(A)
+  6-12 float@(A)
+  15-18 type@(A)
+
+query "rows.weight::?list(int)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "weight" : float @ (A,)
+  %2 = cast? %1 to list(int) : int @ (A?,)
+graph root %2
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 0-11  tree float@(A)
+  %2 cast "list(int)"  : int @ (A?,)  alignments (A)  span 0-23  tree int@(A?) other cast_if=true depth=0
+  %0 -> %1 producer
+  %1 -> %2 operand
+result type int@(A?)
+result null
+hover
+  0-23 int@(A?)
+  0-11 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  14-23 type
+  19-22 type
+
+query "rows.((weight * mark)::?int)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "weight" : float @ (A,)
+  %2 = field_access %0 "mark" : int @ (A,)
+  %3 = cast %2 to float : float @ (A,)
+  %4 = function * (%1, %3) : float @ (A,)
+  %5 = cast? %4 to int : int? @ (A,)
+  %6 = projection %5 over %0 depth 1 : int? @ (A,)
+graph root %6
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 7-13  tree float@(A)
+  %2 field_access "mark"  : int @ (A,)  alignments (A)  span 16-20  tree int@(A)
+  %3 cast "float"  : float @ (A,)  alignments (A)  span 16-20  tree float@(A) other cast_if=false depth=1
+  %4 function "*"  : float @ (A,)  alignments (A)  span 7-20  tree float@(A)
+  %5 cast "int"  : int? @ (A,)  alignments (A)  span 6-27  tree int?@(A) other cast_if=true depth=1
+  %6 projection  : int? @ (A,)  alignments (A)  span 4-28  tree int?@(A) other depth=1
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %2 -> %3 operand
+  %1 -> %4 left
+  %3 -> %4 right
+  %4 -> %5 operand
+  %5 -> %6 value
+  %0 -> %6 input shape=true
+result type int?@(A)
+result [null,12]
+hover
+  0-28 int?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-27 int?@(A)
+  7-20 float@(A)
+  7-13 float@(A)
+  16-20 int@(A)
+  24-27 type@(A)
+
+query "(rows.(weight * mark))::?list(int)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "weight" : float @ (A,)
+  %2 = field_access %0 "mark" : int @ (A,)
+  %3 = cast %2 to float : float @ (A,)
+  %4 = function * (%1, %3) : float @ (A,)
+  %5 = projection %4 over %0 depth 1 : float @ (A,)
+  %6 = cast? %5 to list(int) : int @ (A?,)
+graph root %6
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 1-5  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 7-13  tree float@(A)
+  %2 field_access "mark"  : int @ (A,)  alignments (A)  span 16-20  tree int@(A)
+  %3 cast "float"  : float @ (A,)  alignments (A)  span 16-20  tree float@(A) other cast_if=false depth=1
+  %4 function "*"  : float @ (A,)  alignments (A)  span 7-20  tree float@(A)
+  %5 projection  : float @ (A,)  alignments (A)  span 5-21  tree float@(A) other depth=1
+  %6 cast "list(int)"  : int @ (A?,)  alignments (A)  span 0-34  tree int@(A?) other cast_if=true depth=0
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %2 -> %3 operand
+  %1 -> %4 left
+  %3 -> %4 right
+  %4 -> %5 value
+  %0 -> %5 input shape=true
+  %5 -> %6 operand
+result type int@(A?)
+result null
+hover
+  0-34 int@(A?)
+  1-21 float@(A)
+  1-5 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  7-20 float@(A)
+  7-13 float@(A)
+  16-20 int@(A)
+  25-34 type
+  30-33 type
+
+query "rows.((weight * 2)::int)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "weight" : float @ (A,)
+  %2 = literal 2 : int
+  %3 = lift %2 to %0 zip_depth 0 depth 1 : int @ (A,)
+  %4 = cast %3 to float : float @ (A,)
+  %5 = function * (%1, %4) : float @ (A,)
+  %6 = cast %5 to int : int @ (A,)
+  %7 = projection %6 over %0 depth 1 : int @ (A,)
+graph root %7
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 7-13  tree float@(A)
+  %2 literal "2"  : int  span 16-17  tree int
+  %3 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 16-17  tree int@(A) other depth=1
+  %4 cast "float"  : float @ (A,)  alignments (A)  span 16-17  tree float@(A) other cast_if=false depth=1
+  %5 function "*"  : float @ (A,)  alignments (A)  span 7-17  tree float@(A)
+  %6 cast "int"  : int @ (A,)  alignments (A)  span 6-23  tree int@(A) other cast_if=false depth=1
+  %7 projection  : int @ (A,)  alignments (A)  span 4-24  tree int@(A) other depth=1
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %3 -> %4 operand
+  %1 -> %5 left
+  %4 -> %5 right
+  %5 -> %6 operand
+  %6 -> %7 value
+  %0 -> %7 input shape=true
+result type int@(A)
+result [1,3]
+hover
+  0-24 int@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-23 int@(A)
+  7-17 float@(A)
+  7-13 float@(A)
+  16-17 int@(A)
+  20-23 type@(A)
+
+query "(1e308 * 10.0)::?int"
+plan
+  %0 = literal 1e+308 : float
+  %1 = literal 10.0 : float
+  %2 = function * (%0, %1) : float
+  %3 = cast? %2 to int : int?
+graph root %3
+  %0 literal "1e+308"  : float  span 1-6  tree float
+  %1 literal "10.0"  : float  span 9-13  tree float
+  %2 function "*"  : float  span 1-13  tree float
+  %3 cast "int"  : int?  span 0-20  tree int? other cast_if=true depth=0
+  %0 -> %2 left
+  %1 -> %2 right
+  %2 -> %3 operand
+result type int?
+result null
+hover
+  0-20 int?
+  1-13 float
+  1-6 float
+  9-13 float
+  17-20 type
+
+query "2.0::int"
+plan
+  %0 = literal 2.0 : float
+  %1 = cast %0 to int : int
+graph root %1
+  %0 literal "2.0"  : float  span 0-3  tree float
+  %1 cast "int"  : int  span 0-8  tree int other cast_if=false depth=0
+  %0 -> %1 operand
+result type int
+result 2
+hover
+  0-8 int
+  0-3 float
+  5-8 type
+
+query "true::text"
+plan
+  %0 = literal True : bool
+  %1 = cast %0 to text : text
+graph root %1
+  %0 literal "true"  : bool  span 0-4  tree bool
+  %1 cast "text"  : text  span 0-10  tree text other cast_if=false depth=0
+  %0 -> %1 operand
+result type text
+result "true"
+hover
+  0-10 text
+  0-4 bool
+  6-10 type
+
+query "(-7)::text"
+plan
+  %0 = literal 7 : int
+  %1 = function - (%0) : int
+  %2 = cast %1 to text : text
+graph root %2
+  %0 literal "7"  : int  span 2-3  tree int
+  %1 function "-"  : int  span 1-3  tree int
+  %2 cast "text"  : text  span 0-10  tree text other cast_if=false depth=0
+  %0 -> %1 operand
+  %1 -> %2 operand
+result type text
+result "-7"
+hover
+  0-10 text
+  1-3 int
+  2-3 int
+  6-10 type
+
+query "true::int"
+error annotation at 0-9: "no conversion from bool to int"
+  1 | true::int
+    | ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "\\"1.0\\"::float::int"
+error annotation at 0-12: "no conversion from text to float"
+  1 | "1.0"::float::int
+    | ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "-1::text"
+error annotation at 0-8: "function '-' not supported for this type"
+  1 | -1::text
+    | ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "int::text"
+error annotation at 0-9: "no conversion from type to text"
+  1 | int::text
+    | ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.(bonus::float?)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "bonus" : int? @ (A,)
+  %2 = cast %1 to float? : float? @ (A,)
+  %3 = projection %2 over %0 depth 1 : float? @ (A,)
+graph root %3
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
+  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 6-19  tree float?@(A) other cast_if=false depth=1
+  %3 projection  : float? @ (A,)  alignments (A)  span 4-20  tree float?@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type float?@(A)
+result [2,null]
+hover
+  0-20 float?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-19 float?@(A)
+  6-11 int?@(A)
+  13-19 type@(A)
+  13-18 type@(A)
+
+query "rows.(bonus::?float)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "bonus" : int? @ (A,)
+  %2 = cast? %1 to float : float? @ (A,)
+  %3 = projection %2 over %0 depth 1 : float? @ (A,)
+graph root %3
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
+  %2 cast "float"  : float? @ (A,)  alignments (A)  span 6-19  tree float?@(A) other cast_if=true depth=1
+  %3 projection  : float? @ (A,)  alignments (A)  span 4-20  tree float?@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type float?@(A)
+result [2,null]
+hover
+  0-20 float?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-19 float?@(A)
+  6-11 int?@(A)
+  14-19 type@(A)
+
+query "rows.(bonus::float)"
+error annotation at 13-18: "'float' is not optional, but the value may be null there"
+  1 | rows.(bonus::float)
+    |              ^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.(bonus!::float)"
+error execution at (none): "'!' found null"
+hover
+  0-20 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-19 float@(A)
+  6-12 int@(A)
+  6-11 int?@(A)
+  14-19 type@(A)
+
+query "rows.bonus!::list(float)"
+error execution at (none): "'!' found null"
+hover
+  0-24 float@(A)
+  0-11 int@(A)
+  0-10 int?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  13-24 type
+  18-23 type
+
+query "rows.(bonus.(it::float))"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "bonus" : int? @ (A,)
+  %2 = assert_present %1 depth 1 : int @ (A,)
+  %3 = cast %2 to float : float @ (A,)
+  %4 = projection %3 over %1 depth 1 : float? @ (A,)
+  %5 = projection %4 over %0 depth 1 : float? @ (A,)
+graph root %5
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
+  %2 assert_present  : int @ (A,)  alignments (A)  span 11-23  tree int@(A) other depth=1
+  %3 cast "float"  : float @ (A,)  alignments (A)  span 13-22  tree float@(A) other cast_if=false depth=1
+  %4 projection  : float? @ (A,)  alignments (A)  span 11-23  tree float?@(A) other depth=1
+  %5 projection  : float? @ (A,)  alignments (A)  span 4-24  tree float?@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 operand
+  %3 -> %4 value
+  %1 -> %4 input shape=true
+  %4 -> %5 value
+  %0 -> %5 input shape=true
+result type float?@(A)
+result [2,null]
+hover
+  0-24 float?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-23 float?@(A)
+  6-11 int?@(A)
+  13-22 float@(A)
+  13-15 int@(A)
+  17-22 type@(A)
+
+query "rows.(mark::?int!)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast? %1 to int : int? @ (A,)
+  %3 = assert_present %2 depth 1 : int @ (A,)
+  %4 = projection %3 over %0 depth 1 : int @ (A,)
+graph root %4
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
+  %2 cast "int"  : int? @ (A,)  alignments (A)  span 6-16  tree int?@(A) other cast_if=true depth=1
+  %3 assert_present  : int @ (A,)  alignments (A)  span 6-17  tree int@(A) other depth=1
+  %4 projection  : int @ (A,)  alignments (A)  span 4-18  tree int@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 operand
+  %3 -> %4 value
+  %0 -> %4 input shape=true
+result type int@(A)
+result [7,8]
+hover
+  0-18 int@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-17 int@(A)
+  6-16 int?@(A)
+  6-10 int@(A)
+  13-16 type@(A)
+
+query "rows.(weight::?int ?? 0)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "weight" : float @ (A,)
+  %2 = cast? %1 to int : int? @ (A,)
+  %3 = literal 0 : int
+  %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
+  %5 = coalesce %2 %4 : int @ (A,)
+  %6 = projection %5 over %0 depth 1 : int @ (A,)
+graph root %6
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 6-12  tree float@(A)
+  %2 cast "int"  : int? @ (A,)  alignments (A)  span 6-18  tree int?@(A) other cast_if=true depth=1
+  %3 literal "0"  : int  span 22-23  tree int
+  %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 22-23  tree int@(A) other depth=1
+  %5 coalesce  : int @ (A,)  alignments (A)  span 6-23  tree int@(A)
+  %6 projection  : int @ (A,)  alignments (A)  span 4-24  tree int@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %3 -> %4 producer
+  %0 -> %4 donor shape=true
+  %2 -> %5 value
+  %4 -> %5 fallback
+  %5 -> %6 value
+  %0 -> %6 input shape=true
+result type int@(A)
+result [0,0]
+hover
+  0-24 int@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-23 int@(A)
+  6-18 int?@(A)
+  6-12 float@(A)
+  15-18 type@(A)
+  22-23 int@(A)
+
+query "rows.(mark::int??)"
+error parse at 17-18: "unexpected token ')' at line 1, column 18"
+  1 | rows.(mark::int??)
+    |                  ^
+check error: the run's error
+hover (none)
+
+query "1::(int?)"
+plan
+  %0 = literal 1 : int
+  %1 = cast %0 to int? : int?
+graph root %1
+  %0 literal "1"  : int  span 0-1  tree int
+  %1 cast "int?"  : int?  span 0-9  tree int? other cast_if=false depth=0
+  %0 -> %1 operand
+result type int?
+result 1
+hover
+  0-9 int?
+  0-1 int
+  4-8 type
+  4-7 type
+
+query "zs::list(float?)?"
+plan
+  %0 = scan 'zs' : int? @ (A?,)
+  %1 = cast %0 to list(float?)? : float? @ (A?,)
+graph root %1
+  %0 scan "zs"  : int? @ (A?,)  alignments (A)  span 0-2  tree int?@(A?)
+  %1 cast "list(float?)?"  : float? @ (A?,)  alignments (A)  span 0-17  tree float?@(A?) other cast_if=false depth=0
+  %0 -> %1 operand
+result type float?@(A?)
+result [1,null]
+hover
+  0-17 float?@(A?)
+  0-2 int?@(A?)
+  4-17 type
+  4-16 type
+  9-15 type
+  9-14 type
+
+query "zs::?list(float?)"
+plan
+  %0 = scan 'zs' : int? @ (A?,)
+  %1 = cast? %0 to list(float?) : float? @ (A?,)
+graph root %1
+  %0 scan "zs"  : int? @ (A?,)  alignments (A)  span 0-2  tree int?@(A?)
+  %1 cast "list(float?)"  : float? @ (A?,)  alignments (A)  span 0-17  tree float?@(A?) other cast_if=true depth=0
+  %0 -> %1 operand
+result type float?@(A?)
+result [1,null]
+hover
+  0-17 float?@(A?)
+  0-2 int?@(A?)
+  5-17 type
+  10-16 type
+  10-15 type
+
+query "zn::list(float?)?"
+plan
+  %0 = scan 'zn' : int? @ (A?,)
+  %1 = cast %0 to list(float?)? : float? @ (A?,)
+graph root %1
+  %0 scan "zn"  : int? @ (A?,)  alignments (A)  span 0-2  tree int?@(A?)
+  %1 cast "list(float?)?"  : float? @ (A?,)  alignments (A)  span 0-17  tree float?@(A?) other cast_if=false depth=0
+  %0 -> %1 operand
+result type float?@(A?)
+result null
+hover
+  0-17 float?@(A?)
+  0-2 int?@(A?)
+  4-17 type
+  4-16 type
+  9-15 type
+  9-14 type
+
+query "zs::list(float?)"
+error annotation at 4-16: "'list(float?)' is not optional, but the value may be null there"
+  1 | zs::list(float?)
+    |     ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "zs::?list(float)"
+error annotation at 5-16: "'float' is not optional, but the value may be null there"
+  1 | zs::?list(float)
+    |      ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "ys::list(float)?"
+plan
+  %0 = scan 'ys' : int @ (A?,)
+  %1 = cast %0 to list(float)? : float @ (A?,)
+graph root %1
+  %0 scan "ys"  : int @ (A?,)  alignments (A)  span 0-2  tree int@(A?)
+  %1 cast "list(float)?"  : float @ (A?,)  alignments (A)  span 0-16  tree float@(A?) other cast_if=false depth=0
+  %0 -> %1 operand
+result type float@(A?)
+result [1,2]
+hover
+  0-16 float@(A?)
+  0-2 int@(A?)
+  4-16 type
+  4-15 type
+  9-14 type
+
+query "zs.(it::float?)"
+plan
+  %0 = scan 'zs' : int? @ (A?,)
+  %1 = assert_present %0 depth 1 : int @ (A?,)
+  %2 = cast %1 to float? : float? @ (A?,)
+  %3 = projection %2 over %0 depth 1 : float? @ (A?,)
+graph root %3
+  %0 scan "zs"  : int? @ (A?,)  alignments (A)  span 0-2  tree int?@(A?)
+  %1 assert_present  : int @ (A?,)  alignments (A)  span 2-15  tree int@(A?) other depth=1
+  %2 cast "float?"  : float? @ (A?,)  alignments (A)  span 4-14  tree float?@(A?) other cast_if=false depth=1
+  %3 projection  : float? @ (A?,)  alignments (A)  span 2-15  tree float?@(A?) other depth=1
+  %0 -> %1 operand
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type float?@(A?)
+result [1,null]
+hover
+  0-15 float?@(A?)
+  0-2 int?@(A?)
+  4-14 float?@(A?)
+  4-6 int@(A?)
+  8-14 type@(A?)
+  8-13 type@(A?)
+
+query "zn.(it::float?)"
+plan
+  %0 = scan 'zn' : int? @ (A?,)
+  %1 = assert_present %0 depth 1 : int @ (A?,)
+  %2 = cast %1 to float? : float? @ (A?,)
+  %3 = projection %2 over %0 depth 1 : float? @ (A?,)
+graph root %3
+  %0 scan "zn"  : int? @ (A?,)  alignments (A)  span 0-2  tree int?@(A?)
+  %1 assert_present  : int @ (A?,)  alignments (A)  span 2-15  tree int@(A?) other depth=1
+  %2 cast "float?"  : float? @ (A?,)  alignments (A)  span 4-14  tree float?@(A?) other cast_if=false depth=1
+  %3 projection  : float? @ (A?,)  alignments (A)  span 2-15  tree float?@(A?) other depth=1
+  %0 -> %1 operand
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type float?@(A?)
+result null
+hover
+  0-15 float?@(A?)
+  0-2 int?@(A?)
+  4-14 float?@(A?)
+  4-6 int@(A?)
+  8-14 type@(A?)
+  8-13 type@(A?)
+
+query "xss::list(list(float))"
+plan
+  %0 = scan 'xss' : int @ (A, B)
+  %1 = cast %0 to list(list(float)) : float @ (A, B)
+graph root %1
+  %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 0-3  tree int@(A, B)
+  %1 cast "list(list(float))"  : float @ (A, B)  alignments (A, B)  span 0-22  tree float@(A, B) other cast_if=false depth=0
+  %0 -> %1 operand
+result type float@(A, B)
+result [[1,2],[3]]
+hover
+  0-22 float@(A, B)
+  0-3 int@(A, B)
+  5-22 type
+  10-21 type
+  15-20 type
+
+query "xss::list(float)"
+error annotation at 5-16: "the cast's target has 1 list level, but the value has 2"
+  1 | xss::list(float)
+    |      ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "xss.(it::list(float))"
+plan
+  %0 = scan 'xss' : int @ (A, B)
+  %1 = cast %0 to list(float) : float @ (A, B)
+  %2 = projection %1 over %0 depth 1 : float @ (A, B)
+graph root %2
+  %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 0-3  tree int@(A, B)
+  %1 cast "list(float)"  : float @ (A, B)  alignments (A, B)  span 5-20  tree float@(A, B) other cast_if=false depth=1
+  %2 projection  : float @ (A, B)  alignments (A, B)  span 3-21  tree float@(A, B) other depth=1
+  %0 -> %1 operand
+  %1 -> %2 value
+  %0 -> %2 input shape=true
+result type float@(A, B)
+result [[1,2],[3]]
+hover
+  0-21 float@(A, B)
+  0-3 int@(A, B)
+  5-20 float@(A, B)
+  5-7 int@(A, B)
+  9-20 type@(A)
+  14-19 type@(A)
+
+query "xss.(it.(it::float))"
+plan
+  %0 = scan 'xss' : int @ (A, B)
+  %1 = cast %0 to float : float @ (A, B)
+  %2 = projection %1 over %0 depth 2 : float @ (A, B)
+  %3 = projection %2 over %0 depth 1 : float @ (A, B)
+graph root %3
+  %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 0-3  tree int@(A, B)
+  %1 cast "float"  : float @ (A, B)  alignments (A, B)  span 9-18  tree float@(A, B) other cast_if=false depth=2
+  %2 projection  : float @ (A, B)  alignments (A, B)  span 7-19  tree float@(A, B) other depth=2
+  %3 projection  : float @ (A, B)  alignments (A, B)  span 3-20  tree float@(A, B) other depth=1
+  %0 -> %1 operand
+  %1 -> %2 value
+  %0 -> %2 input shape=true
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type float@(A, B)
+result [[1,2],[3]]
+hover
+  0-20 float@(A, B)
+  0-3 int@(A, B)
+  5-19 float@(A, B)
+  5-7 int@(A, B)
+  9-18 float@(A, B)
+  9-11 int@(A, B)
+  13-18 type@(A, B)
+
+query "rows.(xss::list(list(float)))"
+plan
+  %0 = scan 'xss' : int @ (A, B)
+  %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (C, A, B)
+  %3 = cast %2 to list(list(float)) : float @ (C, A, B)
+  %4 = projection %3 over %1 depth 1 : float @ (C, A, B)
+graph root %4
+  %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 6-9  tree int@(A, B)
+  %1 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)  alignments (C)  span 0-4  tree struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %2 lift  : int @ (C, A, B)  alignments (C, A, B)  zip_depth 0  span 6-9  tree int@(C, A, B) other depth=1
+  %3 cast "list(list(float))"  : float @ (C, A, B)  alignments (C, A, B)  span 6-28  tree float@(C, A, B) other cast_if=false depth=1
+  %4 projection  : float @ (C, A, B)  alignments (C, A, B)  span 4-29  tree float@(C, A, B) other depth=1
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 operand
+  %3 -> %4 value
+  %1 -> %4 input shape=true
+result type float@(C, A, B)
+result [[[1,2],[3]],[[1,2],[3]]]
+hover
+  0-29 float@(A, B, C)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-28 float@(A, B, C)
+  6-9 int@(A, B, C)
+  11-28 type@(A)
+  16-27 type@(A)
+  21-26 type@(A)
+
+query "posts.(tags.(it::text))"
+plan
+  %0 = scan 'posts' : {title: text, tags: text @ (B,)} @ (A,)
+  %1 = field_access %0 "tags" : text @ (A, B)
+  %2 = cast %1 to text : text @ (A, B)
+  %3 = projection %2 over %1 depth 2 : text @ (A, B)
+  %4 = projection %3 over %0 depth 1 : text @ (A, B)
+graph root %4
+  %0 scan "posts"  : {title: text, tags: text @ (B,)} @ (A,)  alignments (A)  span 0-5  tree struct@(A){title: text, tags: text@(B)}
+  %1 field_access "tags"  : text @ (A, B)  alignments (A, B)  span 7-11  tree text@(A, B)
+  %2 cast "text"  : text @ (A, B)  alignments (A, B)  span 13-21  tree text@(A, B) other cast_if=false depth=2
+  %3 projection  : text @ (A, B)  alignments (A, B)  span 11-22  tree text@(A, B) other depth=2
+  %4 projection  : text @ (A, B)  alignments (A, B)  span 5-23  tree text@(A, B) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %1 -> %3 input shape=true
+  %3 -> %4 value
+  %0 -> %4 input shape=true
+result type text@(A, B)
+result [["x","y"],["y"]]
+hover
+  0-23 text@(A, B)
+  0-5 struct@(A){title: text, tags: text@(B)}
+  7-22 text@(A, B)
+  7-11 text@(A, B)
+  13-21 text@(A, B)
+  13-15 text@(A, B)
+  17-21 type@(A, B)
+
+query "[[0.5], [1.0][false], [2.0]]::?list(list(int))"
+plan
+  %0 = literal 0.5 : float
+  %1 = list_literal [%0] depth 0 : float @ (A,)
+  %2 = literal 1.0 : float
+  %3 = list_literal [%2] depth 0 : float @ (B,)
+  %4 = literal False : bool
+  %5 = lift %4 to %3 zip_depth 0 depth 1 : bool @ (B,)
+  %6 = filter %3 by %5 : float @ (C,)
+  %7 = literal 2.0 : float
+  %8 = list_literal [%7] depth 0 : float @ (D,)
+  %9 = list_literal [%1, %6, %8] depth 0 : float @ (E, F)
+  %10 = cast? %9 to list(list(int)) : int @ (E?, F)
+graph root %10
+  %0 literal "0.5"  : float  span 2-5  tree float
+  %1 list_literal  : float @ (A,)  alignments (A)  span 1-6  tree float@(A) other depth=0
+  %2 literal "1.0"  : float  span 9-12  tree float
+  %3 list_literal  : float @ (B,)  alignments (B)  span 8-13  tree float@(B) other depth=0
+  %4 literal "false"  : bool  span 14-19  tree bool
+  %5 lift  : bool @ (B,)  alignments (B)  zip_depth 0  span 14-19  tree bool@(B) other depth=1
+  %6 filter  : float @ (C,)  alignments (C)  span 13-20  tree float@(C)
+  %7 literal "2.0"  : float  span 23-26  tree float
+  %8 list_literal  : float @ (D,)  alignments (D)  span 22-27  tree float@(D) other depth=0
+  %9 list_literal  : float @ (E, F)  alignments (E, F)  span 0-28  tree float@(E, F) other depth=0
+  %10 cast "list(list(int))"  : int @ (E?, F)  alignments (E, F)  span 0-46  tree int@(E?, F) other cast_if=true depth=0
+  %0 -> %1 0
+  %2 -> %3 0
+  %4 -> %5 producer
+  %3 -> %5 donor shape=true
+  %3 -> %6 input
+  %5 -> %6 predicate
+  %7 -> %8 0
+  %1 -> %9 0
+  %6 -> %9 1
+  %8 -> %9 2
+  %9 -> %10 operand
+result type int@(E?, F)
+result null
+hover
+  0-46 int@(A?, B)
+  0-28 float@(A, B)
+  1-6 float@(C)
+  2-5 float
+  8-20 float@(D)
+  8-13 float@(E)
+  9-12 float
+  14-19 bool@(E)
+  22-27 float@(F)
+  23-26 float
+  31-46 type
+  36-45 type
+  41-44 type
+
+query "[[0.5], [1.0][false], [2.0]].(it::?list(int))"
+plan
+  %0 = literal 0.5 : float
+  %1 = list_literal [%0] depth 0 : float @ (A,)
+  %2 = literal 1.0 : float
+  %3 = list_literal [%2] depth 0 : float @ (B,)
+  %4 = literal False : bool
+  %5 = lift %4 to %3 zip_depth 0 depth 1 : bool @ (B,)
+  %6 = filter %3 by %5 : float @ (C,)
+  %7 = literal 2.0 : float
+  %8 = list_literal [%7] depth 0 : float @ (D,)
+  %9 = list_literal [%1, %6, %8] depth 0 : float @ (E, F)
+  %10 = cast? %9 to list(int) : int @ (E, F?)
+  %11 = projection %10 over %9 depth 1 : int @ (E, F?)
+graph root %11
+  %0 literal "0.5"  : float  span 2-5  tree float
+  %1 list_literal  : float @ (A,)  alignments (A)  span 1-6  tree float@(A) other depth=0
+  %2 literal "1.0"  : float  span 9-12  tree float
+  %3 list_literal  : float @ (B,)  alignments (B)  span 8-13  tree float@(B) other depth=0
+  %4 literal "false"  : bool  span 14-19  tree bool
+  %5 lift  : bool @ (B,)  alignments (B)  zip_depth 0  span 14-19  tree bool@(B) other depth=1
+  %6 filter  : float @ (C,)  alignments (C)  span 13-20  tree float@(C)
+  %7 literal "2.0"  : float  span 23-26  tree float
+  %8 list_literal  : float @ (D,)  alignments (D)  span 22-27  tree float@(D) other depth=0
+  %9 list_literal  : float @ (E, F)  alignments (E, F)  span 0-28  tree float@(E, F) other depth=0
+  %10 cast "list(int)"  : int @ (E, F?)  alignments (E, F)  span 30-44  tree int@(E, F?) other cast_if=true depth=1
+  %11 projection  : int @ (E, F?)  alignments (E, F)  span 28-45  tree int@(E, F?) other depth=1
+  %0 -> %1 0
+  %2 -> %3 0
+  %4 -> %5 producer
+  %3 -> %5 donor shape=true
+  %3 -> %6 input
+  %5 -> %6 predicate
+  %7 -> %8 0
+  %1 -> %9 0
+  %6 -> %9 1
+  %8 -> %9 2
+  %9 -> %10 operand
+  %10 -> %11 value
+  %9 -> %11 input shape=true
+result type int@(E, F?)
+result [null,[],[2]]
+hover
+  0-45 int@(A, B?)
+  0-28 float@(A, B)
+  1-6 float@(C)
+  2-5 float
+  8-20 float@(D)
+  8-13 float@(E)
+  9-12 float
+  14-19 bool@(E)
+  22-27 float@(F)
+  23-26 float
+  30-44 int@(A, B?)
+  30-32 float@(A, B)
+  35-44 type@(A)
+  40-43 type@(A)
+
+query "[1, 2].(it::float)"
+plan
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+  %3 = cast %2 to float : float @ (A,)
+  %4 = projection %3 over %2 depth 1 : float @ (A,)
+graph root %4
+  %0 literal "1"  : int  span 1-2  tree int
+  %1 literal "2"  : int  span 4-5  tree int
+  %2 list_literal  : int @ (A,)  alignments (A)  span 0-6  tree int@(A) other depth=0
+  %3 cast "float"  : float @ (A,)  alignments (A)  span 8-17  tree float@(A) other cast_if=false depth=1
+  %4 projection  : float @ (A,)  alignments (A)  span 6-18  tree float@(A) other depth=1
+  %0 -> %2 0
+  %1 -> %2 1
+  %2 -> %3 operand
+  %3 -> %4 value
+  %2 -> %4 input shape=true
+result type float@(A)
+result [1,2]
+hover
+  0-18 float@(A)
+  0-6 int@(A)
+  1-2 int
+  4-5 int
+  8-17 float@(A)
+  8-10 int@(A)
+  12-17 type@(A)
+
+query "[]::list(int)"
+error annotation at 0-2: "'[]' has no element type"
+  1 | []::list(int)
+    | ^^
+check error: the run's error
+hover (none)
+
+query "rows.code::?int"
+error annotation at 12-15: "the cast's target has 0 list levels, but the value has 1"
+  1 | rows.code::?int
+    |             ^^^
+check error: the run's error
+hover (none)
+
+query "rows::list(int)"
+error annotation at 0-15: "cannot cast a struct to int"
+  1 | rows::list(int)
+    | ^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.(mark::mark)"
+error annotation at 12-16: "the cast's target is not a type"
+  1 | rows.(mark::mark)
+    |             ^^^^
+check error: the run's error
+hover (none)
+
+query "rows[false].(weight::int)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = literal False : bool
+  %2 = lift %1 to %0 zip_depth 0 depth 1 : bool @ (A,)
+  %3 = filter %0 by %2 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+  %4 = field_access %3 "weight" : float @ (B,)
+  %5 = cast %4 to int : int @ (B,)
+  %6 = projection %5 over %3 depth 1 : int @ (B,)
+graph root %6
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 literal "false"  : bool  span 5-10  tree bool
+  %2 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 5-10  tree bool@(A) other depth=1
+  %3 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 4-11  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %4 field_access "weight"  : float @ (B,)  alignments (B)  span 13-19  tree float@(B)
+  %5 cast "int"  : int @ (B,)  alignments (B)  span 13-24  tree int@(B) other cast_if=false depth=1
+  %6 projection  : int @ (B,)  alignments (B)  span 11-25  tree int@(B) other depth=1
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 input
+  %2 -> %3 predicate
+  %3 -> %4 producer
+  %4 -> %5 operand
+  %5 -> %6 value
+  %3 -> %6 input shape=true
+result type int@(B)
+result []
+hover
+  0-25 int@(A)
+  0-11 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  0-4 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  5-10 bool@(B)
+  13-24 int@(A)
+  13-19 float@(A)
+  21-24 type@(A)
+
+query "rows[false].(mark::float)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = literal False : bool
+  %2 = lift %1 to %0 zip_depth 0 depth 1 : bool @ (A,)
+  %3 = filter %0 by %2 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+  %4 = field_access %3 "mark" : int @ (B,)
+  %5 = cast %4 to float : float @ (B,)
+  %6 = projection %5 over %3 depth 1 : float @ (B,)
+graph root %6
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 literal "false"  : bool  span 5-10  tree bool
+  %2 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 5-10  tree bool@(A) other depth=1
+  %3 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 4-11  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %4 field_access "mark"  : int @ (B,)  alignments (B)  span 13-17  tree int@(B)
+  %5 cast "float"  : float @ (B,)  alignments (B)  span 13-24  tree float@(B) other cast_if=false depth=1
+  %6 projection  : float @ (B,)  alignments (B)  span 11-25  tree float@(B) other depth=1
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 input
+  %2 -> %3 predicate
+  %3 -> %4 producer
+  %4 -> %5 operand
+  %5 -> %6 value
+  %3 -> %6 input shape=true
+result type float@(B)
+result []
+hover
+  0-25 float@(A)
+  0-11 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  0-4 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  5-10 bool@(B)
+  13-24 float@(A)
+  13-17 int@(A)
+  19-24 type@(A)
+
+query "count(rows.(weight::int))"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "weight" : float @ (A,)
+  %2 = cast %1 to int : int @ (A,)
+  %3 = projection %2 over %0 depth 1 : int @ (A,)
+  %4 = aggregate count %3 : int
+graph root %4
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "weight"  : float @ (A,)  alignments (A)  span 12-18  tree float@(A)
+  %2 cast "int"  : int @ (A,)  alignments (A)  span 12-23  tree int@(A) other cast_if=false depth=1
+  %3 projection  : int @ (A,)  alignments (A)  span 10-24  tree int@(A) other depth=1
+  %4 aggregate "count"  : int  span 0-25  tree int
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+  %3 -> %4 operand
+result type int
+result 2
+hover
+  0-25 int
+  6-24 int@(A)
+  6-10 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  12-23 int@(A)
+  12-18 float@(A)
+  20-23 type@(A)
+
+query "count(rows.weight::list(int))"
+error execution at (none): "cannot cast 0.5 to int"
+hover
+  0-29 int
+  6-28 int@(A)
+  6-17 float@(A)
+  6-10 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  19-28 type
+  24-27 type
+
+query "count(rows.(1 // (mark - 7))::?list(float))"
+error execution at (none): "division by zero"
+hover
+  0-43 int?
+  6-42 float@(A?)
+  6-28 int@(A)
+  6-10 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  12-27 int@(A)
+  12-13 int@(A)
+  18-26 int@(A)
+  18-22 int@(A)
+  25-26 int@(A)
+  31-42 type
+  36-41 type
+
+query "(rows.(1 // (mark - 7)))::list(int)?"
+error execution at (none): "division by zero"
+hover
+  0-36 int@(A?)
+  1-23 int@(A)
+  1-5 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  7-22 int@(A)
+  7-8 int@(A)
+  13-21 int@(A)
+  13-17 int@(A)
+  20-21 int@(A)
+  26-36 type
+  26-35 type
+  31-34 type
+
+query "rows.{mark::text}"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to text : text @ (A,)
+  %3 = struct {mark: %2} : {mark: text} @ (A,)
+  %4 = projection %3 over %0 depth 1 : {mark: text} @ (A,)
+graph root %4
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
+  %2 cast "text"  : text @ (A,)  alignments (A)  span 6-16  tree text@(A) other cast_if=false depth=1
+  %3 struct  : {mark: text} @ (A,)  alignments (A)  span 5-17  tree struct@(A){mark: text}
+  %4 projection  : {mark: text} @ (A,)  alignments (A)  span 4-17  tree struct@(A){mark: text} other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 mark
+  %3 -> %4 value
+  %0 -> %4 input shape=true
+result type struct@(A){mark: text}
+result [{"mark":"7"},{"mark":"8"}]
+hover
+  0-17 struct@(A){mark: text}
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-16 text@(A)
+  6-10 int@(A)
+  12-16 type@(A)
+
+query "rows.(mark::float + 1)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to float : float @ (A,)
+  %3 = literal 1 : int
+  %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
+  %5 = cast %4 to float : float @ (A,)
+  %6 = function + (%2, %5) : float @ (A,)
+  %7 = projection %6 over %0 depth 1 : float @ (A,)
+graph root %7
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-17  tree float@(A) other cast_if=false depth=1
+  %3 literal "1"  : int  span 20-21  tree int
+  %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 20-21  tree int@(A) other depth=1
+  %5 cast "float"  : float @ (A,)  alignments (A)  span 20-21  tree float@(A) other cast_if=false depth=1
+  %6 function "+"  : float @ (A,)  alignments (A)  span 6-21  tree float@(A)
+  %7 projection  : float @ (A,)  alignments (A)  span 4-22  tree float@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %3 -> %4 producer
+  %0 -> %4 donor shape=true
+  %4 -> %5 operand
+  %2 -> %6 left
+  %5 -> %6 right
+  %6 -> %7 value
+  %0 -> %7 input shape=true
+result type float@(A)
+result [8,9]
+hover
+  0-22 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-21 float@(A)
+  6-17 float@(A)
+  6-10 int@(A)
+  12-17 type@(A)
+  20-21 int@(A)
+
+query "rows[mark::float > 7.5]"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to float : float @ (A,)
+  %3 = literal 7.5 : float
+  %4 = lift %3 to %0 zip_depth 0 depth 1 : float @ (A,)
+  %5 = function > (%2, %4) : bool @ (A,)
+  %6 = filter %0 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+graph root %6
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 5-9  tree int@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 5-16  tree float@(A) other cast_if=false depth=1
+  %3 literal "7.5"  : float  span 19-22  tree float
+  %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 19-22  tree float@(A) other depth=1
+  %5 function ">"  : bool @ (A,)  alignments (A)  span 5-22  tree bool@(A)
+  %6 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 4-23  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %3 -> %4 producer
+  %0 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+  %0 -> %6 input
+  %5 -> %6 predicate
+result type struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+result [{"name":"Bob","mark":8,"weight":1.5,"bonus":null,"code":"x"}]
+hover
+  0-23 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  0-4 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  5-22 bool@(B)
+  5-16 float@(B)
+  5-9 int@(B)
+  11-16 type@(B)
+  19-22 float@(B)
+
+query "group(rows, by: {k: mark::text})"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to text : text @ (A,)
+  %3 = struct {k: %2} : {k: text} @ (A,)
+  %4 = group %0 by %3 : {key: {k: text}, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
+  %5 = field_access %4 "key" : {k: text} @ (B,)
+  %6 = field_access %5 "k" : text @ (B,)
+  %7 = field_access %4 "value" : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, C)
+  %8 = struct {k: %6, value: %7} : {k: text, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)
+graph root %8
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 20-24  tree int@(A)
+  %2 cast "text"  : text @ (A,)  alignments (A)  span 20-30  tree text@(A) other cast_if=false depth=1
+  %3 struct  : {k: text} @ (A,)  alignments (A)  span 16-31  tree struct@(A){k: text}
+  %4 group  : {key: {k: text}, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)  alignments (B)  span 0-32  tree struct@(B){key: struct{k: text}, value: struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}}
+  %5 field_access "key"  : {k: text} @ (B,)  alignments (B)  span 0-32  tree struct@(B){k: text}
+  %6 field_access "k"  : text @ (B,)  alignments (B)  span 17-30  tree text@(B)
+  %7 field_access "value"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, C)  alignments (B, C)  span 0-32  tree struct@(B, C){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %8 struct  : {k: text, value: {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)} @ (B,)  alignments (B)  span 0-32  tree struct@(B){k: text, value: struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}}
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 k
+  %0 -> %4 input
+  %3 -> %4 key
+  %4 -> %5 producer
+  %5 -> %6 producer
+  %4 -> %7 producer
+  %6 -> %8 k
+  %7 -> %8 value
+result type struct@(B){k: text, value: struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}}
+result [{"k":"7","value":[{"name":"Ann","mark":7,"weight":0.5,"bonus":2,"code":"12"}]},{"k":"8","value":[{"name":"Bob","mark":8,"weight":1.5,"bonus":null,"code":"x"}]}]
+hover
+  0-32 struct@(A){k: text, value: struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}}
+  6-10 struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}
+  12-31 struct@(C){k: text}
+  16-31 struct@(C){k: text}
+  17-30 text@(C)
+  20-30 text@(C)
+  20-24 int@(C)
+  26-30 type@(C)
+
+query "rows.mark | it::list(float)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to list(float) : float @ (A,)
+graph root %2
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 0-9  tree int@(A)
+  %2 cast "list(float)"  : float @ (A,)  alignments (A)  span 12-27  tree float@(A) other cast_if=false depth=0
+  %0 -> %1 producer
+  %1 -> %2 operand
+result type float@(A)
+result [7,8]
+hover
+  0-27 float@(A)
+  0-9 int@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  12-27 float@(A)
+  12-14 int@(A)
+  16-27 type
+  21-26 type
+
+query "rows.(big::float)"
+plan
+  %0 = scan 'big' : int
+  %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A,)
+  %3 = cast %2 to float : float @ (A,)
+  %4 = projection %3 over %1 depth 1 : float @ (A,)
+graph root %4
+  %0 scan "big"  : int  span 6-9  tree int
+  %1 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 6-9  tree int@(A) other depth=1
+  %3 cast "float"  : float @ (A,)  alignments (A)  span 6-16  tree float@(A) other cast_if=false depth=1
+  %4 projection  : float @ (A,)  alignments (A)  span 4-17  tree float@(A) other depth=1
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 operand
+  %3 -> %4 value
+  %1 -> %4 input shape=true
+result type float@(A)
+result [9007199254740992,9007199254740992]
+hover
+  0-17 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-16 float@(A)
+  6-9 int@(A)
+  11-16 type@(A)
+
+query "{t: float, v: 1::t}"
+plan
+  %0 = literal float : type
+  %1 = literal 1 : int
+  %2 = cast %1 to float : float
+  %3 = struct {t: %0, v: %2} : {t: type, v: float}
+graph root %3
+  %0 literal "float"  : type  span 4-9  tree type
+  %1 literal "1"  : int  span 14-15  tree int
+  %2 cast "float"  : float  span 14-18  tree float other cast_if=false depth=0
+  %3 struct  : {t: type, v: float}  span 0-19  tree struct{t: type, v: float}
+  %1 -> %2 operand
+  %0 -> %3 t
+  %2 -> %3 v
+result type struct{t: type, v: float}
+result {"t":"float","v":1}
+hover
+  0-19 struct{t: type, v: float}
+  1-9 type
+  4-9 type
+  11-18 float
+  14-18 float
+  14-15 int
+  17-18 type
+
+query "{t: float}.(1::t)"
+plan
+  %0 = literal 1 : int
+  %1 = cast %0 to float : float
+  %2 = literal float : type
+  %3 = struct {t: %2} : {t: type}
+  %4 = projection %1 over %3 depth 0 : float
+graph root %4
+  %0 literal "1"  : int  span 12-13  tree int
+  %1 cast "float"  : float  span 12-16  tree float other cast_if=false depth=0
+  %2 literal "float"  : type  span 4-9  tree type
+  %3 struct  : {t: type}  span 0-10  tree struct{t: type}
+  %4 projection  : float  span 10-17  tree float other depth=0
+  %0 -> %1 operand
+  %2 -> %3 t
+  %1 -> %4 value
+  %3 -> %4 input shape=true
+result type float
+result 1
+hover
+  0-17 float
+  0-10 struct{t: type}
+  1-9 type
+  4-9 type
+  12-16 float
+  12-13 int
+  15-16 type
+
+query "1::single([float])"
+plan
+  %0 = literal 1 : int
+  %1 = cast %0 to float : float
+graph root %1
+  %0 literal "1"  : int  span 0-1  tree int
+  %1 cast "float"  : float  span 0-18  tree float other cast_if=false depth=0
+  %0 -> %1 operand
+result type float
+result 1
+hover
+  0-18 float
+  0-1 int
+  3-18 type
+  10-17 type@(A)
+  11-16 type
+
+query "rows.(1::single([float]))"
+plan
+  %0 = literal 1 : int
+  %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A,)
+  %3 = cast %2 to float : float @ (A,)
+  %4 = projection %3 over %1 depth 1 : float @ (A,)
+graph root %4
+  %0 literal "1"  : int  span 6-7  tree int
+  %1 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 6-7  tree int@(A) other depth=1
+  %3 cast "float"  : float @ (A,)  alignments (A)  span 6-24  tree float@(A) other cast_if=false depth=1
+  %4 projection  : float @ (A,)  alignments (A)  span 4-25  tree float@(A) other depth=1
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 operand
+  %3 -> %4 value
+  %1 -> %4 input shape=true
+result type float@(A)
+result [1,1]
+hover
+  0-25 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-24 float@(A)
+  6-7 int@(A)
+  9-24 type@(A)
+  16-23 type@(A, B)
+  17-22 type@(A)
+
+query "rows.({t: float}.(mark::t))"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to float : float @ (A,)
+  %3 = literal float : type
+  %4 = lift %3 to %0 zip_depth 0 depth 1 : type @ (A,)
+  %5 = struct {t: %4} : {t: type} @ (A,)
+  %6 = projection %2 over %5 depth 1 : float @ (A,)
+  %7 = projection %6 over %0 depth 1 : float @ (A,)
+graph root %7
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 18-22  tree int@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 18-25  tree float@(A) other cast_if=false depth=1
+  %3 literal "float"  : type  span 10-15  tree type
+  %4 lift  : type @ (A,)  alignments (A)  zip_depth 0  span 10-15  tree type@(A) other depth=1
+  %5 struct  : {t: type} @ (A,)  alignments (A)  span 6-16  tree struct@(A){t: type}
+  %6 projection  : float @ (A,)  alignments (A)  span 16-26  tree float@(A) other depth=1
+  %7 projection  : float @ (A,)  alignments (A)  span 4-27  tree float@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %3 -> %4 producer
+  %0 -> %4 donor shape=true
+  %4 -> %5 t
+  %2 -> %6 value
+  %5 -> %6 input shape=true
+  %6 -> %7 value
+  %0 -> %7 input shape=true
+result type float@(A)
+result [7,8]
+hover
+  0-27 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-26 float@(A)
+  6-16 struct@(A){t: type}
+  7-15 type@(A)
+  10-15 type@(A)
+  18-25 float@(A)
+  18-22 int@(A)
+  24-25 type@(A)
+
+query "[1, 2].(float | t => rows.(mark::t))"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = literal 1 : int
+  %2 = literal 2 : int
+  %3 = list_literal [%1, %2] depth 0 : int @ (B,)
+  %4 = lift %0 to %3 zip_depth 0 depth 1 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, A)
+  %5 = field_access %4 "mark" : int @ (B, A)
+  %6 = cast %5 to float : float @ (B, A)
+  %7 = projection %6 over %4 depth 2 : float @ (B, A)
+  %8 = projection %7 over %3 depth 1 : float @ (B, A)
+graph root %8
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 21-25  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 literal "1"  : int  span 1-2  tree int
+  %2 literal "2"  : int  span 4-5  tree int
+  %3 list_literal  : int @ (B,)  alignments (B)  span 0-6  tree int@(B) other depth=0
+  %4 lift  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, A)  alignments (B, A)  zip_depth 0  span 21-25  tree struct@(B, A){name: text, mark: int, weight: float, bonus: int?, code: text} other depth=1
+  %5 field_access "mark"  : int @ (B, A)  alignments (B, A)  span 27-31  tree int@(B, A)
+  %6 cast "float"  : float @ (B, A)  alignments (B, A)  span 27-34  tree float@(B, A) other cast_if=false depth=2
+  %7 projection  : float @ (B, A)  alignments (B, A)  span 25-35  tree float@(B, A) other depth=2
+  %8 projection  : float @ (B, A)  alignments (B, A)  span 6-36  tree float@(B, A) other depth=1
+  %1 -> %3 0
+  %2 -> %3 1
+  %0 -> %4 producer
+  %3 -> %4 donor shape=true
+  %4 -> %5 producer
+  %5 -> %6 operand
+  %6 -> %7 value
+  %4 -> %7 input shape=true
+  %7 -> %8 value
+  %3 -> %8 input shape=true
+result type float@(B, A)
+result [[7,8],[7,8]]
+hover
+  0-36 float@(A, B)
+  0-6 int@(A)
+  1-2 int
+  4-5 int
+  8-35 float@(A, B)
+  8-13 type@(A)
+  16-17 type@(A)
+  21-35 float@(A, B)
+  21-25 struct@(A, B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  27-34 float@(A, B)
+  27-31 int@(A, B)
+  33-34 type@(A, B)
+
+query "rows.(1::single([float][count([1, 2].(float)) > 1]))"
+plan
+  %0 = literal 1 : int
+  %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A,)
+  %3 = cast %2 to float : float @ (A,)
+  %4 = projection %3 over %1 depth 1 : float @ (A,)
+graph root %4
+  %0 literal "1"  : int  span 6-7  tree int
+  %1 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 6-7  tree int@(A) other depth=1
+  %3 cast "float"  : float @ (A,)  alignments (A)  span 6-51  tree float@(A) other cast_if=false depth=1
+  %4 projection  : float @ (A,)  alignments (A)  span 4-52  tree float@(A) other depth=1
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 operand
+  %3 -> %4 value
+  %1 -> %4 input shape=true
+result type float@(A)
+result [1,1]
+hover
+  0-52 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-51 float@(A)
+  6-7 int@(A)
+  9-51 type@(A)
+  16-50 type@(A, B)
+  16-23 type@(A, C)
+  17-22 type@(A)
+  24-49 bool@(A, C)
+  24-45 int@(A, C)
+  30-44 type@(A, C, D)
+  30-36 int@(A, C, D)
+  31-32 int@(A, C)
+  34-35 int@(A, C)
+  38-43 type@(A, C, D)
+  48-49 int@(A, C)
+
+query "[int, float].(1::it)"
+error annotation at 17-19: "the cast's target depends on its row"
+  1 | [int, float].(1::it)
+    |                  ^^
+check error: the run's error
+hover (none)
+
+query "[int].(1::it)"
+error annotation at 10-12: "the cast's target depends on its row"
+  1 | [int].(1::it)
+    |           ^^
+check error: the run's error
+hover (none)
+
+query "rows.(mark::single(rows.(float)))"
+error annotation at 12-32: "the cast's target reads data"
+  1 | rows.(mark::single(rows.(float)))
+    |             ^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{int: 1}.(2.0::int)"
+error annotation at 15-18: "the cast's target is not a type"
+  1 | {int: 1}.(2.0::int)
+    |                ^^^
+check error: the run's error
+hover (none)
+
+query "1::list(int? ?)"
+error annotation at 3-15: "type 'int?' is already optional"
+  1 | 1::list(int? ?)
+    |    ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group([{t: float, n: 1}], by: {n}, into: {v: 1::single(t)})"
+error annotation at 48-57: "the cast's target depends on its row"
+  1 | group([{t: float, n: 1}], by: {n}, into: {v: 1::single(t)})
+    |                                                 ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group([{t: float, n: 1}, {t: int, n: 2}], by: {n}, into: {v: 1::single(t)})"
+error annotation at 64-73: "the cast's target depends on its row"
+  1 | group([{t: float, n: 1}, {t: int, n: 2}], by: {n}, into: {v: 1::single(t)})
+    |                                                                 ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group([{t: float, n: 1}], by: {n}, into: {v: 1::single(it.(float))})"
+error annotation at 48-66: "the cast's target depends on its row"
+  1 | group([{t: float, n: 1}], by: {n}, into: {v: 1::single(it.(float))})
+    |                                                 ^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group([{t: float, n: 1}], by: {n}, into: {g => v: 1::single(g.t)})"
+error annotation at 53-64: "the cast's target depends on its row"
+  1 | group([{t: float, n: 1}], by: {n}, into: {g => v: 1::single(g.t)})
+    |                                                      ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group([{t: float, n: 1}], by: {n}, into: {c: count(it), v: 1::single([float][c > 0])})"
+error annotation at 62-84: "the cast's target depends on its row"
+  1 | group([{t: float, n: 1}], by: {n}, into: {c: count(it), v: 1::single([float][c > 0])})
+    |                                                               ^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group([{t: float, n: 1}], by: {n}, into: {v: t | f => 1.0::single(f)})"
+error annotation at 59-68: "the cast's target depends on its row"
+  1 | group([{t: float, n: 1}], by: {n}, into: {v: t | f => 1.0::single(f)})
+    |                                                            ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group([{t: float, n: 1}], by: {n}, into: {v: [1, 2].(1::single(t))})"
+error annotation at 56-65: "the cast's target depends on its row"
+  1 | group([{t: float, n: 1}], by: {n}, into: {v: [1, 2].(1::single(t))})
+    |                                                         ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(rows, by: {code}, into: {v: weight::?list(int)})"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "code" : text @ (A,)
+  %2 = struct {code: %1} : {code: text} @ (A,)
+  %3 = group %0 by %2 : {key: {code: text}, value: {name: text, mark: int, weight: float, bonus: int?} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {code: text} @ (B,)
+  %5 = field_access %4 "code" : text @ (B,)
+  %6 = field_access %3 "value" : {name: text, mark: int, weight: float, bonus: int?} @ (B, C)
+  %7 = field_access %6 "weight" : float @ (B, C)
+  %8 = cast? %7 to list(int) : int @ (B, C?)
+  %9 = struct {v: %8} : {v: int @ (C?,)} @ (B,)
+  %10 = field_access %9 "v" : int @ (B, C?)
+  %11 = struct {code: %5, v: %10} : {code: text, v: int @ (C?,)} @ (B,)
+graph root %11
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "code"  : text @ (A,)  alignments (A)  span 17-21  tree text@(A)
+  %2 struct  : {code: text} @ (A,)  alignments (A)  span 16-22  tree struct@(A){code: text}
+  %3 group  : {key: {code: text}, value: {name: text, mark: int, weight: float, bonus: int?} @ (C,)} @ (B,)  alignments (B)  span 0-54  tree struct@(B){key: struct{code: text}, value: struct@(C){name: text, mark: int, weight: float, bonus: int?}}
+  %4 field_access "key"  : {code: text} @ (B,)  alignments (B)  span 0-54  tree struct@(B){code: text}
+  %5 field_access "code"  : text @ (B,)  alignments (B)  span 17-21  tree text@(B)
+  %6 field_access "value"  : {name: text, mark: int, weight: float, bonus: int?} @ (B, C)  alignments (B, C)  span 30-53  tree struct@(B, C){name: text, mark: int, weight: float, bonus: int?}
+  %7 field_access "weight"  : float @ (B, C)  alignments (B, C)  span 34-40  tree float@(B, C)
+  %8 cast "list(int)"  : int @ (B, C?)  alignments (B, C)  span 34-52  tree int@(B, C?) other cast_if=true depth=1
+  %9 struct  : {v: int @ (C?,)} @ (B,)  alignments (B)  span 30-53  tree struct@(B){v: int@(C?)}
+  %10 field_access "v"  : int @ (B, C?)  alignments (B, C)  span 31-52  tree int@(B, C?)
+  %11 struct  : {code: text, v: int @ (C?,)} @ (B,)  alignments (B)  span 0-54  tree struct@(B){code: text, v: int@(C?)}
+  %0 -> %1 producer
+  %1 -> %2 code
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+  %4 -> %5 producer
+  %3 -> %6 producer
+  %6 -> %7 producer
+  %7 -> %8 operand
+  %8 -> %9 v
+  %9 -> %10 producer
+  %5 -> %11 code
+  %10 -> %11 v
+result type struct@(B){code: text, v: int@(C?)}
+result [{"code":"12","v":null},{"code":"x","v":null}]
+hover
+  0-54 struct@(A){code: text, v: int@(B?)}
+  6-10 struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}
+  12-22 struct@(C){code: text}
+  16-22 struct@(C){code: text}
+  17-21 text@(C)
+  24-53 struct@(A){v: int@(B?)}
+  30-53 struct@(A){v: int@(B?)}
+  31-52 int@(A, B?)
+  34-52 int@(A, B?)
+  34-40 float@(A, B)
+  43-52 type@(A)
+  48-51 type@(A)
+
+query "group(rows, by: {code}, into: {v: 1::float})"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "code" : text @ (A,)
+  %2 = struct {code: %1} : {code: text} @ (A,)
+  %3 = group %0 by %2 : {key: {code: text}, value: {name: text, mark: int, weight: float, bonus: int?} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {code: text} @ (B,)
+  %5 = field_access %4 "code" : text @ (B,)
+  %6 = literal 1 : int
+  %7 = lift %6 to %4 zip_depth 0 depth 1 : int @ (B,)
+  %8 = cast %7 to float : float @ (B,)
+  %9 = struct {v: %8} : {v: float} @ (B,)
+  %10 = field_access %9 "v" : float @ (B,)
+  %11 = struct {code: %5, v: %10} : {code: text, v: float} @ (B,)
+graph root %11
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "code"  : text @ (A,)  alignments (A)  span 17-21  tree text@(A)
+  %2 struct  : {code: text} @ (A,)  alignments (A)  span 16-22  tree struct@(A){code: text}
+  %3 group  : {key: {code: text}, value: {name: text, mark: int, weight: float, bonus: int?} @ (C,)} @ (B,)  alignments (B)  span 0-44  tree struct@(B){key: struct{code: text}, value: struct@(C){name: text, mark: int, weight: float, bonus: int?}}
+  %4 field_access "key"  : {code: text} @ (B,)  alignments (B)  span 0-44  tree struct@(B){code: text}
+  %5 field_access "code"  : text @ (B,)  alignments (B)  span 17-21  tree text@(B)
+  %6 literal "1"  : int  span 34-35  tree int
+  %7 lift  : int @ (B,)  alignments (B)  zip_depth 0  span 34-35  tree int@(B) other depth=1
+  %8 cast "float"  : float @ (B,)  alignments (B)  span 34-42  tree float@(B) other cast_if=false depth=1
+  %9 struct  : {v: float} @ (B,)  alignments (B)  span 30-43  tree struct@(B){v: float}
+  %10 field_access "v"  : float @ (B,)  alignments (B)  span 31-42  tree float@(B)
+  %11 struct  : {code: text, v: float} @ (B,)  alignments (B)  span 0-44  tree struct@(B){code: text, v: float}
+  %0 -> %1 producer
+  %1 -> %2 code
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+  %4 -> %5 producer
+  %6 -> %7 producer
+  %4 -> %7 donor shape=true
+  %7 -> %8 operand
+  %8 -> %9 v
+  %9 -> %10 producer
+  %5 -> %11 code
+  %10 -> %11 v
+result type struct@(B){code: text, v: float}
+result [{"code":"12","v":1},{"code":"x","v":1}]
+hover
+  0-44 struct@(A){code: text, v: float}
+  6-10 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  12-22 struct@(B){code: text}
+  16-22 struct@(B){code: text}
+  17-21 text@(B)
+  24-43 struct@(A){v: float}
+  30-43 struct@(A){v: float}
+  31-42 float@(A)
+  34-42 float@(A)
+  34-35 int@(A)
+  37-42 type@(A)
+
+query "rows.(bonus::?float?)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "bonus" : int? @ (A,)
+  %2 = cast? %1 to float : float? @ (A,)
+  %3 = projection %2 over %0 depth 1 : float? @ (A,)
+graph root %3
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
+  %2 cast "float"  : float? @ (A,)  alignments (A)  span 6-20  tree float?@(A) other cast_if=true depth=1
+  %3 projection  : float? @ (A,)  alignments (A)  span 4-21  tree float?@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type float?@(A)
+result [2,null]
+hover
+  0-21 float?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-20 float?@(A)
+  6-11 int?@(A)
+  14-20 type@(A)
+  14-19 type@(A)
+
+query "rows.weight::list(int)"
+error execution at (none): "cannot cast 0.5 to int"
+hover
+  0-22 int@(A)
+  0-11 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  13-22 type
+  18-21 type
+
+query "rows[mark::float > 7.5].name"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to float : float @ (A,)
+  %3 = literal 7.5 : float
+  %4 = lift %3 to %0 zip_depth 0 depth 1 : float @ (A,)
+  %5 = function > (%2, %4) : bool @ (A,)
+  %6 = filter %0 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+  %7 = field_access %6 "name" : text @ (B,)
+graph root %7
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 5-9  tree int@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 5-16  tree float@(A) other cast_if=false depth=1
+  %3 literal "7.5"  : float  span 19-22  tree float
+  %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 19-22  tree float@(A) other depth=1
+  %5 function ">"  : bool @ (A,)  alignments (A)  span 5-22  tree bool@(A)
+  %6 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 4-23  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %7 field_access "name"  : text @ (B,)  alignments (B)  span 0-28  tree text@(B)
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %3 -> %4 producer
+  %0 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+  %0 -> %6 input
+  %5 -> %6 predicate
+  %6 -> %7 producer
+result type text@(B)
+result ["Bob"]
+hover
+  0-28 text@(A)
+  0-23 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  0-4 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  5-22 bool@(B)
+  5-16 float@(B)
+  5-9 int@(B)
+  11-16 type@(B)
+  19-22 float@(B)
+
+query "\\"1.0\\"::float"
+error annotation at 0-12: "no conversion from text to float"
+  1 | "1.0"::float
+    | ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.(1::(mark.(float)))"
+error annotation at 10-22: "the cast's target depends on its row"
+  1 | rows.(1::(mark.(float)))
+    |           ^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
@@ -16769,7 +18710,7 @@ plan
 graph root %11
   %0 scan "results"  : {student_name: text, course_title: text, grade: int} @ (A,)  alignments (A)  span 6-13  tree struct@(A){student_name: text, course_title: text, grade: int}
   %1 field_access "grade"  : int @ (A,)  alignments (A)  span 26-31  tree int@(A)
-  %2 cast "float"  : float @ (A,)  alignments (A)  span 26-31  tree float@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 26-31  tree float@(A) other cast_if=false depth=1
   %3 literal "2.0"  : float  span 34-37  tree float
   %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 34-37  tree float@(A) other depth=1
   %5 function "/"  : float @ (A,)  alignments (A)  span 26-37  tree float@(A)
@@ -20079,10 +22020,10 @@ graph root %19
   %5 field_access "student_name"  : text @ (B,)  alignments (B)  span 20-32  tree text@(B)
   %6 field_access "value"  : {course_title: text, grade: int} @ (B, C)  alignments (B, C)  span 47-49  tree struct@(B, C){course_title: text, grade: int}
   %7 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 61-66  tree int@(B, C)
-  %8 cast "float"  : float @ (B, C)  alignments (B, C)  span 71-76  tree float@(B, C)
+  %8 cast "float"  : float @ (B, C)  alignments (B, C)  span 71-76  tree float@(B, C) other cast_if=false depth=2
   %9 lift  : {course_title: text, grade: int} @ (B, C, C)  alignments (B, C, C)  zip_depth 1  span 83-86  tree struct@(B, C, C){course_title: text, grade: int} other depth=2
   %10 field_access "grade"  : int @ (B, C, C)  alignments (B, C, C)  span 83-92  tree int@(B, C, C)
-  %11 cast "float"  : float @ (B, C, C)  alignments (B, C, C)  span 83-92  tree float@(B, C, C)
+  %11 cast "float"  : float @ (B, C, C)  alignments (B, C, C)  span 83-92  tree float@(B, C, C) other cast_if=false depth=3
   %12 aggregate "avg"  : float? @ (B, C)  alignments (B, C)  span 79-93  tree float?@(B, C)
   %13 function "-"  : float? @ (B, C)  alignments (B, C)  span 71-93  tree float?@(B, C)
   %14 struct  : {g: int, d: float?} @ (B, C)  alignments (B, C)  span 57-94  tree struct@(B, C){g: int, d: float?}
@@ -22642,10 +24583,10 @@ graph root %18
   %5 field_access "student_name"  : text @ (B,)  alignments (B)  span 20-32  tree text@(B)
   %6 field_access "value"  : {course_title: text, grade: int} @ (B, C)  alignments (B, C)  span 50-51  tree struct@(B, C){course_title: text, grade: int}
   %7 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 56-61  tree int@(B, C)
-  %8 cast "float"  : float @ (B, C)  alignments (B, C)  span 56-61  tree float@(B, C)
+  %8 cast "float"  : float @ (B, C)  alignments (B, C)  span 56-61  tree float@(B, C) other cast_if=false depth=2
   %9 lift  : {course_title: text, grade: int} @ (B, C, C)  alignments (B, C, C)  zip_depth 1  span 68-69  tree struct@(B, C, C){course_title: text, grade: int} other depth=2
   %10 field_access "grade"  : int @ (B, C, C)  alignments (B, C, C)  span 68-75  tree int@(B, C, C)
-  %11 cast "float"  : float @ (B, C, C)  alignments (B, C, C)  span 68-75  tree float@(B, C, C)
+  %11 cast "float"  : float @ (B, C, C)  alignments (B, C, C)  span 68-75  tree float@(B, C, C) other cast_if=false depth=3
   %12 aggregate "avg"  : float? @ (B, C)  alignments (B, C)  span 64-76  tree float?@(B, C)
   %13 function "-"  : float? @ (B, C)  alignments (B, C)  span 56-76  tree float?@(B, C)
   %14 struct  : {d: float?} @ (B, C)  alignments (B, C)  span 52-77  tree struct@(B, C){d: float?}
@@ -22732,10 +24673,10 @@ graph root %20
   %8 field_access "student_name"  : text @ (B,)  alignments (B)  span 36-48  tree text@(B)
   %9 field_access "value"  : {course_title: text, grade: int} @ (B, C)  alignments (B, C)  span 53-58  tree struct@(B, C){course_title: text, grade: int}
   %10 field_access "grade"  : int @ (B, C)  alignments (B, C)  span 63-68  tree int@(B, C)
-  %11 cast "float"  : float @ (B, C)  alignments (B, C)  span 63-68  tree float@(B, C)
+  %11 cast "float"  : float @ (B, C)  alignments (B, C)  span 63-68  tree float@(B, C) other cast_if=false depth=2
   %12 lift  : {course_title: text, grade: int} @ (B, C, C)  alignments (B, C, C)  zip_depth 1  span 75-80  tree struct@(B, C, C){course_title: text, grade: int} other depth=2
   %13 field_access "grade"  : int @ (B, C, C)  alignments (B, C, C)  span 75-86  tree int@(B, C, C)
-  %14 cast "float"  : float @ (B, C, C)  alignments (B, C, C)  span 75-86  tree float@(B, C, C)
+  %14 cast "float"  : float @ (B, C, C)  alignments (B, C, C)  span 75-86  tree float@(B, C, C) other cast_if=false depth=3
   %15 aggregate "avg"  : float? @ (B, C)  alignments (B, C)  span 71-87  tree float?@(B, C)
   %16 function "-"  : float? @ (B, C)  alignments (B, C)  span 63-87  tree float?@(B, C)
   %17 struct  : {d: float?} @ (B, C)  alignments (B, C)  span 59-88  tree struct@(B, C){d: float?}
@@ -28267,7 +30208,7 @@ plan
 graph root %3
   %0 scan "price"  : float?  span 0-5  tree float?
   %1 literal "2"  : int  span 8-9  tree int
-  %2 cast "float"  : float  span 8-9  tree float
+  %2 cast "float"  : float  span 8-9  tree float other cast_if=false depth=0
   %3 function "*"  : float?  span 0-9  tree float?
   %1 -> %2 operand
   %0 -> %3 left
@@ -29706,7 +31647,7 @@ plan
   %3 = coalesce %1 %2 : float
 graph root %3
   %0 scan "mark"  : int?  span 0-4  tree int?
-  %1 cast "float?"  : float?  span 0-4  tree float?
+  %1 cast "float?"  : float?  span 0-4  tree float? other cast_if=false depth=0
   %2 literal "1.5"  : float  span 8-11  tree float
   %3 coalesce  : float  span 0-11  tree float
   %0 -> %1 operand
@@ -29728,7 +31669,7 @@ plan
 graph root %3
   %0 scan "price"  : float?  span 0-5  tree float?
   %1 literal "1"  : int  span 9-10  tree int
-  %2 cast "float"  : float  span 9-10  tree float
+  %2 cast "float"  : float  span 9-10  tree float other cast_if=false depth=0
   %3 coalesce  : float  span 0-10  tree float
   %1 -> %2 operand
   %0 -> %3 value
@@ -30815,7 +32756,7 @@ plan
   %3 = coalesce %1 %2 : float?
 graph root %3
   %0 scan "five"  : int?  span 0-4  tree int?
-  %1 cast "float?"  : float?  span 0-4  tree float?
+  %1 cast "float?"  : float?  span 0-4  tree float? other cast_if=false depth=0
   %2 scan "price"  : float?  span 8-13  tree float?
   %3 coalesce  : float?  span 0-13  tree float?
   %0 -> %1 operand
@@ -31515,7 +33456,7 @@ plan
   %4 = coalesce %1 %3 : float @ (A,)
 graph root %4
   %0 scan "marks"  : int? @ (A,)  alignments (A)  span 0-5  tree int?@(A)
-  %1 cast "float?"  : float? @ (A,)  alignments (A)  span 0-5  tree float?@(A)
+  %1 cast "float?"  : float? @ (A,)  alignments (A)  span 0-5  tree float?@(A) other cast_if=false depth=1
   %2 literal "1.5"  : float  span 9-12  tree float
   %3 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 9-12  tree float@(A) other depth=1
   %4 coalesce  : float @ (A,)  alignments (A)  span 0-12  tree float@(A)
@@ -35150,7 +37091,7 @@ plan
   %2 = aggregate avg %1 : float?
 graph root %2
   %0 scan "ys"  : int @ (A?,)  alignments (A)  span 4-6  tree int@(A?)
-  %1 cast "float"  : float @ (A?,)  alignments (A)  span 4-6  tree float@(A?)
+  %1 cast "float"  : float @ (A?,)  alignments (A)  span 4-6  tree float@(A?) other cast_if=false depth=1
   %2 aggregate "avg"  : float?  span 0-7  tree float?
   %0 -> %1 operand
   %1 -> %2 operand
@@ -37915,7 +39856,7 @@ graph root %9
   %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 16-17  tree int@(A) other depth=1
   %5 function "+"  : int @ (A,)  alignments (A)  span 11-17  tree int@(A)
   %6 projection  : int @ (A,)  alignments (A)  span 9-18  tree int@(A) other depth=1
-  %7 cast "float"  : float @ (A,)  alignments (A)  span 7-18  tree float@(A)
+  %7 cast "float"  : float @ (A,)  alignments (A)  span 7-18  tree float@(A) other cast_if=false depth=1
   %8 aggregate "avg"  : float?  span 3-19  tree float?
   %9 projection  : float?  span 1-20  tree float? other depth=0
   %1 -> %2 operand
@@ -43284,7 +45225,7 @@ plan
   %3 = function + (%1, %2) : float
 graph root %3
   %0 literal "1"  : int  span 0-1  tree int
-  %1 cast "float"  : float  span 0-1  tree float
+  %1 cast "float"  : float  span 0-1  tree float other cast_if=false depth=0
   %2 literal "2.0"  : float  span 4-7  tree float
   %3 function "+"  : float  span 0-7  tree float
   %0 -> %1 operand
@@ -43412,7 +45353,7 @@ plan
   %4 = function / (%1, %3) : float
 graph root %4
   %0 literal "10"  : int  span 0-2  tree int
-  %1 cast "float"  : float  span 0-2  tree float
+  %1 cast "float"  : float  span 0-2  tree float other cast_if=false depth=0
   %2 literal "4.0"  : float  span 6-9  tree float
   %3 function "-"  : float  span 5-9  tree float
   %4 function "/"  : float  span 0-9  tree float
@@ -43909,7 +45850,7 @@ plan
   %3 = function = (%1, %2) : bool
 graph root %3
   %0 literal "1"  : int  span 0-1  tree int
-  %1 cast "float"  : float  span 0-1  tree float
+  %1 cast "float"  : float  span 0-1  tree float other cast_if=false depth=0
   %2 literal "1.0"  : float  span 4-7  tree float
   %3 function "="  : bool  span 0-7  tree bool
   %0 -> %1 operand
@@ -44385,7 +46326,7 @@ plan
 graph root %3
   %0 literal "7.5"  : float  span 0-3  tree float
   %1 literal "2"  : int  span 6-7  tree int
-  %2 cast "float"  : float  span 6-7  tree float
+  %2 cast "float"  : float  span 6-7  tree float other cast_if=false depth=0
   %3 function "%"  : float  span 0-7  tree float
   %1 -> %2 operand
   %0 -> %3 left
@@ -44408,7 +46349,7 @@ graph root %4
   %0 literal "7.5"  : float  span 1-4  tree float
   %1 function "-"  : float  span 0-4  tree float
   %2 literal "2"  : int  span 7-8  tree int
-  %3 cast "float"  : float  span 7-8  tree float
+  %3 cast "float"  : float  span 7-8  tree float other cast_if=false depth=0
   %4 function "%"  : float  span 0-8  tree float
   %0 -> %1 operand
   %2 -> %3 operand
@@ -44430,7 +46371,7 @@ plan
   %3 = function % (%1, %2) : float
 graph root %3
   %0 literal "7"  : int  span 0-1  tree int
-  %1 cast "float"  : float  span 0-1  tree float
+  %1 cast "float"  : float  span 0-1  tree float other cast_if=false depth=0
   %2 literal "2.5"  : float  span 4-7  tree float
   %3 function "%"  : float  span 0-7  tree float
   %0 -> %1 operand
@@ -44560,7 +46501,7 @@ graph root %5
   %1 literal "2"  : int  span 4-5  tree int
   %2 function "/"  : float  span 0-5  tree float
   %3 literal "3"  : int  span 8-9  tree int
-  %4 cast "float"  : float  span 8-9  tree float
+  %4 cast "float"  : float  span 8-9  tree float other cast_if=false depth=0
   %5 function "%"  : float  span 0-9  tree float
   %0 -> %2 left
   %1 -> %2 right
@@ -44688,7 +46629,7 @@ plan
 graph root %3
   %0 literal "1.0"  : float  span 0-3  tree float
   %1 literal "2"  : int  span 6-7  tree int
-  %2 cast "float"  : float  span 6-7  tree float
+  %2 cast "float"  : float  span 6-7  tree float other cast_if=false depth=0
   %3 function "+"  : float  span 0-7  tree float
   %1 -> %2 operand
   %0 -> %3 left
@@ -44708,7 +46649,7 @@ plan
   %3 = function / (%1, %2) : float
 graph root %3
   %0 literal "10"  : int  span 0-2  tree int
-  %1 cast "float"  : float  span 0-2  tree float
+  %1 cast "float"  : float  span 0-2  tree float other cast_if=false depth=0
   %2 literal "4.0"  : float  span 5-8  tree float
   %3 function "/"  : float  span 0-8  tree float
   %0 -> %1 operand
@@ -44730,7 +46671,7 @@ plan
 graph root %3
   %0 literal "10.0"  : float  span 0-4  tree float
   %1 literal "4"  : int  span 7-8  tree int
-  %2 cast "float"  : float  span 7-8  tree float
+  %2 cast "float"  : float  span 7-8  tree float other cast_if=false depth=0
   %3 function "/"  : float  span 0-8  tree float
   %1 -> %2 operand
   %0 -> %3 left
@@ -49949,7 +51890,7 @@ graph root %10
   %4 field_access "price"  : float @ (E,)  alignments (E)  span 32-37  tree float@(E)
   %5 literal "50"  : int  span 40-42  tree int
   %6 lift  : int @ (E,)  alignments (E)  zip_depth 0  span 40-42  tree int@(E) other depth=1
-  %7 cast "float"  : float @ (E,)  alignments (E)  span 40-42  tree float@(E)
+  %7 cast "float"  : float @ (E,)  alignments (E)  span 40-42  tree float@(E) other cast_if=false depth=1
   %8 function ">"  : bool @ (E,)  alignments (E)  span 32-42  tree bool@(E)
   %9 filter  : {name: text, quantity: int, price: float, discount: float?} @ (F,)  alignments (F)  span 31-43  tree struct@(F){name: text, quantity: int, price: float, discount: float?}
   %10 aggregate "count"  : int  span 46-55  tree int
@@ -50009,7 +51950,7 @@ graph root %17
   %5 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (A, E)  alignments (A, E)  span 80-101  tree struct@(A, E){name: text, quantity: int, price: float, discount: float?}
   %6 field_access "price"  : float @ (A, E)  alignments (A, E)  span 103-108  tree float@(A, E)
   %7 field_access "quantity"  : int @ (A, E)  alignments (A, E)  span 111-119  tree int@(A, E)
-  %8 cast "float"  : float @ (A, E)  alignments (A, E)  span 111-119  tree float@(A, E)
+  %8 cast "float"  : float @ (A, E)  alignments (A, E)  span 111-119  tree float@(A, E) other cast_if=false depth=2
   %9 function "*"  : float @ (A, E)  alignments (A, E)  span 103-119  tree float@(A, E)
   %10 projection  : float @ (A, E)  alignments (A, E)  span 101-120  tree float@(A, E) other depth=2
   %11 aggregate "sum"  : float @ (A,)  alignments (A)  span 71-124  tree float@(A)
@@ -50081,7 +52022,7 @@ plan
 graph root %4
   %0 literal "79.0"  : float  span 8-12  tree float
   %1 literal "2"  : int  span 19-20  tree int
-  %2 cast "float"  : float  span 37-40  tree float
+  %2 cast "float"  : float  span 37-40  tree float other cast_if=false depth=0
   %3 function "*"  : float  span 29-40  tree float
   %4 struct  : {price: float, qty: int, total: float}  span 0-41  tree struct{price: float, qty: int, total: float}
   %1 -> %2 operand
@@ -50318,7 +52259,7 @@ graph root %8
   %3 field_access "price"  : float @ (A, B, C)  alignments (A, B, C)  span 23-28  tree float@(A, B, C)
   %4 literal "50"  : int  span 31-33  tree int
   %5 lift  : int @ (A, B, C)  alignments (A, B, C)  zip_depth 0  span 31-33  tree int@(A, B, C) other depth=3
-  %6 cast "float"  : float @ (A, B, C)  alignments (A, B, C)  span 31-33  tree float@(A, B, C)
+  %6 cast "float"  : float @ (A, B, C)  alignments (A, B, C)  span 31-33  tree float@(A, B, C) other cast_if=false depth=3
   %7 function ">"  : bool @ (A, B, C)  alignments (A, B, C)  span 23-33  tree bool@(A, B, C)
   %8 filter  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, E)  alignments (A, B, E)  span 22-34  tree struct@(A, B, E){name: text, quantity: int, price: float, discount: float?}
   %0 -> %1 producer
@@ -50499,7 +52440,7 @@ graph root %7
   %2 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 0-22  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
   %3 field_access "price"  : float @ (A, B, C)  alignments (A, B, C)  span 24-29  tree float@(A, B, C)
   %4 field_access "quantity"  : int @ (A, B, C)  alignments (A, B, C)  span 32-40  tree int@(A, B, C)
-  %5 cast "float"  : float @ (A, B, C)  alignments (A, B, C)  span 32-40  tree float@(A, B, C)
+  %5 cast "float"  : float @ (A, B, C)  alignments (A, B, C)  span 32-40  tree float@(A, B, C) other cast_if=false depth=3
   %6 function "*"  : float @ (A, B, C)  alignments (A, B, C)  span 24-40  tree float@(A, B, C)
   %7 projection  : float @ (A, B, C)  alignments (A, B, C)  span 22-41  tree float@(A, B, C) other depth=3
   %0 -> %1 producer
@@ -50597,7 +52538,7 @@ graph root %9
   %3 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (E,)  alignments (E)  span 4-35  tree struct@(E){name: text, quantity: int, price: float, discount: float?}
   %4 field_access "price"  : float @ (E,)  alignments (E)  span 37-42  tree float@(E)
   %5 field_access "quantity"  : int @ (E,)  alignments (E)  span 45-53  tree int@(E)
-  %6 cast "float"  : float @ (E,)  alignments (E)  span 45-53  tree float@(E)
+  %6 cast "float"  : float @ (E,)  alignments (E)  span 45-53  tree float@(E) other cast_if=false depth=1
   %7 function "*"  : float @ (E,)  alignments (E)  span 37-53  tree float@(E)
   %8 projection  : float @ (E,)  alignments (E)  span 35-54  tree float@(E) other depth=1
   %9 aggregate "sum"  : float  span 0-55  tree float
@@ -50648,7 +52589,7 @@ graph root %12
   %4 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (A, E)  alignments (A, E)  span 28-49  tree struct@(A, E){name: text, quantity: int, price: float, discount: float?}
   %5 field_access "price"  : float @ (A, E)  alignments (A, E)  span 51-56  tree float@(A, E)
   %6 field_access "quantity"  : int @ (A, E)  alignments (A, E)  span 59-67  tree int@(A, E)
-  %7 cast "float"  : float @ (A, E)  alignments (A, E)  span 59-67  tree float@(A, E)
+  %7 cast "float"  : float @ (A, E)  alignments (A, E)  span 59-67  tree float@(A, E) other cast_if=false depth=2
   %8 function "*"  : float @ (A, E)  alignments (A, E)  span 51-67  tree float@(A, E)
   %9 projection  : float @ (A, E)  alignments (A, E)  span 49-68  tree float@(A, E) other depth=2
   %10 aggregate "sum"  : float @ (A,)  alignments (A)  span 24-69  tree float@(A)
@@ -50707,7 +52648,7 @@ graph root %11
   %3 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 37-42  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
   %4 field_access "price"  : float @ (A, B, C)  alignments (A, B, C)  span 44-49  tree float@(A, B, C)
   %5 field_access "quantity"  : int @ (A, B, C)  alignments (A, B, C)  span 52-60  tree int@(A, B, C)
-  %6 cast "float"  : float @ (A, B, C)  alignments (A, B, C)  span 52-60  tree float@(A, B, C)
+  %6 cast "float"  : float @ (A, B, C)  alignments (A, B, C)  span 52-60  tree float@(A, B, C) other cast_if=false depth=3
   %7 function "*"  : float @ (A, B, C)  alignments (A, B, C)  span 44-60  tree float@(A, B, C)
   %8 projection  : float @ (A, B, C)  alignments (A, B, C)  span 42-61  tree float@(A, B, C) other depth=3
   %9 aggregate "sum"  : float @ (A, B)  alignments (A, B)  span 33-62  tree float@(A, B)
@@ -50954,7 +52895,7 @@ graph root %31
   %10 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (F, G, C)  alignments (F, G, C)  span 95-100  tree struct@(F, G, C){name: text, quantity: int, price: float, discount: float?}
   %11 field_access "price"  : float @ (F, G, C)  alignments (F, G, C)  span 102-107  tree float@(F, G, C)
   %12 field_access "quantity"  : int @ (F, G, C)  alignments (F, G, C)  span 110-118  tree int@(F, G, C)
-  %13 cast "float"  : float @ (F, G, C)  alignments (F, G, C)  span 110-118  tree float@(F, G, C)
+  %13 cast "float"  : float @ (F, G, C)  alignments (F, G, C)  span 110-118  tree float@(F, G, C) other cast_if=false depth=3
   %14 function "*"  : float @ (F, G, C)  alignments (F, G, C)  span 102-118  tree float@(F, G, C)
   %15 projection  : float @ (F, G, C)  alignments (F, G, C)  span 100-119  tree float@(F, G, C) other depth=3
   %16 aggregate "sum"  : float @ (F, G)  alignments (F, G)  span 91-120  tree float@(F, G)
@@ -50963,7 +52904,7 @@ graph root %31
   %19 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (F, G, H)  alignments (F, G, H)  span 133-149  tree struct@(F, G, H){name: text, quantity: int, price: float, discount: float?}
   %20 field_access "price"  : float @ (F, G, H)  alignments (F, G, H)  span 151-156  tree float@(F, G, H)
   %21 field_access "quantity"  : int @ (F, G, H)  alignments (F, G, H)  span 159-167  tree int@(F, G, H)
-  %22 cast "float"  : float @ (F, G, H)  alignments (F, G, H)  span 159-167  tree float@(F, G, H)
+  %22 cast "float"  : float @ (F, G, H)  alignments (F, G, H)  span 159-167  tree float@(F, G, H) other cast_if=false depth=3
   %23 function "*"  : float @ (F, G, H)  alignments (F, G, H)  span 151-167  tree float@(F, G, H)
   %24 projection  : float @ (F, G, H)  alignments (F, G, H)  span 149-168  tree float@(F, G, H) other depth=3
   %25 aggregate "sum"  : float @ (F, G)  alignments (F, G)  span 129-169  tree float@(F, G)
@@ -51071,7 +53012,7 @@ graph root %10
   %4 field_access "price"  : float @ (E,)  alignments (E)  span 32-37  tree float@(E)
   %5 literal "50"  : int  span 40-42  tree int
   %6 lift  : int @ (E,)  alignments (E)  zip_depth 0  span 40-42  tree int@(E) other depth=1
-  %7 cast "float"  : float @ (E,)  alignments (E)  span 40-42  tree float@(E)
+  %7 cast "float"  : float @ (E,)  alignments (E)  span 40-42  tree float@(E) other cast_if=false depth=1
   %8 function ">"  : bool @ (E,)  alignments (E)  span 32-42  tree bool@(E)
   %9 filter  : {name: text, quantity: int, price: float, discount: float?} @ (F,)  alignments (F)  span 31-43  tree struct@(F){name: text, quantity: int, price: float, discount: float?}
   %10 aggregate "count"  : int  span 46-55  tree int
@@ -51507,6 +53448,132 @@ hover
   69-88 bool@(A, F)
   79-87 float?@(A, F)
 
+query "flatten(customers.orders.items).{name, quantity, label: quantity::text}"
+plan
+  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
+  %2 = field_access %1 "items" : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)
+  %3 = flatten %2 : {name: text, quantity: int, price: float, discount: float?} @ (E,)
+  %4 = field_access %3 "name" : text @ (E,)
+  %5 = field_access %3 "quantity" : int @ (E,)
+  %6 = cast %5 to text : text @ (E,)
+  %7 = struct {name: %4, quantity: %5, label: %6} : {name: text, quantity: int, label: text} @ (E,)
+  %8 = projection %7 over %3 depth 1 : {name: text, quantity: int, label: text} @ (E,)
+graph root %8
+  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 8-17  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 8-24  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  %2 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 8-30  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
+  %3 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (E,)  alignments (E)  span 0-31  tree struct@(E){name: text, quantity: int, price: float, discount: float?}
+  %4 field_access "name"  : text @ (E,)  alignments (E)  span 33-37  tree text@(E)
+  %5 field_access "quantity"  : int @ (E,)  alignments (E)  span 39-47  tree int@(E)
+  %6 cast "text"  : text @ (E,)  alignments (E)  span 56-70  tree text@(E) other cast_if=false depth=1
+  %7 struct  : {name: text, quantity: int, label: text} @ (E,)  alignments (E)  span 32-71  tree struct@(E){name: text, quantity: int, label: text}
+  %8 projection  : {name: text, quantity: int, label: text} @ (E,)  alignments (E)  span 31-71  tree struct@(E){name: text, quantity: int, label: text} other depth=1
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %2 -> %3 input
+  %3 -> %4 producer
+  %3 -> %5 producer
+  %5 -> %6 operand
+  %4 -> %7 name
+  %5 -> %7 quantity
+  %6 -> %7 label
+  %7 -> %8 value
+  %3 -> %8 input shape=true
+result type struct@(E){name: text, quantity: int, label: text}
+result [{"name":"Headphones","quantity":1,"label":"1"},{"name":"Cable","quantity":2,"label":"2"},{"name":"Keyboard","quantity":1,"label":"1"},{"name":"Monitor","quantity":1,"label":"1"},{"name":"Stand","quantity":1,"label":"1"},{"name":"Headphones","quantity":2,"label":"2"}]
+hover
+  0-71 struct@(A){name: text, quantity: int, label: text}
+  0-31 struct@(A){name: text, quantity: int, price: float, discount: float?}
+  8-30 struct@(B, C, D){name: text, quantity: int, price: float, discount: float?}
+  8-24 struct@(B, C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
+  8-17 struct@(B){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
+  33-37 text@(A)
+  39-47 int@(A)
+  49-70 text@(A)
+  56-70 text@(A)
+  56-64 int@(A)
+  66-70 type@(A)
+
+query "flatten(customers.orders.items).{name, price, whole: price::?int}"
+plan
+  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
+  %2 = field_access %1 "items" : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)
+  %3 = flatten %2 : {name: text, quantity: int, price: float, discount: float?} @ (E,)
+  %4 = field_access %3 "name" : text @ (E,)
+  %5 = field_access %3 "price" : float @ (E,)
+  %6 = cast? %5 to int : int? @ (E,)
+  %7 = struct {name: %4, price: %5, whole: %6} : {name: text, price: float, whole: int?} @ (E,)
+  %8 = projection %7 over %3 depth 1 : {name: text, price: float, whole: int?} @ (E,)
+graph root %8
+  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 8-17  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 8-24  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  %2 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 8-30  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
+  %3 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (E,)  alignments (E)  span 0-31  tree struct@(E){name: text, quantity: int, price: float, discount: float?}
+  %4 field_access "name"  : text @ (E,)  alignments (E)  span 33-37  tree text@(E)
+  %5 field_access "price"  : float @ (E,)  alignments (E)  span 39-44  tree float@(E)
+  %6 cast "int"  : int? @ (E,)  alignments (E)  span 53-64  tree int?@(E) other cast_if=true depth=1
+  %7 struct  : {name: text, price: float, whole: int?} @ (E,)  alignments (E)  span 32-65  tree struct@(E){name: text, price: float, whole: int?}
+  %8 projection  : {name: text, price: float, whole: int?} @ (E,)  alignments (E)  span 31-65  tree struct@(E){name: text, price: float, whole: int?} other depth=1
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %2 -> %3 input
+  %3 -> %4 producer
+  %3 -> %5 producer
+  %5 -> %6 operand
+  %4 -> %7 name
+  %5 -> %7 price
+  %6 -> %7 whole
+  %7 -> %8 value
+  %3 -> %8 input shape=true
+result type struct@(E){name: text, price: float, whole: int?}
+result [{"name":"Headphones","price":79,"whole":79},{"name":"Cable","price":9.5,"whole":null},{"name":"Keyboard","price":129,"whole":129},{"name":"Monitor","price":349,"whole":349},{"name":"Stand","price":49,"whole":49},{"name":"Headphones","price":79,"whole":79}]
+hover
+  0-65 struct@(A){name: text, price: float, whole: int?}
+  0-31 struct@(A){name: text, quantity: int, price: float, discount: float?}
+  8-30 struct@(B, C, D){name: text, quantity: int, price: float, discount: float?}
+  8-24 struct@(B, C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
+  8-17 struct@(B){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
+  33-37 text@(A)
+  39-44 float@(A)
+  46-64 int?@(A)
+  53-64 int?@(A)
+  53-58 float@(A)
+  61-64 type@(A)
+
+query "flatten(customers.orders.items).quantity::list(text)"
+plan
+  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
+  %2 = field_access %1 "items" : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)
+  %3 = flatten %2 : {name: text, quantity: int, price: float, discount: float?} @ (E,)
+  %4 = field_access %3 "quantity" : int @ (E,)
+  %5 = cast %4 to list(text) : text @ (E,)
+graph root %5
+  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 8-17  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 8-24  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  %2 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 8-30  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
+  %3 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (E,)  alignments (E)  span 0-31  tree struct@(E){name: text, quantity: int, price: float, discount: float?}
+  %4 field_access "quantity"  : int @ (E,)  alignments (E)  span 0-40  tree int@(E)
+  %5 cast "list(text)"  : text @ (E,)  alignments (E)  span 0-52  tree text@(E) other cast_if=false depth=0
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %2 -> %3 input
+  %3 -> %4 producer
+  %4 -> %5 operand
+result type text@(E)
+result ["1","2","1","1","1","2"]
+hover
+  0-52 text@(A)
+  0-40 int@(A)
+  0-31 struct@(A){name: text, quantity: int, price: float, discount: float?}
+  8-30 struct@(B, C, D){name: text, quantity: int, price: float, discount: float?}
+  8-24 struct@(B, C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
+  8-17 struct@(B){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
+  42-52 type
+  47-51 type
+
 query "customers.{\\n  name,  -- one row per customer\\n  -- Each total sums its own path.\\n  order_count:    count(orders),\\n  items_total:    sum(\\n    flatten(orders.items).(price * quantity)\\n  ),\\n  shipping_total: sum(\\n    flatten(orders.shipments).cost\\n  )\\n}"
 plan
   %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
@@ -51536,7 +53603,7 @@ graph root %17
   %5 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (A, E)  alignments (A, E)  span 140-161  tree struct@(A, E){name: text, quantity: int, price: float, discount: float?}
   %6 field_access "price"  : float @ (A, E)  alignments (A, E)  span 163-168  tree float@(A, E)
   %7 field_access "quantity"  : int @ (A, E)  alignments (A, E)  span 171-179  tree int@(A, E)
-  %8 cast "float"  : float @ (A, E)  alignments (A, E)  span 171-179  tree float@(A, E)
+  %8 cast "float"  : float @ (A, E)  alignments (A, E)  span 171-179  tree float@(A, E) other cast_if=false depth=2
   %9 function "*"  : float @ (A, E)  alignments (A, E)  span 163-179  tree float@(A, E)
   %10 projection  : float @ (A, E)  alignments (A, E)  span 161-180  tree float@(A, E) other depth=2
   %11 aggregate "sum"  : float @ (A,)  alignments (A)  span 131-184  tree float@(A)

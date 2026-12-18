@@ -168,12 +168,14 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         ints(_axis(a), optional=True),
         _int_to_float(),
         cast_if=False,
+        depth=1,
     ),
-    "cast_present_element_to_an_optional_one": lambda: lqp.CastNode(
-        wrap(NqlType(FLOAT, optional=True), (_axis(a),)),
+    "cast_if_output_not_optional_at_depth": lambda: lqp.CastNode(
+        wrap(NqlType(FLOAT, optional=False), (_axis(a),)),
         ints(_axis(a)),
         _int_to_float(),
-        cast_if=False,
+        cast_if=True,
+        depth=1,
     ),
     "has_value_output_not_bool": lambda: lqp.HasValueNode(_int(), ints(optional=True)),
     "assert_present_depth_past_cardinality": lambda: lqp.AssertPresentNode(

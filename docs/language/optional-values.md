@@ -107,4 +107,4 @@ to work with an optional value as a whole, null included.
 
 - `??` on lists.
 - `group` over a list with optional elements.
-- [Casts](casts.md), and scalar functions ([functions](functions.md)).
+- Scalar functions ([functions](functions.md)).

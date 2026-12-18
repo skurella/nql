@@ -17,7 +17,7 @@ from nql.types.cardinality import (
     same_cardinality,
 )
 from nql.types.catalog import Conversion
-from nql.types.element import BOOL, TYPE, StructType
+from nql.types.element import BOOL, TYPE, PrimitiveType, StructType
 from nql.types.type import (
     NqlType,
     cardinality_of,
@@ -594,38 +594,75 @@ class AggregateNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class CastNode(AbstractLQPNode):
-    """Each element of `operand`, at every level of its lists, converted by
-    `conversion`, which the type catalog declares from the operand's element
-    type to the output's. The output keeps the operand's axes, so a null
-    list gives null; a null element gives null, which the output admits
-    where it is optional. A value that does not convert gives an error
-    value. `cast_if`, a cast that gives null instead, comes with explicit
-    casts; the builder inserts implicit casts, with `cast_if` false and the
-    output optional where the operand's element is."""
+    """The value of `operand` `depth` levels in, one per row of the first
+    `depth` axes, converted as one: each element of it, at every level of its
+    lists, is converted by `conversion`, which the type catalog declares from
+    the operand's element type to the output's, or kept when `conversion` is
+    None (the cast only changes which levels are optional). The output keeps
+    the operand's axes and alignments, and is optional at least where the
+    operand is: a null list gives null and a null element gives null. Where
+    the value holds an error value, the result is that error value. Where an
+    element does not convert, the result for the whole value is an error
+    value, or null when `cast_if`, which makes the output optional at
+    `depth` (a cast written `x::?T`). The first `depth` axes are the
+    operand's, optional included: the builder inserts an implicit cast at the
+    element's level, `depth` the operand's cardinality, with `cast_if`
+    false."""
 
     operand: LQPNode
-    conversion: Conversion
+    conversion: Conversion | None
     cast_if: bool
+    depth: int
 
     def __post_init__(self) -> None:
         operand_type = self.operand.output_type
-        assert not self.cast_if, "CastNode cast_if comes with explicit casts"
-        # The conversion takes the operand's element and gives the output's.
-        assert element_kind(operand_type) == self.conversion.source, (
-            f"CastNode conversion from {self.conversion.source.name} does not take its operand"
+        operand_cardinality = cardinality_of(operand_type)
+        output_cardinality = cardinality_of(self.output_type)
+        assert 0 <= self.depth <= len(operand_cardinality), (
+            f"CastNode depth {self.depth} is past its operand's cardinality"
         )
-        assert element_kind(self.output_type) == self.conversion.target, (
-            f"CastNode conversion to {self.conversion.target.name} does not give its output"
+
+        # The first `depth` axes are the operand's.
+        assert same_cardinality(
+            output_cardinality[: self.depth], operand_cardinality[: self.depth]
+        ), "CastNode output differs from its operand in the first `depth` axes"
+
+        # The output keeps the operand's axes and alignments.
+        assert same_cardinality(output_cardinality, operand_cardinality, optional=False), (
+            f"CastNode output {output_cardinality} differs from operand {operand_cardinality}"
         )
-        # The output keeps the operand's axes.
-        assert same_cardinality(cardinality_of(self.output_type), cardinality_of(operand_type)), (
-            f"CastNode output {cardinality_of(self.output_type)} differs from operand "
-            f"{cardinality_of(operand_type)}"
+
+        # An optional is only added, never dropped.
+        for output_axis, operand_axis in zip(output_cardinality, operand_cardinality, strict=True):
+            if operand_axis.optional:
+                assert output_axis.optional, "CastNode output drops an optional axis"
+        if element_of(operand_type).optional:
+            assert element_of(self.output_type).optional, (
+                "CastNode output drops an optional element"
+            )
+        if self.cast_if:
+            assert is_optional_at(self.output_type, self.depth), (
+                "CastNode with cast_if is not optional at its depth"
+            )
+
+        # The element is a primitive, and the conversion takes it to the output's.
+        operand_element = element_kind(operand_type)
+        output_element = element_kind(self.output_type)
+        assert isinstance(output_element, PrimitiveType), "CastNode element is not a primitive"
+        assert isinstance(operand_element, PrimitiveType), (
+            "CastNode operand element is not a primitive"
         )
-        # The output is optional exactly where the operand is.
-        assert element_of(self.output_type).optional == element_of(operand_type).optional, (
-            "CastNode output is not optional exactly where its operand is"
-        )
+        if self.conversion is None:
+            assert operand_element == output_element, (
+                "CastNode without a conversion changes its element"
+            )
+        else:
+            assert operand_element == self.conversion.source, (
+                f"CastNode conversion from {self.conversion.source.name} does not take its operand"
+            )
+            assert output_element == self.conversion.target, (
+                f"CastNode conversion to {self.conversion.target.name} does not give its output"
+            )
 
 
 @dataclass(eq=False)

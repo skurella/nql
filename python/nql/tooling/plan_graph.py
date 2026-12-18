@@ -7,11 +7,11 @@ from collections.abc import Callable
 from typing import Any, assert_never
 
 from nql.planner import lqp
-from nql.planner.lqp.format import TypeFormatter
+from nql.planner.lqp.format import TypeFormatter, cast_target_text
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.span import Span
 from nql.tooling.schema_display import describe_type
-from nql.types.type import cardinality_of, element_of
+from nql.types.type import cardinality_of
 from nql.values import Scalar, TypeValue
 
 
@@ -40,8 +40,9 @@ def lqp_graph(
     Node ids, types and alignment names match `format_lqp`'s `%N` lines: the
     same post-order walk, each shared node emitted once. `alignments` names the
     output type's cardinality, outermost first; empty for a singleton.
-    A lift also carries its `zip_depth`, and a lift, an assert_present, a
-    list_literal and a projection their `depth`.
+    A lift also carries its `zip_depth`, and a lift, a cast, an assert_present,
+    a list_literal and a projection their `depth`; a cast also carries
+    `cast_if` (the text plan writes such a cast `cast?`).
     `type_tree` is the output type as a schema-style tree. With `source_span`
     (e.g. `Builder.source_span`), nodes carry the `span` of query text they
     came from. Pass the `type_formatter` given to `format_lqp` to share its
@@ -106,9 +107,9 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind, detail = "function", signature.declared_by.name
             case lqp.AggregateNode(signature=signature):
                 kind, detail = "aggregate", signature.declared_by.name
-            case lqp.CastNode():
-                target = element_of(node.output_type)
-                kind, detail = "cast", self._type_formatter.format(target)
+            case lqp.CastNode(cast_if=cast_if, depth=depth):
+                kind = "cast"
+                detail = cast_target_text(node.output_type, depth, cast_if)
             case lqp.CoalesceNode():
                 kind = "coalesce"
             case lqp.HasValueNode():
@@ -126,6 +127,9 @@ class _PlanGraphVisitor(LQPVisitor[int]):
         match node:
             case lqp.LiftNode(zip_depth=zip_depth, depth=depth):
                 entry["zip_depth"] = zip_depth
+                entry["depth"] = depth
+            case lqp.CastNode(cast_if=cast_if, depth=depth):
+                entry["cast_if"] = cast_if
                 entry["depth"] = depth
             case (
                 lqp.AssertPresentNode(depth=depth)

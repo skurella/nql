@@ -92,6 +92,10 @@ PARSE_ERROR_QUERIES = [
     "five ? ? 0",
     "int??",
     "int???",
+    # A cast's target follows `::` with no space before `?`.
+    "x:: ?int",
+    "x::",
+    "x::::int",
 ]
 
 # --- Literals ----------------------------------------------------------------
@@ -313,6 +317,46 @@ def test_parse_boolean_expression(ast_matches_snapshot: Callable[[str], bool], s
     ],
 )
 def test_parse_optional_operators(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+    assert ast_matches_snapshot(source)
+
+
+# --- Casts ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "x::int",
+        "x::?int",
+        # The target is an atom followed by any number of `?`.
+        "x::int?",
+        "x::?int?",
+        "x::int? ?",
+        "x::list(int)",
+        "x::list(int?)?",
+        "x::(int?)",
+        # `::` takes everything before it, like `!`.
+        "-x::int",
+        "mark::float + 1",
+        "-1::text",
+        '"1.0"::float::int',
+        "x::int!",
+        "x!::int",
+        # The lexer takes `??` first, so a coalesce follows a cast.
+        "x::int?? 0",
+        "x::int??0",
+        "x::y.z",
+        "x.a::int",
+        "x.(a)::int",
+        # In a field, an argument and a bracket.
+        "{a::int}",
+        "f(a::int)",
+        "f(by: a::int)",
+        "x[a::int > 1]",
+        "t.{a::int, b::?text}",
+    ],
+)
+def test_parse_casts(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
     assert ast_matches_snapshot(source)
 
 

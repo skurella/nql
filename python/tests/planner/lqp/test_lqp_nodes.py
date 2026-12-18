@@ -720,27 +720,61 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "cast_changes_the_cardinality": (
         lambda: lqp.CastNode(
-            wrap(NqlType(FLOAT, optional=False), (b,)), ints(a), _int_to_float(), False
+            wrap(NqlType(FLOAT, optional=False), (b,)), ints(a), _int_to_float(), False, 0
         ),
         "differs from operand",
     ),
     "cast_output_element_is_not_the_conversions_target": (
         lambda: lqp.CastNode(
-            wrap(NqlType(INT, optional=False), (a,)), ints(a), _int_to_float(), False
+            wrap(NqlType(INT, optional=False), (a,)), ints(a), _int_to_float(), False, 1
         ),
         "does not give its output",
     ),
     "cast_conversion_does_not_take_its_operand": (
         lambda: lqp.CastNode(
-            wrap(NqlType(FLOAT, optional=False), (a,)), rows(a), _int_to_float(), False
+            wrap(NqlType(FLOAT, optional=False), (a,)), floats(a), _int_to_float(), False, 1
         ),
         "does not take its operand",
     ),
-    "cast_if_before_explicit_casts": (
+    "cast_depth_is_past_the_operand": (
         lambda: lqp.CastNode(
-            wrap(NqlType(FLOAT, optional=True), (a,)), ints(a), _int_to_float(), True
+            wrap(NqlType(FLOAT, optional=False), (a,)), ints(a), _int_to_float(), False, 2
         ),
-        "cast_if comes with explicit casts",
+        "past its operand's cardinality",
+    ),
+    "cast_changes_an_axis_before_depth": (
+        lambda: lqp.CastNode(
+            wrap(NqlType(FLOAT, optional=False), (Axis(a.alignment, optional=True),)),
+            ints(a),
+            _int_to_float(),
+            False,
+            1,
+        ),
+        "first `depth` axes",
+    ),
+    "cast_drops_an_optional_axis": (
+        lambda: lqp.CastNode(
+            wrap(NqlType(FLOAT, optional=False), (a,)),
+            ints(Axis(a.alignment, optional=True)),
+            _int_to_float(),
+            False,
+            0,
+        ),
+        "drops an optional axis",
+    ),
+    "cast_without_a_conversion_changes_the_element": (
+        lambda: lqp.CastNode(wrap(NqlType(FLOAT, optional=False), (a,)), ints(a), None, False, 1),
+        "without a conversion changes its element",
+    ),
+    "cast_element_is_a_struct": (
+        lambda: lqp.CastNode(rows(a).output_type, rows(a), None, False, 1),
+        "is not a primitive",
+    ),
+    "cast_if_is_not_optional_at_depth": (
+        lambda: lqp.CastNode(
+            wrap(NqlType(FLOAT, optional=False), (a,)), ints(a), _int_to_float(), True, 0
+        ),
+        "not optional at its depth",
     ),
 }
 

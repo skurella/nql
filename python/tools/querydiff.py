@@ -18,7 +18,12 @@ random, with a fixed seed:
 - over the casts catalog: arithmetic, comparisons, `??`, `!` and aggregates
   mixing ints, floats and optional ints, at top level and inside
   projections, filters, `group` keys and `into:`, pipes, struct literals
-  and binders, with literals that include ints above 2^53;
+  and binders, with literals that include ints above 2^53; and explicit
+  casts, `::` and `::?`, of optional values and of lists (optional lists,
+  lists with optional elements, lists of lists), at top level and inside
+  projections, to `int`, `float`, `text` and their optional forms and to
+  `list(...)` forms with the operand's levels, a few of them wrong (a
+  missing `?`, a wrong number of levels);
 - over the optional catalog's schema, half as many as over the university
   catalog's: the same constructs, and `??`, `!` and `has_value`, on optional
   values, optional lists and lists with optional elements.
@@ -645,7 +650,7 @@ class NumericGenerator:
 
     def query(self) -> str:
         top = {"big": "int"}
-        kind = self.random.randrange(11)
+        kind = self.random.randrange(14)
         if kind == 0:
             return self.number(top, dict(TOP_LISTS), 3)[0]
         if kind == 1:
@@ -680,10 +685,96 @@ class NumericGenerator:
             if self.random.random() < 0.5:
                 return f"xss.(it.({self.number(element_env, {}, 2)[0]}))"
             return f"xss.(it[{self.comparison(element_env, {}, 2)}])"
+        if kind == 11:
+            return self.cast_of_list(top_level=True)
+        if kind == 12:
+            return self.cast_of_list(top_level=False)
+        if kind == 13:
+            return self.cast_of_field()
         # A struct literal whose second field reads the first.
         first, first_type = self.number(top, dict(TOP_LISTS), 2)
         second = self.number({**top, "a": first_type}, dict(TOP_LISTS), 2)[0]
         return f"{{a: {first}, b: {second}}}"
+
+    def scalar_target(self, element: str) -> str:
+        """A target for an element of type `element`: `int`, `float` or `text`,
+        optional when the element is (nearly always)."""
+        target = self.random.choice(["int", "float", "text"])
+        if element.endswith("?") and self.random.random() < 0.9:
+            return target + "?"
+        if self.random.random() < 0.1:
+            return target + "?"
+        return target
+
+    def cast_operator(self) -> str:
+        return "::?" if self.random.random() < 0.3 else "::"
+
+    def list_target(self, levels: list[bool], element: str) -> str:
+        """A target for a list of `levels` (each: whether that level is
+        optional) of `element`, as the value has it (nearly always), with
+        now and then a level too many or too few."""
+        target = self.scalar_target(element)
+        for optional in reversed(levels):
+            target = f"list({target})"
+            if optional and self.random.random() < 0.9:
+                target += "?"
+        if self.random.random() < 0.05:
+            target = f"list({target})"
+        return target
+
+    def cast_of_list(self, top_level: bool) -> str:
+        """A cast of a list at top level, or of a body's value (a whole
+        list, or `it`), to a `list(...)` target."""
+        operand, levels, element = self.random.choice(
+            [
+                ("rows.mark", [False], "int"),
+                ("rows.weight", [False], "float"),
+                ("rows.bonus", [False], "int?"),
+                ("rows[false].weight", [False], "float"),
+                ("zs", [True], "int?"),
+                ("zn", [True], "int?"),
+                ("ys", [True], "int"),
+                ("xss", [False, False], "int"),
+            ]
+        )
+        operator = self.cast_operator()
+        if top_level:
+            return f"{operand}{operator}{self.list_target(levels, element)}"
+        match operand:
+            case "xss":
+                if self.random.random() < 0.5:
+                    return f"xss.(it{operator}{self.list_target(levels[1:], element)})"
+                return f"xss.(it.(it{operator}{self.scalar_target(element)}))"
+            case "zs" | "zn":
+                if self.random.random() < 0.5:
+                    return f"{operand}.(it{operator}{self.scalar_target(element)})"
+                return f"rows.({operand}{operator}{self.list_target(levels, element)})"
+            case _:
+                return f"rows.({operand}{operator}{self.list_target(levels, element)})"
+
+    def cast_of_field(self) -> str:
+        """A cast of a row's field (an optional one, or a computed one that
+        can fail to convert) inside a projection, a struct projection or a
+        filter."""
+        field, element = self.random.choice(list(ROW_FIELDS.items()))
+        operand = field
+        if self.random.random() < 0.3:
+            operand = f"({field} * {self.random.choice(['0.5', '2', 'weight', 'mark'])})"
+            element = "float" if element != "int?" else "float?"
+        target = self.scalar_target(element)
+        operator = self.cast_operator()
+        cast = f"{operand}{operator}{target}"
+        match self.random.randrange(5):
+            case 0:
+                return f"rows.({cast})"
+            case 1:
+                return f"rows.({cast} ?? 0)"
+            case 2:
+                return f"rows.{{v: {cast}}}"
+            case 3:
+                return f"rows.({operand}!{operator}{target})"
+            case _:
+                return f"count(rows.({cast}))"
 
     def comparison(self, env: dict[str, str], lists: dict[str, str], depth: int) -> str:
         """A comparison of two numbers, each made not optional first (nearly
