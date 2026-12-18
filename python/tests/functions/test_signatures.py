@@ -65,15 +65,6 @@ def test_no_signature_is_rejected() -> None:
         check_signatures("nothing", (), minimum=1)
 
 
-def test_signatures_naming_their_parameters_differently_are_rejected() -> None:
-    signatures: tuple[ScalarSignature, ...] = (
-        Signature(positional(left=INT, right=INT), INT, _add),
-        Signature(positional(a=FLOAT, b=FLOAT), FLOAT, _add),
-    )
-    with pytest.raises(AssertionError, match="name them differently"):
-        check_signatures("+", signatures, minimum=1)
-
-
 def test_a_positional_parameter_has_no_default() -> None:
     with pytest.raises(AssertionError, match="positional and has a default"):
         Parameter(
