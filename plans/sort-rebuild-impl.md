@@ -335,3 +335,7 @@ field inside a struct is asked then.
   signatures to name parameters alike. Owner decision: "parameter" (what a
   function declares) and "argument" (what a call writes) are both kept and
   used consistently; check the rebuilt commits' names and docstrings.
+- Rule (rules PR #177): open a PR only when the owner asks for or confirms
+  it; the owner saying something should be done is a topic to discuss. For
+  this work: everything stays in #155; no other PR until the owner says how
+  to split it.
