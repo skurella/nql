@@ -328,3 +328,10 @@ field inside a struct is asked then.
   projection's new `x!` neither drops nor adds a direction. Note: `sort`'s
   `by:` over optional elements (`sort(rows, by: {k: 1})`) may now skip the
   null elements' keys; recheck the corpus results and the sort.md sentence.
+- #190 (d971e3e) landed: `call_parameters` returns one parameter list per
+  positional-argument count; `Call.parameters` -> `Call.parameter_names`;
+  `positional_parameter`, `named_parameter`, `positional_parameter_count`
+  moved to `signatures.py`; `check_signatures` requires same-arity
+  signatures to name parameters alike. Owner decision: "parameter" (what a
+  function declares) and "argument" (what a call writes) are both kept and
+  used consistently; check the rebuilt commits' names and docstrings.
