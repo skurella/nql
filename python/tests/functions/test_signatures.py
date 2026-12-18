@@ -2,6 +2,7 @@ import pytest
 
 from nql.functions.kernels import ScalarApply, ScalarOp
 from nql.functions.signatures import (
+    CallSignature,
     Default,
     NoSignature,
     Parameter,
@@ -14,8 +15,9 @@ from nql.functions.signatures import (
 from nql.types.catalog import Conversion, TypeCatalog
 from nql.types.default_catalog import FLOAT, INT, DefaultTypeCatalog
 from nql.types.element import PrimitiveType
+from nql.types.type import NqlType
 from nql.values import Value
-from tests.functions.signature_lookup import positional
+from tests.functions.signature_lookup import call_signature, positional
 
 
 def _add(a: Value, b: Value) -> Value:
@@ -24,6 +26,14 @@ def _add(a: Value, b: Value) -> Value:
 
 def _negate(a: Value) -> Value:
     return None
+
+
+def _scalar(
+    *signatures: Signature[ScalarOp, ScalarApply],
+) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
+    """`signatures`, declared by a scalar function of their own."""
+    ScalarOp("f", signatures, takes_null_and_error_elements=False)
+    return signatures
 
 
 def test_a_signature_with_the_wrong_number_of_parameters_is_rejected() -> None:
@@ -100,7 +110,19 @@ def _type_catalog(*implicit: tuple[PrimitiveType, PrimitiveType]) -> TypeCatalog
 
 
 def _arithmetic(*types: PrimitiveType) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
-    return tuple(Signature(positional(left=t, right=t), t, _add) for t in types)
+    signatures: list[Signature[ScalarOp, ScalarApply]] = [
+        Signature(positional(left=t, right=t), t, _add) for t in types
+    ]
+    return _scalar(*signatures)
+
+
+def _one(primitive: PrimitiveType) -> NqlType:
+    return NqlType(primitive, optional=False)
+
+
+def _primitive(argument: NqlType) -> PrimitiveType:
+    assert isinstance(argument.kind, PrimitiveType)
+    return argument.kind
 
 
 def _choice(
@@ -110,10 +132,10 @@ def _choice(
 ) -> tuple[tuple[PrimitiveType, ...], tuple[PrimitiveType | None, ...]] | NoSignature:
     """The chosen signature's parameters and the target of each argument's
     conversion, or why there is none."""
-    match choose_signature(signatures, arguments, type_catalog):
+    match choose_signature(signatures, tuple(_one(a) for a in arguments), type_catalog):
         case SignatureChoice(signature=signature, conversions=conversions):
             targets = tuple(None if c is None else c.target for c in conversions)
-            return signature.parameter_types, targets
+            return tuple(_primitive(t) for t in signature.parameter_types), targets
         case NoSignature() as no_signature:
             return no_signature
 
@@ -125,9 +147,10 @@ def test_only_signatures_with_as_many_parameters_as_arguments_are_considered() -
     negation: Signature[ScalarOp, ScalarApply] = Signature(
         positional(operand=FLOAT), FLOAT, _negate
     )
-    match choose_signature((*_arithmetic(INT), negation), (INT,), type_catalog):
+    signatures = (*_arithmetic(INT), *_scalar(negation))
+    match choose_signature(signatures, (_one(INT),), type_catalog):
         case SignatureChoice(signature=signature, conversions=conversions):
-            assert signature is negation
+            assert signature.declared is negation
             assert [None if c is None else c.target for c in conversions] == [FLOAT]
         case NoSignature():
             raise AssertionError("no signature chosen")
@@ -178,10 +201,41 @@ def test_several_signatures_with_the_fewest_conversions_tie() -> None:
 
 
 def test_a_choice_converts_to_its_parameters() -> None:
-    signature: Signature[ScalarOp, ScalarApply] = Signature(
+    declared: Signature[ScalarOp, ScalarApply] = Signature(
         positional(left=INT, right=INT), INT, _add
     )
-    with pytest.raises(AssertionError, match="a conversion to float for a parameter int"):
+    signature = call_signature(_scalar(declared), _one(INT), _one(INT))
+    with pytest.raises(AssertionError, match="a conversion to float for a parameter"):
         SignatureChoice(signature, (Conversion(INT8, FLOAT, implicit=True, apply=_convert), None))
     with pytest.raises(AssertionError, match="1 conversions for parameters"):
         SignatureChoice(signature, (None,))
+
+
+def test_a_call_signature_holds_the_types_its_parameters_took_and_the_result() -> None:
+    type_catalog = _type_catalog((INT, FLOAT))
+    match choose_signature(_arithmetic(INT, FLOAT), (_one(INT), _one(FLOAT)), type_catalog):
+        case SignatureChoice(signature=signature):
+            assert signature.parameter_types == (_one(FLOAT), _one(FLOAT))
+            assert signature.result == _one(FLOAT)
+            assert signature.declared.parameter_types == (FLOAT, FLOAT)
+            assert signature.apply is _add
+        case NoSignature():
+            raise AssertionError("no signature chosen")
+
+
+def test_a_call_signature_has_the_types_its_declared_parameters_take() -> None:
+    declared: Signature[ScalarOp, ScalarApply] = Signature(
+        positional(left=INT, right=INT), INT, _add
+    )
+    _scalar(declared)
+    CallSignature(declared, (_one(INT), _one(INT)))
+    with pytest.raises(AssertionError, match="do not take the types"):
+        CallSignature(declared, (_one(INT), _one(FLOAT)))
+    with pytest.raises(AssertionError, match="do not take the types"):
+        CallSignature(declared, (_one(INT),))
+
+
+def test_a_call_signature_is_of_a_signature_that_a_function_declares() -> None:
+    undeclared: Signature[ScalarOp, ScalarApply] = Signature(positional(operand=INT), INT, _negate)
+    with pytest.raises(AssertionError, match="is declared by no function"):
+        CallSignature(undeclared, (_one(INT),))

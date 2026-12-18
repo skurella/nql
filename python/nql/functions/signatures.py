@@ -1,13 +1,15 @@
 """Signatures: an operator or aggregate declared for one list of parameter
 element types, and the choice of the signature for a call. An LQP node
-holds the signature the LQP builder chose, which names the operator or
+holds the call signature the LQP builder chose, which names the operator or
 aggregate that declares it."""
 
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import Any
 
 from nql.types.catalog import Conversion, TypeCatalog
-from nql.types.element import ElementType, PrimitiveType
+from nql.types.element import PrimitiveType
+from nql.types.type import NqlType, element_kind
 
 
 class PassedBy(Enum):
@@ -106,6 +108,51 @@ class Signature[Declarer, Apply]:
         return tuple(parameter.type for parameter in self.parameters)
 
 
+def _types_of(signature: Signature[Any, Any]) -> tuple[NqlType, ...]:
+    """The types of `signature`'s parameters, which are not optional."""
+    return tuple(NqlType(primitive, optional=False) for primitive in signature.parameter_types)
+
+
+@dataclass(frozen=True)
+class CallSignature[Declarer, Apply]:
+    """A declared signature as one call uses it: per parameter, the type of
+    the argument that it took, after any conversion, and the `result` the
+    declared signature gives for them. Whether the node's output is optional
+    because an operand is null is the node's output type, not this. An
+    argument is taken by its element kind (`1 + students.cohort` takes `int`).
+
+    The `parameters`, `apply` and `declared_by` are the declared signature's."""
+
+    declared: Signature[Declarer, Apply]
+    parameter_types: tuple[NqlType, ...]
+    result: NqlType = field(init=False, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        assert hasattr(self.declared, "declared_by"), (
+            f"signature {self.declared.parameter_types} is declared by no function"
+        )
+        assert self.parameter_types == _types_of(self.declared), (
+            f"declared parameters {self.declared.parameter_types}"
+            f" do not take the types {self.parameter_types}"
+        )
+        object.__setattr__(self, "result", NqlType(self.declared.result, optional=False))
+
+    @property
+    def parameters(self) -> tuple[Parameter[PrimitiveType], ...]:
+        """The declared signature's parameters."""
+        return self.declared.parameters
+
+    @property
+    def apply(self) -> Apply:
+        """The implementation of the declared signature."""
+        return self.declared.apply
+
+    @property
+    def declared_by(self) -> Declarer:
+        """The operator or aggregate that declares the signature."""
+        return self.declared.declared_by
+
+
 def bind_signatures[Declarer, Apply](
     declarer: Declarer, signatures: tuple[Signature[Declarer, Apply], ...]
 ) -> None:
@@ -120,24 +167,24 @@ def bind_signatures[Declarer, Apply](
 
 @dataclass(frozen=True)
 class SignatureChoice[Declarer, Apply]:
-    """The signature chosen for a call, and per argument the conversion
+    """The call signature chosen for a call, and per argument the conversion
     declared implicit that it needs, or None where the argument's element is
     the parameter's type."""
 
-    signature: Signature[Declarer, Apply]
+    signature: CallSignature[Declarer, Apply]
     conversions: tuple[Conversion | None, ...]
 
     def __post_init__(self) -> None:
-        parameters = self.signature.parameters
-        assert len(self.conversions) == len(parameters), (
-            f"{len(self.conversions)} conversions for parameters {self.signature.parameter_types}"
+        parameter_types = self.signature.parameter_types
+        assert len(self.conversions) == len(parameter_types), (
+            f"{len(self.conversions)} conversions for parameters {parameter_types}"
         )
-        for conversion, parameter in zip(self.conversions, parameters, strict=True):
+        for conversion, parameter_type in zip(self.conversions, parameter_types, strict=True):
             if conversion is not None:
                 assert conversion.implicit, "an implicit cast of a conversion not declared implicit"
-                assert conversion.target == parameter.type, (
-                    f"a conversion to {conversion.target.name}"
-                    f" for a parameter {parameter.type.name}"
+                target = element_kind(parameter_type)
+                assert conversion.target == target, (
+                    f"a conversion to {conversion.target.name} for a parameter {parameter_type}"
                 )
 
 
@@ -152,10 +199,11 @@ class NoSignature(Enum):
 
 def choose_signature[Declarer, Apply](
     signatures: tuple[Signature[Declarer, Apply], ...],
-    arguments: tuple[ElementType, ...],
+    arguments: tuple[NqlType, ...],
     type_catalog: TypeCatalog,
 ) -> SignatureChoice[Declarer, Apply] | NoSignature:
-    """The signature for a call whose arguments have these element types,
+    """The call signature for a call whose arguments have these element types
+    (not optional, not lists),
     among those with as many parameters as there are arguments (`-` has
     signatures of one and of two). A signature fits when each argument is
     its parameter's type or converts to it by one conversion declared
@@ -169,7 +217,8 @@ def choose_signature[Declarer, Apply](
     fits: list[SignatureChoice[Declarer, Apply]] = []
     for signature in candidates:
         conversions: list[Conversion | None] = []
-        for argument, parameter in zip(arguments, signature.parameters, strict=True):
+        for argument_type, parameter in zip(arguments, signature.parameters, strict=True):
+            argument = element_kind(argument_type)
             if argument == parameter.type:
                 conversions.append(None)
             elif (
@@ -179,7 +228,8 @@ def choose_signature[Declarer, Apply](
             else:
                 break
         else:
-            fits.append(SignatureChoice(signature, tuple(conversions)))
+            call_signature = CallSignature(declared=signature, parameter_types=_types_of(signature))
+            fits.append(SignatureChoice(call_signature, tuple(conversions)))
     if not fits:
         return NoSignature.NONE_FITS
 
