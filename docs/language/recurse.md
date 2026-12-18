@@ -52,7 +52,3 @@ recurse(
     distinct: {name}
 )
 ```
-
-## Direction
-
-[Language evolution](../directions/2026-11-10-language-evolution.md#punted) leaves `recurse` open.

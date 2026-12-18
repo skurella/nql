@@ -114,7 +114,7 @@ class Call(ABC):
         *,
         it: lqp.LQPNode | None = None,
     ) -> lqp.LQPNode:
-        """The struct of argument `name`, built once per element of `to`,
+        """The struct the call gives for parameter `name`, built once per element of `to`,
         whose fields are in scope by name; its binder, or `it`, names the
         element. Its cardinality is `to`'s: every field is lifted to `to`,
         so `by: {a: 42}` gives one `{a: 42}` per element of `to`, and

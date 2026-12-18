@@ -45,5 +45,4 @@ type.
 ## Not implemented yet
 
 - `[1, 2.5]` as `[1.0, 2.5]`: an annotation error until list literals
-  take implicit casts
-  ([type catalog and casts](../directions/2026-12-05-type-catalog-and-casts.md)).
+  take implicit casts.
