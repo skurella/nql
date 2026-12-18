@@ -18,6 +18,20 @@ Branch `explicit-casts`, from `origin/main`.
 - Node structure: recommended to the owner, not yet confirmed: one `CastNode`
   per cast the query writes; `AssertPresentNode` stays separate.
 
+## Split (review round 1, finding 4)
+
+- **PR A0, refactor: `CastNode` converts the value at its `depth`.** `CastNode`
+  gains `depth`; implicit casts get `depth = len(cardinality)`; the executor
+  converts the value at `depth` as one (below), which for the element's level is
+  today's behaviour. No output changes: compared with
+  `tools/querydiff.py compare origin/main` and the playground outputs of every
+  query in `python/tests` and the web example files, on `origin/main` and the
+  branch. Plan text unchanged.
+- **PR A, behaviour: explicit casts that never drop a `?`.** Everything else
+  below. Reports `querydiff compare origin/main` (before/after) and extends the
+  casts-catalog generator with `::` and `::?` on optional and list operands, at
+  top level and inside projections.
+
 ## Scope
 
 In: `x::T` and `x::?T` where, at every level of the value (each list level past
@@ -27,7 +41,9 @@ every query it accepts means the same under all three alternatives, and the
 annotation errors it gives where a `?` would be dropped are what PR B revisits.
 
 Conversions added to the default type catalog, none implicit:
-- `float -> int`: only without a fraction; infinity and NaN fail.
+- `float -> int`: only without a fraction; infinity and NaN fail, checked with
+  `math.isfinite` before `int()` (`int(nan)` raises `ValueError`, which
+  `attempt` does not catch).
 - `int -> text`: decimal digits, `-` for a negative number.
 - `bool -> text`: `"true"` or `"false"`.
 
@@ -45,10 +61,19 @@ value per row of `K`, at depth `d = len(K)`.
    `x::int?` is `x::(int?)`, `"1.0"::float::int` is `("1.0"::float)::int`,
    `mark::float + 1` is `(mark::float) + 1`, `-x::int` is `-(x::int)`.
    `x::int?? 0` is `(x::int) ?? 0` (the lexer takes `??`).
-2. The target is evaluated while the plan is built. It must be a type, one
-   value per row of `K` that does not depend on the row: built only from
-   literals, type names and scalar functions of them (`list`, `?`). Otherwise an
-   annotation error.
+2. The target is evaluated while the plan is built. It must be one value of
+   type `type` per row of `K` (else `the cast's target is not a type`), computed
+   only from type names and literals through scalar functions (`list`, `?`),
+   reached directly or through names that stand for such values (`{t: float,
+   v: 1::t}`, `float | 1::it`, `rows.{t: float, v: mark::t}`). Anything else
+   (a field of a struct literal `{t: float}.(1::t)`, an aggregate
+   `x::single([int])`, a row of a list `[int].(1::it)`) is an annotation error
+   `the cast's target must be computed from type names and literals`.
+   **Question for the owner** (review finding 3): this boundary follows what the
+   builder can evaluate without reading data; asked with the prototype.
+   A field named like a type shadows it, as any name does: `{int: 1}.(2.0::int)`
+   is `the cast's target is not a type`. The `type` namespace (`type.int`) is
+   recorded as planned in `casts.md`.
 3. The target names the whole value's type: the same number of list levels as
    the value has past `K`. An element type of a struct: annotation error.
 4. Each level, list or element, that may be null in the value must be optional
@@ -69,8 +94,10 @@ value per row of `K`, at depth `d = len(K)`.
 ### Parser (`grammar.lark`, `parser.py`, `ast.py`)
 - `?base: ... | postfix "::" cast_target -> cast | postfix "::?" cast_target -> cast_if`
 - `?cast_target: atom | cast_target "?" -> optional_type`.
-  Check Lark reports no conflict; if it does, resolve the `?` after a target in
-  favour of the target.
+  The `?` after a target is a shift/reduce conflict that Lark resolves as shift
+  (the target's `?`), the wanted reading; parser tests pin it: `x::int? ?` is
+  `x::((int?)?)`, `x::int??0` a coalesce, `x:: ?int` a parse error, `x::y.z` is
+  `(x::y).z`, `{a::int}` and `f(a::int)` are casts, `-1::text` is `-(1::text)`.
 - `ast.Cast(operand, target, cast_if: bool)`: `cast_if` as the node names it.
 - `implied_name`: `Cast(operand=...)` keeps the operand's name.
 - `ast_format.py` prints it.
@@ -78,9 +105,13 @@ value per row of `K`, at depth `d = len(K)`.
 ### Constant evaluation (`nql/planner/lqp/constant.py`, new)
 `constant_value(node) -> Value | None`: the value of an LQP that does not depend
 on any row: `LiteralNode` its value; `LiftNode` its producer's constant;
-`FunctionNode` its signature applied to its arguments' constants (through
-`attempt`, so an `ExecutionError` gives an `ErrorValue`); anything else `None`.
-Only for scalars of `K` (no list literal etc.). The builder turns `None` into
+`FunctionNode` its signature applied to its arguments' constants through the
+executor's own one-row application (shared helper, not a copy): an error or
+null argument skips the call as `_apply_per_row(0, ..., skip_nulls_and_errors=
+not takes_null_and_error_elements)` does, and an `ExecutionError` gives an
+`ErrorValue` (`x::list(int? ?)` -> `type 'int?' is already optional`);
+anything else `None`. The builder first checks the target's cardinality is
+`K`'s (`x::[int]`, `x::list([int])` -> not a type). The builder turns `None` into
 `the cast's target is not a constant` and an `ErrorValue` into an annotation
 error carrying its message.
 
@@ -107,7 +138,8 @@ error carrying its message.
   changes which levels are optional).
 - `depth: int`: the level whose values convert as one; a failure replaces the
   value there. Implicit casts: the element's level.
-- Invariants: `0 <= depth <= len(cardinality)`; drop the "cast_if comes with
+- Invariants: `0 <= depth <= len(cardinality)`; the first `depth` axes equal
+  the operand's, `optional` included; drop the "cast_if comes with
   explicit casts" assert; conversion matches element kinds (or None and kinds
   equal); output keeps the operand's axes' alignments
   (`same_cardinality(..., optional=False)`); at every axis and the element,
@@ -123,7 +155,7 @@ element through `attempt`; on the first failure return the failure's error
 value under `cast_if` false, `None` under `cast_if` true. Implicit casts
 (depth = element level) behave exactly as today.
 
-### Plan text and graph (Q5, recommended form; owner to confirm with the PR)
+### Plan text and graph (Q5: show the owner both forms, with and without `depth` printed; the recommended form spells a type twice, `cast %0 to list(float?)? : float? @ (A?,)`)
 `cast` or `cast_if` `<operand> to <the output type's levels past depth>`, with
 the `?` that `::?` adds at `depth` not written. Implicit casts print as today.
 `plan_graph.py`: kind `cast` / `cast_if`, detail the same target text.
@@ -142,7 +174,15 @@ wording, recommended; owner to confirm).
   (empty lists, null lists, error values, every depth).
 - `test_lqp_nodes.py` for the new `CastNode` invariants.
 
+### Tooling and web files
+- `nql/tooling/type_spans.py`: a `Cast` case.
+- `web/lib/nqlLanguage.ts`: highlight `::?` and `list(…)` targets as types.
+- `web/app/globals.css`: style the `cast_if` kind like `cast`.
+
 ### Docs and site
+- `docs/README.md`: the Casts row's summary.
+- `casts.md` examples use `date`, which does not exist: rewrite on the casts
+  catalog. Planned section records the `type` namespace (owner, 2026-12-12).
 - `docs/language/casts.md`: rewrite to the semantics above, `status: partial`;
   what is planned: dropping a `?`, text conversions, struct targets.
 - `docs/language/syntax-summary.md` row for casts.
@@ -190,5 +230,30 @@ wording, recommended; owner to confirm).
 | `rows.{mark::text}` | `[{mark: "7"}, {mark: "8"}]` |
 | `rows.(mark::float + 1)` | `[8.0, 9.0]` |
 | `rows.(weight::?int ?? 0)` | `[0, 0]` |
-| `[[0.5], [], [2.0]]::?list(list(int))` | `null` |
-| `[[0.5], [], [2.0]].(it::?list(int))` | `[null, [], [2]]` |
+| `[[0.5], [1.0][false], [2.0]]::?list(list(int))` | `null` |
+| `[[0.5], [1.0][false], [2.0]].(it::?list(int))` | `[null, [], [2]]` |
+| `[]::list(int)` | annotation error `'[]' has no element type` (operand built first; the typed empty list is a later follow-up) |
+| `rows.((weight * mark)::?int)` | `[null, 12]` |
+| `(rows.(weight * mark))::?list(int)` | `null` |
+| `rows.((weight * 2)::int)` | `[1, 3]` |
+| `(-7)::text` | `"-7"` |
+| `-1::text` | annotation error (`-` of a text) |
+| `(1e308 * 10.0)::?int` | `null` |
+| `zs.(it::float?)` | `[1.0, null]` |
+| `zn.(it::float?)` | `null` |
+| `zs::?list(float)` | annotation error `'float' is not optional, but the value may be null there` |
+| `rows.(big::float)` | `[9007199254740992.0, 9007199254740992.0]` |
+| `rows.(xss::list(list(float)))` | `[[[1.0, 2.0], [3.0]], [[1.0, 2.0], [3.0]]]` |
+| `xss.(it.(it::float))` | `[[1.0, 2.0], [3.0]]` |
+| `posts.(tags.(it::text))` | `[["x", "y"], ["y"]]` |
+| `rows.(mark::int)` | `[7, 8]` |
+| `rows.(mark::float::int::text)` | `["7", "8"]` |
+| `rows[mark::float > 7.5]` | Bob's row |
+| `group(rows, by: {k: mark::text})` | two groups, `"7"` and `"8"` |
+| `rows.mark | it::list(float)` | `[7.0, 8.0]` |
+| `(rows.(1 // (mark - 7)))::list(int)?` | raises `division by zero` |
+| `{t: float, v: 1::t}` | `{t: float, v: 1.0}` |
+| `{t: float}.(1::t)` | annotation error `the cast's target must be computed from type names and literals` |
+| `[int].(1::it)` | annotation error, same |
+| `{int: 1}.(2.0::int)` | annotation error `the cast's target is not a type` |
+| `1::list(int? ?)` | annotation error `type 'int?' is already optional` |
