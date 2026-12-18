@@ -12,7 +12,6 @@ from nql.types.type import (
     element_kind,
     element_of,
     is_optional_at,
-    is_optional_from,
     outermost_optional_depth,
     relative_field_type,
     same_kind,
@@ -136,16 +135,6 @@ def test_optional_at_reads_the_list_at_that_level_or_the_element() -> None:
         (Axis(table_alignment(), optional=False), Axis(table_alignment(), optional=True)),
     )
     assert [is_optional_at(nql_type, depth) for depth in range(3)] == [False, True, False]
-
-
-def test_optional_from_looks_at_that_level_and_deeper() -> None:
-    nql_type = wrap(
-        NqlType(INT, optional=False),
-        (Axis(table_alignment(), optional=True), Axis(table_alignment(), optional=False)),
-    )
-    assert is_optional_from(nql_type, 0)
-    assert not is_optional_from(nql_type, 1)
-    assert is_optional_from(NqlType(INT, optional=True), 0)
 
 
 def test_outermost_optional_depth_goes_inward_from_the_depth() -> None:

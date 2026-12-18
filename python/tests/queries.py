@@ -1603,18 +1603,40 @@ OPTIONAL_QUERIES = Queries(
         "xs.(it + max(xs[false]))",
         "sum(xs.(max(xs[it > 5])))",
         "sum(xs.(max(xs[it > 5]) ?? 0))",
-        # Optional values in steps, aggregates, group and flatten
-        # that are not supported yet.
+        # Aggregates, group and flatten of an optional list are null where
+        # the list is null.
         "count(zs)",
-        # An aggregate of an optional list is not supported yet, whatever
-        # its elements are.
+        "count(ys)",
+        "count(empty_zs)",
+        "sum(zs)",
+        "sum(ys)",
+        "count(grid)",
+        "people.(count(scores))",
+        "people.{name, total: sum(scores)}",
+        "people.(sum(scores) ?? 0)",
+        "has_value(count(ys))",
+        "min(ys)",
+        "max(zs)",
+        "avg(ys)",
+        "people.(min(scores))",
+        "people.(max(scores))",
+        "single(ys)",
+        "single(zs)",
+        # Its elements are checked as for a present list: these are
+        # annotation errors.
         "any(zs)",
         "sum(grid)",
         "sum(opt_rows)",
         "people.{s: any(scores)}",
-        "group(rows)",
-        "group(opt_rows)",
+        # `flatten` and `group` of an optional list are null where it is.
         "flatten(grid)",
+        "xs.(flatten(grid))",
+        "group(opt_rows)",
+        "group(opt_rows, by: {k}, into: {n: count(it)})",
+        "group(opt_rows, by: {z: count(zs)})",
+        # `group` of a list with optional elements is not supported yet.
+        "group(rows)",
+        "group(people.{a: address}.a)",
         # `??` on two lists, whatever their elements.
         "zs ?? xs",
         "ys ?? zs",

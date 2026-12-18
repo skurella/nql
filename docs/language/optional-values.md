@@ -103,7 +103,6 @@ to work with an optional value as a whole, null included.
 
 - Steps on an optional value or on a list of optional lists, field
   access included.
-- Aggregates, `group` and `flatten` of an optional list.
 - `??` on lists.
 - `group` over a list with optional elements.
 - [Casts](casts.md), and scalar functions ([functions](functions.md)).

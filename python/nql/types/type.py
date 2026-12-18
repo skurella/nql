@@ -211,16 +211,6 @@ def is_optional_at(nql_type: NqlType, depth: int) -> bool:
     return strip(nql_type, depth).optional
 
 
-def is_optional_from(nql_type: NqlType, depth: int) -> bool:
-    """Whether anything `depth` levels in or deeper may be null: a list along
-    axis `depth` or a later one, or the element. Struct fields are not
-    entered."""
-    here = strip(nql_type, depth)
-    if any(axis.optional for axis in cardinality_of(here)):
-        return True
-    return element_of(here).optional
-
-
 def outermost_optional_depth(nql_type: NqlType, depth: int) -> int | None:
     """The outermost level at or inside `depth` whose value may be null,
     going inward from `depth`: the first depth from `depth` on at which

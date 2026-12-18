@@ -310,6 +310,28 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         ),
         "GroupByNode output value",
     ),
+    "group_of_an_optional_list_has_present_groups": (
+        lambda: lqp.GroupByNode(
+            group_type((Axis(table_alignment(), optional=False),)),
+            rows(Axis(a.alignment, optional=True)),
+            key_at(Axis(a.alignment, optional=True)),
+        ),
+        "groups list is not optional exactly where its input's is",
+    ),
+    "group_of_a_present_list_has_optional_groups": (
+        lambda: lqp.GroupByNode(
+            group_type((Axis(table_alignment(), optional=True),)), rows(a), key_at(a)
+        ),
+        "groups list is not optional exactly where its input's is",
+    ),
+    "group_of_optional_elements": (
+        lambda: lqp.GroupByNode(
+            group_type((Axis(table_alignment(), optional=False),)),
+            lqp.ScanNode(wrap(NqlType(row_type(()).kind, optional=True), (a,)), "rows"),
+            key_at(a),
+        ),
+        "GroupByNode input has optional elements",
+    ),
     "group_singleton_input": (
         lambda: lqp.GroupByNode(group_type((b,)), rows(), key_at()),
         "is not one axis past its context",
@@ -755,6 +777,24 @@ def test_projection_lift_and_filter_take_rows_from_a_prefix() -> None:
     lqp.ProjectionNode(ints(a, b).output_type, rows(a, b, c), ints(a, b), 2)
     lqp.LiftNode(ints(a, b).output_type, ints(), rows(a, b, c), 0, 2)
     lqp.FilterNode(row_type((a, fresh(), c)), rows(a, b, c), bools(a, b))
+
+
+def test_group_node_accepts_optional_groups_of_an_optional_list() -> None:
+    optional_list = Axis(a.alignment, optional=True)
+    value = wrap(
+        NqlType(StructType(fields=(FieldDef("x", NqlType(INT, optional=False)),)), optional=False),
+        (Axis(Alignment(Minted.VALUE), optional=False),),
+    )
+    groups = wrap(
+        NqlType(
+            StructType(
+                fields=(FieldDef("key", row_type(())), FieldDef("value", value)),
+            ),
+            optional=False,
+        ),
+        (Axis(Alignment(Minted.GROUPS), optional=True),),
+    )
+    lqp.GroupByNode(groups, rows(optional_list), key_at(optional_list))
 
 
 def test_list_literal_is_optional_where_an_element_is() -> None:
