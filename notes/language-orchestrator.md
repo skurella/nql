@@ -10,7 +10,6 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 - Other orchestrators: web (session_01K7W2LYmQ4y7JdoJzxV98CZ), Rust port (session_01K7W2LZjAtXJefNyVxubmiK).
 
 - generic signatures (session_01K7W2LYRTWAw4Mqrdh197F4), child of the type catalog session: count(list(T)) -> int, single(list(T)) -> T, one declaration per aggregate. Overlaps sort's declarations (told sort) and "one equality and one order".
-- direction docs review (session_01K7W2LZwdk3JQLcUYXpRvBu): owner asked to discuss updating docs/directions/ after optional values landed. #188 merged (b6023d9). Still open: owner's answer on whether implementation pages (alignments.md links the alignment identity page) also never link direction pages; check_docs.py could reject language->directions links (needs go-ahead). Archive once answered.
 - explicit casts (session_01K7W2Lb2NmdzxS6xxNX25BM), child of the type catalog session: settles `::?` etc. with the owner, then implements. Struct cast targets wait on struct(…), which waits on generic signatures. Told about the list literal follow-ups.
 
 ## Rules PR
@@ -20,6 +19,7 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 Optional values and `dynamic` come first: NQL must feel good with semi-structured types. Sort is next, because it adds ordering metadata to types. Recurse matters because the LQP may stop being a DAG; my recommendation, not acted on: a spike when a session frees up. Union and slices are backlog.
 
 ## Remind the owner
+- Second pass over the direction docs, after a few more PRs merge (owner deferred, 2026-12-18): there, decide whether implementation pages may link to direction pages (docs/implementation/alignments.md links the alignment identity page), and whether check_docs.py rejects language->directions links.
 - When explicit casts merge: list literal follow-up 2, `[]::list(int)` giving `[]`.
 - List literal follow-up 1, `[1, 2.5]` giving `[1.0, 2.5]`: the owner hasn't said who does it. I recommended the type catalog session.
 
