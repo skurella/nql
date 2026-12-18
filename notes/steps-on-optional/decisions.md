@@ -16,8 +16,10 @@
    as `x!` and end in the step's node. (Owner, 2026-12-16.)
 
 4. A step's `x!` shows with the same text as a written `!`
-   (`assert_present`); only its source span (the step's source) tells
-   them apart. (Owner, 2026-12-16.)
+   (`assert_present`); only its source span tells them apart. The span
+   is the step's own text, `.(…)` or `.{…}`, since the step is what reads
+   `x` as present (owner, #135 review, 2026-12-18; it was `x`'s text
+   before). (Owner, 2026-12-16.)
 
 5. Inside the body, lifts use `x` itself as their donor, not `x!`; `x!` is
    built only when the body reads `it` or a field. (Owner, 2026-12-16.)
@@ -77,3 +79,14 @@
   main 255c60e (after the projection refactor #183).
 - `fable-report.md` beside this file: the Fable subagent's report on the
   design, with plans, node values and the differential against #136.
+
+## #135 review, 2026-12-18
+
+1. `scope.md` says why a step on an optional list adds no `x!`: the `?` is
+   on the list's axis, which the body keeps, and its elements are present.
+2. `projected_value` looks through every projection again, as on main.
+3. The dot's frame match does not need `bound_name=ast.IT`; the scope field
+   is then removed altogether (item 5).
+4. The step's `x!` and a written `!` keep separate constructions (owner: "Nah").
+5. The step's `x!` is spanned at the step's own text (alternative E); the
+   dot's frame carries no span. `_present` is inlined into `_projection`.

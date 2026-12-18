@@ -10,7 +10,7 @@ A step on an optional value skips null: where the value is null the step gives n
 
 ## How
 
-- A projection step whose input is optional at its depth reads it as `x!` (an `AssertPresentNode`, spanned at the dot's source and shown as a written `!`), so in a null row what its body reads of the input are error values. A `ProjectionNode` gives null wherever its input's row is null, whatever its value holds there; on an input that cannot be null that changes nothing, so no node records whether it skips. An error value in the input's row matters only where the body reads it, as on main: `[mark, 1 // 0].(5)` is `[null, 5]`, like `[1 // 0, 2].(5)`, which is `[5, 5]`.
+- A projection step whose input is optional at its depth reads it as `x!` (an `AssertPresentNode`, spanned at the step's own text, `.(…)` or `.{…}`, and shown as a written `!`), so in a null row what its body reads of the input are error values. A `ProjectionNode` gives null wherever its input's row is null, whatever its value holds there; on an input that cannot be null that changes nothing, so no node records whether it skips. An error value in the input's row matters only where the body reads it, as on main: `[mark, 1 // 0].(5)` is `[null, 5]`, like `[1 // 0, 2].(5)`, which is `[5, 5]`.
 - `x.f` stays a `FieldAccessNode`, which already gives null for a null struct. Lifts in a body use `x` as their donor.
 - A step on an optional list adds no node: the optional axis stays in the context, and `_apply_per_row` already gives null in a null list's rows; a filter gives null for a null list through its `skip_nulls_and_errors` (#136).
 - The check that rejected these steps is gone. `group`'s test for a plain field read does not look through a projection that skips null.
