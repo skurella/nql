@@ -321,3 +321,10 @@ field inside a struct is asked then.
   sort executor code on rebase. Owner question to queue (after the desc
   question): should `sort` of an optional list give null, as aggregates,
   group and flatten now do, instead of UnsupportedError?
+- #135 (22e8c8d) landed: steps on an optional value skip null (a
+  projection builds its body over `x!`; `optional_at` helper;
+  `_check_step_input` removed). Adapt builder, executor kernels and
+  optional-catalog snapshots on rebase; in the desc commit, check that the
+  projection's new `x!` neither drops nor adds a direction. Note: `sort`'s
+  `by:` over optional elements (`sort(rows, by: {k: 1})`) may now skip the
+  null elements' keys; recheck the corpus results and the sort.md sentence.
