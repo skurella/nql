@@ -53,10 +53,6 @@ operation that introduces nesting, join-like
 filtering, flattening, or aggregation. A plain `+` does not invent a
 Cartesian product.
 
-The direction [language evolution](../directions/2026-11-10-language-evolution.md#pointwise-operations-between-two-lists-agreed)
-plans to allow two lists where the type checker can establish which
-elements pair.
-
 [Lifts](../implementation/lifts.md#exact-inputs) has the plan's side
 of this rule.
 

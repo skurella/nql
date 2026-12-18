@@ -32,9 +32,3 @@ product[:10]                            -- 10 arbitrary rows (no ordering)
 The pages also call `[n]` a single-row slice, an index and row
 access. It is the planned route from a list to one of its elements
 ([lists](lists.md)).
-
-## Direction
-
-[Language evolution](../directions/2026-11-10-language-evolution.md) has the agreed design of integer
-indexing: which list `[0]` indexes after a step, and that the index
-may depend on an enclosing row.

@@ -1,10 +1,9 @@
 ---
 type: direction
 title: "Language evolution"
-summary: "Designs still to land: `.` on optional values, integer indexing, pointwise operations between two lists and ordering via value wrappers (agreed), and window functions (not yet agreed); and what is punted."
+summary: "Designs still to land: integer indexing, pointwise operations between two lists and ordering via value wrappers (agreed), and window functions (not yet agreed); and what is punted."
 date: "2026-11-10"
 updates:
-  - ../language/optional-values.md
   - ../language/slices.md
   - ../language/operators.md
   - ../language/functions.md
@@ -24,15 +23,6 @@ choose how text is ordered. The same keys can be used with `min` and `max`.
 **Agreed** marks settled decisions. **Punted** marks questions left open.
 
 ## Core model
-
-### `.` on optional values (Agreed)
-
-`x.e` on a `T?` gives null for a null `x`, and the result is optional;
-errors in `e` propagate only where `x` is present
-([error propagation](../language/error-propagation.md)). On a list that is not
-optional, `.` binds each element as it is, so an optional element is
-seen as `T?`. The pipe binds a whole optional value, null included. Optional types do not nest: an optional step inside an
-optional step yields `T?`, not `T??`. [Optional values](../language/optional-values.md) specifies the rest.
 
 ### Integer indexing (Agreed)
 

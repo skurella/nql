@@ -63,8 +63,7 @@ For the outer MSc row and an inner MEng row, `o = []` while `i = [1, 2]`.
 what row access `xs[i]` does (not implemented). Without fresh alignments,
 `(degrees)[0].years` and `(degrees)[1].years` would both be at `(B,)`. Each
 nested list field's first axis loses its owning axis, and which row it
-came from is decided at runtime. `single` drops an axis the same way, and
-mints fresh alignments for it (below).
+came from is decided at runtime.
 
 No other operator breaks the guarantee: comparing the shapes of all nodes
 with equal cardinality, over every query in `python/tests/queries.py`,
@@ -77,10 +76,10 @@ finds only the regrouping lift.
 - **A lift that regroups** mints a fresh alignment for the producer's axis
   at `zip_depth`, as its rows:
   `output = donor ++ (fresh,) ++ producer[zip_depth+1:]`.
-- **`single` and row access** mint a fresh alignment for the first list on
-  each path into the element they return: the element's own first axis
-  when it is a list, otherwise the first axis of each nested list field.
-  Lists that shared an alignment share the fresh one. `single` does this.
+- **Row access** mints a fresh alignment for the first list on each path
+  into the element it returns: the element's own first axis when it is a
+  list, otherwise the first axis of each nested list field. Lists that
+  shared an alignment share the fresh one.
 - **Deeper axes need nothing new.** Once an axis is fresh, the axes under
   it can only come from this node.
 
@@ -191,14 +190,14 @@ Result: `[{course_title: "Information Theory", n: 2}]`. The plan
 %7 = struct {course_title: %5, value: %6} : {course_title: text, value: {…} @ (C,)} @ (B,)
 %8 = field_access %7 "course_title" : text @ (B,)
 %9 = literal 'Information Theory' : text
-%10 = lift %9 to %7 zip_depth 0 : text @ (B,)
+%10 = lift %9 to %7 zip_depth 0 depth 1 : text @ (B,)
 %11 = function = (%8, %10) : bool @ (B,)
 %12 = filter %7 by %11 : {course_title: text, value: {…} @ (C,)} @ (D,)
 %13 = field_access %12 "course_title" : text @ (D,)
 %14 = field_access %12 "value" : {student_name: text, grade: int} @ (D, C)
 %15 = aggregate count %14 : int @ (D,)
 %16 = struct {course_title: %13, n: %15} : {course_title: text, n: int} @ (D,)
-%17 = projection %16 over %12 : {course_title: text, n: int} @ (D,)
+%17 = projection %16 over %12 depth 1 : {course_title: text, n: int} @ (D,)
 ```
 
 | Alignment | Origin, minting node | Meaning | In this data |
@@ -223,7 +222,7 @@ order in which each key first appears, and removing whole groups doesn't
 reorder the rest. Each group keeps its rows, in input order.
 
 1. **Build the new form:**
-   - `%20 = lift %9 to %0 zip_depth 0 : text @ (A,)`
+   - `%20 = lift %9 to %0 zip_depth 0 depth 1 : text @ (A,)`
    - `%21 = function = (%1, %20) : bool @ (A,)`
    - `%22 = filter %0 by %21 : … @ (E,)`. E is minted by `%22` as rows:
      rows 1 and 3.
