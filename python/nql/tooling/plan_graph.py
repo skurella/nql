@@ -107,7 +107,8 @@ class _PlanGraphVisitor(LQPVisitor[int]):
             case lqp.AggregateNode(signature=signature):
                 kind, detail = "aggregate", signature.declared_by.name
             case lqp.CastNode(cast_if=cast_if, depth=depth):
-                kind, detail = "cast", cast_target_text(node.output_type, depth, cast_if)
+                kind = "cast_if" if cast_if else "cast"
+                detail = cast_target_text(node.output_type, depth, cast_if)
             case lqp.CoalesceNode():
                 kind = "coalesce"
             case lqp.HasValueNode():

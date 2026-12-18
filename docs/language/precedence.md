@@ -9,7 +9,7 @@ status: implemented
 
 | Precedence (tightest first) | Operators and constructs |
 |---|---|
-| 1 | Path steps, function calls, postfix brackets `[ ]`, `!` and `?` |
+| 1 | Path steps, function calls, postfix brackets `[ ]`, `!`, `?`, `::` and `::?` |
 | 2 | Unary `-` |
 | 3 | `*`, `/`, `//`, `%` |
 | 4 | `+`, `-` |
@@ -35,3 +35,8 @@ postfix operator with the precedence of a step; `mark!=0` is
 `mark != 0`. The postfix `?` of a
 [type](primitives.md#types-as-values) binds the same way. The lexer takes
 the longest match, so `int??` is `int ??`, a parse error.
+`::` and `::?` are postfix like `!`: they take everything before them, so
+`-x::int` is `-(x::int)` and `mark::float + 1` is `(mark::float) + 1`. A
+`?` after the target belongs to the target, so `x::int?` is `x::(int?)`, and
+`x::int??0` is `(x::int) ?? 0`. A step after the target belongs to the
+cast's result: `x::y.z` is `(x::y).z` ([casts](casts.md)).

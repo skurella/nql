@@ -74,7 +74,7 @@ rather than repeat it. Start with the two lists of invariants,
 
 | Page | What it says | Status |
 | --- | --- | --- |
-| [Casts](language/casts.md) | `x::T` converts a value to type `T`; an optional source needs an optional target. | planned |
+| [Casts](language/casts.md) | `x::T` converts a value to type `T`, as a whole; `x::?T` gives null where `x::T` would fail. | partial |
 | [Ordering](language/ordering.md) | `ordered_table`: which operations introduce, preserve or drop a defined row order. | planned |
 | [Sort](language/sort.md) | `sort(x, by: key)` orders the elements of a list by a key; `desc` and `collate` wrap a key to change how it compares. | planned |
 | [Slices and indexing](language/slices.md) | `xs[n]` selects one element by index, and `xs[:n]`, `xs[n:]`, `xs[n:m]` a range. | planned |
