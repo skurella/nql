@@ -35,9 +35,15 @@ rebased commit by commit. The design is
   value cast to `list(T)` adds a list level and one cast to `struct{…}`
   builds a struct: extend `CastNode` or add a node for casts from
   `dynamic` (an implementation choice to put to the owner).
-- **Optional values (#134, #135, #144).** Steps on optional values need
-  #135; every dynamic field read is optional. #144 makes errors values:
-  `??` drops the fallback's error where the value is present.
+- **Optional values (#134, #135, #136, #144, #185): done on main.** A
+  projection on a value that may be null gives null where it is null,
+  and over a list's optional elements skips the missing ones, so `it`
+  inside a step over a dynamic array is `dynamic`, not `dynamic?`;
+  filters see every element. `??`, `has_value` and `!` act on a list's
+  optional elements. Every type converts to `dynamic` implicitly (owner's
+  decision), so `events.amount ?? 0` works on `list(dynamic?)`. #144
+  makes errors values: `??` drops the fallback's error where the value
+  is present.
 
 ## Then
 
