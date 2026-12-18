@@ -592,8 +592,8 @@ def test_parse_function_name_as_name(
 # --- `it` --------------------------------------------------------------------
 
 
-# `it` is a reserved word: it cannot name a field or a function, so a field
-# without `name:` cannot take the name `it`.
+# `it` is a reserved word: it cannot name a field, an argument or a function,
+# so a field without `name:` cannot take the name `it`.
 @pytest.mark.parametrize(
     "source",
     [
@@ -602,6 +602,10 @@ def test_parse_function_name_as_name(
         "t.{it}",
         "t.{a: 1, it: 2}",
         "it(1)",
+        "f(it: 1)",
+        "f(x, it: 1)",
+        "group(rows, it: {name})",
+        "count(xs, it: 1)",
         "group(t, by: {it})",
         "t.{a.it}",
         "t.{it.{x}}",
