@@ -4,8 +4,10 @@ for tests that build LQP nodes by hand or apply a signature directly."""
 
 from collections.abc import Callable
 
+from nql.functions.declarations import AggregateFunction
 from nql.functions.default_catalog import SCALAR_FUNCTIONS
 from nql.functions.kernels import (
+    AggregateCallSignature,
     ScalarCallSignature,
     ScalarOp,
     ScalarSignature,
@@ -19,10 +21,12 @@ from nql.functions.signatures import (
     choose_signature,
     positional_parameter,
 )
+from nql.types.cardinality import Axis
 from nql.types.default_catalog import TYPE_CATALOG
-from nql.types.element import ElementType, PrimitiveType
-from nql.types.type import NqlType
+from nql.types.element import ElementType, Kind, PrimitiveType
+from nql.types.type import NqlType, wrap
 from nql.values import Value
+from tests.catalogs import table_alignment
 
 
 def positional[Pattern: TypePattern](**elements: Pattern) -> tuple[Parameter[Pattern], ...]:
@@ -71,6 +75,12 @@ def call_signature[Declarer, Apply, Pattern: TypePattern, Result: ResultPattern]
             raise AssertionError(f"{no_signature} for {arguments}")
 
 
+def list_of(element: Kind, *, optional: bool = False) -> NqlType:
+    """A list of `element`, one per row of the enclosing context, with an
+    alignment of its own."""
+    return wrap(NqlType(element, optional=optional), (Axis(table_alignment(), optional=False),))
+
+
 def binary_signature(name: str, left: ElementType, right: ElementType) -> ScalarCallSignature:
     """The call signature of the operator `name` for operands of exactly
     `left` and `right`."""
@@ -85,3 +95,10 @@ def unary_signature(name: str, operand: ElementType) -> ScalarCallSignature:
     """The call signature of the operator `name` for an operand of exactly
     `operand`."""
     return call_signature(SCALAR_FUNCTIONS[name].signatures, NqlType(operand, optional=False))
+
+
+def aggregate_signature(
+    function: AggregateFunction, element: ElementType
+) -> AggregateCallSignature:
+    """`function`'s call signature for a list of `element`."""
+    return call_signature(function.signatures, list_of(element))

@@ -1,6 +1,7 @@
 import pytest
 
-from nql.functions.kernels import ScalarOp, ScalarSignature
+from nql.functions.kernels import Aggregate, ScalarOp, ScalarSignature
+from nql.functions.patterns import ListPattern
 from nql.functions.signatures import Signature
 from nql.types.default_catalog import FLOAT, INT
 from nql.values import Value
@@ -12,6 +13,10 @@ def _add(a: Value, b: Value) -> Value:
 
 
 def _negate(a: Value) -> Value:
+    return None
+
+
+def _fold(values: list[Value]) -> Value:
     return None
 
 
@@ -63,3 +68,33 @@ def test_a_scalar_op_without_parameters_is_rejected() -> None:
     signature: ScalarSignature = Signature((), INT, _negate)
     with pytest.raises(AssertionError, match=r"takes 0 parameter\(s\), fewer than 1"):
         ScalarOp("f", (signature,), takes_null_and_error_elements=False)
+
+
+def test_an_aggregate_takes_one_list_parameter() -> None:
+    with pytest.raises(AssertionError, match="more than 1"):
+        Aggregate(
+            "f",
+            (Signature(positional(a=ListPattern(INT), b=ListPattern(INT)), INT, _fold),),
+            takes_error_elements=False,
+        )
+
+
+def test_an_aggregate_declaring_a_parameter_list_twice_is_rejected() -> None:
+    with pytest.raises(AssertionError, match="declared twice"):
+        Aggregate(
+            "sum",
+            (
+                Signature(positional(operand=ListPattern(INT)), INT, _fold),
+                Signature(positional(operand=ListPattern(INT)), FLOAT, _fold),
+            ),
+            takes_error_elements=False,
+        )
+
+
+def test_an_aggregate_s_signature_names_its_parameter_operand() -> None:
+    with pytest.raises(AssertionError, match="signature names"):
+        Aggregate(
+            "sum",
+            (Signature(positional(element=ListPattern(INT)), INT, _fold),),
+            takes_error_elements=False,
+        )
