@@ -28,6 +28,94 @@
     ]
   '''
 # ---
+# name: test_optional_steps[[five, 1 // 0].(5)]
+  '''
+  query: [five, 1 // 0].(5)
+  ast:
+    dot @0:18
+      list_literal @0:14
+        name_ref "five" @1:5
+        binary_expr // @7:13
+          literal 1 @7:8
+          literal 0 @12:13
+      value_projection @0:18
+        literal 5 @16:17
+  type: int? @ (A,)
+  plan:
+    %0 = literal 5 : int
+    %1 = scan 'five' : int?
+    %2 = literal 1 : int
+    %3 = literal 0 : int
+    %4 = function // (%2, %3) : int
+    %5 = list_literal [%1, %4] depth 0 : int? @ (A,)
+    %6 = lift %0 to %5 zip_depth 0 depth 1 : int @ (A,)
+    %7 = projection %6 over %5 depth 1 : int? @ (A,)
+  result:
+    [
+      5,
+      5
+    ]
+  '''
+# ---
+# name: test_optional_steps[[mark, 1 // 0].(5)]
+  '''
+  query: [mark, 1 // 0].(5)
+  ast:
+    dot @0:18
+      list_literal @0:14
+        name_ref "mark" @1:5
+        binary_expr // @7:13
+          literal 1 @7:8
+          literal 0 @12:13
+      value_projection @0:18
+        literal 5 @16:17
+  type: int? @ (A,)
+  plan:
+    %0 = literal 5 : int
+    %1 = scan 'mark' : int?
+    %2 = literal 1 : int
+    %3 = literal 0 : int
+    %4 = function // (%2, %3) : int
+    %5 = list_literal [%1, %4] depth 0 : int? @ (A,)
+    %6 = lift %0 to %5 zip_depth 0 depth 1 : int @ (A,)
+    %7 = projection %6 over %5 depth 1 : int? @ (A,)
+  result:
+    [
+      null,
+      5
+    ]
+  '''
+# ---
+# name: test_optional_steps[[mark, 1 // 0].(it + 1)]
+  '''
+  query: [mark, 1 // 0].(it + 1)
+  ast:
+    dot @0:23
+      list_literal @0:14
+        name_ref "mark" @1:5
+        binary_expr // @7:13
+          literal 1 @7:8
+          literal 0 @12:13
+      value_projection @0:23
+        binary_expr + @16:22
+          name_ref "it" @16:18
+          literal 1 @21:22
+  type: int? @ (A,)
+  plan:
+    %0 = scan 'mark' : int?
+    %1 = literal 1 : int
+    %2 = literal 0 : int
+    %3 = function // (%1, %2) : int
+    %4 = list_literal [%0, %3] depth 0 : int? @ (A,)
+    %5 = assert_present %4 depth 1 : int @ (A,)
+    %6 = literal 1 : int
+    %7 = lift %6 to %4 zip_depth 0 depth 1 : int @ (A,)
+    %8 = function + (%5, %7) : int @ (A,)
+    %9 = projection %8 over %4 depth 1 : int? @ (A,)
+  execution error:
+    division by zero
+  '''
+# ---
 # name: test_optional_steps[customer.(address.(city))]
   '''
   query: customer.(address.(city))

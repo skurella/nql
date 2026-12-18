@@ -1829,6 +1829,11 @@ OPTIONAL_STEP_QUERIES = Queries(
         # What is lifted into a missing element's row is dropped, errors
         # included.
         "marks[not has_value(it)].(mark!)",
+        # An error value in a list's element matters only where the body reads
+        # it, whether the list's elements are optional or not.
+        "[mark, 1 // 0].(5)",
+        "[five, 1 // 0].(5)",
+        "[mark, 1 // 0].(it + 1)",
         # A body applies to a present value: its fields keep their own types.
         "r.(f ?? 0)",
         "r.(it!)",

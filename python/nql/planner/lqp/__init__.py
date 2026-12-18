@@ -103,19 +103,15 @@ class ProjectionNode(AbstractLQPNode):
     `int[][]`, `t.{n: count(it)}` projects over `t`'s first axis only and
     gives `[{n: 2}, {n: 0}, {n: 1}]`: its depth is 1.
 
-    Where `input`'s value at `depth` is optional, one optional value per row
-    or a list's optional element, the step skips null
-    (docs/language/optional-values.md): `value` is built over `input!`, and
-    the output is null where `input` is, whatever `value` holds there."""
+    Where `input`'s row is null the output is null, whatever `value` holds
+    there (docs/language/optional-values.md). So where `input` is optional
+    at `depth`, one optional value per row or a list's optional element, the
+    output is `value`'s type made optional, and the builder builds `value`
+    over `input!`."""
 
     input: LQPNode
     value: LQPNode
     depth: int
-
-    @property
-    def skips_null(self) -> bool:
-        """Whether the step skips null: its input is optional at its depth."""
-        return is_optional_at(self.input.output_type, self.depth)
 
     def __post_init__(self) -> None:
         input_cardinality = cardinality_of(self.input.output_type)
@@ -128,13 +124,11 @@ class ProjectionNode(AbstractLQPNode):
             f"ProjectionNode value at {value_cardinality} does not start with its input's "
             f"first {self.depth} axes {context}"
         )
-        if not self.skips_null:
-            assert same_type(self.output_type, self.value.output_type), (
-                "ProjectionNode output is not its value's type"
-            )
-            return
-        assert same_type(self.output_type, optional_at(self.value.output_type, self.depth)), (
-            "ProjectionNode output is not its value made optional"
+        output = self.value.output_type
+        if is_optional_at(self.input.output_type, self.depth):
+            output = optional_at(output, self.depth)
+        assert same_type(self.output_type, output), (
+            "ProjectionNode output is not its value's type, made optional where its input is"
         )
 
 
