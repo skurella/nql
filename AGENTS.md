@@ -33,7 +33,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - When showing the owner a review of docs, go file by file, precise rather than long.
 - When reconciling a design doc with `main`, distinguish a divergence from a gap. For a divergence, show the same query, its verified result on `main`, and the result the doc calls for. A gap is a feature that has yet to land. Keep its direction unless there is a concrete problem. Identify any proposal of your own and explain why it is needed.
 - When the owner reviews in batches, apply the confirmed batch, briefly report the result, and bring the next unresolved item into the same reply. Track settled decisions. When only optional cleanup remains, say the substantive review is complete.
-- Keep an evolution doc focused on the decisions that guide upcoming work. Trim historical status and explanations of settled behavior when they stop informing those decisions. Keep an upcoming design visible when the owner expects to act on it, even if the language reference also describes it.
+- A direction page gives direction, not history. When work it describes lands, delete it from the page; don't list what landed. When something landed differently from the page, or is now planned differently, tell the owner and get their acknowledgement before changing the page. Keep an upcoming design visible when the owner expects to act on it, even if the language reference also describes it. The owner: "The direction docs are meant to give DIRECTION, not 'historical context'. If something is done - remove it!"
 - When arguing a language design choice, compare how languages in common use decide it, with the trade-offs each made. Never weigh the cost of editing this repo's files.
 - Before implementing a language convenience, show the owner the queries it enables next to the equivalent queries that already work, and get a go-ahead on the feature itself.
 - Check claims about what `main` does by running queries, not from summaries or memory.
@@ -274,9 +274,9 @@ These apply to every agent that prepares a PR:
   false or newly true. Do not restate one fact across `docs/`,
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
   than adding a "this works today" caveat beside it. A fact has one
-  home page in `docs/` (see `docs/README.md`). Code and tests never
-  refer to a page in `docs/directions/`. Before editing a direction
-  page, ask the owner whether to.
+  home page in `docs/` (see `docs/README.md`). Code, tests and
+  language pages never refer to a page in `docs/directions/`. Before
+  editing a direction page, ask the owner whether to.
 
 ## Orchestrated multi-PR work
 
