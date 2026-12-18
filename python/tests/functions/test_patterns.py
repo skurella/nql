@@ -1,3 +1,4 @@
+from nql.functions.default_catalog import T
 from nql.functions.patterns import (
     ListPattern,
     Match,
@@ -14,7 +15,6 @@ from nql.types.default_catalog import FLOAT, INT, TEXT, TYPE_CATALOG
 from nql.types.element import FieldDef, ListType, PrimitiveType, StructType
 from nql.types.type import NqlType
 
-T = TypeVariable("T")
 U = TypeVariable("U")
 
 

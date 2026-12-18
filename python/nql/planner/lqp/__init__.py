@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from nql.functions.kernels import (
-    AggregateSignature,
+    AggregateCallSignature,
     ScalarCallSignature,
 )
 from nql.types.alignments import alignments_of, first_lists
@@ -501,16 +501,17 @@ class AggregateNode(AbstractLQPNode):
     """Reduces `operand` along its first axis past the aggregate's
     enclosing context `K`, once per row of `K`. The operand's cardinality
     starts with `K` and is longer; any axes past the folded one belong to
-    its elements. `signature` is its aggregate's (`declared_by`) for those
-    elements (`signature_for`). The output's cardinality starts with `K`
-    too, and its type per row of `K` is the signature's `result`, made
-    optional when the folded list is, which may be a list (`single`), whose
-    axes then follow `K`. The result's first
-    lists (`first_lists`) leave the rows of the folded list they were in, so
-    the node mints a fresh alignment for each, one per alignment they had;
-    what is inside them keeps its alignments."""
+    its elements. `signature` is a call signature of its aggregate
+    (`declared_by`), whose one parameter is the operand's type per row of
+    `K`, after any implicit cast and with any optional list made present.
+    The output's cardinality starts with `K` too, and its type per row of
+    `K` is the signature's `result`, made optional when the folded list is,
+    which may be a list (`single`), whose axes then follow `K`. The result's
+    first lists (`first_lists`) leave the rows of the folded list they were
+    in, so the node mints a fresh alignment for each, one per alignment they
+    had; what is inside them keeps its alignments."""
 
-    signature: AggregateSignature
+    signature: AggregateCallSignature
     operand: LQPNode
 
     @property
@@ -527,6 +528,12 @@ class AggregateNode(AbstractLQPNode):
         return min(len(output_cardinality), len(operand_cardinality))
 
     def __post_init__(self) -> None:
+        # The signature is one of the aggregate's.
+        aggregate = self.signature.declared_by
+        assert any(signature is self.signature.declared for signature in aggregate.signatures), (
+            f"AggregateNode signature is not one of {aggregate.name}'s"
+        )
+
         operand_type = self.operand.output_type
         operand_cardinality = cardinality_of(operand_type)
         # The operand has a list past `K` to fold, which may be optional.
@@ -537,14 +544,13 @@ class AggregateNode(AbstractLQPNode):
         )
         optional_list = is_optional_at(operand_type, depth)
 
-        # The signature is for the folded list's elements, and its result is
-        # the output per row of `K` apart from alignments. Whether it is the
-        # right signature for them is its aggregate's typing
-        # (`signature_for`), not re-checked.
-        element = strip(operand_type, depth + 1)
-        assert same_type(self.signature.element, element, alignments=False), (
-            f"AggregateNode signature is for {self.signature.element}, but the"
-            f" folded list's elements are {element}"
+        # The signature's parameter is the folded list, and its result is
+        # the output per row of `K` apart from alignments. The call signature
+        # checks that its types match its declared signature's patterns.
+        folded = NqlType(strip(operand_type, depth).kind, optional=False)
+        (parameter_type,) = self.signature.parameter_types
+        assert same_type(parameter_type, folded, alignments=False), (
+            f"AggregateNode signature is for {parameter_type}, but the folded list is {folded}"
         )
         result = self.signature.result
         output_per_row = strip(self.output_type, depth)

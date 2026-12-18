@@ -6,19 +6,21 @@ import pytest
 
 from nql.functions.declarations import AggregateFunction
 from nql.functions.default_catalog import FUNCTION_CATALOG, SCALAR_FUNCTIONS
-from nql.functions.kernels import AggregateSignature
-from nql.functions.patterns import ResultPattern, TypePattern
+from nql.functions.kernels import AggregateCallSignature
+from nql.functions.patterns import ListPattern, ResultPattern, TypePattern
 from nql.functions.signatures import CallSignature, Signature, bind_signatures
 from nql.planner import lqp
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
 from nql.types.catalog import Conversion
 from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
-from nql.types.element import BOOL, ElementType, FieldDef, StructType
-from nql.types.type import NqlType, cardinality_of, relative_field_type, wrap
+from nql.types.element import BOOL, FieldDef, StructType
+from nql.types.type import NqlType, strip, wrap
 from tests.catalogs import table_alignment
 from tests.functions.signature_lookup import (
+    aggregate_signature,
     binary_signature,
     call_signature,
+    list_of,
     positional,
     unary_signature,
 )
@@ -26,29 +28,31 @@ from tests.functions.signature_lookup import (
 
 def _over(
     name: str, operand: lqp.LQPNode, depth: int = 0
-) -> tuple[AggregateSignature, lqp.LQPNode]:
-    """The signature of the aggregate `name` for the elements of `operand`'s
-    list along axis `depth`, and `operand`, as `AggregateNode` takes them."""
+) -> tuple[AggregateCallSignature, lqp.LQPNode]:
+    """The call signature of the aggregate `name` for the list that
+    `operand` has along axis `depth`, per row of the first `depth` axes, and
+    `operand`, as `AggregateNode` takes them."""
     function = FUNCTION_CATALOG.function(name)
     assert isinstance(function, AggregateFunction)
-    cardinality = cardinality_of(operand.output_type)
-    element = relative_field_type(operand.output_type, cardinality[: depth + 1])
-    match function.signature_for(element, TYPE_CATALOG):
-        case AggregateSignature() as signature:
-            return signature, operand
-        case str(message):
-            raise AssertionError(message)
+    return call_signature(function.signatures, strip(operand.output_type, depth)), operand
 
 
-def _single_for(element: NqlType) -> AggregateSignature:
-    """`single`'s signature for `element`."""
+def _single_for(element: NqlType) -> AggregateCallSignature:
+    """`single`'s call signature for a list of `element`."""
     function = FUNCTION_CATALOG.function("single")
     assert isinstance(function, AggregateFunction)
-    match function.signature_for(element, TYPE_CATALOG):
-        case AggregateSignature() as signature:
-            return signature
-        case str(message):
-            raise AssertionError(message)
+    return call_signature(function.signatures, list_of(element.kind, optional=element.optional))
+
+
+def _undeclared_signature[Declarer, Apply, Pattern: TypePattern, Result: ResultPattern](
+    declarer: Declarer,
+    signature: Signature[Declarer, Apply, Pattern, Result],
+    *arguments: NqlType,
+) -> CallSignature[Declarer, Apply, Pattern, Result]:
+    """The call signature of `signature` for `arguments`, bound to
+    `declarer`, which does not declare it."""
+    bind_signatures(declarer, (signature,))
+    return call_signature((signature,), *arguments)
 
 
 def _picked() -> Axis:
@@ -83,26 +87,6 @@ def _int_to_float() -> Conversion:
     conversion = TYPE_CATALOG.conversion(INT, FLOAT)
     assert conversion is not None
     return conversion
-
-
-def _undeclared_signature[Declarer, Apply, Pattern: TypePattern, Result: ResultPattern](
-    declarer: Declarer,
-    signature: Signature[Declarer, Apply, Pattern, Result],
-    *arguments: NqlType,
-) -> CallSignature[Declarer, Apply, Pattern, Result]:
-    """The call signature of `signature` for `arguments`, bound to
-    `declarer`, which does not declare it."""
-    bind_signatures(declarer, (signature,))
-    return call_signature((signature,), *arguments)
-
-
-def _aggregate_signature(function: AggregateFunction, element: ElementType) -> AggregateSignature:
-    """`function`'s signature for an element of type `element`."""
-    match function.signature_for(NqlType(element, optional=False), TYPE_CATALOG):
-        case AggregateSignature() as signature:
-            return signature
-        case str(message):
-            raise AssertionError(message)
 
 
 a = Axis(table_alignment(), optional=False)
@@ -467,7 +451,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "aggregate_keeps_operand_cardinality": (
         lambda: lqp.AggregateNode(
             wrap(NqlType(INT, optional=False), (a,)),
-            _aggregate_signature(_sum(), INT),
+            aggregate_signature(_sum(), INT),
             ints(a),
         ),
         "AggregateNode output",
@@ -475,22 +459,39 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     "aggregate_output_not_operand_prefix": (
         lambda: lqp.AggregateNode(
             wrap(NqlType(INT, optional=False), (b,)),
-            _aggregate_signature(_sum(), INT),
+            aggregate_signature(_sum(), INT),
             ints(a),
         ),
         "is not its signature's result",
     ),
     "aggregate_output_is_not_its_signature_result": (
         lambda: lqp.AggregateNode(
-            NqlType(FLOAT, optional=False), _aggregate_signature(_sum(), INT), ints(a)
+            NqlType(FLOAT, optional=False), aggregate_signature(_sum(), INT), ints(a)
         ),
         "is not its signature's result",
     ),
     "aggregate_signature_is_not_for_its_elements": (
         lambda: lqp.AggregateNode(
-            NqlType(FLOAT, optional=False), _aggregate_signature(_sum(), FLOAT), ints(a)
+            NqlType(FLOAT, optional=False), aggregate_signature(_sum(), FLOAT), ints(a)
         ),
-        "but the folded list's elements are",
+        "but the folded list is",
+    ),
+    # Equal to one of `sum`'s signatures, but not one of them.
+    "aggregate_signature_its_aggregate_does_not_declare": (
+        lambda: lqp.AggregateNode(
+            NqlType(INT, optional=False),
+            _undeclared_signature(
+                _sum(),
+                Signature(
+                    positional(operand=ListPattern(INT)),
+                    INT,
+                    aggregate_signature(_sum(), INT).apply,
+                ),
+                list_of(INT),
+            ),
+            ints(a),
+        ),
+        "is not one of",
     ),
     # Equal to one of `+`'s signatures, but not one of them.
     "binary_signature_its_operator_does_not_declare": (

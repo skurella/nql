@@ -3,7 +3,7 @@ from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
-from nql.functions.kernels import AggregateSignature, attempt
+from nql.functions.kernels import AggregateCallSignature, attempt
 from nql.planner import lqp
 from nql.types.type import NqlType, cardinality_of, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
@@ -197,7 +197,7 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     return _apply_per_row(context_depth, concatenate, value, skip_nulls_and_errors=True)
 
 
-def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) -> Value:
+def _aggregate(value: Value, signature: AggregateCallSignature, context_depth: int) -> Value:
     """Once per row of the aggregate's enclosing context K, the first
     `context_depth` axes, reduces the list there with `signature.apply`: its
     elements are the values on the operand's next axis, lists when the

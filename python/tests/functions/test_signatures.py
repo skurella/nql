@@ -1,7 +1,8 @@
 import pytest
 
-from nql.functions.kernels import ScalarOp, ScalarSignature
-from nql.functions.patterns import ListPattern, TypeVariable
+from nql.functions.default_catalog import T
+from nql.functions.kernels import Aggregate, AggregateSignature, ScalarOp, ScalarSignature
+from nql.functions.patterns import ListPattern
 from nql.functions.signatures import (
     CallSignature,
     Default,
@@ -13,9 +14,10 @@ from nql.functions.signatures import (
     check_signatures,
     choose_signature,
 )
+from nql.types.cardinality import Alignment, CatalogEntry
 from nql.types.catalog import Conversion, TypeCatalog
 from nql.types.default_catalog import FLOAT, INT, DefaultTypeCatalog
-from nql.types.element import PrimitiveType
+from nql.types.element import ListType, PrimitiveType
 from nql.types.type import NqlType
 from nql.values import Value
 from tests.functions.signature_lookup import call_signature, positional
@@ -33,12 +35,15 @@ def _fold(values: list[Value]) -> Value:
     return None
 
 
-T = TypeVariable("T")
-
-
 def _scalar(*signatures: ScalarSignature) -> tuple[ScalarSignature, ...]:
     """`signatures`, declared by a scalar function of their own."""
     ScalarOp("f", signatures, takes_null_and_error_elements=False)
+    return signatures
+
+
+def _aggregate(*signatures: AggregateSignature) -> tuple[AggregateSignature, ...]:
+    """`signatures`, declared by an aggregate of their own."""
+    Aggregate("f", signatures, takes_error_elements=False)
     return signatures
 
 
@@ -221,6 +226,33 @@ def test_a_call_signature_holds_the_types_its_parameters_matched_and_the_result(
             raise AssertionError("no signature chosen")
 
 
+def test_a_variable_gives_the_result_the_type_it_matched() -> None:
+    rows = Alignment(CatalogEntry("rows"))
+    optional_item = NqlType(INT, optional=True)
+    argument = NqlType(ListType(rows, optional_item), optional=False)
+    declared: AggregateSignature = Signature(positional(operand=ListPattern(T)), T, _fold)
+    match choose_signature(_aggregate(declared), (argument,), _type_catalog()):
+        case SignatureChoice(signature=signature, conversions=conversions):
+            assert signature.parameter_types == (argument,)
+            assert signature.result == optional_item
+            assert conversions == (None,)
+        case NoSignature():
+            raise AssertionError("no signature chosen")
+
+
+def test_a_converted_list_argument_keeps_its_alignment() -> None:
+    rows = Alignment(CatalogEntry("rows"))
+    argument = NqlType(ListType(rows, _one(INT)), optional=False)
+    declared: AggregateSignature = Signature(positional(operand=ListPattern(FLOAT)), FLOAT, _fold)
+    match choose_signature(_aggregate(declared), (argument,), _type_catalog((INT, FLOAT))):
+        case SignatureChoice(signature=signature):
+            assert signature.parameter_types == (
+                NqlType(ListType(rows, _one(FLOAT)), optional=False),
+            )
+        case NoSignature():
+            raise AssertionError("no signature chosen")
+
+
 # --- declaration checks ---------------------------------------------------------
 
 
@@ -255,6 +287,22 @@ def test_a_call_signature_has_the_result_its_declared_pattern_gives() -> None:
     declared: ScalarSignature = Signature(positional(left=INT, right=INT), FLOAT, _add)
     _scalar(declared)
     assert CallSignature(declared, (_one(INT), _one(INT))).result == _one(FLOAT)
+    rows = Alignment(CatalogEntry("rows"))
+    argument = NqlType(ListType(rows, _one(INT)), optional=False)
+    variable: AggregateSignature = Signature(positional(operand=ListPattern(T)), T, _fold)
+    _aggregate(variable)
+    assert CallSignature(variable, (argument,)).result == _one(INT)
+
+
+def test_a_call_signature_has_an_operand_that_is_already_cast() -> None:
+    """`avg` takes a list of floats: a list of ints is cast before the
+    call signature, which does not convert."""
+    declared: AggregateSignature = Signature(positional(operand=ListPattern(FLOAT)), FLOAT, _fold)
+    _aggregate(declared)
+    rows = Alignment(CatalogEntry("rows"))
+    uncast = NqlType(ListType(rows, _one(INT)), optional=False)
+    with pytest.raises(AssertionError, match="do not match the types"):
+        CallSignature(declared, (uncast,))
 
 
 def test_a_call_signature_is_of_a_signature_that_a_function_declares() -> None:
