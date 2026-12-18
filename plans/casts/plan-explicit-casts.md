@@ -74,8 +74,8 @@ value per row of `K`, at depth `d = len(K)`.
    evaluated while the plan is built, and must give one value of type `type`
    per row of `K`. Accepted: `{t: float, v: 1::t}`, `float | 1::it`,
    `rows.{t: float, v: mark::t}`, `{t: float}.(1::t)`, `1::single([float])`.
-   Rejected: `[int, float].(1::it)` (one target per element of the list
-   literal: `the cast's target is not a type`, since its value is a list),
+   It must not depend on the row of `K`. Rejected: `[int, float].(1::it)` and
+   `[int].(1::it)` (`the cast's target depends on its row`),
    `rows.(mark::single(rows.(float)))` (`the cast's target reads data`). A field
    named like a type shadows it, as any name does: `{int: 1}.(2.0::int)` is
    `the cast's target is not a type`. The `type` namespace (`type.int`) is
@@ -109,25 +109,32 @@ value per row of `K`, at depth `d = len(K)`.
 - `ast_format.py` prints it.
 
 ### Executing the target while building (`nql/planner/lqp/target.py`, new)
-`type_of_target(target_lqp, context, catalog) -> TypeValue | AnnotationError`:
-1. The target's cardinality is `K`'s, alignments included; else `the cast's
-   target is not a type` (also for an element kind other than `type`).
-2. Walk the target's LQP. A `LiftNode`'s donor is not followed: a lift reads
-   only its donor's lengths. Reaching a `ScanNode` any other way: `the cast's
-   target reads data`.
-3. Stand-ins for the rows of `K`: every donor reached in step 2 that itself
-   reaches a `ScanNode` is given, before execution, a value of nested
-   one-element lists, `depth` levels deep for the deepest lift onto it, whose
-   innermost element is an error value (it is never read, by step 2). A donor
-   that reads no data (a list literal) is executed as it is.
-4. Execute the target with the ordinary `Executor`, its memo pre-seeded with
-   the stand-ins (a new keyword argument, `Executor(catalog, known={...})`).
-   The value is `len(K)` levels of one-element lists around one value: unwrap.
-5. An error value: annotation error with its message (`1::list(int? ?)` ->
-   `type 'int?' is already optional`). Otherwise the `TypeValue`.
-So the target is executed exactly as any expression, with `K` standing in as
-one row that holds no data; the result is the same at every row because the
-target reads nothing that differs between rows.
+Review round 2 prototyped this (variant B, 47 targets).
+`type_of_target(target_lqp, scope, catalog) -> TypeValue`, raising
+`AnnotationError`:
+1. The target's cardinality is `K`'s, alignments included, its element kind
+   `type` and not optional; else `the cast's target is not a type`.
+2. Row sources: the inputs of the scope's contexts that add an axis to `K`
+   (from `Scope.records`: each context whose depth exceeds the previous one's).
+3. Walk the target's LQP (through `lqp/visitor.py`'s slots). A `LiftNode`'s
+   donor is recorded, with the deepest lift's `depth`, and not followed: a lift
+   reads only its donor's lengths. Reaching a row source other than as a donor:
+   `the cast's target depends on its row` (`[int, float].(1::it)`,
+   `rows.(mark::mark)` is caught earlier as not a type). Reaching a `ScanNode`:
+   `the cast's target reads data`.
+4. Stand-ins: each recorded donor that the walk did not also reach as a value
+   is given, in the executor's memo before execution, nested one-element lists
+   `depth` levels deep around an error value (never read: step 3). A donor
+   also reached as a value is executed like any node.
+5. Execute with the ordinary `Executor`, its memo pre-seeded
+   (`Executor(catalog, known={...})`, a new keyword argument). Unwrap `len(K)`
+   levels of one-element lists. An error value: annotation error with its
+   message (`1::list(int? ?)` -> `type 'int?' is already optional`).
+So the target means what it means anywhere; `K` stands in as one row that the
+target cannot read. Known over-rejection, accepted for now:
+`[int, float] | ts => ts.(1::single([float][count(ts) > 1]))`.
+Language point to tell the owner: a target that names the row of `K` is an
+error even where every row gives the same type (`[int].(1::it)`).
 
 ### Builder (`Builder._visit_cast`)
 1. Build the operand and the target in `scope`.
@@ -189,11 +196,21 @@ wording, recommended; owner to confirm).
 
 ### Tooling and web files
 - `nql/tooling/type_spans.py`: a `Cast` case.
+- `nql/tooling/plan_graph.py`: kind `cast`, exporting raw `cast_if` and `depth`.
 - `web/lib/nqlLanguage.ts`: highlight `::?` and `list(…)` targets as types.
-- `web/app/globals.css`: style the `cast_if` kind like `cast`.
+- `tests/planner/lqp/test_lqp_nodes.py`: drop the `cast_if_before_explicit_casts`
+  case; add the new invariants (one: the element is a primitive).
+- Check `tests/type_checked_executor.py` and
+  `tests/exec/test_executor/raw_executor.py` against `Executor(known=…)`.
 
 ### Docs and site
 - `docs/README.md`: the Casts row's summary.
+- `docs/language/precedence.md`: `::` and `::?` with `!` and `?`.
+- `docs/language/group.md`: "Not implemented yet: Grouping by a cast" goes; its
+  example's `date` is rewritten.
+- `AGENTS.md` Architecture: the LQP builder executes a cast's target.
+- `casts.md`: `x::type.int` would parse as `(x::type).int`; the planned `type`
+  namespace is written `x::(type.int)`.
 - `casts.md` examples use `date`, which does not exist: rewrite on the casts
   catalog. Planned section records the `type` namespace (owner, 2026-12-12).
 - `docs/language/casts.md`: rewrite to the semantics above, `status: partial`;
@@ -270,7 +287,17 @@ wording, recommended; owner to confirm).
 | `1::single([float])` | `1.0` |
 | `rows.(1::single([float]))` | `[1.0, 1.0]` |
 | `rows.({t: float}.(mark::t))` | `[7.0, 8.0]` |
-| `[int, float].(1::it)` | annotation error `the cast's target is not a type` |
+| `[int, float].(1::it)` | annotation error `the cast's target depends on its row` |
+| `[int].(1::it)` | annotation error `the cast's target depends on its row` |
+| `[1, 2].(it::float)` | `[1.0, 2.0]` |
+| `[1, 2].(float \| t => rows.(mark::t))` | `[[7.0, 8.0], [7.0, 8.0]]` |
+| `rows.(1::single([float][count([1, 2].(float)) > 1]))` | `[1.0, 1.0]` |
+| `rows.(bonus!::float)` | raises `'!' found null` |
+| `rows.bonus!::list(float)` | annotation error: `rows.bonus` is never null (as `rows.bonus!` on main) |
+| `rows.(bonus.(it::float))` | `[2.0, null]` |
+| `int::text` | annotation error `no conversion from type to text` |
+| `rows.(mark::?int!)` | `[7, 8]` |
+| `1::int?` as a value of type `type`: `1::(int?)` | `1`, type `int?` |
 | `rows.(mark::single(rows.(float)))` | annotation error `the cast's target reads data` |
 | `rows[false].(mark::float)` | `[]` |
 | `{int: 1}.(2.0::int)` | annotation error `the cast's target is not a type` |
