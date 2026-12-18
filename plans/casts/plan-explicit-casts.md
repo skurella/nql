@@ -115,7 +115,12 @@ Review round 2 prototyped this (variant B, 47 targets).
 1. The target's cardinality is `K`'s, alignments included, its element kind
    `type` and not optional; else `the cast's target is not a type`.
 2. Row sources: the inputs of the scope's contexts that add an axis to `K`
-   (from `Scope.records`: each context whose depth exceeds the previous one's).
+   (from `Scope.records`: each context whose depth exceeds the previous one's),
+   and the input of every `InputFrame` pushed in such a context (review round
+   3: `group`'s `into:` reads its rows through the group's `value`, not the
+   context's input). A row source that is itself a scan gives `depends on its
+   row` (`rows.(1::(mark.(float)))`, `[1, 2].(1::(it.(float)))`: known
+   over-rejections).
 3. Walk the target's LQP (through `lqp/visitor.py`'s slots). A `LiftNode`'s
    donor is recorded, with the deepest lift's `depth`, and not followed: a lift
    reads only its donor's lengths. Reaching a row source other than as a donor:
@@ -128,7 +133,8 @@ Review round 2 prototyped this (variant B, 47 targets).
    also reached as a value is executed like any node.
 5. Execute with the ordinary `Executor`, its memo pre-seeded
    (`Executor(catalog, known={...})`, a new keyword argument). Unwrap `len(K)`
-   levels of one-element lists. An error value: annotation error with its
+   levels of one-element lists; an unwrap that fails is `the cast's target
+   depends on its row`. An error value: annotation error with its
    message (`1::list(int? ?)` -> `type 'int?' is already optional`).
 So the target means what it means anywhere; `K` stands in as one row that the
 target cannot read. Known over-rejection, accepted for now:
