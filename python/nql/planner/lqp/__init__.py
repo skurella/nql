@@ -26,7 +26,7 @@ from nql.types.type import (
     element_kind,
     element_of,
     is_optional_at,
-    is_optional_from,
+    optional_at,
     present_at,
     relative_field_type,
     same_kind,
@@ -58,66 +58,78 @@ class LiteralNode(AbstractLQPNode):
 
 
 @dataclass(eq=False)
-class ProjectionNode(AbstractLQPNode):
-    """Assembles a struct from a set of named fields. Covers both struct
-    literals and projections over a named input — both lower to this node.
-    For singleton output (the cardinality of `output_type` is empty), `input` is
-    None and the fields reach their data through FieldAccessNodes (or
-    direct edges for sibling refs). For table output, `input` carries
-    the producing LQP node and serves as a uniform shape source — used
-    by the executor when fields don't naturally cover the input
-    (`customers.{}`) and as the donor for the lifts of names and literals
-    in its fields. Its cardinality is the output's.
-
-    Only a projection without fields may have an input with more axes than
-    its output; it then gives one empty struct per row of the output's
-    axes. That is the donor for a step whose elements are themselves
-    lists. For example, with `t = [[1, 2], [], [3]]` of type `int[][]`,
-    `t.{n: count(it)}` projects over `t`'s first axis only, one axis past
-    the enclosing context, and gives `[{n: 2}, {n: 0}, {n: 1}]`. Its
-    input and the donor for its lifts must be at that one axis: `t` itself
-    is at two, and a literal lifted to `t` would be too. So the builder
-    takes `ProjectionNode(fields=(), input=t)`, giving `[{}, {}, {}]`, as
-    the input of `{n: count(it)}`, whose input and output then have the
-    same cardinality."""
+class StructNode(AbstractLQPNode):
+    """A struct `{...}`: one struct per row of its cardinality `K`, from the
+    values its fields have in that row. Built for a struct literal, the
+    struct of a struct projection and a function argument's struct. Every
+    field starts with `K`. A struct without fields has nothing to give its
+    rows, so it is one struct, at `K = ()`; the builder lifts it to a longer
+    context, as it lifts a literal."""
 
     fields: tuple[tuple[str, LQPNode], ...]
-    input: LQPNode | None
+
+    @staticmethod
+    def empty() -> StructNode:
+        """The struct `{}`."""
+        return StructNode(output_type=NqlType(StructType(fields=()), optional=False), fields=())
 
     def __post_init__(self) -> None:
         output_cardinality = cardinality_of(self.output_type)
-        if output_cardinality:
-            assert self.input is not None, (
-                f"a projection with table output {output_cardinality} needs an input"
+        if not self.fields:
+            assert not output_cardinality, (
+                f"a struct without fields is one struct, not one per row of {output_cardinality}"
             )
-        else:
-            assert self.input is None, (
-                "a projection with single-struct output takes no input, got one at "
-                f"{cardinality_of(self.input.output_type)}"
-            )
-        if self.input is not None:
-            input_cardinality = cardinality_of(self.input.output_type)
-            if self.fields:
-                assert same_cardinality(input_cardinality, output_cardinality), (
-                    f"ProjectionNode input {input_cardinality} differs from output "
-                    f"{output_cardinality}"
-                )
-            else:
-                assert same_cardinality(
-                    input_cardinality[: len(output_cardinality)], output_cardinality
-                ), (
-                    f"ProjectionNode input {input_cardinality} does not start with output "
-                    f"{output_cardinality}"
-                )
-        assert not element_of(self.output_type).optional, "ProjectionNode output struct is optional"
+        assert not element_of(self.output_type).optional, "StructNode output struct is optional"
         for name, field in self.fields:
             field_cardinality = cardinality_of(field.output_type)
             assert same_cardinality(
                 field_cardinality[: len(output_cardinality)], output_cardinality
             ), (
-                f"ProjectionNode field {name!r} at {field_cardinality} "
+                f"StructNode field {name!r} at {field_cardinality} "
                 f"does not start with output {output_cardinality}"
             )
+
+
+@dataclass(eq=False)
+class ProjectionNode(AbstractLQPNode):
+    """A projection step, `input.(value)` or `input.{...}`: one value per row
+    of the first `depth` axes of `input`, the value `value` has in that row.
+    `value` is built once per row of those axes, the enclosing context `K`
+    of its body, so its cardinality starts with `K`, and the output is
+    `value`'s type. For `x.{...}`, `value` is the struct's `StructNode`.
+
+    `input` has more axes than `depth` when the step's elements are
+    themselves lists. For example, with `t = [[1, 2], [], [3]]` of type
+    `int[][]`, `t.{n: count(it)}` projects over `t`'s first axis only and
+    gives `[{n: 2}, {n: 0}, {n: 1}]`: its depth is 1.
+
+    Where `input`'s row is null the output is null, whatever `value` holds
+    there (docs/language/optional-values.md). So where `input` is optional
+    at `depth`, one optional value per row or a list's optional element, the
+    output is `value`'s type made optional, and the builder builds `value`
+    over `input!`."""
+
+    input: LQPNode
+    value: LQPNode
+    depth: int
+
+    def __post_init__(self) -> None:
+        input_cardinality = cardinality_of(self.input.output_type)
+        value_cardinality = cardinality_of(self.value.output_type)
+        assert self.depth <= len(input_cardinality), (
+            f"ProjectionNode depth {self.depth} is past its input's cardinality"
+        )
+        context = input_cardinality[: self.depth]
+        assert same_cardinality(value_cardinality[: self.depth], context), (
+            f"ProjectionNode value at {value_cardinality} does not start with its input's "
+            f"first {self.depth} axes {context}"
+        )
+        output = self.value.output_type
+        if is_optional_at(self.input.output_type, self.depth):
+            output = optional_at(output, self.depth)
+        assert same_type(self.output_type, output), (
+            "ProjectionNode output is not its value's type, made optional where its input is"
+        )
 
 
 @dataclass(eq=False)
@@ -207,23 +219,27 @@ class FieldAccessNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class LiftNode(AbstractLQPNode):
-    """Materializes a producer at the cardinality of `donor`, followed by the
-    producer's levels past `zip_depth`.
+    """Materializes a producer at the first `depth` levels of `donor`'s
+    cardinality, followed by the producer's levels past `zip_depth`.
 
     The first `zip_depth` levels of producer and donor are paired (zipped);
-    the producer is repeated (broadcast) over the donor's remaining levels.
-    The executor reads only the donor value's lengths; the donor's data is
-    otherwise irrelevant to the lifted result.
+    the producer is repeated (broadcast) over the donor's next levels, up to
+    `depth`. The executor reads only the donor value's lengths; the donor's
+    data is otherwise irrelevant to the lifted result.
     """
 
     producer: LQPNode
     donor: LQPNode
     zip_depth: int
+    depth: int
 
     def __post_init__(self) -> None:
         producer_cardinality = cardinality_of(self.producer.output_type)
-        donor_cardinality = cardinality_of(self.donor.output_type)
-        assert 0 <= self.zip_depth < len(donor_cardinality), (
+        donor_cardinality = cardinality_of(self.donor.output_type)[: self.depth]
+        assert self.depth <= len(cardinality_of(self.donor.output_type)), (
+            f"LiftNode depth {self.depth} is past its donor's cardinality"
+        )
+        assert 0 <= self.zip_depth < self.depth, (
             f"zip_depth {self.zip_depth} leaves no donor level to add to {donor_cardinality}"
         )
         assert same_cardinality(
@@ -297,9 +313,9 @@ class FilterNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class GroupByNode(AbstractLQPNode):
-    """Partitions `input` rows by `key`, a projection over `input` giving one
-    key struct per row. Each output row is `{key, value}`: the group's key
-    struct, and `value`, a nested table of the group's rows. The node's
+    """Partitions `input` rows by `key`, one key struct per row of `input`.
+    Each output row is `{key, value}`: the group's key struct, and `value`,
+    a nested table of the group's rows. The node's
     `output_type` is load-bearing: `value` rows keep exactly the input fields
     listed by `value`'s type, which `group`'s declaration decides.
 
@@ -325,10 +341,12 @@ class GroupByNode(AbstractLQPNode):
         assert same_cardinality(input_cardinality[:-1], context), (
             f"GroupByNode input {input_cardinality} is not one axis past its context {context}"
         )
-        assert not is_optional_from(self.input.output_type, len(context)), (
-            "GroupByNode input is an optional list or has optional elements"
+        assert not element_of(self.input.output_type).optional, (
+            "GroupByNode input has optional elements"
         )
-        assert not output_cardinality[-1].optional, "GroupByNode groups list is optional"
+        assert output_cardinality[-1].optional == input_cardinality[-1].optional, (
+            "GroupByNode groups list is not optional exactly where its input's is"
+        )
         assert not has_alignment(input_cardinality, output_cardinality[-1].alignment), (
             f"GroupByNode output {output_cardinality} does not mint a fresh alignment "
             f"for its groups (input {input_cardinality})"
@@ -407,12 +425,11 @@ class FlattenNode(AbstractLQPNode):
             f"FlattenNode input {input_cardinality} does not have two axes past its "
             f"context {context}"
         )
-        # The list at K is present (inner lists past it may be null), and so
-        # is the concatenated list.
-        assert not is_optional_at(self.input.output_type, len(context)), (
-            "FlattenNode input is an optional list"
-        )
-        assert not output_cardinality[-1].optional, "FlattenNode output list is optional"
+        # The concatenated list is optional exactly where the list at K is;
+        # inner lists past it may be null.
+        assert output_cardinality[-1].optional == is_optional_at(
+            self.input.output_type, len(context)
+        ), "FlattenNode output list is not optional exactly where its input's is"
         # The concatenated list has a fresh alignment.
         assert not has_alignment(input_cardinality, output_cardinality[-1].alignment), (
             f"FlattenNode output {output_cardinality} does not mint a fresh "
@@ -451,11 +468,12 @@ class FunctionNode(AbstractLQPNode):
         # elements and types the output.
         function = self.signature.declared_by
         assert any(signature is self.signature for signature in function.signatures), (
-            f"FunctionNode signature {self.signature.parameters} is not one of {function.name}'s"
+            f"FunctionNode signature {self.signature.parameter_types}"
+            f" is not one of {function.name}'s"
         )
         argument_elements = tuple(element_kind(argument.output_type) for argument in self.arguments)
-        assert argument_elements == self.signature.parameters, (
-            f"FunctionNode signature {self.signature.parameters}"
+        assert argument_elements == self.signature.parameter_types, (
+            f"FunctionNode signature {self.signature.parameter_types}"
             f" does not take its arguments {argument_elements}"
         )
         assert element_kind(self.output_type) == self.signature.result, (
@@ -484,8 +502,9 @@ class AggregateNode(AbstractLQPNode):
     starts with `K` and is longer; any axes past the folded one belong to
     its elements. `signature` is its aggregate's (`declared_by`) for those
     elements (`signature_for`). The output's cardinality starts with `K`
-    too, and its type per row of `K` is the signature's `result`, which may
-    be a list (`single`), whose axes then follow `K`. The result's first
+    too, and its type per row of `K` is the signature's `result`, made
+    optional when the folded list is, which may be a list (`single`), whose
+    axes then follow `K`. The result's first
     lists (`first_lists`) leave the rows of the folded list they were in, so
     the node mints a fresh alignment for each, one per alignment they had;
     what is inside them keeps its alignments."""
@@ -509,13 +528,13 @@ class AggregateNode(AbstractLQPNode):
     def __post_init__(self) -> None:
         operand_type = self.operand.output_type
         operand_cardinality = cardinality_of(operand_type)
-        # The operand has a list past `K` to fold, which is not optional.
+        # The operand has a list past `K` to fold, which may be optional.
         depth = self.context_depth
         assert depth < len(operand_cardinality), (
             f"AggregateNode output {cardinality_of(self.output_type)} "
             f"leaves nothing of operand {operand_cardinality} to fold"
         )
-        assert not is_optional_at(operand_type, depth), "AggregateNode folds an optional list"
+        optional_list = is_optional_at(operand_type, depth)
 
         # The signature is for the folded list's elements, and its result is
         # the output per row of `K` apart from alignments. Whether it is the
@@ -528,6 +547,9 @@ class AggregateNode(AbstractLQPNode):
         )
         result = self.signature.result
         output_per_row = strip(self.output_type, depth)
+        # Of an optional list, the output is null where the list is.
+        if optional_list:
+            result = NqlType(result.kind, optional=True)
         assert same_type(output_per_row, result, alignments=False), (
             f"AggregateNode output {self.output_type} is not its signature's result: {result}"
         )
@@ -608,10 +630,14 @@ class CastNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class CoalesceNode(AbstractLQPNode):
-    """`value ?? fallback`: per row of the enclosing context `K`, `value`
-    where it is present, otherwise `fallback`. Both are one value per row
-    of `K`, of the same element type: the builder casts a side whose element
-    converts to the other's."""
+    """`value ?? fallback`: per value resolved, `value` where it is present,
+    otherwise `fallback`. The values resolved are those at the outermost
+    optional level of `value` going inward from the enclosing context `K`:
+    one per row of `K`, or, in a list that is not optional, the values at
+    its first optional level.
+    Both sides have the output's cardinality, of the same element type: the
+    builder lifts the fallback, one value per row of `K`, to each value
+    resolved, and casts a side whose element converts to the other's."""
 
     value: LQPNode
     fallback: LQPNode
@@ -637,9 +663,10 @@ class CoalesceNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class HasValueNode(AbstractLQPNode):
-    """`has_value(operand)`: per row of the enclosing context `K`, whether
-    `operand` is present there. `K` is the output's cardinality; the operand
-    is one value or one list per row of `K`."""
+    """`has_value(operand)`: per value at the outermost optional level of
+    `operand` going inward from the enclosing context `K`, whether it is
+    present. That level is the output's cardinality; the operand is one
+    value or one list per row of it."""
 
     operand: LQPNode
 
@@ -656,9 +683,10 @@ class HasValueNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class AssertPresentNode(AbstractLQPNode):
-    """`operand!`: `operand` with its value `depth` levels in, one value or
-    one list per row of the enclosing context `K`, present; null there is
-    an execution error."""
+    """`operand!`: `operand` with its value `depth` levels in present; null
+    there is an execution error. `depth` is the outermost optional level of
+    `operand` going inward from the enclosing context `K`: `K`'s depth, or
+    deeper on a list that is not optional."""
 
     operand: LQPNode
     depth: int
@@ -677,6 +705,7 @@ class AssertPresentNode(AbstractLQPNode):
 type LQPNode = (
     LiteralNode
     | ListLiteralNode
+    | StructNode
     | ProjectionNode
     | FieldAccessNode
     | LiftNode

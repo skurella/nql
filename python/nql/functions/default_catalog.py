@@ -32,10 +32,10 @@ from nql.functions.kernels import (
     ScalarApply,
     ScalarOp,
 )
-from nql.functions.signatures import Signature
+from nql.functions.signatures import Parameter, Signature, positional_parameter
 from nql.types.default_catalog import FLOAT, INT, TEXT
 from nql.types.element import BOOL, TYPE, PrimitiveType
-from nql.values import TypeValue, Value, error_among
+from nql.values import ListKind, TypeValue, Value, error_among
 
 
 @overload
@@ -110,9 +110,14 @@ def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
     return apply
 
 
-# The names of an operator's parameters, and of an aggregate's.
-_LEFT_RIGHT = ("left", "right")
-_OPERAND = ("operand",)
+def _operands(left: PrimitiveType, right: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
+    """The parameters of a binary operator."""
+    return (positional_parameter("left", left), positional_parameter("right", right))
+
+
+def _operand(element: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
+    """The parameter of a unary operator or of an aggregate."""
+    return (positional_parameter("operand", element),)
 
 
 def _arithmetic_signatures(
@@ -120,8 +125,8 @@ def _arithmetic_signatures(
 ) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
     """Two ints give an int, two floats a float."""
     return (
-        Signature((INT, INT), INT, _typed(int, operation), parameter_names=_LEFT_RIGHT),
-        Signature((FLOAT, FLOAT), FLOAT, _typed(float, operation), parameter_names=_LEFT_RIGHT),
+        Signature(_operands(INT, INT), INT, _typed(int, operation)),
+        Signature(_operands(FLOAT, FLOAT), FLOAT, _typed(float, operation)),
     )
 
 
@@ -130,8 +135,8 @@ def _comparison_signatures(
 ) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
     """Two ints or two floats give a bool."""
     return (
-        Signature((INT, INT), BOOL, _typed(int, operation), parameter_names=_LEFT_RIGHT),
-        Signature((FLOAT, FLOAT), BOOL, _typed(float, operation), parameter_names=_LEFT_RIGHT),
+        Signature(_operands(INT, INT), BOOL, _typed(int, operation)),
+        Signature(_operands(FLOAT, FLOAT), BOOL, _typed(float, operation)),
     )
 
 
@@ -141,9 +146,14 @@ def _equality_signatures(
     """Two ints, two floats, two texts or two bools give a bool."""
     return (
         *_comparison_signatures(operation),
-        Signature((TEXT, TEXT), BOOL, _typed(str, operation), parameter_names=_LEFT_RIGHT),
-        Signature((BOOL, BOOL), BOOL, _typed(bool, operation), parameter_names=_LEFT_RIGHT),
+        Signature(_operands(TEXT, TEXT), BOOL, _typed(str, operation)),
+        Signature(_operands(BOOL, BOOL), BOOL, _typed(bool, operation)),
     )
+
+
+def _list_of(item: TypeValue) -> Value:
+    """The list type of items of type `item`: `list(int)` of `int`."""
+    return TypeValue(ListKind(item), optional=False)
 
 
 def _optional(type_value: TypeValue) -> Value:
@@ -163,8 +173,8 @@ SCALAR_FUNCTIONS: dict[str, ScalarFunction] = {
         "-",
         (
             *_arithmetic_signatures(operator.sub),
-            Signature((INT,), INT, _typed(int, operator.neg), parameter_names=_OPERAND),
-            Signature((FLOAT,), FLOAT, _typed(float, operator.neg), parameter_names=_OPERAND),
+            Signature(_operand(INT), INT, _typed(int, operator.neg)),
+            Signature(_operand(FLOAT), FLOAT, _typed(float, operator.neg)),
         ),
         takes_null_and_error_elements=False,
     ),
@@ -175,16 +185,14 @@ SCALAR_FUNCTIONS: dict[str, ScalarFunction] = {
     "/": ScalarFunction(
         "/",
         (
-            Signature((INT, INT), FLOAT, _typed(int, _apply_div), parameter_names=_LEFT_RIGHT),
-            Signature(
-                (FLOAT, FLOAT), FLOAT, _typed(float, _apply_div), parameter_names=_LEFT_RIGHT
-            ),
+            Signature(_operands(INT, INT), FLOAT, _typed(int, _apply_div)),
+            Signature(_operands(FLOAT, FLOAT), FLOAT, _typed(float, _apply_div)),
         ),
         takes_null_and_error_elements=False,
     ),
     "//": ScalarFunction(
         "//",
-        (Signature((INT, INT), INT, _typed(int, _apply_floordiv), parameter_names=_LEFT_RIGHT),),
+        (Signature(_operands(INT, INT), INT, _typed(int, _apply_floordiv)),),
         takes_null_and_error_elements=False,
     ),
     # Floored, like `//`, so `a = (a // b) * b + a % b` holds for ints.
@@ -211,22 +219,34 @@ SCALAR_FUNCTIONS: dict[str, ScalarFunction] = {
     ),
     "and": ScalarFunction(
         "and",
-        (Signature((BOOL, BOOL), BOOL, _logical(deciding=False), parameter_names=_LEFT_RIGHT),),
+        (Signature(_operands(BOOL, BOOL), BOOL, _logical(deciding=False)),),
         takes_null_and_error_elements=True,
     ),
     "or": ScalarFunction(
         "or",
-        (Signature((BOOL, BOOL), BOOL, _logical(deciding=True), parameter_names=_LEFT_RIGHT),),
+        (Signature(_operands(BOOL, BOOL), BOOL, _logical(deciding=True)),),
         takes_null_and_error_elements=True,
     ),
     "not": ScalarFunction(
         "not",
-        (Signature((BOOL,), BOOL, _typed(bool, operator.not_), parameter_names=_OPERAND),),
+        (Signature(_operand(BOOL), BOOL, _typed(bool, operator.not_)),),
         takes_null_and_error_elements=False,
     ),
     "?": ScalarFunction(
         "?",
-        (Signature((TYPE,), TYPE, _typed(TypeValue, _optional), parameter_names=_OPERAND),),
+        (Signature(_operand(TYPE), TYPE, _typed(TypeValue, _optional)),),
+        takes_null_and_error_elements=False,
+    ),
+    "list": ScalarFunction(
+        "list",
+        (
+            Signature(
+                # The type of the list's items.
+                (positional_parameter("item", TYPE),),
+                TYPE,
+                _typed(TypeValue, _list_of),
+            ),
+        ),
         takes_null_and_error_elements=False,
     ),
 }
@@ -308,7 +328,7 @@ def _same_numeric_signatures(
     )
     for element, value_class in value_classes:
         fold = _typed_fold(value_class, fold_for(value_class))
-        signatures.append(Signature((element,), element, fold, parameter_names=_OPERAND))
+        signatures.append(Signature(_operand(element), element, fold))
     return tuple(signatures)
 
 
@@ -341,21 +361,19 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
     # A list of ints gets an implicit cast to float.
     "avg": ScalarAggregateFunction(
         "avg",
-        signatures=(
-            Signature((FLOAT,), FLOAT, _typed_fold(float, _apply_avg), parameter_names=_OPERAND),
-        ),
+        signatures=(Signature(_operand(FLOAT), FLOAT, _typed_fold(float, _apply_avg)),),
         optional_result=True,
         takes_error_elements=False,
     ),
     "any": ScalarAggregateFunction(
         "any",
-        signatures=(Signature((BOOL,), BOOL, _apply_any, parameter_names=_OPERAND),),
+        signatures=(Signature(_operand(BOOL), BOOL, _apply_any),),
         optional_result=False,
         takes_error_elements=True,
     ),
     "all": ScalarAggregateFunction(
         "all",
-        signatures=(Signature((BOOL,), BOOL, _apply_all, parameter_names=_OPERAND),),
+        signatures=(Signature(_operand(BOOL), BOOL, _apply_all),),
         optional_result=False,
         takes_error_elements=True,
     ),

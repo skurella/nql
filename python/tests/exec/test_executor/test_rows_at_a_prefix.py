@@ -1,4 +1,4 @@
-"""Projection and filter nodes evaluated at fewer axes than their input:
+"""Projection, lift and filter nodes evaluated at fewer axes than their input:
 the rows of a step whose elements are themselves lists."""
 
 from nql.catalog import SchemaCatalog
@@ -31,10 +31,6 @@ def bools_type(cardinality: Cardinality) -> NqlType:
     return wrap(NqlType(BOOL, optional=False), cardinality)
 
 
-def empty_struct(cardinality: Cardinality) -> NqlType:
-    return wrap(NqlType(StructType(fields=()), optional=False), cardinality)
-
-
 def _executor() -> tuple[Executor, lqp.ScanNode, lqp.ScanNode]:
     catalog = SchemaCatalog()
     catalog.register("rows", rows_type((a, b)), ROWS)
@@ -44,10 +40,29 @@ def _executor() -> tuple[Executor, lqp.ScanNode, lqp.ScanNode]:
     return Executor(catalog), rows, keeps
 
 
-def test_projection_without_fields_gives_one_struct_per_list() -> None:
+def seven() -> lqp.LiteralNode:
+    return lqp.LiteralNode(output_type=NqlType(INT, optional=False), value=7)
+
+
+def per_list(input_lqp: lqp.LQPNode, cardinality: Cardinality) -> lqp.ProjectionNode:
+    """`7` lifted to the first axes of `input_lqp`, `cardinality`, and
+    projected over them: one `7` per list at the next axis."""
+    output_type = wrap(NqlType(INT, optional=False), cardinality)
+    lift = lqp.LiftNode(
+        output_type=output_type,
+        producer=seven(),
+        donor=input_lqp,
+        zip_depth=0,
+        depth=len(cardinality),
+    )
+    return lqp.ProjectionNode(
+        output_type=output_type, input=input_lqp, value=lift, depth=len(cardinality)
+    )
+
+
+def test_projection_and_lift_give_one_value_per_list() -> None:
     executor, rows, _ = _executor()
-    per_list = lqp.ProjectionNode(output_type=empty_struct((a,)), fields=(), input=rows)
-    assert executor.execute(per_list) == [{}, {}, {}]
+    assert executor.execute(per_list(rows, (a,))) == [7, 7, 7]
 
 
 def test_filter_keeps_or_drops_whole_lists() -> None:
@@ -58,8 +73,8 @@ def test_filter_keeps_or_drops_whole_lists() -> None:
 
 def test_filter_at_a_middle_axis_and_projection_over_three_axes() -> None:
     # `deep @ (a, b, c)`: the predicate at `(a, b)` keeps or drops the lists
-    # at axis `c`, an empty one included; a projection without fields at
-    # `(a, b)` gives one struct per such list.
+    # at axis `c`, an empty one included; a projection and a lift at
+    # `(a, b)` give one value per such list.
     c = fresh()
     catalog = SchemaCatalog()
     catalog.register("deep", rows_type((a, b, c)), [[[{"x": 1}], []], [], [[{"x": 2}, {"x": 3}]]])
@@ -67,7 +82,6 @@ def test_filter_at_a_middle_axis_and_projection_over_three_axes() -> None:
     deep = lqp.ScanNode(output_type=rows_type((a, b, c)), key="deep")
     keeps = lqp.ScanNode(output_type=bools_type((a, b)), key="keeps")
     kept = lqp.FilterNode(output_type=rows_type((a, fresh(), c)), input=deep, predicate=keeps)
-    per_list = lqp.ProjectionNode(output_type=empty_struct((a, b)), fields=(), input=deep)
     executor = Executor(catalog)
     assert executor.execute(kept) == [[[]], [], [[{"x": 2}, {"x": 3}]]]
-    assert executor.execute(per_list) == [[{}, {}], [], [{}]]
+    assert executor.execute(per_list(deep, (a, b))) == [[7, 7], [], [7]]

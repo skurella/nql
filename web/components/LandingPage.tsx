@@ -304,12 +304,13 @@ export default function LandingPage({ turnstileSiteKey }: { turnstileSiteKey: st
             </div>
             <div className="codeBlock fadeUp">
               <pre>{`%0 = literal 1 : int
-%1 = projection {a: %0} : {a: int}
+%1 = struct {a: %0} : {a: int}
 `}<span className="sc">-- %2 is shared: b and c's left operand both reference it</span>{`
 %2 = field_access %1 "a" : int
 %3 = literal 2 : int
-%4 = function + %2 %3 : int
-%5 = projection {b: %2, c: %4} : {b: int, c: int}`}</pre>
+%4 = function + (%2, %3) : int
+%5 = struct {b: %2, c: %4} : {b: int, c: int}
+%6 = projection %5 over %1 depth 0 : {b: int, c: int}`}</pre>
             </div>
             <p className="prose" style={{ marginTop: "0.65rem" }}>
               SSA output for <code>{"{a: 1}.{b: a, c: b + 2}"}</code>. Toggle "Show query plan" in the
@@ -337,7 +338,7 @@ export default function LandingPage({ turnstileSiteKey }: { turnstileSiteKey: st
                 { dot: "dotDone",   name: "Executor",              desc: "Struct evaluation, catalog-backed scans, arithmetic",          status: "statusDone",   label: "Done"    },
                 { dot: "dotDone",   name: "Table primitives",      desc: "Scan, filter, project, list literals; nested tables; cross-scope access",     status: "statusDone",   label: "Done"    },
                 { dot: "dotDone",   name: "Aggregates & grouping", desc: <><code>count</code>, <code>single</code>, <code>sum</code>, <code>avg</code>, <code>min</code>, <code>max</code>, <code>any</code>, <code>all</code>, <code>group</code>, <code>flatten</code></>,                                             status: "statusDone",   label: "Done"    },
-                { dot: "dotSoon",   name: "Optional values",       desc: <><code>T?</code>, propagation, <code>??</code>, <code>!</code>, <code>has_value</code></>,                                     status: "statusSoon",   label: "Next"    },
+                { dot: "dotDone",   name: "Optional values",       desc: <><code>T?</code>, propagation, <code>??</code>, <code>!</code>, <code>has_value</code></>,                                     status: "statusDone",   label: "Done"    },
                 { dot: "dotSoon",   name: "Semi-structured data",  desc: <><code>dyn</code> type, type casting, lazy annotation</>,                                                                             status: "statusSoon",   label: "Next"    },
                 { dot: "dotFuture", name: "Recursion",             desc: "Graph traversal",                                                                                                                     status: "statusFuture", label: "Planned" },
                 { dot: "dotFuture", name: "Ordering & slicing",    desc: <><code>sort</code>, slice notation <code>[:n]</code>, <code>ordered_table</code> type</>,                                        status: "statusFuture", label: "Planned" },

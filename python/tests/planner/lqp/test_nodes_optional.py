@@ -104,9 +104,9 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
     ),
     "field_access_drops_optional": lambda: lqp.FieldAccessNode(_int(), rows(optional=True), "x"),
     "lift_drops_optional": lambda: lqp.LiftNode(
-        _int(_axis(a)), ints(optional=True), ints(_axis(a)), 0
+        _int(_axis(a)), ints(optional=True), ints(_axis(a)), 0, 1
     ),
-    "projection_output_optional": lambda: lqp.ProjectionNode(_row(optional=True), (), None),
+    "struct_output_optional": lambda: lqp.StructNode(_row(optional=True), (("x", ints()),)),
     "filter_drops_element_optional": lambda: lqp.FilterNode(
         _int(_axis(b)), ints(_axis(a), optional=True), bools(_axis(a))
     ),
@@ -116,19 +116,19 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
     "filter_on_optional_predicate": lambda: lqp.FilterNode(
         _int(_axis(b)), ints(_axis(a)), bools(_axis(a), optional=True)
     ),
-    "aggregate_folds_optional_list": lambda: lqp.AggregateNode(
+    "aggregate_of_optional_list_is_present": lambda: lqp.AggregateNode(
         _int(), _aggregate_signature(_sum(), INT), ints(_axis(a, optional=True))
     ),
     "aggregate_folds_optional_elements": lambda: lqp.AggregateNode(
         _int(), _aggregate_signature(_sum(), INT), ints(_axis(a), optional=True)
     ),
-    "flatten_of_optional_list": lambda: lqp.FlattenNode(
+    "flatten_of_optional_list_is_present": lambda: lqp.FlattenNode(
         _int(_axis(Alignment(Minted.ROWS))), ints(_axis(a, optional=True), _axis(b))
     ),
     "flatten_drops_element_optional": lambda: lqp.FlattenNode(
         _int(_axis(Alignment(Minted.ROWS))), ints(_axis(a), _axis(b), optional=True)
     ),
-    "flatten_output_list_optional": lambda: lqp.FlattenNode(
+    "flatten_output_list_optional_of_a_present_list": lambda: lqp.FlattenNode(
         _int(_axis(Alignment(Minted.ROWS), optional=True)), ints(_axis(a), _axis(b))
     ),
     "aggregate_output_optional": lambda: lqp.AggregateNode(
@@ -137,10 +137,19 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
     "min_output_present": lambda: lqp.AggregateNode(
         _int(), _aggregate_signature(_aggregate("min"), INT), ints(_axis(a))
     ),
-    "count_folds_optional_list": lambda: lqp.AggregateNode(
+    "count_of_optional_list_is_present": lambda: lqp.AggregateNode(
         _int(),
         _aggregate_signature(_aggregate("count"), INT),
         ints(_axis(a, optional=True)),
+    ),
+    "projection_of_an_optional_value_output_present": lambda: lqp.ProjectionNode(
+        _int(), ints(optional=True), ints(), 0
+    ),
+    "projection_of_a_present_value_output_optional": lambda: lqp.ProjectionNode(
+        _int(optional=True), ints(), ints(), 0
+    ),
+    "projection_of_optional_elements_output_present": lambda: lqp.ProjectionNode(
+        _int(_axis(a)), ints(_axis(a), optional=True), ints(_axis(a)), 1
     ),
     "literal_optional": lambda: lqp.LiteralNode(_int(optional=True), 1),
     "coalesce_value_not_optional": lambda: lqp.CoalesceNode(_int(), ints(), ints()),
@@ -196,3 +205,13 @@ def test_node_rejects_inconsistent_optional_flags(
     with pytest.raises(AssertionError) as exc_info:
         build()
     assert str(exc_info.value) == snapshot
+
+
+def test_nodes_resolve_optional_elements_below_the_context() -> None:
+    # `has_value`, `??` and `!` on a list's optional elements, at top level:
+    # each node's checks accept a level below the context.
+    lqp.HasValueNode(
+        wrap(NqlType(BOOL, optional=False), (_axis(a),)), ints(_axis(a), optional=True)
+    )
+    lqp.CoalesceNode(_int(_axis(a)), ints(_axis(a), optional=True), ints(_axis(a)))
+    lqp.AssertPresentNode(_int(_axis(a)), ints(_axis(a), optional=True), depth=1)

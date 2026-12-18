@@ -32,6 +32,7 @@ const MAX_ZOOM = 2;
 
 // Consumers whose input slots are not self-explanatory get their role on the edge.
 const ROLE_KINDS = new Set([
+  "struct",
   "projection",
   "list_literal",
   "lift",
@@ -199,8 +200,7 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
       shape: edge.shape === true,
       producer,
       alignments: producer.alignments,
-      // Shape edges (a projection's input, a lift's donor) both only lend their shape.
-      role: !showsRoles(consumer) ? null : edge.shape ? "donor" : edge.role,
+      role: !showsRoles(consumer) ? null : edge.role,
     };
   });
   pending.push({
@@ -239,12 +239,41 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
     };
   });
   const label = g.graph();
-  return {
+  return fitEdges({
     width: label.width ?? 0,
     height: label.height ?? 0,
     nodes,
     result: { x: r.x ?? 0, y: r.y ?? 0 },
     edges,
+  });
+}
+
+/** `layout` widened and shifted so that its edges fit: dagre sizes the graph by its nodes
+ * and edge labels, and an edge that bends around other nodes can reach past them. A curve
+ * stays within its control points, and a role label beside the point it is placed at. */
+function fitEdges(layout: Layout): Layout {
+  const MARGIN = 14;
+  const xs = layout.edges.flatMap((e) => [
+    ...e.points.map((p) => p.x),
+    ...(e.role === null
+      ? []
+      : [e.role.anchor === "end" ? e.role.at.x - e.role.text.length * ROLE_CHAR : e.role.at.x + e.role.text.length * ROLE_CHAR]),
+  ]);
+  const shift = Math.max(0, MARGIN - Math.min(MARGIN, ...xs));
+  const right = Math.max(layout.width - MARGIN, ...xs) + MARGIN;
+  if (shift === 0 && right <= layout.width) return layout;
+  const moved = (p: Point): Point => ({ x: p.x + shift, y: p.y });
+  return {
+    width: right + shift,
+    height: layout.height,
+    nodes: layout.nodes.map((n) => ({ ...n, x: n.x + shift })),
+    result: moved(layout.result),
+    edges: layout.edges.map((e) => ({
+      ...e,
+      points: e.points.map(moved),
+      alignments: e.alignments === null ? null : { names: e.alignments.names, at: moved(e.alignments.at) },
+      role: e.role === null ? null : { ...e.role, at: moved(e.role.at) },
+    })),
   };
 }
 

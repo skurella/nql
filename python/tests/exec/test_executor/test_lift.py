@@ -25,6 +25,7 @@ def test_lift_follows_zip_depth_when_an_alignment_repeats() -> None:
         producer=xs,
         donor=xs,
         zip_depth=0,
+        depth=1,
     )
     own_value = lqp.LiftNode(
         output_type=wrap(
@@ -33,6 +34,7 @@ def test_lift_follows_zip_depth_when_an_alignment_repeats() -> None:
         producer=xs,
         donor=whole_column,
         zip_depth=1,
+        depth=2,
     )
     executor = Executor(catalog)
     assert executor.execute(whole_column) == [[1, 2], [1, 2]]

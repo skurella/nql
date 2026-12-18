@@ -90,13 +90,13 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def _reject_it(cls, name_tok: Token, what: str) -> None:
         if str(name_tok) == IT:
             raise ParseError(
-                f"'it' is a reserved word and cannot name a {what}", cls._to_span(name_tok)
+                f"'it' is a reserved word and cannot name {what}", cls._to_span(name_tok)
             )
 
     @v_args(meta=True)
     def named_field(self, meta: Meta, children: list[object]) -> NamedField:
         name_tok = cast(Token, children[0])
-        self._reject_it(name_tok, "field")
+        self._reject_it(name_tok, "a field")
         expr = cast(Expression, children[1])
         return NamedField(span=self._meta_span(meta), name=str(name_tok), expr=expr)
 
@@ -243,9 +243,10 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
 
     @v_args(meta=True)
     def value_projection(self, meta: Meta, children: list[object]) -> ValueProjection:
+        own = self._meta_span(meta)
         binder = cast(Binder | None, children[0])
         expr = cast(Expression, children[1])
-        return ValueProjection(span=self._meta_span(meta), expr=expr, binder=binder)
+        return ValueProjection(span=own, expr=expr, suffix_span=own, binder=binder)
 
     @v_args(meta=True)
     def bracket(self, meta: Meta, children: list[object]) -> Bracket:
@@ -265,6 +266,7 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     @v_args(meta=True)
     def named_arg(self, meta: Meta, children: list[object]) -> NamedArgument:
         name_tok = cast(Token, children[0])
+        self._reject_it(name_tok, "an argument")
         expr = cast(Expression, children[1])
         return NamedArgument(span=self._meta_span(meta), name=str(name_tok), expr=expr)
 
@@ -274,7 +276,7 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     @v_args(meta=True)
     def call(self, meta: Meta, children: list[object]) -> Call:
         name_tok = cast(Token, children[0])
-        self._reject_it(name_tok, "function")
+        self._reject_it(name_tok, "a function")
         arguments = cast("list[Expression | NamedArgument]", children[1])
         return Call(
             span=Span(meta.start_pos, meta.end_pos),

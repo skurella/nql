@@ -19,7 +19,7 @@ from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
 from nql.types.element import BOOL, ElementType, FieldDef, StructType
 from nql.types.type import NqlType, cardinality_of, relative_field_type, wrap
 from tests.catalogs import table_alignment
-from tests.functions.signature_lookup import declared_signature
+from tests.functions.signature_lookup import declared_signature, positional
 
 
 def _over(
@@ -170,9 +170,9 @@ def empty_struct(cardinality: Cardinality) -> NqlType:
     return wrap(NqlType(StructType(fields=()), optional=False), cardinality)
 
 
-def key_at(*cardinality: Axis) -> lqp.ProjectionNode:
+def key_at(*cardinality: Axis) -> lqp.StructNode:
     source = rows(*cardinality)
-    return lqp.ProjectionNode(
+    return lqp.StructNode(
         output_type=row_type(cardinality),
         fields=(
             (
@@ -180,7 +180,6 @@ def key_at(*cardinality: Axis) -> lqp.ProjectionNode:
                 lqp.FieldAccessNode(wrap(NqlType(INT, optional=False), cardinality), source, "x"),
             ),
         ),
-        input=source if cardinality else None,
     )
 
 
@@ -217,33 +216,41 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         lambda: lqp.FieldAccessNode(NqlType(INT, optional=False), rows(a), "x"),
         "FieldAccessNode output",
     ),
-    "projection_table_without_input": (
-        lambda: lqp.ProjectionNode(row_type((a,)), (("x", ints(a)),), None),
-        "table output .* needs an input",
+    "struct_without_fields_per_row": (
+        lambda: lqp.StructNode(empty_struct((a,)), ()),
+        "a struct without fields is one struct",
     ),
-    "projection_singleton_with_input": (
-        lambda: lqp.ProjectionNode(row_type(()), (("x", ints()),), rows()),
-        "single-struct output takes no input",
+    "struct_field_drops_output_level": (
+        lambda: lqp.StructNode(row_type((a,)), (("x", ints()),)),
+        "StructNode field 'x'",
     ),
-    "projection_input_differs": (
-        lambda: lqp.ProjectionNode(row_type((a,)), (("x", ints(a)),), rows(b)),
-        "ProjectionNode input",
+    "struct_field_at_different_alignment": (
+        lambda: lqp.StructNode(row_type((a,)), (("x", ints(b)),)),
+        "StructNode field 'x'",
     ),
-    "projection_with_fields_input_has_more_axes": (
-        lambda: lqp.ProjectionNode(row_type((a,)), (("x", ints(a)),), rows(a, b)),
-        "ProjectionNode input",
+    "projection_value_at_different_alignment": (
+        lambda: lqp.ProjectionNode(ints(b).output_type, rows(a), ints(b), 1),
+        "ProjectionNode value",
     ),
-    "projection_without_fields_input_does_not_start_with_output": (
-        lambda: lqp.ProjectionNode(empty_struct((a,)), (), rows(b, a)),
-        "does not start with output",
+    "projection_value_shorter_than_its_depth": (
+        lambda: lqp.ProjectionNode(ints(a).output_type, rows(a, b), ints(a), 2),
+        "ProjectionNode value",
     ),
-    "projection_field_drops_output_level": (
-        lambda: lqp.ProjectionNode(row_type((a,)), (("x", ints()),), rows(a)),
-        "ProjectionNode field 'x'",
+    "projection_depth_past_input": (
+        lambda: lqp.ProjectionNode(ints(a, b).output_type, rows(a), ints(a, b), 2),
+        "ProjectionNode depth 2 is past",
     ),
-    "projection_field_at_different_alignment": (
-        lambda: lqp.ProjectionNode(row_type((a,)), (("x", ints(b)),), rows(a)),
-        "ProjectionNode field 'x'",
+    "projection_output_differs_from_value": (
+        lambda: lqp.ProjectionNode(ints(a, b).output_type, rows(a), ints(a), 1),
+        "ProjectionNode output is not its value's type",
+    ),
+    "lift_depth_past_donor": (
+        lambda: lqp.LiftNode(ints(a, b).output_type, ints(), rows(a), 0, 2),
+        "LiftNode depth 2 is past",
+    ),
+    "lift_zip_depth_not_below_depth": (
+        lambda: lqp.LiftNode(ints(a).output_type, ints(a), rows(a, b), 1, 1),
+        "zip_depth 1 leaves no donor level",
     ),
     "filter_singleton_input": (
         lambda: lqp.FilterNode(row_type(()), rows(), bools()),
@@ -302,6 +309,28 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             key_at(a),
         ),
         "GroupByNode output value",
+    ),
+    "group_of_an_optional_list_has_present_groups": (
+        lambda: lqp.GroupByNode(
+            group_type((Axis(table_alignment(), optional=False),)),
+            rows(Axis(a.alignment, optional=True)),
+            key_at(Axis(a.alignment, optional=True)),
+        ),
+        "groups list is not optional exactly where its input's is",
+    ),
+    "group_of_a_present_list_has_optional_groups": (
+        lambda: lqp.GroupByNode(
+            group_type((Axis(table_alignment(), optional=True),)), rows(a), key_at(a)
+        ),
+        "groups list is not optional exactly where its input's is",
+    ),
+    "group_of_optional_elements": (
+        lambda: lqp.GroupByNode(
+            group_type((Axis(table_alignment(), optional=False),)),
+            lqp.ScanNode(wrap(NqlType(row_type(()).kind, optional=True), (a,)), "rows"),
+            key_at(a),
+        ),
+        "GroupByNode input has optional elements",
     ),
     "group_singleton_input": (
         lambda: lqp.GroupByNode(group_type((b,)), rows(), key_at()),
@@ -479,10 +508,9 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             _undeclared_signature(
                 SCALAR_FUNCTIONS["+"],
                 Signature(
-                    (INT, INT),
+                    positional(left=INT, right=INT),
                     INT,
                     _binary_signature("+", INT, INT).apply,
-                    parameter_names=("left", "right"),
                 ),
             ),
             (ints(), ints()),
@@ -522,9 +550,7 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             NqlType(BOOL, optional=False),
             _undeclared_signature(
                 SCALAR_FUNCTIONS["not"],
-                Signature(
-                    (BOOL,), BOOL, _unary_signature("not", BOOL).apply, parameter_names=("operand",)
-                ),
+                Signature(positional(operand=BOOL), BOOL, _unary_signature("not", BOOL).apply),
             ),
             (bools(),),
         ),
@@ -740,15 +766,35 @@ def test_single_keeps_the_context_and_renames_the_element_list() -> None:
     assert node.context_depth == 1
 
 
-def test_projection_without_fields_and_filter_take_rows_from_a_prefix() -> None:
+def test_projection_lift_and_filter_take_rows_from_a_prefix() -> None:
     # The rows of a step over `rows @ (a, b)` whose elements are the lists
-    # at axis `b`: one empty struct per row of `(a,)`, and a filter keeping
+    # at axis `b`: a projection and a lift at `(a,)`, and a filter keeping
     # or dropping whole lists by a predicate at `(a,)`.
-    lqp.ProjectionNode(empty_struct((a,)), (), rows(a, b))
+    lqp.ProjectionNode(ints(a).output_type, rows(a, b), ints(a), 1)
+    lqp.LiftNode(ints(a).output_type, ints(), rows(a, b), 0, 1)
     lqp.FilterNode(row_type((fresh(), b)), rows(a, b), bools(a))
     c = fresh()
-    lqp.ProjectionNode(empty_struct((a, b)), (), rows(a, b, c))
+    lqp.ProjectionNode(ints(a, b).output_type, rows(a, b, c), ints(a, b), 2)
+    lqp.LiftNode(ints(a, b).output_type, ints(), rows(a, b, c), 0, 2)
     lqp.FilterNode(row_type((a, fresh(), c)), rows(a, b, c), bools(a, b))
+
+
+def test_group_node_accepts_optional_groups_of_an_optional_list() -> None:
+    optional_list = Axis(a.alignment, optional=True)
+    value = wrap(
+        NqlType(StructType(fields=(FieldDef("x", NqlType(INT, optional=False)),)), optional=False),
+        (Axis(Alignment(Minted.VALUE), optional=False),),
+    )
+    groups = wrap(
+        NqlType(
+            StructType(
+                fields=(FieldDef("key", row_type(())), FieldDef("value", value)),
+            ),
+            optional=False,
+        ),
+        (Axis(Alignment(Minted.GROUPS), optional=True),),
+    )
+    lqp.GroupByNode(groups, rows(optional_list), key_at(optional_list))
 
 
 def test_list_literal_is_optional_where_an_element_is() -> None:

@@ -140,7 +140,7 @@
           "query": "customers.{name, phone}"
         },
         {
-          "query": "customers.{name, phone: phone ?? \"none\"}"
+          "query": "customers.phone ?? \"none\""
         },
         {
           "query": "customers[has_value(phone)].{name, phone!}"
@@ -150,6 +150,9 @@
         },
         {
           "query": "flatten(customers.orders.items).{name, net: price - (discount ?? 0.0)}"
+        },
+        {
+          "query": "flatten(customers.orders.items).{\n  name,\n  off: discount.{amount: it, net: price - it}\n}"
         },
         {
           "query": "customers.{\n  name,\n  top_discounted: max(\n    flatten(orders.items)[has_value(discount)].price\n  )\n}"

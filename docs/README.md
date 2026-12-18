@@ -38,7 +38,7 @@ rather than repeat it. Start with the two lists of invariants,
 | Page | What it says | Status |
 | --- | --- | --- |
 | [Steps and paths](language/steps.md) | A step follows an expression: `.name`, `.{…}`, `.(…)` or `[p]`. Steps group from the right, and each is applied to the immediate elements of what it follows. | implemented |
-| [Field access](language/field-access.md) | `x.f` reads field `f` of a struct, or of each element of a list of structs; `a.b.c` is a path of such steps. | partial |
+| [Field access](language/field-access.md) | `x.f` reads field `f` of a struct, or of each element of a list of structs; `a.b.c` is a path of such steps. | implemented |
 | [Projection](language/projection.md) | `x.(e)` gives the value of `e` per element of `x`; `x.{…}` is the projection of a struct. | implemented |
 | [Struct projection](language/struct-projection.md) | `x.{…}` is the projection `x.({…})`: one struct per element of `x`, which selects, renames and computes fields of the current element. | implemented |
 | [Filter](language/filter.md) | `xs[p]` keeps the elements of a list for which the predicate `p` is true. | implemented |
@@ -53,7 +53,7 @@ rather than repeat it. Start with the two lists of invariants,
 | [Functions](language/functions.md) | A function is called by name; aggregates and list functions take a list as it is, and a struct argument is applied to what the function chooses. | partial |
 | [Aggregates](language/aggregates.md) | `count`, `single`, `sum`, `avg`, `min`, `max`, `any` and `all` give one value from the immediate elements of a list. | partial |
 | [Group](language/group.md) | `group(x, by: {…}, into: {…})` partitions the immediate elements of a list by a key and gives one row per group. | partial |
-| [Flatten](language/flatten.md) | `flatten(x)` concatenates every list level of `x` beneath the enclosing context into one list. | partial |
+| [Flatten](language/flatten.md) | `flatten(x)` concatenates every list level of `x` beneath the enclosing context into one list. | implemented |
 
 ### Optional values and errors
 
@@ -61,7 +61,7 @@ rather than repeat it. Start with the two lists of invariants,
 | --- | --- | --- |
 | [Optional values](language/optional-values.md) | `T?` admits null; steps, operators and functions carry null, and the type always says where null can appear. | partial |
 | [Resolving optional values](language/resolving-optional-values.md) | `x ?? fallback` supplies a value for null, `x!` asserts a value is present, and `has_value(x)` tests for one. | partial |
-| [Error propagation](language/error-propagation.md) | An annotation error is found before the query runs; an execution error is raised only if the query's result needs the failed value. | partial |
+| [Error propagation](language/error-propagation.md) | An annotation error is found before the query runs; an execution error is raised only if the query's result needs the failed value. | implemented |
 
 ### Reference
 

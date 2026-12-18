@@ -8,6 +8,7 @@ from nql.planner.parser import Parser
 from nql.types.default_catalog import INT
 from nql.values import Value
 from tests.catalogs import build_university_catalog
+from tests.functions.signature_lookup import positional
 
 
 def _apply_product(values: list[Value]) -> Value:
@@ -23,7 +24,7 @@ def test_a_function_from_the_builders_catalog_is_typed_built_and_run() -> None:
     passed to the builder is all a query needs."""
     product = ScalarAggregateFunction(
         "product",
-        signatures=(Signature((INT,), INT, _apply_product, parameter_names=("operand",)),),
+        signatures=(Signature(positional(operand=INT), INT, _apply_product),),
         optional_result=False,
         takes_error_elements=False,
     )

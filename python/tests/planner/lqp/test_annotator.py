@@ -21,6 +21,7 @@ from nql.types.type import NqlType, cardinality_of, element_kind, element_of, wr
 from nql.values import Value
 from tests.catalogs import build_casts_catalog, table_alignment
 from tests.conftest import AnnotationChecker, AnnotationErrorChecker
+from tests.functions.signature_lookup import positional
 
 
 def _struct_field_value(struct: ast.Struct, name: str) -> ast.Expression:
@@ -221,7 +222,9 @@ def _build(source: str, parser: Parser, **builder_arguments: Any) -> lqp.LQPNode
 
 
 def test_coalesce_casts_an_optional_fallback(parser: Parser) -> None:
-    plan = _build("rows.((bonus * 1.0) ?? bonus)", parser)
+    projection = _build("rows.((bonus * 1.0) ?? bonus)", parser)
+    assert isinstance(projection, lqp.ProjectionNode)
+    plan = projection.value
     assert isinstance(plan, lqp.CoalesceNode)
     fallback = plan.fallback
     assert isinstance(fallback, lqp.CastNode)
@@ -243,20 +246,33 @@ def test_a_tie_between_operator_signatures_is_ambiguous(parser: Parser) -> None:
     """With `int -> float` and `int -> decimal` both implicit,
     `1 + 1` fits `+` on floats and on decimals alike."""
     float_and_decimal: tuple[Signature[ScalarOp, ScalarApply], ...] = (
-        Signature((FLOAT, FLOAT), FLOAT, _identity_binary, parameter_names=("left", "right")),
-        Signature(
-            (_DECIMAL, _DECIMAL), _DECIMAL, _identity_binary, parameter_names=("left", "right")
-        ),
+        Signature(positional(left=FLOAT, right=FLOAT), FLOAT, _identity_binary),
+        Signature(positional(left=_DECIMAL, right=_DECIMAL), _DECIMAL, _identity_binary),
     )
     functions = FunctionCatalog(
         {"+": ScalarFunction("+", float_and_decimal, takes_null_and_error_elements=False)}
     )
     type_catalog = _type_catalog((INT, FLOAT), (INT, _DECIMAL))
-    with pytest.raises(AnnotationError, match="operator '\\+' is ambiguous for these types"):
+    with pytest.raises(AnnotationError, match="function '\\+' is ambiguous for these types"):
         _build("1 + 1", parser, functions=functions, type_catalog=type_catalog)
     plan = _build("1 + 1.5", parser, functions=functions, type_catalog=type_catalog)
     assert isinstance(plan, lqp.FunctionNode)
-    assert plan.signature.parameters == (FLOAT, FLOAT)
+    assert plan.signature.parameter_types == (FLOAT, FLOAT)
+
+
+def test_a_tie_between_signatures_of_a_function_called_by_name_is_ambiguous(
+    parser: Parser,
+) -> None:
+    float_and_decimal: tuple[Signature[ScalarOp, ScalarApply], ...] = (
+        Signature(positional(left=FLOAT, right=FLOAT), FLOAT, _identity_binary),
+        Signature(positional(left=_DECIMAL, right=_DECIMAL), _DECIMAL, _identity_binary),
+    )
+    functions = FunctionCatalog(
+        {"pick": ScalarFunction("pick", float_and_decimal, takes_null_and_error_elements=False)}
+    )
+    type_catalog = _type_catalog((INT, FLOAT), (INT, _DECIMAL))
+    with pytest.raises(AnnotationError, match="function 'pick' is ambiguous for these types"):
+        _build("pick(1, 1)", parser, functions=functions, type_catalog=type_catalog)
 
 
 def _identity_binary(left: Value, right: Value) -> Value:
@@ -306,14 +322,14 @@ def _functions_with_scalar_calls() -> FunctionCatalog:
     name, `sub` with one argument (negation) or two."""
     neg = ScalarFunction(
         "neg",
-        (Signature((INT,), INT, _negate, parameter_names=("operand",)),),
+        (Signature(positional(operand=INT), INT, _negate),),
         takes_null_and_error_elements=False,
     )
     sub = ScalarFunction(
         "sub",
         (
-            Signature((INT,), INT, _negate, parameter_names=("operand",)),
-            Signature((INT, INT), INT, _subtract, parameter_names=("left", "right")),
+            Signature(positional(operand=INT), INT, _negate),
+            Signature(positional(left=INT, right=INT), INT, _subtract),
         ),
         takes_null_and_error_elements=False,
     )
@@ -349,8 +365,11 @@ def test_a_scalar_function_called_by_name_applies_pointwise(
         ("neg(1, 2)", "function 'neg' takes 1 argument, got 2"),
         ("sub(1, 2, 3)", "function 'sub' takes 1 or 2 arguments, got 3"),
         ("neg(x: 1)", "function 'neg' has no parameter 'x'"),
+        ("neg(operand: 1)", "parameter 'operand' of function 'neg' is passed by position"),
+        ("sub(1, right: 2)", "parameter 'right' of function 'sub' is passed by position"),
         ("neg(x: 1, x: 2)", "duplicate argument 'x'"),
-        ("neg(rows.code)", "unary 'neg' not supported for this type"),
+        ("neg(rows.code)", "function 'neg' not supported for this type"),
+        ("sub(1, rows.code)", "function 'sub' not supported for these types"),
     ],
 )
 def test_a_scalar_function_called_by_name_checks_its_arguments(
@@ -365,7 +384,7 @@ def test_an_operator_without_a_signature_for_its_operands_is_unknown(parser: Par
     """A catalog whose `-` only subtracts has no unary `-`."""
     minus = ScalarFunction(
         "-",
-        (Signature((INT, INT), INT, _subtract, parameter_names=("left", "right")),),
+        (Signature(positional(left=INT, right=INT), INT, _subtract),),
         takes_null_and_error_elements=False,
     )
     functions = FunctionCatalog({"-": minus})

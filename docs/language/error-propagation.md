@@ -2,7 +2,7 @@
 type: language
 title: "Error propagation"
 summary: "An annotation error is found before the query runs; an execution error is raised only if the query's result needs the failed value."
-status: partial
+status: implemented
 ---
 
 # Error propagation
@@ -51,8 +51,3 @@ In the table, `mark: int?`, `ys: list(int)?`, `r: struct{f: int}?`,
 
 When several errors reach the result, which one is raised is the
 implementation's choice.
-
-## Not implemented yet
-
-- The rows of the table with a step on an optional value (`r.(1 / 0)`,
-  `people.(address.(age!))`): [optional values](optional-values.md#not-implemented-yet).
