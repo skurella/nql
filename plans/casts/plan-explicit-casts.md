@@ -293,7 +293,7 @@ wording, recommended; owner to confirm).
 | `[1, 2].(float \| t => rows.(mark::t))` | `[[7.0, 8.0], [7.0, 8.0]]` |
 | `rows.(1::single([float][count([1, 2].(float)) > 1]))` | `[1.0, 1.0]` |
 | `rows.(bonus!::float)` | raises `'!' found null` |
-| `rows.bonus!::list(float)` | annotation error: `rows.bonus` is never null (as `rows.bonus!` on main) |
+| `rows.bonus!::list(float)` | raises `'!' found null` (`rows.bonus!` asserts each element) |
 | `rows.(bonus.(it::float))` | `[2.0, null]` |
 | `int::text` | annotation error `no conversion from type to text` |
 | `rows.(mark::?int!)` | `[7, 8]` |
