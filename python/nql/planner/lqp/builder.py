@@ -789,11 +789,17 @@ class Builder:
         assert context.input is not None, "a projection step outside a dot's body"
         # Where the element may be null, one optional value per row or a
         # list's optional element, the step skips null: the value is built
-        # over `input_lqp!`, and the step gives null where `input_lqp` is.
+        # over `input_lqp!`, spanned at the step's own text `span`, and the
+        # step gives null where `input_lqp` is.
         skips_null = is_optional_at(input_lqp.output_type, context.depth)
         element = input_lqp
         if skips_null:
-            element = self._present(input_lqp, context.depth, span)
+            element = lqp.AssertPresentNode(
+                output_type=present_at(input_lqp.output_type, context.depth),
+                operand=input_lqp,
+                depth=context.depth,
+            )
+            self._spans[element] = span
         self._record_binder(binder, element)
         value = build_value(self._element_scope(element, scope, context, binder))
         output_type = value.output_type
@@ -802,15 +808,6 @@ class Builder:
         return lqp.ProjectionNode(
             output_type=output_type, input=context.input, value=value, depth=context.depth
         )
-
-    def _present(self, value: lqp.LQPNode, depth: int, span: Span) -> lqp.AssertPresentNode:
-        """`value!`, `value` read as present `depth` levels in: what the body
-        of a step that skips null reads, spanned at the step's own text `span`."""
-        present = lqp.AssertPresentNode(
-            output_type=present_at(value.output_type, depth), operand=value, depth=depth
-        )
-        self._spans[present] = span
-        return present
 
     @staticmethod
     def _element_scope(
