@@ -11,6 +11,11 @@ from typing import Any, ClassVar
 
 from nql.errors import AnnotationError, UnsupportedError, singleton_message
 from nql.functions.kernels import OPERAND, Aggregate, ScalarOp
+from nql.functions.patterns import (
+    ListPattern,
+    TypeVariable,
+    match,
+)
 from nql.functions.signatures import (
     Default,
     NoSignature,
@@ -40,6 +45,8 @@ from nql.types.type import (
     struct_element,
     wrap,
 )
+
+_T = TypeVariable("T")
 
 
 @dataclass(frozen=True)
@@ -201,9 +208,12 @@ class ListFunction(Function):
 @dataclass(frozen=True)
 class ParametersListFunction(ListFunction):
     """A list function that is not declared by signatures: `group`, `flatten`
-    or `has_value`. Each subclass declares the parameters all its instances
-    share as `parameters`, those passed by position before those passed by
-    name."""
+    or `has_value`. Each subclass declares the typed parameters all its
+    instances share as `parameters`, those passed by position before those
+    passed by name.
+    Its `build`'s checks decide which calls it accepts, and what they give;
+    the types document the parameters, and `build` asserts that the input it
+    accepts matches them."""
 
     parameters: ClassVar[ParameterList]
 
@@ -214,6 +224,18 @@ class ParametersListFunction(ListFunction):
 
     def signatures_parameters(self) -> tuple[ParameterList, ...]:
         return (self.parameters,)
+
+    def _assert_input_matches(self, call: Call, input_type: NqlType) -> None:
+        """Asserts that the call's input, as one list per row of K and
+        present where it is optional, matches the type of the first
+        parameter."""
+        pattern = self.parameters[0].type
+        assert pattern is not None, f"{self.name}: its first parameter has no type"
+        per_row = strip(input_type, len(call.context))
+        present = NqlType(per_row.kind, optional=False)
+        assert match((pattern,), (present,), call.type_catalog) is not None, (
+            f"{self.name}: input {present} does not match {pattern}"
+        )
 
 
 @dataclass(frozen=True)
@@ -426,7 +448,7 @@ class GroupFunction(ParametersListFunction):
     """Partitions the immediate elements of its input by a key, `group`."""
 
     parameters = (
-        positional_parameter("input", None),
+        positional_parameter("input", ListPattern(_T)),
         named_parameter("by", Default.ALL_FIELDS, "{status}"),
         named_parameter("into", Default.IT_AS_VALUE, "{n: count(it)}"),
     )
@@ -474,6 +496,8 @@ class GroupFunction(ParametersListFunction):
             )
         # Of an optional list, the groups are null where the list is.
         optional_list = is_optional_at(input_type, len(call.context))
+
+        self._assert_input_matches(call, input_type)
 
         # Evaluate the key per element.
         key_lqp = call.apply_argument("by", to=input_lqp)
@@ -638,7 +662,7 @@ class GroupFunction(ParametersListFunction):
 class FlattenFunction(ParametersListFunction):
     """Concatenates every axis of its input past K into one list, `flatten`."""
 
-    parameters = (positional_parameter("input", None),)
+    parameters = (positional_parameter("input", ListPattern(_T)),)
 
     def build(self, call: Call) -> lqp.LQPNode:
         """`flatten(x)` concatenates every axis of `x` past the enclosing
@@ -662,6 +686,7 @@ class FlattenFunction(ParametersListFunction):
         # Of an optional list, the result is null where the list is; a null
         # inner list adds no elements.
         optional_list = is_optional_at(input_type, len(context))
+        self._assert_input_matches(call, input_type)
         return lqp.FlattenNode(
             # Concatenating keeps the elements as they are.
             output_type=wrap(
@@ -676,7 +701,7 @@ class FlattenFunction(ParametersListFunction):
 class HasValueFunction(ParametersListFunction):
     """`has_value(x)`: whether `x` is present."""
 
-    parameters = (positional_parameter("operand", None),)
+    parameters = (positional_parameter("operand", _T),)
 
     def build(self, call: Call) -> lqp.LQPNode:
         """`has_value(x)` tests the outermost `?` of `x` going inward from

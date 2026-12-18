@@ -11,8 +11,8 @@ from nql.functions.declarations import (
     ParametersListFunction,
     ScalarFunction,
 )
-from nql.functions.default_catalog import FUNCTION_CATALOG, LIST_FUNCTIONS
-from nql.functions.patterns import ListPattern
+from nql.functions.default_catalog import FUNCTION_CATALOG, LIST_FUNCTIONS, T
+from nql.functions.patterns import ListPattern, TypePattern
 from nql.functions.signatures import (
     Default,
     NoSignature,
@@ -72,15 +72,15 @@ def test_a_list_function_gives_the_one_list_of_its_parameters() -> None:
     assert function.signatures_parameters() == (GroupFunction.parameters,)
 
 
-def _list_function_declaring(*parameters: Parameter[None]) -> type[ParametersListFunction]:
+def _list_function_declaring(
+    *parameters: Parameter[TypePattern | None],
+) -> type[ParametersListFunction]:
     return type("Declared", (ParametersListFunction,), {"parameters": parameters})
 
 
 def test_a_list_function_declaring_a_parameter_name_twice_is_rejected() -> None:
     with pytest.raises(AssertionError, match="repeat a name"):
-        _list_function_declaring(
-            positional_parameter("input", None), positional_parameter("input", None)
-        )
+        _list_function_declaring(positional_parameter("input", T), positional_parameter("input", T))
 
 
 def test_a_list_function_declaring_a_positional_parameter_after_a_named_one_is_rejected() -> None:
@@ -89,7 +89,7 @@ def test_a_list_function_declaring_a_positional_parameter_after_a_named_one_is_r
     ):
         _list_function_declaring(
             named_parameter("by", Default.ALL_FIELDS, "{status}"),
-            positional_parameter("input", None),
+            positional_parameter("input", T),
         )
 
 
