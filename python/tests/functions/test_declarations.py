@@ -10,11 +10,16 @@ from nql.functions.declarations import (
     ListFunction,
     ScalarAggregateFunction,
     ScalarFunction,
+)
+from nql.functions.default_catalog import FUNCTION_CATALOG
+from nql.functions.signatures import (
+    Default,
+    Parameter,
+    PassedBy,
+    Signature,
     named_parameter,
     positional_parameter,
 )
-from nql.functions.default_catalog import FUNCTION_CATALOG
-from nql.functions.signatures import Default, Parameter, PassedBy, Signature
 from nql.planner.lqp import LQPNode
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
@@ -61,19 +66,7 @@ def test_an_aggregate_s_signature_names_its_parameter_as_the_aggregate_does() ->
         )
 
 
-def test_a_scalar_function_naming_the_parameters_of_signatures_differently_is_rejected() -> None:
-    with pytest.raises(AssertionError, match="name them differently"):
-        ScalarFunction(
-            "+",
-            signatures=(
-                Signature(positional(left=INT, right=INT), INT, _add),
-                Signature(positional(a=FLOAT, b=FLOAT), FLOAT, _add),
-            ),
-            takes_null_and_error_elements=False,
-        )
-
-
-def test_a_scalar_function_gives_the_parameters_of_its_signatures_by_count_without_types() -> None:
+def test_a_scalar_function_gives_the_parameters_of_its_signatures() -> None:
     function = ScalarFunction(
         "-",
         signatures=(
@@ -83,16 +76,17 @@ def test_a_scalar_function_gives_the_parameters_of_its_signatures_by_count_witho
         ),
         takes_null_and_error_elements=False,
     )
-    assert function.signatures_parameters() == {
-        1: (positional_parameter("operand"),),
-        2: (positional_parameter("left"), positional_parameter("right")),
-    }
+    assert function.signatures_parameters() == (
+        (positional_parameter("operand", INT),),
+        (positional_parameter("left", INT), positional_parameter("right", INT)),
+        (positional_parameter("left", FLOAT), positional_parameter("right", FLOAT)),
+    )
 
 
-def test_a_list_function_gives_its_parameters_by_their_number_passed_by_position() -> None:
+def test_a_list_function_gives_the_one_list_of_its_parameters() -> None:
     function = FUNCTION_CATALOG.function("group")
     assert function is not None
-    assert function.signatures_parameters() == {1: GroupFunction.parameters}
+    assert function.signatures_parameters() == (GroupFunction.parameters,)
 
 
 def _list_function_declaring(*parameters: Parameter[None]) -> type[ListFunction]:
@@ -101,7 +95,9 @@ def _list_function_declaring(*parameters: Parameter[None]) -> type[ListFunction]
 
 def test_a_list_function_declaring_a_parameter_name_twice_is_rejected() -> None:
     with pytest.raises(AssertionError, match="repeat a name"):
-        _list_function_declaring(positional_parameter("input"), positional_parameter("input"))
+        _list_function_declaring(
+            positional_parameter("input", None), positional_parameter("input", None)
+        )
 
 
 def test_a_list_function_declaring_a_positional_parameter_after_a_named_one_is_rejected() -> None:
@@ -109,7 +105,8 @@ def test_a_list_function_declaring_a_positional_parameter_after_a_named_one_is_r
         AssertionError, match="parameter 'input' is passed by position after one passed by name"
     ):
         _list_function_declaring(
-            named_parameter("by", Default.ALL_FIELDS, "{status}"), positional_parameter("input")
+            named_parameter("by", Default.ALL_FIELDS, "{status}"),
+            positional_parameter("input", None),
         )
 
 
