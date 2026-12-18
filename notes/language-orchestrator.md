@@ -10,7 +10,7 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 - Other orchestrators: web (session_01K7W2LYmQ4y7JdoJzxV98CZ), Rust port (session_01K7W2LZjAtXJefNyVxubmiK).
 
 - generic signatures (session_01K7W2LYRTWAw4Mqrdh197F4), child of the type catalog session: count(list(T)) -> int, single(list(T)) -> T, one declaration per aggregate. Overlaps sort's declarations (told sort) and "one equality and one order".
-- direction docs review (session_01K7W2LZwdk3JQLcUYXpRvBu): owner asked to discuss updating docs/directions/ after optional values landed. Reviews all three pages, discusses with the owner, edits only what they confirm.
+- direction docs review (session_01K7W2LZwdk3JQLcUYXpRvBu): owner asked to discuss updating docs/directions/ after optional values landed. #188 merged (b6023d9). Still open: owner's answer on whether implementation pages (alignments.md links the alignment identity page) also never link direction pages; check_docs.py could reject language->directions links (needs go-ahead). Archive once answered.
 - explicit casts (session_01K7W2Lb2NmdzxS6xxNX25BM), child of the type catalog session: settles `::?` etc. with the owner, then implements. Struct cast targets wait on struct(…), which waits on generic signatures. Told about the list literal follow-ups.
 
 ## Rules PR
@@ -48,6 +48,7 @@ Optional values and `dynamic` come first: NQL must feel good with semi-structure
 single, aggregate-signature, type-walk, type-walk-single, type-helpers, nested-list-types, list-literal, split-types-module, projection-holds-one-value, projection-holds-one-value-notes (holds the decisions log); row-access* only on the owner's word.
 
 ## Rule ideas the owner hasn't answered
+- From #188: re-read the owner's pending review right before merging, not only when the owner points at it.
 - From optional (#135): screenshots of a PR are the views web/AGENTS.md lists as affected, before from origin/main and after from the branch (others only on top); a second worktree with hard-linked node_modules (`cp -al`) runs `next dev`; GitHub won't reopen a closed PR whose branch was force-pushed after closing (push old head back, reopen, force-push).
 - From #185: on an empty HTTP 500 from the merge call, check the PR is still unmerged and retry after a few minutes (auto-merge refuses a full description body, 413); /ship passes the squash body from the description file, never from the PR; web/AGENTS.md screenshot rule: a worktree with its own `npm ci` can run `next dev` on another port (symlinked node_modules fails).
 - From the projection node (#183): when the owner questions a special case, first say why it exists and show the smallest change that removes it with existing mechanics, before any redesign; threads of the owner's own pending review, answered in chat, don't block a merge the owner approved (report them as pending); a change to a node's slots or edges takes a screenshot of a plan graph where an edge loops around a subtree.
