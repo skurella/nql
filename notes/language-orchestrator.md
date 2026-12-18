@@ -11,6 +11,7 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 
 - generic signatures (session_01K7W2LYRTWAw4Mqrdh197F4), child of the type catalog session: count(list(T)) -> int, single(list(T)) -> T, one declaration per aggregate. Overlaps sort's declarations (told sort) and "one equality and one order".
 - direction docs review (session_01K7W2LZwdk3JQLcUYXpRvBu): owner asked to discuss updating docs/directions/ after optional values landed. Reviews all three pages, discusses with the owner, edits only what they confirm.
+- explicit casts (session_01K7W2Lb2NmdzxS6xxNX25BM), child of the type catalog session: settles `::?` etc. with the owner, then implements. Struct cast targets wait on struct(…), which waits on generic signatures. Told about the list literal follow-ups.
 
 ## Rules PR
 - #177 (rules-plans-in-git) is open. #146 merged as 8b8e68e.
