@@ -18,7 +18,14 @@ Branch `explicit-casts`, from `origin/main`.
 - Node structure: recommended to the owner, not yet confirmed: one `CastNode`
   per cast the query writes; `AssertPresentNode` stays separate.
 
-## Split (review round 1, finding 4)
+## Split
+
+Owner, 2026-12-18, on executing the target: "It can be its own PR, but let's
+do all in one (small scope but all machinery we need) and split things off if
+it's large." So one PR; the `CastNode` refactor below is split off first only
+if the PR grows large.
+
+(Review round 1, finding 4:)
 
 - **PR A0, refactor: `CastNode` converts the value at its `depth`.** `CastNode`
   gains `depth`; implicit casts get `depth = len(cardinality)`; the executor
@@ -61,18 +68,17 @@ value per row of `K`, at depth `d = len(K)`.
    `x::int?` is `x::(int?)`, `"1.0"::float::int` is `("1.0"::float)::int`,
    `mark::float + 1` is `(mark::float) + 1`, `-x::int` is `-(x::int)`.
    `x::int?? 0` is `(x::int) ?? 0` (the lexer takes `??`).
-2. The target is evaluated while the plan is built. It must be one value of
-   type `type` per row of `K` (else `the cast's target is not a type`), computed
-   only from type names and literals through scalar functions (`list`, `?`),
-   reached directly or through names that stand for such values (`{t: float,
-   v: 1::t}`, `float | 1::it`, `rows.{t: float, v: mark::t}`). Anything else
-   (a field of a struct literal `{t: float}.(1::t)`, an aggregate
-   `x::single([int])`, a row of a list `[int].(1::it)`) is an annotation error
-   `the cast's target must be computed from type names and literals`.
-   **Question for the owner** (review finding 3): this boundary follows what the
-   builder can evaluate without reading data; asked with the prototype.
-   A field named like a type shadows it, as any name does: `{int: 1}.(2.0::int)`
-   is `the cast's target is not a type`. The `type` namespace (`type.int`) is
+2. The target is any expression that reads no data (owner, 2026-12-18:
+   "Alternative 2 is surely the way to go. We need to be able to execute a
+   sub-LQP during planning to get the type we need for the cast."). It is
+   evaluated while the plan is built, and must give one value of type `type`
+   per row of `K`. Accepted: `{t: float, v: 1::t}`, `float | 1::it`,
+   `rows.{t: float, v: mark::t}`, `{t: float}.(1::t)`, `1::single([float])`.
+   Rejected: `[int, float].(1::it)` (one target per element of the list
+   literal: `the cast's target is not a type`, since its value is a list),
+   `rows.(mark::single(rows.(float)))` (`the cast's target reads data`). A field
+   named like a type shadows it, as any name does: `{int: 1}.(2.0::int)` is
+   `the cast's target is not a type`. The `type` namespace (`type.int`) is
    recorded as planned in `casts.md`.
 3. The target names the whole value's type: the same number of list levels as
    the value has past `K`. An element type of a struct: annotation error.
@@ -102,23 +108,30 @@ value per row of `K`, at depth `d = len(K)`.
 - `implied_name`: `Cast(operand=...)` keeps the operand's name.
 - `ast_format.py` prints it.
 
-### Constant evaluation (`nql/planner/lqp/constant.py`, new)
-`constant_value(node) -> Value | None`: the value of an LQP that does not depend
-on any row: `LiteralNode` its value; `LiftNode` its producer's constant;
-`FunctionNode` its signature applied to its arguments' constants through the
-executor's own one-row application (shared helper, not a copy): an error or
-null argument skips the call as `_apply_per_row(0, ..., skip_nulls_and_errors=
-not takes_null_and_error_elements)` does, and an `ExecutionError` gives an
-`ErrorValue` (`x::list(int? ?)` -> `type 'int?' is already optional`);
-anything else `None`. The builder first checks the target's cardinality is
-`K`'s (`x::[int]`, `x::list([int])` -> not a type). The builder turns `None` into
-`the cast's target is not a constant` and an `ErrorValue` into an annotation
-error carrying its message.
+### Executing the target while building (`nql/planner/lqp/target.py`, new)
+`type_of_target(target_lqp, context, catalog) -> TypeValue | AnnotationError`:
+1. The target's cardinality is `K`'s, alignments included; else `the cast's
+   target is not a type` (also for an element kind other than `type`).
+2. Walk the target's LQP. A `LiftNode`'s donor is not followed: a lift reads
+   only its donor's lengths. Reaching a `ScanNode` any other way: `the cast's
+   target reads data`.
+3. Stand-ins for the rows of `K`: every donor reached in step 2 that itself
+   reaches a `ScanNode` is given, before execution, a value of nested
+   one-element lists, `depth` levels deep for the deepest lift onto it, whose
+   innermost element is an error value (it is never read, by step 2). A donor
+   that reads no data (a list literal) is executed as it is.
+4. Execute the target with the ordinary `Executor`, its memo pre-seeded with
+   the stand-ins (a new keyword argument, `Executor(catalog, known={...})`).
+   The value is `len(K)` levels of one-element lists around one value: unwrap.
+5. An error value: annotation error with its message (`1::list(int? ?)` ->
+   `type 'int?' is already optional`). Otherwise the `TypeValue`.
+So the target is executed exactly as any expression, with `K` standing in as
+one row that holds no data; the result is the same at every row because the
+target reads nothing that differs between rows.
 
 ### Builder (`Builder._visit_cast`)
 1. Build the operand and the target in `scope`.
-2. Target: `element_kind == TYPE`, else `the cast's target is not a type`;
-   `constant_value`, as above; a `TypeValue`.
+2. Target: `type_of_target`, as above.
 3. Walk the target's `ListKind` levels against `cardinality_of(operand)[d:]`:
    count mismatch -> `the cast's target has N list levels, but the value has M`.
    For each level and the element: value optional and target not (counting the
@@ -169,7 +182,7 @@ wording, recommended; owner to confirm).
   `tests/planner/snapshot/test_explicit_casts.py`. Queries below, with
   elements of different sizes and an empty list.
 - Parser tests for the precedence cases (AST snapshots).
-- `tests/planner/lqp/test_constant.py`; `tests/types/test_type_catalog.py` for
+- `tests/planner/lqp/test_target.py`; `tests/types/test_type_catalog.py` for
   the new conversions; `tests/exec/test_executor/` for whole-value failure
   (empty lists, null lists, error values, every depth).
 - `test_lqp_nodes.py` for the new `CastNode` invariants.
@@ -253,7 +266,12 @@ wording, recommended; owner to confirm).
 | `rows.mark | it::list(float)` | `[7.0, 8.0]` |
 | `(rows.(1 // (mark - 7)))::list(int)?` | raises `division by zero` |
 | `{t: float, v: 1::t}` | `{t: float, v: 1.0}` |
-| `{t: float}.(1::t)` | annotation error `the cast's target must be computed from type names and literals` |
-| `[int].(1::it)` | annotation error, same |
+| `{t: float}.(1::t)` | `1.0` |
+| `1::single([float])` | `1.0` |
+| `rows.(1::single([float]))` | `[1.0, 1.0]` |
+| `rows.({t: float}.(mark::t))` | `[7.0, 8.0]` |
+| `[int, float].(1::it)` | annotation error `the cast's target is not a type` |
+| `rows.(mark::single(rows.(float)))` | annotation error `the cast's target reads data` |
+| `rows[false].(mark::float)` | `[]` |
 | `{int: 1}.(2.0::int)` | annotation error `the cast's target is not a type` |
 | `1::list(int? ?)` | annotation error `type 'int?' is already optional` |
