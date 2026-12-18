@@ -27,31 +27,23 @@ def _apply_per_row(
     assert depth >= 0
     if depth == 0:
         if skip_nulls_and_errors:
-            return _unless_null_or_error(function, *values)
-        else:
-            return function(*values)
+            if (error := error_among(values)) is not None:
+                return error
+            if any(value is None for value in values):
+                return None
+        return function(*values)
     else:
-
-        def each_row(*lists: Value) -> Value:
-            assert all(isinstance(value, list) for value in lists)
-            return [
-                _apply_per_row(
-                    depth - 1, function, *row_values, skip_nulls_and_errors=skip_nulls_and_errors
-                )
-                for row_values in zip(*cast(list[list[Value]], lists), strict=True)
-            ]
-
-        return _unless_null_or_error(each_row, *values)
-
-
-def _unless_null_or_error(function: Callable[..., Value], *values: Value) -> Value:
-    """`function(*values)`, unless one of `values` is an error value, which
-    is then the result, or else null, which gives null."""
-    if (error := error_among(values)) is not None:
-        return error
-    if any(value is None for value in values):
-        return None
-    return function(*values)
+        if (error := error_among(values)) is not None:
+            return error
+        if any(value is None for value in values):
+            return None
+        assert all(isinstance(value, list) for value in values)
+        return [
+            _apply_per_row(
+                depth - 1, function, *row_values, skip_nulls_and_errors=skip_nulls_and_errors
+            )
+            for row_values in zip(*cast(list[list[Value]], values), strict=True)
+        ]
 
 
 def _list_of(*elements: Value) -> Value:
