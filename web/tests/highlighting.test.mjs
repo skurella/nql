@@ -81,6 +81,7 @@ const castCases = [
     [["::?", "operator"], ["list", "castType"], ["(", "bracket"], ["list", "castType"], ["(", "bracket"], ["int?", "castType"], [")", "bracket"], [")", "bracket"], ["?", "operator"]],
   ],
   ["x::(y) + z", [["::", "operator"], ["(", "bracket"], ["y", "castType"], [")", "bracket"], ["+", "operator"], ["z", "name"]]],
+  ["x::int??0", [["::", "operator"], ["int", "castType"], ["??", "operator"], ["0", "number"]]],
   ["x::int + f(y)", [["::", "operator"], ["int", "castType"], ["+", "operator"], ["f", "call"], ["(", "bracket"], ["y", "name"], [")", "bracket"]]],
   ["x::list(int) and y", [["::", "operator"], ["list", "castType"], ["(", "bracket"], ["int", "castType"], [")", "bracket"], ["and", "keyword"], ["y", "name"]]],
 ];

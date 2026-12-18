@@ -164,7 +164,7 @@
       "title": "Casts",
       "examples": [
         {
-          "query": "flatten(customers.orders.items).{name, line: quantity::float * price}"
+          "query": "flatten(customers.orders.items).{name, quantity, label: quantity::text}"
         },
         {
           "query": "flatten(customers.orders.items).{name, price, whole: price::?int}"

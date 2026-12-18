@@ -2012,6 +2012,7 @@ EXPLICIT_CAST_QUERIES = Queries(
         "rows.(mark::text)",
         "rows.(mark::float?)",
         "rows.mark::list(int)?",
+        "visits.a::list(int)",
         "rows.mark::list(float?)",
         "rows.(mark::int)",
         "rows.(mark::float::int::text)",

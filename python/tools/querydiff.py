@@ -770,7 +770,7 @@ class NumericGenerator:
             case 1:
                 return f"rows.({cast} ?? 0)"
             case 2:
-                return f"rows.{{{operand}{operator}{target}}}"
+                return f"rows.{{v: {cast}}}"
             case 3:
                 return f"rows.({operand}!{operator}{target})"
             case _:

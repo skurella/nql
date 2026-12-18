@@ -120,7 +120,7 @@ function significantToken(stream: StringStream, state: State): NqlToken {
   }
   if (stream.match(IDENT)) {
     if ((afterCast || state.castDepth > 0) && !afterDot) {
-      stream.eat("?");
+      stream.match(/^\?(?!\?)/);
       state.castCall = stream.match(/^\s*\(/, false) !== null;
       return "castType";
     }

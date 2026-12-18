@@ -104,9 +104,9 @@ const PROSE: Record<string, ReactNode> = {
   ),
   casts: (
     <p className="prose">
-      <code>x::T</code> converts a value to type <code>T</code>, here <code>quantity</code> to a{" "}
-      <code>float</code>. <code>x::?T</code> gives no value where <code>x</code> does not convert:{" "}
-      <code>9.5::?int</code> has a fraction, so it is empty. The target names the whole value, so{" "}
+      <code>x::T</code> converts a value to type <code>T</code>, here <code>quantity</code> to{" "}
+      <code>text</code>. <code>x::?T</code> gives null where <code>x</code> does not convert:{" "}
+      <code>9.5::?int</code> has a fraction, so it is null. The target names the whole value, so{" "}
       <code>quantity::list(text)</code> converts the whole list of quantities, not each one.
     </p>
   ),

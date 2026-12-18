@@ -1919,6 +1919,23 @@
     "true"
   '''
 # ---
+# name: test_explicit_casts[visits.a.test_explicit_casts[visits.a::list(int)]
+  '''
+  query: visits.a::list(int)
+  ast:
+    cast @0:19
+      dot @0:8
+        name_ref "visits" @0:6
+        field_access "a" @0:8
+      call "list" @10:19
+        name_ref "int" @15:18
+  annotation error:
+    cannot cast a struct to int
+  
+    1 | visits.a::list(int)
+      | ^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_explicit_casts[xss.(it.(it.test_explicit_casts[xss.(it.(it::float))]
   '''
   query: xss.(it.(it::float))

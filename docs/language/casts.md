@@ -97,9 +97,9 @@ zs::?list(float)           -- annotation error: 'float' is not optional, but the
 ## Failure
 
 A cast fails as a whole: if any element of the value cannot be converted,
-the value per row of `K` is an error value, and no part of it is
-converted. Under `::?` the value is null instead. An error value anywhere
-inside the value makes the whole value that error value, under `::?` too,
+the value per row of `K` fails, and no part of it is
+converted. Under `::?` the value is null instead. A value that fails anywhere
+inside the value makes the whole value fail, under `::?` too,
 even where nothing converts ([error propagation](error-propagation.md)):
 `count(rows.(1 // (mark - 7))::list(int))` raises `division by zero`, while
 `count(rows.(1 // (mark - 7)))` is `2`.

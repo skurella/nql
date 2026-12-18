@@ -13433,6 +13433,13 @@ hover
   11-20 type
   16-19 type
 
+query "visits.a::list(int)"
+error annotation at 0-19: "cannot cast a struct to int"
+  1 | visits.a::list(int)
+    | ^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
 query "rows.mark::list(float?)"
 plan
   %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -53441,7 +53448,7 @@ hover
   69-88 bool@(A, F)
   79-87 float?@(A, F)
 
-query "flatten(customers.orders.items).{name, line: quantity::float * price}"
+query "flatten(customers.orders.items).{name, quantity, label: quantity::text}"
 plan
   %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
   %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
@@ -53449,51 +53456,44 @@ plan
   %3 = flatten %2 : {name: text, quantity: int, price: float, discount: float?} @ (E,)
   %4 = field_access %3 "name" : text @ (E,)
   %5 = field_access %3 "quantity" : int @ (E,)
-  %6 = cast %5 to float : float @ (E,)
-  %7 = field_access %3 "price" : float @ (E,)
-  %8 = function * (%6, %7) : float @ (E,)
-  %9 = struct {name: %4, line: %8} : {name: text, line: float} @ (E,)
-  %10 = projection %9 over %3 depth 1 : {name: text, line: float} @ (E,)
-graph root %10
+  %6 = cast %5 to text : text @ (E,)
+  %7 = struct {name: %4, quantity: %5, label: %6} : {name: text, quantity: int, label: text} @ (E,)
+  %8 = projection %7 over %3 depth 1 : {name: text, quantity: int, label: text} @ (E,)
+graph root %8
   %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 8-17  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
   %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 8-24  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
   %2 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 8-30  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
   %3 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (E,)  alignments (E)  span 0-31  tree struct@(E){name: text, quantity: int, price: float, discount: float?}
   %4 field_access "name"  : text @ (E,)  alignments (E)  span 33-37  tree text@(E)
-  %5 field_access "quantity"  : int @ (E,)  alignments (E)  span 45-53  tree int@(E)
-  %6 cast "float"  : float @ (E,)  alignments (E)  span 45-60  tree float@(E) other depth=1
-  %7 field_access "price"  : float @ (E,)  alignments (E)  span 63-68  tree float@(E)
-  %8 function "*"  : float @ (E,)  alignments (E)  span 45-68  tree float@(E)
-  %9 struct  : {name: text, line: float} @ (E,)  alignments (E)  span 32-69  tree struct@(E){name: text, line: float}
-  %10 projection  : {name: text, line: float} @ (E,)  alignments (E)  span 31-69  tree struct@(E){name: text, line: float} other depth=1
+  %5 field_access "quantity"  : int @ (E,)  alignments (E)  span 39-47  tree int@(E)
+  %6 cast "text"  : text @ (E,)  alignments (E)  span 56-70  tree text@(E) other depth=1
+  %7 struct  : {name: text, quantity: int, label: text} @ (E,)  alignments (E)  span 32-71  tree struct@(E){name: text, quantity: int, label: text}
+  %8 projection  : {name: text, quantity: int, label: text} @ (E,)  alignments (E)  span 31-71  tree struct@(E){name: text, quantity: int, label: text} other depth=1
   %0 -> %1 producer
   %1 -> %2 producer
   %2 -> %3 input
   %3 -> %4 producer
   %3 -> %5 producer
   %5 -> %6 operand
-  %3 -> %7 producer
-  %6 -> %8 left
-  %7 -> %8 right
-  %4 -> %9 name
-  %8 -> %9 line
-  %9 -> %10 value
-  %3 -> %10 input shape=true
-result type struct@(E){name: text, line: float}
-result [{"name":"Headphones","line":79},{"name":"Cable","line":19},{"name":"Keyboard","line":129},{"name":"Monitor","line":349},{"name":"Stand","line":49},{"name":"Headphones","line":158}]
+  %4 -> %7 name
+  %5 -> %7 quantity
+  %6 -> %7 label
+  %7 -> %8 value
+  %3 -> %8 input shape=true
+result type struct@(E){name: text, quantity: int, label: text}
+result [{"name":"Headphones","quantity":1,"label":"1"},{"name":"Cable","quantity":2,"label":"2"},{"name":"Keyboard","quantity":1,"label":"1"},{"name":"Monitor","quantity":1,"label":"1"},{"name":"Stand","quantity":1,"label":"1"},{"name":"Headphones","quantity":2,"label":"2"}]
 hover
-  0-69 struct@(A){name: text, line: float}
+  0-71 struct@(A){name: text, quantity: int, label: text}
   0-31 struct@(A){name: text, quantity: int, price: float, discount: float?}
   8-30 struct@(B, C, D){name: text, quantity: int, price: float, discount: float?}
   8-24 struct@(B, C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
   8-17 struct@(B){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
   33-37 text@(A)
-  39-68 float@(A)
-  45-68 float@(A)
-  45-60 float@(A)
-  45-53 int@(A)
-  55-60 type@(A)
-  63-68 float@(A)
+  39-47 int@(A)
+  49-70 text@(A)
+  56-70 text@(A)
+  56-64 int@(A)
+  66-70 type@(A)
 
 query "flatten(customers.orders.items).{name, price, whole: price::?int}"
 plan

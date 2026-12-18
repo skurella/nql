@@ -432,6 +432,13 @@ class Builder:
                 f"but the value has {len(value_axes)}",
                 node.target.span,
             )
+        # A struct has no conversion, whatever its optional levels.
+        source = element_kind(operand_type)
+        target_element = target_levels[-1].kind
+        assert isinstance(target_element, PrimitiveType)
+        if isinstance(source, StructType):
+            raise AnnotationError(f"cannot cast a struct to {target_element.name}", node.span)
+
         optional_levels = [level.optional for level in target_levels]
         if node.cast_if:
             optional_levels[0] = True
@@ -449,11 +456,6 @@ class Builder:
                 )
 
         # The element: kept, or converted as the type catalog declares.
-        source = element_kind(operand_type)
-        target_element = target_levels[-1].kind
-        assert isinstance(target_element, PrimitiveType)
-        if isinstance(source, StructType):
-            raise AnnotationError(f"cannot cast a struct to {target_element.name}", node.span)
         conversion: Conversion | None = None
         if source != target_element:
             conversion = self._type_catalog.conversion(source, target_element)
