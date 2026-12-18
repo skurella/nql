@@ -41,6 +41,10 @@
    - For semi-structured data: implicit conversions to `dynamic` will be
      added, so `events.amount ?? 0` works on `list(dynamic?)`.
 
+8. A projection gives null wherever its input's row is null, and only a
+   null: an error in the input's row matters only where the body reads it.
+   No node records whether it skips. (Owner, 2026-12-18.)
+
 ## Open
 
 - Confirm `x!` in place of assume_present (worked on that basis, not yet
