@@ -9,7 +9,7 @@ Aggregates, `group` and `flatten` of an optional list give null where the list i
 ## How
 
 - `AggregateFunction`, `GroupFunction` and `FlattenFunction` accept an optional list and type their output optional there. `AggregateNode`, `GroupByNode` and `FlattenNode` check that their output is optional exactly where the list is.
-- The executor's `group`, `flatten` and aggregate each give null for a list that is null, which their type now allows.
+- The executor's `_apply_per_row` gains `skip_nulls_and_errors`: a row that holds an error value gives that error, and otherwise a row that holds null gives null, without calling the row's function. Operators, casts, field access, filter, `group`, `flatten` and the aggregates use it in place of their own checks, which also replaces `_pointwise`; `has_value`, `??` and `!` leave it off. That is how `group`, `flatten` and the aggregates give null for a null list. Compared old against new on 355,642 generated values (nested lists at depths 0 to 3, with empty lists, nulls and error values in every position): no difference.
 - `is_optional_from`, no longer used, is removed.
 
 ## Queries whose result changes
