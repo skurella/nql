@@ -44,5 +44,5 @@ An `ordered_table` is accepted anywhere a `table` is expected (it is a subtype).
 Whether order stays a separate type is not settled. The direction
 [type catalog and casts](../directions/2026-12-05-type-catalog-and-casts.md) writes a list type as `list(T)` and
 plans to describe whether a list's order must be preserved by a
-property of `list` (its decision 8), and a list literal already gives
+property of `list` (its decision 6), and a list literal already gives
 its elements in the written order ([lists](lists.md)).

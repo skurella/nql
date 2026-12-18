@@ -44,6 +44,6 @@ order.{number, maybe_created::date}      -- annotation error: source is optional
 
 The direction [type catalog and casts](../directions/2026-12-05-type-catalog-and-casts.md) decides how casts will
 work, and changes this page when they land: a cast names the type of
-the whole value (its decision 7, which reverses the per-element rule
-above), the cast syntax and the name a cast field implies (decision 4),
-and casts from an optional value (decision 5).
+the whole value (its decision 4, which reverses the per-element rule
+above), the cast syntax and the name a cast field implies (decision 2),
+and casts from an optional value (decision 3).
