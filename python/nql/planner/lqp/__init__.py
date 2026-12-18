@@ -466,7 +466,7 @@ class FunctionNode(AbstractLQPNode):
         # elements and types the output.
         function = self.signature.declared_by
         assert any(signature is self.signature.declared for signature in function.signatures), (
-            f"FunctionNode signature {self.signature.declared.parameter_types}"
+            f"FunctionNode signature {self.signature.declared.parameter_patterns}"
             f" is not one of {function.name}'s"
         )
         argument_elements = tuple(element_kind(argument.output_type) for argument in self.arguments)

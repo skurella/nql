@@ -7,6 +7,7 @@ import pytest
 from nql.functions.declarations import AggregateFunction
 from nql.functions.default_catalog import FUNCTION_CATALOG, SCALAR_FUNCTIONS
 from nql.functions.kernels import AggregateSignature
+from nql.functions.patterns import ResultPattern, TypePattern
 from nql.functions.signatures import CallSignature, Signature, bind_signatures
 from nql.planner import lqp
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted
@@ -84,9 +85,11 @@ def _int_to_float() -> Conversion:
     return conversion
 
 
-def _undeclared_signature[Declarer, Apply](
-    declarer: Declarer, signature: Signature[Declarer, Apply], *arguments: NqlType
-) -> CallSignature[Declarer, Apply]:
+def _undeclared_signature[Declarer, Apply, Pattern: TypePattern, Result: ResultPattern](
+    declarer: Declarer,
+    signature: Signature[Declarer, Apply, Pattern, Result],
+    *arguments: NqlType,
+) -> CallSignature[Declarer, Apply, Pattern, Result]:
     """The call signature of `signature` for `arguments`, bound to
     `declarer`, which does not declare it."""
     bind_signatures(declarer, (signature,))

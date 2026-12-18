@@ -231,7 +231,7 @@ class ScalarFunction(Function, ScalarOp):
         types = "this type" if len(arguments) == 1 else "these types"
         what = f"function '{self.name}'"
         match choose_signature(self.signatures, element_types, call.type_catalog):
-            case NoSignature.NONE_FITS:
+            case NoSignature.NONE_MATCHES:
                 raise AnnotationError(f"{what} not supported for {types}", call.span)
             case NoSignature.TIE:
                 raise AnnotationError(
@@ -382,7 +382,7 @@ class ScalarAggregateFunction(AggregateFunction):
     type it takes. `optional_result` says whether the result may be null
     (`min` of an empty list)."""
 
-    signatures: tuple[Signature[Aggregate, AggregateApply], ...]
+    signatures: tuple[Signature[Aggregate, AggregateApply, PrimitiveType, PrimitiveType], ...]
     optional_result: bool = field(kw_only=True)
 
     def __post_init__(self) -> None:
@@ -405,7 +405,7 @@ class ScalarAggregateFunction(AggregateFunction):
         match choose_signature(
             self.signatures, (NqlType(element_kind(element), optional=False),), type_catalog
         ):
-            case NoSignature.NONE_FITS:
+            case NoSignature.NONE_MATCHES:
                 return f"aggregate '{self.name}' not supported for this type"
             case NoSignature.TIE:
                 return (

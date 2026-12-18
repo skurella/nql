@@ -30,7 +30,7 @@ from nql.functions.kernels import (
     Aggregate,
     AggregateApply,
     ScalarApply,
-    ScalarOp,
+    ScalarSignature,
 )
 from nql.functions.signatures import Parameter, Signature, positional_parameter
 from nql.types.default_catalog import FLOAT, INT, TEXT
@@ -122,7 +122,7 @@ def _operand(element: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
 
 def _arithmetic_signatures(
     operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
+) -> tuple[ScalarSignature, ...]:
     """Two ints give an int, two floats a float."""
     return (
         Signature(_operands(INT, INT), INT, _typed(int, operation)),
@@ -132,7 +132,7 @@ def _arithmetic_signatures(
 
 def _comparison_signatures(
     operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
+) -> tuple[ScalarSignature, ...]:
     """Two ints or two floats give a bool."""
     return (
         Signature(_operands(INT, INT), BOOL, _typed(int, operation)),
@@ -142,7 +142,7 @@ def _comparison_signatures(
 
 def _equality_signatures(
     operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
+) -> tuple[ScalarSignature, ...]:
     """Two ints, two floats, two texts or two bools give a bool."""
     return (
         *_comparison_signatures(operation),
@@ -318,10 +318,10 @@ def _apply_all(values: list[Value]) -> Value:
 
 def _same_numeric_signatures(
     fold_for: Callable[[type[int] | type[float]], Callable[[list[Value]], Value]],
-) -> tuple[Signature[Aggregate, AggregateApply], ...]:
+) -> tuple[Signature[Aggregate, AggregateApply, PrimitiveType, PrimitiveType], ...]:
     """A list of ints gives an int, a list of floats a float; `fold_for`
     gives the fold for the Python class of the elements."""
-    signatures: list[Signature[Aggregate, AggregateApply]] = []
+    signatures: list[Signature[Aggregate, AggregateApply, PrimitiveType, PrimitiveType]] = []
     value_classes: tuple[tuple[PrimitiveType, type[int] | type[float]], ...] = (
         (INT, int),
         (FLOAT, float),

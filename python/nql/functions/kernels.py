@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from nql.errors import ExecutionError
 from nql.functions.signatures import CallSignature, Signature, bind_signatures, check_signatures
 from nql.types.catalog import TypeCatalog
+from nql.types.element import PrimitiveType
 from nql.types.type import NqlType
 from nql.values import ErrorValue, Value
 
@@ -30,7 +31,10 @@ def attempt(compute: Callable[[], Value]) -> Value:
 
 type ScalarApply = Callable[..., Value]
 type AggregateApply = Callable[[list[Value]], Value]
-type ScalarCallSignature = CallSignature[ScalarOp, ScalarApply]
+
+# A scalar function's signatures have primitives for patterns.
+type ScalarSignature = Signature[ScalarOp, ScalarApply, PrimitiveType, PrimitiveType]
+type ScalarCallSignature = CallSignature[ScalarOp, ScalarApply, PrimitiveType, PrimitiveType]
 
 
 @dataclass(frozen=True)
@@ -49,7 +53,7 @@ class ScalarOp:
     error value."""
 
     name: str
-    signatures: tuple[Signature[ScalarOp, ScalarApply], ...]
+    signatures: tuple[ScalarSignature, ...]
     takes_null_and_error_elements: bool = field(kw_only=True)
 
     def __post_init__(self) -> None:
