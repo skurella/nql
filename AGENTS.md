@@ -292,7 +292,11 @@ orchestrator session:
   spike reports and answers the owner's questions. It does not ask the
   owner questions that belong to a child (the child asks them in its
   own session), and does not report merges or relay routine child
-  updates: the owner knows or will ask.
+  updates: the owner knows or will ask. It keeps open items and
+  pending decisions to itself, and brings one up only when the owner
+  asks what to work on next, or when it bears directly on what the
+  owner is discussing. The owner: "Imagine you're listing all Jira
+  tickets with every response - that's nonsensical."
 - **Find existing work before assigning it.** Before starting a
   session or giving it a feature, search every open PR (title, body,
   diff), every unmerged branch's commit messages, and every active
