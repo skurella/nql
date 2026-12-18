@@ -160,6 +160,21 @@
       ]
     },
     {
+      "id": "casts",
+      "title": "Casts",
+      "examples": [
+        {
+          "query": "flatten(customers.orders.items).{name, line: quantity::float * price}"
+        },
+        {
+          "query": "flatten(customers.orders.items).{name, price, whole: price::?int}"
+        },
+        {
+          "query": "flatten(customers.orders.items).quantity::list(text)"
+        }
+      ]
+    },
+    {
       "id": "together",
       "title": "Putting it together",
       "examples": [

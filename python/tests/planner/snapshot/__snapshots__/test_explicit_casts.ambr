@@ -15,6 +15,20 @@
       | ^^^^^^^^^^^^
   '''
 # ---
+# name: test_explicit_casts["1.0".test_explicit_casts["1.0"::float]
+  '''
+  query: "1.0"::float
+  ast:
+    cast @0:12
+      literal '1.0' @0:5
+      name_ref "float" @7:12
+  annotation error:
+    no conversion from text to float
+  
+    1 | "1.0"::float
+      | ^^^^^^^^^^^^
+  '''
+# ---
 # name: test_explicit_casts[(-7).test_explicit_casts[(-7)::text]
   '''
   query: (-7)::text
@@ -464,6 +478,325 @@
     cannot cast 0.5 to int
   '''
 # ---
+# name: test_explicit_casts[group([{t: float, n: 1}, {t: int, n: 2}], by: {n}, into: {v: 1.test_explicit_casts[group([{t: float, n: 1}, {t: int, n: 2}], by: {n}, into: {v: 1::single(t)})]
+  '''
+  query: group([{t: float, n: 1}, {t: int, n: 2}], by: {n}, into: {v: 1::single(t)})
+  ast:
+    call "group" @0:75
+      list_literal @6:40
+        struct @7:23
+          named_field "t" @8:16
+            name_ref "float" @11:16
+          named_field "n" @18:22
+            literal 1 @21:22
+        struct @25:39
+          named_field "t" @26:32
+            name_ref "int" @29:32
+          named_field "n" @34:38
+            literal 2 @37:38
+      named_arg "by" @42:49
+        struct @46:49
+          named_field "n" @47:48
+            name_ref "n" @47:48
+      named_arg "into" @51:74
+        struct @57:74
+          named_field "v" @58:73
+            cast @61:73
+              literal 1 @61:62
+              call "single" @64:73
+                name_ref "t" @71:72
+  annotation error:
+    the cast's target depends on its row
+  
+    1 | group([{t: float, n: 1}, {t: int, n: 2}], by: {n}, into: {v: 1::single(t)})
+      |                                                                 ^^^^^^^^^
+  '''
+# ---
+# name: test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {c: count(it), v: 1.test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {c: count(it), v: 1::single([float][c > 0])})]
+  '''
+  query: group([{t: float, n: 1}], by: {n}, into: {c: count(it), v: 1::single([float][c > 0])})
+  ast:
+    call "group" @0:86
+      list_literal @6:24
+        struct @7:23
+          named_field "t" @8:16
+            name_ref "float" @11:16
+          named_field "n" @18:22
+            literal 1 @21:22
+      named_arg "by" @26:33
+        struct @30:33
+          named_field "n" @31:32
+            name_ref "n" @31:32
+      named_arg "into" @35:85
+        struct @41:85
+          named_field "c" @42:54
+            call "count" @45:54
+              name_ref "it" @51:53
+          named_field "v" @56:84
+            cast @59:84
+              literal 1 @59:60
+              call "single" @62:84
+                bracket @69:83
+                  list_literal @69:76
+                    name_ref "float" @70:75
+                  binary_expr > @77:82
+                    name_ref "c" @77:78
+                    literal 0 @81:82
+  annotation error:
+    the cast's target depends on its row
+  
+    1 | group([{t: float, n: 1}], by: {n}, into: {c: count(it), v: 1::single([float][c > 0])})
+      |                                                               ^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {g => v: 1.test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {g => v: 1::single(g.t)})]
+  '''
+  query: group([{t: float, n: 1}], by: {n}, into: {g => v: 1::single(g.t)})
+  ast:
+    call "group" @0:66
+      list_literal @6:24
+        struct @7:23
+          named_field "t" @8:16
+            name_ref "float" @11:16
+          named_field "n" @18:22
+            literal 1 @21:22
+      named_arg "by" @26:33
+        struct @30:33
+          named_field "n" @31:32
+            name_ref "n" @31:32
+      named_arg "into" @35:65
+        struct @41:65
+          binder "g" @42:43
+          named_field "v" @47:64
+            cast @50:64
+              literal 1 @50:51
+              call "single" @53:64
+                dot @60:63
+                  name_ref "g" @60:61
+                  field_access "t" @60:63
+  annotation error:
+    the cast's target depends on its row
+  
+    1 | group([{t: float, n: 1}], by: {n}, into: {g => v: 1::single(g.t)})
+      |                                                      ^^^^^^^^^^^
+  '''
+# ---
+# name: test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {v: 1.test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {v: 1::single(it.(float))})]
+  '''
+  query: group([{t: float, n: 1}], by: {n}, into: {v: 1::single(it.(float))})
+  ast:
+    call "group" @0:68
+      list_literal @6:24
+        struct @7:23
+          named_field "t" @8:16
+            name_ref "float" @11:16
+          named_field "n" @18:22
+            literal 1 @21:22
+      named_arg "by" @26:33
+        struct @30:33
+          named_field "n" @31:32
+            name_ref "n" @31:32
+      named_arg "into" @35:67
+        struct @41:67
+          named_field "v" @42:66
+            cast @45:66
+              literal 1 @45:46
+              call "single" @48:66
+                dot @55:65
+                  name_ref "it" @55:57
+                  value_projection @55:65
+                    name_ref "float" @59:64
+  annotation error:
+    the cast's target depends on its row
+  
+    1 | group([{t: float, n: 1}], by: {n}, into: {v: 1::single(it.(float))})
+      |                                                 ^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {v: 1.test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {v: 1::single(t)})]
+  '''
+  query: group([{t: float, n: 1}], by: {n}, into: {v: 1::single(t)})
+  ast:
+    call "group" @0:59
+      list_literal @6:24
+        struct @7:23
+          named_field "t" @8:16
+            name_ref "float" @11:16
+          named_field "n" @18:22
+            literal 1 @21:22
+      named_arg "by" @26:33
+        struct @30:33
+          named_field "n" @31:32
+            name_ref "n" @31:32
+      named_arg "into" @35:58
+        struct @41:58
+          named_field "v" @42:57
+            cast @45:57
+              literal 1 @45:46
+              call "single" @48:57
+                name_ref "t" @55:56
+  annotation error:
+    the cast's target depends on its row
+  
+    1 | group([{t: float, n: 1}], by: {n}, into: {v: 1::single(t)})
+      |                                                 ^^^^^^^^^
+  '''
+# ---
+# name: test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {v: [1, 2].(1.test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {v: [1, 2].(1::single(t))})]
+  '''
+  query: group([{t: float, n: 1}], by: {n}, into: {v: [1, 2].(1::single(t))})
+  ast:
+    call "group" @0:68
+      list_literal @6:24
+        struct @7:23
+          named_field "t" @8:16
+            name_ref "float" @11:16
+          named_field "n" @18:22
+            literal 1 @21:22
+      named_arg "by" @26:33
+        struct @30:33
+          named_field "n" @31:32
+            name_ref "n" @31:32
+      named_arg "into" @35:67
+        struct @41:67
+          named_field "v" @42:66
+            dot @45:66
+              list_literal @45:51
+                literal 1 @46:47
+                literal 2 @49:50
+              value_projection @45:66
+                cast @53:65
+                  literal 1 @53:54
+                  call "single" @56:65
+                    name_ref "t" @63:64
+  annotation error:
+    the cast's target depends on its row
+  
+    1 | group([{t: float, n: 1}], by: {n}, into: {v: [1, 2].(1::single(t))})
+      |                                                         ^^^^^^^^^
+  '''
+# ---
+# name: test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {v: t | f => 1.0.test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {v: t | f => 1.0::single(f)})]
+  '''
+  query: group([{t: float, n: 1}], by: {n}, into: {v: t | f => 1.0::single(f)})
+  ast:
+    call "group" @0:70
+      list_literal @6:24
+        struct @7:23
+          named_field "t" @8:16
+            name_ref "float" @11:16
+          named_field "n" @18:22
+            literal 1 @21:22
+      named_arg "by" @26:33
+        struct @30:33
+          named_field "n" @31:32
+            name_ref "n" @31:32
+      named_arg "into" @35:69
+        struct @41:69
+          named_field "v" @42:68
+            pipe @45:68
+              binder "f" @49:50
+              input:
+                name_ref "t" @45:46
+              body:
+                cast @54:68
+                  literal 1.0 @54:57
+                  call "single" @59:68
+                    name_ref "f" @66:67
+  annotation error:
+    the cast's target depends on its row
+  
+    1 | group([{t: float, n: 1}], by: {n}, into: {v: t | f => 1.0::single(f)})
+      |                                                            ^^^^^^^^^
+  '''
+# ---
+# name: test_explicit_casts[group(rows, by: {code}, into: {v: 1.test_explicit_casts[group(rows, by: {code}, into: {v: 1::float})]
+  '''
+  query: group(rows, by: {code}, into: {v: 1::float})
+  ast:
+    call "group" @0:44
+      name_ref "rows" @6:10
+      named_arg "by" @12:22
+        struct @16:22
+          named_field "code" @17:21
+            name_ref "code" @17:21
+      named_arg "into" @24:43
+        struct @30:43
+          named_field "v" @31:42
+            cast @34:42
+              literal 1 @34:35
+              name_ref "float" @37:42
+  type: {code: text, v: float} @ (B,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "code" : text @ (A,)
+    %2 = struct {code: %1} : {code: text} @ (A,)
+    %3 = group %0 by %2 : {key: {code: text}, value: {name: text, mark: int, weight: float, bonus: int?} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {code: text} @ (B,)
+    %5 = field_access %4 "code" : text @ (B,)
+    %6 = literal 1 : int
+    %7 = lift %6 to %4 zip_depth 0 depth 1 : int @ (B,)
+    %8 = cast %7 to float : float @ (B,)
+    %9 = struct {v: %8} : {v: float} @ (B,)
+    %10 = field_access %9 "v" : float @ (B,)
+    %11 = struct {code: %5, v: %10} : {code: text, v: float} @ (B,)
+  result:
+    [
+      {
+        "code": "12",
+        "v": 1.0
+      },
+      {
+        "code": "x",
+        "v": 1.0
+      }
+    ]
+  '''
+# ---
+# name: test_explicit_casts[group(rows, by: {code}, into: {v: weight.test_explicit_casts[group(rows, by: {code}, into: {v: weight::?list(int)})]
+  '''
+  query: group(rows, by: {code}, into: {v: weight::?list(int)})
+  ast:
+    call "group" @0:54
+      name_ref "rows" @6:10
+      named_arg "by" @12:22
+        struct @16:22
+          named_field "code" @17:21
+            name_ref "code" @17:21
+      named_arg "into" @24:53
+        struct @30:53
+          named_field "v" @31:52
+            cast_if @34:52
+              name_ref "weight" @34:40
+              call "list" @43:52
+                name_ref "int" @48:51
+  type: {code: text, v: int @ (C?,)} @ (B,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "code" : text @ (A,)
+    %2 = struct {code: %1} : {code: text} @ (A,)
+    %3 = group %0 by %2 : {key: {code: text}, value: {name: text, mark: int, weight: float, bonus: int?} @ (C,)} @ (B,)
+    %4 = field_access %3 "key" : {code: text} @ (B,)
+    %5 = field_access %4 "code" : text @ (B,)
+    %6 = field_access %3 "value" : {name: text, mark: int, weight: float, bonus: int?} @ (B, C)
+    %7 = field_access %6 "weight" : float @ (B, C)
+    %8 = cast_if %7 to list(int) : int @ (B, C?)
+    %9 = struct {v: %8} : {v: int @ (C?,)} @ (B,)
+    %10 = field_access %9 "v" : int @ (B, C?)
+    %11 = struct {code: %5, v: %10} : {code: text, v: int @ (C?,)} @ (B,)
+  result:
+    [
+      {
+        "code": "12",
+        "v": null
+      },
+      {
+        "code": "x",
+        "v": null
+      }
+    ]
+  '''
+# ---
 # name: test_explicit_casts[group(rows, by: {k: mark.test_explicit_casts[group(rows, by: {k: mark::text})]
   '''
   query: group(rows, by: {k: mark::text})
@@ -619,6 +952,26 @@
     ]
   '''
 # ---
+# name: test_explicit_casts[rows.(1.test_explicit_casts[rows.(1::(mark.(float)))]
+  '''
+  query: rows.(1::(mark.(float)))
+  ast:
+    dot @0:24
+      name_ref "rows" @0:4
+      value_projection @0:24
+        cast @6:23
+          literal 1 @6:7
+          dot @10:22
+            name_ref "mark" @10:14
+            value_projection @10:22
+              name_ref "float" @16:21
+  annotation error:
+    the cast's target depends on its row
+  
+    1 | rows.(1::(mark.(float)))
+      |           ^^^^^^^^^^^^
+  '''
+# ---
 # name: test_explicit_casts[rows.(1.test_explicit_casts[rows.(1::single([float]))]
   '''
   query: rows.(1::single([float]))
@@ -765,6 +1118,30 @@
         cast_if @6:19
           name_ref "bonus" @6:11
           name_ref "float" @14:19
+  type: float? @ (A,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "bonus" : int? @ (A,)
+    %2 = cast_if %1 to float : float? @ (A,)
+    %3 = projection %2 over %0 depth 1 : float? @ (A,)
+  result:
+    [
+      2.0,
+      null
+    ]
+  '''
+# ---
+# name: test_explicit_casts[rows.(bonus.test_explicit_casts[rows.(bonus::?float?)]
+  '''
+  query: rows.(bonus::?float?)
+  ast:
+    dot @0:21
+      name_ref "rows" @0:4
+      value_projection @0:21
+        cast_if @6:20
+          name_ref "bonus" @6:11
+          unary_expr ? @14:20
+            name_ref "float" @14:19
   type: float? @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1353,6 +1730,25 @@
     null
   '''
 # ---
+# name: test_explicit_casts[rows.weight.test_explicit_casts[rows.weight::list(int)]
+  '''
+  query: rows.weight::list(int)
+  ast:
+    cast @0:22
+      dot @0:11
+        name_ref "rows" @0:4
+        field_access "weight" @0:11
+      call "list" @13:22
+        name_ref "int" @18:21
+  type: int @ (A,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "weight" : float @ (A,)
+    %2 = cast %1 to list(int) : int @ (A,)
+  execution error:
+    cannot cast 0.5 to int
+  '''
+# ---
 # name: test_explicit_casts[rows.{mark.test_explicit_casts[rows.{mark::text}]
   '''
   query: rows.{mark::text}
@@ -1431,6 +1827,35 @@
     %6 = projection %5 over %3 depth 1 : int @ (B,)
   result:
     []
+  '''
+# ---
+# name: test_explicit_casts[rows[mark.test_explicit_casts[rows[mark::float > 7.5].name]
+  '''
+  query: rows[mark::float > 7.5].name
+  ast:
+    dot @0:28
+      bracket @0:23
+        name_ref "rows" @0:4
+        binary_expr > @5:22
+          cast @5:16
+            name_ref "mark" @5:9
+            name_ref "float" @11:16
+          literal 7.5 @19:22
+      field_access "name" @0:28
+  type: text @ (B,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = cast %1 to float : float @ (A,)
+    %3 = literal 7.5 : float
+    %4 = lift %3 to %0 zip_depth 0 depth 1 : float @ (A,)
+    %5 = function > (%2, %4) : bool @ (A,)
+    %6 = filter %0 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+    %7 = field_access %6 "name" : text @ (B,)
+  result:
+    [
+      "Bob"
+    ]
   '''
 # ---
 # name: test_explicit_casts[rows[mark.test_explicit_casts[rows[mark::float > 7.5]]

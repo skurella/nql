@@ -6,7 +6,7 @@ from nql.errors import AnnotationError, ExecutionError
 from nql.exec.executor import Executor
 from nql.planner import lqp
 from nql.planner.lqp.visitor import slots
-from nql.planner.scope import Scope
+from nql.planner.scope import Context, InputFrame, Scope
 from nql.span import Span
 from nql.types.cardinality import same_cardinality
 from nql.types.element import TYPE
@@ -38,20 +38,33 @@ def type_of_target(
     if element_of(target_type).optional:
         raise AnnotationError("the cast's target is not a type", span)
 
-    # The nodes that supply K's rows: the input of each context that adds an axis.
-    row_sources: set[lqp.LQPNode] = set()
-    previous_depth = 0
-    for context, _ in scope.records:
-        if context.input is not None and context.depth > previous_depth:
-            row_sources.add(context.input)
-        previous_depth = context.depth
+    # The inputs of the contexts that add an axis to `K`: the nodes that supply
+    # `K`'s rows, which the target may reach only as a lift's donor. A context
+    # counts once for all its records, and its input frames' inputs count too
+    # (`group`'s `into:` reads its rows through them).
+    inputs: set[lqp.LQPNode] = set()
+    previous_context = Context(None, 0)
+    adds_axis = False
+    for context, frame in scope.records:
+        if context != previous_context:
+            adds_axis = context.depth > previous_context.depth
+            previous_context = context
+        if not adds_axis:
+            continue
+        if context.input is not None:
+            inputs.add(context.input)
+        match frame:
+            case InputFrame(input_lqp=input_lqp):
+                inputs.add(input_lqp)
+            case _:
+                pass
 
-    # Walk the target: it may reach a row source or data only as a lift's donor.
+    # Walk the target: it may reach an input of `K` or data only as a lift's donor.
     donor_depths: dict[lqp.LQPNode, int] = {}
     reached: set[lqp.LQPNode] = set()
 
     def walk(node: lqp.LQPNode) -> None:
-        if node in row_sources:
+        if node in inputs:
             raise AnnotationError("the cast's target depends on its row", span)
         if node in reached:
             return
@@ -87,7 +100,10 @@ def type_of_target(
 
     # K stood in as one row: unwrap its levels.
     for _ in context_cardinality:
-        assert isinstance(value, list) and len(value) == 1, f"{value!r} is not one row"
+        if not isinstance(value, list):
+            raise AnnotationError("the cast's target depends on its row", span)
+        if len(value) != 1:
+            raise AnnotationError("the cast's target depends on its row", span)
         value = value[0]
     assert isinstance(value, TypeValue), f"{value!r} is not a type value"
     return value

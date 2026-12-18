@@ -46,6 +46,8 @@ export interface PlanGraphNode {
   alignments: string[];
   /** A lift's count of leading levels zipped with its donor; absent on other kinds. */
   zip_depth?: number;
+  /** The list levels a lift, cast or cast_if, projection, list literal or assert_present works under; absent on other kinds. */
+  depth?: number;
   /** The output type as a schema-style tree, alignments named as in `alignments`. */
   type_tree: SchemaDisplayNode;
   /** The query text the node came from (code-point offsets into the query). */

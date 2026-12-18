@@ -465,7 +465,7 @@ class Builder:
         # The output: the value's axes, optional where the target is too.
         axes = cardinality_of(operand_type)
         output_axes = axes[:depth] + tuple(
-            Axis(axis.alignment, optional=axis.optional or optional)
+            Axis(axis.alignment, optional=optional)
             for axis, optional in zip(value_axes, optional_levels[:-1], strict=True)
         )
         output_element = NqlType(

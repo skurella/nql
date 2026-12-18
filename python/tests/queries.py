@@ -2094,6 +2094,22 @@ EXPLICIT_CAST_QUERIES = Queries(
         "rows.(mark::single(rows.(float)))",
         "{int: 1}.(2.0::int)",
         "1::list(int? ?)",
+        # `group`'s `into:` reads its rows through the group's value.
+        "group([{t: float, n: 1}], by: {n}, into: {v: 1::single(t)})",
+        "group([{t: float, n: 1}, {t: int, n: 2}], by: {n}, into: {v: 1::single(t)})",
+        "group([{t: float, n: 1}], by: {n}, into: {v: 1::single(it.(float))})",
+        "group([{t: float, n: 1}], by: {n}, into: {g => v: 1::single(g.t)})",
+        "group([{t: float, n: 1}], by: {n}, into: {c: count(it), v: 1::single([float][c > 0])})",
+        "group([{t: float, n: 1}], by: {n}, into: {v: t | f => 1.0::single(f)})",
+        "group([{t: float, n: 1}], by: {n}, into: {v: [1, 2].(1::single(t))})",
+        "group(rows, by: {code}, into: {v: weight::?list(int)})",
+        "group(rows, by: {code}, into: {v: 1::float})",
+        # More casts among other steps.
+        "rows.(bonus::?float?)",
+        "rows.weight::list(int)",
+        "rows[mark::float > 7.5].name",
+        '"1.0"::float',
+        "rows.(1::(mark.(float)))",
     ],
 )
 

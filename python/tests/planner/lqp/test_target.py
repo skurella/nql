@@ -46,6 +46,41 @@ def _cast_type(query: str) -> str:
         ("[int, float].(1::it)", "error: the cast's target depends on its row"),
         ("[int].(1::it)", "error: the cast's target depends on its row"),
         ("rows.(mark::single(rows.(float)))", "error: the cast's target reads data"),
+        # Inside `group`'s `into:`, the rows are read through the group's value.
+        (
+            "group([{t: float, n: 1}], by: {n}, into: {v: 1::single(t)})",
+            "error: the cast's target depends on its row",
+        ),
+        (
+            "group([{t: float, n: 1}, {t: int, n: 2}], by: {n}, into: {v: 1::single(t)})",
+            "error: the cast's target depends on its row",
+        ),
+        (
+            "group([{t: float, n: 1}], by: {n}, into: {v: 1::single(it.(float))})",
+            "error: the cast's target depends on its row",
+        ),
+        (
+            "group([{t: float, n: 1}], by: {n}, into: {g => v: 1::single(g.t)})",
+            "error: the cast's target depends on its row",
+        ),
+        (
+            "group([{t: float, n: 1}], by: {n},"
+            " into: {c: count(it), v: 1::single([float][c > 0])})",
+            "error: the cast's target depends on its row",
+        ),
+        (
+            "group([{t: float, n: 1}], by: {n}, into: {v: t | f => 1.0::single(f)})",
+            "error: the cast's target depends on its row",
+        ),
+        (
+            "group([{t: float, n: 1}], by: {n}, into: {v: [1, 2].(1::single(t))})",
+            "error: the cast's target depends on its row",
+        ),
+        (
+            "group(rows, by: {code}, into: {v: weight::?list(int)})",
+            "{code: text, v: int @ (B?,)} @ (A,)",
+        ),
+        ("group(rows, by: {code}, into: {v: 1::float})", "{code: text, v: float} @ (A,)"),
         # An error value the target gives.
         ("1::list(int? ?)", "error: type 'int?' is already optional"),
     ],

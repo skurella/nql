@@ -127,8 +127,7 @@ class _PlanGraphVisitor(LQPVisitor[int]):
             case lqp.LiftNode(zip_depth=zip_depth, depth=depth):
                 entry["zip_depth"] = zip_depth
                 entry["depth"] = depth
-            case lqp.CastNode(cast_if=cast_if, depth=depth):
-                entry["cast_if"] = cast_if
+            case lqp.CastNode(depth=depth):
                 entry["depth"] = depth
             case (
                 lqp.AssertPresentNode(depth=depth)

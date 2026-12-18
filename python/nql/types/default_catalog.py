@@ -43,7 +43,8 @@ def _float_to_int(value: Value) -> Value:
     """The int a float without a fraction equals; infinity, NaN and a float
     with a fraction do not convert."""
     assert type(value) is float, f"float -> int of {value!r}"
-    if math.isfinite(value) and value == int(value):
+    is_whole = int(value) == value if math.isfinite(value) else False
+    if is_whole:
         return int(value)
     raise ExecutionError(f"cannot cast {value!r} to int")
 

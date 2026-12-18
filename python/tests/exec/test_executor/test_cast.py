@@ -178,7 +178,7 @@ def test_a_null_element_stays_null_beside_a_failure() -> None:
     assert _cast_floats((_A,), [None, 0.5], depth=0, cast_if=True, optional=True) is None
 
 
-def test_an_error_value_in_the_value_stays_where_it_is_under_cast_if_too() -> None:
+def test_an_error_value_in_the_value_makes_the_whole_value_that_error_under_cast_if_too() -> None:
     error = ErrorValue("division by zero")
     for cast_if in (False, True):
         # An error value that is the value, or inside it, is the result.

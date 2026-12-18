@@ -680,17 +680,17 @@ class NumericGenerator:
         if kind == 8:
             pipe_lists = {"it.mark": "int", "it.weight": "float", "it.bonus": "int?"}
             return f"rows | {self.number(top, pipe_lists, 3, aggregate=True)[0]}"
+        if kind == 9:
+            element_env = {**top, "it": "int"}
+            if self.random.random() < 0.5:
+                return f"xss.(it.({self.number(element_env, {}, 2)[0]}))"
+            return f"xss.(it[{self.comparison(element_env, {}, 2)}])"
         if kind == 11:
             return self.cast_of_list(top_level=True)
         if kind == 12:
             return self.cast_of_list(top_level=False)
         if kind == 13:
             return self.cast_of_field()
-        if kind == 9:
-            element_env = {**top, "it": "int"}
-            if self.random.random() < 0.5:
-                return f"xss.(it.({self.number(element_env, {}, 2)[0]}))"
-            return f"xss.(it[{self.comparison(element_env, {}, 2)}])"
         # A struct literal whose second field reads the first.
         first, first_type = self.number(top, dict(TOP_LISTS), 2)
         second = self.number({**top, "a": first_type}, dict(TOP_LISTS), 2)[0]

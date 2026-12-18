@@ -98,9 +98,11 @@ zs::?list(float)           -- annotation error: 'float' is not optional, but the
 
 A cast fails as a whole: if any element of the value cannot be converted,
 the value per row of `K` is an error value, and no part of it is
-converted. Under `::?` the value is null instead. An error value already
-inside the value stays that error value, under `::?` too
-([error propagation](error-propagation.md)).
+converted. Under `::?` the value is null instead. An error value anywhere
+inside the value makes the whole value that error value, under `::?` too,
+even where nothing converts ([error propagation](error-propagation.md)):
+`count(rows.(1 // (mark - 7))::list(int))` raises `division by zero`, while
+`count(rows.(1 // (mark - 7)))` is `2`.
 
 ```
 rows.(weight::int)               -- execution error: cannot cast 0.5 to int

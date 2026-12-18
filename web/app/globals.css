@@ -914,6 +914,7 @@ span.pgSchemaTwisty { cursor: default; }
 .pgPlanNode.kind-aggregate    { --plan-hue: #ea580c; }
 .pgPlanNode.kind-function,
 .pgPlanNode.kind-cast,
+.pgPlanNode.kind-cast_if,
 .pgPlanNode.kind-filter       { --plan-hue: #15803d; }
 .pgPlanNode.kind-scan,
 .pgPlanNode.kind-literal      { --plan-hue: #2563eb; }
@@ -933,6 +934,7 @@ span.pgSchemaTwisty { cursor: default; }
   .pgPlanNode.kind-aggregate    { --plan-hue: #fb923c; }
   .pgPlanNode.kind-function,
   .pgPlanNode.kind-cast,
+  .pgPlanNode.kind-cast_if,
   .pgPlanNode.kind-filter       { --plan-hue: #4ade80; }
   .pgPlanNode.kind-scan,
   .pgPlanNode.kind-literal      { --plan-hue: #60a5fa; }

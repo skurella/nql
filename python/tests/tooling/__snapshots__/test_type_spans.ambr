@@ -171,6 +171,26 @@
   
   '''
 # ---
+# name: test_typed_spans[students.(cohort.test_typed_spans[students.(cohort::?float)]
+  '''
+  [0:25] students.(cohort::?float): float? @ (A,)
+  [0:8] students: {name: text, cohort: int} @ (A,)
+  [10:24] cohort::?float: float? @ (A,)
+  [10:16] cohort: int @ (A,)
+  [19:24] float: type @ (A,)
+  
+  '''
+# ---
+# name: test_typed_spans[students.cohort.test_typed_spans[students.cohort::list(text)]
+  '''
+  [0:27] students.cohort::list(text): text @ (A,)
+  [0:15] students.cohort: int @ (A,)
+  [0:8] students: {name: text, cohort: int} @ (A,)
+  [17:27] list(text): type
+  [22:26] text: type
+  
+  '''
+# ---
 # name: test_typed_spans[students.cohort.{c => v: c}]
   '''
   [0:27] students.cohort.{c => v: c}: {v: int} @ (A,)

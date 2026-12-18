@@ -44,6 +44,13 @@
           "comment": "the whole list, by name, inside its own rows"
         }
       ]
+    },
+    {
+      "name": "Casts",
+      "examples": [
+        { "query": "flatten(customers.orders.items).{name, discount: discount::float}", "comment": "a cast that drops a ?: what it does with a null is open" },
+        { "query": "flatten(customers.orders.items).{name, price: price::text}", "comment": "float to text; so are conversions from text, such as \"12\"::int" }
+      ]
     }
   ]
 }
