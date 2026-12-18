@@ -4,7 +4,6 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 
 ## Active sessions
 - type catalog (session_01K7W2LZuAuUzqxiPgZA4oyz): `list(int)` type function next, then explicit casts and generic signatures. Holds the follow-ups: walk per list level, `relative_field_type` rename, list literal common type.
-- optional (session_01K7W2LYRi96B6ibEn8CZNc8): #135, #136, the `??` fix. Steps-on-optional design with the owner (prototype branch steps-on-optional-prototype). #183 (projection node split) merged as 255c60e; told to rebase. Got the `projected_value` / group `is_element_field` handover item. Owner chose A1: a projection skips a list's missing elements (in #135). Owner, for semi-structured: implicit conversions to `dynamic` (relayed).
 - semi-structured (session_01K7W2LZ8gEWW1p8MnvJW1at): #138 design notes.
 - sort (session_01K7W2LYcAgrTabTHhVarpbP): #155 spike, being rebuilt by its own child (plan on branch sort-rebuild-plan).
 - alignment (session_01K7W2LZXDoj4woxuwVzTbQL): alignment identity direction.
@@ -23,6 +22,12 @@ Optional values and `dynamic` come first: NQL must feel good with semi-structure
 - List literal follow-up 1, `[1, 2.5]` giving `[1.0, 2.5]`: the owner hasn't said who does it. I recommended the type catalog session.
 
 ## Leftover work, no session
+- Optional values DONE (#185, #136, #135 = 22e8c8d); optional session archived 2026-12-18 (it reported unpushed work on branch specify-nql-types; unarchive if needed). Its leftovers:
+  - `??` alignment bug: `s ?? {g: five, marks: xs}` fails because `??` compares operand alignments; a right-hand struct built from other sources doesn't match. Decide: compare up to alignment, mint or lift. Docs: resolving-optional-values.md, cardinality spec. Candidate: alignment session.
+  - `group` with an optional key: `group(marks.{m: it}, by: {m})` became an error with #135. Owner decision whether group accepts an optional key.
+  - `_apply_per_row` refactor: null/error checks duplicated in depth==0 and depth>0 branches; one block under `if depth > 0 or skip_nulls_and_errors:`. Owner didn't answer on #136. Low priority.
+  - Language change B (`.?` binds an optional as is) possible later.
+  - Branch steps-on-optional-prototype: design notes; owner deletes when done.
 - From #185 (`??`/has_value/`!` on a list's optional elements, merged 5948ee9): `??` with a list fallback (`marks ?? xs`) is "not supported yet" by owner decision, pairing open for later; tests/conftest.py `assert_equivalent` can't state an equivalence where both sides raise (`marks!` ≡ `marks.(it!)`); querydiff's generators never apply `??`/has_value/`!` to a list of optional elements (the #185 ad-hoc generator, 18,060 queries, could be folded in); docs/language/syntax-summary.md 22-24 still say `T? → T` only. Owner updates the type-catalog direction page (lines 318, 325) themselves.
 - GroupFunction.build is too long (owner draft comment on #183, undecided). Proposal from the projection node session: split into `_group_input(call)`, `_check_key_names(call, key_lqp, input_lqp, input_struct)`, `_into_fields(call, group_key_lqp, group_value_lqp, value_type, key_names)`; build keeps ~80 lines. Pure refactor. Owner decided group keeps its `{}` special cases.
 - The owner's own pending draft review on #183 (id 6372443006) is still pending; only the owner can discard it.
@@ -41,6 +46,7 @@ Optional values and `dynamic` come first: NQL must feel good with semi-structure
 single, aggregate-signature, type-walk, type-walk-single, type-helpers, nested-list-types, list-literal, split-types-module, projection-holds-one-value, projection-holds-one-value-notes (holds the decisions log); row-access* only on the owner's word.
 
 ## Rule ideas the owner hasn't answered
+- From optional (#135): screenshots of a PR are the views web/AGENTS.md lists as affected, before from origin/main and after from the branch (others only on top); a second worktree with hard-linked node_modules (`cp -al`) runs `next dev`; GitHub won't reopen a closed PR whose branch was force-pushed after closing (push old head back, reopen, force-push).
 - From #185: on an empty HTTP 500 from the merge call, check the PR is still unmerged and retry after a few minutes (auto-merge refuses a full description body, 413); /ship passes the squash body from the description file, never from the PR; web/AGENTS.md screenshot rule: a worktree with its own `npm ci` can run `next dev` on another port (symlinked node_modules fails).
 - From the projection node (#183): when the owner questions a special case, first say why it exists and show the smallest change that removes it with existing mechanics, before any redesign; threads of the owner's own pending review, answered in chat, don't block a merge the owner approved (report them as pending); a change to a node's slots or edges takes a screenshot of a plan graph where an edge loops around a subtree.
 - From `single` (#91): draft a feature PR and stop porting it while refactors of its code are queued; one settled Fable recommendation before proposing an API change; node invariants assert specific properties, not a rerun of the typing; every example shown to the owner is run.
