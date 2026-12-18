@@ -6,9 +6,30 @@ from nql.planner import lqp
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.types import walk
 from nql.types.cardinality import Alignment, Cardinality
-from nql.types.element import PrimitiveType, StructType
-from nql.types.type import NqlType, cardinality_of, element_kind, element_of
+from nql.types.element import ListType, PrimitiveType, StructType
+from nql.types.type import NqlType, cardinality_of, element_kind, element_of, strip
 from nql.values import TypeValue
+
+
+def cast_target_text(output_type: NqlType, depth: int, cast_if: bool) -> str:
+    """The type a cast names, as a query writes it (`list(float?)?`): the
+    output's levels past `depth`, without the `?` that `cast_if` adds at
+    `depth`."""
+
+    def text(here: NqlType) -> str:
+        match here.kind:
+            case PrimitiveType(name=name):
+                base = name
+            case ListType(item=item):
+                base = f"list({text(item)})"
+            case StructType():
+                raise AssertionError("a cast's output has a struct")
+        return base + ("?" if here.optional else "")
+
+    target = text(strip(output_type, depth))
+    if cast_if:
+        return target.removesuffix("?")
+    return target
 
 
 class TypeFormatter:
@@ -115,9 +136,10 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"function {signature.declared_by.name} ({argument_ids})"
             case lqp.AggregateNode(signature=signature, operand=operand):
                 expr = f"aggregate {signature.declared_by.name} {self.visit(operand)}"
-            case lqp.CastNode(operand=operand):
-                target = element_of(node.output_type)
-                expr = f"cast {self.visit(operand)} to {self._type_formatter.format(target)}"
+            case lqp.CastNode(operand=operand, cast_if=cast_if, depth=depth):
+                name = "cast_if" if cast_if else "cast"
+                target = cast_target_text(node.output_type, depth, cast_if)
+                expr = f"{name} {self.visit(operand)} to {target}"
             case lqp.CoalesceNode(value=value, fallback=fallback):
                 expr = f"coalesce {self.visit(value)} {self.visit(fallback)}"
             case lqp.HasValueNode(operand=operand):

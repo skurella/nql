@@ -1,10 +1,11 @@
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Mapping
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
 from nql.functions.kernels import AggregateSignature, attempt
 from nql.planner import lqp
+from nql.types.catalog import Conversion
 from nql.types.type import NqlType, cardinality_of, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
 
@@ -44,6 +45,34 @@ def _apply_per_row(
             )
             for row_values in zip(*cast(list[list[Value]], values), strict=True)
         ]
+
+
+def _convert_value(
+    value: Value, lists_below: int, conversion: Conversion | None, cast_if: bool
+) -> Value:
+    """`value`, present and below `lists_below` list levels, converted as one:
+    each element by `conversion` (kept when it is None), nulls staying null.
+    A value that holds an error value is that error value. When an element
+    fails to convert, the whole value is the failure's error value, or null
+    under `cast_if`."""
+    if (error := first_error(value)) is not None:
+        return error
+
+    def convert(here: Value, levels: int) -> Value:
+        if here is None:
+            return None
+        if levels > 0:
+            assert isinstance(here, list)
+            return [convert(item, levels - 1) for item in here]
+        if conversion is None:
+            return here
+        apply = conversion.apply
+        return attempt(lambda: apply(here))
+
+    converted = convert(value, lists_below)
+    if (failure := first_error(converted)) is not None:
+        return None if cast_if else failure
+    return converted
 
 
 def _list_of(*elements: Value) -> Value:
@@ -242,9 +271,13 @@ class Executor:
     multiple parents (a sibling-ref direct edge, or a FieldAccessNode
     shared across uses within a projection) is evaluated once."""
 
-    def __init__(self, catalog: SchemaCatalog) -> None:
+    def __init__(
+        self, catalog: SchemaCatalog, *, known: Mapping[lqp.LQPNode, Value] | None = None
+    ) -> None:
+        """`known` gives values for some nodes up front, so they are not
+        executed: the memo starts with them."""
         self._catalog = catalog
-        self._values: dict[lqp.LQPNode, Value] = {}
+        self._values: dict[lqp.LQPNode, Value] = {} if known is None else dict(known)
 
     def execute(self, node: lqp.LQPNode) -> Value:
         """The value of `node`; if it holds error values, one of them is
@@ -323,14 +356,18 @@ class Executor:
             case lqp.AggregateNode(signature=signature, operand=operand):
                 operand_value = self._value(operand)
                 return _aggregate(operand_value, signature, node.context_depth)
-            case lqp.CastNode(operand=operand, conversion=conversion):
-                # Each element converted, at every level of the operand's
-                # lists; a conversion takes only present values, so nulls and
-                # error values pass through.
+            case lqp.CastNode(operand=operand, conversion=conversion, cast_if=cast_if, depth=depth):
+                # The value at `depth`, per row of the first `depth` axes,
+                # converted as one; a null or error value there passes through.
                 operand_value = self._value(operand)
+                lists_below = len(cardinality_of(operand.output_type)) - depth
+
+                def convert_value(value: Value) -> Value:
+                    return _convert_value(value, lists_below, conversion, cast_if)
+
                 return _apply_per_row(
-                    len(cardinality_of(node.output_type)),
-                    lambda *elements: attempt(lambda: conversion.apply(*elements)),
+                    depth,
+                    convert_value,
                     operand_value,
                     skip_nulls_and_errors=True,
                 )

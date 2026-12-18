@@ -762,6 +762,244 @@
   
   '''
 # ---
+# name: test_parse_casts["1.0".float.test_parse_casts["1.0"::float::int]
+  '''
+  cast @0:17
+    cast @0:12
+      literal '1.0' @0:5
+      name_ref "float" @7:12
+    name_ref "int" @14:17
+  
+  '''
+# ---
+# name: test_parse_casts[-1.test_parse_casts[-1::text]
+  '''
+  unary_expr - @0:8
+    cast @1:8
+      literal 1 @1:2
+      name_ref "text" @4:8
+  
+  '''
+# ---
+# name: test_parse_casts[-x.test_parse_casts[-x::int]
+  '''
+  unary_expr - @0:7
+    cast @1:7
+      name_ref "x" @1:2
+      name_ref "int" @4:7
+  
+  '''
+# ---
+# name: test_parse_casts[f(a.test_parse_casts[f(a::int)]
+  '''
+  call "f" @0:9
+    cast @2:8
+      name_ref "a" @2:3
+      name_ref "int" @5:8
+  
+  '''
+# ---
+# name: test_parse_casts[f(by: a.test_parse_casts[f(by: a::int)]
+  '''
+  call "f" @0:13
+    named_arg "by" @2:12
+      cast @6:12
+        name_ref "a" @6:7
+        name_ref "int" @9:12
+  
+  '''
+# ---
+# name: test_parse_casts[mark.test_parse_casts[mark::float + 1]
+  '''
+  binary_expr + @0:15
+    cast @0:11
+      name_ref "mark" @0:4
+      name_ref "float" @6:11
+    literal 1 @14:15
+  
+  '''
+# ---
+# name: test_parse_casts[t.{a.int, b.test_parse_casts[t.{a::int, b::?text}]
+  '''
+  dot @0:20
+    name_ref "t" @0:1
+    struct_projection @0:20
+      struct @2:20
+        named_field "a" @3:9
+          cast @3:9
+            name_ref "a" @3:4
+            name_ref "int" @6:9
+        named_field "b" @11:19
+          cast_if @11:19
+            name_ref "b" @11:12
+            name_ref "text" @15:19
+  
+  '''
+# ---
+# name: test_parse_casts[x!.test_parse_casts[x!::int]
+  '''
+  cast @0:7
+    assert_present @0:2
+      name_ref "x" @0:1
+    name_ref "int" @4:7
+  
+  '''
+# ---
+# name: test_parse_casts[x.(a).test_parse_casts[x.(a)::int]
+  '''
+  cast @0:10
+    dot @0:5
+      name_ref "x" @0:1
+      value_projection @0:5
+        name_ref "a" @3:4
+    name_ref "int" @7:10
+  
+  '''
+# ---
+# name: test_parse_casts[x.a.test_parse_casts[x.a::int]
+  '''
+  cast @0:8
+    dot @0:3
+      name_ref "x" @0:1
+      field_access "a" @0:3
+    name_ref "int" @5:8
+  
+  '''
+# ---
+# name: test_parse_casts[x.test_parse_casts[x::(int?)]
+  '''
+  cast @0:9
+    name_ref "x" @0:1
+    unary_expr ? @4:8
+      name_ref "int" @4:7
+  
+  '''
+# ---
+# name: test_parse_casts[x.test_parse_casts[x::?int?]
+  '''
+  cast_if @0:8
+    name_ref "x" @0:1
+    unary_expr ? @4:8
+      name_ref "int" @4:7
+  
+  '''
+# ---
+# name: test_parse_casts[x.test_parse_casts[x::?int]
+  '''
+  cast_if @0:7
+    name_ref "x" @0:1
+    name_ref "int" @4:7
+  
+  '''
+# ---
+# name: test_parse_casts[x.test_parse_casts[x::int!]
+  '''
+  assert_present @0:7
+    cast @0:6
+      name_ref "x" @0:1
+      name_ref "int" @3:6
+  
+  '''
+# ---
+# name: test_parse_casts[x.test_parse_casts[x::int? ?]
+  '''
+  cast @0:9
+    name_ref "x" @0:1
+    unary_expr ? @3:9
+      unary_expr ? @3:7
+        name_ref "int" @3:6
+  
+  '''
+# ---
+# name: test_parse_casts[x.test_parse_casts[x::int?? 0]
+  '''
+  coalesce @0:10
+    cast @0:6
+      name_ref "x" @0:1
+      name_ref "int" @3:6
+    literal 0 @9:10
+  
+  '''
+# ---
+# name: test_parse_casts[x.test_parse_casts[x::int??0]
+  '''
+  coalesce @0:9
+    cast @0:6
+      name_ref "x" @0:1
+      name_ref "int" @3:6
+    literal 0 @8:9
+  
+  '''
+# ---
+# name: test_parse_casts[x.test_parse_casts[x::int?]
+  '''
+  cast @0:7
+    name_ref "x" @0:1
+    unary_expr ? @3:7
+      name_ref "int" @3:6
+  
+  '''
+# ---
+# name: test_parse_casts[x.test_parse_casts[x::int]
+  '''
+  cast @0:6
+    name_ref "x" @0:1
+    name_ref "int" @3:6
+  
+  '''
+# ---
+# name: test_parse_casts[x.test_parse_casts[x::list(int)]
+  '''
+  cast @0:12
+    name_ref "x" @0:1
+    call "list" @3:12
+      name_ref "int" @8:11
+  
+  '''
+# ---
+# name: test_parse_casts[x.test_parse_casts[x::list(int?)?]
+  '''
+  cast @0:14
+    name_ref "x" @0:1
+    unary_expr ? @3:14
+      call "list" @3:13
+        unary_expr ? @8:12
+          name_ref "int" @8:11
+  
+  '''
+# ---
+# name: test_parse_casts[x.test_parse_casts[x::y.z]
+  '''
+  dot @0:6
+    cast @0:4
+      name_ref "x" @0:1
+      name_ref "y" @3:4
+    field_access "z" @0:6
+  
+  '''
+# ---
+# name: test_parse_casts[x[a.test_parse_casts[x[a::int > 1]]
+  '''
+  bracket @0:13
+    name_ref "x" @0:1
+    binary_expr > @2:12
+      cast @2:8
+        name_ref "a" @2:3
+        name_ref "int" @5:8
+      literal 1 @11:12
+  
+  '''
+# ---
+# name: test_parse_casts[{a.test_parse_casts[{a::int}]
+  '''
+  struct @0:8
+    named_field "a" @1:7
+      cast @1:7
+        name_ref "a" @1:2
+        name_ref "int" @4:7
+  
+  '''
+# ---
 # name: test_parse_comments[-(-1)]
   '''
   unary_expr - @0:5
@@ -1362,6 +1600,30 @@
   
   1 | t.{not a}
     |    ^^^^^
+  '''
+# ---
+# name: test_parse_error[x..test_parse_error[x::::int]
+  '''
+  unexpected token '::' at line 1, column 4
+  
+  1 | x::::int
+    |    ^^
+  '''
+# ---
+# name: test_parse_error[x.test_parse_error[x:: ?int]
+  '''
+  unexpected token '?' at line 1, column 5
+  
+  1 | x:: ?int
+    |     ^
+  '''
+# ---
+# name: test_parse_error[x.test_parse_error[x::]
+  '''
+  unexpected end of input at line 1, column 4
+  
+  1 | x::
+    |    ^ (empty span)
   '''
 # ---
 # name: test_parse_error[{(a + 1)}]

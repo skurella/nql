@@ -7,11 +7,11 @@ from collections.abc import Callable
 from typing import Any, assert_never
 
 from nql.planner import lqp
-from nql.planner.lqp.format import TypeFormatter
+from nql.planner.lqp.format import TypeFormatter, cast_target_text
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.span import Span
 from nql.tooling.schema_display import describe_type
-from nql.types.type import cardinality_of, element_of
+from nql.types.type import cardinality_of
 from nql.values import Scalar, TypeValue
 
 
@@ -106,9 +106,8 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind, detail = "function", signature.declared_by.name
             case lqp.AggregateNode(signature=signature):
                 kind, detail = "aggregate", signature.declared_by.name
-            case lqp.CastNode():
-                target = element_of(node.output_type)
-                kind, detail = "cast", self._type_formatter.format(target)
+            case lqp.CastNode(cast_if=cast_if, depth=depth):
+                kind, detail = "cast", cast_target_text(node.output_type, depth, cast_if)
             case lqp.CoalesceNode():
                 kind = "coalesce"
             case lqp.HasValueNode():
@@ -126,6 +125,9 @@ class _PlanGraphVisitor(LQPVisitor[int]):
         match node:
             case lqp.LiftNode(zip_depth=zip_depth, depth=depth):
                 entry["zip_depth"] = zip_depth
+                entry["depth"] = depth
+            case lqp.CastNode(cast_if=cast_if, depth=depth):
+                entry["cast_if"] = cast_if
                 entry["depth"] = depth
             case (
                 lqp.AssertPresentNode(depth=depth)

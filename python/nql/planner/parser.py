@@ -23,6 +23,7 @@ from nql.planner.ast import (
     Binder,
     Bracket,
     Call,
+    Cast,
     Coalesce,
     Dot,
     Expression,
@@ -187,6 +188,18 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     def assert_present(self, meta: Meta, children: list[object]) -> AssertPresent:
         operand = cast(Expression, children[0])
         return AssertPresent(span=self._meta_span(meta), operand=operand)
+
+    @v_args(meta=True)
+    def cast(self, meta: Meta, children: list[object]) -> Cast:
+        operand = cast(Expression, children[0])
+        target = cast(Expression, children[1])
+        return Cast(span=self._meta_span(meta), operand=operand, target=target, cast_if=False)
+
+    @v_args(meta=True)
+    def cast_if(self, meta: Meta, children: list[object]) -> Cast:
+        operand = cast(Expression, children[0])
+        target = cast(Expression, children[1])
+        return Cast(span=self._meta_span(meta), operand=operand, target=target, cast_if=True)
 
     @v_args(meta=True)
     def optional_type(self, meta: Meta, children: list[object]) -> UnaryExpr:

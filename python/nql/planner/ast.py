@@ -225,6 +225,18 @@ class AssertPresent(Node):
     operand: Expression
 
 
+@dataclass(eq=False)
+class Cast(Node):
+    """`operand::target` (`cast_if` false) or `operand::?target` (`cast_if`
+    true): the operand converted to the type `target` names, which the LQP
+    builder evaluates while it builds the plan. `cast_if` gives null where
+    the operand does not convert."""
+
+    operand: Expression
+    target: Expression
+    cast_if: bool
+
+
 Expression = (
     Literal
     | Struct
@@ -241,17 +253,18 @@ Expression = (
     | Pipe
     | Coalesce
     | AssertPresent
+    | Cast
 )
 
 
 def implied_name(expr: Expression) -> str | None:
     """The field name a keyless field (one without `name:`) takes from `expr`, or None if
-    it implies none: `a` is `a`; `x.{...}`, `x[p]` and `x!` keep the name of `x`.
+    it implies none: `a` is `a`; `x.{...}`, `x[p]`, `x!` and `x::T` keep the name of `x`.
     Anything else names nothing, including a field step `x.b` and `it`."""
     match expr:
         case NameRef(name=name):
             return name if name != IT else None
-        case AssertPresent(operand=operand) | Bracket(operand=operand):
+        case AssertPresent(operand=operand) | Bracket(operand=operand) | Cast(operand=operand):
             return implied_name(operand)
         case Dot(source=source, body=body) if _keeps_name(body):
             return implied_name(source)
