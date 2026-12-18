@@ -191,14 +191,14 @@ Result: `[{course_title: "Information Theory", n: 2}]`. The plan
 %7 = struct {course_title: %5, value: %6} : {course_title: text, value: {…} @ (C,)} @ (B,)
 %8 = field_access %7 "course_title" : text @ (B,)
 %9 = literal 'Information Theory' : text
-%10 = lift %9 to %7 zip_depth 0 : text @ (B,)
+%10 = lift %9 to %7 zip_depth 0 depth 1 : text @ (B,)
 %11 = function = (%8, %10) : bool @ (B,)
 %12 = filter %7 by %11 : {course_title: text, value: {…} @ (C,)} @ (D,)
 %13 = field_access %12 "course_title" : text @ (D,)
 %14 = field_access %12 "value" : {student_name: text, grade: int} @ (D, C)
 %15 = aggregate count %14 : int @ (D,)
 %16 = struct {course_title: %13, n: %15} : {course_title: text, n: int} @ (D,)
-%17 = projection %16 over %12 : {course_title: text, n: int} @ (D,)
+%17 = projection %16 over %12 depth 1 : {course_title: text, n: int} @ (D,)
 ```
 
 | Alignment | Origin, minting node | Meaning | In this data |
@@ -223,7 +223,7 @@ order in which each key first appears, and removing whole groups doesn't
 reorder the rest. Each group keeps its rows, in input order.
 
 1. **Build the new form:**
-   - `%20 = lift %9 to %0 zip_depth 0 : text @ (A,)`
+   - `%20 = lift %9 to %0 zip_depth 0 depth 1 : text @ (A,)`
    - `%21 = function = (%1, %20) : bool @ (A,)`
    - `%22 = filter %0 by %21 : … @ (E,)`. E is minted by `%22` as rows:
      rows 1 and 3.

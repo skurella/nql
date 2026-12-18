@@ -33,14 +33,13 @@ state.
 
 ## Goal
 
-Today the int/float mix is special-cased in several places on `main`:
+Before #157, the int/float mix was special-cased in several places:
 
-- each operator and aggregate has a typing function in
-  `python/nql/functions/builtins.py` that lists the int/float mixes it
-  accepts, and one implementation for both, where Python converts a mixed
-  pair without the plan showing it;
-- `??` records a `to_float` flag on its `CoalesceNode`, and the executor
-  converts an int itself.
+- each operator and aggregate had a typing function that listed the
+  int/float mixes it accepted, and one implementation for both, where
+  Python converted a mixed pair without the plan showing it;
+- `??` recorded a `to_float` flag on its `CoalesceNode`, and the executor
+  converted an int itself.
 
 The goal is to replace these with one mechanism:
 
@@ -51,7 +50,7 @@ The goal is to replace these with one mechanism:
    an operand must be converted, so `??` needs no `to_float`.
 3. A query can write an **explicit cast**, `x::T`, between primitives.
 4. Implicit and explicit casts are one LQP node. The semi-structured design
-   (`docs/2026-11-28 semi-structured.md` on branch `semi-structured-design`,
+   (`docs/directions/2026-11-28-semi-structured.md` on branch `semi-structured-design`,
    #138) adds a type `dynamic`, for values whose shape is known only when
    the query runs, such as parsed JSON. Its casts of dynamic values extend
    this node instead of building a second mechanism.
@@ -91,9 +90,6 @@ visits = [ {id: 1, a: {b: {c: 1.5}}},  {id: 2, a: null},
 Results marked "on `main`" were run. The others follow the rules below.
 Examples that name a dynamic value, `d` or `events`, refer to the JSON
 data of the semi-structured notes.
-Steps on an optional value, such as `zs.(it::float?)` and
-`visits.(it.a.b.c!)`, follow [optional values](../language/optional-values.md#steps-on-an-optional-value) but are rejected on `main`
-("steps on an optional value are not supported yet") until #135 lands.
 
 ## Components (implementation)
 
@@ -127,25 +123,25 @@ conversions from and to `dynamic`; none of them is implicit.
 `CastNode` is the one LQP node for every cast. It holds:
 
 - `operand`, the LQP node whose value is converted;
-- `target`, an `NqlType` for one element of the operand;
+- `conversion`, the type catalog's conversion from the operand's element
+  type to the output's element type;
 - `cast_if`, whether a value that does not convert gives null instead of an
   execution error.
 
 The node is pointwise, which implicit casts need (`avg` of a list of
-ints). It converts each element of the operand through the conversion the
-type catalog declares for the pair (operand element type, target element
-type), and a null list gives null. A null element gives null where the
+ints). It converts each element of the operand through its conversion, and a
+null list gives null. A null element gives null where the
 output is optional: with an optional target, or with `cast_if`, which makes
 the output optional (`x::?T` keeps the target `T`). Otherwise the element
 must not be optional (decision 5). An explicit cast names the whole value's
 type (decision 7); the builder checks that its list levels and their `?`
-match the operand's and keeps the element type as `target`. On a list,
-`::?` gives null for the whole list, not per element, so roadmap item 5
-adds to the node the level at which `::?` gives null. The fields are those
-of the cast node on branch `semi-structured-prototype`, so that the
-prototype's casts of dynamic values can become uses of this node; there
-`target` may also have list levels of its own, below one element, for a
-dynamic value cast to a list.
+match the operand's and chooses the conversion for the element types. On
+a list, `::?` gives null for the whole list, not per element, so roadmap
+item 5 adds to the node the level at which `::?` gives null. The cast node
+on branch `semi-structured-prototype` holds a `target` type instead of a
+conversion, where `target` may also have list levels of its own, below one
+element, for a dynamic value cast to a list; its casts of dynamic values
+are to become uses of this node.
 
 A value that does not convert, under `cast_if` false, gives an error value,
 as any failing operation does since #144 ("Errors are values"): it raises
@@ -218,7 +214,7 @@ otherwise the two element types must be equal, as on `main`.
    between an int above 2^53 and a float (for `big`, which rounds down,
    `=`, `!=`, `<=` and `>`), and for the sum of an empty list of floats:
 
-   | Query | On `main` | With implicit casts |
+   | Query | Before #157 | With implicit casts |
    | --- | --- | --- |
    | `big = 9007199254740992.0` | `false` | `true`: `big` is rounded to a float first |
    | `big <= 9007199254740992.0` | `false` | `true` |
@@ -242,9 +238,9 @@ otherwise the two element types must be equal, as on `main`.
 
    ```
    %2 = literal 2 : int
-   %3 = lift %2 to %0 zip_depth 0 : int @ (A,)
+   %3 = lift %2 to %0 zip_depth 0 depth 1 : int @ (A,)
    %4 = cast %3 to float : float @ (A,)
-   %5 = binary_expr * %1 %4 : float @ (A,)
+   %5 = function * (%1, %4) : float @ (A,)
    ```
 
    `rows.weight * 2` at top level, where the operator lifts the literal, so
@@ -253,11 +249,11 @@ otherwise the two element types must be equal, as on `main`.
    ```
    %2 = literal 2 : int
    %3 = cast %2 to float : float
-   %4 = lift %3 to %1 zip_depth 0 : float @ (A,)
-   %5 = binary_expr * %1 %4 : float @ (A,)
+   %4 = lift %3 to %1 zip_depth 0 depth 1 : float @ (A,)
+   %5 = function * (%1, %4) : float @ (A,)
    ```
 
-   and `rows.(bonus ?? weight)`, which on `main` prints
+   and `rows.(bonus ?? weight)`, which before #157 printed
    `coalesce %1 %2 to_float True`:
 
    ```
@@ -395,7 +391,7 @@ otherwise the two element types must be equal, as on `main`.
    `T[]` has no place for one. Brackets then mean values only: list literals,
    filters and indexing.
 
-9. **List literals are written `[1, 2, 3]` (Decided, language; not in this roadmap).**
+9. **List literals are written `[1, 2, 3]` (Decided, language; landed in #158, except the common type by implicit conversions).**
 
    `[1, 2, 3]`. A filter or index `[…]` follows an expression, while a
    literal starts one, as in Python and JavaScript: `[1, 2, 3][it > 1]` is
@@ -449,7 +445,8 @@ it.
 
 ## Roadmap
 
-Each item is one pull request, in this order.
+Each item is one pull request, in this order. Items 1 to 4 have landed:
+#152, #154, #156 (with #162 and #164) and #157.
 
 1. **Test data and `querydiff` for floats.** The sample data above becomes
    a test catalog, and `python/tools/querydiff.py` generates float fields,
@@ -482,8 +479,7 @@ Each item is one pull request, in this order.
    and the language tour, the Language page's planned features and the
    landing roadmap on the site. `querydiff compare origin/main` on the
    corpus and generated queries shows no existing query changing, and its
-   generator gains casts on optional and list operands. Its examples on
-   optional values need #135.
+   generator gains casts on optional and list operands.
 
 The semi-structured work then adds `dynamic` and its conversions to the
 type catalog and `CastNode`.
@@ -501,6 +497,5 @@ type catalog and `CastNode`.
 - **An implicit cast of a dynamic argument**, such as the semi-structured
   notes' deferred `count(doc)` meaning `count(doc::list(dynamic))`. No
   conversion from `dynamic` is declared implicit.
-- **List literals**, decided in decision 9.
 - **New types** such as `date` or `decimal`.
 - **Ints beyond the range of a float**, an edge case left for later.
