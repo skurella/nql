@@ -1,7 +1,8 @@
 from nql.exec.executor import Executor
 from nql.functions import default_catalog
 from nql.functions.catalog import FunctionCatalog
-from nql.functions.declarations import ScalarAggregateFunction
+from nql.functions.declarations import AggregateFunction
+from nql.functions.patterns import ListPattern
 from nql.functions.signatures import Signature
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
@@ -22,10 +23,9 @@ def _apply_product(values: list[Value]) -> Value:
 def test_a_function_from_the_builders_catalog_is_typed_built_and_run() -> None:
     """The executor uses the declaration the builder resolved, so a catalog
     passed to the builder is all a query needs."""
-    product = ScalarAggregateFunction(
+    product = AggregateFunction(
         "product",
-        signatures=(Signature(positional(operand=INT), INT, _apply_product),),
-        optional_result=False,
+        signatures=(Signature(positional(operand=ListPattern(INT)), INT, _apply_product),),
         takes_error_elements=False,
     )
     functions = FunctionCatalog(

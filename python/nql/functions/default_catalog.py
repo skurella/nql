@@ -17,20 +17,26 @@ from typing import Any, cast, overload
 from nql.errors import ExecutionError
 from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import (
-    CountFunction,
+    AggregateFunction,
     FlattenFunction,
     GroupFunction,
     HasValueFunction,
     ListFunction,
-    ScalarAggregateFunction,
     ScalarFunction,
-    SingleFunction,
 )
 from nql.functions.kernels import (
-    Aggregate,
+    OPERAND,
     AggregateApply,
+    AggregateSignature,
     ScalarApply,
-    ScalarOp,
+    ScalarSignature,
+)
+from nql.functions.patterns import (
+    ListPattern,
+    OptionalPattern,
+    ResultPattern,
+    TypePattern,
+    TypeVariable,
 )
 from nql.functions.signatures import Parameter, Signature, positional_parameter
 from nql.types.default_catalog import FLOAT, INT, TEXT
@@ -110,19 +116,22 @@ def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
     return apply
 
 
+T = TypeVariable("T")
+
+
 def _operands(left: PrimitiveType, right: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
     """The parameters of a binary operator."""
     return (positional_parameter("left", left), positional_parameter("right", right))
 
 
-def _operand(element: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
+def _operand[Pattern: TypePattern](pattern: Pattern) -> tuple[Parameter[Pattern], ...]:
     """The parameter of a unary operator or of an aggregate."""
-    return (positional_parameter("operand", element),)
+    return (positional_parameter(OPERAND, pattern),)
 
 
 def _arithmetic_signatures(
     operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
+) -> tuple[ScalarSignature, ...]:
     """Two ints give an int, two floats a float."""
     return (
         Signature(_operands(INT, INT), INT, _typed(int, operation)),
@@ -132,7 +141,7 @@ def _arithmetic_signatures(
 
 def _comparison_signatures(
     operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
+) -> tuple[ScalarSignature, ...]:
     """Two ints or two floats give a bool."""
     return (
         Signature(_operands(INT, INT), BOOL, _typed(int, operation)),
@@ -142,7 +151,7 @@ def _comparison_signatures(
 
 def _equality_signatures(
     operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
+) -> tuple[ScalarSignature, ...]:
     """Two ints, two floats, two texts or two bools give a bool."""
     return (
         *_comparison_signatures(operation),
@@ -318,63 +327,70 @@ def _apply_all(values: list[Value]) -> Value:
 
 def _same_numeric_signatures(
     fold_for: Callable[[type[int] | type[float]], Callable[[list[Value]], Value]],
-) -> tuple[Signature[Aggregate, AggregateApply], ...]:
-    """A list of ints gives an int, a list of floats a float; `fold_for`
-    gives the fold for the Python class of the elements."""
-    signatures: list[Signature[Aggregate, AggregateApply]] = []
+    *,
+    result_optional: bool,
+) -> tuple[AggregateSignature, ...]:
+    """A list of ints gives an int, a list of floats a float, each optional
+    where `result_optional`; `fold_for` gives the fold for the Python class
+    of the elements."""
+    signatures: list[AggregateSignature] = []
     value_classes: tuple[tuple[PrimitiveType, type[int] | type[float]], ...] = (
         (INT, int),
         (FLOAT, float),
     )
-    for element, value_class in value_classes:
+    for primitive, value_class in value_classes:
         fold = _typed_fold(value_class, fold_for(value_class))
-        signatures.append(Signature(_operand(element), element, fold))
+        result: ResultPattern = OptionalPattern(primitive) if result_optional else primitive
+        signatures.append(Signature(_operand(ListPattern(primitive)), result, fold))
     return tuple(signatures)
 
 
 LIST_FUNCTIONS: dict[str, ListFunction] = {
-    "count": CountFunction(
+    "count": AggregateFunction(
         "count",
-        result=INT,
-        apply=_apply_count,
+        signatures=(Signature(_operand(ListPattern(T)), INT, _apply_count),),
         takes_error_elements=True,
     ),
-    "single": SingleFunction("single", apply=_apply_single, takes_error_elements=True),
-    "sum": ScalarAggregateFunction(
+    "single": AggregateFunction(
+        "single",
+        signatures=(Signature(_operand(ListPattern(T)), T, _apply_single),),
+        takes_error_elements=True,
+    ),
+    "sum": AggregateFunction(
         "sum",
-        signatures=_same_numeric_signatures(lambda value_class: _sum_from(value_class())),
-        optional_result=False,
+        signatures=_same_numeric_signatures(
+            lambda value_class: _sum_from(value_class()), result_optional=False
+        ),
         takes_error_elements=False,
     ),
-    "min": ScalarAggregateFunction(
+    "min": AggregateFunction(
         "min",
-        signatures=_same_numeric_signatures(lambda _value_class: _apply_min),
-        optional_result=True,
+        signatures=_same_numeric_signatures(lambda _value_class: _apply_min, result_optional=True),
         takes_error_elements=False,
     ),
-    "max": ScalarAggregateFunction(
+    "max": AggregateFunction(
         "max",
-        signatures=_same_numeric_signatures(lambda _value_class: _apply_max),
-        optional_result=True,
+        signatures=_same_numeric_signatures(lambda _value_class: _apply_max, result_optional=True),
         takes_error_elements=False,
     ),
     # A list of ints gets an implicit cast to float.
-    "avg": ScalarAggregateFunction(
+    "avg": AggregateFunction(
         "avg",
-        signatures=(Signature(_operand(FLOAT), FLOAT, _typed_fold(float, _apply_avg)),),
-        optional_result=True,
+        signatures=(
+            Signature(
+                _operand(ListPattern(FLOAT)), OptionalPattern(FLOAT), _typed_fold(float, _apply_avg)
+            ),
+        ),
         takes_error_elements=False,
     ),
-    "any": ScalarAggregateFunction(
+    "any": AggregateFunction(
         "any",
-        signatures=(Signature(_operand(BOOL), BOOL, _apply_any),),
-        optional_result=False,
+        signatures=(Signature(_operand(ListPattern(BOOL)), BOOL, _apply_any),),
         takes_error_elements=True,
     ),
-    "all": ScalarAggregateFunction(
+    "all": AggregateFunction(
         "all",
-        signatures=(Signature(_operand(BOOL), BOOL, _apply_all),),
-        optional_result=False,
+        signatures=(Signature(_operand(ListPattern(BOOL)), BOOL, _apply_all),),
         takes_error_elements=True,
     ),
     "group": GroupFunction("group"),

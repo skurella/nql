@@ -12,7 +12,8 @@ from nql.functions.signatures import (
     choose_signature,
 )
 from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP, TYPE_CATALOG
-from nql.types.element import BOOL, TYPE, ElementType, PrimitiveType, StructType
+from nql.types.element import BOOL, TYPE, ElementType, StructType
+from nql.types.type import NqlType, element_kind
 from nql.values import ErrorValue, TypeValue, Value
 from tests.functions.signature_lookup import declared_apply, declared_result
 
@@ -26,15 +27,19 @@ NON_NUMERIC_ELEMENTS: list[ElementType] = [
 
 def _chosen(
     operator: ScalarOp, *elements: ElementType
-) -> tuple[tuple[PrimitiveType, ...], tuple[str | None, ...]] | NoSignature:
+) -> tuple[tuple[ElementType, ...], tuple[str | None, ...]] | NoSignature:
     """The parameters of the signature chosen for `elements` with the default
     type catalog, and per argument the name of the type it is converted to."""
-    match choose_signature(operator.signatures, elements, TYPE_CATALOG):
+    arguments = tuple(NqlType(element, optional=False) for element in elements)
+    match choose_signature(operator.signatures, arguments, TYPE_CATALOG):
         case SignatureChoice(signature=signature, conversions=conversions):
             converted_to = tuple(
                 None if conversion is None else conversion.target.name for conversion in conversions
             )
-            return signature.parameter_types, converted_to
+            parameters = tuple(
+                element_kind(parameter_type) for parameter_type in signature.parameter_types
+            )
+            return parameters, converted_to
         case NoSignature() as no_signature:
             return no_signature
 
@@ -91,7 +96,7 @@ def test_floor_division_resolves_only_ints() -> None:
     assert declared_result(op, INT, FLOAT) is None
     assert declared_result(op, FLOAT, INT) is None
     assert declared_result(op, FLOAT, FLOAT) is None
-    assert _chosen(op, INT, FLOAT) is NoSignature.NONE_FITS
+    assert _chosen(op, INT, FLOAT) is NoSignature.NONE_MATCHES
 
 
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "//", "%", "<", "<=", ">", ">="])
