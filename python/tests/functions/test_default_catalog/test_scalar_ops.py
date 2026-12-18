@@ -96,7 +96,7 @@ def test_floor_division_resolves_only_ints() -> None:
     assert declared_result(op, INT, FLOAT) is None
     assert declared_result(op, FLOAT, INT) is None
     assert declared_result(op, FLOAT, FLOAT) is None
-    assert _chosen(op, INT, FLOAT) is NoSignature.NONE_FITS
+    assert _chosen(op, INT, FLOAT) is NoSignature.NONE_MATCHES
 
 
 @pytest.mark.parametrize("op_name", ["+", "-", "*", "/", "//", "%", "<", "<=", ">", ">="])
