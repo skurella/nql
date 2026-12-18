@@ -86,9 +86,14 @@ These apply to every agent that prepares a PR:
   replies or issue comments: they appear under the owner's account.
   Report in the session chat instead. Opening a PR and editing its
   description are the only GitHub writes.
-- **Confirm with the owner before opening a PR**, unless it is
-  obvious. When a change continues the work of an open PR, ask
-  whether to update that PR instead of opening a new one. When the
+- **Open a PR only when the owner asks for or confirms that PR.**
+  The owner saying something should be done is a topic to discuss
+  (when, how, in what order), never a request to open a PR now. The
+  owner: "When I say we should do something, it ABSOLUTELY shouldn't
+  be *obvious* that you should open a PR *right now*… only then do I
+  *explicitly ask or confirm* which PRs to open." When a change
+  continues the work of an open PR, ask whether to update that PR
+  instead of opening a new one. When the
   owner says "commit" or "add" while a PR is in progress, the change
   goes into that PR; open a new one only when the owner says "PR".
   For a small change, the message asking to open the PR is a few
@@ -307,7 +312,7 @@ orchestrator session:
   its own branch and push with `--force-with-lease` (without it the
   session refuses the force push). Session titles are lowercase
   (`integer indexing`); the child implements, verifies,
-  pushes and opens the PR.
+  pushes, and opens the PR once the owner confirms it.
 - **Separate sessions, separate branches.** A session never pushes
   to a branch another session has used, unless they agreed to share
   it, as orchestrators share the rules PR (below). Within a session, work on
