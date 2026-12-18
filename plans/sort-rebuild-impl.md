@@ -315,3 +315,9 @@ field inside a struct is asked then.
   introduce a new name: on the rebase, take the relayed name if it has
   arrived, otherwise keep `AggregateSignature`'s shape under a neutral
   placeholder and rename when it comes.
+- #136 (b3f0ead) landed: `_pointwise` gone; `_apply_per_row(...,
+  skip_nulls_and_errors=...)`; `is_optional_from` removed; aggregates,
+  group and flatten of an optional list give null. Adapt the comparison and
+  sort executor code on rebase. Owner question to queue (after the desc
+  question): should `sort` of an optional list give null, as aggregates,
+  group and flatten now do, instead of UnsupportedError?
