@@ -36,8 +36,7 @@ class Parameter[Type]:
     out takes. `example` is an argument that would do, which an error about
     an invalid argument shows, or None where the declaration gives none. A
     signature's parameter has the element type it takes as its `type`. A
-    parameter a call binds (`Function.signatures_parameters`) has no type:
-    its `type` is `None`."""
+    parameter of a list function may have no type: its `type` is `None`."""
 
     name: str
     type: Type
@@ -48,6 +47,28 @@ class Parameter[Type]:
     def __post_init__(self) -> None:
         if self.passed_by is PassedBy.POSITION:
             assert self.default is None, f"parameter {self.name!r} is positional and has a default"
+
+
+# One list of parameters a call binds. A list function's have no type.
+type ParameterList = tuple[Parameter[PrimitiveType | None], ...]
+
+
+def positional_parameter[Type](name: str, type: Type) -> Parameter[Type]:
+    """A parameter passed by position, of the type `type`."""
+    return Parameter(name=name, type=type, passed_by=PassedBy.POSITION, default=None, example=None)
+
+
+def named_parameter(name: str, default: Default, example: str) -> Parameter[None]:
+    """A parameter passed by name, with no type, which takes `default` when
+    a call leaves it out; `example` is an argument that would do."""
+    return Parameter(
+        name=name, type=None, passed_by=PassedBy.NAME, default=default, example=example
+    )
+
+
+def positional_parameter_count(parameters: ParameterList) -> int:
+    """The number of `parameters` a call passes by position."""
+    return sum(parameter.passed_by is PassedBy.POSITION for parameter in parameters)
 
 
 @dataclass(frozen=True)
@@ -180,7 +201,9 @@ def check_signatures[Declarer, Apply](
     maximum: int | None = None,
 ) -> None:
     """There is a signature, each has at least `minimum` parameters, and at
-    most `maximum` where there is one, and no two have the same parameters."""
+    most `maximum` where there is one, no two have the same parameters, and
+    those with as many parameters name them alike, so a call binds the same
+    parameters whichever of them it ends up with."""
     assert signatures, f"{owner}: no signature"
     for signature in signatures:
         count = len(signature.parameters)
@@ -195,3 +218,11 @@ def check_signatures[Declarer, Apply](
             )
     parameters = [signature.parameter_types for signature in signatures]
     assert len(parameters) == len(set(parameters)), f"{owner}: a signature is declared twice"
+
+    names_by_count: dict[int, tuple[str, ...]] = {}
+    for signature in signatures:
+        names = tuple(parameter.name for parameter in signature.parameters)
+        first = names_by_count.setdefault(len(names), names)
+        assert first == names, (
+            f"{owner}: signatures with {len(names)} parameter(s) name them differently"
+        )

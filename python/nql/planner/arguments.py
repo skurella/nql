@@ -2,34 +2,37 @@
 
 from nql.errors import AnnotationError
 from nql.functions.declarations import Function
-from nql.functions.signatures import Parameter, PassedBy
+from nql.functions.signatures import ParameterList, PassedBy, positional_parameter_count
 from nql.planner import ast
 from nql.span import Span
 
 
 def call_parameters(
     function: Function, positional_count: int, named: tuple[ast.NamedArgument, ...], span: Span
-) -> tuple[Parameter[None], ...]:
-    """The parameters of `function` that a call binds. The call is at `span`
-    and gives `positional_count` arguments by position and the `named` ones
-    by name. The parameters are the entry of `function.signatures_parameters()`
-    for `positional_count`. The call is an error, checked in this order, if it
-    names an argument twice, if it names a parameter the function does not
-    take by name, or if no entry is for `positional_count`."""
+) -> ParameterList:
+    """The parameters of `function` that a call binds, one list of
+    `function.signatures_parameters()`. The call is at `span` and gives
+    `positional_count` arguments by position and the `named` ones by name.
+    The lists with that many parameters passed by position name them alike
+    (`check_signatures` asserts it) and differ only in their types, which
+    binding does not read, so the first is the one. The call is an error,
+    checked in this order, if it names an argument twice, if it names a
+    parameter the function does not take by name, or if no list has
+    `positional_count` parameters passed by position."""
     _check_unique_named_arguments(named)
-    entries = function.signatures_parameters()
+    lists = function.signatures_parameters()
 
     # Check that each named argument names a parameter passed by name; one passed
     # by position says so.
     named_parameter_names = {
         parameter.name
-        for parameters in entries.values()
+        for parameters in lists
         for parameter in parameters
         if parameter.passed_by is PassedBy.NAME
     }
     positional_parameter_names = {
         parameter.name
-        for parameters in entries.values()
+        for parameters in lists
         for parameter in parameters
         if parameter.passed_by is PassedBy.POSITION
     }
@@ -46,12 +49,13 @@ def call_parameters(
                 named_argument.span,
             )
 
-    # Take the entry for the number of arguments given by position.
-    if (parameters := entries.get(positional_count)) is not None:
-        return parameters
+    # Take a list for the number of arguments given by position.
+    for parameters in lists:
+        if positional_parameter_count(parameters) == positional_count:
+            return parameters
 
     # The text says "positional" only where the function also takes named arguments.
-    counts = sorted(entries)
+    counts = sorted({positional_parameter_count(parameters) for parameters in lists})
     kind = "positional argument" if named_parameter_names else "argument"
     plural = "" if counts == [1] else "s"
     raise AnnotationError(

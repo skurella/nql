@@ -11,7 +11,13 @@ from nql.functions.declarations import (
     Function,
     ScalarFunction,
 )
-from nql.functions.signatures import Default, Parameter, PassedBy
+from nql.functions.signatures import (
+    Default,
+    Parameter,
+    ParameterList,
+    PassedBy,
+    positional_parameter_count,
+)
 from nql.planner import ast, lqp
 from nql.planner.arguments import call_parameters
 from nql.planner.scope import (
@@ -30,7 +36,7 @@ from nql.span import Span
 from nql.types import default_catalog
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 from nql.types.catalog import Conversion, TypeCatalog
-from nql.types.element import BOOL, FieldDef, StructType
+from nql.types.element import BOOL, FieldDef, PrimitiveType, StructType
 from nql.types.type import (
     NqlType,
     cardinality_of,
@@ -301,7 +307,9 @@ class Builder:
                 pass
             case _:
                 raise AnnotationError(f"unknown {kind} {symbol!r}", span)
-        if arity not in function.signatures_parameters():
+        if not any(
+            positional_parameter_count(p) == arity for p in function.signatures_parameters()
+        ):
             raise AnnotationError(f"unknown {kind} {symbol!r}", span)
         return function
 
@@ -570,7 +578,7 @@ class Builder:
         def __init__(
             self,
             builder: "Builder",
-            parameters: tuple[Parameter[None], ...],
+            parameters: ParameterList,
             positional: tuple[ast.Expression, ...],
             named: tuple[ast.NamedArgument, ...],
             scope: Scope,
@@ -597,8 +605,8 @@ class Builder:
             return self._span
 
         @property
-        def parameters(self) -> tuple[Parameter[None], ...]:
-            return self._parameters
+        def parameter_names(self) -> tuple[str, ...]:
+            return tuple(parameter.name for parameter in self._parameters)
 
         @property
         def context(self) -> Cardinality:
@@ -608,7 +616,7 @@ class Builder:
         def type_catalog(self) -> TypeCatalog:
             return self._builder._type_catalog
 
-        def _parameter(self, name: str) -> Parameter[None]:
+        def _parameter(self, name: str) -> Parameter[PrimitiveType | None]:
             """The parameter the call binds that is called `name`."""
             parameter = next((p for p in self._parameters if p.name == name), None)
             assert parameter is not None, f"the call binds no parameter {name!r}"

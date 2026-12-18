@@ -32,7 +32,7 @@ from nql.functions.kernels import (
     ScalarApply,
     ScalarOp,
 )
-from nql.functions.signatures import Parameter, PassedBy, Signature
+from nql.functions.signatures import Parameter, Signature, positional_parameter
 from nql.types.default_catalog import FLOAT, INT, TEXT
 from nql.types.element import BOOL, TYPE, PrimitiveType
 from nql.values import ListKind, TypeValue, Value, error_among
@@ -112,21 +112,12 @@ def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
 
 def _operands(left: PrimitiveType, right: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
     """The parameters of a binary operator."""
-    return (
-        Parameter(name="left", type=left, passed_by=PassedBy.POSITION, default=None, example=None),
-        Parameter(
-            name="right", type=right, passed_by=PassedBy.POSITION, default=None, example=None
-        ),
-    )
+    return (positional_parameter("left", left), positional_parameter("right", right))
 
 
 def _operand(element: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
     """The parameter of a unary operator or of an aggregate."""
-    return (
-        Parameter(
-            name="operand", type=element, passed_by=PassedBy.POSITION, default=None, example=None
-        ),
-    )
+    return (positional_parameter("operand", element),)
 
 
 def _arithmetic_signatures(
@@ -251,15 +242,7 @@ SCALAR_FUNCTIONS: dict[str, ScalarFunction] = {
         (
             Signature(
                 # The type of the list's items.
-                (
-                    Parameter(
-                        name="item",
-                        type=TYPE,
-                        passed_by=PassedBy.POSITION,
-                        default=None,
-                        example=None,
-                    ),
-                ),
+                (positional_parameter("item", TYPE),),
                 TYPE,
                 _typed(TypeValue, _list_of),
             ),
