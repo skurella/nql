@@ -160,7 +160,7 @@ class Function(ABC):
         its signatures' parameters, and a list function has the one list of
         its `parameters`. Signatures with as many parameters name them alike
         (`check_signatures` asserts it); their parameters are all passed by
-        position, without a default or an `example`."""
+        position, without a default."""
 
     @abstractmethod
     def build(self, call: Call) -> lqp.LQPNode: ...

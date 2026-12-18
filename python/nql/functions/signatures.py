@@ -36,7 +36,7 @@ class Parameter[Type]:
     out takes. `example` is an argument that would do, which an error about
     an invalid argument shows, or None where the declaration gives none. A
     signature's parameter has the element type it takes as its `type`. A
-    parameter of a list function may have no type: its `type` is `None`."""
+    parameter of a list function has no type: its `type` is `None`."""
 
     name: str
     type: Type

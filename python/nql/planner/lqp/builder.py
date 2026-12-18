@@ -16,7 +16,6 @@ from nql.functions.signatures import (
     Parameter,
     ParameterList,
     PassedBy,
-    positional_parameter_count,
 )
 from nql.planner import ast, lqp
 from nql.planner.arguments import call_parameters
@@ -307,9 +306,7 @@ class Builder:
                 pass
             case _:
                 raise AnnotationError(f"unknown {kind} {symbol!r}", span)
-        if not any(
-            positional_parameter_count(p) == arity for p in function.signatures_parameters()
-        ):
+        if not any(len(signature.parameters) == arity for signature in function.signatures):
             raise AnnotationError(f"unknown {kind} {symbol!r}", span)
         return function
 

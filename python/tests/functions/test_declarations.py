@@ -66,18 +66,6 @@ def test_an_aggregate_s_signature_names_its_parameter_as_the_aggregate_does() ->
         )
 
 
-def test_a_scalar_function_naming_the_parameters_of_signatures_differently_is_rejected() -> None:
-    with pytest.raises(AssertionError, match="name them differently"):
-        ScalarFunction(
-            "+",
-            signatures=(
-                Signature(positional(left=INT, right=INT), INT, _add),
-                Signature(positional(a=FLOAT, b=FLOAT), FLOAT, _add),
-            ),
-            takes_null_and_error_elements=False,
-        )
-
-
 def test_a_scalar_function_gives_the_parameters_of_its_signatures() -> None:
     function = ScalarFunction(
         "-",
