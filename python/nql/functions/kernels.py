@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from nql.errors import ExecutionError
-from nql.functions.signatures import Signature, bind_signatures, check_signatures
+from nql.functions.signatures import CallSignature, Signature, bind_signatures, check_signatures
 from nql.types.catalog import TypeCatalog
 from nql.types.type import NqlType
 from nql.values import ErrorValue, Value
@@ -30,6 +30,7 @@ def attempt(compute: Callable[[], Value]) -> Value:
 
 type ScalarApply = Callable[..., Value]
 type AggregateApply = Callable[[list[Value]], Value]
+type ScalarCallSignature = CallSignature[ScalarOp, ScalarApply]
 
 
 @dataclass(frozen=True)

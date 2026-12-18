@@ -222,12 +222,15 @@ class ScalarFunction(Function, ScalarOp):
 
     def build(self, call: Call) -> lqp.LQPNode:
         arguments = tuple(call.argument(name) for name in call.parameter_names)
-        kinds = tuple(element_kind(argument.lqp.output_type) for argument in arguments)
+        element_types = tuple(
+            NqlType(element_kind(argument.lqp.output_type), optional=False)
+            for argument in arguments
+        )
 
         # The signature for the arguments' element types.
         types = "this type" if len(arguments) == 1 else "these types"
         what = f"function '{self.name}'"
-        match choose_signature(self.signatures, kinds, call.type_catalog):
+        match choose_signature(self.signatures, element_types, call.type_catalog):
             case NoSignature.NONE_FITS:
                 raise AnnotationError(f"{what} not supported for {types}", call.span)
             case NoSignature.TIE:
@@ -279,7 +282,7 @@ class ScalarFunction(Function, ScalarOp):
             # so only the element can differ.
             output_type=wrap(
                 NqlType(
-                    signature.result,
+                    signature.result.kind,
                     optional=any(element_of(argument.output_type).optional for argument in lifted),
                 ),
                 cardinality,
@@ -399,7 +402,9 @@ class ScalarAggregateFunction(AggregateFunction):
     ) -> AggregateSignature | str:
         # The declared signature for the element type, with the fewest
         # implicit conversions.
-        match choose_signature(self.signatures, (element_kind(element),), type_catalog):
+        match choose_signature(
+            self.signatures, (NqlType(element_kind(element), optional=False),), type_catalog
+        ):
             case NoSignature.NONE_FITS:
                 return f"aggregate '{self.name}' not supported for this type"
             case NoSignature.TIE:
@@ -421,7 +426,7 @@ class ScalarAggregateFunction(AggregateFunction):
         return AggregateSignature(
             declared_by=self,
             element=NqlType(parameter.type, optional=False),
-            result=NqlType(declared.result, optional=self.optional_result),
+            result=NqlType(declared.result.kind, optional=self.optional_result),
             apply=declared.apply,
         )
 

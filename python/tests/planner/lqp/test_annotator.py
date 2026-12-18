@@ -257,7 +257,7 @@ def test_a_tie_between_operator_signatures_is_ambiguous(parser: Parser) -> None:
         _build("1 + 1", parser, functions=functions, type_catalog=type_catalog)
     plan = _build("1 + 1.5", parser, functions=functions, type_catalog=type_catalog)
     assert isinstance(plan, lqp.FunctionNode)
-    assert plan.signature.parameter_types == (FLOAT, FLOAT)
+    assert plan.signature.parameter_types == (NqlType(FLOAT, optional=False),) * 2
 
 
 def test_a_tie_between_signatures_of_a_function_called_by_name_is_ambiguous(
