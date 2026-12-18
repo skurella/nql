@@ -9,7 +9,12 @@ from nql.types.type import NqlType, cardinality_of, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
 
 
-def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -> Value:
+def _apply_per_row(
+    depth: int,
+    function: Callable[..., Value],
+    *values: Value,
+    skip_nulls_and_errors: bool = False,
+) -> Value:
     """Applies `function` once per row of the first `depth` axes that `values`
     share: walks those list levels of all `values` in parallel and calls
     `function` with what each holds at that row, keeping the levels around
@@ -17,44 +22,34 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
     `values` has an error value instead of a list on the way, the result
     there is that error: its rows are unknown. Otherwise, where one has a
     null list, the result there is null: a row that does not exist computes
-    nothing."""
+    nothing. With `skip_nulls_and_errors` the rows themselves are checked
+    the same way, so `function` sees only present values."""
     assert depth >= 0
-    if depth == 0:
+    if depth == 0 and not skip_nulls_and_errors:
         return function(*values)
     if (error := error_among(values)) is not None:
         return error
     if any(value is None for value in values):
         return None
+    if depth == 0:
+        return function(*values)
     assert all(isinstance(value, list) for value in values)
     return [
-        _apply_per_row(depth - 1, function, *row_values)
+        _apply_per_row(
+            depth - 1, function, *row_values, skip_nulls_and_errors=skip_nulls_and_errors
+        )
         for row_values in zip(*cast(list[list[Value]], values), strict=True)
     ]
 
 
-def _pointwise(
-    depth: int,
-    apply: Callable[..., Value],
-    *operands: Value,
-    takes_null_and_error_elements: bool,
-) -> Value:
-    """`apply` once per element of `operands`, which share their first
-    `depth` axes (`_apply_per_row`: an error value or null in place of a list
-    gives that error or null). At the elements, unless
-    `takes_null_and_error_elements`, an element that is an error value gives
-    that error, otherwise a null element gives null, so `apply` sees only
-    present values. An `apply` that raises ExecutionError or OverflowError
-    gives an error value."""
+def _attempting(apply: Callable[..., Value]) -> Callable[..., Value]:
+    """`apply`, where raising ExecutionError or OverflowError gives an error
+    value."""
 
-    def apply_to_elements(*elements: Value) -> Value:
-        if not takes_null_and_error_elements:
-            if (error := error_among(elements)) is not None:
-                return error
-            if any(element is None for element in elements):
-                return None
-        return attempt(lambda: apply(*elements))
+    def attempted(*values: Value) -> Value:
+        return attempt(lambda: apply(*values))
 
-    return _apply_per_row(depth, apply_to_elements, *operands)
+    return attempted
 
 
 def _list_of(*elements: Value) -> Value:
@@ -65,17 +60,10 @@ def _list_of(*elements: Value) -> Value:
 
 def _field_access(value: Value, name: str, depth: int) -> Value:
     def read_field(struct: Value) -> Value:
-        match struct:
-            case None:
-                return None
-            case ErrorValue():
-                return struct
-            case dict():
-                return struct[name]
-            case _:
-                raise AssertionError(f"field access on {struct!r}")
+        assert isinstance(struct, dict), f"field access on {struct!r}"
+        return struct[name]
 
-    return _apply_per_row(depth, read_field, value)
+    return _apply_per_row(depth, read_field, value, skip_nulls_and_errors=True)
 
 
 def _struct(columns: dict[str, Value], depth: int) -> Value:
@@ -122,8 +110,6 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
     list there that error, since it is unknown which elements to keep."""
 
     def keep_matching(elements: Value, keeps: Value) -> Value:
-        if (error := error_among([elements, keeps])) is not None:
-            return error
         assert isinstance(elements, list)
         assert isinstance(keeps, list)
         if (error := error_among(keeps)) is not None:
@@ -131,7 +117,7 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
         assert all(type(keep) is bool for keep in keeps)
         return [element for element, keep in zip(elements, keeps, strict=True) if keep]
 
-    return _apply_per_row(depth, keep_matching, value, predicate)
+    return _apply_per_row(depth, keep_matching, value, predicate, skip_nulls_and_errors=True)
 
 
 def _frozen(value: Value) -> Hashable:
@@ -153,11 +139,6 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: 
     its key's group as it is."""
 
     def group_rows(rows: Value, row_keys: Value) -> Value:
-        if (error := error_among([rows, row_keys])) is not None:
-            return error
-        if rows is None:
-            # An optional list that is null.
-            return None
         assert isinstance(rows, list)
         assert isinstance(row_keys, list)
         if (error := first_error(row_keys)) is not None:
@@ -174,7 +155,7 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: 
             groups.setdefault(_frozen(row_key), (row_key, []))[1].append(value_row)
         return [{"key": group_key, "value": members} for group_key, members in groups.values()]
 
-    return _apply_per_row(context_depth, group_rows, value, key)
+    return _apply_per_row(context_depth, group_rows, value, key, skip_nulls_and_errors=True)
 
 
 def _group_dropped_fields(input_type: NqlType, output_type: NqlType) -> frozenset[str]:
@@ -215,12 +196,9 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     `input_depth - context_depth` axes of `value` concatenated into one list."""
 
     def concatenate(nested: Value) -> Value:
-        if nested is None:
-            # An optional list that is null.
-            return None
         return _concatenate_axes(nested, input_depth - context_depth)
 
-    return _apply_per_row(context_depth, concatenate, value)
+    return _apply_per_row(context_depth, concatenate, value, skip_nulls_and_errors=True)
 
 
 def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) -> Value:
@@ -233,11 +211,6 @@ def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) 
     value."""
 
     def fold(operand_row: Value) -> Value:
-        if isinstance(operand_row, ErrorValue):
-            return operand_row
-        if operand_row is None:
-            # An optional list that is null.
-            return None
         assert isinstance(operand_row, list)
         if (
             not signature.declared_by.takes_error_elements
@@ -246,7 +219,7 @@ def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) 
             return error
         return attempt(lambda: signature.apply(operand_row))
 
-    return _apply_per_row(context_depth, fold, value)
+    return _apply_per_row(context_depth, fold, value, skip_nulls_and_errors=True)
 
 
 def _coalesce(value: Value, fallback: Value) -> Value:
@@ -345,13 +318,11 @@ class Executor:
                 )
             case lqp.FunctionNode(signature=signature, arguments=arguments):
                 argument_values = [self._value(argument) for argument in arguments]
-                return _pointwise(
+                return _apply_per_row(
                     len(cardinality_of(node.output_type)),
-                    signature.apply,
+                    _attempting(signature.apply),
                     *argument_values,
-                    takes_null_and_error_elements=(
-                        signature.declared_by.takes_null_and_error_elements
-                    ),
+                    skip_nulls_and_errors=not signature.declared_by.takes_null_and_error_elements,
                 )
             case lqp.AggregateNode(signature=signature, operand=operand):
                 operand_value = self._value(operand)
@@ -361,11 +332,11 @@ class Executor:
                 # lists; a conversion takes only present values, so nulls and
                 # error values pass through.
                 operand_value = self._value(operand)
-                return _pointwise(
+                return _apply_per_row(
                     len(cardinality_of(node.output_type)),
-                    conversion.apply,
+                    _attempting(conversion.apply),
                     operand_value,
-                    takes_null_and_error_elements=False,
+                    skip_nulls_and_errors=True,
                 )
             case lqp.CoalesceNode(value=value, fallback=fallback):
                 return _apply_per_row(
