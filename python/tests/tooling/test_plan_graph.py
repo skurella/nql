@@ -47,10 +47,10 @@ def test_an_explicit_cast_shows_its_kind_target_and_depth(catalog: SchemaCatalog
     _, graph = build("students.(cohort::float)", catalog)
     (cast,) = [node for node in graph["nodes"] if node["kind"] == "cast"]
     assert (cast["detail"], cast["depth"]) == ("float", 1)
-    assert all("cast_if" not in node for node in graph["nodes"])
+    assert cast["cast_if"] is False
     _, graph = build("students.(cohort::?text)", catalog)
-    (cast_if,) = [node for node in graph["nodes"] if node["kind"] == "cast_if"]
-    assert (cast_if["detail"], cast_if["depth"]) == ("text", 1)
+    (cast_if,) = [node for node in graph["nodes"] if node["kind"] == "cast"]
+    assert (cast_if["detail"], cast_if["cast_if"], cast_if["depth"]) == ("text", True, 1)
 
 
 def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:

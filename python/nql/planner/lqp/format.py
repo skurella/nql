@@ -137,7 +137,7 @@ class _FormatVisitor(LQPVisitor[str]):
             case lqp.AggregateNode(signature=signature, operand=operand):
                 expr = f"aggregate {signature.declared_by.name} {self.visit(operand)}"
             case lqp.CastNode(operand=operand, cast_if=cast_if, depth=depth):
-                name = "cast_if" if cast_if else "cast"
+                name = "cast?" if cast_if else "cast"
                 target = cast_target_text(node.output_type, depth, cast_if)
                 expr = f"{name} {self.visit(operand)} to {target}"
             case lqp.CoalesceNode(value=value, fallback=fallback):
