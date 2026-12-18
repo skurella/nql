@@ -8,8 +8,13 @@ status: partial
 # Functions
 
 A call is a function's name and its arguments: `count(orders)`,
-`group(orders, by: {status})`. Some arguments are named, as `by:` and
-`into:` of `group`.
+`group(orders, by: {status})`. A function declares **parameters**, each
+with a name, a type, and whether a call passes it by position or by
+name; a call writes **arguments**, and each argument binds to one
+parameter: positional arguments in order, named ones by name, as `by:`
+and `into:` of `group`. A parameter passed by name may have a default,
+which a call that leaves it out takes: `group(orders)` has one argument
+for `group`'s three parameters `input`, `by` and `into`.
 
 | Kind | Functions | What it takes |
 | --- | --- | --- |
