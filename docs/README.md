@@ -124,7 +124,7 @@ rather than repeat it. Start with the two lists of invariants,
 | --- | --- | --- |
 | 2026-11-10 | [Language evolution](directions/2026-11-10-language-evolution.md) | Designs still to land: integer indexing, pointwise operations between two lists and ordering via value wrappers (agreed), and window functions (not yet agreed); and what is punted. |
 | 2026-11-23 | [Alignment identity](directions/2026-11-23-alignment-identity.md) | Make equal cardinalities mean the same rows in the same order, so that rewrites and pointwise operations between lists can rely on alignments. |
-| 2026-12-05 | [Type catalog and casts](directions/2026-12-05-type-catalog-and-casts.md) | Explicit casts between primitives, `x::T` and `x::?T`, through the cast node that implicit casts use; the conversions the default type catalog declares for them. |
+| 2026-12-05 | [Type catalog and casts](directions/2026-12-05-type-catalog-and-casts.md) | Explicit casts between primitives, `x::T` and `x::?T`, through the cast node that implicit casts use, and the conversions they need; a list literal's common element type; a list's order as a property of `list`. |
 
 ## Checking the collection
 

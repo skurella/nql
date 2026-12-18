@@ -1,7 +1,7 @@
 ---
 type: direction
 title: "Type catalog and casts"
-summary: "Explicit casts between primitives, `x::T` and `x::?T`, through the cast node that implicit casts use; the conversions the default type catalog declares for them."
+summary: "Explicit casts between primitives, `x::T` and `x::?T`, through the cast node that implicit casts use, and the conversions they need; a list literal's common element type; a list's order as a property of `list`."
 date: "2026-12-05"
 updates:
   - ../language/primitives.md
