@@ -32,6 +32,9 @@ NULL_WHERE_THE_VALUE_IS_NULL: list[tuple[str, Value]] = [
     # A filter on a null list gives null.
     ("people.(scores[it > 3])", [[4], None, []]),
     ("ys[it > 1]", None),
+    # Group and flatten over a step on a null list.
+    ("people.(count(group(scores.{v: it}, by: {v})))", [2, None, 0]),
+    ("people.(count(flatten(scores.(xs))))", [6, None, 0]),
 ]
 
 

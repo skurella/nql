@@ -331,7 +331,7 @@
           named_field "m" @26:27
             name_ref "m" @26:27
   unsupported:
-    group of an optional list or optional elements is not supported yet
+    group of a list with optional elements is not supported yet
   
     1 | group(marks.{m: it}, by: {m})
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

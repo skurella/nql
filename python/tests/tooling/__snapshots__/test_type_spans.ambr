@@ -213,6 +213,13 @@
   
   '''
 # ---
+# name: test_typed_spans_over_optional_values[count(ys)]
+  '''
+  [0:9] count(ys): int?
+  [6:8] ys: int @ (A?,)
+  
+  '''
+# ---
 # name: test_typed_spans_over_optional_values[customer.address.city]
   '''
   [0:21] customer.address.city: text?

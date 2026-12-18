@@ -1632,6 +1632,25 @@ OPTIONAL_QUERIES = Queries(
         "group(opt_rows)",
         "group(opt_rows, by: {k}, into: {n: count(it)})",
         "group(opt_rows, by: {z: count(zs)})",
+        # The same reached through steps on optional values.
+        "any(zs.(it > 1))",
+        "s_null.(count(marks))",
+        "r.(count(ys))",
+        "zs.(count(ys))",
+        "count(transcript.marks)",
+        "group(ys.{v: it}, by: {v})",
+        "group(zs.{v: it}, by: {v}, into: {n: count(it)}).n",
+        "people.(group(scores.{v: it}, by: {v}, into: {n: count(it)}))",
+        "people.(flatten(scores.(xs)))",
+        "group(ys.{v: it}, by: {w: v * 2}, into: {n: count(it), t: sum(v)})",
+        "flatten(ys.(nested))",
+        "flatten(zs.(nested))",
+        # Steps inside `by:` and `into:` of a group of an optional list.
+        "group(opt_rows, by: {e => k: e.k})",
+        "group(opt_rows, by: {k2: it.k})",
+        # An error in a null row is dropped; for a present list it stays.
+        "group(ys.{v: it}, by: {w: 1 // 0})",
+        "group(zs.{v: it}, by: {w: 1 // 0})",
         # `group` of a list with optional elements is not supported yet.
         "group(rows)",
         "group(people.{a: address}.a)",

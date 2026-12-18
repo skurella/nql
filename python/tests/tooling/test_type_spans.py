@@ -47,7 +47,7 @@ def test_typed_spans(source: str, parser: Parser, catalog: SchemaCatalog, snapsh
 
 
 # A step on an optional value has an optional type, and the body reads the
-# value as present.
+# value as present; an aggregate of an optional list is optional.
 OPTIONAL_TYPE_SPAN_QUERIES = [
     "r.f",
     "customer.address.city",
@@ -55,6 +55,7 @@ OPTIONAL_TYPE_SPAN_QUERIES = [
     "r5.(q => q.f + 1)",
     "s.marks.(it + 1)",
     "people.(address.(city))",
+    "count(ys)",
 ]
 
 
