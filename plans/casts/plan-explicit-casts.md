@@ -308,3 +308,11 @@ wording, recommended; owner to confirm).
 | `rows[false].(mark::float)` | `[]` |
 | `{int: 1}.(2.0::int)` | annotation error `the cast's target is not a type` |
 | `1::list(int? ?)` | annotation error `type 'int?' is already optional` |
+
+## Owner decisions during implementation
+
+- 2026-12-18, plan display: "`cast?` in the plan display, no `depth`." The
+  text plan and the graph label print `cast?` for a cast with `cast_if`;
+  `depth` is not printed (it equals the cardinality minus the target's list
+  levels). The node field stays `cast_if`; the graph export keeps kind `cast`
+  with raw `cast_if` and `depth`, and the playground derives the label.
