@@ -18,7 +18,16 @@ random, with a fixed seed:
 - over the casts catalog: arithmetic, comparisons, `??`, `!` and aggregates
   mixing ints, floats and optional ints, at top level and inside
   projections, filters, `group` keys and `into:`, pipes, struct literals
-  and binders, with literals that include ints above 2^53;
+  and binders, with literals that include ints above 2^53; and explicit
+  casts, `::` and `::?`, of optional values and of lists (optional lists,
+  lists with optional elements, lists of lists), at top level and inside
+  projections, to `int`, `float`, `text` and their optional forms and to
+  `list(...)` forms with the operand's levels, a few of them wrong (a
+  wrong number of levels), and some leaving out a `?` the value may be null at;
+  also casts whose target is not a literal type name (`list(int)`, `(int)`,
+  a name bound by a pipe or a step, `single(...)`, `group`'s `by:` and
+  `into:`, targets that depend on the row or read data, which are
+  rejected), and casts of values that are error values (`1 // (mark - 7)`);
 - over the optional catalog's schema, half as many as over the university
   catalog's: the same constructs, and `??`, `!` and `has_value`, on optional
   values, optional lists and lists with optional elements.
@@ -624,6 +633,77 @@ TOP_LISTS = {
 }
 
 
+# Contexts, operands and targets of a cast whose target is not a literal type
+# name. `{C}` is the cast; most combinations are rejected, which is
+# compared too. `t` and `u` are bound by a pipe or a step.
+CAST_CONTEXTS = [
+    "{C}",
+    "rows.({C})",
+    "rows.{{v: {C}}}",
+    "rows[{C} > 0.5]",
+    "rows.(r => {C})",
+    "xss.(it.({C}))",
+    "zs.({C})",
+    "rows.(zs.({C}))",
+    "group(rows, by: {{k: {C}}})",
+    "group(rows, by: {{code}}, into: {{v: {C}}})",
+    "group(rows, by: {{code}}, into: {{g => v: {C}}})",
+    "float | t => {C}",
+    "float | t => rows.({C})",
+    "rows.(float | t => {C})",
+    "{{t: float, v: {C}}}",
+    "rows.{{t: float, v: {C}}}",
+    "[float].(u => {C})",
+    "[float].(u => rows.({C}))",
+    "rows | xs => xs.({C})",
+    "1 | {C}",
+    "sum(rows.({C}))",
+    "count(rows.({C}))",
+]
+CAST_OPERANDS = [
+    "1",
+    "mark",
+    "it",
+    "big",
+    "weight",
+    "bonus",
+    "xss",
+    "zs",
+    "(1 // (mark - 7))",
+    "(bonus // (mark - 7))",
+    "rows.(1 // (mark - 7))",
+]
+CAST_TARGETS = [
+    "float",
+    "float?",
+    "list(int)",
+    "list(float)?",
+    "list(float?)",
+    "list(list(int))",
+    "(int)",
+    "(float | it)",
+    "t",
+    "t?",
+    "u",
+    "it",
+    "r",
+    "single([float])",
+    "single([t])",
+    "single([u])",
+    "single([it])",
+    "single([float][true])",
+    "single([float][count(rows) > 1])",
+    "single([float][mark > 0])",
+    "single([float][1 // 0 > 0])",
+    "single([1].(x => float))",
+    "single([1].(x => t))",
+    "single(group([{a: 1}], by: {a}).(float))",
+    "({a: 1}.(float))",
+    "(mark | float)",
+    "(it | float)",
+]
+
+
 def numeric_result(left: str, op: str, right: str) -> str:
     """The type `left op right` has on main, or would have if it built:
     float when either side is or for `/`, optional when either side is."""
@@ -645,7 +725,7 @@ class NumericGenerator:
 
     def query(self) -> str:
         top = {"big": "int"}
-        kind = self.random.randrange(11)
+        kind = self.random.randrange(15)
         if kind == 0:
             return self.number(top, dict(TOP_LISTS), 3)[0]
         if kind == 1:
@@ -680,10 +760,111 @@ class NumericGenerator:
             if self.random.random() < 0.5:
                 return f"xss.(it.({self.number(element_env, {}, 2)[0]}))"
             return f"xss.(it[{self.comparison(element_env, {}, 2)}])"
+        if kind == 11:
+            return self.cast_of_list(top_level=True)
+        if kind == 12:
+            return self.cast_of_list(top_level=False)
+        if kind == 13:
+            return self.cast_of_field()
+        if kind == 14:
+            return self.cast_with_target()
         # A struct literal whose second field reads the first.
         first, first_type = self.number(top, dict(TOP_LISTS), 2)
         second = self.number({**top, "a": first_type}, dict(TOP_LISTS), 2)[0]
         return f"{{a: {first}, b: {second}}}"
+
+    def scalar_target(self, element: str) -> str:
+        """A target for an element of type `element`: `int`, `float` or `text`,
+        optional when the element is (nearly always)."""
+        target = self.random.choice(["int", "float", "text"])
+        if element.endswith("?") and self.random.random() < 0.9:
+            return target + "?"
+        if self.random.random() < 0.1:
+            return target + "?"
+        return target
+
+    def cast_operator(self) -> str:
+        return "::?" if self.random.random() < 0.3 else "::"
+
+    def list_target(self, levels: list[bool], element: str) -> str:
+        """A target for a list of `levels` (each: whether that level is
+        optional) of `element`, as the value has it (nearly always), with
+        now and then a level too many or too few."""
+        target = self.scalar_target(element)
+        for optional in reversed(levels):
+            target = f"list({target})"
+            if optional and self.random.random() < 0.9:
+                target += "?"
+        if self.random.random() < 0.05:
+            target = f"list({target})"
+        return target
+
+    def cast_of_list(self, top_level: bool) -> str:
+        """A cast of a list at top level, or of a body's value (a whole
+        list, or `it`), to a `list(...)` target."""
+        operand, levels, element = self.random.choice(
+            [
+                ("rows.mark", [False], "int"),
+                ("rows.weight", [False], "float"),
+                ("rows.bonus", [False], "int?"),
+                ("rows[false].weight", [False], "float"),
+                ("zs", [True], "int?"),
+                ("zn", [True], "int?"),
+                ("ys", [True], "int"),
+                ("xss", [False, False], "int"),
+            ]
+        )
+        operator = self.cast_operator()
+        if top_level:
+            return f"{operand}{operator}{self.list_target(levels, element)}"
+        match operand:
+            case "xss":
+                if self.random.random() < 0.5:
+                    return f"xss.(it{operator}{self.list_target(levels[1:], element)})"
+                return f"xss.(it.(it{operator}{self.scalar_target(element)}))"
+            case "zs" | "zn" if self.random.random() < 0.5:
+                return f"{operand}.(it{operator}{self.scalar_target(element)})"
+            case _:
+                return f"rows.({operand}{operator}{self.list_target(levels, element)})"
+
+    def cast_with_target(self) -> str:
+        """A cast whose target is not a literal type name: a `list(...)`, a
+        parenthesized or computed type, a name bound by a pipe or a step, a
+        target that depends on the row (rejected), or one that reads data
+        or is an error value; in a context that nests it (a step, a
+        struct, a pipe, `group`'s `by:` or `into:`)."""
+        context = self.random.choice(CAST_CONTEXTS)
+        operand = self.random.choice(CAST_OPERANDS)
+        target = self.random.choice(CAST_TARGETS)
+        return context.format(C=f"{operand}{self.cast_operator()}{target}")
+
+    def cast_of_field(self) -> str:
+        """A cast of a row's field (an optional one, a computed one that can
+        fail to convert, or one that is an error value) inside a projection,
+        a struct projection, a `??` or a `count`."""
+        field, element = self.random.choice(list(ROW_FIELDS.items()))
+        operand = field
+        if self.random.random() < 0.15:
+            operand, element = self.random.choice(
+                [("(1 // (mark - 7))", "int"), ("(bonus // (mark - 7))", "int?")]
+            )
+        elif self.random.random() < 0.3:
+            operand = f"({field} * {self.random.choice(['0.5', '2', 'weight', 'mark'])})"
+            element = "float" if element != "int?" else "float?"
+        target = self.scalar_target(element)
+        operator = self.cast_operator()
+        cast = f"{operand}{operator}{target}"
+        match self.random.randrange(5):
+            case 0:
+                return f"rows.({cast})"
+            case 1:
+                return f"rows.({cast} ?? 0)"
+            case 2:
+                return f"rows.{{v: {cast}}}"
+            case 3:
+                return f"rows.({operand}!{operator}{target})"
+            case _:
+                return f"count(rows.({cast}))"
 
     def comparison(self, env: dict[str, str], lists: dict[str, str], depth: int) -> str:
         """A comparison of two numbers, each made not optional first (nearly

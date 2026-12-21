@@ -100,6 +100,16 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
+              <FeatureBlock name="Casts">
+                <p className="prose">
+                  <code>x::T</code> and <code>x::?T</code> already convert a whole value between{" "}
+                  <code>int</code> and <code>float</code>, and to <code>text</code> from{" "}
+                  <code>int</code> and <code>bool</code>. A <code>?</code> the target leaves out fails the value where it is null. Still
+                  planned: conversions from <code>text</code> and from <code>float</code> to{" "}
+                  <code>text</code>, and struct targets.
+                </p>
+              </FeatureBlock>
+
             </div>
           </div>
         </section>

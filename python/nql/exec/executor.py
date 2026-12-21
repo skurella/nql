@@ -1,4 +1,5 @@
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Mapping
+from functools import partial
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
@@ -6,6 +7,7 @@ from nql.errors import ExecutionError
 from nql.functions.kernels import AggregateSignature, attempt
 from nql.planner import lqp
 from nql.types.catalog import Conversion
+from nql.types.element import ListType
 from nql.types.syntax import type_syntax
 from nql.types.type import NqlType, cardinality_of, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
@@ -199,34 +201,69 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     return _apply_per_row(context_depth, concatenate, value, skip_nulls_and_errors=True)
 
 
-def _convert(
-    value: Value, conversion: Conversion, depth: int, input_depth: int, *, cast_if: bool
+def _first_absent(value: Value, target: NqlType) -> ErrorValue | None:
+    """An error value for the first null, at the value or at a list level
+    inside it, where `target`, the type of `value`, has no `?`."""
+    if value is None:
+        if target.optional:
+            return None
+        return ErrorValue(f"'{type_syntax(target)}' is not optional, but found null")
+    if isinstance(value, ErrorValue):
+        return None
+    match target.kind:
+        case ListType(item=item):
+            assert isinstance(value, list)
+            for element in value:
+                if (absent := _first_absent(element, item)) is not None:
+                    return absent
+        case _:
+            pass
+    return None
+
+
+def _cast(
+    value: Value, conversion: Conversion | None, depth: int, target: NqlType, *, cast_if: bool
 ) -> Value:
-    """Once per row of the first `depth` axes, the value there converted as a
-    whole: each element in the `input_depth - depth` list levels below it, by
-    `conversion`, nulls staying null. A value that holds an error
-    value is that error value. When an element fails to convert, the whole
-    value is that failure's error value, or null under `cast_if`."""
+    """Once per row of the first `depth` axes, the value there cast to
+    `target`, the type it has at `depth`, as a whole. A null where `target`
+    has no `?`, at the value or at a list level inside it, fails the value;
+    so does an element that `conversion` does not convert. Without a
+    conversion the elements are kept. A failed value is its error value, or
+    null under `cast_if`. A value that holds an error value is that error
+    value when there is a conversion."""
 
-    def convert_element(element: Value) -> Value:
-        return attempt(lambda: conversion.apply(element))
+    def convert_element(apply: Callable[[Value], Value], element: Value) -> Value:
+        return attempt(lambda: apply(element))
 
-    def convert_whole(whole: Value) -> Value:
-        # A value that already holds an error value is that error value.
-        if (error := first_error(whole)) is not None:
+    def cast_whole(whole: Value) -> Value:
+        # An error value that is the whole value stays.
+        if isinstance(whole, ErrorValue):
+            return whole
+
+        # A value that holds an error value is that error value, when converted.
+        if conversion is not None and (error := first_error(whole)) is not None:
             return error
 
-        # Each element converted on its own; nulls stay.
-        converted = _apply_per_row(
-            input_depth - depth, convert_element, whole, skip_nulls_and_errors=True
-        )
+        # A null where the target has no `?` fails the value.
+        if (failure := _first_absent(whole, target)) is not None:
+            return None if cast_if else failure
 
-        # A failure anywhere fails the whole value.
+        # Without a conversion the value is kept.
+        if conversion is None:
+            return whole
+
+        # Each element converted; a failure anywhere fails the whole value.
+        converted = _apply_per_row(
+            len(cardinality_of(target)),
+            partial(convert_element, conversion.apply),
+            whole,
+            skip_nulls_and_errors=True,
+        )
         if (failure := first_error(converted)) is not None:
             return None if cast_if else failure
         return converted
 
-    return _apply_per_row(depth, convert_whole, value, skip_nulls_and_errors=True)
+    return _apply_per_row(depth, cast_whole, value)
 
 
 def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) -> Value:
@@ -263,23 +300,18 @@ def _has_value(value: Value) -> Value:
     return value is not None
 
 
-def _null_as_error(value: Value, depth: int, error: ErrorValue) -> Value:
-    """`value` with each null `depth` levels in replaced by `error`."""
-
-    def replace(row: Value) -> Value:
-        return error if row is None else row
-
-    return _apply_per_row(depth, replace, value)
-
-
 class Executor:
     """Memoizes node values per executor, so any LQP node shared between
     multiple parents (a sibling-ref direct edge, or a FieldAccessNode
     shared across uses within a projection) is evaluated once."""
 
-    def __init__(self, catalog: SchemaCatalog) -> None:
+    def __init__(
+        self, catalog: SchemaCatalog, *, known: Mapping[lqp.LQPNode, Value] | None = None
+    ) -> None:
+        """`known` gives values for some nodes up front, so they are not
+        executed: the memo starts with them."""
         self._catalog = catalog
-        self._values: dict[lqp.LQPNode, Value] = {}
+        self._values: dict[lqp.LQPNode, Value] = {} if known is None else dict(known)
 
     def execute(self, node: lqp.LQPNode) -> Value:
         """The value of `node`; if it holds error values, one of them is
@@ -359,23 +391,9 @@ class Executor:
                 operand_value = self._value(operand)
                 return _aggregate(operand_value, signature, node.context_depth)
             case lqp.CastNode(operand=operand, depth=depth, conversion=conversion, cast_if=cast_if):
-                operand_value = self._value(operand)
-
-                # A null `depth` levels in, where the output has no `?`, is an
-                # error value.
-                checked = operand_value
-                if node.drops_optional:
-                    target = type_syntax(node.target_type)
-                    error = ErrorValue(f"'{target}' is not optional, but found null")
-                    checked = _null_as_error(operand_value, depth, error)
-
-                # Without a conversion the value is kept.
-                if conversion is None:
-                    return checked
-
-                # The value at `depth` converted as a whole.
-                input_depth = len(cardinality_of(operand.output_type))
-                return _convert(checked, conversion, depth, input_depth, cast_if=cast_if)
+                return _cast(
+                    self._value(operand), conversion, depth, node.target_type, cast_if=cast_if
+                )
             case lqp.CoalesceNode(value=value, fallback=fallback):
                 return _apply_per_row(
                     len(cardinality_of(node.output_type)),

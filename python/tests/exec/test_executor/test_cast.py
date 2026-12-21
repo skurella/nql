@@ -1,11 +1,12 @@
 """A cast gives its operand with the value `depth` levels in cast to the
 output's type there. With a conversion it converts each element, at every
 level of the operand's lists, and a null or error value stays; a null at
-`depth` where the output has no `?` is an error value, with or without a
-conversion, and nulls at other levels stay. An error value at or above
-`depth` stays; within the value at `depth`, a held error value becomes the
-whole value. The value at `depth` converts as a whole: an element that does
-not convert fails it, or makes it null under `cast_if`."""
+`depth` or in the value there, where the output has no `?`, fails the value
+at `depth`, with or without a conversion, and nulls above `depth` or where
+the output has a `?` stay. An error value at or above `depth` stays; within
+the value at `depth`, a held error value becomes the whole value when there
+is a conversion. The value at `depth` converts as a whole: an element that
+does not convert fails it, or makes it null under `cast_if`."""
 
 from collections.abc import Callable
 
@@ -31,6 +32,7 @@ _A = Axis(table_alignment(), optional=False)
 _B = Axis(table_alignment(), optional=False)
 _OPTIONAL_A = Axis(_A.alignment, optional=True)
 _OPTIONAL_B = Axis(_B.alignment, optional=True)
+_C = Axis(table_alignment(), optional=False)
 _STRUCT = StructType(fields=(FieldDef("f", NqlType(INT, optional=False)),))
 
 
@@ -436,3 +438,137 @@ def test_a_cast_without_a_conversion_keeps_a_value_that_holds_an_error() -> None
     assert _cast(FLOAT, (_OPTIONAL_A,), [1.0, error], depth=0, drops=True) == [1.0, error]
     assert _cast(FLOAT, (_A,), [1.0, error], depth=1, drops=True, optional=True) == [1.0, error]
     assert _cast(_STRUCT, (), {"f": error}, depth=0, drops=True, optional=True) == {"f": error}
+
+
+def _cast_to(
+    operand_type: NqlType,
+    output_type: NqlType,
+    value: Value,
+    *,
+    depth: int,
+    cast_if: bool,
+    conversion: Conversion | None = None,
+) -> Value:
+    """`value` cast at `depth` to `output_type`, whose `?`s at and below
+    `depth` need not be the operand's."""
+    return _run(
+        operand_type,
+        value,
+        lambda operand: lqp.CastNode(
+            output_type=output_type,
+            operand=operand,
+            conversion=conversion,
+            cast_if=cast_if,
+            depth=depth,
+        ),
+    )
+
+
+def test_a_null_below_the_depth_where_the_output_has_no_optional_fails_the_whole_value() -> None:
+    conversion = _int_to_float()
+    operand_type = wrap(NqlType(INT, optional=True), (_A, _B))
+    output_type = wrap(NqlType(FLOAT, optional=False), (_A, _B))
+    value: Value = [[1, 2], [], [3, None], [4]]
+
+    # Depth 1: each inner list is cast as a whole; only the one with a null fails.
+    assert _cast_to(
+        operand_type, output_type, value, depth=1, cast_if=False, conversion=conversion
+    ) == [[1.0, 2.0], [], _null("float"), [4.0]]
+
+    # Under `cast_if` the failing list is null.
+    optional_lists = wrap(NqlType(FLOAT, optional=False), (_A, Axis(_B.alignment, optional=True)))
+    assert _cast_to(
+        operand_type, optional_lists, value, depth=1, cast_if=True, conversion=conversion
+    ) == [[1.0, 2.0], [], None, [4.0]]
+
+
+def test_a_cast_without_a_conversion_fails_a_null_where_the_output_has_no_optional() -> None:
+    operand_type = wrap(NqlType(INT, optional=True), (_A,))
+    output_type = wrap(NqlType(INT, optional=False), (_A,))
+    assert _cast_to(operand_type, output_type, [1, None], depth=0, cast_if=False) == _null("int")
+    assert _cast_to(operand_type, output_type, [1, 2], depth=0, cast_if=False) == [1, 2]
+
+
+def test_a_null_where_the_output_has_no_optional_names_that_level() -> None:
+    operand_type = wrap(NqlType(INT, optional=True), (_OPTIONAL_A,))
+    output_type = wrap(NqlType(FLOAT, optional=False), (_A,))
+    conversion = _int_to_float()
+
+    # The null list at depth 0 is named by its list type, a null element by the element's.
+    assert _cast_to(
+        operand_type, output_type, None, depth=0, cast_if=False, conversion=conversion
+    ) == _null("list(float)")
+    assert _cast_to(
+        operand_type, output_type, [1, None], depth=0, cast_if=False, conversion=conversion
+    ) == _null("float")
+
+
+def test_a_cast_adds_an_optional_below_its_depth_and_keeps_the_values() -> None:
+    operand_type = wrap(NqlType(INT, optional=False), (_A,))
+    output_type = wrap(NqlType(FLOAT, optional=True), (_A,))
+    value: Value = [1, 2]
+    converted = _cast_to(
+        operand_type, output_type, value, depth=0, cast_if=False, conversion=_int_to_float()
+    )
+    assert converted == [1.0, 2.0]
+
+
+def test_a_cast_if_gives_null_for_a_null_the_output_does_not_allow_and_keeps_an_allowed_null() -> (
+    None
+):
+    operand_type = wrap(NqlType(INT, optional=True), (_OPTIONAL_A,))
+    conversion = _int_to_float()
+    without = wrap(NqlType(FLOAT, optional=False), (Axis(_A.alignment, optional=True),))
+    with_optional = wrap(NqlType(FLOAT, optional=True), (Axis(_A.alignment, optional=True),))
+
+    # An element that may not be null, so the list is null.
+    assert (
+        _cast_to(operand_type, without, [1, None], depth=0, cast_if=True, conversion=conversion)
+        is None
+    )
+    # Elements that may be null, so the list converts.
+    assert _cast_to(
+        operand_type, with_optional, [1, None], depth=0, cast_if=True, conversion=conversion
+    ) == [1.0, None]
+    # A null list the output allows stays null.
+    assert (
+        _cast_to(operand_type, without, None, depth=0, cast_if=True, conversion=conversion) is None
+    )
+
+
+def test_a_null_beside_a_failing_conversion_gives_the_failure_or_null() -> None:
+    operand_type = wrap(NqlType(FLOAT, optional=True), (_A,))
+    output_type = wrap(NqlType(INT, optional=True), (_A,))
+    value: Value = [None, 0.5]
+    assert (
+        _cast_to(operand_type, output_type, value, depth=0, cast_if=False, conversion=_FLOAT_TO_INT)
+        == _FAILS
+    )
+    optional_list = wrap(NqlType(INT, optional=True), (_OPTIONAL_A,))
+    assert (
+        _cast_to(
+            operand_type, optional_list, value, depth=0, cast_if=True, conversion=_FLOAT_TO_INT
+        )
+        is None
+    )
+
+
+def test_a_cast_if_without_a_conversion_gives_null_for_a_null_the_output_does_not_allow() -> None:
+    operand_type = wrap(NqlType(INT, optional=True), (_A,))
+    output_type = wrap(NqlType(INT, optional=False), (_OPTIONAL_A,))
+    assert _cast_to(operand_type, output_type, [1, None], depth=0, cast_if=True) is None
+    assert _cast_to(operand_type, output_type, [1, 2], depth=0, cast_if=True) == [1, 2]
+
+
+def test_a_null_list_at_a_middle_level_below_the_depth_follows_the_output() -> None:
+    operand_type = wrap(NqlType(INT, optional=False), (_A, _OPTIONAL_B, _C))
+    value: Value = [[[1]], None, [[2], []]]
+
+    # Where the output has a `?` at that level, the null stays.
+    assert _cast_to(operand_type, operand_type, value, depth=0, cast_if=False) == value
+
+    # Where it has none, the whole value fails, naming that level.
+    present = wrap(NqlType(INT, optional=False), (_A, _B, _C))
+    assert _cast_to(operand_type, present, value, depth=0, cast_if=False) == _null(
+        "list(list(int))"
+    )

@@ -19,6 +19,7 @@ from nql.functions.signatures import (
 )
 from nql.planner import ast, lqp
 from nql.planner.arguments import call_parameters
+from nql.planner.lqp.target import type_of_target
 from nql.planner.scope import (
     BoundNameFrame,
     Context,
@@ -52,6 +53,7 @@ from nql.types.type import (
     struct_element,
     wrap,
 )
+from nql.values import ListKind, TypeValue
 
 
 class Builder:
@@ -175,7 +177,7 @@ class Builder:
             case ast.AssertPresent():
                 result = self._visit_assert_present(node, scope)
             case ast.Cast():
-                raise AnnotationError("casts are not implemented yet", node.span)
+                result = self._visit_cast(node, scope)
             case _:
                 assert_never(node)
         return self._record(node, result)
@@ -397,6 +399,69 @@ class Builder:
         if resolved_depth is None:
             raise AnnotationError("'!' needs an optional value", node.operand.span)
         return self._cast_present(operand, resolved_depth, node.span)
+
+    def _visit_cast(self, node: ast.Cast, scope: Scope) -> lqp.LQPNode:
+        """`x::T` and `x::?T`: the value of `x` per row of the context `K`,
+        converted to the type `T` names, which is found while the plan is
+        built. `T` names the whole value: one list level per list level of
+        the value past `K`, and each level is optional where `T` says (`::?`
+        makes the outermost one optional). A level that may be null in the
+        value and is not optional in `T` fails the value when it is null. The
+        output keeps the value's axes and is optional where `T` is."""
+        operand = self.visit(node.operand, scope)
+        target_lqp = self.visit(node.target, scope)
+        target = type_of_target(target_lqp, scope, self._catalog, node.target.span)
+
+        # The target's levels: one per list level of the value, then the element.
+        depth = len(scope.context.cardinality)
+        operand_type = operand.output_type
+        operand_axes = cardinality_of(operand_type)
+        value_axes = operand_axes[depth:]
+        target_levels: list[TypeValue] = [target]
+        while isinstance(target_levels[-1].kind, ListKind):
+            target_levels.append(target_levels[-1].kind.item)
+        target_list_levels = len(target_levels) - 1
+        if target_list_levels != len(value_axes):
+            plural = "" if target_list_levels == 1 else "s"
+            raise AnnotationError(
+                f"the cast's target has {target_list_levels} list level{plural}, "
+                f"but the value has {len(value_axes)}",
+                node.target.span,
+            )
+
+        # A struct has no conversion.
+        source = element_kind(operand_type)
+        target_element = target_levels[-1].kind
+        assert isinstance(target_element, PrimitiveType)
+        if isinstance(source, StructType):
+            raise AnnotationError(f"cannot cast a struct to {target_element.name}", node.span)
+
+        # The element: kept, or converted as the type catalog declares.
+        conversion: Conversion | None = None
+        if source != target_element:
+            conversion = self._type_catalog.conversion(source, target_element)
+            if conversion is None:
+                raise AnnotationError(
+                    f"no conversion from {source.name} to {target_element.name}", node.span
+                )
+
+        # The output: the value's axes, optional where the target is, `::?`
+        # making the outermost level optional.
+        optional_levels = [level.optional for level in target_levels]
+        if node.cast_if:
+            optional_levels[0] = True
+        output_axes = operand_axes[:depth] + tuple(
+            Axis(axis.alignment, optional=optional)
+            for axis, optional in zip(value_axes, optional_levels[:-1], strict=True)
+        )
+        output_element = NqlType(target_element, optional=optional_levels[-1])
+        return lqp.CastNode(
+            output_type=wrap(output_element, output_axes),
+            operand=operand,
+            conversion=conversion,
+            cast_if=node.cast_if,
+            depth=depth,
+        )
 
     def _visit_struct_literal(self, node: ast.Struct, scope: Scope) -> lqp.LQPNode:
         """A struct literal is one struct per row of its context K (`()`
