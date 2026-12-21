@@ -49,44 +49,24 @@ def _run(
     return RawExecutor(catalog).raw_value(cast_of(operand))
 
 
-def _convert(
+def _cast(
     kind: ElementType,
     axes: tuple[Axis, ...],
     value: Value,
     *,
     depth: int,
-    conversion: Conversion,
-    optional: bool = False,
-) -> Value:
-    """`value`, of an element of `kind` at `axes`, converted by `conversion`;
-    the output keeps the operand's `?`s."""
-    return _run(
-        wrap(NqlType(kind, optional=optional), axes),
-        value,
-        lambda operand: lqp.CastNode(
-            output_type=wrap(NqlType(conversion.target, optional=optional), axes),
-            operand=operand,
-            conversion=conversion,
-            cast_if=False,
-            depth=depth,
-        ),
-    )
-
-
-def _drop_optional(
-    kind: ElementType,
-    axes: tuple[Axis, ...],
-    value: Value,
-    *,
-    depth: int,
+    drops: bool,
     optional: bool = False,
     conversion: Conversion | None = None,
 ) -> Value:
-    """`value`, of an element of `kind` at `axes`, with the `?` at `depth`
-    dropped, and converted by `conversion` if there is one."""
+    """`value`, of an element of `kind` at `axes`, cast at `depth`: converted
+    by `conversion` if there is one, and with the `?` at `depth` dropped if
+    `drops`; otherwise the output keeps the operand's `?`s."""
     operand_type = wrap(NqlType(kind, optional=optional), axes)
     output_kind = kind if conversion is None else conversion.target
-    output_type = present_at(wrap(NqlType(output_kind, optional=optional), axes), depth)
+    output_type = wrap(NqlType(output_kind, optional=optional), axes)
+    if drops:
+        output_type = present_at(output_type, depth)
     return _run(
         operand_type,
         value,
@@ -103,8 +83,14 @@ def _drop_optional(
 def _cast_ints(axes: tuple[Axis, ...], value: Value, *, optional: bool = False) -> Value:
     """`value`, of type `int` at `axes`, cast to float by the default type
     catalog."""
-    return _convert(
-        INT, axes, value, depth=len(axes), conversion=_int_to_float(), optional=optional
+    return _cast(
+        INT,
+        axes,
+        value,
+        depth=len(axes),
+        drops=False,
+        conversion=_int_to_float(),
+        optional=optional,
     )
 
 
@@ -178,48 +164,54 @@ def test_a_cast_runs_the_conversion_the_builders_type_catalog_declares(parser: P
 
 
 def test_a_conversion_that_drops_the_optional_makes_a_null_element_an_error_value() -> None:
-    assert _drop_optional(
-        INT, (_A,), [1, None, 3], depth=1, optional=True, conversion=_int_to_float()
+    assert _cast(
+        INT, (_A,), [1, None, 3], depth=1, drops=True, optional=True, conversion=_int_to_float()
     ) == [1.0, _null("float"), 3.0]
 
 
 def test_a_conversion_at_depth_0_converts_the_elements_of_each_list() -> None:
     error = ErrorValue("division by zero")
     value: Value = [[1], None, [], error]
-    assert _convert(INT, (_A, _OPTIONAL_B), value, depth=0, conversion=_int_to_float()) == [
-        [1.0],
-        None,
-        [],
-        error,
-    ]
+    converted = _cast(
+        INT, (_A, _OPTIONAL_B), value, depth=0, drops=False, conversion=_int_to_float()
+    )
+    assert converted == [[1.0], None, [], error]
 
 
 def test_a_null_value_is_an_error_value_at_depth_0() -> None:
-    assert _drop_optional(INT, (), None, depth=0, optional=True) == _null("int")
-    assert _drop_optional(INT, (), 5, depth=0, optional=True) == 5
+    assert _cast(INT, (), None, depth=0, optional=True, drops=True) == _null("int")
+    assert _cast(INT, (), 5, depth=0, optional=True, drops=True) == 5
 
 
 def test_each_null_element_is_an_error_value_in_lists_of_any_size() -> None:
-    assert _drop_optional(INT, (_A,), [1, None, 3], depth=1, optional=True) == [1, _null("int"), 3]
-    assert _drop_optional(INT, (_A,), [None], depth=1, optional=True) == [_null("int")]
-    assert _drop_optional(INT, (_A,), [], depth=1, optional=True) == []
+    assert _cast(INT, (_A,), [1, None, 3], depth=1, optional=True, drops=True) == [
+        1,
+        _null("int"),
+        3,
+    ]
+    assert _cast(INT, (_A,), [None], depth=1, optional=True, drops=True) == [_null("int")]
+    assert _cast(INT, (_A,), [], depth=1, optional=True, drops=True) == []
 
 
 def test_a_null_list_is_an_error_value_at_the_depth_of_an_optional_list() -> None:
-    assert _drop_optional(INT, (_OPTIONAL_A,), None, depth=0) == _null("list(int)")
-    assert _drop_optional(INT, (_OPTIONAL_A,), [], depth=0) == []
-    assert _drop_optional(INT, (_OPTIONAL_A, _B), [[1], []], depth=0) == [[1], []]
-    assert _drop_optional(INT, (_OPTIONAL_A, _B), None, depth=0) == _null("list(list(int))")
+    assert _cast(INT, (_OPTIONAL_A,), None, depth=0, drops=True) == _null("list(int)")
+    assert _cast(INT, (_OPTIONAL_A,), [], depth=0, drops=True) == []
+    assert _cast(INT, (_OPTIONAL_A, _B), [[1], []], depth=0, drops=True) == [[1], []]
+    assert _cast(INT, (_OPTIONAL_A, _B), None, depth=0, drops=True) == _null("list(list(int))")
 
 
 def test_a_null_list_inside_a_list_is_checked_at_its_depth() -> None:
     value: Value = [[1], None, []]
-    assert _drop_optional(INT, (_A, _OPTIONAL_B), value, depth=1) == [[1], _null("list(int)"), []]
+    assert _cast(INT, (_A, _OPTIONAL_B), value, depth=1, drops=True) == [
+        [1],
+        _null("list(int)"),
+        [],
+    ]
 
 
 def test_each_null_element_is_an_error_value_in_nested_lists_of_any_size() -> None:
     value: Value = [[1, None], [], [None], [3]]
-    assert _drop_optional(INT, (_A, _B), value, depth=2, optional=True) == [
+    assert _cast(INT, (_A, _B), value, depth=2, optional=True, drops=True) == [
         [1, _null("int")],
         [],
         [_null("int")],
@@ -229,17 +221,17 @@ def test_each_null_element_is_an_error_value_in_nested_lists_of_any_size() -> No
 
 def test_nulls_above_the_depth_stay_null() -> None:
     value: Value = [[None, 2], None, []]
-    assert _drop_optional(INT, (_OPTIONAL_A, _OPTIONAL_B), value, depth=2, optional=True) == [
+    assert _cast(INT, (_OPTIONAL_A, _OPTIONAL_B), value, depth=2, optional=True, drops=True) == [
         [_null("int"), 2],
         None,
         [],
     ]
-    assert _drop_optional(INT, (_OPTIONAL_A, _OPTIONAL_B), None, depth=2, optional=True) is None
+    assert _cast(INT, (_OPTIONAL_A, _OPTIONAL_B), None, depth=2, optional=True, drops=True) is None
 
 
 def test_nulls_below_the_depth_stay_null() -> None:
     value: Value = [[1, None], None]
-    assert _drop_optional(INT, (_OPTIONAL_A, _OPTIONAL_B), value, depth=0, optional=True) == [
+    assert _cast(INT, (_OPTIONAL_A, _OPTIONAL_B), value, depth=0, optional=True, drops=True) == [
         [1, None],
         None,
     ]
@@ -247,21 +239,40 @@ def test_nulls_below_the_depth_stay_null() -> None:
 
 def test_an_error_value_stays_at_and_above_the_depth() -> None:
     error = ErrorValue("division by zero")
-    assert _drop_optional(INT, (_A,), [error, None], depth=1, optional=True) == [
+    assert _cast(INT, (_A,), [error, None], depth=1, optional=True, drops=True) == [
         error,
         _null("int"),
     ]
-    assert _drop_optional(INT, (), error, depth=0, optional=True) == error
+    assert _cast(INT, (), error, depth=0, optional=True, drops=True) == error
     value: Value = [[1, None], error]
-    assert _drop_optional(INT, (_A, _B), value, depth=2, optional=True) == [
+    assert _cast(INT, (_A, _B), value, depth=2, optional=True, drops=True) == [
         [1, _null("int")],
         error,
     ]
 
 
 def test_a_struct_element_is_checked() -> None:
-    assert _drop_optional(_STRUCT, (_A,), [{"f": 1}, None], depth=1, optional=True) == [
+    assert _cast(_STRUCT, (_A,), [{"f": 1}, None], depth=1, optional=True, drops=True) == [
         {"f": 1},
         _null("struct{f: int}"),
     ]
-    assert _drop_optional(_STRUCT, (), None, depth=0, optional=True) == _null("struct{f: int}")
+    assert _cast(_STRUCT, (), None, depth=0, optional=True, drops=True) == _null("struct{f: int}")
+
+
+def test_a_conversion_that_drops_a_list_s_optional_makes_a_null_list_an_error_value() -> None:
+    conversion = _int_to_float()
+    assert _cast(INT, (_OPTIONAL_A,), None, depth=0, drops=True, conversion=conversion) == _null(
+        "list(float)"
+    )
+    assert _cast(INT, (_OPTIONAL_A,), [1], depth=0, drops=True, conversion=conversion) == [1.0]
+
+
+def test_an_empty_outer_list_stays_empty_at_depth_2() -> None:
+    assert _cast(INT, (_A, _B), [], depth=2, drops=True, optional=True) == []
+
+
+def test_an_optional_list_of_structs_is_checked_at_depth_0() -> None:
+    assert _cast(_STRUCT, (_OPTIONAL_A,), None, depth=0, drops=True) == _null(
+        "list(struct{f: int})"
+    )
+    assert _cast(_STRUCT, (_OPTIONAL_A,), [{"f": 1}], depth=0, drops=True) == [{"f": 1}]

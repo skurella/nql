@@ -599,9 +599,10 @@ class CastNode(AbstractLQPNode):
     the operand's axes and optionals, except at `depth`, where it may drop
     the `?`: a null there is then an error value.
     With a `conversion`, which the type catalog declares from the operand's
-    element type to the output's, each element below `depth`, at every level
-    of its lists, is converted; a null or error value there stays, and a
-    value that does not convert gives an error value.
+    element type to the output's, each element, at every level of the
+    operand's lists, is converted; an error value stays, and so does a null
+    the cast does not drop; a value that does not convert gives an error
+    value.
     Without one, the value is kept and the cast only drops the `?` at
     `depth`; for a cast that drops nothing, `depth` only fixes how the
     target is written.
@@ -632,6 +633,8 @@ class CastNode(AbstractLQPNode):
         operand_type = self.operand.output_type
         operand_cardinality = cardinality_of(operand_type)
         assert not self.cast_if, "CastNode cast_if comes with explicit casts"
+
+        # `depth` is a level of the operand.
         assert 0 <= self.depth <= len(operand_cardinality), (
             f"CastNode depth {self.depth} is past its operand's cardinality"
         )

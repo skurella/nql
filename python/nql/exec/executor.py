@@ -328,26 +328,27 @@ class Executor:
                 operand_value = self._value(operand)
                 return _aggregate(operand_value, signature, node.context_depth)
             case lqp.CastNode(operand=operand, depth=depth, conversion=conversion):
-                value = self._value(operand)
+                operand_value = self._value(operand)
 
                 # A null `depth` levels in, where the output has no `?`, is an
                 # error value.
+                checked = operand_value
                 if node.drops_optional:
                     target = type_syntax(node.target_type)
                     error = ErrorValue(f"'{target}' is not optional, but found null")
-                    value = _null_as_error(value, depth, error)
+                    checked = _null_as_error(operand_value, depth, error)
 
                 # Each element converted, at every level of the operand's
                 # lists; a conversion takes only present values, so nulls and
                 # error values pass through.
-                if conversion is not None:
-                    value = _apply_per_row(
-                        len(cardinality_of(node.output_type)),
-                        lambda *elements: attempt(lambda: conversion.apply(*elements)),
-                        value,
-                        skip_nulls_and_errors=True,
-                    )
-                return value
+                if conversion is None:
+                    return checked
+                return _apply_per_row(
+                    len(cardinality_of(node.output_type)),
+                    lambda *elements: attempt(lambda: conversion.apply(*elements)),
+                    checked,
+                    skip_nulls_and_errors=True,
+                )
             case lqp.CoalesceNode(value=value, fallback=fallback):
                 return _apply_per_row(
                     len(cardinality_of(node.output_type)),

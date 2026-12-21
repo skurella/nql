@@ -41,6 +41,7 @@ def test_an_implicit_cast_shows_its_target(catalog: SchemaCatalog) -> None:
     _, graph = build("{price: 79.0, qty: 2, total: price * qty}", catalog)
     cast = graph["nodes"][2]
     assert (cast["kind"], cast["detail"], cast["type"]) == ("cast", "float", "float")
+    assert cast["depth"] == 0
 
 
 def test_a_cast_without_a_conversion_exports_its_target_and_depth() -> None:

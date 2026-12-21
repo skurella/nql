@@ -3,6 +3,7 @@ from nql.types.default_catalog import INT, TEXT
 from nql.types.element import FieldDef, StructType
 from nql.types.syntax import type_syntax
 from nql.types.type import NqlType, wrap
+from nql.values import ListKind, TypeValue
 from tests.catalogs import table_alignment
 
 
@@ -37,3 +38,9 @@ def test_an_optional_list_of_optional_structs_with_a_list_field() -> None:
     struct = NqlType(StructType(fields=fields), optional=True)
     written = type_syntax(wrap(struct, (_axis(optional=True),)))
     assert written == "list(struct{f: int?, g: list(text)?}?)?"
+
+
+def test_a_type_value_and_the_type_it_stands_for_are_written_alike() -> None:
+    type_value = TypeValue(ListKind(TypeValue(INT, optional=True)), optional=True)
+    nql_type = wrap(NqlType(INT, optional=True), (_axis(optional=True),))
+    assert str(type_value) == type_syntax(nql_type)
