@@ -2014,6 +2014,7 @@ EXPLICIT_CAST_QUERIES = Queries(
     ],
 )
 
+
 LIST_LITERAL_QUERIES = Queries(
     "list_literals",
     CASTS,

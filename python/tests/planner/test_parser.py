@@ -96,6 +96,8 @@ PARSE_ERROR_QUERIES = [
     "x:: ?int",
     "x::",
     "x::::int",
+    # A target is an atom: `-1` is not one.
+    "x::-1",
 ]
 
 # --- Literals ----------------------------------------------------------------
@@ -354,6 +356,13 @@ def test_parse_optional_operators(ast_matches_snapshot: Callable[[str], bool], s
         "f(by: a::int)",
         "x[a::int > 1]",
         "t.{a::int, b::?text}",
+        # What follows a target: a step, a bracket; and other targets.
+        "x::int[a]",
+        "x::{a: int}",
+        "x::[int]",
+        "x::1",
+        "x::it",
+        "not x::bool",
     ],
 )
 def test_parse_casts(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:

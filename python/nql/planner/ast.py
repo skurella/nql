@@ -228,8 +228,7 @@ class AssertPresent(Node):
 @dataclass(eq=False)
 class Cast(Node):
     """`operand::target` (`cast_if` false) or `operand::?target` (`cast_if`
-    true): the operand converted to the type `target` names. `cast_if`
-    gives null where the operand does not convert."""
+    true): a cast of the operand to the type `target` names."""
 
     operand: Expression
     target: Expression

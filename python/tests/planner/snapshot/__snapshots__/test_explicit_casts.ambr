@@ -1,5 +1,5 @@
 # serializer version: 1
-# name: test_explicit_casts[rows.(code.test_explicit_casts[rows.(code::?int)]
+# name: test_explicit_casts[rows.(code: :?int)]
   '''
   query: rows.(code::?int)
   ast:
@@ -16,7 +16,7 @@
       |       ^^^^^^^^^^
   '''
 # ---
-# name: test_explicit_casts[rows.(mark.test_explicit_casts[rows.(mark::float)]
+# name: test_explicit_casts[rows.(mark: :float)]
   '''
   query: rows.(mark::float)
   ast:
@@ -33,7 +33,7 @@
       |       ^^^^^^^^^^^
   '''
 # ---
-# name: test_explicit_casts[rows.mark.test_explicit_casts[rows.mark::list(float)?]
+# name: test_explicit_casts[rows.mark: :list(float)?]
   '''
   query: rows.mark::list(float)?
   ast:
@@ -51,7 +51,7 @@
       | ^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_explicit_casts[rows.{mark.test_explicit_casts[rows.{mark::text}]
+# name: test_explicit_casts[rows.{mark: :text}]
   '''
   query: rows.{mark::text}
   ast:
