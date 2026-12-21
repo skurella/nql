@@ -1,4 +1,4 @@
-"""A type as a query writes it."""
+"""A type in the language's type notation."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from nql.types.type import NqlType
 
 
 def type_syntax(nql_type: NqlType) -> str:
-    """`nql_type` as a query writes it, without alignments: `int`, `int?`,
-    `list(int?)?`, `struct{f: int, g: list(text)}`."""
+    """`nql_type` in the language's type notation, without alignments: `int`,
+    `int?`, `list(int?)?`, `struct{f: int, g: list(text)}`."""
     match nql_type.kind:
         case PrimitiveType(name=name):
             written = name

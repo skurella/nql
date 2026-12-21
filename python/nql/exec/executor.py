@@ -232,6 +232,15 @@ def _has_value(value: Value) -> Value:
     return value is not None
 
 
+def _null_as_error(value: Value, depth: int, error: ErrorValue) -> Value:
+    """`value` with each null `depth` levels in replaced by `error`."""
+
+    def replace(row: Value) -> Value:
+        return error if row is None else row
+
+    return _apply_per_row(depth, replace, value)
+
+
 class Executor:
     """Memoizes node values per executor, so any LQP node shared between
     multiple parents (a sibling-ref direct edge, or a FieldAccessNode
@@ -324,14 +333,9 @@ class Executor:
                 # A null `depth` levels in, where the output has no `?`, is an
                 # error value.
                 if node.drops_optional:
-
-                    def present(row: Value) -> Value:
-                        if row is None:
-                            target = type_syntax(node.target_type)
-                            return ErrorValue(f"'{target}' is not optional, but found null")
-                        return row
-
-                    value = _apply_per_row(depth, present, value)
+                    target = type_syntax(node.target_type)
+                    error = ErrorValue(f"'{target}' is not optional, but found null")
+                    value = _null_as_error(value, depth, error)
 
                 # Each element converted, at every level of the operand's
                 # lists; a conversion takes only present values, so nulls and

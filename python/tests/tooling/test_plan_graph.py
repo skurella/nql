@@ -43,12 +43,10 @@ def test_an_implicit_cast_shows_its_target(catalog: SchemaCatalog) -> None:
     assert (cast["kind"], cast["detail"], cast["type"]) == ("cast", "float", "float")
 
 
-def test_a_bang_is_a_cast_with_its_target_and_depth() -> None:
-    catalog = build_optional_catalog()
-    text, graph = build("r5!", catalog)
+def test_a_cast_without_a_conversion_exports_its_target_and_depth() -> None:
+    _, graph = build("r5!", build_optional_catalog())
     cast = graph["nodes"][-1]
     assert (cast["kind"], cast["detail"], cast["depth"]) == ("cast", "struct{f: int}", 0)
-    assert "cast %0 to struct{f: int}" in text
 
 
 def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:

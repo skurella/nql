@@ -2,12 +2,14 @@
 
 import pytest
 
-from nql.planner.lqp.format import TypeFormatter
+from nql.planner.lqp.builder import Builder
+from nql.planner.lqp.format import TypeFormatter, format_lqp
+from nql.planner.parser import Parser
 from nql.types.cardinality import Axis
 from nql.types.default_catalog import INT
 from nql.types.element import FieldDef, StructType
 from nql.types.type import NqlType, wrap
-from tests.catalogs import table_alignment
+from tests.catalogs import build_optional_catalog, table_alignment
 
 
 @pytest.mark.parametrize(
@@ -45,3 +47,8 @@ def test_alignments_are_named_outermost_first_then_by_field() -> None:
 
     nested = struct_list(a=struct_list(b=ints_list()), c=ints_list())
     assert TypeFormatter().format(nested) == "{a: {b: int @ (C,)} @ (B,), c: int @ (D,)} @ (A,)"
+
+
+def test_a_cast_without_a_conversion_shows_its_target() -> None:
+    root = Builder(build_optional_catalog()).build(Parser().parse("r5!"))
+    assert "cast %0 to struct{f: int}" in format_lqp(root)
