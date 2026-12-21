@@ -6,8 +6,9 @@ from nql.planner import lqp
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.types import walk
 from nql.types.cardinality import Alignment, Cardinality
-from nql.types.element import ListType, PrimitiveType, StructType
-from nql.types.type import NqlType, cardinality_of, element_kind, element_of, strip
+from nql.types.element import PrimitiveType, StructType
+from nql.types.syntax import type_syntax
+from nql.types.type import NqlType, cardinality_of, element_kind, element_of
 from nql.values import TypeValue
 
 
@@ -64,26 +65,6 @@ class TypeFormatter:
         return self._alignment_names[alignment]
 
 
-def format_cast_target(output_type: NqlType, depth: int) -> str:
-    """The type of a cast's output past `depth`, as a query writes a type:
-    `int`, `list(int?)`, `{a: int, b: list(text)?}`, with a `?` where it may
-    be null. That is the type the cast gives the value `depth` levels in."""
-
-    def format_type(here: NqlType) -> str:
-        match here.kind:
-            case PrimitiveType(name=name):
-                text = name
-            case ListType(item=item):
-                text = f"list({format_type(item)})"
-            case StructType(fields=fields):
-                text = (
-                    "{" + ", ".join(f"{f.name}: {format_type(f.field_type)}" for f in fields) + "}"
-                )
-        return f"{text}?" if here.optional else text
-
-    return format_type(strip(output_type, depth))
-
-
 def format_lqp(root: lqp.LQPNode, *, type_formatter: TypeFormatter | None = None) -> str:
     """Serialize an LQP to SSA-style text: one node per line, post-order DFS,
     shared nodes emitted once and referenced by %N elsewhere. Pass a
@@ -135,9 +116,8 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"function {signature.declared_by.name} ({argument_ids})"
             case lqp.AggregateNode(signature=signature, operand=operand):
                 expr = f"aggregate {signature.declared_by.name} {self.visit(operand)}"
-            case lqp.CastNode(operand=operand, depth=depth):
-                target = format_cast_target(node.output_type, depth)
-                expr = f"cast {self.visit(operand)} to {target}"
+            case lqp.CastNode(operand=operand, target_type=target):
+                expr = f"cast {self.visit(operand)} to {type_syntax(target)}"
             case lqp.CoalesceNode(value=value, fallback=fallback):
                 expr = f"coalesce {self.visit(value)} {self.visit(fallback)}"
             case lqp.HasValueNode(operand=operand):

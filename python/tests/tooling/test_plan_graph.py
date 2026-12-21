@@ -11,7 +11,7 @@ from nql.tooling.plan_graph import lqp_graph
 from nql.types.cardinality import Axis
 from nql.types.default_catalog import INT
 from nql.types.type import NqlType, wrap
-from tests.catalogs import table_alignment
+from tests.catalogs import build_optional_catalog, table_alignment
 
 
 def build(source: str, catalog: SchemaCatalog) -> tuple[str, dict[str, Any]]:
@@ -41,6 +41,14 @@ def test_an_implicit_cast_shows_its_target(catalog: SchemaCatalog) -> None:
     _, graph = build("{price: 79.0, qty: 2, total: price * qty}", catalog)
     cast = graph["nodes"][2]
     assert (cast["kind"], cast["detail"], cast["type"]) == ("cast", "float", "float")
+
+
+def test_a_bang_is_a_cast_with_its_target_and_depth() -> None:
+    catalog = build_optional_catalog()
+    text, graph = build("r5!", catalog)
+    cast = graph["nodes"][-1]
+    assert (cast["kind"], cast["detail"], cast["depth"]) == ("cast", "struct{f: int}", 0)
+    assert "cast %0 to struct{f: int}" in text
 
 
 def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:

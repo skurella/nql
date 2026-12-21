@@ -7,10 +7,11 @@ from collections.abc import Callable
 from typing import Any, assert_never
 
 from nql.planner import lqp
-from nql.planner.lqp.format import TypeFormatter, format_cast_target
+from nql.planner.lqp.format import TypeFormatter
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.span import Span
 from nql.tooling.schema_display import describe_type
+from nql.types.syntax import type_syntax
 from nql.types.type import cardinality_of
 from nql.values import Scalar, TypeValue
 
@@ -40,7 +41,7 @@ def lqp_graph(
     Node ids, types and alignment names match `format_lqp`'s `%N` lines: the
     same post-order walk, each shared node emitted once. `alignments` names the
     output type's cardinality, outermost first; empty for a singleton.
-    A lift also carries its `zip_depth`, and a lift, an assert_present, a
+    A lift also carries its `zip_depth`, and a lift, a cast, a
     list_literal and a projection their `depth`.
     `type_tree` is the output type as a schema-style tree. With `source_span`
     (e.g. `Builder.source_span`), nodes carry the `span` of query text they
@@ -106,8 +107,8 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind, detail = "function", signature.declared_by.name
             case lqp.AggregateNode(signature=signature):
                 kind, detail = "aggregate", signature.declared_by.name
-            case lqp.CastNode(depth=depth):
-                kind, detail = "cast", format_cast_target(node.output_type, depth)
+            case lqp.CastNode(target_type=target):
+                kind, detail = "cast", type_syntax(target)
             case lqp.CoalesceNode():
                 kind = "coalesce"
             case lqp.HasValueNode():

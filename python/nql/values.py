@@ -1,6 +1,9 @@
 from dataclasses import dataclass, field
 
-from nql.types.element import PrimitiveType
+from nql.types.cardinality import Alignment, Minted
+from nql.types.element import Kind, ListType, PrimitiveType
+from nql.types.syntax import type_syntax
+from nql.types.type import NqlType
 
 type Scalar = int | float | str | bool
 type Struct = dict[str, Value]
@@ -27,12 +30,16 @@ class TypeValue:
     optional: bool = field(kw_only=True)
 
     def __str__(self) -> str:
+        return type_syntax(self._as_type())
+
+    def _as_type(self) -> NqlType:
+        """This type as an `NqlType`, each list on an alignment of its own."""
         match self.kind:
             case PrimitiveType():
-                text = self.kind.name
+                kind: Kind = self.kind
             case ListKind(item=item):
-                text = f"list({item})"
-        return f"{text}?" if self.optional else text
+                kind = ListType(Alignment(Minted.LITERAL), item._as_type())
+        return NqlType(kind, optional=self.optional)
 
 
 @dataclass(frozen=True)

@@ -24,13 +24,13 @@
   "CastNode without a conversion changes its operand's element"
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[cast_without_conversion_keeps_list_optional]
-  'CastNode without a conversion keeps the operand optional'
+  'CastNode without a conversion does not drop the `?` at depth'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[cast_without_conversion_keeps_optional]
-  'CastNode without a conversion keeps the operand optional'
+  'CastNode without a conversion does not drop the `?` at depth'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[cast_without_conversion_operand_not_optional]
-  'CastNode without a conversion has an operand that is present'
+  'CastNode without a conversion does not drop the `?` at depth'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[coalesce_cardinality_differs]
   'CoalesceNode value, fallback and output differ in cardinality'

@@ -130,9 +130,9 @@
   type: text?
   plan:
     %0 = scan 'customer' : {address: {city: text}?}?
-    %1 = cast %0 to {address: {city: text}?} : {address: {city: text}?}
+    %1 = cast %0 to struct{address: struct{city: text}?} : {address: {city: text}?}
     %2 = field_access %1 "address" : {city: text}?
-    %3 = cast %2 to {city: text} : {city: text}
+    %3 = cast %2 to struct{city: text} : {city: text}
     %4 = field_access %3 "city" : text
     %5 = projection %4 over %2 depth 0 : text?
     %6 = projection %5 over %0 depth 0 : text?
@@ -818,7 +818,7 @@
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "address" : {city: text}? @ (A,)
-    %2 = cast %1 to {city: text} : {city: text} @ (A,)
+    %2 = cast %1 to struct{city: text} : {city: text} @ (A,)
     %3 = field_access %2 "city" : text @ (A,)
     %4 = projection %3 over %1 depth 1 : text? @ (A,)
     %5 = projection %4 over %0 depth 1 : text? @ (A,)
@@ -852,7 +852,7 @@
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "address" : {city: text}? @ (A,)
-    %2 = cast %1 to {city: text} : {city: text} @ (A,)
+    %2 = cast %1 to struct{city: text} : {city: text} @ (A,)
     %3 = field_access %2 "city" : text @ (A,)
     %4 = scan 'xs' : int @ (C,)
     %5 = scan 'xs' : int @ (C,)
@@ -935,7 +935,7 @@
     %10 = field_access %9 "a" : int @ (B, D)
     %11 = field_access %8 "value" : {} @ (B, D, E)
     %12 = aggregate count %11 : int @ (B, D)
-    %13 = cast %2 to {city: text} : {city: text} @ (B,)
+    %13 = cast %2 to struct{city: text} : {city: text} @ (B,)
     %14 = field_access %13 "city" : text @ (B,)
     %15 = lift %14 to %9 zip_depth 1 depth 2 : text @ (B, D)
     %16 = struct {n: %12, c: %15} : {n: int, c: text} @ (B, D)
@@ -1003,7 +1003,7 @@
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "address" : {city: text}? @ (A,)
-    %2 = cast %1 to {city: text} : {city: text} @ (A,)
+    %2 = cast %1 to struct{city: text} : {city: text} @ (A,)
     %3 = field_access %2 "city" : text @ (A,)
     %4 = field_access %0 "name" : text @ (A,)
     %5 = struct {c: %3, n: %4} : {c: text, n: text} @ (A,)
@@ -1208,7 +1208,7 @@
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "address" : {city: text}? @ (A,)
-    %2 = cast %1 to {city: text} : {city: text} @ (A,)
+    %2 = cast %1 to struct{city: text} : {city: text} @ (A,)
     %3 = field_access %2 "city" : text @ (A,)
     %4 = struct {city: %3} : {city: text} @ (A,)
     %5 = projection %4 over %1 depth 1 : {city: text}? @ (A,)
@@ -1530,7 +1530,7 @@
   plan:
     %0 = scan 'xs' : int @ (A,)
     %1 = scan 'r' : {f: int}?
-    %2 = cast %1 to {f: int} : {f: int}
+    %2 = cast %1 to struct{f: int} : {f: int}
     %3 = field_access %2 "f" : int
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
     %5 = function > (%0, %4) : bool @ (A,)
@@ -1559,7 +1559,7 @@
   plan:
     %0 = scan 'xs' : int @ (A,)
     %1 = scan 'r' : {f: int}?
-    %2 = cast %1 to {f: int} : {f: int}
+    %2 = cast %1 to struct{f: int} : {f: int}
     %3 = field_access %2 "f" : int
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
     %5 = function > (%0, %4) : bool @ (A,)
@@ -1588,7 +1588,7 @@
   plan:
     %0 = scan 'xs' : int @ (A,)
     %1 = scan 'r' : {f: int}?
-    %2 = cast %1 to {f: int} : {f: int}
+    %2 = cast %1 to struct{f: int} : {f: int}
     %3 = field_access %2 "f" : int
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
     %5 = function + (%0, %4) : int @ (A,)
@@ -1628,7 +1628,7 @@
   type: int?
   plan:
     %0 = scan 'r' : {f: int}?
-    %1 = cast %0 to {f: int} : {f: int}
+    %1 = cast %0 to struct{f: int} : {f: int}
     %2 = field_access %1 "f" : int
     %3 = projection %2 over %0 depth 0 : int?
   result:
@@ -1653,7 +1653,7 @@
   type: int @ (B?,)
   plan:
     %0 = scan 'r' : {f: int}?
-    %1 = cast %0 to {f: int} : {f: int}
+    %1 = cast %0 to struct{f: int} : {f: int}
     %2 = field_access %1 "f" : int
     %3 = scan 'xs' : int @ (A,)
     %4 = scan 'xs' : int @ (A,)
@@ -1691,7 +1691,7 @@
   plan:
     %0 = scan 'xs' : int @ (A,)
     %1 = scan 'r' : {f: int}?
-    %2 = cast %1 to {f: int} : {f: int}
+    %2 = cast %1 to struct{f: int} : {f: int}
     %3 = field_access %2 "f" : int
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
     %5 = struct {a: %0, b: %4} : {a: int, b: int} @ (A,)
@@ -1732,7 +1732,7 @@
     %1 = struct {a: %0} : {a: int} @ (A,)
     %2 = projection %1 over %0 depth 1 : {a: int} @ (A,)
     %3 = scan 'r' : {f: int}?
-    %4 = cast %3 to {f: int} : {f: int}
+    %4 = cast %3 to struct{f: int} : {f: int}
     %5 = field_access %4 "f" : int
     %6 = lift %5 to %2 zip_depth 0 depth 1 : int @ (A,)
     %7 = struct {k: %6} : {k: int} @ (A,)
@@ -1820,7 +1820,7 @@
   plan:
     %0 = scan 'xs' : int @ (A,)
     %1 = scan 'r' : {f: int}?
-    %2 = cast %1 to {f: int} : {f: int}
+    %2 = cast %1 to struct{f: int} : {f: int}
     %3 = field_access %2 "f" : int
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
     %5 = function + (%0, %4) : int @ (A,)
@@ -1848,7 +1848,7 @@
   type: int?
   plan:
     %0 = scan 'r' : {f: int}?
-    %1 = cast %0 to {f: int} : {f: int}
+    %1 = cast %0 to struct{f: int} : {f: int}
     %2 = field_access %1 "f" : int
     %3 = scan 'xs' : int @ (A,)
     %4 = literal False : bool
@@ -1882,7 +1882,7 @@
   type: {f: int, value: {} @ (C,)} @ (B?,)
   plan:
     %0 = scan 'r' : {f: int}?
-    %1 = cast %0 to {f: int} : {f: int}
+    %1 = cast %0 to struct{f: int} : {f: int}
     %2 = scan 'xs' : int @ (A,)
     %3 = lift %1 to %2 zip_depth 0 depth 1 : {f: int} @ (A,)
     %4 = projection %3 over %2 depth 1 : {f: int} @ (A,)
@@ -1933,7 +1933,7 @@
   plan:
     %0 = scan 'xs' : int @ (A,)
     %1 = scan 'r' : {f: int}?
-    %2 = cast %1 to {f: int} : {f: int}
+    %2 = cast %1 to struct{f: int} : {f: int}
     %3 = lift %2 to %0 zip_depth 0 depth 1 : {f: int} @ (A,)
     %4 = field_access %3 "f" : int @ (A,)
     %5 = struct {a: %0, b: %4} : {a: int, b: int} @ (A,)
@@ -1980,7 +1980,7 @@
   type: {z: int, value: {f: int} @ (C,)} @ (B?,)
   plan:
     %0 = scan 'r' : {f: int}?
-    %1 = cast %0 to {f: int} : {f: int}
+    %1 = cast %0 to struct{f: int} : {f: int}
     %2 = scan 'xs' : int @ (A,)
     %3 = lift %1 to %2 zip_depth 0 depth 1 : {f: int} @ (A,)
     %4 = projection %3 over %2 depth 1 : {f: int} @ (A,)
@@ -2015,7 +2015,7 @@
   plan:
     %0 = scan 'xs' : int @ (A,)
     %1 = scan 'r' : {f: int}?
-    %2 = cast %1 to {f: int} : {f: int}
+    %2 = cast %1 to struct{f: int} : {f: int}
     %3 = field_access %2 "f" : int
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
     %5 = function + (%0, %4) : int @ (A,)
@@ -2064,7 +2064,7 @@
   type: int?
   plan:
     %0 = scan 'r' : {f: int}?
-    %1 = cast %0 to {f: int} : {f: int}
+    %1 = cast %0 to struct{f: int} : {f: int}
     %2 = field_access %1 "f" : int
     %3 = scan 'xs' : int @ (A,)
     %4 = literal False : bool
@@ -2094,7 +2094,7 @@
   plan:
     %0 = scan 'xs' : int @ (A,)
     %1 = scan 'r' : {f: int}?
-    %2 = cast %1 to {f: int} : {f: int}
+    %2 = cast %1 to struct{f: int} : {f: int}
     %3 = field_access %2 "f" : int
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
     %5 = function > (%0, %4) : bool @ (A,)
@@ -2157,7 +2157,7 @@
   type: {f: int, t: int @ (B,)}?
   plan:
     %0 = scan 'r' : {f: int}?
-    %1 = cast %0 to {f: int} : {f: int}
+    %1 = cast %0 to struct{f: int} : {f: int}
     %2 = field_access %1 "f" : int
     %3 = scan 'xs' : int @ (A,)
     %4 = lift %2 to %3 zip_depth 0 depth 1 : int @ (A,)
@@ -2182,7 +2182,7 @@
   type: {f: int}?
   plan:
     %0 = scan 'r' : {f: int}?
-    %1 = cast %0 to {f: int} : {f: int}
+    %1 = cast %0 to struct{f: int} : {f: int}
     %2 = field_access %1 "f" : int
     %3 = struct {f: %2} : {f: int}
     %4 = projection %3 over %0 depth 0 : {f: int}?
@@ -2222,7 +2222,7 @@
   type: int?
   plan:
     %0 = scan 'r5' : {f: int}?
-    %1 = cast %0 to {f: int} : {f: int}
+    %1 = cast %0 to struct{f: int} : {f: int}
     %2 = field_access %1 "f" : int
     %3 = projection %2 over %0 depth 0 : int?
   result:
@@ -2247,7 +2247,7 @@
   type: int @ (B?,)
   plan:
     %0 = scan 'r5' : {f: int}?
-    %1 = cast %0 to {f: int} : {f: int}
+    %1 = cast %0 to struct{f: int} : {f: int}
     %2 = field_access %1 "f" : int
     %3 = scan 'xs' : int @ (A,)
     %4 = scan 'xs' : int @ (A,)
@@ -2308,7 +2308,7 @@
   plan:
     %0 = scan 'xs' : int @ (A,)
     %1 = scan 'r5' : {f: int}?
-    %2 = cast %1 to {f: int} : {f: int}
+    %2 = cast %1 to struct{f: int} : {f: int}
     %3 = field_access %2 "f" : int
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
     %5 = function + (%0, %4) : int @ (A,)
@@ -2354,7 +2354,7 @@
   plan:
     %0 = scan 'xs' : int @ (A,)
     %1 = scan 'r5' : {f: int}?
-    %2 = cast %1 to {f: int} : {f: int}
+    %2 = cast %1 to struct{f: int} : {f: int}
     %3 = lift %2 to %0 zip_depth 0 depth 1 : {f: int} @ (A,)
     %4 = field_access %3 "f" : int @ (A,)
     %5 = struct {a: %0, b: %4} : {a: int, b: int} @ (A,)
@@ -2411,7 +2411,7 @@
   plan:
     %0 = scan 'xs' : int @ (A,)
     %1 = scan 'r5' : {f: int}?
-    %2 = cast %1 to {f: int} : {f: int}
+    %2 = cast %1 to struct{f: int} : {f: int}
     %3 = field_access %2 "f" : int
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
     %5 = function + (%0, %4) : int @ (A,)
@@ -2439,7 +2439,7 @@
   plan:
     %0 = scan 'xs' : int @ (A,)
     %1 = scan 'r5' : {f: int}?
-    %2 = cast %1 to {f: int} : {f: int}
+    %2 = cast %1 to struct{f: int} : {f: int}
     %3 = field_access %2 "f" : int
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
     %5 = function + (%0, %4) : int @ (A,)
@@ -2485,7 +2485,7 @@
   type: {f: int, g: int}?
   plan:
     %0 = scan 'r5' : {f: int}?
-    %1 = cast %0 to {f: int} : {f: int}
+    %1 = cast %0 to struct{f: int} : {f: int}
     %2 = field_access %1 "f" : int
     %3 = literal 1 : int
     %4 = function + (%2, %3) : int
@@ -2511,7 +2511,7 @@
   type: int? @ (A,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
-    %1 = cast %0 to {f: int} : {f: int} @ (A,)
+    %1 = cast %0 to struct{f: int} : {f: int} @ (A,)
     %2 = field_access %1 "f" : int @ (A,)
     %3 = literal 2 : int
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
@@ -2557,7 +2557,7 @@
   type: int? @ (A,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
-    %1 = cast %0 to {f: int} : {f: int} @ (A,)
+    %1 = cast %0 to struct{f: int} : {f: int} @ (A,)
     %2 = field_access %1 "f" : int @ (A,)
     %3 = projection %2 over %1 depth 1 : int @ (A,)
     %4 = projection %3 over %0 depth 1 : int? @ (A,)
@@ -2590,7 +2590,7 @@
   plan:
     %0 = scan 'xs' : int @ (A,)
     %1 = scan 'rows' : {f: int}? @ (B,)
-    %2 = cast %1 to {f: int} : {f: int} @ (B,)
+    %2 = cast %1 to struct{f: int} : {f: int} @ (B,)
     %3 = lift %0 to %2 zip_depth 0 depth 1 : int @ (B, A)
     %4 = field_access %2 "f" : int @ (B,)
     %5 = lift %4 to %3 zip_depth 1 depth 2 : int @ (B, A)
@@ -2626,7 +2626,7 @@
   plan:
     %0 = scan 'xs' : int @ (A,)
     %1 = scan 'rows' : {f: int}? @ (B,)
-    %2 = cast %1 to {f: int} : {f: int} @ (B,)
+    %2 = cast %1 to struct{f: int} : {f: int} @ (B,)
     %3 = lift %0 to %2 zip_depth 0 depth 1 : int @ (B, A)
     %4 = field_access %2 "f" : int @ (B,)
     %5 = lift %4 to %3 zip_depth 1 depth 2 : int @ (B, A)
@@ -2663,7 +2663,7 @@
   type: {f: int, g: int}? @ (A,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
-    %1 = cast %0 to {f: int} : {f: int} @ (A,)
+    %1 = cast %0 to struct{f: int} : {f: int} @ (A,)
     %2 = field_access %1 "f" : int @ (A,)
     %3 = literal 1 : int
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
@@ -2695,7 +2695,7 @@
   type: int @ (A?,)
   plan:
     %0 = scan 's' : {g: int?, marks: int @ (A,)}?
-    %1 = cast %0 to {g: int?, marks: list(int)} : {g: int?, marks: int @ (A,)}
+    %1 = cast %0 to struct{g: int?, marks: list(int)} : {g: int?, marks: int @ (A,)}
     %2 = field_access %1 "marks" : int @ (A,)
     %3 = projection %2 over %0 depth 0 : int @ (A?,)
   result:
@@ -2732,7 +2732,7 @@
   type: bool?
   plan:
     %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
-    %1 = cast %0 to {g: int?, marks: list(int)} : {g: int?, marks: int @ (A,)}
+    %1 = cast %0 to struct{g: int?, marks: list(int)} : {g: int?, marks: int @ (A,)}
     %2 = field_access %1 "g" : int?
     %3 = has_value %2 : bool
     %4 = projection %3 over %0 depth 0 : bool?
@@ -2756,7 +2756,7 @@
   type: int @ (A?,)
   plan:
     %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
-    %1 = cast %0 to {g: int?, marks: list(int)} : {g: int?, marks: int @ (A,)}
+    %1 = cast %0 to struct{g: int?, marks: list(int)} : {g: int?, marks: int @ (A,)}
     %2 = field_access %1 "g" : int?
     %3 = field_access %1 "marks" : int @ (A,)
     %4 = lift %2 to %3 zip_depth 0 depth 1 : int? @ (A,)
@@ -2782,7 +2782,7 @@
   type: int @ (B?,)
   plan:
     %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
-    %1 = cast %0 to {g: int?, marks: list(int)} : {g: int?, marks: int @ (A,)}
+    %1 = cast %0 to struct{g: int?, marks: list(int)} : {g: int?, marks: int @ (A,)}
     %2 = field_access %1 "marks" : int @ (A,)
     %3 = literal 1 : int
     %4 = lift %3 to %2 zip_depth 0 depth 1 : int @ (A,)
@@ -2836,7 +2836,7 @@
   type: int @ (A?,)
   plan:
     %0 = scan 'transcript' : {marks: int? @ (A,)}?
-    %1 = cast %0 to {marks: list(int?)} : {marks: int? @ (A,)}
+    %1 = cast %0 to struct{marks: list(int?)} : {marks: int? @ (A,)}
     %2 = field_access %1 "marks" : int? @ (A,)
     %3 = literal 0 : int
     %4 = lift %3 to %2 zip_depth 0 depth 1 : int @ (A,)
@@ -2879,12 +2879,12 @@
   type: int? @ (A?,)
   plan:
     %0 = scan 'transcript' : {marks: int? @ (A,)}?
-    %1 = cast %0 to {marks: list(int?)} : {marks: int? @ (A,)}
+    %1 = cast %0 to struct{marks: list(int?)} : {marks: int? @ (A,)}
     %2 = field_access %1 "marks" : int? @ (A,)
     %3 = aggregate count %2 : int
     %4 = struct {a: %3, marks: %2} : {a: int, marks: int? @ (A,)}
     %5 = projection %4 over %0 depth 0 : {a: int, marks: int? @ (A,)}?
-    %6 = cast %5 to {a: int, marks: list(int?)} : {a: int, marks: int? @ (A,)}
+    %6 = cast %5 to struct{a: int, marks: list(int?)} : {a: int, marks: int? @ (A,)}
     %7 = field_access %6 "marks" : int? @ (A,)
     %8 = projection %7 over %5 depth 0 : int? @ (A?,)
   result:
@@ -2905,7 +2905,7 @@
   type: int? @ (A, B?)
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
-    %1 = cast %0 to {marks: list(int?)} : {marks: int? @ (B,)} @ (A,)
+    %1 = cast %0 to struct{marks: list(int?)} : {marks: int? @ (B,)} @ (A,)
     %2 = field_access %1 "marks" : int? @ (A, B)
     %3 = projection %2 over %1 depth 1 : int? @ (A, B)
     %4 = projection %3 over %0 depth 1 : int? @ (A, B?)
@@ -3051,7 +3051,7 @@
     %0 = scan 'r' : {f: int}?
     %1 = scan 'xs' : int @ (A,)
     %2 = lift %0 to %1 zip_depth 0 depth 1 : {f: int}? @ (A,)
-    %3 = cast %2 to {f: int} : {f: int} @ (A,)
+    %3 = cast %2 to struct{f: int} : {f: int} @ (A,)
     %4 = field_access %3 "f" : int @ (A,)
     %5 = projection %4 over %2 depth 1 : int? @ (A,)
     %6 = projection %5 over %1 depth 1 : int? @ (A,)
