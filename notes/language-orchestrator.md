@@ -11,6 +11,7 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 
 - generic signatures (session_01K7W2LYRTWAw4Mqrdh197F4), child of the type catalog session: count(list(T)) -> int, single(list(T)) -> T, one declaration per aggregate. Overlaps sort's declarations (told sort) and "one equality and one order".
 - explicit casts (session_01K7W2Lb2NmdzxS6xxNX25BM), child of the type catalog session: settles `::?` etc. with the owner, then implements. Struct cast targets wait on struct(…), which waits on generic signatures. Told about the list literal follow-ups. Now three PRs: "Cast syntax" (open), "Cast node converts the whole value at its depth" (refactor), "Explicit casts" #192.
+- negative number literal (session_01K7W2LZmgDBrQzN1XYCg7fz, Sonnet): `-1` as a literal; settles semantics with the owner, then implements. Overlaps #193 "Cast syntax" snapshot (`-1::text`).
 
 ## Rules PR
 - #177 (rules-plans-in-git) is open. #146 merged as 8b8e68e.
@@ -24,7 +25,6 @@ Optional values and `dynamic` come first: NQL must feel good with semi-structure
 - List literal follow-up 1, `[1, 2.5]` giving `[1.0, 2.5]`: the owner hasn't said who does it. I recommended the type catalog session.
 
 ## Leftover work, no session
-- Negative number literals (owner idea, on "Cast syntax"): "Shouldn't `-1` be a literal?" Today `-` is a prefix operator looser than postfix steps, so `-1::text` parses as `-(1::text)` (annotation error) and `!` binds to `1` first. "Cast syntax" pins today's parse in a snapshot. Raise when the owner asks what's next or discusses literals/casts parsing.
 - Optional values DONE (#185, #136, #135 = 22e8c8d); optional session archived 2026-12-18 (it reported unpushed work on branch specify-nql-types; unarchive if needed). Its leftovers:
   - `??` alignment bug: `s ?? {g: five, marks: xs}` fails because `??` compares operand alignments; a right-hand struct built from other sources doesn't match. Decide: compare up to alignment, mint or lift. Docs: resolving-optional-values.md, cardinality spec. Candidate: alignment session.
   - `group` with an optional key: `group(marks.{m: it}, by: {m})` became an error with #135. Owner decision whether group accepts an optional key.
