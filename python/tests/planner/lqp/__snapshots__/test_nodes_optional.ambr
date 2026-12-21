@@ -20,6 +20,9 @@
 # name: test_node_rejects_inconsistent_optional_flags[cast_drops_an_optional_list_off_its_depth]
   'CastNode output is not optional exactly where its operand is, at level 0'
 # ---
+# name: test_node_rejects_inconsistent_optional_flags[cast_if_output_not_optional_at_its_depth]
+  'CastNode with cast_if is not optional at its depth'
+# ---
 # name: test_node_rejects_inconsistent_optional_flags[cast_without_conversion_changes_element]
   "CastNode without a conversion changes its operand's element"
 # ---
