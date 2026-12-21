@@ -32,6 +32,7 @@ def _cast_ints(axes: tuple[Axis, ...], value: Value, *, optional: bool = False) 
     cast = lqp.CastNode(
         output_type=wrap(NqlType(FLOAT, optional=optional), axes),
         operand=operand,
+        depth=len(axes),
         conversion=conversion,
         cast_if=False,
     )

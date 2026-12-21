@@ -396,10 +396,12 @@ class Builder:
         )
         if resolved_depth is None:
             raise AnnotationError("'!' needs an optional value", node.operand.span)
-        return lqp.AssertPresentNode(
+        return lqp.CastNode(
             output_type=present_at(operand.output_type, resolved_depth),
             operand=operand,
             depth=resolved_depth,
+            conversion=None,
+            cast_if=False,
         )
 
     def _visit_struct_literal(self, node: ast.Struct, scope: Scope) -> lqp.LQPNode:
@@ -497,6 +499,7 @@ class Builder:
                 cardinality_of(operand_type),
             ),
             operand=operand,
+            depth=len(cardinality_of(operand_type)),
             conversion=conversion,
             cast_if=False,
         )
@@ -801,10 +804,12 @@ class Builder:
         skips_null = is_optional_at(input_lqp.output_type, context.depth)
         element = input_lqp
         if skips_null:
-            element = lqp.AssertPresentNode(
+            element = lqp.CastNode(
                 output_type=present_at(input_lqp.output_type, context.depth),
                 operand=input_lqp,
                 depth=context.depth,
+                conversion=None,
+                cast_if=False,
             )
             self._spans[element] = span
         self._record_binder(binder, element)

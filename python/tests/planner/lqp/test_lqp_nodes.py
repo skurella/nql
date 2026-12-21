@@ -720,27 +720,27 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "cast_changes_the_cardinality": (
         lambda: lqp.CastNode(
-            wrap(NqlType(FLOAT, optional=False), (b,)), ints(a), _int_to_float(), False
+            wrap(NqlType(FLOAT, optional=False), (b,)), ints(a), 1, _int_to_float(), False
         ),
         "differs from operand",
     ),
     "cast_output_element_is_not_the_conversions_target": (
         lambda: lqp.CastNode(
-            wrap(NqlType(INT, optional=False), (a,)), ints(a), _int_to_float(), False
+            wrap(NqlType(INT, optional=False), (a,)), ints(a), 1, _int_to_float(), False
         ),
         "does not give its output",
     ),
     "cast_conversion_does_not_take_its_operand": (
         lambda: lqp.CastNode(
-            wrap(NqlType(FLOAT, optional=False), (a,)), rows(a), _int_to_float(), False
+            wrap(NqlType(FLOAT, optional=False), (a,)), rows(a), 1, _int_to_float(), False
         ),
         "does not take its operand",
     ),
-    "cast_if_before_explicit_casts": (
+    "cast_if_before_it_is_built": (
         lambda: lqp.CastNode(
-            wrap(NqlType(FLOAT, optional=True), (a,)), ints(a), _int_to_float(), True
+            wrap(NqlType(FLOAT, optional=True), (a,)), ints(a), 1, _int_to_float(), True
         ),
-        "cast_if comes with explicit casts",
+        "cast_if is not built yet",
     ),
 }
 

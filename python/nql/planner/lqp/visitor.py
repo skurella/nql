@@ -56,7 +56,6 @@ def _slots(node: lqp.LQPNode) -> tuple[Slot, ...]:
             lqp.CastNode(operand=operand)
             | lqp.AggregateNode(operand=operand)
             | lqp.HasValueNode(operand=operand)
-            | lqp.AssertPresentNode(operand=operand)
         ):
             return (Slot("operand", "operand", operand),)
         case _:

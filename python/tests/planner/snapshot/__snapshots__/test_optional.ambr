@@ -34,7 +34,7 @@
   type: int
   plan:
     %0 = scan 'r5' : {f: int}?
-    %1 = assert_present %0 depth 0 : {f: int}
+    %1 = cast %0 to {f: int} : {f: int}
     %2 = field_access %1 "f" : int
   result:
     5
@@ -81,12 +81,12 @@
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
     %1 = field_access %0 "marks" : int? @ (A, B?)
-    %2 = assert_present %1 depth 1 : int? @ (A, B)
+    %2 = cast %1 to list(int?) : int? @ (A, B)
     %3 = literal 0 : int
     %4 = lift %3 to %2 zip_depth 0 depth 2 : int @ (A, B)
     %5 = coalesce %2 %4 : int @ (A, B)
   execution error:
-    '!' found null
+    'list(int?)' is not optional, but found null
   '''
 # ---
 # name: test_optional[(xs.(1 // (it - 2)))[false]]
@@ -319,7 +319,7 @@
     %0 = scan 'five' : int?
     %1 = list_literal [%0] depth 0 : int? @ (A,)
     %2 = scan 'mark' : int?
-    %3 = assert_present %2 depth 0 : int
+    %3 = cast %2 to int : int
     %4 = lift %3 to %1 zip_depth 0 depth 1 : int @ (A,)
     %5 = coalesce %1 %4 : int @ (A,)
   result:
@@ -341,14 +341,14 @@
   type: int @ (A,)
   plan:
     %0 = scan 'mark' : int?
-    %1 = assert_present %0 depth 0 : int
+    %1 = cast %0 to int : int
     %2 = scan 'five' : int?
     %3 = list_literal [%1, %2] depth 0 : int? @ (A,)
     %4 = literal 0 : int
     %5 = lift %4 to %3 zip_depth 0 depth 1 : int @ (A,)
     %6 = coalesce %3 %5 : int @ (A,)
   execution error:
-    '!' found null
+    'int' is not optional, but found null
   '''
 # ---
 # name: test_optional[[mark, five] ?? 0]
@@ -792,7 +792,7 @@
   type: int
   plan:
     %0 = scan 'marks' : int? @ (A,)
-    %1 = assert_present %0 depth 1 : int @ (A,)
+    %1 = cast %0 to int : int @ (A,)
     %2 = aggregate count %1 : int
   result:
     3
@@ -826,7 +826,7 @@
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "age" : int? @ (A,)
-    %2 = assert_present %1 depth 1 : int @ (A,)
+    %2 = cast %1 to int : int @ (A,)
     %3 = projection %2 over %0 depth 1 : int @ (A,)
     %4 = aggregate count %3 : int
   result:
@@ -998,9 +998,9 @@
   type: int @ (A, B, C)
   plan:
     %0 = scan 'deep' : int @ (A, B, C?)
-    %1 = assert_present %0 depth 2 : int @ (A, B, C)
+    %1 = cast %0 to list(int) : int @ (A, B, C)
   execution error:
-    '!' found null
+    'list(int)' is not optional, but found null
   '''
 # ---
 # name: test_optional[empty_zs + 1]
@@ -1301,7 +1301,7 @@
   type: int
   plan:
     %0 = scan 'five' : int?
-    %1 = assert_present %0 depth 0 : int
+    %1 = cast %0 to int : int
     %2 = literal 1 : int
     %3 = function + (%1, %2) : int
   result:
@@ -1347,7 +1347,7 @@
   type: int
   plan:
     %0 = scan 'five' : int?
-    %1 = assert_present %0 depth 0 : int
+    %1 = cast %0 to int : int
   result:
     5
   '''
@@ -1572,7 +1572,7 @@
   type: int @ (C,)
   plan:
     %0 = scan 'grid' : int @ (A?, B)
-    %1 = assert_present %0 depth 0 : int @ (A, B)
+    %1 = cast %0 to list(list(int)) : int @ (A, B)
     %2 = flatten %1 : int @ (C,)
   result:
     [
@@ -1631,11 +1631,11 @@
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "scores" : int @ (A, B?)
-    %2 = assert_present %1 depth 1 : int @ (A, B)
+    %2 = cast %1 to list(int) : int @ (A, B)
     %3 = projection %2 over %0 depth 1 : int @ (A, B)
     %4 = flatten %3 : int @ (C,)
   execution error:
-    '!' found null
+    'list(int)' is not optional, but found null
   '''
 # ---
 # name: test_optional[flatten(transcripts.marks)]
@@ -1777,7 +1777,7 @@
   type: int @ (A, B)
   plan:
     %0 = scan 'grid' : int @ (A?, B)
-    %1 = assert_present %0 depth 0 : int @ (A, B)
+    %1 = cast %0 to list(list(int)) : int @ (A, B)
   result:
     [
       [
@@ -2310,12 +2310,12 @@
     %5 = field_access %4 "name" : text @ (C,)
     %6 = field_access %3 "value" : {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, D)
     %7 = field_access %6 "age" : int? @ (C, D)
-    %8 = assert_present %7 depth 2 : int @ (C, D)
+    %8 = cast %7 to int : int @ (C, D)
     %9 = struct {s: %8} : {s: int @ (D,)} @ (C,)
     %10 = field_access %9 "s" : int @ (C, D)
     %11 = struct {name: %5, s: %10} : {name: text, s: int @ (D,)} @ (C,)
   execution error:
-    '!' found null
+    'int' is not optional, but found null
   '''
 # ---
 # name: test_optional[group(people, by: {name}, into: {s: has_value(age)})]
@@ -2546,7 +2546,7 @@
     %3 = projection %2 over %0 depth 1 : {a: int?} @ (A,)
     %4 = field_access %3 "a" : int? @ (A,)
     %5 = has_value %4 : bool @ (A,)
-    %6 = assert_present %4 depth 1 : int @ (A,)
+    %6 = cast %4 to int : int @ (A,)
     %7 = literal 30 : int
     %8 = lift %7 to %3 zip_depth 0 depth 1 : int @ (A,)
     %9 = function > (%6, %8) : bool @ (A,)
@@ -2587,7 +2587,7 @@
   type: {k: int, value: {f: int} @ (C,)} @ (B,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
-    %1 = assert_present %0 depth 1 : {f: int} @ (A,)
+    %1 = cast %0 to {f: int} : {f: int} @ (A,)
     %2 = literal 1 : int
     %3 = lift %2 to %1 zip_depth 0 depth 1 : int @ (A,)
     %4 = struct {k: %3} : {k: int} @ (A,)
@@ -2597,7 +2597,7 @@
     %8 = field_access %5 "value" : {f: int} @ (B, C)
     %9 = struct {k: %7, value: %8} : {k: int, value: {f: int} @ (C,)} @ (B,)
   execution error:
-    '!' found null
+    '{f: int}' is not optional, but found null
   '''
 # ---
 # name: test_optional[group(rows)]
@@ -3025,7 +3025,7 @@
     %0 = scan 'flag' : bool?
     %1 = has_value %0 : bool
     %2 = scan 'flag' : bool?
-    %3 = assert_present %2 depth 0 : bool
+    %3 = cast %2 to bool : bool
     %4 = function and (%1, %3) : bool
   result:
     false
@@ -3241,10 +3241,10 @@
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
     %1 = field_access %0 "marks" : int? @ (A, B?)
-    %2 = assert_present %1 depth 1 : int? @ (A, B)
+    %2 = cast %1 to list(int?) : int? @ (A, B)
     %3 = has_value %2 : bool @ (A, B)
   execution error:
-    '!' found null
+    'list(int?)' is not optional, but found null
   '''
 # ---
 # name: test_optional[has_value(transcripts.marks)]
@@ -3287,7 +3287,7 @@
     %0 = scan 'ys' : int @ (A?,)
     %1 = has_value %0 : bool
     %2 = scan 'ys' : int @ (A?,)
-    %3 = assert_present %2 depth 0 : int @ (A,)
+    %3 = cast %2 to list(int) : int @ (A,)
     %4 = literal 0 : int
     %5 = lift %4 to %3 zip_depth 0 depth 1 : int @ (A,)
     %6 = function > (%3, %5) : bool @ (A,)
@@ -3295,7 +3295,7 @@
     %8 = lift %1 to %7 zip_depth 0 depth 1 : bool @ (A,)
     %9 = function and (%8, %7) : bool @ (A,)
   execution error:
-    '!' found null
+    'list(int)' is not optional, but found null
   '''
 # ---
 # name: test_optional[has_value(ys)]
@@ -3331,7 +3331,7 @@
     %0 = scan 'zs' : int @ (A?,)
     %1 = has_value %0 : bool
     %2 = scan 'zs' : int @ (A?,)
-    %3 = assert_present %2 depth 0 : int @ (A,)
+    %3 = cast %2 to list(int) : int @ (A,)
     %4 = literal 0 : int
     %5 = lift %4 to %3 zip_depth 0 depth 1 : int @ (A,)
     %6 = function > (%3, %5) : bool @ (A,)
@@ -3636,7 +3636,7 @@
   plan:
     %0 = scan 'mark' : int?
     %1 = has_value %0 : bool
-    %2 = assert_present %0 depth 0 : int
+    %2 = cast %0 to int : int
     %3 = literal 0 : int
     %4 = function > (%2, %3) : bool
     %5 = function and (%1, %4) : bool
@@ -3693,9 +3693,9 @@
   type: int
   plan:
     %0 = scan 'mark' : int?
-    %1 = assert_present %0 depth 0 : int
+    %1 = cast %0 to int : int
   execution error:
-    '!' found null
+    'int' is not optional, but found null
   '''
 # ---
 # name: test_optional[mark[true]]
@@ -3885,9 +3885,9 @@
   type: int @ (A,)
   plan:
     %0 = scan 'marks' : int? @ (A,)
-    %1 = assert_present %0 depth 1 : int @ (A,)
+    %1 = cast %0 to int : int @ (A,)
   execution error:
-    '!' found null
+    'int' is not optional, but found null
   '''
 # ---
 # name: test_optional[marks.(marks ?? it)]
@@ -3905,7 +3905,7 @@
     %0 = scan 'marks' : int? @ (A,)
     %1 = scan 'marks' : int? @ (A,)
     %2 = lift %0 to %1 zip_depth 0 depth 1 : int? @ (A, A)
-    %3 = assert_present %1 depth 1 : int @ (A,)
+    %3 = cast %1 to int : int @ (A,)
     %4 = lift %3 to %2 zip_depth 1 depth 2 : int @ (A, A)
     %5 = coalesce %2 %4 : int @ (A, A)
     %6 = projection %5 over %1 depth 1 : int @ (A, A?)
@@ -3942,7 +3942,7 @@
     %2 = lift %1 to %0 zip_depth 0 depth 1 : bool @ (A,)
     %3 = filter %0 by %2 : int? @ (B,)
     %4 = scan 'mark' : int?
-    %5 = assert_present %4 depth 0 : int
+    %5 = cast %4 to int : int
     %6 = lift %5 to %3 zip_depth 0 depth 1 : int @ (B,)
     %7 = coalesce %3 %6 : int @ (B,)
   result:
@@ -3963,7 +3963,7 @@
     %0 = scan 'marks' : int? @ (A,)
     %1 = has_value %0 : bool @ (A,)
     %2 = filter %0 by %1 : int? @ (B,)
-    %3 = assert_present %2 depth 1 : int @ (B,)
+    %3 = cast %2 to int : int @ (B,)
   result:
     [
       6,
@@ -4125,9 +4125,9 @@
     %2 = lift %1 to %0 zip_depth 0 depth 1 : bool @ (A,)
     %3 = filter %0 by %2 : int @ (B,)
     %4 = aggregate max %3 : int?
-    %5 = assert_present %4 depth 0 : int
+    %5 = cast %4 to int : int
   execution error:
-    '!' found null
+    'int' is not optional, but found null
   '''
 # ---
 # name: test_optional[max(xs[false])]
@@ -4255,9 +4255,9 @@
   type: int @ (A, B)
   plan:
     %0 = scan 'nested' : int @ (A, B?)
-    %1 = assert_present %0 depth 1 : int @ (A, B)
+    %1 = cast %0 to list(int) : int @ (A, B)
   execution error:
-    '!' found null
+    'list(int)' is not optional, but found null
   '''
 # ---
 # name: test_optional[not flag ?? false]
@@ -4350,11 +4350,11 @@
     %2 = literal 0 : int
     %3 = lift %2 to %0 zip_depth 0 depth 1 : int @ (A,)
     %4 = function * (%1, %3) : int? @ (A,)
-    %5 = assert_present %1 depth 1 : int @ (A,)
+    %5 = cast %1 to int : int @ (A,)
     %6 = function + (%4, %5) : int? @ (A,)
     %7 = projection %6 over %0 depth 1 : int? @ (A,)
   execution error:
-    '!' found null
+    'int' is not optional, but found null
   '''
 # ---
 # name: test_optional[people.(age ?? 0 = 0 or age ?? 0 > 30)]
@@ -4467,10 +4467,10 @@
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "age" : int? @ (A,)
-    %2 = assert_present %1 depth 1 : int @ (A,)
+    %2 = cast %1 to int : int @ (A,)
     %3 = projection %2 over %0 depth 1 : int @ (A,)
   execution error:
-    '!' found null
+    'int' is not optional, but found null
   '''
 # ---
 # name: test_optional[people.(count(scores!))]
@@ -4487,11 +4487,11 @@
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "scores" : int @ (A, B?)
-    %2 = assert_present %1 depth 1 : int @ (A, B)
+    %2 = cast %1 to list(int) : int @ (A, B)
     %3 = aggregate count %2 : int @ (A,)
     %4 = projection %3 over %0 depth 1 : int @ (A,)
   execution error:
-    '!' found null
+    'list(int)' is not optional, but found null
   '''
 # ---
 # name: test_optional[people.(count(scores))]
@@ -4629,7 +4629,7 @@
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "age" : int? @ (A,)
     %2 = has_value %1 : bool @ (A,)
-    %3 = assert_present %1 depth 1 : int @ (A,)
+    %3 = cast %1 to int : int @ (A,)
     %4 = literal 30 : int
     %5 = lift %4 to %0 zip_depth 0 depth 1 : int @ (A,)
     %6 = function > (%3, %5) : bool @ (A,)
@@ -4670,7 +4670,7 @@
     %3 = scan 'xs' : int @ (C,)
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A, C)
     %5 = lift %1 to %4 zip_depth 1 depth 2 : int? @ (A, C)
-    %6 = assert_present %5 depth 2 : int @ (A, C)
+    %6 = cast %5 to int : int @ (A, C)
     %7 = function < (%4, %6) : bool @ (A, C)
     %8 = filter %4 by %7 : int @ (A, D)
     %9 = aggregate count %8 : int @ (A,)
@@ -4712,7 +4712,7 @@
     %3 = scan 'xs' : int @ (C,)
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A, C)
     %5 = lift %1 to %4 zip_depth 1 depth 2 : int? @ (A, C)
-    %6 = assert_present %5 depth 2 : int @ (A, C)
+    %6 = cast %5 to int : int @ (A, C)
     %7 = function < (%4, %6) : bool @ (A, C)
     %8 = projection %7 over %4 depth 2 : bool @ (A, C)
     %9 = lift %2 to %8 zip_depth 1 depth 2 : bool @ (A, C)
@@ -4800,7 +4800,7 @@
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "scores" : int @ (A, B?)
     %2 = has_value %1 : bool @ (A,)
-    %3 = assert_present %1 depth 1 : int @ (A, B)
+    %3 = cast %1 to list(int) : int @ (A, B)
     %4 = literal 3 : int
     %5 = lift %4 to %3 zip_depth 0 depth 2 : int @ (A, B)
     %6 = function > (%3, %5) : bool @ (A, B)
@@ -4836,7 +4836,7 @@
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "scores" : int @ (A, B?)
     %2 = has_value %1 : bool @ (A,)
-    %3 = assert_present %1 depth 1 : int @ (A, B)
+    %3 = cast %1 to list(int) : int @ (A, B)
     %4 = aggregate count %3 : int @ (A,)
     %5 = literal 1 : int
     %6 = lift %5 to %0 zip_depth 0 depth 1 : int @ (A,)
@@ -4873,7 +4873,7 @@
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "scores" : int @ (A, B?)
     %2 = has_value %1 : bool @ (A,)
-    %3 = assert_present %1 depth 1 : int @ (A, B)
+    %3 = cast %1 to list(int) : int @ (A, B)
     %4 = literal 0 : int
     %5 = lift %4 to %3 zip_depth 0 depth 2 : int @ (A, B)
     %6 = function > (%3, %5) : bool @ (A, B)
@@ -4882,7 +4882,7 @@
     %9 = function and (%8, %7) : bool @ (A, B)
     %10 = projection %9 over %0 depth 1 : bool @ (A, B)
   execution error:
-    '!' found null
+    'list(int)' is not optional, but found null
   '''
 # ---
 # name: test_optional[people.(has_value(scores))]
@@ -4925,12 +4925,12 @@
     %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (C?,)} @ (B,)
     %2 = lift %0 to %1 zip_depth 0 depth 1 : int? @ (B, A)
     %3 = field_access %1 "age" : int? @ (B,)
-    %4 = assert_present %3 depth 1 : int @ (B,)
+    %4 = cast %3 to int : int @ (B,)
     %5 = lift %4 to %2 zip_depth 1 depth 2 : int @ (B, A)
     %6 = coalesce %2 %5 : int @ (B, A)
     %7 = projection %6 over %1 depth 1 : int @ (B, A)
   execution error:
-    '!' found null
+    'int' is not optional, but found null
   '''
 # ---
 # name: test_optional[people.(marks ?? age)]
@@ -5034,7 +5034,7 @@
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "scores" : int @ (A, B?)
     %2 = field_access %0 "age" : int? @ (A,)
-    %3 = assert_present %2 depth 1 : int @ (A,)
+    %3 = cast %2 to int : int @ (A,)
     %4 = lift %3 to %1 zip_depth 1 depth 2 : int @ (A, B?)
     %5 = function + (%1, %4) : int @ (A, B?)
     %6 = projection %5 over %0 depth 1 : int @ (A, B?)
@@ -5066,12 +5066,12 @@
     %0 = literal 5 : int
     %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %2 = field_access %1 "scores" : int @ (A, B?)
-    %3 = assert_present %2 depth 1 : int @ (A, B)
+    %3 = cast %2 to list(int) : int @ (A, B)
     %4 = projection %3 over %1 depth 1 : int @ (A, B)
     %5 = lift %0 to %4 zip_depth 0 depth 2 : int @ (A, B)
     %6 = projection %5 over %4 depth 2 : int @ (A, B)
   execution error:
-    '!' found null
+    'list(int)' is not optional, but found null
   '''
 # ---
 # name: test_optional[people.(single(people[name = "Bo"].scores))]
@@ -5331,7 +5331,7 @@
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "name" : text @ (A,)
     %2 = field_access %0 "scores" : int @ (A, B?)
-    %3 = assert_present %2 depth 1 : int @ (A, B)
+    %3 = cast %2 to list(int) : int @ (A, B)
     %4 = struct {name: %1, s: %3} : {name: text, s: int @ (B,)} @ (A,)
     %5 = projection %4 over %0 depth 1 : {name: text, s: int @ (B,)} @ (A,)
     %6 = field_access %5 "name" : text @ (A,)
@@ -5419,7 +5419,7 @@
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "age" : int? @ (A,)
     %2 = has_value %1 : bool @ (A,)
-    %3 = assert_present %1 depth 1 : int @ (A,)
+    %3 = cast %1 to int : int @ (A,)
     %4 = literal 30 : int
     %5 = lift %4 to %0 zip_depth 0 depth 1 : int @ (A,)
     %6 = function > (%3, %5) : bool @ (A,)
@@ -5450,7 +5450,7 @@
     %2 = has_value %1 : bool @ (A,)
     %3 = filter %0 by %2 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
     %4 = field_access %3 "age" : int? @ (C,)
-    %5 = assert_present %4 depth 1 : int @ (C,)
+    %5 = cast %4 to int : int @ (C,)
   result:
     [
       36,
@@ -5477,7 +5477,7 @@
     %2 = has_value %1 : bool @ (A,)
     %3 = filter %0 by %2 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
     %4 = field_access %3 "scores" : int @ (C, B?)
-    %5 = assert_present %4 depth 1 : int @ (C, B)
+    %5 = cast %4 to list(int) : int @ (C, B)
     %6 = projection %5 over %3 depth 1 : int @ (C, B)
   result:
     [
@@ -5585,7 +5585,7 @@
   type: int
   plan:
     %0 = scan 'r5' : {f: int}?
-    %1 = assert_present %0 depth 0 : {f: int}
+    %1 = cast %0 to {f: int} : {f: int}
     %2 = field_access %1 "f" : int
   result:
     5
@@ -5654,10 +5654,10 @@
   type: int @ (A,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
-    %1 = assert_present %0 depth 1 : {f: int} @ (A,)
+    %1 = cast %0 to {f: int} : {f: int} @ (A,)
     %2 = field_access %1 "f" : int @ (A,)
   execution error:
-    '!' found null
+    '{f: int}' is not optional, but found null
   '''
 # ---
 # name: test_optional[rows.(1)]
@@ -5710,7 +5710,7 @@
   type: int? @ (A,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
-    %1 = assert_present %0 depth 1 : {f: int} @ (A,)
+    %1 = cast %0 to {f: int} : {f: int} @ (A,)
     %2 = field_access %1 "f" : int @ (A,)
     %3 = projection %2 over %0 depth 1 : int? @ (A,)
   result:
@@ -5776,7 +5776,7 @@
   type: {f: int}? @ (A,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
-    %1 = assert_present %0 depth 1 : {f: int} @ (A,)
+    %1 = cast %0 to {f: int} : {f: int} @ (A,)
     %2 = field_access %1 "f" : int @ (A,)
     %3 = struct {f: %2} : {f: int} @ (A,)
     %4 = projection %3 over %0 depth 1 : {f: int}? @ (A,)
@@ -5886,7 +5886,7 @@
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
     %1 = has_value %0 : bool @ (A,)
-    %2 = assert_present %0 depth 1 : {f: int} @ (A,)
+    %2 = cast %0 to {f: int} : {f: int} @ (A,)
     %3 = field_access %2 "f" : int @ (A,)
     %4 = literal 0 : int
     %5 = lift %4 to %0 zip_depth 0 depth 1 : int @ (A,)
@@ -6002,7 +6002,7 @@
   type: int?
   plan:
     %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
-    %1 = assert_present %0 depth 0 : {g: int?, marks: int @ (A,)}
+    %1 = cast %0 to {g: int?, marks: list(int)} : {g: int?, marks: int @ (A,)}
     %2 = field_access %1 "marks" : int @ (A,)
     %3 = aggregate count %2 : int
     %4 = projection %3 over %0 depth 0 : int?
@@ -6148,7 +6148,7 @@
     %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
     %6 = field_access %5 "scores" : int @ (C, B?)
     %7 = aggregate single %6 : int @ (D?,)
-    %8 = assert_present %7 depth 0 : int @ (D,)
+    %8 = cast %7 to list(int) : int @ (D,)
   result:
     [
       3,
@@ -6504,13 +6504,13 @@
   type: int @ (A, B)
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
-    %1 = assert_present %0 depth 1 : {marks: int? @ (B,)} @ (A,)
+    %1 = cast %0 to {marks: list(int?)} : {marks: int? @ (B,)} @ (A,)
     %2 = field_access %1 "marks" : int? @ (A, B)
     %3 = literal 0 : int
     %4 = lift %3 to %2 zip_depth 0 depth 2 : int @ (A, B)
     %5 = coalesce %2 %4 : int @ (A, B)
   execution error:
-    '!' found null
+    '{marks: list(int?)}' is not optional, but found null
   '''
 # ---
 # name: test_optional[transcripts.(marks ?? 0)]
@@ -6526,7 +6526,7 @@
   type: int @ (A, B?)
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
-    %1 = assert_present %0 depth 1 : {marks: int? @ (B,)} @ (A,)
+    %1 = cast %0 to {marks: list(int?)} : {marks: int? @ (B,)} @ (A,)
     %2 = field_access %1 "marks" : int? @ (A, B)
     %3 = literal 0 : int
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
@@ -6558,7 +6558,7 @@
   type: int @ (A, B?)
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
-    %1 = assert_present %0 depth 1 : {marks: int? @ (B,)} @ (A,)
+    %1 = cast %0 to {marks: list(int?)} : {marks: int? @ (B,)} @ (A,)
     %2 = field_access %1 "marks" : int? @ (A, B)
     %3 = aggregate count %2 : int @ (A,)
     %4 = lift %3 to %2 zip_depth 1 depth 2 : int @ (A, B)
@@ -6604,10 +6604,10 @@
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
     %1 = field_access %0 "marks" : int? @ (A, B?)
-    %2 = assert_present %1 depth 1 : int? @ (A, B)
-    %3 = assert_present %2 depth 2 : int @ (A, B)
+    %2 = cast %1 to list(int?) : int? @ (A, B)
+    %3 = cast %2 to int : int @ (A, B)
   execution error:
-    '!' found null
+    'list(int?)' is not optional, but found null
   '''
 # ---
 # name: test_optional[transcripts.marks!]
@@ -6622,9 +6622,9 @@
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
     %1 = field_access %0 "marks" : int? @ (A, B?)
-    %2 = assert_present %1 depth 1 : int? @ (A, B)
+    %2 = cast %1 to list(int?) : int? @ (A, B)
   execution error:
-    '!' found null
+    'list(int?)' is not optional, but found null
   '''
 # ---
 # name: test_optional[transcripts.marks]
@@ -6888,7 +6888,7 @@
     %0 = scan 'five' : int?
     %1 = scan 'xs' : int @ (A,)
     %2 = lift %0 to %1 zip_depth 0 depth 1 : int? @ (A,)
-    %3 = assert_present %2 depth 1 : int @ (A,)
+    %3 = cast %2 to int : int @ (A,)
     %4 = projection %3 over %1 depth 1 : int @ (A,)
   result:
     [
@@ -7624,7 +7624,7 @@
   type: bool @ (A,)
   plan:
     %0 = scan 'ys' : int @ (A?,)
-    %1 = assert_present %0 depth 0 : int @ (A,)
+    %1 = cast %0 to list(int) : int @ (A,)
     %2 = literal 0 : int
     %3 = lift %2 to %1 zip_depth 0 depth 1 : int @ (A,)
     %4 = function > (%1, %3) : bool @ (A,)
@@ -7633,7 +7633,7 @@
     %7 = lift %6 to %5 zip_depth 0 depth 1 : bool @ (A,)
     %8 = function and (%5, %7) : bool @ (A,)
   execution error:
-    '!' found null
+    'list(int)' is not optional, but found null
   '''
 # ---
 # name: test_optional[ys!]
@@ -7645,9 +7645,9 @@
   type: int @ (A,)
   plan:
     %0 = scan 'ys' : int @ (A?,)
-    %1 = assert_present %0 depth 0 : int @ (A,)
+    %1 = cast %0 to list(int) : int @ (A,)
   execution error:
-    '!' found null
+    'list(int)' is not optional, but found null
   '''
 # ---
 # name: test_optional[zs + 1]
@@ -7757,7 +7757,7 @@
   type: int @ (A,)
   plan:
     %0 = scan 'zs' : int @ (A?,)
-    %1 = assert_present %0 depth 0 : int @ (A,)
+    %1 = cast %0 to list(int) : int @ (A,)
   result:
     [
       1,
@@ -7774,7 +7774,7 @@
   type: int @ (A,)
   plan:
     %0 = scan 'zs' : int @ (A?,)
-    %1 = assert_present %0 depth 0 : int @ (A,)
+    %1 = cast %0 to list(int) : int @ (A,)
   result:
     [
       1,
@@ -7910,7 +7910,7 @@
   type: {five: int}
   plan:
     %0 = scan 'five' : int?
-    %1 = assert_present %0 depth 0 : int
+    %1 = cast %0 to int : int
     %2 = struct {five: %1} : {five: int}
   result:
     {
@@ -7968,7 +7968,7 @@
   type: {r5: {f: int}}
   plan:
     %0 = scan 'r5' : {f: int}?
-    %1 = assert_present %0 depth 0 : {f: int}
+    %1 = cast %0 to {f: int} : {f: int}
     %2 = field_access %1 "f" : int
     %3 = struct {f: %2} : {f: int}
     %4 = projection %3 over %1 depth 0 : {f: int}

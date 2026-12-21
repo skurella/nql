@@ -5,7 +5,9 @@ from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
 from nql.functions.kernels import AggregateSignature, attempt
 from nql.planner import lqp
-from nql.types.type import NqlType, cardinality_of, struct_element
+from nql.planner.lqp.format import format_cast_target
+from nql.types.catalog import Conversion
+from nql.types.type import NqlType, cardinality_of, is_optional_at, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
 
 
@@ -231,10 +233,33 @@ def _has_value(value: Value) -> Value:
     return value is not None
 
 
-def _assert_present(value: Value) -> Value:
+def _cast(
+    value: Value,
+    conversion: Conversion | None,
+    levels_below: int,
+    *,
+    optional: bool,
+    target: str,
+) -> Value:
+    """A cast's value at its `depth`: an error value stays; null stays where
+    the output is `optional` there, and otherwise is an error value, since
+    the output's type `target` there does not admit it. Any other value is
+    kept, or, with a `conversion`, has each element `levels_below` the
+    value converted; nulls and error values among them stay, and an element
+    that does not convert gives an error value."""
+    if isinstance(value, ErrorValue):
+        return value
     if value is None:
-        return ErrorValue("'!' found null")
-    return value
+        if optional:
+            return None
+        return ErrorValue(f"'{target}' is not optional, but found null")
+    if conversion is None:
+        return value
+
+    def convert(element: Value) -> Value:
+        return attempt(lambda: conversion.apply(element))
+
+    return _apply_per_row(levels_below, convert, value, skip_nulls_and_errors=True)
 
 
 class Executor:
@@ -323,17 +348,15 @@ class Executor:
             case lqp.AggregateNode(signature=signature, operand=operand):
                 operand_value = self._value(operand)
                 return _aggregate(operand_value, signature, node.context_depth)
-            case lqp.CastNode(operand=operand, conversion=conversion):
-                # Each element converted, at every level of the operand's
-                # lists; a conversion takes only present values, so nulls and
-                # error values pass through.
-                operand_value = self._value(operand)
-                return _apply_per_row(
-                    len(cardinality_of(node.output_type)),
-                    lambda *elements: attempt(lambda: conversion.apply(*elements)),
-                    operand_value,
-                    skip_nulls_and_errors=True,
-                )
+            case lqp.CastNode(operand=operand, depth=depth, conversion=conversion):
+                levels_below = len(cardinality_of(node.output_type)) - depth
+                optional = is_optional_at(node.output_type, depth)
+                target = format_cast_target(node.output_type, depth)
+
+                def cast_row(row: Value) -> Value:
+                    return _cast(row, conversion, levels_below, optional=optional, target=target)
+
+                return _apply_per_row(depth, cast_row, self._value(operand))
             case lqp.CoalesceNode(value=value, fallback=fallback):
                 return _apply_per_row(
                     len(cardinality_of(node.output_type)),
@@ -347,7 +370,5 @@ class Executor:
                     _has_value,
                     self._value(operand),
                 )
-            case lqp.AssertPresentNode(operand=operand, depth=depth):
-                return _apply_per_row(depth, _assert_present, self._value(operand))
             case _:
                 assert_never(node)

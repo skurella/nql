@@ -1205,14 +1205,14 @@
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "bonus" : int? @ (A,)
-    %2 = assert_present %1 depth 1 : int @ (A,)
+    %2 = cast %1 to int : int @ (A,)
     %3 = cast %2 to float : float @ (A,)
     %4 = literal 0.5 : float
     %5 = lift %4 to %0 zip_depth 0 depth 1 : float @ (A,)
     %6 = function * (%3, %5) : float @ (A,)
     %7 = projection %6 over %0 depth 1 : float @ (A,)
   execution error:
-    '!' found null
+    'int' is not optional, but found null
   '''
 # ---
 # name: test_casts[rows.(mark % 3)]
@@ -2246,10 +2246,10 @@
     %1 = field_access %0 "a" : {b: {c: float?}?}? @ (A,)
     %2 = field_access %1 "b" : {c: float?}? @ (A,)
     %3 = field_access %2 "c" : float? @ (A,)
-    %4 = assert_present %3 depth 1 : float @ (A,)
+    %4 = cast %3 to float : float @ (A,)
     %5 = projection %4 over %0 depth 1 : float @ (A,)
   execution error:
-    '!' found null
+    'float' is not optional, but found null
   '''
 # ---
 # name: test_casts[xss * 0.5]
