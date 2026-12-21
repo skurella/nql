@@ -606,8 +606,7 @@ class CastNode(AbstractLQPNode):
     `depth` stays. Without a conversion, the value is kept, error values
     in it included.
     Under `cast_if`, the output is optional at `depth`, and an element
-    that does not convert makes the value null instead. The plan text
-    writes such a cast `cast?`.
+    that does not convert makes the value null instead.
     The builder makes a cast with a conversion for each implicit cast. It
     makes one without a conversion for `x!`, including the `x!` it inserts
     for the frames of a projection step."""

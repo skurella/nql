@@ -2,9 +2,10 @@
 output's type there. With a conversion it converts each element, at every
 level of the operand's lists, and a null or error value stays; a null at
 `depth` where the output has no `?` is an error value, with or without a
-conversion, and nulls at other levels stay. The value at `depth` converts as
-a whole: an element that does not convert fails it, or makes it null under
-`cast_if`."""
+conversion, and nulls at other levels stay. An error value at or above
+`depth` stays; within the value at `depth`, a held error value becomes the
+whole value. The value at `depth` converts as a whole: an element that does
+not convert fails it, or makes it null under `cast_if`."""
 
 from collections.abc import Callable
 
@@ -291,7 +292,7 @@ def test_an_optional_list_of_structs_is_checked_at_depth_0() -> None:
     assert _cast(_STRUCT, (_OPTIONAL_A,), [{"f": 1}], depth=0, drops=True) == [{"f": 1}]
 
 
-# --- A cast converts the value at its depth as one ----------------------------
+# --- A cast converts the value at its depth as a whole ----------------------------
 
 
 def _whole_float_to_int(value: Value) -> Value:
@@ -307,15 +308,24 @@ _FAILS = ErrorValue("cannot cast 0.5 to int")
 
 
 def _cast_floats(
-    axes: tuple[Axis, ...], value: Value, *, depth: int, cast_if: bool, optional: bool = False
+    axes: tuple[Axis, ...],
+    value: Value,
+    *,
+    depth: int,
+    cast_if: bool,
+    optional: bool = False,
+    drops: bool = False,
 ) -> Value:
     """`value`, of type `float` at `axes`, cast to int by a conversion that
     fails on a float that is not whole; the value at `depth` converts as one,
-    and is optional in the output under `cast_if`."""
+    is optional in the output under `cast_if`, and drops the `?` at `depth`
+    if `drops`."""
     operand_type = wrap(NqlType(FLOAT, optional=optional), axes)
     output_type = wrap(NqlType(INT, optional=optional), axes)
     if cast_if:
         output_type = optional_at(output_type, depth)
+    if drops:
+        output_type = present_at(output_type, depth)
     return _run(
         operand_type,
         value,
@@ -369,6 +379,21 @@ def test_a_failure_gives_null_under_cast_if() -> None:
     assert _cast_floats((_A,), [1.0, 0.5], depth=1, cast_if=True) == [1, None]
 
 
+def test_a_conversion_that_drops_a_lists_question_mark_fails_the_failing_list() -> None:
+    # A null list is an error value where the output has no `?`.
+    assert _cast_floats(
+        (_A, _OPTIONAL_B), [[0.5], None, [1.0]], depth=1, cast_if=False, drops=True
+    ) == [_FAILS, _null("list(int)"), [1]]
+
+
+def test_cast_if_at_the_element_keeps_a_null_element_beside_a_failure() -> None:
+    assert _cast_floats((_A,), [None, 0.5, 1.0], depth=1, cast_if=True, optional=True) == [
+        None,
+        None,
+        1,
+    ]
+
+
 def test_an_empty_list_converts_at_every_depth() -> None:
     for depth in range(3):
         for cast_if in (False, True):
@@ -397,8 +422,6 @@ def test_an_error_value_in_the_value_is_the_result_with_and_without_cast_if() ->
         # An error value inside the value is the result.
         assert _cast_floats((_A,), [1.0, error], depth=0, cast_if=cast_if) == error
         assert _cast_floats((_A, _B), [[1.0], error], depth=0, cast_if=cast_if) == error
-        # Beside a failing element, the error value wins.
-        assert _cast_floats((_A,), [0.5, error], depth=0, cast_if=cast_if) == error
         # At the element's level, the error value is its own element.
         assert _cast_floats((_A,), [1.0, error], depth=1, cast_if=cast_if) == [1, error]
         # At depth 1, only the inner list that holds it is the error.

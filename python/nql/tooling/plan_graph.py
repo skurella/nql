@@ -43,7 +43,7 @@ def lqp_graph(
     output type's cardinality, outermost first; empty for a singleton.
     A lift also carries its `zip_depth`, and a lift, a cast, a
     list_literal and a projection their `depth`; a cast also carries
-    `cast_if` (the text plan writes such a cast `cast?`).
+    `cast_if`.
     `type_tree` is the output type as a schema-style tree. With `source_span`
     (e.g. `Builder.source_span`), nodes carry the `span` of query text they
     came from. Pass the `type_formatter` given to `format_lqp` to share its
