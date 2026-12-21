@@ -316,3 +316,12 @@ wording, recommended; owner to confirm).
   `depth` is not printed (it equals the cardinality minus the target's list
   levels). The node field stays `cast_if`; the graph export keeps kind `cast`
   with raw `cast_if` and `depth`, and the playground derives the label.
+- 2026-12-21, Q2 (a null where the target has no `?`): "Go with a null
+  failing like a failed conversion." A level (a list level or the element)
+  that may be null in the value and has no `?` in the target is no annotation
+  error: a null there fails the whole value under `::`, and makes it null
+  under `::?`. `rows.(bonus::float)` raises on Bob's row; `zs::?list(float)`
+  is null. Replaces the direction doc's decision 3 ("write `!` first").
+- 2026-12-21, plan text: the target prints with its `?`: `cast? %1 to int?`
+  (the owner: "If the target type is `int?`, how can you possibly write `int`
+  and not `int?`?").
