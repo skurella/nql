@@ -174,6 +174,8 @@ class Builder:
                 result = self._visit_coalesce(node, scope)
             case ast.AssertPresent():
                 result = self._visit_assert_present(node, scope)
+            case ast.Cast():
+                raise AnnotationError("casts are not implemented yet", node.span)
             case _:
                 assert_never(node)
         return self._record(node, result)

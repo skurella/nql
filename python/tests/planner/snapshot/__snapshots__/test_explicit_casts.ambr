@@ -1,0 +1,72 @@
+# serializer version: 1
+# name: test_explicit_casts[rows.(code;;?int)]
+  '''
+  query: rows.(code::?int)
+  ast:
+    dot @0:17
+      name_ref "rows" @0:4
+      value_projection @0:17
+        cast_if @6:16
+          name_ref "code" @6:10
+          name_ref "int" @13:16
+  annotation error:
+    casts are not implemented yet
+  
+    1 | rows.(code::?int)
+      |       ^^^^^^^^^^
+  '''
+# ---
+# name: test_explicit_casts[rows.(mark;;float)]
+  '''
+  query: rows.(mark::float)
+  ast:
+    dot @0:18
+      name_ref "rows" @0:4
+      value_projection @0:18
+        cast @6:17
+          name_ref "mark" @6:10
+          name_ref "float" @12:17
+  annotation error:
+    casts are not implemented yet
+  
+    1 | rows.(mark::float)
+      |       ^^^^^^^^^^^
+  '''
+# ---
+# name: test_explicit_casts[rows.mark;;list(float)?]
+  '''
+  query: rows.mark::list(float)?
+  ast:
+    cast @0:23
+      dot @0:9
+        name_ref "rows" @0:4
+        field_access "mark" @0:9
+      unary_expr ? @11:23
+        call "list" @11:22
+          name_ref "float" @16:21
+  annotation error:
+    casts are not implemented yet
+  
+    1 | rows.mark::list(float)?
+      | ^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_explicit_casts[rows.{mark;;text}]
+  '''
+  query: rows.{mark::text}
+  ast:
+    dot @0:17
+      name_ref "rows" @0:4
+      struct_projection @0:17
+        struct @5:17
+          named_field "mark" @6:16
+            cast @6:16
+              name_ref "mark" @6:10
+              name_ref "text" @12:16
+  annotation error:
+    casts are not implemented yet
+  
+    1 | rows.{mark::text}
+      |       ^^^^^^^^^^
+  '''
+# ---
