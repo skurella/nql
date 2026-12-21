@@ -11,10 +11,12 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 
 - generic signatures (session_01K7W2LYRTWAw4Mqrdh197F4), child of the type catalog session: count(list(T)) -> int, single(list(T)) -> T, one declaration per aggregate. Overlaps sort's declarations (told sort) and "one equality and one order".
 - explicit casts (session_01K7W2Lb2NmdzxS6xxNX25BM), child of the type catalog session: settles `::?` etc. with the owner, then implements. Struct cast targets wait on struct(…), which waits on generic signatures. Told about the list literal follow-ups. Now three PRs: "Cast syntax" (open), "Cast node converts the whole value at its depth" (refactor), "Explicit casts" #192.
-- negative number literal (session_01K7W2LZmgDBrQzN1XYCg7fz, Sonnet): `-1` as a literal; settles semantics with the owner, then implements. Overlaps #193 "Cast syntax" snapshot (`-1::text`).
 
 ## Rules PR
 - #177 (rules-plans-in-git) is open. #146 merged as 8b8e68e.
+
+## Settled
+- Negative number literal: owner dropped it (2026-12-21); `-` stays a prefix operator, `(-1)::text` for casts.
 
 ## Owner priorities (2026-12-08)
 Optional values and `dynamic` come first: NQL must feel good with semi-structured types. Sort is next, because it adds ordering metadata to types. Recurse matters because the LQP may stop being a DAG; my recommendation, not acted on: a spike when a session frees up. Union and slices are backlog.
