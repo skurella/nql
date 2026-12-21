@@ -116,8 +116,9 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"function {signature.declared_by.name} ({argument_ids})"
             case lqp.AggregateNode(signature=signature, operand=operand):
                 expr = f"aggregate {signature.declared_by.name} {self.visit(operand)}"
-            case lqp.CastNode(operand=operand, target_type=target):
-                expr = f"cast {self.visit(operand)} to {type_syntax(target)}"
+            case lqp.CastNode(operand=operand, cast_if=cast_if, target_type=target):
+                name = "cast?" if cast_if else "cast"
+                expr = f"{name} {self.visit(operand)} to {type_syntax(target)}"
             case lqp.CoalesceNode(value=value, fallback=fallback):
                 expr = f"coalesce {self.visit(value)} {self.visit(fallback)}"
             case lqp.HasValueNode(operand=operand):

@@ -33,6 +33,13 @@ def check_graph_matches_text_plan(builder: Builder, plan: lqp.LQPNode) -> None:
         head, type_text = line.rsplit(" : ", 1)
         _, expression = head.split(" = ", 1)
         kind = expression.split(" ", 1)[0]
+        if kind == "cast?":
+            # The text spells a `cast_if` cast `cast?`; the graph says `cast` with `cast_if`.
+            assert node["kind"] == "cast"
+            assert node["cast_if"] is True
+            kind = "cast"
+        elif kind == "cast":
+            assert node["cast_if"] is False
         assert (node["kind"], node["type"]) == (kind, type_text)
         alignments = type_text.rsplit(" @ ", 1)[1] if type_text.endswith(")") else "()"
         assert node["alignments"] == re.findall(r"[A-Z]+", alignments)
