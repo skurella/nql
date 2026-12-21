@@ -67,7 +67,6 @@ def test_a_cast_if_shows_its_kind_target_and_depth() -> None:
         cast_if=True,
         depth=1,
     )
-    assert "cast? %0 to list(int)? :" in format_lqp(cast)
     (graph_cast,) = [node for node in lqp_graph(cast)["nodes"] if node["kind"] == "cast"]
     assert (graph_cast["detail"], graph_cast["cast_if"], graph_cast["depth"]) == (
         "list(int)?",

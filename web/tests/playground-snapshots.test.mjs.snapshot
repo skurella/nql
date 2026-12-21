@@ -31105,6 +31105,461 @@ error annotation at 5-10: "filter predicate must be bool, not bool?"
 check error: the run's error
 hover (none)
 
+query "r5.{a: 1 // 0, b: 2}.(b)"
+plan
+  %0 = literal 1 : int
+  %1 = literal 0 : int
+  %2 = function // (%0, %1) : int
+  %3 = literal 2 : int
+  %4 = struct {a: %2, b: %3} : {a: int, b: int}
+  %5 = scan 'r5' : {f: int}?
+  %6 = projection %4 over %5 depth 0 : {a: int, b: int}?
+  %7 = cast %6 to struct{a: int, b: int} : {a: int, b: int}
+  %8 = field_access %7 "b" : int
+  %9 = projection %8 over %6 depth 0 : int?
+graph root %9
+  %0 literal "1"  : int  span 7-8  tree int
+  %1 literal "0"  : int  span 12-13  tree int
+  %2 function "//"  : int  span 7-13  tree int
+  %3 literal "2"  : int  span 18-19  tree int
+  %4 struct  : {a: int, b: int}  span 3-20  tree struct{a: int, b: int}
+  %5 scan "r5"  : {f: int}?  span 0-2  tree struct?{f: int}
+  %6 projection  : {a: int, b: int}?  span 2-20  tree struct?{a: int, b: int} other depth=0
+  %7 cast "struct{a: int, b: int}"  : {a: int, b: int}  span 20-24  tree struct{a: int, b: int} other cast_if=false depth=0
+  %8 field_access "b"  : int  span 22-23  tree int
+  %9 projection  : int?  span 20-24  tree int? other depth=0
+  %0 -> %2 left
+  %1 -> %2 right
+  %2 -> %4 a
+  %3 -> %4 b
+  %4 -> %6 value
+  %5 -> %6 input shape=true
+  %6 -> %7 operand
+  %7 -> %8 producer
+  %8 -> %9 value
+  %6 -> %9 input shape=true
+result type int?
+result 2
+hover
+  0-24 int?
+  0-20 struct?{a: int, b: int}
+  0-2 struct?{f: int}
+  4-13 int
+  7-13 int
+  7-8 int
+  12-13 int
+  15-19 int
+  18-19 int
+  22-23 int
+
+query "r5.{a: 1 // 0, b: 2}.{b}"
+plan
+  %0 = literal 1 : int
+  %1 = literal 0 : int
+  %2 = function // (%0, %1) : int
+  %3 = literal 2 : int
+  %4 = struct {a: %2, b: %3} : {a: int, b: int}
+  %5 = scan 'r5' : {f: int}?
+  %6 = projection %4 over %5 depth 0 : {a: int, b: int}?
+  %7 = cast %6 to struct{a: int, b: int} : {a: int, b: int}
+  %8 = field_access %7 "b" : int
+  %9 = struct {b: %8} : {b: int}
+  %10 = projection %9 over %6 depth 0 : {b: int}?
+graph root %10
+  %0 literal "1"  : int  span 7-8  tree int
+  %1 literal "0"  : int  span 12-13  tree int
+  %2 function "//"  : int  span 7-13  tree int
+  %3 literal "2"  : int  span 18-19  tree int
+  %4 struct  : {a: int, b: int}  span 3-20  tree struct{a: int, b: int}
+  %5 scan "r5"  : {f: int}?  span 0-2  tree struct?{f: int}
+  %6 projection  : {a: int, b: int}?  span 2-20  tree struct?{a: int, b: int} other depth=0
+  %7 cast "struct{a: int, b: int}"  : {a: int, b: int}  span 20-24  tree struct{a: int, b: int} other cast_if=false depth=0
+  %8 field_access "b"  : int  span 22-23  tree int
+  %9 struct  : {b: int}  span 21-24  tree struct{b: int}
+  %10 projection  : {b: int}?  span 20-24  tree struct?{b: int} other depth=0
+  %0 -> %2 left
+  %1 -> %2 right
+  %2 -> %4 a
+  %3 -> %4 b
+  %4 -> %6 value
+  %5 -> %6 input shape=true
+  %6 -> %7 operand
+  %7 -> %8 producer
+  %8 -> %9 b
+  %9 -> %10 value
+  %6 -> %10 input shape=true
+result type struct?{b: int}
+result {"b":2}
+hover
+  0-24 struct?{b: int}
+  0-20 struct?{a: int, b: int}
+  0-2 struct?{f: int}
+  4-13 int
+  7-13 int
+  7-8 int
+  12-13 int
+  15-19 int
+  18-19 int
+  22-23 int
+
+query "r5.{a: 1 // 0, b: 2}.(7)"
+plan
+  %0 = literal 7 : int
+  %1 = literal 1 : int
+  %2 = literal 0 : int
+  %3 = function // (%1, %2) : int
+  %4 = literal 2 : int
+  %5 = struct {a: %3, b: %4} : {a: int, b: int}
+  %6 = scan 'r5' : {f: int}?
+  %7 = projection %5 over %6 depth 0 : {a: int, b: int}?
+  %8 = projection %0 over %7 depth 0 : int?
+graph root %8
+  %0 literal "7"  : int  span 22-23  tree int
+  %1 literal "1"  : int  span 7-8  tree int
+  %2 literal "0"  : int  span 12-13  tree int
+  %3 function "//"  : int  span 7-13  tree int
+  %4 literal "2"  : int  span 18-19  tree int
+  %5 struct  : {a: int, b: int}  span 3-20  tree struct{a: int, b: int}
+  %6 scan "r5"  : {f: int}?  span 0-2  tree struct?{f: int}
+  %7 projection  : {a: int, b: int}?  span 2-20  tree struct?{a: int, b: int} other depth=0
+  %8 projection  : int?  span 20-24  tree int? other depth=0
+  %1 -> %3 left
+  %2 -> %3 right
+  %3 -> %5 a
+  %4 -> %5 b
+  %5 -> %7 value
+  %6 -> %7 input shape=true
+  %0 -> %8 value
+  %7 -> %8 input shape=true
+result type int?
+result 7
+hover
+  0-24 int?
+  0-20 struct?{a: int, b: int}
+  0-2 struct?{f: int}
+  4-13 int
+  7-13 int
+  7-8 int
+  12-13 int
+  15-19 int
+  18-19 int
+  22-23 int
+
+query "(r5.{a: 1 // 0, b: 2})!.b"
+plan
+  %0 = literal 1 : int
+  %1 = literal 0 : int
+  %2 = function // (%0, %1) : int
+  %3 = literal 2 : int
+  %4 = struct {a: %2, b: %3} : {a: int, b: int}
+  %5 = scan 'r5' : {f: int}?
+  %6 = projection %4 over %5 depth 0 : {a: int, b: int}?
+  %7 = cast %6 to struct{a: int, b: int} : {a: int, b: int}
+  %8 = field_access %7 "b" : int
+graph root %8
+  %0 literal "1"  : int  span 8-9  tree int
+  %1 literal "0"  : int  span 13-14  tree int
+  %2 function "//"  : int  span 8-14  tree int
+  %3 literal "2"  : int  span 19-20  tree int
+  %4 struct  : {a: int, b: int}  span 4-21  tree struct{a: int, b: int}
+  %5 scan "r5"  : {f: int}?  span 1-3  tree struct?{f: int}
+  %6 projection  : {a: int, b: int}?  span 3-21  tree struct?{a: int, b: int} other depth=0
+  %7 cast "struct{a: int, b: int}"  : {a: int, b: int}  span 0-23  tree struct{a: int, b: int} other cast_if=false depth=0
+  %8 field_access "b"  : int  span 0-25  tree int
+  %0 -> %2 left
+  %1 -> %2 right
+  %2 -> %4 a
+  %3 -> %4 b
+  %4 -> %6 value
+  %5 -> %6 input shape=true
+  %6 -> %7 operand
+  %7 -> %8 producer
+result type int
+result 2
+hover
+  0-25 int
+  0-23 struct{a: int, b: int}
+  1-21 struct?{a: int, b: int}
+  1-3 struct?{f: int}
+  5-14 int
+  8-14 int
+  8-9 int
+  13-14 int
+  16-20 int
+  19-20 int
+
+query "rows.{a: 1 // 0, b: 2}.{b}"
+plan
+  %0 = literal 1 : int
+  %1 = scan 'rows' : {f: int}? @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A,)
+  %3 = literal 0 : int
+  %4 = lift %3 to %1 zip_depth 0 depth 1 : int @ (A,)
+  %5 = function // (%2, %4) : int @ (A,)
+  %6 = literal 2 : int
+  %7 = lift %6 to %1 zip_depth 0 depth 1 : int @ (A,)
+  %8 = struct {a: %5, b: %7} : {a: int, b: int} @ (A,)
+  %9 = projection %8 over %1 depth 1 : {a: int, b: int}? @ (A,)
+  %10 = cast %9 to struct{a: int, b: int} : {a: int, b: int} @ (A,)
+  %11 = field_access %10 "b" : int @ (A,)
+  %12 = struct {b: %11} : {b: int} @ (A,)
+  %13 = projection %12 over %9 depth 1 : {b: int}? @ (A,)
+graph root %13
+  %0 literal "1"  : int  span 9-10  tree int
+  %1 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 0-4  tree struct?@(A){f: int}
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 9-10  tree int@(A) other depth=1
+  %3 literal "0"  : int  span 14-15  tree int
+  %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 14-15  tree int@(A) other depth=1
+  %5 function "//"  : int @ (A,)  alignments (A)  span 9-15  tree int@(A)
+  %6 literal "2"  : int  span 20-21  tree int
+  %7 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 20-21  tree int@(A) other depth=1
+  %8 struct  : {a: int, b: int} @ (A,)  alignments (A)  span 5-22  tree struct@(A){a: int, b: int}
+  %9 projection  : {a: int, b: int}? @ (A,)  alignments (A)  span 4-22  tree struct?@(A){a: int, b: int} other depth=1
+  %10 cast "struct{a: int, b: int}"  : {a: int, b: int} @ (A,)  alignments (A)  span 22-26  tree struct@(A){a: int, b: int} other cast_if=false depth=1
+  %11 field_access "b"  : int @ (A,)  alignments (A)  span 24-25  tree int@(A)
+  %12 struct  : {b: int} @ (A,)  alignments (A)  span 23-26  tree struct@(A){b: int}
+  %13 projection  : {b: int}? @ (A,)  alignments (A)  span 22-26  tree struct?@(A){b: int} other depth=1
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %3 -> %4 producer
+  %1 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+  %6 -> %7 producer
+  %1 -> %7 donor shape=true
+  %5 -> %8 a
+  %7 -> %8 b
+  %8 -> %9 value
+  %1 -> %9 input shape=true
+  %9 -> %10 operand
+  %10 -> %11 producer
+  %11 -> %12 b
+  %12 -> %13 value
+  %9 -> %13 input shape=true
+result type struct?@(A){b: int}
+result [{"b":2},null,{"b":2}]
+hover
+  0-26 struct?@(A){b: int}
+  0-22 struct?@(A){a: int, b: int}
+  0-4 struct?@(A){f: int}
+  6-15 int@(A)
+  9-15 int@(A)
+  9-10 int@(A)
+  14-15 int@(A)
+  17-21 int@(A)
+  20-21 int@(A)
+  24-25 int@(A)
+
+query "(zs.(1 // (it - 1)))![false]"
+plan
+  %0 = literal 1 : int
+  %1 = scan 'zs' : int @ (A?,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A?,)
+  %3 = literal 1 : int
+  %4 = lift %3 to %1 zip_depth 0 depth 1 : int @ (A?,)
+  %5 = function - (%1, %4) : int @ (A?,)
+  %6 = function // (%2, %5) : int @ (A?,)
+  %7 = projection %6 over %1 depth 1 : int @ (A?,)
+  %8 = cast %7 to list(int) : int @ (A,)
+  %9 = literal False : bool
+  %10 = lift %9 to %8 zip_depth 0 depth 1 : bool @ (A,)
+  %11 = filter %8 by %10 : int @ (B,)
+graph root %11
+  %0 literal "1"  : int  span 5-6  tree int
+  %1 scan "zs"  : int @ (A?,)  alignments (A)  span 1-3  tree int@(A?)
+  %2 lift  : int @ (A?,)  alignments (A)  zip_depth 0  span 5-6  tree int@(A?) other depth=1
+  %3 literal "1"  : int  span 16-17  tree int
+  %4 lift  : int @ (A?,)  alignments (A)  zip_depth 0  span 16-17  tree int@(A?) other depth=1
+  %5 function "-"  : int @ (A?,)  alignments (A)  span 11-17  tree int@(A?)
+  %6 function "//"  : int @ (A?,)  alignments (A)  span 5-18  tree int@(A?)
+  %7 projection  : int @ (A?,)  alignments (A)  span 3-19  tree int@(A?) other depth=1
+  %8 cast "list(int)"  : int @ (A,)  alignments (A)  span 0-21  tree int@(A) other cast_if=false depth=0
+  %9 literal "false"  : bool  span 22-27  tree bool
+  %10 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 22-27  tree bool@(A) other depth=1
+  %11 filter  : int @ (B,)  alignments (B)  span 21-28  tree int@(B)
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %3 -> %4 producer
+  %1 -> %4 donor shape=true
+  %1 -> %5 left
+  %4 -> %5 right
+  %2 -> %6 left
+  %5 -> %6 right
+  %6 -> %7 value
+  %1 -> %7 input shape=true
+  %7 -> %8 operand
+  %9 -> %10 producer
+  %8 -> %10 donor shape=true
+  %8 -> %11 input
+  %10 -> %11 predicate
+result type int@(B)
+result []
+hover
+  0-28 int@(A)
+  0-21 int@(B)
+  1-19 int@(B?)
+  1-3 int@(B?)
+  5-18 int@(B?)
+  5-6 int@(B?)
+  11-17 int@(B?)
+  11-13 int@(B?)
+  16-17 int@(B?)
+  22-27 bool@(B)
+
+query "count((zs.(1 // (it - 1)))!)"
+plan
+  %0 = literal 1 : int
+  %1 = scan 'zs' : int @ (A?,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A?,)
+  %3 = literal 1 : int
+  %4 = lift %3 to %1 zip_depth 0 depth 1 : int @ (A?,)
+  %5 = function - (%1, %4) : int @ (A?,)
+  %6 = function // (%2, %5) : int @ (A?,)
+  %7 = projection %6 over %1 depth 1 : int @ (A?,)
+  %8 = cast %7 to list(int) : int @ (A,)
+  %9 = aggregate count %8 : int
+graph root %9
+  %0 literal "1"  : int  span 11-12  tree int
+  %1 scan "zs"  : int @ (A?,)  alignments (A)  span 7-9  tree int@(A?)
+  %2 lift  : int @ (A?,)  alignments (A)  zip_depth 0  span 11-12  tree int@(A?) other depth=1
+  %3 literal "1"  : int  span 22-23  tree int
+  %4 lift  : int @ (A?,)  alignments (A)  zip_depth 0  span 22-23  tree int@(A?) other depth=1
+  %5 function "-"  : int @ (A?,)  alignments (A)  span 17-23  tree int@(A?)
+  %6 function "//"  : int @ (A?,)  alignments (A)  span 11-24  tree int@(A?)
+  %7 projection  : int @ (A?,)  alignments (A)  span 9-25  tree int@(A?) other depth=1
+  %8 cast "list(int)"  : int @ (A,)  alignments (A)  span 6-27  tree int@(A) other cast_if=false depth=0
+  %9 aggregate "count"  : int  span 0-28  tree int
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %3 -> %4 producer
+  %1 -> %4 donor shape=true
+  %1 -> %5 left
+  %4 -> %5 right
+  %2 -> %6 left
+  %5 -> %6 right
+  %6 -> %7 value
+  %1 -> %7 input shape=true
+  %7 -> %8 operand
+  %8 -> %9 operand
+result type int
+result 2
+hover
+  0-28 int
+  6-27 int@(A)
+  7-25 int@(A?)
+  7-9 int@(A?)
+  11-24 int@(A?)
+  11-12 int@(A?)
+  17-23 int@(A?)
+  17-19 int@(A?)
+  22-23 int@(A?)
+
+query "zs.(1 // (it - 1)) | count(it!)"
+plan
+  %0 = literal 1 : int
+  %1 = scan 'zs' : int @ (A?,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A?,)
+  %3 = literal 1 : int
+  %4 = lift %3 to %1 zip_depth 0 depth 1 : int @ (A?,)
+  %5 = function - (%1, %4) : int @ (A?,)
+  %6 = function // (%2, %5) : int @ (A?,)
+  %7 = projection %6 over %1 depth 1 : int @ (A?,)
+  %8 = cast %7 to list(int) : int @ (A,)
+  %9 = aggregate count %8 : int
+graph root %9
+  %0 literal "1"  : int  span 4-5  tree int
+  %1 scan "zs"  : int @ (A?,)  alignments (A)  span 0-2  tree int@(A?)
+  %2 lift  : int @ (A?,)  alignments (A)  zip_depth 0  span 4-5  tree int@(A?) other depth=1
+  %3 literal "1"  : int  span 15-16  tree int
+  %4 lift  : int @ (A?,)  alignments (A)  zip_depth 0  span 15-16  tree int@(A?) other depth=1
+  %5 function "-"  : int @ (A?,)  alignments (A)  span 10-16  tree int@(A?)
+  %6 function "//"  : int @ (A?,)  alignments (A)  span 4-17  tree int@(A?)
+  %7 projection  : int @ (A?,)  alignments (A)  span 2-18  tree int@(A?) other depth=1
+  %8 cast "list(int)"  : int @ (A,)  alignments (A)  span 27-30  tree int@(A) other cast_if=false depth=0
+  %9 aggregate "count"  : int  span 21-31  tree int
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %3 -> %4 producer
+  %1 -> %4 donor shape=true
+  %1 -> %5 left
+  %4 -> %5 right
+  %2 -> %6 left
+  %5 -> %6 right
+  %6 -> %7 value
+  %1 -> %7 input shape=true
+  %7 -> %8 operand
+  %8 -> %9 operand
+result type int
+result 2
+hover
+  0-31 int
+  0-18 int@(A?)
+  0-2 int@(A?)
+  4-17 int@(A?)
+  4-5 int@(A?)
+  10-16 int@(A?)
+  10-12 int@(A?)
+  15-16 int@(A?)
+  21-31 int
+  27-30 int@(A)
+  27-29 int@(A?)
+
+query "(zs.(1 // (it - 1)))!.(5)"
+plan
+  %0 = literal 5 : int
+  %1 = literal 1 : int
+  %2 = scan 'zs' : int @ (A?,)
+  %3 = lift %1 to %2 zip_depth 0 depth 1 : int @ (A?,)
+  %4 = literal 1 : int
+  %5 = lift %4 to %2 zip_depth 0 depth 1 : int @ (A?,)
+  %6 = function - (%2, %5) : int @ (A?,)
+  %7 = function // (%3, %6) : int @ (A?,)
+  %8 = projection %7 over %2 depth 1 : int @ (A?,)
+  %9 = cast %8 to list(int) : int @ (A,)
+  %10 = lift %0 to %9 zip_depth 0 depth 1 : int @ (A,)
+  %11 = projection %10 over %9 depth 1 : int @ (A,)
+graph root %11
+  %0 literal "5"  : int  span 23-24  tree int
+  %1 literal "1"  : int  span 5-6  tree int
+  %2 scan "zs"  : int @ (A?,)  alignments (A)  span 1-3  tree int@(A?)
+  %3 lift  : int @ (A?,)  alignments (A)  zip_depth 0  span 5-6  tree int@(A?) other depth=1
+  %4 literal "1"  : int  span 16-17  tree int
+  %5 lift  : int @ (A?,)  alignments (A)  zip_depth 0  span 16-17  tree int@(A?) other depth=1
+  %6 function "-"  : int @ (A?,)  alignments (A)  span 11-17  tree int@(A?)
+  %7 function "//"  : int @ (A?,)  alignments (A)  span 5-18  tree int@(A?)
+  %8 projection  : int @ (A?,)  alignments (A)  span 3-19  tree int@(A?) other depth=1
+  %9 cast "list(int)"  : int @ (A,)  alignments (A)  span 0-21  tree int@(A) other cast_if=false depth=0
+  %10 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 23-24  tree int@(A) other depth=1
+  %11 projection  : int @ (A,)  alignments (A)  span 21-25  tree int@(A) other depth=1
+  %1 -> %3 producer
+  %2 -> %3 donor shape=true
+  %4 -> %5 producer
+  %2 -> %5 donor shape=true
+  %2 -> %6 left
+  %5 -> %6 right
+  %3 -> %7 left
+  %6 -> %7 right
+  %7 -> %8 value
+  %2 -> %8 input shape=true
+  %8 -> %9 operand
+  %0 -> %10 producer
+  %9 -> %10 donor shape=true
+  %10 -> %11 value
+  %9 -> %11 input shape=true
+result type int@(A)
+result [5,5]
+hover
+  0-25 int@(A)
+  0-21 int@(A)
+  1-19 int@(A?)
+  1-3 int@(A?)
+  5-18 int@(A?)
+  5-6 int@(A?)
+  11-17 int@(A?)
+  11-13 int@(A?)
+  16-17 int@(A?)
+  23-24 int@(A)
+
 query "sum(marks)"
 error annotation at 0-10: "aggregate 'sum' takes a list of elements that are not optional"
   1 | sum(marks)

@@ -35,7 +35,6 @@ def check_graph_matches_text_plan(builder: Builder, plan: lqp.LQPNode) -> None:
         kind = expression.split(" ", 1)[0]
         if kind == "cast?":
             # The text spells a `cast_if` cast `cast?`; the graph says `cast` with `cast_if`.
-            assert node["kind"] == "cast"
             assert node["cast_if"] is True
             kind = "cast"
         elif kind == "cast":

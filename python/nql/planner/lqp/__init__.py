@@ -602,8 +602,9 @@ class CastNode(AbstractLQPNode):
     operand's element type to the output's, each element is converted.
     The value at `depth` is converted as a whole: if an element does not
     convert, the value becomes an error value, and a value that holds an
-    error value becomes that error value. Without a conversion, the value
-    is kept.
+    error value becomes that error value. An error value at or above
+    `depth` stays. Without a conversion, the value is kept, error values
+    in it included.
     Under `cast_if`, the output is optional at `depth`, and an element
     that does not convert makes the value null instead. The plan text
     writes such a cast `cast?`.
