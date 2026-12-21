@@ -184,6 +184,13 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         cast_if=True,
         depth=1,
     ),
+    "cast_if_without_conversion": lambda: lqp.CastNode(
+        wrap(NqlType(INT, optional=True), (_axis(a),)),
+        ints(_axis(a), optional=True),
+        conversion=None,
+        cast_if=True,
+        depth=1,
+    ),
     "has_value_output_not_bool": lambda: lqp.HasValueNode(_int(), ints(optional=True)),
     "cast_depth_past_cardinality": lambda: lqp.CastNode(
         _int(), ints(optional=True), conversion=None, cast_if=False, depth=3
@@ -270,4 +277,14 @@ def test_a_cast_if_makes_its_output_optional_at_depth() -> None:
         conversion=_int_to_float(),
         cast_if=True,
         depth=0,
+    )
+
+
+def test_a_cast_if_over_an_operand_that_is_already_optional_at_depth() -> None:
+    lqp.CastNode(
+        wrap(NqlType(FLOAT, optional=True), (_axis(a),)),
+        ints(_axis(a), optional=True),
+        conversion=_int_to_float(),
+        cast_if=True,
+        depth=1,
     )

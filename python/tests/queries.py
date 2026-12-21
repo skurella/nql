@@ -1423,6 +1423,16 @@ OPTIONAL_QUERIES = Queries(
         "xs + marks",
         "mark[true]",
         "rows[f > 0]",
+        # A cast without a conversion keeps an error value the value holds.
+        "r5.{a: 1 // 0, b: 2}.(b)",
+        "r5.{a: 1 // 0, b: 2}.{b}",
+        "r5.{a: 1 // 0, b: 2}.(7)",
+        "(r5.{a: 1 // 0, b: 2})!.b",
+        "rows.{a: 1 // 0, b: 2}.{b}",
+        "(zs.(1 // (it - 1)))![false]",
+        "count((zs.(1 // (it - 1)))!)",
+        "zs.(1 // (it - 1)) | count(it!)",
+        "(zs.(1 // (it - 1)))!.(5)",
         # Aggregates other than count take elements that are not optional.
         "sum(marks)",
         "min(marks)",

@@ -748,16 +748,6 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
         ),
         "does not take its operand",
     ),
-    "cast_if_is_not_optional_at_depth": (
-        lambda: lqp.CastNode(
-            wrap(NqlType(FLOAT, optional=False), (a,)),
-            ints(a),
-            conversion=_int_to_float(),
-            cast_if=True,
-            depth=0,
-        ),
-        "not optional at its depth",
-    ),
 }
 
 

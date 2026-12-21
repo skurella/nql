@@ -48,7 +48,10 @@ def _run(
     assert conforms(value, operand_type) is None
     catalog.register("xs", operand_type, value)
     operand = lqp.ScanNode(output_type=catalog.get_type("xs"), key="xs")
-    return RawExecutor(catalog).raw_value(cast_of(operand))
+    cast = cast_of(operand)
+    result = RawExecutor(catalog).raw_value(cast)
+    assert conforms(result, cast.output_type) is None
+    return result
 
 
 def _cast(
@@ -172,13 +175,15 @@ def test_a_conversion_that_drops_the_optional_makes_a_null_element_an_error_valu
 
 
 def test_a_conversion_at_depth_0_converts_the_elements_of_each_list() -> None:
-    error = ErrorValue("division by zero")
     value: Value = [[1], None, []]
     converted = _cast(
         INT, (_A, _OPTIONAL_B), value, depth=0, drops=False, conversion=_int_to_float()
     )
     assert converted == [[1.0], None, []]
-    # The value is one: an error value inside it is the result.
+
+
+def test_a_conversion_at_depth_0_gives_the_error_value_the_list_holds() -> None:
+    error = ErrorValue("division by zero")
     with_error: Value = [[1], None, [], error]
     converted = _cast(
         INT, (_A, _OPTIONAL_B), with_error, depth=0, drops=False, conversion=_int_to_float()
@@ -335,6 +340,28 @@ def test_a_failure_replaces_the_value_at_the_depth() -> None:
     assert _cast_floats((_A, _B), [[1.0], []], depth=0, cast_if=False) == [[1], []]
 
 
+def test_cast_if_keeps_an_error_value_at_depth_and_above() -> None:
+    error = ErrorValue("division by zero")
+    # At depth 1, an error value is its own element; the failing list is null.
+    assert _cast_floats((_A, _B), [[1.0], error, [0.5]], depth=1, cast_if=True) == [
+        [1],
+        error,
+        None,
+    ]
+    # An error value above the depth stays.
+    assert _cast_floats((_A, _B), error, depth=2, cast_if=True) == error
+
+
+def test_cast_if_at_depth_0_of_a_scalar() -> None:
+    assert _cast_floats((), 1.0, depth=0, cast_if=True) == 1
+    assert _cast_floats((), 0.5, depth=0, cast_if=True) is None
+
+
+def test_cast_if_with_three_axes_nulls_only_the_failing_value() -> None:
+    value: Value = [[[1.0], []], [[2.0], [0.5]], []]
+    assert _cast_floats((_A, _B, _A), value, depth=1, cast_if=True) == [[[1], []], None, []]
+
+
 def test_a_failure_gives_null_under_cast_if() -> None:
     value: Value = [[1.0, 2.0], [0.5, 3.0], []]
     assert _cast_floats((_A, _B), value, depth=1, cast_if=True) == [[1, 2], None, []]
@@ -364,7 +391,7 @@ def test_a_null_element_stays_null_beside_a_failure() -> None:
     assert _cast_floats((_A,), [None, 0.5], depth=0, cast_if=True, optional=True) is None
 
 
-def test_an_error_value_in_the_value_is_the_result_under_cast_if_too() -> None:
+def test_an_error_value_in_the_value_is_the_result_with_and_without_cast_if() -> None:
     error = ErrorValue("division by zero")
     for cast_if in (False, True):
         # An error value inside the value is the result.
@@ -381,7 +408,8 @@ def test_an_error_value_in_the_value_is_the_result_under_cast_if_too() -> None:
         ]
 
 
-def test_a_cast_without_a_conversion_fails_a_value_that_holds_an_error() -> None:
+def test_a_cast_without_a_conversion_keeps_a_value_that_holds_an_error() -> None:
     error = ErrorValue("division by zero")
-    assert _cast(FLOAT, (_OPTIONAL_A,), [1.0, error], depth=0, drops=True) == error
+    assert _cast(FLOAT, (_OPTIONAL_A,), [1.0, error], depth=0, drops=True) == [1.0, error]
     assert _cast(FLOAT, (_A,), [1.0, error], depth=1, drops=True, optional=True) == [1.0, error]
+    assert _cast(_STRUCT, (), {"f": error}, depth=0, drops=True, optional=True) == {"f": error}

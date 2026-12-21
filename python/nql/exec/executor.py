@@ -48,37 +48,6 @@ def _apply_per_row(
         ]
 
 
-def _convert_value(
-    value: Value, lists_below: int, conversion: Conversion | None, cast_if: bool
-) -> Value:
-    """`value`, present and holding `lists_below` levels of lists, converted as
-    one piece: each element by `conversion` (kept as it is when None), nulls
-    staying null. A value that holds an error value is that error value. When
-    an element fails to convert, the whole value is that failure's error
-    value, or null under `cast_if`."""
-    # A value that already holds an error value is that error value.
-    if (error := first_error(value)) is not None:
-        return error
-
-    # Each element converted on its own.
-    def convert_element(element: Value) -> Value:
-        if conversion is None:
-            return element
-        apply = conversion.apply
-        return attempt(lambda: apply(element))
-
-    # One element is converted directly; a list, element by element.
-    if lists_below == 0:
-        converted = convert_element(value)
-    else:
-        converted = _apply_per_row(lists_below, convert_element, value, skip_nulls_and_errors=True)
-
-    # A failure anywhere fails the whole value.
-    if (failure := first_error(converted)) is not None:
-        return None if cast_if else failure
-    return converted
-
-
 def _list_of(*elements: Value) -> Value:
     """A list literal's list in one row: its elements' values there, each
     kept as it is, null and error values included."""
@@ -230,6 +199,36 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     return _apply_per_row(context_depth, concatenate, value, skip_nulls_and_errors=True)
 
 
+def _convert(
+    value: Value, conversion: Conversion, depth: int, input_depth: int, cast_if: bool
+) -> Value:
+    """Once per row of the first `depth` axes, the value there converted as one
+    piece: each element, at every level of the `input_depth - depth` axes
+    below, by `conversion`, nulls staying null. A value that holds an error
+    value is that error value. When an element fails to convert, the whole
+    value is that failure's error value, or null under `cast_if`."""
+
+    def convert_element(element: Value) -> Value:
+        return attempt(lambda: conversion.apply(element))
+
+    def convert_whole(whole: Value) -> Value:
+        # A value that already holds an error value is that error value.
+        if (error := first_error(whole)) is not None:
+            return error
+
+        # Each element converted on its own; nulls stay.
+        converted = _apply_per_row(
+            input_depth - depth, convert_element, whole, skip_nulls_and_errors=True
+        )
+
+        # A failure anywhere fails the whole value.
+        if (failure := first_error(converted)) is not None:
+            return None if cast_if else failure
+        return converted
+
+    return _apply_per_row(depth, convert_whole, value, skip_nulls_and_errors=True)
+
+
 def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) -> Value:
     """Once per row of the aggregate's enclosing context K, the first
     `context_depth` axes, reduces the list there with `signature.apply`: its
@@ -370,14 +369,13 @@ class Executor:
                     error = ErrorValue(f"'{target}' is not optional, but found null")
                     checked = _null_as_error(operand_value, depth, error)
 
-                # The value at `depth`, per row of the first `depth` axes,
-                # converted as one; a null there passes through.
-                lists_below = len(cardinality_of(operand.output_type)) - depth
+                # Without a conversion the value is kept.
+                if conversion is None:
+                    return checked
 
-                def convert_value(value: Value) -> Value:
-                    return _convert_value(value, lists_below, conversion, cast_if)
-
-                return _apply_per_row(depth, convert_value, checked, skip_nulls_and_errors=True)
+                # The value at `depth` converted as a whole.
+                input_depth = len(cardinality_of(operand.output_type))
+                return _convert(checked, conversion, depth, input_depth, cast_if)
             case lqp.CoalesceNode(value=value, fallback=fallback):
                 return _apply_per_row(
                     len(cardinality_of(node.output_type)),

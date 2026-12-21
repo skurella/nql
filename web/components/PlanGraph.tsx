@@ -80,7 +80,7 @@ function zipped(node: PlanGraphNode): string[] {
 }
 
 /** The kind as the text plan spells it: a `cast_if` cast reads `cast?`. */
-function kindText(node: PlanGraphNode): string {
+function kindLabel(node: PlanGraphNode): string {
   return node.kind === "cast" && node.cast_if ? "cast?" : node.kind;
 }
 
@@ -97,7 +97,7 @@ function detailText(node: PlanGraphNode): string {
 
 function nodeText(node: PlanGraphNode): string {
   const detail = nodeDetail(node);
-  const kind = kindText(node);
+  const kind = kindLabel(node);
   const text = detail !== undefined ? `${kind} ${detail}` : kind;
   return text.length > MAX_CHARS ? text.slice(0, MAX_CHARS - 1) + "…" : text;
 }
@@ -330,7 +330,7 @@ function alignmentFocus(graph: PlanGraphData, name: string): AlignmentFocus {
 }
 
 function nodeLabel(node: PlanGraphNode): string {
-  return `${node.id} ${kindText(node)}${detailText(node)}`;
+  return `${node.id} ${kindLabel(node)}${detailText(node)}`;
 }
 
 /** The trace strip as one sentence, for screen readers. */
@@ -347,7 +347,7 @@ function NodeList({ ids, byId }: { ids: number[]; byId: Map<number, PlanGraphNod
     return (
       <span key={id}>
         {i > 0 ? ", " : null}
-        <span className="pgPlanSelectedId">{node.id}</span> {kindText(node)}
+        <span className="pgPlanSelectedId">{node.id}</span> {kindLabel(node)}
         <Detail node={node} />
       </span>
     );
@@ -609,6 +609,7 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
             const left = x - width / 2;
             const top = y - NODE_H / 2;
             const idX = left + PAD_X + ID_D / 2;
+            const kind = kindLabel(node);
             return (
               <g
                 key={node.id}
@@ -621,7 +622,7 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
                 }
                 tabIndex={0}
                 role="button"
-                aria-label={`${node.id}: ${kindText(node)}${detailText(node)}`}
+                aria-label={`${node.id}: ${kind}${detailText(node)}`}
                 aria-pressed={selected === node.id}
                 onClick={() => toggle(node.id)}
                 onPointerEnter={(e) => {
@@ -652,9 +653,9 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
                 </text>
                 <text className="pgPlanLabel" x={left + PAD_X + ID_D + ID_GAP} y={y} fontSize={FONT} dominantBaseline="central">
                   {/* A lift's `at` reads with its kind; the zipped alignments follow as chips. */}
-                  <tspan className="pgPlanKind">{zipped(node).length > 0 ? text : kindText(node)}</tspan>
-                  {zipped(node).length === 0 && text.length > kindText(node).length ? (
-                    <tspan className="pgPlanDetail">{text.slice(kindText(node).length)}</tspan>
+                  <tspan className="pgPlanKind">{zipped(node).length > 0 ? text : kind}</tspan>
+                  {zipped(node).length === 0 && text.length > kind.length ? (
+                    <tspan className="pgPlanDetail">{text.slice(kind.length)}</tspan>
                   ) : null}
                 </text>
               </g>
@@ -743,7 +744,7 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
         <div className="pgPlanSelected pgPlanDetails">
           <div className="pgPlanDetailsHead">
             <span>
-              <span className="pgPlanSelectedId">{selectedNode.id}</span> {kindText(selectedNode)}
+              <span className="pgPlanSelectedId">{selectedNode.id}</span> {kindLabel(selectedNode)}
               <Detail node={selectedNode} />
             </span>
             <TypeWithAlignments node={selectedNode.type_tree} />
