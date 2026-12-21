@@ -63,6 +63,9 @@ interface State {
   // How many `(` of a cast target are open (`x::list(list(int))`); the names
   // inside are types too.
   castDepth: number;
+  // The previous significant token closed a cast target's last `(`, so a `?`
+  // that follows is the target's: `x::list(int)?`.
+  closedCast: boolean;
   // The previous significant token ends an operand, so `and`/`or` are
   // operators; anywhere else they are names (`{and}`, `{x: or + 1}`).
   afterOperand: boolean;
@@ -98,10 +101,13 @@ function token(stream: StringStream, state: State): NqlToken | null {
 }
 
 function significantToken(stream: StringStream, state: State): NqlToken {
-  const { afterDot, afterCast, castCall, afterOperand } = state;
+  const { afterDot, afterCast, castCall, closedCast, afterOperand } = state;
   state.afterDot = false;
   state.afterCast = false;
   state.castCall = false;
+  state.closedCast = false;
+
+  if (closedCast && stream.match(/^\?(?!\?)/)) return "castType";
 
   if (stream.match(FLOAT) || stream.match(/^\d+/)) return "number";
   if (stream.peek() === '"') {
@@ -148,7 +154,10 @@ function significantToken(stream: StringStream, state: State): NqlToken {
     // The parentheses of a cast target: `(` opens it after `::` or a target's
     // call name, or inside it; `)` closes one.
     if (bracket === "(" && (afterCast || castCall || state.castDepth > 0)) state.castDepth++;
-    if (bracket === ")" && state.castDepth > 0) state.castDepth--;
+    if (bracket === ")" && state.castDepth > 0) {
+      state.castDepth--;
+      state.closedCast = state.castDepth === 0;
+    }
     return "bracket";
   }
   if (stream.eat(".")) {
@@ -160,7 +169,7 @@ function significantToken(stream: StringStream, state: State): NqlToken {
   return "invalid";
 }
 
-const startState = (): State => ({ afterDot: false, afterCast: false, castCall: false, castDepth: 0, afterOperand: false });
+const startState = (): State => ({ afterDot: false, afterCast: false, castCall: false, castDepth: 0, closedCast: false, afterOperand: false });
 
 const nqlStreamParser: StreamParser<State> = {
   name: "nql",
