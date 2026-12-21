@@ -50,8 +50,18 @@
 // lexer takes the longest match, so `x!=0` is `x != 0` and `t??` is `t ??`.
 ?base: postfix "!" -> assert_present
      | postfix "?" -> optional_type
+     | postfix "::" cast_target -> cast
+     | postfix "::?" cast_target -> cast_if
      | base LSQB [binder] expression "]" -> bracket
      | atom
+// `x::T` converts `x` to the type `T`, which is an atom followed by any
+// number of `?`: `x::int?` is `x::(int?)`. `x::?T` gives null where `x`
+// does not convert. Both take everything before them, as `!` does. The `?`
+// after a target is a shift/reduce conflict that the parser resolves as
+// shift, so it belongs to the target.
+?cast_target: atom
+            | cast_target "?" -> optional_type
+
 ?body: bracketed_step body -> dot
      | bracketed_step
 // Inside a body, `[p]` applies to the step on its left: `x.a[p]` is

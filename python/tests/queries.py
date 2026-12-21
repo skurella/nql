@@ -2002,6 +2002,18 @@ CAST_QUERIES = Queries(
 )
 
 
+EXPLICIT_CAST_QUERIES = Queries(
+    "explicit_casts",
+    CASTS,
+    [
+        # Casts parse, and are not implemented yet.
+        "rows.(mark::float)",
+        "rows.(code::?int)",
+        "rows.mark::list(float)?",
+        "rows.{mark::text}",
+    ],
+)
+
 LIST_LITERAL_QUERIES = Queries(
     "list_literals",
     CASTS,

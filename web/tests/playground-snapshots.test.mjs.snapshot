@@ -13317,6 +13317,38 @@ hover (none)
 
 `;
 
+exports[`python/tests/queries.py > explicit_casts 1`] = `
+
+query "rows.(mark::float)"
+error annotation at 6-17: "casts are not implemented yet"
+  1 | rows.(mark::float)
+    |       ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.(code::?int)"
+error annotation at 6-16: "casts are not implemented yet"
+  1 | rows.(code::?int)
+    |       ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.mark::list(float)?"
+error annotation at 0-23: "casts are not implemented yet"
+  1 | rows.mark::list(float)?
+    | ^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.{mark::text}"
+error annotation at 6-16: "casts are not implemented yet"
+  1 | rows.{mark::text}
+    |       ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+`;
+
 exports[`python/tests/queries.py > filter 1`] = `
 
 query "students[cohort >= 2024]"
