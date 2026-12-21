@@ -5,14 +5,13 @@ can hold kernels."""
 
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from nql.errors import ExecutionError
-from nql.functions.signatures import Signature, bind_signatures, check_signatures
-from nql.types.catalog import TypeCatalog
-from nql.types.type import NqlType
+from nql.functions.patterns import ListPattern, ResultPattern
+from nql.functions.signatures import CallSignature, Signature, bind_signatures, check_signatures
+from nql.types.element import PrimitiveType
 from nql.values import ErrorValue, Value
 
 
@@ -31,6 +30,16 @@ def attempt(compute: Callable[[], Value]) -> Value:
 type ScalarApply = Callable[..., Value]
 type AggregateApply = Callable[[list[Value]], Value]
 
+# A scalar function's signatures have primitives for patterns; an aggregate's
+# parameter is a list pattern and its result a primitive, an optional one or a variable.
+type ScalarSignature = Signature[ScalarOp, ScalarApply, PrimitiveType, PrimitiveType]
+type AggregateSignature = Signature[Aggregate, AggregateApply, ListPattern, ResultPattern]
+type ScalarCallSignature = CallSignature[ScalarOp, ScalarApply, PrimitiveType, PrimitiveType]
+type AggregateCallSignature = CallSignature[Aggregate, AggregateApply, ListPattern, ResultPattern]
+
+# The name of the one parameter of an aggregate or unary operator, its operand.
+OPERAND = "operand"
+
 
 @dataclass(frozen=True)
 class ScalarOp:
@@ -48,7 +57,7 @@ class ScalarOp:
     error value."""
 
     name: str
-    signatures: tuple[Signature[ScalarOp, ScalarApply], ...]
+    signatures: tuple[ScalarSignature, ...]
     takes_null_and_error_elements: bool = field(kw_only=True)
 
     def __post_init__(self) -> None:
@@ -57,41 +66,22 @@ class ScalarOp:
 
 
 @dataclass(frozen=True)
-class Aggregate(ABC):
+class Aggregate:
     """An aggregate: it folds a list to one value, through the
-    implementation of its signature for the list's elements
-    (`signature_for`). `takes_error_elements` says whether the
+    implementation of its signature for the list's type. Each signature has
+    one parameter, a list pattern. `takes_error_elements` says whether the
     implementation gets elements that are error values and decides itself
     what they mean, as `count`, `any` and `all` do; otherwise an error
     element makes the aggregate that error. An implementation that raises
     ExecutionError or OverflowError gives an error value."""
 
     name: str
+    signatures: tuple[AggregateSignature, ...]
     takes_error_elements: bool = field(kw_only=True)
 
-    @abstractmethod
-    def signature_for(
-        self, element: NqlType, type_catalog: TypeCatalog
-    ) -> AggregateSignature | str:
-        """The aggregate's signature for `element`, the type of one element of
-        the folded list, or a message saying why there is
-        none. The signature's `element` is the one it takes: `element` itself,
-        or, where `element` must be converted first by a conversion
-        `type_catalog` declares implicit (`avg` of ints), the type it is
-        converted to."""
-
-
-@dataclass(frozen=True)
-class AggregateSignature:
-    """An aggregate's signature for one type of element, which
-    `Aggregate.signature_for` gives and an `AggregateNode` holds: the
-    aggregate that declares it, the type of one element it folds (after an
-    implicit cast where there is one), the type of the result, one per row
-    of the enclosing context, and the implementation. Unlike a declared
-    `Signature` it holds whole types: the element may be a list, a struct or optional (`count`),
-    and the result says whether it is optional (`min` of an empty list)."""
-
-    declared_by: Aggregate
-    element: NqlType
-    result: NqlType
-    apply: AggregateApply
+    def __post_init__(self) -> None:
+        check_signatures(self.name, self.signatures, minimum=1, maximum=1)
+        for signature in self.signatures:
+            names = tuple(parameter.name for parameter in signature.parameters)
+            assert names == (OPERAND,), f"{self.name}: signature names {names}, not ({OPERAND!r},)"
+        bind_signatures(self, self.signatures)

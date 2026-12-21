@@ -8,7 +8,7 @@ from nql.exec.executor import Executor
 from nql.functions import default_catalog
 from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import ScalarFunction
-from nql.functions.kernels import ScalarApply, ScalarOp
+from nql.functions.kernels import ScalarSignature
 from nql.functions.signatures import Signature
 from nql.planner import ast, lqp
 from nql.planner.lqp.builder import Builder
@@ -244,8 +244,8 @@ def test_coalesce_where_each_side_converts_to_the_other_is_ambiguous(parser: Par
 
 def test_a_tie_between_operator_signatures_is_ambiguous(parser: Parser) -> None:
     """With `int -> float` and `int -> decimal` both implicit,
-    `1 + 1` fits `+` on floats and on decimals alike."""
-    float_and_decimal: tuple[Signature[ScalarOp, ScalarApply], ...] = (
+    `1 + 1` matches `+` on floats and on decimals alike."""
+    float_and_decimal: tuple[ScalarSignature, ...] = (
         Signature(positional(left=FLOAT, right=FLOAT), FLOAT, _identity_binary),
         Signature(positional(left=_DECIMAL, right=_DECIMAL), _DECIMAL, _identity_binary),
     )
@@ -257,13 +257,13 @@ def test_a_tie_between_operator_signatures_is_ambiguous(parser: Parser) -> None:
         _build("1 + 1", parser, functions=functions, type_catalog=type_catalog)
     plan = _build("1 + 1.5", parser, functions=functions, type_catalog=type_catalog)
     assert isinstance(plan, lqp.FunctionNode)
-    assert plan.signature.parameter_types == (FLOAT, FLOAT)
+    assert plan.signature.parameter_types == (NqlType(FLOAT, optional=False),) * 2
 
 
 def test_a_tie_between_signatures_of_a_function_called_by_name_is_ambiguous(
     parser: Parser,
 ) -> None:
-    float_and_decimal: tuple[Signature[ScalarOp, ScalarApply], ...] = (
+    float_and_decimal: tuple[ScalarSignature, ...] = (
         Signature(positional(left=FLOAT, right=FLOAT), FLOAT, _identity_binary),
         Signature(positional(left=_DECIMAL, right=_DECIMAL), _DECIMAL, _identity_binary),
     )

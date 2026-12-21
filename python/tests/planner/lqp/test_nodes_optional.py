@@ -6,21 +6,19 @@ from typing import Any
 import pytest
 
 from nql.functions.declarations import AggregateFunction
-from nql.functions.default_catalog import FUNCTION_CATALOG, SCALAR_FUNCTIONS
-from nql.functions.kernels import (
-    AggregateSignature,
-    ScalarApply,
-    ScalarOp,
-)
-from nql.functions.signatures import Signature
+from nql.functions.default_catalog import FUNCTION_CATALOG
 from nql.planner import lqp
 from nql.types.cardinality import Alignment, Axis, Minted
 from nql.types.catalog import Conversion
 from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
-from nql.types.element import BOOL, ElementType, FieldDef, StructType
+from nql.types.element import BOOL, FieldDef, StructType
 from nql.types.type import NqlType, wrap
 from tests.catalogs import table_alignment
-from tests.functions.signature_lookup import declared_signature
+from tests.functions.signature_lookup import (
+    aggregate_signature,
+    binary_signature,
+    unary_signature,
+)
 
 a = table_alignment()
 b = table_alignment()
@@ -45,29 +43,6 @@ def _int_to_float() -> Conversion:
     conversion = TYPE_CATALOG.conversion(INT, FLOAT)
     assert conversion is not None
     return conversion
-
-
-def _binary_signature(
-    name: str, left: ElementType, right: ElementType
-) -> Signature[ScalarOp, ScalarApply]:
-    signature = declared_signature(SCALAR_FUNCTIONS[name].signatures, (left, right))
-    assert signature is not None
-    return signature
-
-
-def _unary_signature(name: str, operand: ElementType) -> Signature[ScalarOp, ScalarApply]:
-    signature = declared_signature(SCALAR_FUNCTIONS[name].signatures, (operand,))
-    assert signature is not None
-    return signature
-
-
-def _aggregate_signature(function: AggregateFunction, element: ElementType) -> AggregateSignature:
-    """`function`'s signature for an element of type `element`."""
-    match function.signature_for(NqlType(element, optional=False), TYPE_CATALOG):
-        case AggregateSignature() as signature:
-            return signature
-        case str(message):
-            raise AssertionError(message)
 
 
 def ints(*axes: Axis, optional: bool = False) -> lqp.ScanNode:
@@ -97,10 +72,10 @@ def _int(*axes: Axis, optional: bool = False) -> NqlType:
 
 VIOLATIONS: dict[str, Callable[[], object]] = {
     "unary_drops_optional": lambda: lqp.FunctionNode(
-        _int(), _unary_signature("-", INT), (ints(optional=True),)
+        _int(), unary_signature("-", INT), (ints(optional=True),)
     ),
     "binary_drops_optional": lambda: lqp.FunctionNode(
-        _int(), _binary_signature("+", INT, INT), (ints(optional=True), ints())
+        _int(), binary_signature("+", INT, INT), (ints(optional=True), ints())
     ),
     "field_access_drops_optional": lambda: lqp.FieldAccessNode(_int(), rows(optional=True), "x"),
     "lift_drops_optional": lambda: lqp.LiftNode(
@@ -117,10 +92,10 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         _int(_axis(b)), ints(_axis(a)), bools(_axis(a), optional=True)
     ),
     "aggregate_of_optional_list_is_present": lambda: lqp.AggregateNode(
-        _int(), _aggregate_signature(_sum(), INT), ints(_axis(a, optional=True))
+        _int(), aggregate_signature(_sum(), INT), ints(_axis(a, optional=True))
     ),
     "aggregate_folds_optional_elements": lambda: lqp.AggregateNode(
-        _int(), _aggregate_signature(_sum(), INT), ints(_axis(a), optional=True)
+        _int(), aggregate_signature(_sum(), INT), ints(_axis(a), optional=True)
     ),
     "flatten_of_optional_list_is_present": lambda: lqp.FlattenNode(
         _int(_axis(Alignment(Minted.ROWS))), ints(_axis(a, optional=True), _axis(b))
@@ -132,14 +107,14 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         _int(_axis(Alignment(Minted.ROWS), optional=True)), ints(_axis(a), _axis(b))
     ),
     "aggregate_output_optional": lambda: lqp.AggregateNode(
-        _int(optional=True), _aggregate_signature(_sum(), INT), ints(_axis(a))
+        _int(optional=True), aggregate_signature(_sum(), INT), ints(_axis(a))
     ),
     "min_output_present": lambda: lqp.AggregateNode(
-        _int(), _aggregate_signature(_aggregate("min"), INT), ints(_axis(a))
+        _int(), aggregate_signature(_aggregate("min"), INT), ints(_axis(a))
     ),
     "count_of_optional_list_is_present": lambda: lqp.AggregateNode(
         _int(),
-        _aggregate_signature(_aggregate("count"), INT),
+        aggregate_signature(_aggregate("count"), INT),
         ints(_axis(a, optional=True)),
     ),
     "projection_of_an_optional_value_output_present": lambda: lqp.ProjectionNode(

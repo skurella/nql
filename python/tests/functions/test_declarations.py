@@ -1,22 +1,26 @@
 import pytest
 
 from nql.catalog import SchemaCatalog
-from nql.errors import AnnotationError, ExecutionError
+from nql.errors import AnnotationError, ExecutionError, UnsupportedError
 from nql.exec.executor import Executor
 from nql.functions import default_catalog
 from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import (
+    AggregateFunction,
     GroupFunction,
-    ListFunction,
-    ScalarAggregateFunction,
+    ParametersListFunction,
     ScalarFunction,
 )
-from nql.functions.default_catalog import FUNCTION_CATALOG
+from nql.functions.default_catalog import FUNCTION_CATALOG, LIST_FUNCTIONS
+from nql.functions.patterns import ListPattern
 from nql.functions.signatures import (
     Default,
+    NoSignature,
     Parameter,
     PassedBy,
     Signature,
+    SignatureChoice,
+    choose_signature,
     named_parameter,
     positional_parameter,
 )
@@ -24,11 +28,13 @@ from nql.planner.lqp import LQPNode
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from nql.types.cardinality import Alignment, CatalogEntry
-from nql.types.default_catalog import FLOAT, INT
-from nql.types.element import FieldDef, ListType, StructType
+from nql.types.catalog import Conversion
+from nql.types.default_catalog import FLOAT, INT, TEXT, DefaultTypeCatalog
+from nql.types.element import FieldDef, ListType, PrimitiveType, StructType
 from nql.types.type import NqlType, cardinality_of, element_of
 from nql.values import Value
-from tests.functions.signature_lookup import positional
+from tests.catalogs import build_optional_catalog, build_university_catalog
+from tests.functions.signature_lookup import list_of, positional
 
 
 def _fold(values: list[Value]) -> Value:
@@ -43,30 +49,7 @@ def _add(left: Value, right: Value) -> Value:
     return None
 
 
-def test_an_aggregate_declaring_an_element_type_twice_is_rejected() -> None:
-    with pytest.raises(AssertionError, match="declared twice"):
-        ScalarAggregateFunction(
-            "sum",
-            signatures=(
-                Signature(positional(operand=INT), INT, _fold),
-                Signature(positional(operand=INT), FLOAT, _fold),
-            ),
-            optional_result=False,
-            takes_error_elements=False,
-        )
-
-
-def test_an_aggregate_s_signature_names_its_parameter_as_the_aggregate_does() -> None:
-    with pytest.raises(AssertionError, match="signature names"):
-        ScalarAggregateFunction(
-            "sum",
-            signatures=(Signature(positional(element=INT), INT, _fold),),
-            optional_result=False,
-            takes_error_elements=False,
-        )
-
-
-def test_a_scalar_function_gives_the_parameters_of_its_signatures() -> None:
+def test_a_scalar_function_gives_the_parameters_of_each_of_its_signatures() -> None:
     function = ScalarFunction(
         "-",
         signatures=(
@@ -77,9 +60,9 @@ def test_a_scalar_function_gives_the_parameters_of_its_signatures() -> None:
         takes_null_and_error_elements=False,
     )
     assert function.signatures_parameters() == (
-        (positional_parameter("operand", INT),),
-        (positional_parameter("left", INT), positional_parameter("right", INT)),
-        (positional_parameter("left", FLOAT), positional_parameter("right", FLOAT)),
+        positional(operand=INT),
+        positional(left=INT, right=INT),
+        positional(left=FLOAT, right=FLOAT),
     )
 
 
@@ -89,8 +72,8 @@ def test_a_list_function_gives_the_one_list_of_its_parameters() -> None:
     assert function.signatures_parameters() == (GroupFunction.parameters,)
 
 
-def _list_function_declaring(*parameters: Parameter[None]) -> type[ListFunction]:
-    return type("Declared", (ListFunction,), {"parameters": parameters})
+def _list_function_declaring(*parameters: Parameter[None]) -> type[ParametersListFunction]:
+    return type("Declared", (ParametersListFunction,), {"parameters": parameters})
 
 
 def test_a_list_function_declaring_a_parameter_name_twice_is_rejected() -> None:
@@ -284,3 +267,116 @@ def test_a_scalar_function_of_three_arguments_gives_an_error_value_as_an_error(
 ) -> None:
     with pytest.raises(ExecutionError, match=message):
         _run(parser, query)
+
+
+# --- AggregateFunction.build: the reason no signature matches ---------------------
+
+
+def _error(parser: Parser, query: str, catalog: SchemaCatalog) -> str:
+    """The message of the error the LQP builder raises for `query` on
+    `catalog`."""
+    with pytest.raises((AnnotationError, UnsupportedError)) as raised:
+        Builder(catalog, FUNCTION_CATALOG).build(parser.parse(query))
+    return str(raised.value)
+
+
+_NOT_SUPPORTED = "aggregate '{}' not supported for this type"
+_EACH_A_LIST = (
+    "aggregate '{0}' takes a list of scalar elements, but each element here is a list;"
+    " flatten first: {0}(flatten(...))"
+)
+_ELEMENTS_OPTIONAL = "aggregate '{}' takes a list of elements that are not optional"
+
+
+@pytest.mark.parametrize(
+    ("op_name", "query"),
+    [
+        ("sum", "sum(courses.lectures.title)"),
+        ("min", "min(courses.lectures.title)"),
+        ("max", "max(courses.lectures.title)"),
+        ("avg", "avg(courses.lectures.title)"),
+        ("any", "any(courses.lectures.week)"),
+        ("all", "all(courses.lectures.week)"),
+    ],
+)
+def test_a_call_of_the_wrong_element_type_says_not_supported(
+    parser: Parser, op_name: str, query: str
+) -> None:
+    assert _error(parser, query, build_university_catalog()) == _NOT_SUPPORTED.format(op_name)
+
+
+@pytest.mark.parametrize(
+    ("op_name", "query"),
+    [
+        ("sum", "sum(courses.lectures.week)"),
+        ("min", "min(courses.lectures.week)"),
+        ("max", "max(courses.lectures.week)"),
+        ("avg", "avg(courses.lectures.week)"),
+        ("any", "any(courses.lectures.(week > 1))"),
+        ("all", "all(courses.lectures.(week > 1))"),
+    ],
+)
+def test_a_call_whose_elements_are_lists_says_to_flatten(
+    parser: Parser, op_name: str, query: str
+) -> None:
+    assert _error(parser, query, build_university_catalog()) == _EACH_A_LIST.format(op_name)
+
+
+@pytest.mark.parametrize(
+    ("op_name", "query"),
+    [
+        ("sum", "sum(marks)"),
+        ("min", "min(marks)"),
+        ("max", "max(marks)"),
+        ("avg", "avg(marks)"),
+        ("any", "any(marks.(it > 6))"),
+        ("all", "all(marks.(it > 6))"),
+    ],
+)
+def test_a_call_whose_elements_are_optional_says_so(
+    parser: Parser, op_name: str, query: str
+) -> None:
+    assert _error(parser, query, build_optional_catalog()) == _ELEMENTS_OPTIONAL.format(op_name)
+
+
+def _identity(value: Value) -> Value:
+    return value
+
+
+def test_a_tie_between_signatures_is_ambiguous(parser: Parser) -> None:
+    """With `int -> float` and `int -> decimal` both implicit,
+    `avg` of ints matches the float and the decimal signature alike."""
+    decimal = PrimitiveType("decimal")
+    type_catalog = DefaultTypeCatalog(
+        primitives=(INT, FLOAT, TEXT, decimal),
+        conversions=(
+            Conversion(INT, FLOAT, implicit=True, apply=_identity),
+            Conversion(INT, decimal, implicit=True, apply=_identity),
+        ),
+    )
+    avg = AggregateFunction(
+        "avg",
+        signatures=(
+            Signature(positional(operand=ListPattern(FLOAT)), FLOAT, _fold),
+            Signature(positional(operand=ListPattern(decimal)), decimal, _fold),
+        ),
+        takes_error_elements=False,
+    )
+    ints = (list_of(INT),)
+    assert choose_signature(avg.signatures, ints, type_catalog) is NoSignature.TIE
+    # An exact decimal resolves despite the tie: it needs no conversion.
+    decimals = (list_of(decimal),)
+    match choose_signature(avg.signatures, decimals, type_catalog):
+        case SignatureChoice(signature=signature):
+            assert signature.result == NqlType(decimal, optional=False)
+        case other:
+            raise AssertionError(other)
+    catalog = SchemaCatalog()
+    catalog.register("ints", list_of(INT), [1, 2])
+    functions = FunctionCatalog({**LIST_FUNCTIONS, "avg": avg})
+    with pytest.raises(AnnotationError) as raised:
+        Builder(catalog, functions, type_catalog).build(parser.parse("avg(ints)"))
+    assert str(raised.value) == (
+        "aggregate 'avg' is ambiguous for this type:"
+        " several signatures need the same number of conversions"
+    )
