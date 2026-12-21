@@ -1556,6 +1556,16 @@ OPTIONAL_QUERIES = Queries(
         "group(xs.{a: it, b: 1 // (it - 2), c: it}, by: {a}, into: {s: sum(c)})",
         "{n: count(xs), s: xs.(1 // (it - 2))}",
         "(xs.(1 // (it - 2)))[it > 0]",
+        # These pass an error value through a cast without a conversion
+        # (`x!`, or an optional step's frames).
+        "r5.{a: 1 // 0, b: 2}.(b)",
+        "r5.{a: 1 // 0, b: 2}.{b}",
+        "(r5.{a: 1 // 0, b: 2})!.b",
+        "rows.{a: 1 // 0, b: 2}.{b}",
+        "(zs.(1 // (it - 1)))![false]",
+        "count((zs.(1 // (it - 1)))!)",
+        "zs.(1 // (it - 1)) | count(it!)",
+        "(zs.(1 // (it - 1)))!.(5)",
         # A step on a list that fails as a whole fails: its rows are unknown.
         "people.(scores!).(5)",
         "flatten(people.(scores!))",
