@@ -200,11 +200,11 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
 
 
 def _convert(
-    value: Value, conversion: Conversion, depth: int, input_depth: int, cast_if: bool
+    value: Value, conversion: Conversion, depth: int, input_depth: int, *, cast_if: bool
 ) -> Value:
-    """Once per row of the first `depth` axes, the value there converted as one
-    piece: each element, at every level of the `input_depth - depth` axes
-    below, by `conversion`, nulls staying null. A value that holds an error
+    """Once per row of the first `depth` axes, the value there converted as a
+    whole: each element in the `input_depth - depth` list levels below it, by
+    `conversion`, nulls staying null. A value that holds an error
     value is that error value. When an element fails to convert, the whole
     value is that failure's error value, or null under `cast_if`."""
 
@@ -375,7 +375,7 @@ class Executor:
 
                 # The value at `depth` converted as a whole.
                 input_depth = len(cardinality_of(operand.output_type))
-                return _convert(checked, conversion, depth, input_depth, cast_if)
+                return _convert(checked, conversion, depth, input_depth, cast_if=cast_if)
             case lqp.CoalesceNode(value=value, fallback=fallback):
                 return _apply_per_row(
                     len(cardinality_of(node.output_type)),

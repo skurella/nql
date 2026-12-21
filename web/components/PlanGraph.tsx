@@ -81,7 +81,7 @@ function zipped(node: PlanGraphNode): string[] {
 
 /** The kind as the text plan spells it: a `cast_if` cast reads `cast?`. */
 function kindLabel(node: PlanGraphNode): string {
-  return node.kind === "cast" && node.cast_if ? "cast?" : node.kind;
+  return node.cast_if ? "cast?" : node.kind;
 }
 
 /** The words after the kind: the node's detail, or `at` before a lift's zipped alignments. */

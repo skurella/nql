@@ -7,11 +7,9 @@ from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from nql.types.cardinality import Axis
-from nql.types.catalog import Conversion
-from nql.types.default_catalog import FLOAT, INT
+from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
 from nql.types.element import FieldDef, StructType
 from nql.types.type import NqlType, wrap
-from nql.values import Value
 from tests.catalogs import build_optional_catalog, table_alignment
 
 
@@ -57,36 +55,32 @@ def test_a_cast_without_a_conversion_shows_its_target(parser: Parser) -> None:
     assert "cast %0 to struct{f: int}" in format_lqp(root)
 
 
-def _to_int(value: Value) -> Value:
-    assert type(value) is float
-    return int(value)
-
-
 def test_a_cast_if_prints_a_question_mark_after_cast() -> None:
     outer = Axis(table_alignment(), optional=False)
     inner = Axis(table_alignment(), optional=False)
-    conversion = Conversion(FLOAT, INT, implicit=False, apply=_to_int)
+    conversion = TYPE_CATALOG.conversion(INT, FLOAT)
+    assert conversion is not None
 
     # At depth 1 of two axes, the target is the inner list.
-    lists = lqp.ScanNode(output_type=wrap(NqlType(FLOAT, optional=False), (outer, inner)), key="xs")
+    lists = lqp.ScanNode(output_type=wrap(NqlType(INT, optional=False), (outer, inner)), key="xs")
     at_list = lqp.CastNode(
         output_type=wrap(
-            NqlType(INT, optional=False), (outer, Axis(inner.alignment, optional=True))
+            NqlType(FLOAT, optional=False), (outer, Axis(inner.alignment, optional=True))
         ),
         operand=lists,
         conversion=conversion,
         cast_if=True,
         depth=1,
     )
-    assert "cast? %0 to list(int)? :" in format_lqp(at_list)
+    assert "cast? %0 to list(float)? :" in format_lqp(at_list)
 
     # At the element of one axis, the target is the element.
-    elements = lqp.ScanNode(output_type=wrap(NqlType(FLOAT, optional=False), (outer,)), key="ys")
+    elements = lqp.ScanNode(output_type=wrap(NqlType(INT, optional=False), (outer,)), key="ys")
     at_element = lqp.CastNode(
-        output_type=wrap(NqlType(INT, optional=True), (outer,)),
+        output_type=wrap(NqlType(FLOAT, optional=True), (outer,)),
         operand=elements,
         conversion=conversion,
         cast_if=True,
         depth=1,
     )
-    assert "cast? %0 to int? :" in format_lqp(at_element)
+    assert "cast? %0 to float? :" in format_lqp(at_element)

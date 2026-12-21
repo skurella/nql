@@ -5723,38 +5723,6 @@
     5
   '''
 # ---
-# name: test_optional[r5.{a: 1 // 0, b: 2}.(7)]
-  '''
-  query: r5.{a: 1 // 0, b: 2}.(7)
-  ast:
-    dot @0:24
-      name_ref "r5" @0:2
-      dot @0:24
-        struct_projection @0:20
-          struct @3:20
-            named_field "a" @4:13
-              binary_expr // @7:13
-                literal 1 @7:8
-                literal 0 @12:13
-            named_field "b" @15:19
-              literal 2 @18:19
-        value_projection @0:24
-          literal 7 @22:23
-  type: int?
-  plan:
-    %0 = literal 7 : int
-    %1 = literal 1 : int
-    %2 = literal 0 : int
-    %3 = function // (%1, %2) : int
-    %4 = literal 2 : int
-    %5 = struct {a: %3, b: %4} : {a: int, b: int}
-    %6 = scan 'r5' : {f: int}?
-    %7 = projection %5 over %6 depth 0 : {a: int, b: int}?
-    %8 = projection %0 over %7 depth 0 : int?
-  result:
-    7
-  '''
-# ---
 # name: test_optional[r5.{a: 1 // 0, b: 2}.(b)]
   '''
   query: r5.{a: 1 // 0, b: 2}.(b)

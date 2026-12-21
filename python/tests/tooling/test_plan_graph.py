@@ -10,16 +10,10 @@ from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from nql.tooling.plan_graph import lqp_graph
 from nql.types.cardinality import Axis
-from nql.types.catalog import Conversion
-from nql.types.default_catalog import FLOAT, INT
+from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
 from nql.types.type import NqlType, wrap
-from nql.values import Value
 from tests.catalogs import build_optional_catalog, table_alignment
-
-
-def _to_int(value: Value) -> Value:
-    assert type(value) is float
-    return int(value)
+from tests.plan_checks import check_graph_matches_text_plan
 
 
 def build(source: str, catalog: SchemaCatalog) -> tuple[str, dict[str, Any]]:
@@ -52,24 +46,25 @@ def test_an_implicit_cast_shows_its_target(catalog: SchemaCatalog) -> None:
     assert (cast["cast_if"], cast["depth"]) == (False, 0)
 
 
-def test_a_cast_if_shows_its_kind_target_and_depth() -> None:
+def test_a_cast_if_exports_its_target_cast_if_and_depth() -> None:
+    conversion = TYPE_CATALOG.conversion(INT, FLOAT)
+    assert conversion is not None
     outer = Axis(table_alignment(), optional=False)
     inner = Axis(table_alignment(), optional=False)
-    operand = lqp.ScanNode(
-        output_type=wrap(NqlType(FLOAT, optional=False), (outer, inner)), key="xs"
-    )
+    operand = lqp.ScanNode(output_type=wrap(NqlType(INT, optional=False), (outer, inner)), key="xs")
     cast = lqp.CastNode(
         output_type=wrap(
-            NqlType(INT, optional=False), (outer, Axis(inner.alignment, optional=True))
+            NqlType(FLOAT, optional=False), (outer, Axis(inner.alignment, optional=True))
         ),
         operand=operand,
-        conversion=Conversion(FLOAT, INT, implicit=False, apply=_to_int),
+        conversion=conversion,
         cast_if=True,
         depth=1,
     )
+    check_graph_matches_text_plan(Builder(SchemaCatalog()), cast)
     (graph_cast,) = [node for node in lqp_graph(cast)["nodes"] if node["kind"] == "cast"]
     assert (graph_cast["detail"], graph_cast["cast_if"], graph_cast["depth"]) == (
-        "list(int)?",
+        "list(float)?",
         True,
         1,
     )

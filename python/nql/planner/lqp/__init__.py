@@ -597,7 +597,7 @@ class CastNode(AbstractLQPNode):
     there, its `target_type`: per row of the first `depth` axes, the list
     along axis `depth`, or past the last axis the element. The output keeps
     the operand's axes and optionals, except at `depth`, where it may drop
-    the `?`: a null there is then an error value.
+    the `?` (a null there is then an error value) or, with `cast_if`, add one.
     With a `conversion`, which the type catalog declares from the operand's
     element type to the output's, each element, at every level of the
     operand's lists, is converted; a null the cast does not drop stays. The
@@ -606,13 +606,10 @@ class CastNode(AbstractLQPNode):
     that holds an error value is that error value. An error value at or
     above `depth` stays.
     Without one, the value is kept, error values in it included, and the
-    cast only drops the `?` at `depth`; for a cast that drops nothing,
-    `depth` only fixes how the target is written.
+    cast only drops the `?` at `depth`.
     The builder makes a cast with a conversion for each implicit cast, and
     one without for `x!` and for the `x!` a projection step's frames are
-    built over. `cast_if`, a cast that gives null instead of an error, makes
-    the output optional at `depth`, adding a `?` there when the operand has
-    none; the plan text writes it `cast?`."""
+    built over. `cast_if` is a cast that gives null instead of an error."""
 
     operand: LQPNode
     conversion: Conversion | None
