@@ -1,5 +1,8 @@
+import math
+
 import pytest
 
+from nql.errors import ExecutionError
 from nql.types.catalog import CatalogLiteralForm, Conversion, TypeCatalog
 from nql.types.default_catalog import FLOAT, INT, TEXT, TYPE_CATALOG, DefaultTypeCatalog
 from nql.types.element import BOOL, PrimitiveType, StructType
@@ -102,3 +105,49 @@ def test_a_conversion_is_declared_once() -> None:
 def test_a_conversion_is_not_to_itself() -> None:
     with pytest.raises(AssertionError, match="conversion of int to itself"):
         Conversion(INT, INT, implicit=True, apply=_identity)
+
+
+def test_float_to_int_converts_a_float_without_a_fraction() -> None:
+    conversion = TYPE_CATALOG.conversion(FLOAT, INT)
+    assert conversion is not None
+    assert not conversion.implicit
+    assert conversion.apply(2.0) == 2
+    assert conversion.apply(-3.0) == -3
+    assert conversion.apply(9007199254740992.0) == 9007199254740992
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        (0.5, "cannot cast 0.5 to int"),
+        (-2.25, "cannot cast -2.25 to int"),
+        (math.inf, "cannot cast inf to int"),
+        (-math.inf, "cannot cast -inf to int"),
+        (math.nan, "cannot cast nan to int"),
+    ],
+)
+def test_float_to_int_fails_where_the_float_is_not_an_int(value: float, message: str) -> None:
+    conversion = TYPE_CATALOG.conversion(FLOAT, INT)
+    assert conversion is not None
+    with pytest.raises(ExecutionError, match=message):
+        conversion.apply(value)
+
+
+def test_int_to_text_writes_decimal_digits() -> None:
+    conversion = TYPE_CATALOG.conversion(INT, TEXT)
+    assert conversion is not None
+    assert not conversion.implicit
+    assert [conversion.apply(value) for value in (0, 7, -7, 10**20)] == [
+        "0",
+        "7",
+        "-7",
+        "100000000000000000000",
+    ]
+
+
+def test_bool_to_text_writes_true_or_false() -> None:
+    conversion = TYPE_CATALOG.conversion(BOOL, TEXT)
+    assert conversion is not None
+    assert not conversion.implicit
+    assert conversion.apply(True) == "true"
+    assert conversion.apply(False) == "false"
