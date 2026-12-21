@@ -37,4 +37,5 @@ postfix operator with the precedence of a step; `mark!=0` is
 the longest match, so `int??` is `int ??`, a parse error. A
 [cast](casts.md) `x::T` binds as `!` does, and its target is a name, a call
 or a parenthesised expression followed by any `?`: `x::int?` is
-`x::(int?)`, `x::int??0` is `(x::int) ?? 0`, and `-x::int` is `-(x::int)`.
+`x::(int?)`, `x::int??0` is `(x::int) ?? 0`, and `-x::int` is `-(x::int)`,
+so a negative number takes parentheses: `(-1)::text`.
