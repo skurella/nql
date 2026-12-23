@@ -339,3 +339,7 @@ field inside a struct is asked then.
   it; the owner saying something should be done is a topic to discuss. For
   this work: everything stays in #155; no other PR until the owner says how
   to split it.
+- Rule (rules PR #177): report progress to the owner twice only, at the
+  first progress and when fully done; no status replies for notifications,
+  subagents or background tasks. Decisions still go to the owner. Pending
+  owner question: desc inside a struct value, option 1 vs option 2.
