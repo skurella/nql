@@ -593,23 +593,18 @@ class AggregateNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class CastNode(AbstractLQPNode):
-    """`operand` with the value `depth` levels in cast to the output's type
-    there, its `target_type`: per row of the first `depth` axes, the list
-    along axis `depth`, or past the last axis the element. The output keeps
-    the operand's axes and optionals, except at `depth`, where it may drop
-    the `?`: a null there is then an error value.
-    With a `conversion`, which the type catalog declares from the operand's
-    element type to the output's, each element, at every level of the
-    operand's lists, is converted; an error value stays, and so does a null
-    the cast does not drop; a value that does not convert gives an error
-    value.
-    Without one, the value is kept and the cast only drops the `?` at
-    `depth`; for a cast that drops nothing, `depth` only fixes how the
-    target is written.
-    The builder makes a cast with a conversion for each implicit cast, and
-    one without for `x!` and for the `x!` a projection step's frames are
-    built over. `cast_if`, a cast that gives null instead of an error,
-    comes with explicit casts."""
+    """Casts `operand`'s value `depth` levels in to `target_type`. That
+    value is, per row of the first `depth` axes, the list along axis
+    `depth`, or past the last axis the element.
+    The output keeps the operand's axes and `?`s, except that at `depth`
+    it may drop the `?`. A null there then becomes an error value.
+    With a `conversion`, which the type catalog declares from the
+    operand's element type to the output's, each element is converted,
+    and an element that does not convert becomes an error value. Without
+    one, the value is kept.
+    The builder makes a cast with a conversion for each implicit cast. It
+    makes one without a conversion for `x!`, including the `x!` it inserts
+    for the frames of a projection step."""
 
     operand: LQPNode
     conversion: Conversion | None
@@ -625,9 +620,10 @@ class CastNode(AbstractLQPNode):
     def drops_optional(self) -> bool:
         """Whether the cast drops the operand's `?` at `depth`."""
         operand_is_optional = is_optional_at(self.operand.output_type, self.depth)
+        output_is_optional = is_optional_at(self.output_type, self.depth)
         if not operand_is_optional:
             return False
-        return not self.target_type.optional
+        return not output_is_optional
 
     def __post_init__(self) -> None:
         operand_type = self.operand.output_type
@@ -656,7 +652,8 @@ class CastNode(AbstractLQPNode):
             )
 
         # At `depth` the output may drop the operand's `?`, not add one.
-        if self.target_type.optional:
+        output_is_optional = is_optional_at(self.output_type, self.depth)
+        if output_is_optional:
             assert is_optional_at(operand_type, self.depth), (
                 "CastNode output is optional at depth where its operand is not"
             )

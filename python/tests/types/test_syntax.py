@@ -27,7 +27,7 @@ def test_a_struct_writes_its_fields_in_order() -> None:
         FieldDef("g", wrap(NqlType(TEXT, optional=False), (_axis(),))),
     )
     struct = NqlType(StructType(fields=fields), optional=False)
-    assert type_syntax(struct) == "struct{f: int, g: list(text)}"
+    assert type_syntax(struct) == "struct(f: int, g: list(text))"
 
 
 def test_an_optional_list_of_optional_structs_with_a_list_field() -> None:
@@ -37,7 +37,7 @@ def test_an_optional_list_of_optional_structs_with_a_list_field() -> None:
     )
     struct = NqlType(StructType(fields=fields), optional=True)
     written = type_syntax(wrap(struct, (_axis(optional=True),)))
-    assert written == "list(struct{f: int?, g: list(text)?}?)?"
+    assert written == "list(struct(f: int?, g: list(text)?)?)?"
 
 
 def test_a_type_value_and_the_type_it_stands_for_are_written_alike() -> None:

@@ -254,9 +254,9 @@ def test_an_error_value_stays_at_and_above_the_depth() -> None:
 def test_a_struct_element_is_checked() -> None:
     assert _cast(_STRUCT, (_A,), [{"f": 1}, None], depth=1, optional=True, drops=True) == [
         {"f": 1},
-        _null("struct{f: int}"),
+        _null("struct(f: int)"),
     ]
-    assert _cast(_STRUCT, (), None, depth=0, optional=True, drops=True) == _null("struct{f: int}")
+    assert _cast(_STRUCT, (), None, depth=0, optional=True, drops=True) == _null("struct(f: int)")
 
 
 def test_a_conversion_that_drops_a_list_s_optional_makes_a_null_list_an_error_value() -> None:
@@ -273,6 +273,6 @@ def test_an_empty_outer_list_stays_empty_at_depth_2() -> None:
 
 def test_an_optional_list_of_structs_is_checked_at_depth_0() -> None:
     assert _cast(_STRUCT, (_OPTIONAL_A,), None, depth=0, drops=True) == _null(
-        "list(struct{f: int})"
+        "list(struct(f: int))"
     )
     assert _cast(_STRUCT, (_OPTIONAL_A,), [{"f": 1}], depth=0, drops=True) == [{"f": 1}]

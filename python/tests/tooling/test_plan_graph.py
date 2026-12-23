@@ -47,7 +47,7 @@ def test_an_implicit_cast_shows_its_target(catalog: SchemaCatalog) -> None:
 def test_a_cast_without_a_conversion_exports_its_target_and_depth() -> None:
     _, graph = build("r5!", build_optional_catalog())
     cast = graph["nodes"][-1]
-    assert (cast["kind"], cast["detail"], cast["depth"]) == ("cast", "struct{f: int}", 0)
+    assert (cast["kind"], cast["detail"], cast["depth"]) == ("cast", "struct(f: int)", 0)
 
 
 def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:

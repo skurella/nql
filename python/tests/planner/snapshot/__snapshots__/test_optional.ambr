@@ -34,7 +34,7 @@
   type: int
   plan:
     %0 = scan 'r5' : {f: int}?
-    %1 = cast %0 to struct{f: int} : {f: int}
+    %1 = cast %0 to struct(f: int) : {f: int}
     %2 = field_access %1 "f" : int
   result:
     5
@@ -2587,7 +2587,7 @@
   type: {k: int, value: {f: int} @ (C,)} @ (B,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
-    %1 = cast %0 to struct{f: int} : {f: int} @ (A,)
+    %1 = cast %0 to struct(f: int) : {f: int} @ (A,)
     %2 = literal 1 : int
     %3 = lift %2 to %1 zip_depth 0 depth 1 : int @ (A,)
     %4 = struct {k: %3} : {k: int} @ (A,)
@@ -2597,7 +2597,7 @@
     %8 = field_access %5 "value" : {f: int} @ (B, C)
     %9 = struct {k: %7, value: %8} : {k: int, value: {f: int} @ (C,)} @ (B,)
   execution error:
-    'struct{f: int}' is not optional, but found null
+    'struct(f: int)' is not optional, but found null
   '''
 # ---
 # name: test_optional[group(rows)]
@@ -5585,7 +5585,7 @@
   type: int
   plan:
     %0 = scan 'r5' : {f: int}?
-    %1 = cast %0 to struct{f: int} : {f: int}
+    %1 = cast %0 to struct(f: int) : {f: int}
     %2 = field_access %1 "f" : int
   result:
     5
@@ -5654,10 +5654,10 @@
   type: int @ (A,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
-    %1 = cast %0 to struct{f: int} : {f: int} @ (A,)
+    %1 = cast %0 to struct(f: int) : {f: int} @ (A,)
     %2 = field_access %1 "f" : int @ (A,)
   execution error:
-    'struct{f: int}' is not optional, but found null
+    'struct(f: int)' is not optional, but found null
   '''
 # ---
 # name: test_optional[rows.(1)]
@@ -5710,7 +5710,7 @@
   type: int? @ (A,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
-    %1 = cast %0 to struct{f: int} : {f: int} @ (A,)
+    %1 = cast %0 to struct(f: int) : {f: int} @ (A,)
     %2 = field_access %1 "f" : int @ (A,)
     %3 = projection %2 over %0 depth 1 : int? @ (A,)
   result:
@@ -5776,7 +5776,7 @@
   type: {f: int}? @ (A,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
-    %1 = cast %0 to struct{f: int} : {f: int} @ (A,)
+    %1 = cast %0 to struct(f: int) : {f: int} @ (A,)
     %2 = field_access %1 "f" : int @ (A,)
     %3 = struct {f: %2} : {f: int} @ (A,)
     %4 = projection %3 over %0 depth 1 : {f: int}? @ (A,)
@@ -5886,7 +5886,7 @@
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
     %1 = has_value %0 : bool @ (A,)
-    %2 = cast %0 to struct{f: int} : {f: int} @ (A,)
+    %2 = cast %0 to struct(f: int) : {f: int} @ (A,)
     %3 = field_access %2 "f" : int @ (A,)
     %4 = literal 0 : int
     %5 = lift %4 to %0 zip_depth 0 depth 1 : int @ (A,)
@@ -6002,7 +6002,7 @@
   type: int?
   plan:
     %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
-    %1 = cast %0 to struct{g: int?, marks: list(int)} : {g: int?, marks: int @ (A,)}
+    %1 = cast %0 to struct(g: int?, marks: list(int)) : {g: int?, marks: int @ (A,)}
     %2 = field_access %1 "marks" : int @ (A,)
     %3 = aggregate count %2 : int
     %4 = projection %3 over %0 depth 0 : int?
@@ -6504,13 +6504,13 @@
   type: int @ (A, B)
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
-    %1 = cast %0 to struct{marks: list(int?)} : {marks: int? @ (B,)} @ (A,)
+    %1 = cast %0 to struct(marks: list(int?)) : {marks: int? @ (B,)} @ (A,)
     %2 = field_access %1 "marks" : int? @ (A, B)
     %3 = literal 0 : int
     %4 = lift %3 to %2 zip_depth 0 depth 2 : int @ (A, B)
     %5 = coalesce %2 %4 : int @ (A, B)
   execution error:
-    'struct{marks: list(int?)}' is not optional, but found null
+    'struct(marks: list(int?))' is not optional, but found null
   '''
 # ---
 # name: test_optional[transcripts.(marks ?? 0)]
@@ -6526,7 +6526,7 @@
   type: int @ (A, B?)
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
-    %1 = cast %0 to struct{marks: list(int?)} : {marks: int? @ (B,)} @ (A,)
+    %1 = cast %0 to struct(marks: list(int?)) : {marks: int? @ (B,)} @ (A,)
     %2 = field_access %1 "marks" : int? @ (A, B)
     %3 = literal 0 : int
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
@@ -6558,7 +6558,7 @@
   type: int @ (A, B?)
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
-    %1 = cast %0 to struct{marks: list(int?)} : {marks: int? @ (B,)} @ (A,)
+    %1 = cast %0 to struct(marks: list(int?)) : {marks: int? @ (B,)} @ (A,)
     %2 = field_access %1 "marks" : int? @ (A, B)
     %3 = aggregate count %2 : int @ (A,)
     %4 = lift %3 to %2 zip_depth 1 depth 2 : int @ (A, B)
@@ -7968,7 +7968,7 @@
   type: {r5: {f: int}}
   plan:
     %0 = scan 'r5' : {f: int}?
-    %1 = cast %0 to struct{f: int} : {f: int}
+    %1 = cast %0 to struct(f: int) : {f: int}
     %2 = field_access %1 "f" : int
     %3 = struct {f: %2} : {f: int}
     %4 = projection %3 over %1 depth 0 : {f: int}

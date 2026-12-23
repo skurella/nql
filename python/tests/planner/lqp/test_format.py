@@ -51,4 +51,4 @@ def test_alignments_are_named_outermost_first_then_by_field() -> None:
 
 def test_a_cast_without_a_conversion_shows_its_target(parser: Parser) -> None:
     root = Builder(build_optional_catalog()).build(parser.parse("r5!"))
-    assert "cast %0 to struct{f: int}" in format_lqp(root)
+    assert "cast %0 to struct(f: int)" in format_lqp(root)
