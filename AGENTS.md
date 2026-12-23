@@ -22,6 +22,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - When implementing forces a choice the docs don't make, list it as a question for the owner rather than deciding silently.
 - Ask the owner one question at a time or in small batches, in plain chat, never through interactive prompts: no AskUserQuestion, and no `ask` or `actions` in WrapUp (the next-step box with answer buttons), whose recap alone is fine. A question goes in the message text only. Preserve the owner's attention. The owner: "Please stop asking me interactive questions - I thought the rules were explicit about that."
 - Present things in an easily consumable way, as if chairing a meeting with a running agenda: the owner is not prepared, sees only your last reply and remembers only a few key concepts. Open each reply with a TL;DR of a few bullet points, and never send a wall of text. When several decisions are needed, pick the one to settle first (one the others depend on), name each of the others in one teaser bullet ("We'll need to settle: …. First: …"), and present only the first, in full. Once it is settled, say where you recorded it, list what remains (skip the list after a short discussion), and start the next. The owner: "It is YOUR responsibility to present things to me in an easily consumable way… I cannot possibly read that much stuff."
+- Report progress twice: at the first progress and when fully done. In between, say nothing unless the owner asks: no status reply each time a subagent, background task or notification finishes. The owner: "When you have the first progress - OK. When you're fully done - OK. Otherwise how about you just rely on me asking?"
 - When options were given more than one turn ago, or when re-asking, restate each option in full. Don't refer to earlier numbering.
 - Use the repo's terms, as defined in `docs/implementation/` (`cardinality.md`, `alignments.md`, `lifts.md`, `scope.md`, `lqp.md`) and `docs/language/` (`enclosing-context.md`, `optional-values.md`, `error-propagation.md`): alignment, cardinality, lift / `LiftNode`, pointwise, broadcast, enclosing context `K`, input frame, projection (`x.(e)`), struct projection (`x.{…}`), mint a fresh alignment, axis (one position in a cardinality), optional (not "nullable"), error propagation (not "runs"), and so on. Don't make up synonyms ("label" or "axis" for alignment, "fit" for lift). For example, a nested projection is evaluated once per enclosing row, its input lifted to that row. If a new term is truly needed, define it once, where it is first used, in terms of the existing ones. The `{…}` of a struct literal, a struct projection or a function argument is a *struct* and its entries are *fields*, in code and docs alike; don't call them a body or items.
 - When a discussion with the owner has not made good progress for a few turns, or the owner says the responses confuse them, have a Sonnet subagent check the terminology of the next explanation or plan before sending it: every term either exists in the repo or is defined earlier, ideally in the same message, and is actually needed.
@@ -33,7 +34,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - When showing the owner a review of docs, go file by file, precise rather than long.
 - When reconciling a design doc with `main`, distinguish a divergence from a gap. For a divergence, show the same query, its verified result on `main`, and the result the doc calls for. A gap is a feature that has yet to land. Keep its direction unless there is a concrete problem. Identify any proposal of your own and explain why it is needed.
 - When the owner reviews in batches, apply the confirmed batch, briefly report the result, and bring the next unresolved item into the same reply. Track settled decisions. When only optional cleanup remains, say the substantive review is complete.
-- Keep an evolution doc focused on the decisions that guide upcoming work. Trim historical status and explanations of settled behavior when they stop informing those decisions. Keep an upcoming design visible when the owner expects to act on it, even if the language reference also describes it.
+- A direction page gives direction, not history. When work it describes lands, delete it from the page; don't list what landed. When something landed differently from the page, or is now planned differently, tell the owner and get their acknowledgement before changing the page. Keep an upcoming design visible when the owner expects to act on it, even if the language reference also describes it. The owner: "The direction docs are meant to give DIRECTION, not 'historical context'. If something is done - remove it!"
 - When arguing a language design choice, compare how languages in common use decide it, with the trade-offs each made. Never weigh the cost of editing this repo's files.
 - Before implementing a language convenience, show the owner the queries it enables next to the equivalent queries that already work, and get a go-ahead on the feature itself.
 - Check claims about what `main` does by running queries, not from summaries or memory.
@@ -86,9 +87,14 @@ These apply to every agent that prepares a PR:
   replies or issue comments: they appear under the owner's account.
   Report in the session chat instead. Opening a PR and editing its
   description are the only GitHub writes.
-- **Confirm with the owner before opening a PR**, unless it is
-  obvious. When a change continues the work of an open PR, ask
-  whether to update that PR instead of opening a new one. When the
+- **Open a PR only when the owner asks for or confirms that PR.**
+  The owner saying something should be done is a topic to discuss
+  (when, how, in what order), never a request to open a PR now. The
+  owner: "When I say we should do something, it ABSOLUTELY shouldn't
+  be *obvious* that you should open a PR *right now*… only then do I
+  *explicitly ask or confirm* which PRs to open." When a change
+  continues the work of an open PR, ask whether to update that PR
+  instead of opening a new one. When the
   owner says "commit" or "add" while a PR is in progress, the change
   goes into that PR; open a new one only when the owner says "PR".
   For a small change, the message asking to open the PR is a few
@@ -109,10 +115,14 @@ These apply to every agent that prepares a PR:
 - **A fresh branch per PR.** Fetch `origin/main`, create the branch
   from it and name it after the change: a fresh container's local
   `main` can be far behind. Never reuse a branch whose PR has merged.
-  Push scratch branches only when the owner needs a link or they hold
-  work that would be expensive to redo if the cloud machine dies: the git
-  proxy refuses deleting remote branches, so the owner must delete
-  them by hand.
+  A plan, brief, handover or review notes that took real work are
+  committed and pushed as they are written, on the work's branch or on
+  a branch made just for them, never kept only in the scratchpad: a
+  container reset loses it. Push other scratch branches only when the
+  owner needs a link: the git proxy refuses deleting remote branches,
+  so the owner must delete them by hand. The owner: "whenever agents
+  work on plans etc., those need to be checked into git… It's OK to
+  create a branch just for that."
 - **Keeping a branch current.** Before each push of code changes,
   rebase your own branch onto a freshly fetched `origin/main` and push
   with `--force-with-lease`; if the push is refused, merge
@@ -123,7 +133,11 @@ These apply to every agent that prepares a PR:
   create. Keep a reviewed branch's commits when rebasing, so the
   reviewer still sees how each comment was addressed; collapse them
   only when replaying them one by one is so complex that the separate
-  commits no longer help.
+  commits no longer help. Push a rebased branch only when that PR
+  itself changed, or the rebase changes it fundamentally: rebasing a
+  stack onto a fix in its bottom PR does not re-push the PRs above,
+  since every push re-runs CI. The owner: "Don't push updates to all
+  PRs just [because] you're rebasing them - it wastes a lot of CI."
 - **Push by explicit refspec.** Push with `git push origin
   <local>:<remote>` and check the remote head with `git ls-remote`
   afterwards: when the local branch name differs from the PR branch, a
@@ -261,9 +275,9 @@ These apply to every agent that prepares a PR:
   false or newly true. Do not restate one fact across `docs/`,
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
   than adding a "this works today" caveat beside it. A fact has one
-  home page in `docs/` (see `docs/README.md`). Code and tests never
-  refer to a page in `docs/directions/`. Before editing a direction
-  page, ask the owner whether to.
+  home page in `docs/` (see `docs/README.md`). Code, tests and
+  language pages never refer to a page in `docs/directions/`. Before
+  editing a direction page, ask the owner whether to.
 
 ## Orchestrated multi-PR work
 
@@ -279,7 +293,11 @@ orchestrator session:
   spike reports and answers the owner's questions. It does not ask the
   owner questions that belong to a child (the child asks them in its
   own session), and does not report merges or relay routine child
-  updates: the owner knows or will ask.
+  updates: the owner knows or will ask. It keeps open items and
+  pending decisions to itself, and brings one up only when the owner
+  asks what to work on next, or when it bears directly on what the
+  owner is discussing. The owner: "Imagine you're listing all Jira
+  tickets with every response - that's nonsensical."
 - **Find existing work before assigning it.** Before starting a
   session or giving it a feature, search every open PR (title, body,
   diff), every unmerged branch's commit messages, and every active
@@ -299,7 +317,7 @@ orchestrator session:
   its own branch and push with `--force-with-lease` (without it the
   session refuses the force push). Session titles are lowercase
   (`integer indexing`); the child implements, verifies,
-  pushes and opens the PR.
+  pushes, and opens the PR once the owner confirms it.
 - **Separate sessions, separate branches.** A session never pushes
   to a branch another session has used, unless they agreed to share
   it, as orchestrators share the rules PR (below). Within a session, work on
