@@ -52,6 +52,9 @@ def typed_spans(root: ast.Expression, builder: Builder) -> list[tuple[Span, NqlT
                     walk(element)
             case ast.UnaryExpr(operand=operand) | ast.AssertPresent(operand=operand):
                 walk(operand)
+            case ast.Cast(operand=operand, target=target):
+                walk(operand)
+                walk(target)
             case ast.BinaryExpr(left=left, right=right) | ast.Coalesce(value=left, fallback=right):
                 walk(left)
                 walk(right)

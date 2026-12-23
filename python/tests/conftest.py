@@ -30,10 +30,14 @@ def pytest_make_parametrize_id(config: pytest.Config, val: object, argname: str)
     """Name a test by a string parameter's whole text, so snapshot names show a query however long.
 
     pytest replaces a string parameter over 100 characters with `argname` plus its index;
-    this escapes the text as pytest does for a shorter one.
+    this escapes the text as pytest does for a shorter one. A cast's `::` is written `;;`,
+    since pytest and syrupy read `::` in a test's name as a separator.
     """
-    if isinstance(val, str) and len(val) > 100:
-        return val.encode("unicode_escape").decode("ascii")
+    if not isinstance(val, str):
+        return None
+    has_cast = "::" in val
+    if has_cast or len(val) > 100:
+        return val.replace("::", ";;").encode("unicode_escape").decode("ascii")
     return None
 
 
