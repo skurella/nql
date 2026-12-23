@@ -325,3 +325,7 @@ wording, recommended; owner to confirm).
 - 2026-12-21, plan text: the target prints with its `?`: `cast? %1 to int?`
   (the owner: "If the target type is `int?`, how can you possibly write `int`
   and not `int?`?").
+- 2026-12-23, plan display of a cast's target: in the language's type
+  notation, with a struct written `struct(a: int)` (owner: "OK" to
+  `struct(…)` over `{…}`; `struct{…}` is not kept). The `!` cast's
+  playground display (`cast <target>`) was shown in screenshots.
