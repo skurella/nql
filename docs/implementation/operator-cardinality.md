@@ -18,7 +18,7 @@ operators. Not all operators exist yet.
 | Lift | `producer @ C -> producer @ (donor.cardinality[:depth] ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest of its first `depth`. Donor's value is read only for shape. [Lifts](lifts.md#pairing-by-position) says where the builder inserts one. |
 | Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists are an annotation error. |
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |
-| Cast | preserves operand cardinality | |
+| Cast | keeps the operand's axes | The axis at `depth` is no longer optional where the cast drops its `?`. |
 | Filter | `K ++ (A,) ++ R -> K ++ (A',) ++ R` | `A` is the first axis past `K`. Keeps or drops the elements on `A`, lists when `R` is non-empty. Of an optional list, `A'` is optional. Fresh alignment for `A` because the row set changes. |
 | GroupBy | `K ++ (A,) -> K ++ (G,)`, plus `value @ (V,)` | Groups the immediate elements, the rows on `A` ([group](../language/group.md)). Of an optional list, the grouped axis is optional. Fresh grouped alignment because row set and order change; fresh nested `value` alignment because each group contains a subset of original rows. |
 | Aggregate | `K ++ (A,) ++ R -> K`; `single`: `-> K ++ R'` | Folds `A`, the first axis past `K`; its elements are `@ R`, lists when `R` is non-empty ([aggregates](../language/aggregates.md)); of an optional list, its result is optional. `single` gives the one element, so its result is at `K ++ R'`, where the first list on each path into the element gets a fresh alignment ([alignments](alignments.md)). |
@@ -40,7 +40,7 @@ value's, which starts with its input's first `depth` axes (fewer than
 the input's when the step's elements are themselves lists).
 
 `??`, `has_value` and `!` are `CoalesceNode`, `HasValueNode` and
-`AssertPresentNode`; each acts on the outermost optional level of its
+`CastNode` without a conversion; each acts on the outermost optional level of its
 operand going inward from `K`: the value in each row of `K`, or, in a
 list that is not optional, its first optional level
 ([resolving optional values](../language/resolving-optional-values.md)).

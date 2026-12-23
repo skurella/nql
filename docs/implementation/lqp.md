@@ -134,8 +134,8 @@ The builder's type inference is the dispatch table.
 
 [Lifts](lifts.md#exact-inputs) has the table of operand cardinalities.
 Two nodes do record the length of `K`, as `depth`: `ListLiteralNode`
-and `ProjectionNode`; an `AssertPresentNode` records the level it makes
-present, and a `LiftNode` how many of its donor's axes it lifts to, as
+and `ProjectionNode`; a `CastNode` records the level it checks or
+converts, and a `LiftNode` how many of its donor's axes it lifts to, as
 `depth`.
 
 ## A projection holds its input and one value
@@ -153,8 +153,8 @@ duplicate edge is execution-free (memoization de-dupes).
 A projection gives null where its input's row is null, whatever its value
 holds there. Where its input is optional at its depth, one optional value
 per row of `K` or a list's optional element, its output is that of its
-value, made optional, and the value is built over `input!` (an
-`AssertPresentNode`): in a null row, what it reads of the input are error
+value, made optional, and the value is built over `input!` (a
+`CastNode`): in a null row, what it reads of the input are error
 values, which the projection drops with the rest of its value there. `x.f` on an optional struct is still a `FieldAccessNode`, which
 gives null for a null struct, and a step on an optional list adds no node: the optional axis stays
 in its context.

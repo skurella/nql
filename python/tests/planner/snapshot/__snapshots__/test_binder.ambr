@@ -3482,7 +3482,7 @@
     %8 = lift %6 to %6 zip_depth 1 depth 2 : {course_title: text, grade: int} @ (B, C, C)
     %9 = field_access %8 "grade" : int @ (B, C, C)
     %10 = aggregate max %9 : int? @ (B, C)
-    %11 = assert_present %10 depth 2 : int @ (B, C)
+    %11 = cast %10 to int : int @ (B, C)
     %12 = function = (%7, %11) : bool @ (B, C)
     %13 = filter %6 by %12 : {course_title: text, grade: int} @ (B, D)
     %14 = field_access %13 "course_title" : text @ (B, D)
