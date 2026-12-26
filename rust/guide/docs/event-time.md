@@ -68,9 +68,9 @@ the same result.
 
 | Fact | |
 | --- | --- |
-| `event_time` | the field that says when a row happened: a timestamp or date that is never null |
+| `event_time` | the field that says when a row happened: a timestamp or date every row has |
 | `lateness` | how far behind the newest row a row may be, as `30s` or `"5 minutes"` |
-| `late` | a file that late rows, and rows ahead of the clock, are appended to |
+| `late` | a file that late rows, rows ahead of the clock and rows without an event time are appended to |
 | `max_ahead` | how far ahead of the clock a row may be |
 | `unique` | a field, or a list of fields, that names a row: a second copy in the same partition is dropped |
 | `idle` | when following: a partition that gives nothing this long stops holding time back |
@@ -82,6 +82,12 @@ they are refused there. With `unique` and no `lateness`, the ids of all rows are
 `unique` holds within a partition, as `lateness` does, so that which copy stays does not depend
 on which partition was read first: a producer that sends a row again sends it to the same
 partition where the record has a key. A row whose id holds a null is no copy of another.
+
+A source that names an `event_time` says every row has one. A row whose field is null, missing
+or not a time, such as a number, is not part of the source: it is set aside and counted, as a
+late row is. Anything else that is wrong in a row is the query's business. A table whose rows
+can change is read as it is. CSV files have no event time: their columns are never read as
+timestamps.
 
 `idle` needs `lateness`. Following a [Kafka](kafka.md) topic, the time of the source is the
 least of its partitions'; a quiet partition would hold it back for good.

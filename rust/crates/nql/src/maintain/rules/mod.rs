@@ -316,6 +316,10 @@ pub(crate) trait Rule {
     fn prepare(&self, _look: &Look, _changes: Option<&[Option<&Change>]>) {}
 
     /// The node whose value this one shows at `rest` inside the row's value.
+    /// Drops what is kept for the element `id` of a node at no `K`, without a
+    /// change: nothing will say anything of it again.
+    fn forget(&self, _id: &Key, _look: &Look) {}
+
     fn forward(&self, _at: At, _rest: &[Step], _look: &Look, _when: When) -> Option<Forward> {
         None
     }

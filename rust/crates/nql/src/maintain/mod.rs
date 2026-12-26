@@ -39,7 +39,7 @@ pub use check::approximately;
 pub use closing::{Closing, Passed};
 pub use explain::{Explained, Gives, Growth, Holds};
 #[cfg(feature = "std")]
-pub use finality::{Finality, Matched, Never, Span as Window, Until};
+pub use finality::{Finality, Matched, Never, Sessions, Span as Window, Until};
 pub use motion::{Inside, ListMotion, Motion};
 pub use rows::fields_id;
 pub use save::{saved_error, Entry, Stored, FORMAT};

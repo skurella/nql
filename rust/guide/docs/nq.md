@@ -259,7 +259,7 @@ sources:
     type: "struct(id: int, ts: timestamp, user: text)"
     event_time: ts      # a date or timestamp that is never null
     lateness: 30s       # a row this far behind its partition is not part of the source
-    late: late.ndjson   # a file the late rows are appended to; else they are only counted
+    late: late.ndjson   # a file the rows set aside for their time are appended to
     max_ahead: 1h       # a row further ahead of the clock is set aside too
     idle: 1m            # a partition quiet this long stops holding the watermark back
     unique: id          # a row whose id was seen is left out
@@ -269,7 +269,8 @@ sources:
   now: {package: clock, every: 1s}
 ```
 
-A row is late by what its own partition held before it, so a single run and a followed one keep
+A source that names an `event_time` says every row has one, so a row without a readable one is
+set aside. A row is late by what its own partition held before it, so a single run and a followed one keep
 the same rows. `lateness`, `max_ahead` and `unique` need rows that only come, in an order, as
 the lines of a file do; a database's tables do not. What is set aside is counted on standard
 error: `clicks: set aside 2 rows late, 1 row seen before`.
@@ -291,7 +292,8 @@ nq 'group(it, by: {minute: truncate(ts, "minute")}).{minute, n: count(value)}' \
 ```
 
 A row is final when the watermarks pass the end of what it covers: the window a
-group's key names (`truncate(ts, …)`, `date(ts)`, `windows(ts, …)` flattened), or
+group's key names (`truncate(ts, …)`, `date(ts)`, `windows(ts, …)` flattened), a
+session's last time plus its gap (`flatten` of `sessions(…)` per group), or
 the latest time a matched row can have, where its event time is bounded against
 the row's (`ts < add_seconds(t, 3600)`). Without a lower bound (`ts >= t`) the
 matched rows are kept for ever, though the result is final. The end of a pipe or

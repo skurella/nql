@@ -294,7 +294,7 @@ pub trait Replica {
 
 Lines of JSON: a header with the type and the stream's id, the value, then numbered changes with the positions that moved. Package
 `changes`: `-o view.changes` writes it, reading it gives the value and follows it, `raw: true` reads the
-changes themselves as a list. A columnar form for large batches is measured beside it. Debezium's and
+changes themselves as a list. A columnar form for large batches is designed, not built. Debezium's and
 Kafka's forms are options of the Kafka package. The research behind the format:
 [streaming-research/changes.md](streaming-research/changes.md).
 
