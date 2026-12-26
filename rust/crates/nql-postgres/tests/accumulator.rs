@@ -202,7 +202,7 @@ fn matches_the_kernels() {
     }
     for expected in [
         "sum of postgres.float4",
-        "avg of postgres.numeric(10,2)",
+        "avg of postgres.`numeric(10,2)`",
         "any of bool",
         "sum of int",
     ] {

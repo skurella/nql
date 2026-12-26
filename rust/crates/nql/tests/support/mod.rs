@@ -165,7 +165,14 @@ impl Rows {
             return Value::Int(rows.len() as i64);
         }
         let operand = aggregation.operand.as_ref().expect("an operand");
-        let values: Vec<Value> = rows.iter().map(|row| self.eval(operand, row)).collect();
+        let values: Vec<Value> = rows
+            .iter()
+            .map(|row| self.eval(operand, row))
+            .filter(|value| *value != Value::Null)
+            .collect();
+        if values.is_empty() {
+            return aggregation.empty.clone();
+        }
         let floats = || {
             values.iter().map(|v| match v {
                 Value::Float(x) => *x,
@@ -217,6 +224,15 @@ fn call(name: &str, values: &[Value]) -> Value {
         let taken = usize::from(values[0] == Value::Null);
         return values[taken].clone();
     }
+    // `and` and `or` take a null as unknown.
+    if let "and" | "or" = name {
+        let deciding = Value::Bool(name == "or");
+        return match values.contains(&deciding) {
+            true => deciding,
+            false if values.contains(&Value::Null) => Value::Null,
+            false => Value::Bool(name == "and"),
+        };
+    }
     // Any other function of a null is null, as NQL's are.
     if name != "has_value" && values.contains(&Value::Null) {
         return Value::Null;
@@ -229,8 +245,6 @@ fn call(name: &str, values: &[Value]) -> Value {
         "<=" => matches!(order(), Some(Less | Equal)),
         ">" => order() == Some(Greater),
         ">=" => matches!(order(), Some(Greater | Equal)),
-        "and" => values.iter().all(|v| *v == Value::Bool(true)),
-        "or" => values.contains(&Value::Bool(true)),
         "not" => values[0] == Value::Bool(false),
         "has_value" => values[0] != Value::Null,
         other => panic!("function {other}"),

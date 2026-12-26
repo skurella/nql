@@ -107,7 +107,34 @@ const PROSE: Record<string, ReactNode> = {
       <code>x::T</code> converts a value to type <code>T</code>, here <code>quantity</code> to{" "}
       <code>text</code>. <code>x::?T</code> gives null where <code>x</code> does not convert:{" "}
       <code>9.5::?int</code> has a fraction, so it is null. The target names the whole value, so{" "}
-      <code>quantity::list(text)</code> converts the whole list of quantities, not each one.
+      <code>quantity::list(text)</code> converts the whole list of quantities, not each one. Text
+      converts to numbers and booleans. A <code>dynamic</code> value, such as one read from JSON,
+      describes itself; a cast to a <code>struct</code> type gives it a type, with no value for a
+      field it lacks.
+    </p>
+  ),
+  sorting: (
+    <p className="prose">
+      <code>sort(x, by: key)</code> orders a list, and <code>desc</code> turns a key around.{" "}
+      <code>x[0]</code> is the first element, <code>x[-1]</code> the last, and{" "}
+      <code>x[a:b]</code> a range, as in Python. <code>distinct</code> keeps the first of each
+      value; <code>union</code> and <code>union_all</code> join two lists, with and without
+      dropping repeats.
+    </p>
+  ),
+  "text-and-dates": (
+    <p className="prose">
+      Functions such as <code>split</code>, <code>concat</code>, <code>upper</code> and{" "}
+      <code>slice</code> work on text, one value per element. Text that holds a date casts
+      to <code>date</code> or <code>timestamp</code>, which <code>truncate</code>,{" "}
+      <code>month</code> and the other time functions take.
+    </p>
+  ),
+  recursion: (
+    <p className="prose">
+      <code>recurse(start, step)</code> applies <code>step</code> to everything it reaches, and
+      gives each value once, breadth first. Here, numbers doubled and tripled up to two steps,
+      then the customers connected to Alice by a shared country.
     </p>
   ),
   together: (

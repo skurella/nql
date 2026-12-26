@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::ops::compare_keys;
+use super::origin::Origin;
 use super::{first_error, post_order, slots, Executor};
 use crate::error::ExecutionError;
 use crate::optimize::constant_limit;
@@ -516,6 +517,10 @@ struct Streaming {
     left: HashMap<NodeId, (u64, Option<u64>)>,
     folds: Vec<Fold>,
     groups: Vec<Groups>,
+    /// Per node evaluated per batch, the rows of the batches before this one.
+    before: HashMap<NodeId, usize>,
+    /// Where the errors that folds, groups and tops keep came from.
+    origins: Vec<(Arc<str>, Origin)>,
     tops: Vec<Kept>,
 }
 
@@ -531,14 +536,15 @@ struct Groups {
 }
 
 impl Groups {
-    /// Takes in the groups of one batch.
-    fn add(&mut self, plan: &Plan, grouping: &Grouping, values: &[Option<Value>]) {
+    /// Takes in the groups of one batch; gives the errors it brought.
+    fn add(&mut self, plan: &Plan, grouping: &Grouping, values: &[Option<Value>]) -> Vec<Arc<str>> {
+        let mut found = Vec::new();
         let value = |node: NodeId| values[node.index()].as_ref().expect("evaluated");
         let groups = match value(grouping.node) {
-            _ if self.error.is_some() => return,
+            _ if self.error.is_some() => return found,
             Value::Error(message) => {
                 self.error = Some(Value::Error(message.clone()));
-                return;
+                return vec![message.clone()];
             }
             Value::List(groups) => groups,
             other => panic!("groups are {other:?}"),
@@ -559,12 +565,13 @@ impl Groups {
                 });
             for fold in &mut self.folds[place] {
                 let operand = slots(plan.kind(fold.node))[0].child;
-                match value(operand) {
+                found.extend(match value(operand) {
                     Value::List(rows) => fold.add(plan, &rows[in_batch]),
                     other => fold.add(plan, other),
-                }
+                });
             }
         }
+        found
     }
 
     /// Gives the group node and its aggregates their values over all batches.
@@ -601,7 +608,8 @@ struct Kept {
 }
 
 impl Kept {
-    fn add(&mut self, plan: &Plan, top: &Top, values: &[Option<Value>]) {
+    /// Takes in one batch; gives the errors in what is kept of it.
+    fn add(&mut self, plan: &Plan, top: &Top, values: &[Option<Value>]) -> Vec<Arc<str>> {
         let NodeKind::Apply {
             operation: Operation::Sort { keys },
             arguments,
@@ -612,19 +620,19 @@ impl Kept {
         };
         let value = |i: usize| values[arguments[i].index()].as_ref().expect("evaluated");
         if self.error.is_some() {
-            return;
+            return Vec::new();
         }
         let (elements, by) = match (value(0), value(1)) {
             (Value::Error(message), _) | (_, Value::Error(message)) => {
                 self.error = Some(Value::Error(message.clone()));
-                return;
+                return vec![message.clone()];
             }
             (Value::List(elements), Value::List(by)) => (elements, by),
             other => panic!("a sort of {other:?}"),
         };
         if let Some(message) = by.iter().find_map(first_error) {
             self.error = Some(Value::Error(message.clone()));
-            return;
+            return vec![message.clone()];
         }
         // Those kept come first among equals, as in the list.
         self.rows
@@ -633,6 +641,11 @@ impl Kept {
         let limit = constant_limit(plan, top.take).expect("a bounded slice");
         let end = limit.skip.saturating_add(limit.take.expect("a bound"));
         self.rows.truncate(end.try_into().unwrap_or(usize::MAX));
+        let kept = self
+            .rows
+            .iter()
+            .filter_map(|(element, _)| first_error(element));
+        kept.cloned().collect()
     }
 
     fn sort(&mut self, keys: &SortKeys) {
@@ -685,8 +698,22 @@ impl Fold {
         }
     }
 
-    /// Takes in the elements of one batch.
-    fn add(&mut self, plan: &Plan, operand: &Value) {
+    /// Takes in the elements of one batch; gives the error it got from them,
+    /// if this is the batch that brought one.
+    fn add(&mut self, plan: &Plan, operand: &Value) -> Option<Arc<str>> {
+        if self.decided.is_some() {
+            return None;
+        }
+        let had = self.error.is_some();
+        self.take_in(plan, operand);
+        match (&self.decided, &self.error) {
+            (Some(Value::Error(message)), _) => Some(message.clone()),
+            (None, Some(Value::Error(message))) if !had => Some(message.clone()),
+            _ => None,
+        }
+    }
+
+    fn take_in(&mut self, plan: &Plan, operand: &Value) {
         if self.decided.is_some() {
             return;
         }
@@ -776,6 +803,16 @@ impl<'a> RowBatches<'a> {
         }
     }
 
+    /// Where the error that ended the batches came from.
+    pub fn origin(&self) -> Option<Origin> {
+        self.executor.origin()
+    }
+
+    /// Whether the batches ended because a reader failed.
+    pub fn unreadable(&self) -> bool {
+        self.executor.unreadable()
+    }
+
     /// Whether the plan runs batch by batch.
     pub fn streams(&self) -> bool {
         analyze(&self.executor, self.plan, self.root).is_some()
@@ -801,7 +838,8 @@ impl<'a> RowBatches<'a> {
         let Some(analysis) = analyze(&self.executor, self.plan, self.root) else {
             return Ok(None);
         };
-        let failed = |error: crate::package::PackageError| ExecutionError(error.0);
+        let executor = &self.executor;
+        let failed = |error| executor.read_failed(error);
         let (reader, request) = analysis.driver.reader(&self.executor);
         // A value in memory is one batch.
         let batches = match reader.constant() {
@@ -836,6 +874,8 @@ impl<'a> RowBatches<'a> {
             folds,
             groups,
             tops,
+            before: HashMap::new(),
+            origins: Vec::new(),
         }))
     }
 
@@ -844,6 +884,9 @@ impl<'a> RowBatches<'a> {
         let batch = Value::List(rows);
         let no_bodies = Default::default();
         for &id in &streaming.analysis.batch {
+            if let Some(Value::List(rows)) = &streaming.values[id.index()] {
+                *streaming.before.entry(id).or_default() += rows.len();
+            }
             if streaming.analysis.drivers.contains(&id) {
                 streaming.values[id.index()] = Some(batch.clone());
             } else if let Some((skip, take)) = streaming.left.get_mut(&id) {
@@ -870,12 +913,15 @@ impl<'a> RowBatches<'a> {
                     .eval_into(self.plan, id, &mut streaming.values, &no_bodies)?;
             }
         }
+        // The errors that folds, groups and tops keep from this batch: it is
+        // gone by the time one of them ends the run.
+        let mut kept_errors = Vec::new();
         for fold in &mut streaming.folds {
             let operand = slots(self.plan.kind(fold.node))[0].child;
             let value = streaming.values[operand.index()]
                 .as_ref()
                 .expect("a fold's operand was evaluated");
-            fold.add(self.plan, value);
+            kept_errors.extend(fold.add(self.plan, value));
         }
         for (grouping, groups) in streaming.analysis.groups.iter().zip(&mut streaming.groups) {
             self.executor
@@ -884,10 +930,13 @@ impl<'a> RowBatches<'a> {
                 self.executor
                     .eval_into(self.plan, id, &mut streaming.values, &no_bodies)?;
             }
-            groups.add(self.plan, grouping, &streaming.values);
+            kept_errors.extend(groups.add(self.plan, grouping, &streaming.values));
         }
         for (top, kept) in streaming.analysis.tops.iter().zip(&mut streaming.tops) {
-            kept.add(self.plan, top, &streaming.values);
+            kept_errors.extend(kept.add(self.plan, top, &streaming.values));
+        }
+        for message in kept_errors {
+            self.remember_origin(streaming, message);
         }
         Ok(())
     }
@@ -973,8 +1022,51 @@ impl<'a> RowBatches<'a> {
             .take()
             .expect("the root was evaluated");
         match first_error(&value) {
-            Some(message) => Err(ExecutionError(message.to_string())),
+            Some(message) => {
+                let kept = streaming.origins.iter();
+                let mut kept = kept.filter(|(known, _)| Arc::ptr_eq(known, message));
+                if let Some((_, origin)) = kept.next() {
+                    self.executor.set_origin(*origin);
+                } else if self.executor.origin().is_none() {
+                    streaming.values[self.root.index()] = Some(value.clone());
+                    self.blame_in_batch(streaming, message);
+                }
+                Err(ExecutionError(message.to_string()))
+            }
             None => Ok(value),
+        }
+    }
+
+    /// Notes where an error that is kept came from, while its batch is here.
+    fn remember_origin(&self, streaming: &mut Streaming, message: Arc<str>) {
+        // Each takes a search of the batch, and one of them ends the run.
+        const MOST: usize = 1000;
+        let known = |(known, _): &(Arc<str>, Origin)| Arc::ptr_eq(known, &message);
+        if streaming.origins.len() >= MOST || streaming.origins.iter().any(known) {
+            return;
+        }
+        self.blame_in_batch(streaming, &message);
+        if let Some(origin) = self.executor.take_origin() {
+            streaming.origins.push((message, origin));
+        }
+    }
+
+    /// Records where `message` came from among the nodes' values as they are,
+    /// its row counted from the first batch.
+    fn blame_in_batch(&self, streaming: &Streaming, message: &Arc<str>) {
+        let analysis = &streaming.analysis;
+        let mut nodes: Vec<NodeId> = [&analysis.fixed, &analysis.batch, &analysis.end]
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect();
+        nodes.extend(streaming.folds.iter().map(|fold| fold.node));
+        nodes.sort_unstable();
+        self.executor
+            .blame(self.plan, nodes, &streaming.values, message);
+        if let Some(origin) = self.executor.origin() {
+            let before = streaming.before.get(&origin.node).copied().unwrap_or(0);
+            self.executor.shift_origin(before);
         }
     }
 
@@ -1011,6 +1103,8 @@ impl<'a> RowBatches<'a> {
                 .take()
                 .expect("the root was evaluated");
             if let Some(message) = first_error(&value) {
+                streaming.values[self.root.index()] = Some(value.clone());
+                self.blame_in_batch(&streaming, message);
                 return Err(ExecutionError(message.to_string()));
             }
             let Value::List(rows) = value else {

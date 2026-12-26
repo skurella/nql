@@ -20,6 +20,10 @@ const CORPUS: &str = include_str!("../../../corpus/corpus.json");
 
 /// Queries that exercise what is pushed down and streamed, per catalog.
 const EXTRA: &[(&str, &str)] = &[
+    ("university", "sort(students, by: cohort).name"),
+    ("university", "sort(students, by: desc(cohort))[:2].name"),
+    ("university", "sort(students, by: name)[0]"),
+    ("university", "sort(students, by: cohort + 1).name"),
     ("university", "students[cohort > 2023]"),
     ("university", "students[cohort > 2023].{name}"),
     (

@@ -76,6 +76,17 @@ $ nq 'customers[:2].{name, n: count(orders), last: max(orders.placed_at)}' shop.
 ]
 ```
 
+## Any name, in backticks
+
+A name is a word such as `unit_price`. A column called `order id`, `2x` or `and`, or a JSON
+key `+1`, is written in backticks, which work wherever a name does. A doubled backtick
+stands for one.
+
+```console
+$ nq 'products[:1].{`unit price`: price}.{`unit price`, `and`: `unit price` * 2}' shop.db
+[{"unit price": 18.50, "and": 37.00}]
+```
+
 ## One value per element with .()
 
 ```console
@@ -167,6 +178,13 @@ $ nq 'customers.name | sort(it) | it[:3]' shop.db
 
 A step looks at each element. A pipe looks at the whole value. A pipe binds last, so
 `a | count(it) + 1` is `a | (count(it) + 1)`.
+
+In a pipe, field names are not in scope: write `it.placed_at`.
+
+```console
+$ nq 'orders[0] | it.placed_at' shop.db
+"2025-01-05T09:12:00"
+```
 
 Coming from `jq`: a path is like `.a[].b`, but you never write `[]`, and a path on a list
 keeps the list structure instead of producing a stream.

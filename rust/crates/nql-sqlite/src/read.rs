@@ -2,8 +2,10 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::sync_channel;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 
 use nql::package::prelude::*;
 use nql::package::BATCH_ROWS;
@@ -31,14 +33,14 @@ pub fn open(path: &Path) -> Result<Source> {
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("database");
+    let (shared, idle) = match snapshots {
+        true => (None, vec![connection]),
+        false => (Some(Mutex::new(connection)), Vec::new()),
+    };
     let database = Sqlite {
-        state: Arc::new(Mutex::new(State {
-            connection,
-            open: None,
-            taken: 0,
-        })),
+        shared,
+        idle: Arc::new(Mutex::new(idle)),
         path: path.to_path_buf(),
-        snapshots,
     };
     Ok(nql_sql::database(name, schema, database))
 }
@@ -441,35 +443,53 @@ fn utf8(bytes: &[u8]) -> Option<&str> {
 }
 
 struct Sqlite {
-    state: Arc<Mutex<State>>,
+    /// The connection all reads take turns at; None in WAL mode, where each
+    /// run has its own.
+    shared: Option<Mutex<rusqlite::Connection>>,
+    /// In WAL mode, the connections no run is reading with.
+    idle: Arc<Mutex<Vec<rusqlite::Connection>>>,
     path: PathBuf,
-    snapshots: bool,
 }
 
-struct State {
-    connection: rusqlite::Connection,
-    /// The snapshot whose read transaction is open, and how many there were.
-    open: Option<u64>,
-    taken: u64,
-}
-
-/// A run's read transaction, ended with the run.
+/// A run's connection, in the read transaction that all its reads see one
+/// snapshot by. It ends with the run.
 struct Snapshot {
-    state: Arc<Mutex<State>>,
-    number: u64,
+    /// None only as it is dropped.
+    connection: Mutex<Option<rusqlite::Connection>>,
+    idle: Arc<Mutex<Vec<rusqlite::Connection>>>,
 }
 
 impl Drop for Snapshot {
     fn drop(&mut self) {
         // A poisoned lock: a panic is already on its way.
-        let Ok(mut state) = self.state.lock() else {
+        let (Ok(mut connection), Ok(mut idle)) = (self.connection.lock(), self.idle.lock()) else {
             return;
         };
-        if state.open == Some(self.number) {
-            state.open = None;
-            // Where this fails the next statement says why.
-            let _ = state.connection.execute_batch("COMMIT");
+        // Where this fails the connection is closed, which ends its snapshot.
+        if let Some(connection) = connection.take() {
+            if connection.execute_batch("COMMIT").is_ok() {
+                idle.push(connection);
+            }
         }
+    }
+}
+
+impl Sqlite {
+    fn snapshot(&self, run: &Run) -> Result<Arc<Snapshot>> {
+        let error = |e: rusqlite::Error| PackageError(e.to_string());
+        let key = format!("sqlite:{:p}", Arc::as_ptr(&self.idle));
+        run.state(&key, || {
+            let idle = self.idle.lock().expect("the connections").pop();
+            let connection = match idle {
+                Some(connection) => connection,
+                None => read_only(&self.path).map_err(error)?,
+            };
+            connection.execute_batch("BEGIN").map_err(error)?;
+            Ok(Snapshot {
+                connection: Mutex::new(Some(connection)),
+                idle: self.idle.clone(),
+            })
+        })
     }
 }
 
@@ -479,36 +499,23 @@ impl Connection for Sqlite {
     }
 
     fn fetch(&self, statement: &Statement, run: &Run) -> Result<Vec<Vec<Value>>> {
-        let error = |e: rusqlite::Error| PackageError(e.to_string());
-        let snapshot = match self.snapshots {
-            true => {
-                let key = format!("sqlite:{:p}", Arc::as_ptr(&self.state));
-                Some(run.state(&key, || {
-                    let mut state = self.state.lock().expect("the connection");
-                    state.taken += 1;
-                    Ok(Snapshot {
-                        state: self.state.clone(),
-                        number: state.taken,
-                    })
-                })?)
-            }
-            false => None,
-        };
-        let mut state = self.state.lock().expect("the connection");
-        if let Some(snapshot) = &snapshot {
-            if state.open != Some(snapshot.number) {
-                if state.open.take().is_some() {
-                    state.connection.execute_batch("COMMIT").map_err(error)?;
-                }
-                state.connection.execute_batch("BEGIN").map_err(error)?;
-                state.open = Some(snapshot.number);
-            }
-        }
         let mut rows = Vec::new();
-        step(&state.connection, statement, run, |row| {
+        let take = |row| {
             rows.push(row);
             Ok(())
-        })?;
+        };
+        match &self.shared {
+            Some(shared) => {
+                let connection = shared.lock().expect("the connection");
+                step(&connection, statement, run, take)?;
+            }
+            None => {
+                let snapshot = self.snapshot(run)?;
+                let connection = snapshot.connection.lock().expect("the connection");
+                let connection = connection.as_ref().expect("held until dropped");
+                step(connection, statement, run, take)?;
+            }
+        }
         Ok(rows)
     }
 
@@ -517,59 +524,107 @@ impl Connection for Sqlite {
     /// between. In WAL mode a writer does not wait for that lock, and only the
     /// run's one transaction gives one snapshot: the rows are read at once.
     fn stream(&self, statement: Statement, run: &Run) -> Result<Rows> {
-        if self.snapshots {
+        if self.shared.is_none() {
             let mut rows = self.fetch(&statement, run)?.into_iter();
             return Ok(Box::new(std::iter::from_fn(move || {
                 let chunk: Vec<Vec<Value>> = rows.by_ref().take(BATCH_ROWS).collect();
                 (!chunk.is_empty()).then_some(Ok(chunk))
             })));
         }
-        let connection = read_only(&self.path).map_err(|e| PackageError(e.to_string()))?;
+        Ok(Box::new(Stream::start(&self.path, statement, run)?))
+    }
+}
+
+/// The rows of a statement, from a thread that steps through them with a
+/// connection of its own. Ending or dropping this returns only when the thread
+/// is gone, and with it the connection's lock on the file: whoever reads on may
+/// write the file next.
+struct Stream {
+    /// None once the thread has been let go.
+    reading: Option<(Receiver<Message>, JoinHandle<()>)>,
+    /// Stops a statement that is between rows, as one that filters is for long.
+    stop: Arc<AtomicBool>,
+}
+
+impl Stream {
+    fn start(path: &Path, statement: Statement, run: &Run) -> Result<Stream> {
+        let error = |e: rusqlite::Error| PackageError(e.to_string());
+        let connection = read_only(path).map_err(error)?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
+        // Looked at every so many steps of SQLite's machine.
+        connection.progress_handler(1_000, Some(move || stopped.load(Ordering::Relaxed)));
         // One chunk waits while the next is read.
         let (sender, receiver) = sync_channel(1);
         let run = run.clone();
-        std::thread::spawn(move || {
-            let gone = || PackageError::new("nobody reads the rows");
-            let send = |message| sender.send(message).map_err(|_| gone());
-            let mut chunk = Vec::new();
-            let stepped = step(&connection, &statement, &run, |row| {
-                chunk.push(row);
-                if chunk.len() == BATCH_ROWS {
-                    send(Message::Chunk(std::mem::take(&mut chunk)))?;
-                }
-                Ok(())
-            });
-            let last = stepped.and_then(|()| match chunk.is_empty() {
-                true => Ok(()),
-                false => send(Message::Chunk(chunk)),
-            });
-            // Where this fails too, there is nobody to tell.
-            let _ = send(match last {
-                Ok(()) => Message::Done,
-                Err(error) => Message::Failed(error),
-            });
-        });
-        let mut done = false;
-        Ok(Box::new(std::iter::from_fn(move || {
-            if done {
-                return None;
-            }
-            match receiver.recv() {
-                Ok(Message::Chunk(chunk)) => return Some(Ok(chunk)),
-                Ok(Message::Done) => done = true,
-                Ok(Message::Failed(error)) => {
-                    done = true;
-                    return Some(Err(error));
-                }
-                // Not the end of the rows: the thread is gone without saying so.
-                Err(_) => {
-                    done = true;
-                    return Some(Err(PackageError::new("the reading thread failed")));
-                }
-            }
-            None
-        })))
+        let thread = std::thread::spawn(move || send_rows(connection, &statement, &run, &sender));
+        Ok(Stream {
+            reading: Some((receiver, thread)),
+            stop,
+        })
     }
+
+    fn end(&mut self) {
+        let Some((receiver, thread)) = self.reading.take() else {
+            return;
+        };
+        self.stop.store(true, Ordering::Relaxed);
+        // A thread that waits to send hears that nobody will receive.
+        drop(receiver);
+        // A panic of the thread has been told of as it happened.
+        let _ = thread.join();
+    }
+}
+
+impl Iterator for Stream {
+    type Item = Result<Vec<Vec<Value>>>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let (receiver, _) = self.reading.as_ref()?;
+        let last = match receiver.recv() {
+            Ok(Message::Chunk(chunk)) => return Some(Ok(chunk)),
+            Ok(Message::Done) => None,
+            Ok(Message::Failed(error)) => Some(Err(error)),
+            // Not the end of the rows: the thread is gone without saying so.
+            Err(_) => Some(Err(PackageError::new("the reading thread failed"))),
+        };
+        self.end();
+        last
+    }
+}
+
+impl Drop for Stream {
+    fn drop(&mut self) {
+        self.end();
+    }
+}
+
+/// What the thread of a `Stream` does.
+fn send_rows(
+    connection: rusqlite::Connection,
+    statement: &Statement,
+    run: &Run,
+    sender: &SyncSender<Message>,
+) {
+    let gone = || PackageError::new("nobody reads the rows");
+    let send = |message| sender.send(message).map_err(|_| gone());
+    let mut chunk = Vec::new();
+    let stepped = step(&connection, statement, run, |row| {
+        chunk.push(row);
+        if chunk.len() == BATCH_ROWS {
+            send(Message::Chunk(std::mem::take(&mut chunk)))?;
+        }
+        Ok(())
+    });
+    let last = stepped.and_then(|()| match chunk.is_empty() {
+        true => Ok(()),
+        false => send(Message::Chunk(chunk)),
+    });
+    // Where this fails too, there is nobody to tell.
+    let _ = send(match last {
+        Ok(()) => Message::Done,
+        Err(error) => Message::Failed(error),
+    });
 }
 
 enum Message {

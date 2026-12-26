@@ -111,8 +111,8 @@ $ nq 'repo.commits[count(deploys) > 0].{short, envs: deploys.env}'
 ]
 ```
 
-The fields must be of types that can be equal. `nq` does not check this yet: a
-link from a number to a text matches nothing, without an error.
+The fields must be of types that can be equal. A link from a number to a text is
+an error.
 
 ## Queries
 

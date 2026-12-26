@@ -62,6 +62,10 @@ impl Package for Sqlite {
         types::all()
     }
 
+    fn type_named(&self, text: &str) -> Option<PrimitiveType> {
+        types::named(text).or_else(|| self.types().into_iter().find(|t| t.name() == text))
+    }
+
     fn open(&self, options: Options, _context: &Context) -> Result<Source> {
         let Location { location, path } = options.parse()?;
         read::open(&file(location, path)?)

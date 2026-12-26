@@ -5,21 +5,27 @@ use std::sync::Arc;
 
 use super::{apply_per_row, Executor};
 use crate::error::ExecutionError;
-use crate::package::{Accept, Aggregation, Key, LinkDef, PackageError, Reader, Request, Source};
+use crate::package::{Accept, Aggregation, Key, LinkDef, Reader, Request, Source};
+use crate::plan::keys;
 use crate::plan::node::NodeId;
-use crate::types::element::Kind;
+use crate::types::element::{Kind, PrimitiveType, StructType};
 use crate::types::ty::{list_depth, struct_element, NqlType};
 use crate::types::value::{format_literal, Value, ValueKey};
 
 /// The rows of a relational link's target, by the values of its `to` fields.
 type Index = HashMap<Vec<ValueKey>, Vec<Value>>;
 
+/// An index's reader, fields, and which of them are compared as floats.
+type IndexKey = (usize, Vec<String>, Vec<bool>);
+
 /// What one run has read whole, by the reader's address; the reader is kept, so
 /// that no other one takes its address.
 #[derive(Default)]
 pub(super) struct ReadCache {
     whole: HashMap<usize, (Arc<dyn Reader>, Value)>,
-    indexes: HashMap<(usize, Vec<String>), Arc<Index>>,
+    indexes: HashMap<IndexKey, Arc<Index>>,
+    /// The errors that links made for rows that are missing.
+    missing: Vec<Arc<str>>,
     /// The paired lists of lookups, by their node.
     pub(super) lookups: HashMap<NodeId, Arc<super::lookup::Paired>>,
 }
@@ -28,11 +34,13 @@ pub(crate) fn address(reader: &Arc<dyn Reader>) -> usize {
     Arc::as_ptr(reader).cast::<u8>() as usize
 }
 
-fn failed(error: PackageError) -> ExecutionError {
-    ExecutionError(error.0)
-}
-
 impl Executor<'_> {
+    /// Whether `message` is an error a link made, not one that was read.
+    pub(super) fn made_by_links(&self, message: &Arc<str>) -> bool {
+        let reads = self.reads.borrow();
+        reads.missing.iter().any(|made| Arc::ptr_eq(made, message))
+    }
+
     /// The value of a scan: the source's rows as its type says, or what
     /// `request` asks of them.
     pub(crate) fn scan(&self, source: &Source, request: &Request) -> Result<Value, ExecutionError> {
@@ -89,6 +97,7 @@ impl Executor<'_> {
                 None => {}
             }
         }
+        let failed = |error| self.read_failed(error);
         for batch in reader.read(keys, request, &self.run).map_err(failed)? {
             if self.run.is_cancelled() {
                 return Err(ExecutionError("cancelled".to_string()));
@@ -167,7 +176,7 @@ impl Executor<'_> {
                     (false, _) => Value::Null,
                 };
             }
-            let frozen_key = key.iter().map(ValueKey::matching).collect();
+            let frozen_key = key.iter().map(ValueKey::exact).collect();
             let number = *numbers.entry(frozen_key).or_insert_with(|| {
                 keys.push(key);
                 keys.len() - 1
@@ -177,7 +186,7 @@ impl Executor<'_> {
         // The rows of each key, and from them each key's value. No keys, no read.
         let rows = match keys.is_empty() {
             true => Vec::new(),
-            false => self.link_rows(link, request, &keys)?,
+            false => self.link_rows(&key_types(record, &places), link, request, &keys)?,
         };
         let of_no_rows = request
             .aggregate
@@ -198,7 +207,11 @@ impl Executor<'_> {
                     // Only the declared type says whether a row may be
                     // missing: an optional key does not excuse a dangling one.
                     None if link.ty.optional => Value::Null,
-                    None => Value::Error(Arc::from(missing(link, key))),
+                    None => {
+                        let message: Arc<str> = Arc::from(missing(link, key));
+                        self.reads.borrow_mut().missing.push(message.clone());
+                        Value::Error(message)
+                    }
                 }
             })
             .collect();
@@ -214,11 +227,13 @@ impl Executor<'_> {
         ))
     }
 
-    /// The rows of each key of `link`: asked of its reader, or, for a
-    /// relational link whose reader does not take keys, paired here from the
-    /// reader's whole rows.
+    /// The rows of each key of `link`, whose fields are of `own`'s types: asked
+    /// of its reader, or, for a relational link whose reader does not take keys
+    /// or cannot say `target[to = key]` of them, paired here from the reader's
+    /// whole rows.
     fn link_rows(
         &self,
+        own: &[PrimitiveType],
         link: &LinkDef,
         request: &Request,
         keys: &[Key],
@@ -226,6 +241,7 @@ impl Executor<'_> {
         if link.to.is_empty() {
             return self.read_rows(&link.reader, keys, request);
         }
+        let to = target_types(link);
         // A reader that takes the keys also takes what else it accepted, with
         // them, when the plan was made.
         let keys_alone = Request {
@@ -233,10 +249,11 @@ impl Executor<'_> {
             ..Request::default()
         };
         let given = self.overrides.contains_key(&address(&link.reader));
-        if !given && link.reader.accept(&keys_alone) == Accept::Exactly {
+        let keyed = own.iter().zip(&to).all(|(own, to)| keys::keyed(own, to));
+        if !given && keyed && link.reader.accept(&keys_alone) == Accept::Exactly {
             let mut by_key = request.clone();
             by_key.by = keys_alone.by;
-            return self.read_rows(&link.reader, keys, &by_key);
+            return self.read_converted(&link.reader, &to, keys, &by_key);
         }
         // Only the fields used may be left of a request here: rows that have
         // every field satisfy it.
@@ -250,19 +267,62 @@ impl Executor<'_> {
                 link.name
             )));
         }
-        let index = self.index(link)?;
+        let floats: Vec<bool> = own
+            .iter()
+            .zip(&to)
+            .map(|(own, to)| keys::as_floats(own, to))
+            .collect();
+        let index = self.index(link, &floats)?;
         Ok(keys
             .iter()
             .map(|key| {
-                let form: Vec<ValueKey> = key.iter().map(ValueKey::matching).collect();
-                index.get(&form).cloned().unwrap_or_default()
+                let form = key.iter().zip(&floats);
+                let form = form.map(|(value, &float)| keys::matched(value, float));
+                let found = form.collect::<Option<Vec<_>>>();
+                found
+                    .and_then(|form| index.get(&form).cloned())
+                    .unwrap_or_default()
             })
             .collect())
     }
 
+    /// The rows of each of `keys` from a reader whose fields are of `types`:
+    /// each key converted to them, and no rows for one with no equal there.
+    pub(super) fn read_converted(
+        &self,
+        reader: &Arc<dyn Reader>,
+        types: &[PrimitiveType],
+        keys: &[Key],
+        request: &Request,
+    ) -> Result<Vec<Vec<Value>>, ExecutionError> {
+        let mut sent: Vec<Key> = Vec::new();
+        let mut numbers: HashMap<Vec<ValueKey>, usize> = HashMap::new();
+        let places: Vec<Option<usize>> = keys
+            .iter()
+            .map(|key| {
+                let values = key.iter().zip(types);
+                let values = values.map(|(value, ty)| keys::converted(value, ty));
+                let key: Key = values.collect::<Option<_>>()?;
+                let form = key.iter().map(ValueKey::exact).collect();
+                Some(*numbers.entry(form).or_insert_with(|| {
+                    sent.push(key);
+                    sent.len() - 1
+                }))
+            })
+            .collect();
+        let rows = match sent.is_empty() {
+            true => Vec::new(),
+            false => self.read_rows(reader, &sent, request)?,
+        };
+        Ok(places
+            .into_iter()
+            .map(|place| place.map_or_else(Vec::new, |place| rows[place].clone()))
+            .collect())
+    }
+
     /// The target's rows by their `to` fields, built once per run.
-    fn index(&self, link: &LinkDef) -> Result<Arc<Index>, ExecutionError> {
-        let key = (address(&link.reader), link.to.clone());
+    fn index(&self, link: &LinkDef, floats: &[bool]) -> Result<Arc<Index>, ExecutionError> {
+        let key = (address(&link.reader), link.to.clone(), floats.to_vec());
         if let Some(index) = self.reads.borrow().indexes.get(&key) {
             return Ok(index.clone());
         }
@@ -281,10 +341,8 @@ impl Executor<'_> {
                 continue;
             };
             // A row with no value in a `to` field matches no key.
-            let form = places.iter().map(|&place| match &fields[place] {
-                Value::Null | Value::Error(_) => None,
-                value => Some(ValueKey::matching(value)),
-            });
+            let form = places.iter().zip(floats);
+            let form = form.map(|(&place, &float)| keys::matched(&fields[place], float));
             if let Some(form) = form.collect::<Option<Vec<_>>>() {
                 index.entry(form).or_default().push(row);
             }
@@ -293,6 +351,19 @@ impl Executor<'_> {
         self.reads.borrow_mut().indexes.insert(key, index.clone());
         Ok(index)
     }
+}
+
+/// The types of the fields at `places` of `record`.
+fn key_types(record: &StructType, places: &[usize]) -> Vec<PrimitiveType> {
+    let of = |&place: &usize| record.fields[place].ty.kind.as_primitive().cloned();
+    places.iter().filter_map(of).collect()
+}
+
+/// The types of a relational link's `to` fields.
+fn target_types(link: &LinkDef) -> Vec<PrimitiveType> {
+    let record = struct_element(&link.ty);
+    let of = |to: &String| record.get_field(to).ty.kind.as_primitive().cloned();
+    link.to.iter().filter_map(of).collect()
 }
 
 /// `no 'customer' for customer_id = 7`.

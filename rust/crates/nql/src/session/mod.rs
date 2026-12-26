@@ -26,6 +26,8 @@ pub use steps::Step;
 use error::session_error;
 use types::{SessionTypes, TypeText};
 
+use crate::error::ExecutionError;
+use crate::exec::origin::Origin;
 use crate::exec::stream::RowBatches;
 use crate::exec::Executor;
 use crate::optimize::{lifted_out, matches, push_down};
@@ -76,10 +78,39 @@ impl Session {
         }
     }
 
-    pub fn with(mut self, package: impl Package + 'static) -> Session {
-        self.types.add_package(&package);
-        self.packages.push(Arc::new(package));
-        self
+    /// Adds a package, its types and its functions.
+    ///
+    /// # Panics
+    /// Where one of its functions has a name that is taken: see `try_with`.
+    pub fn with(self, package: impl Package + 'static) -> Session {
+        match self.try_with(package) {
+            Ok(session) => session,
+            Err(error) => panic!("{error}"),
+        }
+    }
+
+    pub fn try_with(mut self, package: impl Package + 'static) -> Result<Session, Error> {
+        for function in package.functions() {
+            if self.functions.function(&function.name).is_some() {
+                return Err(session_error(format!(
+                    "package '{}' adds the function '{}', which there is already",
+                    package.manifest().name,
+                    function.name
+                )));
+            }
+            Arc::make_mut(&mut self.functions).insert(Arc::new(function));
+        }
+        let package: Arc<dyn Package> = Arc::new(package);
+        self.types.add_package(package.clone());
+        self.packages.push(package);
+        Ok(self)
+    }
+
+    /// Whether `ty` is a type only a source that has it makes known, as a
+    /// database's enum is: its package does not declare it, nor read it from
+    /// its text.
+    pub fn is_of_a_source(&self, ty: &PrimitiveType) -> bool {
+        !self.types.declares(ty)
     }
 
     /// Plans are run as built, with nothing pushed to readers.
@@ -207,7 +238,9 @@ impl Session {
     }
 
     pub fn bind(&mut self, name: &str, source: impl Into<Source>) {
-        self.catalog_mut().register_source(name, source.into());
+        let source = source.into();
+        self.types.add_source(name, &source.ty);
+        self.catalog_mut().register_source(name, source);
     }
 
     /// Makes `source` the input: `it`, and where it is one struct, its fields
@@ -281,7 +314,6 @@ impl Session {
             text,
             rest: text,
             types: &self.types,
-            packages: &self.packages,
         }
         .whole()
     }
@@ -314,6 +346,7 @@ impl Session {
             catalog: self.catalog.clone(),
             built,
             as_built,
+            query: query.to_string(),
         })
     }
 
@@ -363,9 +396,26 @@ pub struct Prepared {
     built: Built,
     /// The plan before any rewrite, and its root: what `follow` keeps current.
     as_built: (Plan, NodeId),
+    query: String,
 }
 
 impl Prepared {
+    /// `error`, at the place in the query that made it, and in its row.
+    fn placed(&self, error: ExecutionError, origin: Option<Origin>, unreadable: bool) -> Error {
+        let mut placed = Error::from(error);
+        if unreadable {
+            placed.kind = ErrorKind::Package;
+        }
+        let Some(origin) = origin else {
+            return placed;
+        };
+        if let Some(span) = self.built.source_span(origin.node) {
+            placed.span = Some(span);
+            placed.source = Some(self.query.clone());
+        }
+        placed.note = origin.row.map(|row| format!("in row [{row}]").into());
+        placed
+    }
     pub fn ty(&self) -> &NqlType {
         self.built.plan.ty(self.built.root)
     }
@@ -423,8 +473,10 @@ impl Prepared {
     pub fn run_in(&self, run: Run) -> Result<Value, Error> {
         // Where a slice needs only the start of a source, only that is read.
         let mut batches = self.batches_in(run.clone());
-        if batches.rows().stops_early() {
-            let is_list = matches!(self.ty().kind, Kind::List(_));
+        // Batches have no rows both for a list that is empty and for one that
+        // is null, so a list that may be null is run whole.
+        let is_list = matches!(self.ty().kind, Kind::List(_));
+        if batches.rows().stops_early() && !(is_list && self.ty().optional) {
             let mut rows = Vec::new();
             for batch in &mut batches {
                 rows.extend(batch?);
@@ -434,11 +486,12 @@ impl Prepared {
                 false => rows.pop().expect("one value"),
             });
         }
-        let value = self
-            .executor(run.clone())
-            .execute(&self.built.plan, self.built.root);
+        let executor = self.executor(run.clone());
+        let value = executor.execute(&self.built.plan, self.built.root);
+        let value =
+            value.map_err(|error| self.placed(error, executor.origin(), executor.unreadable()));
         run.end();
-        Ok(value?)
+        value
     }
 
     /// The result's rows batch by batch: the root's rows where it is a list,
@@ -456,6 +509,7 @@ impl Prepared {
         Batched {
             rows: Some(rows),
             run,
+            prepared: self,
         }
     }
 
@@ -476,8 +530,21 @@ impl Prepared {
     }
 
     fn write_batches(&self, writer: &mut dyn Writer, run: Run) -> Result<Written, Error> {
-        for rows in self.batches_in(run) {
-            writer.write(rows?)?;
+        // Batches have no rows both for a list that is empty and for one that
+        // is null, so a list that may be null is run whole.
+        if matches!(self.ty().kind, Kind::List(_)) && self.ty().optional {
+            match self.run_in(run)? {
+                Value::Null => {
+                    writer.null()?;
+                }
+                Value::List(rows) if rows.is_empty() => {}
+                Value::List(rows) => writer.write(rows)?,
+                other => unreachable!("a list is {other:?}"),
+            }
+        } else {
+            for rows in self.batches_in(run) {
+                writer.write(rows?)?;
+            }
         }
         Ok(writer.finish()?)
     }
@@ -503,6 +570,7 @@ fn field_of(plan: &Plan, node: NodeId, name: &str) -> Option<NodeId> {
 pub struct Batched<'a> {
     rows: Option<RowBatches<'a>>,
     run: Run,
+    prepared: &'a Prepared,
 }
 
 impl<'a> Batched<'a> {
@@ -521,7 +589,11 @@ impl Iterator for Batched<'_> {
 
     fn next(&mut self) -> Option<Self::Item> {
         let rows = self.rows.as_mut().expect("held until dropped");
-        Some(rows.next()?.map_err(Error::from))
+        let next = rows.next()?;
+        Some(next.map_err(|error| {
+            let prepared = self.prepared;
+            prepared.placed(error, rows.origin(), rows.unreadable())
+        }))
     }
 }
 

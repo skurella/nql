@@ -245,7 +245,8 @@ an uppercase uuid equals the lowercase one.
 ## Recommended language changes
 
 Where the spike departs from what `main` does or specifies, on purpose. The owner allowed such
-changes without asking, to be listed here.
+changes without asking, to be listed here. (Sorting, slices, `recurse`, `dynamic` and casts from text are
+built as `main`'s pages plan them, apart from D21: `union` is a function.)
 
 | Change | `main` today | The spike | Why | What is lost |
 | --- | --- | --- | --- | --- |
@@ -255,9 +256,10 @@ changes without asking, to be listed here.
 | **Index and slice on `dynamic`** | not decided | `orders[0]` looks inside an array as other steps do | the first thing someone coming from jq types | nothing |
 | **A literal with a point is never an integer** | `n * 1.0` is a float | the same for every package's types | the type must not depend on the digits after the point | `quantity * 2.0` is a float where an integer could have held it |
 | **One order for each type** | `<` on numbers only | text, dates, bools and enums too, in the order `sort` uses | `min(orders.placed_at)`, `name < "M"` | nothing |
-| **A type name first in a cast's target** | a field hides the type: `{int: 1}.(2.0::int)` casts to the field, and `sales.(date::date)` with a column `date` fails (`casts.md`) | standard types, package namespaces and aliases resolve first, then the scope | tables have columns called `date`, `text` and `timestamp` everywhere | a field or binder cannot name the target of a cast when a type has its name |
+| **A type name first in a cast's target** | a field hides the type: `{int: 1}.(2.0::int)` and, with a column `date`, `sales.(date::date)` are errors (`casts.md`) | standard types, package namespaces and aliases resolve first, then the scope | tables have columns called `date`, `text` and `timestamp` everywhere | a field or binder cannot name the target of a cast when a type has its name |
 | **One common type for the reference's types too** | `[1, 2.5]` is an annotation error | `list(float)`, as `1 + 2.5` is a float; structs field by field, for `??`, `union` and `recurse` too | one rule wherever values meet | a list with an int and a float no longer says that they differ |
 | **A field path is named by its last step** | `{author.name}` is an error: "a field path `a.b` implies no name" (`structs.md`) | the field is `name`; so are `a.b.c`, `a.b[p]`, `a.b.{…}`, `a.b!` and a cast of a path; two fields of one name are a duplicate-field error that shows both | `commit.{short, author.name}` is what a newcomer writes, and `name: author.name` said it twice | the name `name` alone says less than `author_name` would; a clash is found only when the second path is added |
+| **Any text in backticks is a name** | a name is an ASCII word; a column `order id` or a JSON key `+1` cannot be written | `` it.`order id` ``, `` {`2x`: 1} ``, wherever a name may stand and never a keyword; what prints a name in NQL's syntax adds them | files and databases have such columns | the backtick, which nothing used |
 
 ## Suggested, not done
 
@@ -292,10 +294,21 @@ query asks what was meant; `=` would convert where nothing else does.
 | A conditional (`if … then … else`) | `??`, and filters |
 | A filter after `.{…}` that applies to the list | `(xs.{…})[p]` |
 
-
 ## The nice-to-haves, tested
 
 Each plugs into an interface that exists; what was tried says how far that holds.
+
+| Goal | Built and tested | What it plugs into |
+| --- | --- | --- |
+| Pushdown to a database | fields, filters, order, limits (per key too), aggregates to SQLite and Postgres; every pushed form compared with evaluation in memory over generated requests | `accept` and `Request` |
+| Reading as a stream | JSON lines, Parquet, tables from a cursor; a final aggregate or `group` folds batch by batch; `it[:2]` stops reading; 200 MB of JSON lines in 7 MB of memory | `Batches` |
+| Following a source | `nq --follow` on a growing JSON lines file. Appends only: updates and deletes would need changes as rows, and aggregates that can take a value back | `Batches` that do not end |
+| Complex types | Postgres arrays, enums, composites, domains, `jsonb`; Parquet lists, structs, maps, dictionaries; the rest as text of an opaque type | `Domain`, records and lists |
+| Other clients | `nq serve`: psql, psycopg, HTTP | `Session` |
+| Another engine | DataFusion, below | `Reader`; later an engine that takes subplans |
+
+A join across sources, `commits.(c => {c.sha, live: deploys[sha = c.sha]})`, is read by key or hashed: 10,000 by
+10,000 rows take 126 ms in memory and 43 ms by key from SQLite.
 
 ### Performance: DataFusion behind a `Reader`
 
@@ -352,9 +365,12 @@ snapshot for all reads of a query), and links that do not keep their target aliv
 
 ## What the reviews found
 
-Three independent reviews (the language; the packages; the session, `nq` and the server), each by running
-thousands of generated queries and many by hand. All findings below are fixed unless noted; each fix has a
-test. The kinds that matter for a real implementation:
+Three independent reviews (the language; the packages; the session, `nq` and the server), then a fourth of
+what their fixes changed, and one of the guide. Each ran thousands of generated queries and many by hand; the
+last compared 420,000, with and without push-down and rewrites, whole and in batches. The first three found
+about 40 bugs, the fourth seven, all of them narrow. They are fixed, each with a test, unless noted under
+"Known gaps". No round has yet found nothing, so a real implementation should expect more. The kinds that
+matter for it:
 
 - **A pushed query that differs from the same query in memory.** Postgres enums compared as text, NaN,
   text that is not UTF-8, a filter that hides an error or raises one for a row another filter had dropped,
@@ -374,6 +390,18 @@ test. The kinds that matter for a real implementation:
   build has needed since the Rust spike, and has no job for the Rust workspace.
 - `docs/language/casts.md`: a column named like a type cannot be cast to it (`sales.(date::date)`); see the
   language changes.
+
+## Known gaps
+
+- **Not a language question but felt:** `x::(postgres.numeric)` needs its parentheses, and the parameters of
+  a type need backticks: `` postgres.`numeric(10,2)` ``.
+- **Push-down is partial on purpose.** A sort by a decimal, a date or, in SQLite, a text runs in `nq`; a filter on
+  SQLite text is checked twice and cannot use an index.
+- **Postgres connections have no TLS.** No package reads over HTTP.
+- **A type that links to itself is never freed,** so each `open` leaks a little.
+- **`recurse`** has only breadth first; a plan that holds one is not rewritten.
+- **Errors in values that a reader made** (a bad date in SQLite) name the column, not the row.
+- **Not tested:** JDBC and BI tools against `nq serve`; Windows and macOS.
 
 ## What I would change before building this for real
 

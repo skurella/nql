@@ -101,3 +101,45 @@ fn a_session_queries_it() {
     assert!(session.prepare(r#"entries[kind = "folder"]"#).is_err());
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn glob_matches_paths_in_a_query() {
+    let root = tree("glob");
+    let mut session = Session::new().with(nql_fs::package());
+    let location = format!("fs:{}", root.display());
+    session
+        .open_location(None, &location, Options::new())
+        .unwrap();
+    for (pattern, expected) in [
+        ("*.md", &["README.md"][..]),
+        ("R?ADME.*", &["README.md"]),
+        ("s*", &["src"]),
+        ("*.rs", &[]),
+        ("**", &["README.md", "docs", "empty", "src"]),
+    ] {
+        let query = format!("entries[glob(path, \"{pattern}\")].name");
+        let found = session.prepare(&query).unwrap().run().unwrap();
+        let expected = expected.iter().map(|n| Value::Text((*n).into())).collect();
+        assert_eq!(found, Value::List(expected), "{pattern}");
+    }
+    for (query, expected) in [
+        (r#"glob("src/nested/a.rs", "*.rs")"#, true),
+        (r#"glob("src/nested/a.rs", "src/*.rs")"#, false),
+        (r#"glob("src/nested/a.rs", "src/**.rs")"#, true),
+        (r#"glob("src/a.rs", "src/*.r?")"#, true),
+    ] {
+        let found = session.prepare(query).unwrap().run().unwrap();
+        assert_eq!(found, Value::Bool(expected), "{query}");
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_function_of_a_taken_name_is_refused() {
+    let session = Session::new().with(nql_fs::package());
+    let error = session.try_with(nql_fs::package()).err().unwrap();
+    assert_eq!(
+        error.message,
+        "package 'fs' adds the function 'glob', which there is already"
+    );
+}

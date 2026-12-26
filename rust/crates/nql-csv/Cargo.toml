@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 csv = "1"
+flate2 = "1"
 nql = { path = "../nql" }
 nql-json = { path = "../nql-json" }
 serde = { version = "1", features = ["derive"] }

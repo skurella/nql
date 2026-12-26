@@ -12,6 +12,7 @@ mod json;
 mod lookup;
 mod matching;
 mod ops;
+pub mod origin;
 pub(crate) mod read;
 pub(crate) mod recurse;
 pub mod stream;
@@ -19,11 +20,12 @@ pub mod stream;
 #[cfg(test)]
 mod tests;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::error::ExecutionError;
+use crate::package::PackageError;
 use crate::package::Run;
 use crate::plan::catalog::{Conversion, SchemaCatalog};
 use crate::plan::node::{NodeId, NodeKind, Plan};
@@ -74,6 +76,10 @@ pub struct Executor<'a> {
     run: Run,
     /// What this run has read whole, so that each source is read once.
     reads: RefCell<read::ReadCache>,
+    /// Where the error that ended the run came from, once one has.
+    origin: Cell<Option<origin::Origin>>,
+    /// Whether a reader failed, which is its package's error, not the query's.
+    unreadable: Cell<bool>,
 }
 
 impl<'a> Executor<'a> {
@@ -85,6 +91,8 @@ impl<'a> Executor<'a> {
             overrides: HashMap::new(),
             run: Run::new(),
             reads: RefCell::default(),
+            origin: Cell::new(None),
+            unreadable: Cell::new(false),
         }
     }
 
@@ -121,11 +129,14 @@ impl<'a> Executor<'a> {
     /// raised.
     pub fn execute(&self, plan: &Plan, root: NodeId) -> Result<Value, ExecutionError> {
         let mut values = self.values(plan, root)?;
-        let value = values[root.index()].take().expect("the root was evaluated");
-        match first_error(&value) {
-            Some(message) => Err(ExecutionError(message.to_string())),
-            None => Ok(value),
+        if let Some(message) = values[root.index()].as_ref().and_then(first_error) {
+            let mut evaluated = post_order(plan, root);
+            evaluated.sort_unstable();
+            evaluated.retain(|id| values[id.index()].is_some());
+            self.blame(plan, evaluated, &values, message);
+            return Err(ExecutionError(message.to_string()));
         }
+        Ok(values[root.index()].take().expect("the root was evaluated"))
     }
 
     /// The value of each node evaluated for `root`, errors and all.
@@ -151,13 +162,60 @@ impl<'a> Executor<'a> {
         // A node that depends on a placeholder is evaluated by the node that
         // runs its body.
         let bound = recurse::placeholders(plan, &reachable);
-        for id in reachable {
+        for &id in &reachable {
             if bound.get(&id).is_some_and(|needed| !needed.is_empty()) {
                 continue;
             }
             self.eval_into(plan, id, &mut values, &bound)?;
         }
         Ok(values)
+    }
+
+    /// Where the error that ended the last run came from, if the plan made it.
+    pub fn origin(&self) -> Option<origin::Origin> {
+        self.origin.get()
+    }
+
+    fn take_origin(&self) -> Option<origin::Origin> {
+        self.origin.take()
+    }
+
+    fn set_origin(&self, origin: origin::Origin) {
+        self.origin.set(Some(origin));
+    }
+
+    /// Whether the run that failed did so because a reader did.
+    pub(crate) fn unreadable(&self) -> bool {
+        self.unreadable.get()
+    }
+
+    /// The error of a reader that failed; a cancelled read is the run's.
+    fn read_failed(&self, error: PackageError) -> ExecutionError {
+        let cancelled = error == PackageError::cancelled();
+        self.unreadable.set(!cancelled);
+        ExecutionError(error.0)
+    }
+
+    /// Counts the rows that came before those the origin's row is among.
+    fn shift_origin(&self, before: usize) {
+        let origin = self.origin.get();
+        self.origin.set(origin.map(|origin| origin::Origin {
+            row: origin.row.map(|row| row + before),
+            ..origin
+        }));
+    }
+
+    /// Records where `message`, which ends the run, came from.
+    fn blame(
+        &self,
+        plan: &Plan,
+        nodes: impl IntoIterator<Item = NodeId>,
+        values: &[Option<Value>],
+        message: &Arc<str>,
+    ) {
+        let made_by_links = self.made_by_links(message);
+        self.origin
+            .set(origin::locate(plan, nodes, values, message, made_by_links));
     }
 
     /// Evaluates the node `id`, whose children have values.
@@ -323,6 +381,7 @@ impl<'a> Executor<'a> {
                 &on.iter()
                     .map(|&(target, donor)| (child(target), child(donor)))
                     .collect::<Vec<_>>(),
+                &matching::as_floats(plan, on),
                 rows,
             ),
             NodeKind::Target { link } => self.target(link)?,
