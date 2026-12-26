@@ -73,6 +73,8 @@ pub struct Keeper {
     pub rebuild: bool,
     /// `every: commit`: each commit of a source is passed on by itself.
     pub each_commit: bool,
+    /// The name the view reads its sources as.
+    pub reader: Option<String>,
     /// What the sources are, for the state.
     pub facts: Vec<(String, String)>,
 }
@@ -129,6 +131,7 @@ impl Keeper {
             state: None,
             rebuild: false,
             each_commit: false,
+            reader: None,
             facts: Vec::new(),
         })
     }
@@ -270,6 +273,7 @@ pub fn keep(
         rebuild,
         each_commit,
         facts,
+        reader,
     } = keeper;
 
     // A query that reads nothing that changes is written once.
@@ -293,6 +297,7 @@ pub fn keep(
 
     let mut keeping = Keeping::new(replica);
     keeping.each_commit = each_commit;
+    keeping.reader = reader;
     let mut lock = None;
     if let Some(state) = state {
         (keeping.state, lock) = (Some(state.store), state.lock);

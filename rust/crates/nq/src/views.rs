@@ -1,6 +1,6 @@
 //! `nq run`: the views of `nq.yaml` kept current, each on a thread of its own.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::thread;
 
 use nql::package::{expand_environment, Run};
@@ -83,6 +83,7 @@ fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
         }
     }
     (keeper.rebuild, keeper.each_commit) = (rebuild, each_commit);
+    keeper.reader = Some(name.to_string());
     Ok(Job {
         name: name.to_string(),
         prepared,
@@ -101,6 +102,30 @@ fn claim(job: Job, claimed: &mut HashMap<String, String>) -> Result<Job> {
         }
     }
     Ok(job)
+}
+
+/// What a server still keeps for readers that no view of `nq.yaml` is: a view
+/// that was removed or renamed. `views` are all there are.
+fn left_behind(views: &[String], jobs: &[Job]) -> Vec<String> {
+    let logs: Vec<_> = jobs.iter().flat_map(|job| job.prepared.logs()).collect();
+    let used: HashSet<String> = logs
+        .iter()
+        .flat_map(|log| views.iter().filter_map(|view| log.for_reader(view, true)))
+        .filter_map(|log| log.holds())
+        .collect();
+    let mut said = HashSet::new();
+    let mut lines = Vec::new();
+    for log in &logs {
+        // A server that cannot be asked fails the views themselves.
+        for (name, drop) in log.left().unwrap_or_default() {
+            if !used.contains(&name) && said.insert(name.clone()) {
+                lines.push(format!(
+                    "no view reads the slot '{name}', which keeps the server's changes: {drop}"
+                ));
+            }
+        }
+    }
+    lines
 }
 
 /// Says why a view failed; its exit code.
@@ -126,6 +151,7 @@ pub fn run(args: &Args) -> Result<()> {
             all.join(", ")
         )));
     }
+    let all_views = all.clone();
     let names = if args.views.is_empty() {
         all
     } else {
@@ -141,6 +167,10 @@ pub fn run(args: &Args) -> Result<()> {
             Ok(job) => jobs.push(job),
             Err(failure) => codes.push(report(name, &failure)),
         }
+    }
+
+    for line in left_behind(&all_views, &jobs) {
+        eprintln!("{line}");
     }
 
     let cancel = Run::new();

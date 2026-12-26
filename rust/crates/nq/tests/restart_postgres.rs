@@ -14,9 +14,9 @@ use postgres::{Client, NoTls};
 
 const NQ: &str = env!("CARGO_BIN_EXE_nq");
 
-const KEPT: &str = "a.orders[total > 20].{id, total}";
+const KEPT: &str = "shop.orders[total > 20].{id, total}";
 const GROUPED: &str =
-    "group(b.orders, by: {customer}).{customer, n: count(value), total: sum(value.total)}";
+    "group(shop.orders, by: {customer}).{customer, n: count(value), total: sum(value.total)}";
 
 struct Rng(u64);
 
@@ -29,12 +29,13 @@ impl Rng {
     }
 }
 
-/// A database of one test's own, with two slot names; both go when dropped.
+/// A database of one test's own; it and its slots go when dropped.
 struct Database {
     server: String,
     name: String,
     url: String,
-    slots: [String; 2],
+    /// What the names of its slots start with.
+    slots: String,
 }
 
 impl Database {
@@ -53,7 +54,7 @@ impl Database {
             .expect("a database");
         let (base, _) = server.rsplit_once('/').expect("a url with a database");
         let url = format!("{base}/{name}");
-        let slots = ["a", "b"].map(|slot| format!("nq_{test}_{slot}_{}", std::process::id()));
+        let slots = format!("nq_{test}_{}", std::process::id());
         let database = Database {
             server,
             name,
@@ -77,17 +78,16 @@ impl Drop for Database {
         let Ok(mut client) = Client::connect(&self.url, NoTls) else {
             return;
         };
-        for slot in &self.slots {
-            let drop = format!(
-                "SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots \
-                 WHERE slot_name = '{slot}'"
-            );
-            for _ in 0..50 {
-                if client.batch_execute(&drop).is_ok() {
-                    break;
-                }
-                thread::sleep(Duration::from_millis(100));
+        let sql = format!(
+            "SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots \
+             WHERE database = '{}'",
+            self.name
+        );
+        for _ in 0..50 {
+            if client.batch_execute(&sql).is_ok() {
+                break;
             }
+            thread::sleep(Duration::from_millis(100));
         }
         drop(client);
         if let Ok(mut client) = Client::connect(&self.server, NoTls) {
@@ -106,14 +106,17 @@ fn directory(name: &str) -> PathBuf {
     path
 }
 
-/// A source and a slot for each view: one slot is read by one of them.
-fn configure(directory: &Path, database: &Database, every: &str) {
-    let [a, b] = &database.slots;
+/// One source for all the views, with a slot or without; each view has its
+/// own slot, named from the source and the view.
+fn configure(directory: &Path, database: &Database, slot: bool, every: &str) {
     let url = &database.url;
+    let slot = match slot {
+        true => format!(", slot: {}", database.slots),
+        false => String::new(),
+    };
     let text = format!(
         "sources:
-  a: {{package: postgres, location: \"{url}\", slot: {a}}}
-  b: {{package: postgres, location: \"{url}\", slot: {b}}}
+  shop: {{package: postgres, location: \"{url}\"{slot}}}
 state: .nq/state
 views:
   kept: {{query: '{KEPT}', to: \"{url}?table=kept\"}}
@@ -121,6 +124,20 @@ views:
 "
     );
     fs::write(directory.join("nq.yaml"), text).expect("nq.yaml");
+}
+
+impl Database {
+    fn slot_names(&self) -> Vec<String> {
+        let mut client = Client::connect(&self.url, NoTls).expect("the database");
+        let found = client
+            .query(
+                "SELECT slot_name::text FROM pg_replication_slots \
+                 WHERE database = current_database() ORDER BY 1",
+                &[],
+            )
+            .expect("the slots");
+        found.iter().map(|row| row.get(0)).collect()
+    }
 }
 
 /// A few transactions.
@@ -205,12 +222,11 @@ fn rows(directory: &Path, args: &[&str]) -> Vec<String> {
 
 fn check(directory: &Path, database: &Database) {
     nq(directory, &["run", "--once"]);
-    let source = format!("a={}", database.url);
+    let source = format!("shop={}", database.url);
     let run = rows(directory, &[KEPT, &source, "-t", "ndjson"]);
     let kept = rows(directory, &["it.kept.{*}", &database.url, "-t", "ndjson"]);
     assert_eq!(kept, run, "the table");
 
-    let source = format!("b={}", database.url);
     let run = rows(directory, &[GROUPED, &source, "-t", "ndjson"]);
     let log = rows(directory, &["it", "grouped.changes", "-t", "ndjson"]);
     assert_eq!(log, run, "the change log");
@@ -222,7 +238,7 @@ fn killed_over_a_slot() {
         return;
     };
     let directory = directory("killed");
-    configure(&directory, &database, "");
+    configure(&directory, &database, true, "");
     let mut rng = Rng(7);
     let mut next = 0;
     change(&database, &mut rng, &mut next);
@@ -246,6 +262,9 @@ fn killed_over_a_slot() {
         change(&database, &mut rng, &mut next);
     }
     check(&directory, &database);
+    let slots = &database.slots;
+    let expected = [format!("{slots}_grouped"), format!("{slots}_kept")];
+    assert_eq!(database.slot_names(), expected);
 }
 
 /// What was committed while nothing ran is given commit by commit with
@@ -256,7 +275,7 @@ fn every_commit_after_a_restart() {
         return;
     };
     let directory = directory("commits");
-    configure(&directory, &database, ", every: commit");
+    configure(&directory, &database, true, ", every: commit");
     nq(&directory, &["run", "--once"]);
     database.execute("INSERT INTO orders VALUES (1, 7, 10)");
     database.execute("UPDATE orders SET total = 0 WHERE id = 1");
@@ -266,4 +285,26 @@ fn every_commit_after_a_restart() {
     let log = fs::read_to_string(directory.join("grouped.changes")).expect("the log");
     let changes: Vec<&str> = log.lines().filter(|l| l.contains("\"change\"")).collect();
     assert_eq!(changes.len(), 3, "{log}");
+}
+
+/// Without `slot:` the slot is named from the source; a view that is removed
+/// leaves its slot, which the next run names with what drops it.
+#[test]
+fn a_removed_view_leaves_its_slot_behind() {
+    let Some(database) = Database::new("removed") else {
+        return;
+    };
+    let directory = directory("removed");
+    configure(&directory, &database, false, "");
+    nq(&directory, &["run", "--once"]);
+    assert_eq!(database.slot_names(), ["nq_shop_grouped", "nq_shop_kept"]);
+
+    let text = fs::read_to_string(directory.join("nq.yaml")).expect("nq.yaml");
+    let kept: Vec<&str> = text.lines().filter(|l| !l.contains("grouped:")).collect();
+    fs::write(directory.join("nq.yaml"), kept.join("\n")).expect("nq.yaml");
+    let output = nq(&directory, &["run", "--once"]);
+    let said = String::from_utf8_lossy(&output.stderr);
+    let drop = "SELECT pg_drop_replication_slot('nq_shop_grouped')";
+    assert!(said.contains(drop), "{said}");
+    assert!(!said.contains("'nq_shop_kept'"), "{said}");
 }

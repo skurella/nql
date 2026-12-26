@@ -191,7 +191,7 @@ impl Prepared {
 
     fn following(&self, run: Run, whole: bool, at_once: bool) -> Result<Following, Error> {
         let view = self.view(whole)?;
-        self.follow_view(view, run, None, at_once)
+        self.follow_view(view, run, None, at_once, None)
     }
 
     /// Follows `view`, which is of this query and, with `resume`, loaded.
@@ -201,6 +201,7 @@ impl Prepared {
         run: Run,
         resume: Option<Resume>,
         at_once: bool,
+        reader: Option<(&str, bool)>,
     ) -> Result<Following, Error> {
         // The sources that change, by their log.
         let mut sources = Vec::new();
@@ -264,7 +265,8 @@ impl Prepared {
                 }
                 None => None,
             };
-            let opened = feed.log.open(&wanted, from, &run)?;
+            let own = reader.and_then(|(reader, keeps)| feed.log.for_reader(reader, keeps));
+            let opened = own.unwrap_or(feed.log).open(&wanted, from, &run)?;
             let (resumed, position) = (from.is_some(), from.cloned());
             let (stored, asked) = channel();
             let (send, stop) = (send.clone(), stop.clone());

@@ -598,6 +598,22 @@ impl Log for TimedLog {
     fn describe(&self) -> String {
         self.inner.describe()
     }
+
+    fn for_reader(&self, reader: &str, keeps: bool) -> Option<Arc<dyn Log>> {
+        let inner = self.inner.for_reader(reader, keeps)?;
+        Some(Arc::new(TimedLog {
+            inner,
+            rules: self.rules.clone(),
+        }))
+    }
+
+    fn holds(&self) -> Option<String> {
+        self.inner.holds()
+    }
+
+    fn left(&self) -> Result<Vec<(String, String)>> {
+        self.inner.left()
+    }
 }
 
 struct TimedCommits {

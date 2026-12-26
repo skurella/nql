@@ -45,6 +45,9 @@ pub struct Keeping {
     pub each_commit: bool,
     /// Forget what the state holds, and write the place anew.
     pub rebuild: bool,
+    /// The name the view reads its sources as, where a server keeps something
+    /// for each reader.
+    pub reader: Option<String>,
     /// What the sources are beyond their types, as the caller knows them; empty:
     /// as their readers say.
     pub options: Vec<(String, String)>,
@@ -58,6 +61,7 @@ impl Keeping {
             every: Duration::ZERO,
             each_commit: false,
             rebuild: false,
+            reader: None,
             options: Vec::new(),
         }
     }
@@ -242,6 +246,7 @@ impl Prepared {
             mut every,
             each_commit,
             rebuild,
+            reader,
             options,
         } = keeping;
         if each_commit {
@@ -251,8 +256,10 @@ impl Prepared {
         // it after a restart.
         let positioned = place.holds_positions(self.ty());
         let mut view = self.view(state.is_some() && !positioned)?;
+        let keeps = state.is_some();
+        let reader = reader.as_deref().map(|reader| (reader, keeps));
         let Some(mut store) = state else {
-            let mut following = self.follow_view(view, run, None, false)?;
+            let mut following = self.follow_view(view, run, None, false, reader)?;
             if each_commit {
                 following.every_commit();
             }
@@ -316,7 +323,7 @@ impl Prepared {
         let resume = meta.as_ref().map(|meta| Resume {
             positions: meta.positions.clone().unwrap_or(Value::Null),
         });
-        let mut following = self.follow_view(view, run, resume, false)?;
+        let mut following = self.follow_view(view, run, resume, false, reader)?;
         if each_commit {
             following.every_commit();
         }

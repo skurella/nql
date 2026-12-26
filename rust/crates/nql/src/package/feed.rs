@@ -58,6 +58,25 @@ pub trait Log: Send + Sync {
 
     /// One line for `explain`.
     fn describe(&self) -> String;
+
+    /// The log as `reader`, a view's name, reads it, where the server keeps
+    /// something for each reader, as a replication slot. `keeps`: the reader
+    /// goes on after a restart. None: every reader reads it alike.
+    fn for_reader(&self, _reader: &str, _keeps: bool) -> Option<Arc<dyn Log>> {
+        None
+    }
+
+    /// The name of what the server keeps for the reader of this log until it
+    /// is told to forget, where it keeps anything.
+    fn holds(&self) -> Option<String> {
+        None
+    }
+
+    /// What the server keeps for readers of nq that nobody reads from now:
+    /// each as its name and what drops it.
+    fn left(&self) -> Result<Vec<(String, String)>> {
+        Ok(Vec::new())
+    }
 }
 
 /// The commits of an open log, in order.
