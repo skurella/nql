@@ -27,6 +27,11 @@ A topic read once gives every partition from its start to where it ends now, in 
 partition, offset. Followed, it gives new records as they come, the partition that is furthest
 behind first. No consumer group is joined: `nq` keeps its own positions.
 
+Records of one partition come in their order; records of several come in no order between them,
+once or followed. A list from a followed topic is therefore in the order of arrival, which
+another run may not repeat: `sort` by a field where the order matters, and give the source
+[event time](event-time.md) where it decides a result.
+
 A record that does not parse is an [error value](optional.md) in its place, which only fails a
 query that needs it. `?format=text` reads the text itself.
 

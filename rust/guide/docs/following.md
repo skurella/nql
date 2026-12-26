@@ -32,14 +32,15 @@ another language: there is nothing to add to the query.
 
 ## What can be followed
 
-Inputs that change: lines of JSON (a file or standard input), a [log of changes](change-logs.md),
-a [Postgres](postgres.md#follow-a-database) database, a [Kafka](kafka.md) topic and the
-[clock](event-time.md#the-clock). A CSV, Parquet or SQLite source, or a JSON document, is read
-once. It can stand next to one that changes, but not alone:
+Inputs that change: lines of JSON (a file or standard input), a CSV file that is appended to, a
+[log of changes](change-logs.md), a [Postgres](postgres.md#follow-a-database) database, a
+[Kafka](kafka.md) topic and the [clock](event-time.md#the-clock). A Parquet or SQLite source, a
+JSON document, or CSV that is gzipped, piped or in several files is read once. It can stand
+next to one that changes, but not alone:
 
 ```console
 $ nq --follow 'sum(sales.units)'
-error: nothing this query reads can change: there is nothing to follow
+error: nothing this query reads can change: there is nothing to follow (files of JSON lines or CSV, pipes, change logs, Kafka topics, Postgres and the clock can be followed)
 ```
 
 ## Rows that only come
@@ -64,7 +65,7 @@ each change as it happens. The header names this run, so it differs every time:
 ```console
 $ head -20 app.ndjson | nq --follow 'group(it, by: {level}).{level, n: count(value)}' - -O infer=true -t changes
 ...
-{"n":0,"at":{"it":{"byte":2385,"tail":2688694514361294191}},"set":{"rows":[[["info"],{"level":"info","n":16},0],[["error"],{"level":"error","n":2},101],[["warn"],{"level":"warn","n":2},955]]}}
+{"n":0,"at":{"it":"2385:5e0bdd6f"},"set":{"rows":[[["info"],{"level":"info","n":16},0],[["error"],{"level":"error","n":2},101],[["warn"],{"level":"warn","n":2},955]]}}
 ```
 
 Another process reads the log and holds the same value:
@@ -102,10 +103,12 @@ $ nq explain --follow 'group(it, by: {level}).{level, n: count(value)}' 'app.ndj
 gives    rows that come, change and go
 keeps    grows with the number of `level`  a running total, for count(value)
          grows with the number of `level`  the groups' keys, for group(it, by: {level})
+final    never: 'it' has no event time, so that nothing says when no more of its rows come: give it event_time and lateness
 follows  it as rows are appended; no rows are kept
 $ nq explain --follow 'it[level = "error"].msg' 'app.ndjson?infer=true'
 gives    rows that only come
 keeps    nothing
+final    each row as it comes
 follows  it as rows are appended; no rows are kept
 ```
 
@@ -119,3 +122,38 @@ follows  it as rows are appended; no rows are kept
 
 A change costs about as much as what it touches. A new row adds to its group's count; the other
 groups and earlier rows are not read. What says `computes again` costs as much as that list.
+
+## Where it is, and why
+
+`nq status` says where each [view](views.md) with a state is: when it last wrote, how far it has
+read each source and how far behind that is, and what its state holds, by the part of the query
+that keeps it. It reads the state only, so it works while the view runs or after it stopped.
+
+```console
+$ head -6 app.ndjson > live.ndjson
+$ nq run levels --once --config live.yaml
+levels: 2 rows, up to date
+levels: wrote 2 rows to levels of out/log.db
+$ head -9 app.ndjson | tail -1 >> live.ndjson
+$ nq status levels --config live.yaml
+...
+  source log: at 731, 120 bytes behind
+...
+```
+
+`nq why` says which source rows a value of a result is made of, and which fields chose them: a
+change of any other field leaves the value as it is. The path leads into the result, by names of
+fields and, in a list, a row's id, its position or `[field=value]`:
+
+```console
+$ nq why levels --config live.yaml '[level=info].n'
+5   n: levels
+made of
+  log  4 rows
+       2  {"ts":"2026-09-28T10:12:49Z","level":"info","msg":"redirect"}
+       3  {"ts":"2026-09-28T10:14:43Z","level":"info","msg":"redirect"}
+       4  {"ts":"2026-09-28T10:15:23Z","level":"info","msg":"redirect"}
+       5  {"ts":"2026-09-28T10:20:17Z","level":"info","msg":"redirect"}
+chosen by
+  log  level
+```
