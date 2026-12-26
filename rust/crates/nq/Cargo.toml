@@ -10,6 +10,7 @@ indexmap = { version = "2.15.0", features = ["serde"] }
 nql = { path = "../nql" }
 nql-arrow = { path = "../nql-arrow" }
 nql-csv = { path = "../nql-csv" }
+nql-fs = { path = "../nql-fs" }
 nql-git = { path = "../nql-git" }
 nql-json = { path = "../nql-json" }
 nql-postgres = { path = "../nql-postgres" }
