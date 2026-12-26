@@ -186,3 +186,100 @@ fn rows_link_to_themselves() {
     assert_eq!(found[2].up_two, ["a"]);
     assert_eq!(found[0].up, [""; 0]);
 }
+
+#[derive(Nql, Debug, PartialEq)]
+struct Counted {
+    name: String,
+    n: usize,
+}
+
+#[derive(Nql)]
+struct Basket {
+    name: String,
+    items: Vec<usize>,
+    offset: isize,
+}
+
+fn baskets() -> Session {
+    let basket = |name: &str, items: &[usize]| Basket {
+        name: name.into(),
+        items: items.to_vec(),
+        offset: -1,
+    };
+    let mut nql = session();
+    nql.bind("baskets", rows(&[basket("a", &[1, 2]), basket("b", &[])]));
+    nql
+}
+
+/// The text after `write` in a refusal stands where the refused expression was.
+fn written(error: &Error) -> &str {
+    let message = error.message();
+    let at = message
+        .find("; write ")
+        .unwrap_or_else(|| panic!("{message}"));
+    &message[at + "; write ".len()..]
+}
+
+#[test]
+fn a_count_says_exactly_what_to_write() {
+    let nql = baskets();
+    // (query, the refused expression in it, what to write in its place)
+    for (query, refused_part, instead) in [
+        (
+            "baskets.{name, n: count(items)}",
+            "count(items)",
+            "count(items)::(rust.u64)",
+        ),
+        (
+            "baskets.{name, n: count(items) + 1}",
+            "count(items) + 1",
+            "(count(items) + 1)::(rust.u64)",
+        ),
+        (
+            "baskets.{name, n: sum(items.(1))}",
+            "sum(items.(1))",
+            "sum(items.(1))::(rust.u64)",
+        ),
+    ] {
+        let error = refused::<Counted>(&nql, query);
+        assert_eq!(written(&error), instead, "{error}");
+        let fixed = query.replace(refused_part, instead);
+        assert_eq!(nql.query::<Counted>(&fixed).unwrap().len(), 2, "{fixed}");
+    }
+    // The whole query is the expression.
+    let error = nql.query_one::<u64>("count(baskets)").unwrap_err();
+    assert_eq!(
+        error.message(),
+        "the result: int does not fit u64; write count(baskets)::(rust.u64)"
+    );
+    let fixed = written(&error);
+    assert_eq!(nql.query_one::<u64>(fixed).unwrap(), 2);
+    // Each element of a list is cast, not the list.
+    for query in ["baskets.(count(items))", "baskets.{n: count(items)}.n"] {
+        let error = nql.query::<usize>(query).unwrap_err();
+        let fixed = written(&error);
+        assert!(fixed.ends_with(".(it::(rust.u64))"), "{error}");
+        assert_eq!(nql.query::<usize>(fixed).unwrap(), [2, 0], "{fixed}");
+    }
+    // And an optional one needs `!`.
+    let error = nql
+        .query_one::<usize>("max(baskets.(count(items)))")
+        .unwrap_err();
+    assert_eq!(written(&error), "max(baskets.(count(items)))!::(rust.u64)");
+    assert_eq!(nql.query_one::<usize>(written(&error)).unwrap(), 2);
+}
+
+#[test]
+fn usize_and_isize() {
+    let nql = baskets();
+    assert_eq!(
+        nql.query::<usize>("flatten(baskets.items)").unwrap(),
+        [1, 2]
+    );
+    assert_eq!(nql.query::<isize>("baskets.offset").unwrap(), [-1, -1]);
+    assert_eq!(
+        nql.query_one::<usize>("sum(flatten(baskets.items))")
+            .unwrap(),
+        3
+    );
+}

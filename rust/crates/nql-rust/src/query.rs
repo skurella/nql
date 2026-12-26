@@ -7,7 +7,7 @@ use nql::package::PackageError;
 use nql::session::{self, ErrorKind, Prepared, Session};
 use nql::syntax::span::Span;
 
-use crate::{check, Nql, NqlType, Plan};
+use crate::{check, Mismatch, Nql, NqlType, Plan};
 
 /// A query that did not give its result. Printed, also by `{:?}` and so by a
 /// `main` that returns it, it shows where in the query it is.
@@ -65,17 +65,8 @@ pub struct Query<T> {
 impl<T: Nql> Query<T> {
     pub fn new(session: &Session, text: &str) -> Result<Query<T>, Error> {
         let prepared = session.prepare(text)?;
-        let plan = check::<T>(prepared.ty()).map_err(|mismatch| {
-            let whole = Span::new(0, text.chars().count());
-            Error(session::Error {
-                kind: ErrorKind::Annotation,
-                span: Some(prepared.field_span(&mismatch.field).unwrap_or(whole)),
-                message: mismatch.to_string(),
-                source: Some(text.to_string()),
-                names: Vec::new(),
-                note: None,
-            })
-        })?;
+        let plan =
+            check::<T>(prepared.ty()).map_err(|mismatch| refusal(&prepared, text, mismatch))?;
         Ok(Query { prepared, plan })
     }
 
@@ -94,6 +85,40 @@ impl<T: Nql> Query<T> {
     pub fn explain(&self) -> String {
         self.prepared.explain()
     }
+}
+
+/// The refusal of a result's type: it underlines the expression in the query,
+/// and says what to write in its place.
+fn refusal(prepared: &Prepared, text: &str, mismatch: Mismatch) -> Error {
+    let whole = Span::new(0, text.chars().count());
+    // The expression that gives the refused field, where the query shows it.
+    let span = match mismatch.field.as_str() {
+        "" => Some(whole),
+        field => prepared.field_span(field),
+    };
+    let written = span.and_then(|span| {
+        let length = span.end - span.start;
+        let expression: String = text.chars().skip(span.start).take(length).collect();
+        mismatch.rewrite(expression.trim())
+    });
+    let message = match written {
+        Some(written) => {
+            let place = match mismatch.field.as_str() {
+                "" => "the result".to_string(),
+                field => format!("field '{field}'"),
+            };
+            format!("{place}: {}; write {written}", mismatch.problem)
+        }
+        None => mismatch.to_string(),
+    };
+    Error(session::Error {
+        kind: ErrorKind::Annotation,
+        message,
+        span: Some(span.unwrap_or(whole)),
+        source: Some(text.to_string()),
+        names: Box::default(),
+        note: None,
+    })
 }
 
 /// The rows of a query whose result is a list.
