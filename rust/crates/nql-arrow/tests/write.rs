@@ -376,6 +376,38 @@ fn a_file_appears_only_when_finished() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn a_link_and_the_mode_of_the_file_it_leads_to_are_kept() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let ty = NqlType::structure(
+        vec![FieldDef::new("n", primitive(&PrimitiveType::new("int")))],
+        false,
+    );
+    for name in ["a.parquet", "a.arrow"] {
+        let dir = scratch(&format!("linked-{name}"));
+        let real = dir.join(format!("real-{name}"));
+        std::fs::write(&real, "the old file").unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let link = dir.join(name);
+        symlink(&real, &link).unwrap();
+        let path = link.to_str().unwrap();
+        write(
+            path,
+            Options::at(path),
+            &ty,
+            vec![vec![Value::Struct(vec![Value::Int(1)])]],
+        );
+        let kind = std::fs::symlink_metadata(&link).unwrap().file_type();
+        assert!(kind.is_symlink(), "{name}: the link was replaced");
+        let mode = std::fs::metadata(&real).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "{name}");
+        assert_eq!(rows(path).1.len(), 1);
+        assert_eq!(files_in(&dir).len(), 2);
+    }
+}
+
 #[test]
 fn what_cannot_be_written_is_refused() {
     let dir = scratch("refused");

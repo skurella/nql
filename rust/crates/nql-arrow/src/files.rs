@@ -5,12 +5,11 @@ use std::collections::VecDeque;
 use std::fs::{self, File};
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use arrow_array::RecordBatch;
 use arrow_schema::{ArrowError, Schema};
 use nql::package::prelude::*;
-use nql::package::{list, path_of, record};
+use nql::package::{list, path_of, record, AtomicFile};
 use nql::types::ty::same_type_with;
 use parquet::arrow::ArrowWriter;
 use parquet::file::properties::WriterProperties;
@@ -380,10 +379,12 @@ enum Sink {
     Ipc(Box<arrow_ipc::writer::FileWriter<BufWriter<File>>>),
 }
 
-/// A file being written beside its destination.
+/// A file being written, renamed to its destination when whole.
 struct Writing {
     encoder: Encoder,
-    temporary: PathBuf,
+    atomic: AtomicFile,
+    /// Until the sink takes it.
+    file: Option<File>,
     /// Made with the first rows, which complete the schema.
     sink: Option<Sink>,
     rows: u64,
@@ -394,8 +395,6 @@ pub(crate) struct FileWriter {
     settings: Settings,
     writing: Option<Writing>,
 }
-
-static TEMPORARY: AtomicU64 = AtomicU64::new(0);
 
 impl FileWriter {
     pub(crate) fn new(
@@ -419,7 +418,8 @@ impl FileWriter {
             .ok_or_else(|| PackageError::new("write before begin"))?;
         let batch = writing.encoder.encode(rows)?;
         if writing.sink.is_none() {
-            let file = File::create(&writing.temporary).map_err(|e| failed(path, e))?;
+            let file = writing.file.take();
+            let file = file.ok_or_else(|| failed(path, "not writable after a failure"))?;
             let schema = batch.schema();
             writing.sink = Some(match &self.settings {
                 Settings::Parquet(properties) => Sink::Parquet(Box::new(
@@ -463,21 +463,12 @@ impl Writer for FileWriter {
         let parent = self.path.parent().filter(|p| !p.as_os_str().is_empty());
         let parent = parent.unwrap_or(Path::new("."));
         fs::create_dir_all(parent).map_err(|e| failed(parent, e))?;
-        let name = self
-            .path
-            .file_name()
-            .ok_or_else(|| failed(&self.path, "not a file's path"))?;
-        let temporary = parent.join(format!(
-            ".{}.{}-{}.tmp",
-            name.to_string_lossy(),
-            std::process::id(),
-            TEMPORARY.fetch_add(1, Ordering::Relaxed)
-        ));
-        // Fails here, not after the query, where the directory cannot be written.
-        File::create(&temporary).map_err(|e| failed(&self.path, e))?;
+        // Fails here, not after the query, where the file cannot be written.
+        let (atomic, file) = AtomicFile::create(&self.path).map_err(|e| failed(&self.path, e))?;
         self.writing = Some(Writing {
             encoder: Encoder::new(&list.item)?,
-            temporary,
+            atomic,
+            file: Some(file),
             sink: None,
             rows: 0,
         });
@@ -496,10 +487,10 @@ impl Writer for FileWriter {
         if self.writing.as_ref().is_some_and(|w| w.sink.is_none()) {
             self.put(&[])?;
         }
-        let writing = self.writing.as_mut();
+        let writing = self.writing.take();
         let writing = writing.ok_or_else(|| PackageError::new("finish before begin"))?;
         let path = &self.path;
-        match writing.sink.take() {
+        match writing.sink {
             Some(Sink::Parquet(writer)) => {
                 writer.close().map_err(|e| failed(path, e))?;
             }
@@ -510,26 +501,15 @@ impl Writer for FileWriter {
             }
             None => return Err(failed(path, "nothing to finish")),
         }
-        fs::rename(&writing.temporary, path).map_err(|e| failed(path, e))?;
-        let rows = writing.rows;
-        self.writing = None;
+        writing.atomic.commit().map_err(|e| failed(path, e))?;
         Ok(Written {
-            rows,
+            rows: writing.rows,
             to: Some(path.display().to_string()),
         })
     }
 
     fn abort(&mut self) {
-        if let Some(writing) = self.writing.take() {
-            drop(writing.sink);
-            // Nothing to do where it is already gone.
-            let _ = fs::remove_file(writing.temporary);
-        }
-    }
-}
-
-impl Drop for FileWriter {
-    fn drop(&mut self) {
-        self.abort();
+        // Dropping it removes the temporary file.
+        self.writing = None;
     }
 }
