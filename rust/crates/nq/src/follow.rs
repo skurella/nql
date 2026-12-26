@@ -1,0 +1,154 @@
+//! `--follow`: a query kept current on standard output, or in the place `-o`
+//! names.
+
+use std::io::{self, IsTerminal};
+use std::time::{Duration, Instant};
+
+use nql::change::{apply, Held};
+use nql::package::{Options, Run};
+use nql::session::Prepared;
+
+use crate::args::{Args, Format};
+use crate::failure::{Failure, Result};
+use crate::inputs::Target;
+use crate::keep::{duration, keep, Keeper, Said, EVERY};
+use crate::layout::Paint;
+use crate::output;
+use crate::screen::{fit, Screen};
+use crate::workspace::Workspace;
+use crate::write;
+
+/// The least time between two drawings of a table.
+const FRAME: Duration = Duration::from_millis(100);
+
+/// Where `-o`, or `-t changes`, keeps the result.
+fn place(workspace: &Workspace, args: &Args) -> Result<Option<Target>> {
+    let changes = args.format == Some(Format::Changes);
+    let standard = || Target {
+        package: "changes".to_string(),
+        options: Options::new(),
+    };
+    match args.output.as_deref() {
+        None => Ok(changes.then(standard)),
+        Some("-") if changes => Ok(Some(standard())),
+        Some("-" | "json" | "ndjson" | "table" | "raw" | "changes") => Err(Failure::wrong(
+            "-o names a file or a sink; on standard output --follow takes -t changes",
+        )),
+        Some(output) => write::target(workspace, args, output).map(Some),
+    }
+}
+
+pub fn follow(
+    args: &Args,
+    workspace: &Workspace,
+    prepared: &Prepared,
+    paint: Paint,
+    run: &Run,
+) -> Result<()> {
+    if !prepared.can_change() {
+        return Err(Failure::wrong(
+            "nothing this query reads can change: there is nothing to follow",
+        ));
+    }
+    if let Some(target) = place(workspace, args)? {
+        let every = match &args.every {
+            Some(text) => duration(text)
+                .ok_or_else(|| Failure::wrong(format!("--every takes a time, as 1s: '{text}'")))?,
+            None => EVERY,
+        };
+        let package = write::package(workspace, &target)?;
+        let keeper = Keeper::new(package, target.options, every)?;
+        return keep(prepared, keeper, run, false, None);
+    }
+
+    // Rows that only come are passed on, and nothing is held.
+    let rows = matches!(
+        args.format,
+        None | Some(Format::Ndjson | Format::Raw | Format::Json)
+    );
+    if rows && !workspace.other_feeds && prepared.rows_only_come() {
+        let format = args.format.unwrap_or(Format::Ndjson);
+        return match output::print(&workspace.session, prepared, format, paint, run) {
+            // Ctrl-C is how following ends.
+            Err(_) if run.is_cancelled() => Ok(()),
+            other => other,
+        };
+    }
+
+    let table = matches!(args.format, None | Some(Format::Table));
+    if table && io::stdout().is_terminal() {
+        return redraw(prepared, paint, run);
+    }
+    Err(Failure::wrong(match args.format {
+        Some(Format::Table) => {
+            "a table that is drawn again needs a terminal: -t changes writes the changes \
+             of the result, -o PLACE keeps a place current"
+        }
+        None => {
+            "the result changes, so it cannot go to a pipe as rows: -t changes writes its \
+             changes, -o PLACE keeps a place current"
+        }
+        Some(_) => {
+            "the result changes, so it cannot be written as rows: on a terminal it is a \
+             table, -t changes writes its changes, -o PLACE keeps a place current"
+        }
+    }))
+}
+
+/// The result as a table on the terminal, drawn again as it changes, and once
+/// more whole at the end.
+fn redraw(prepared: &Prepared, paint: Paint, run: &Run) -> Result<()> {
+    let mut following = prepared.follow(run.clone())?;
+    let mut screen = Screen::new(io::stdout());
+    let mut said = Said::default();
+    let mut shown: Option<Held> = None;
+    let (mut dirty, mut drawn) = (false, Instant::now() - FRAME);
+    let size = || {
+        let size = terminal_size::terminal_size();
+        size.map_or((80, 24), |(w, h)| (usize::from(w.0), usize::from(h.0)))
+    };
+    let text = |value: &Held, width: usize| {
+        output::table_text(prepared.ty(), value.to_value(), paint, Some(width))
+    };
+    let failure = loop {
+        // What is not drawn yet is drawn when its time comes.
+        let wait = match dirty {
+            true => FRAME.saturating_sub(drawn.elapsed()),
+            false => FRAME,
+        };
+        let moved = match following.next(wait) {
+            Ok(moved) => moved,
+            Err(_) if run.is_cancelled() => break None,
+            Err(error) => break Some(error),
+        };
+        if let Some(change) = &moved.change {
+            let before = shown.unwrap_or(Held::Value(nql::types::value::Value::Null));
+            let after = apply(&before, change).map_err(|e| Failure::source(e.to_string()))?;
+            (shown, dirty) = (Some(after), true);
+        }
+        if let Some(Some(error)) = said.news(&moved) {
+            screen.clear()?;
+            eprintln!("error: {error}");
+            dirty = shown.is_some();
+            drawn = Instant::now() - FRAME;
+        }
+        if let Some(value) = shown.as_ref().filter(|_| dirty) {
+            if drawn.elapsed() >= FRAME || moved.ended {
+                let (width, height) = size();
+                screen.draw(fit(&text(value, width), height, width))?;
+                (dirty, drawn) = (false, Instant::now());
+            }
+        }
+        if moved.ended {
+            break None;
+        }
+    };
+    if let Some(value) = &shown {
+        screen.clear()?;
+        screen.write(&text(value, size().0))?;
+    }
+    match failure {
+        Some(error) => Err(error.into()),
+        None => said.outcome(),
+    }
+}

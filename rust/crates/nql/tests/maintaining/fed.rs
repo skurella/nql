@@ -183,9 +183,31 @@ impl Table {
                         self.rows[at] = (id, after.clone());
                         let told = self.names == Names::Whole || rng.one_in(2);
                         let renamed = self.name(&before) != self.name(&after);
+                        // A log may leave out what is as it was.
+                        let mut after = after;
+                        let mut unchanged = Vec::new();
+                        if let (Value::Struct(old), Value::Struct(new), true) =
+                            (&before, &mut after, self.names != Names::Whole)
+                        {
+                            for (field, (old, new)) in old.iter().zip(new).enumerate() {
+                                if old == new && rng.one_in(3) {
+                                    *new = Value::Null;
+                                    unchanged.push(field);
+                                }
+                            }
+                        }
+                        // The key's fields are always there.
+                        if unchanged.contains(&0) {
+                            unchanged.retain(|&field| field != 0);
+                            if let (Value::Struct(old), Value::Struct(new)) = (&before, &mut after)
+                            {
+                                new[0] = old[0].clone();
+                            }
+                        }
                         changes.push(RowChange::Update {
                             before: (told || renamed).then_some(before),
                             after,
+                            unchanged,
                         });
                     }
                 }

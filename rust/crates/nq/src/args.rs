@@ -10,6 +10,7 @@ usage:
   nq QUERY [INPUT…] [-o OUTPUT]   run a query
   nq schema [INPUT…]              what there is to query: names, fields, links
   nq explain QUERY [INPUT…]       the plan, with what each source is asked to do
+  nq run [VIEW…]                  keep the views of nq.yaml current
   nq packages [NAME]              the packages, their options and types
   nq functions [NAME]             the functions, each with an example
   nq serve [INPUT…]               answer queries over the Postgres protocol
@@ -24,13 +25,15 @@ serve asks every client for the password NQ_PASSWORD, where it is set.
 
 options:
   -o, --output OUTPUT       write the result there: out.parquet, a sink of nq.yaml
-  -t, --to FORMAT           json (default), ndjson, csv, table, raw
+  -t, --to FORMAT           json (default), ndjson, csv, table, raw, changes
   -O NAME=VALUE             an option of the input before it (or of -o)
   -f, --file FILE           read the query from FILE
       --arg NAME=TEXT       bind NAME to a text
       --json-arg NAME=JSON  bind NAME to a JSON value
       --type                print the result's type, without running
-      --follow              keep reading appended lines (Ctrl-C ends)
+      --follow              keep the result current as the inputs change (Ctrl-C ends)
+      --every TIME          follow -o: how often a file is written again (1s)
+      --once                run: end when every source has caught up
       --time                say where the time went
       --config FILE         use this nq.yaml
       --no-config           use no nq.yaml
@@ -53,6 +56,7 @@ pub enum Command {
     Packages,
     Functions,
     Repl,
+    Run,
     Help,
     Version,
 }
@@ -64,6 +68,8 @@ pub enum Format {
     Csv,
     Table,
     Raw,
+    /// A log of changes, as the `changes` package writes one.
+    Changes,
 }
 
 impl Format {
@@ -74,9 +80,10 @@ impl Format {
             "csv" => Format::Csv,
             "table" => Format::Table,
             "raw" => Format::Raw,
+            "changes" => Format::Changes,
             other => {
                 return Err(Failure::wrong(format!(
-                    "-t takes json, ndjson, csv, table or raw, not '{other}' \
+                    "-t takes json, ndjson, csv, table, raw or changes, not '{other}' \
                      (to write a file, use -o)"
                 )))
             }
@@ -127,6 +134,10 @@ pub struct Args {
     pub bound: Vec<Bound>,
     pub show_type: bool,
     pub follow: bool,
+    pub every: Option<String>,
+    pub once: bool,
+    /// The views `run` keeps; none: all.
+    pub views: Vec<String>,
     pub time: bool,
     pub config: Config,
     pub color: Color,
@@ -176,6 +187,9 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
         bound: Vec::new(),
         show_type: false,
         follow: false,
+        every: None,
+        once: false,
+        views: Vec::new(),
         time: false,
         config: Config::Discover,
         color: Color::Auto,
@@ -264,6 +278,8 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
             "--listen" => args.listen = Some(value()?),
             "--http" => args.http = Some(value()?),
             "--follow" => args.follow = true,
+            "--every" => args.every = Some(value()?),
+            "--once" => args.once = true,
             "--time" => args.time = true,
             "-h" | "--help" => args.command = Command::Help,
             "-V" | "--version" => args.command = Command::Version,
@@ -291,6 +307,7 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
         Some("repl") => Command::Repl,
         Some("help") => Command::Help,
         Some("serve") => Command::Serve,
+        Some("run") => Command::Run,
         None if args.file.is_none() => Command::Repl,
         _ => Command::Query,
     };
@@ -306,6 +323,24 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
         if args.query.is_some() {
             first += 1;
         }
+    }
+    if args.command == Command::Run {
+        if !args.inputs.is_empty() || !options.is_empty() || args.query.is_some() {
+            return Err(Failure::wrong("nq run takes the names of views"));
+        }
+        let extra = args.output.is_some() || args.format.is_some() || args.file.is_some();
+        if extra || args.follow {
+            return Err(Failure::wrong(
+                "nq run takes what to do from nq.yaml: no -o, -t, -f or --follow",
+            ));
+        }
+        args.views = positional.split_off(first);
+    }
+    if args.once && args.command != Command::Run {
+        return Err(Failure::wrong("--once is an option of nq run"));
+    }
+    if args.every.is_some() && !(args.follow && args.output.is_some()) {
+        return Err(Failure::wrong("--every goes with --follow and -o"));
     }
     for (index, text) in positional.into_iter().enumerate().skip(first) {
         let mut input = input(text);

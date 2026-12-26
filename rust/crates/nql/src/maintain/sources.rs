@@ -29,13 +29,16 @@ pub struct SourceInfo<'v> {
     pub row: &'v NqlType,
     /// Where its changes come from, if its reader says.
     pub feed: Option<&'v Feed>,
+    /// One that reads it.
+    pub reader: &'v Arc<dyn Reader>,
 }
 
 /// What happened to a source since the last step.
 ///
-/// In the first step, `Value` says what a source holds at the start and
-/// `Table` what happens to it from no rows, so that neither is read; `Change`
-/// changes what is read, and a source not given is read.
+/// In the first step, `Value` or a `Change` that sets the whole says what a
+/// source holds at the start, and `Table` what happens to it from no rows, so
+/// that it is not read; another `Change` changes what is read, and a source
+/// not given is read. So a fed source that is to start empty is given no rows.
 #[non_exhaustive]
 pub enum SourceChange {
     /// A change of its whole value.
@@ -77,6 +80,7 @@ impl SourceState {
             ty: &self.ty,
             row: self.row_type(),
             feed: self.feed.as_ref(),
+            reader: &self.readers[0],
         }
     }
 
@@ -93,6 +97,14 @@ impl SourceState {
         self.readers.iter().fold(executor, |executor, reader| {
             executor.with_source(address(reader), value.clone())
         })
+    }
+
+    /// What it holds before any row: no rows, or a null.
+    fn empty(&self) -> Held {
+        match self.ty.kind {
+            Kind::List(_) => Held::List(Rows::from_keyed([])),
+            _ => Held::Value(Value::Null),
+        }
     }
 
     /// What the source holds, read now; the rows of a fed one named as its
@@ -121,6 +133,10 @@ impl SourceState {
         let change = match change {
             SourceChange::Change(change) | SourceChange::Table(TableChange::Change(change)) => {
                 Some(change)
+            }
+            // A value that is not a list is cleared to null.
+            SourceChange::Table(TableChange::Clear) if !matches!(self.ty.kind, Kind::List(_)) => {
+                Some(Change::Set(Held::Value(Value::Null)))
             }
             SourceChange::Value(value) if first => {
                 self.value = value;
@@ -196,12 +212,14 @@ pub(super) fn take(
     if first {
         for (index, state) in sources.iter_mut().enumerate() {
             let given = changes.iter().find(|(id, _)| id.0 == index);
-            state.value = match given {
-                Some((_, SourceChange::Value(_))) => continue,
-                Some((_, SourceChange::Table(change)))
-                    if !matches!(change, TableChange::Change(_)) =>
-                {
-                    Held::List(Rows::from_keyed([]))
+            state.value = match given.map(|(_, change)| change) {
+                Some(SourceChange::Value(_)) => continue,
+                Some(
+                    SourceChange::Change(Change::Set(value))
+                    | SourceChange::Table(TableChange::Change(Change::Set(value))),
+                ) => value.clone(),
+                Some(SourceChange::Table(change)) if !matches!(change, TableChange::Change(_)) => {
+                    state.empty()
                 }
                 _ => state.read(catalog)?,
             };

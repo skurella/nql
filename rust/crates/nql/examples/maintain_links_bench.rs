@@ -106,10 +106,12 @@ fn main() {
     time("an order moved", orders, &|at| RowChange::Update {
         before: None,
         after: order(at * 89, (at * 89 + 1) % CUSTOMERS),
+        unchanged: Vec::new(),
     });
     time("a customer renamed", customers, &|at| RowChange::Update {
         before: None,
         after: customer(at, "renamed"),
+        unchanged: Vec::new(),
     });
     time("a customer removed", customers, &|at| {
         RowChange::Delete(customer(CUSTOMERS - 1 - at, ""))

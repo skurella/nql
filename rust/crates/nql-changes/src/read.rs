@@ -301,6 +301,7 @@ impl LogCommits {
         Commit {
             changes,
             position: position(replay),
+            time: None,
             caught_up: !self.cursor.lines.has_line(),
             ended: self.cursor.lines.ended(),
         }
@@ -354,6 +355,7 @@ impl Commits for LogCommits {
                         return Ok(Commit {
                             changes: vec![(0, change)],
                             position: position(&self.cursor.replay),
+                            time: None,
                             caught_up: true,
                             ended,
                         });
@@ -375,6 +377,7 @@ impl Commits for LogCommits {
                 return Ok(Commit {
                     changes: Vec::new(),
                     position,
+                    time: None,
                     caught_up: true,
                     ended,
                 });

@@ -87,7 +87,7 @@ fn declared(ty: &NqlType) -> &'static str {
     }
 }
 
-fn cell(value: Value, ty: &NqlType) -> std::result::Result<SqlValue, String> {
+pub(crate) fn cell(value: Value, ty: &NqlType) -> std::result::Result<SqlValue, String> {
     if value == Value::Null {
         return Ok(SqlValue::Null);
     }
@@ -120,6 +120,20 @@ fn cell(value: Value, ty: &NqlType) -> std::result::Result<SqlValue, String> {
     })
 }
 
+/// The definition of a column of a result.
+pub(crate) fn column(name: &str, ty: &NqlType) -> String {
+    let dynamic = ty
+        .kind
+        .as_primitive()
+        .is_some_and(|p| *p.domain() == Domain::Dynamic);
+    let null = if ty.optional || dynamic {
+        ""
+    } else {
+        " NOT NULL"
+    };
+    format!("{} {}{null}", quote(name), declared(ty))
+}
+
 impl Writer for SqliteWriter {
     fn begin(&mut self, ty: &NqlType) -> Result<()> {
         let shape = ResultShape::new(ty)?;
@@ -129,18 +143,7 @@ impl Writer for SqliteWriter {
         let columns: Vec<String> = shape
             .columns
             .iter()
-            .map(|(name, ty)| {
-                let dynamic = ty
-                    .kind
-                    .as_primitive()
-                    .is_some_and(|p| *p.domain() == Domain::Dynamic);
-                let null = if ty.optional || dynamic {
-                    ""
-                } else {
-                    " NOT NULL"
-                };
-                format!("{} {}{null}", quote(name), declared(ty))
-            })
+            .map(|(name, ty)| column(name, ty))
             .collect();
         let columns = columns.join(", ");
         let setup = match self.mode {

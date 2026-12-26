@@ -58,7 +58,7 @@ impl PostgresWriter {
 }
 
 /// The type of a column.
-fn declared(ty: &NqlType) -> String {
+pub(crate) fn declared(ty: &NqlType) -> String {
     let Kind::Primitive(p) = &ty.kind else {
         return "jsonb".to_string();
     };
@@ -102,14 +102,13 @@ fn declared(ty: &NqlType) -> String {
     name.to_string()
 }
 
-/// One cell of `COPY`'s text format.
-fn cell(value: &Value, ty: &NqlType, line: &mut String) -> std::result::Result<(), String> {
+/// A cell's value as Postgres reads its text; None for null.
+pub(crate) fn text(value: &Value, ty: &NqlType) -> std::result::Result<Option<String>, String> {
     if *value == Value::Null {
-        line.push_str("\\N");
-        return Ok(());
+        return Ok(None);
     }
     let domain = ty.kind.as_primitive().map(|p| p.domain());
-    let text = match (domain, value) {
+    Ok(Some(match (domain, value) {
         (None | Some(Domain::Dynamic), _) => json_text(value, ty)?,
         (_, Value::Float(x)) if x.is_nan() => "NaN".to_string(),
         (_, Value::Float(x)) if x.is_infinite() => {
@@ -131,6 +130,14 @@ fn cell(value: &Value, ty: &NqlType, line: &mut String) -> std::result::Result<(
         }
         (Some(domain), Value::Text(_) | Value::Type(_)) => text_form(value, domain),
         (_, other) => return Err(format!("{other:?} is not a scalar")),
+    }))
+}
+
+/// One cell of `COPY`'s text format.
+fn cell(value: &Value, ty: &NqlType, line: &mut String) -> std::result::Result<(), String> {
+    let Some(text) = text(value, ty)? else {
+        line.push_str("\\N");
+        return Ok(());
     };
     for c in text.chars() {
         match c {
@@ -142,6 +149,20 @@ fn cell(value: &Value, ty: &NqlType, line: &mut String) -> std::result::Result<(
         }
     }
     Ok(())
+}
+
+/// The definition of a column of a result.
+pub(crate) fn column(name: &str, ty: &NqlType) -> String {
+    let dynamic = ty
+        .kind
+        .as_primitive()
+        .is_some_and(|p| *p.domain() == Domain::Dynamic);
+    let null = if ty.optional || dynamic {
+        ""
+    } else {
+        " NOT NULL"
+    };
+    format!("{} {}{null}", quote(name), declared(ty))
 }
 
 fn copy(open: &mut Open, rows: Vec<Value>) -> std::result::Result<(), String> {
@@ -172,18 +193,7 @@ impl Writer for PostgresWriter {
         let columns: Vec<String> = shape
             .columns
             .iter()
-            .map(|(name, ty)| {
-                let dynamic = ty
-                    .kind
-                    .as_primitive()
-                    .is_some_and(|p| *p.domain() == Domain::Dynamic);
-                let null = if ty.optional || dynamic {
-                    ""
-                } else {
-                    " NOT NULL"
-                };
-                format!("{} {}{null}", quote(name), declared(ty))
-            })
+            .map(|(name, ty)| column(name, ty))
             .collect();
         let columns = columns.join(", ");
         // A replacement is written under another name and takes the table's at

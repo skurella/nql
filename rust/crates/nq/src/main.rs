@@ -5,16 +5,20 @@ mod catalog;
 mod config;
 mod explain;
 mod failure;
+mod follow;
 mod inputs;
+mod keep;
 mod layout;
 mod output;
 mod refs;
 mod repl;
 mod report;
 mod schema;
+mod screen;
 mod serve;
 mod shape;
 mod table;
+mod views;
 mod workspace;
 mod write;
 
@@ -25,7 +29,6 @@ use std::time::{Duration, Instant};
 
 use nql::package::Run;
 use nql::session::Prepared;
-use nql::types::element::Kind;
 
 use crate::args::{Args, Color, Command, Format, USAGE};
 use crate::failure::{Failure, Result};
@@ -117,6 +120,7 @@ fn run(mut args: Args) -> Result<()> {
         Command::Schema => return schema(&args, color),
         Command::Repl => return repl::run(args),
         Command::Serve => return serve::run(&args),
+        Command::Run => return views::run(&args),
         Command::Query | Command::Explain => {}
     }
     if let Some(file) = &args.file {
@@ -184,22 +188,11 @@ fn schema(args: &Args, color: Paint) -> Result<()> {
 fn execute(args: &Args, workspace: &Workspace, prepared: &Prepared, color: Paint) -> Result<()> {
     let run = Run::new();
     if args.follow {
-        if args.output.is_some() {
-            return Err(Failure::wrong(
-                "--follow writes to standard output; -o does not",
-            ));
-        }
-        if !matches!(prepared.ty().kind, Kind::List(_)) || !prepared.batches().streams() {
-            return Err(Failure::wrong(
-                "--follow gives rows as lines are added, so the query must take them one by one: \
-                 filters and projections, not group, sort or a total",
-            ));
-        }
-    }
-    if args.follow || args.output.is_some() {
         interrupt(&run);
+        return follow::follow(args, workspace, prepared, color, &run);
     }
     if let Some(output) = &args.output {
+        interrupt(&run);
         let written = write::write(workspace, prepared, args, output, &run)?;
         if let Some(to) = written.to {
             let rows = if written.rows == 1 { "row" } else { "rows" };
@@ -207,16 +200,6 @@ fn execute(args: &Args, workspace: &Workspace, prepared: &Prepared, color: Paint
         }
         return Ok(());
     }
-    let format = args.format.unwrap_or(match args.follow {
-        true => Format::Ndjson,
-        false => Format::Json,
-    });
-    if args.follow && !matches!(format, Format::Ndjson | Format::Raw | Format::Json) {
-        return Err(Failure::wrong("--follow writes ndjson, json or raw"));
-    }
-    match output::print(&workspace.session, prepared, format, color, &run) {
-        // Ctrl-C is how following ends.
-        Err(_) if args.follow && run.is_cancelled() => Ok(()),
-        other => other,
-    }
+    let format = args.format.unwrap_or(Format::Json);
+    output::print(&workspace.session, prepared, format, color, &run)
 }
