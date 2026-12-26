@@ -11,8 +11,7 @@ use nql::package::prelude::*;
 use nql::types::decimal::Decimal;
 use nql::types::time::Timestamp;
 
-use crate::plan::{scalar, At, Nql, Plan};
-use crate::Result;
+use crate::plan::{scalar, At, Checked, Nql, Plan};
 
 /// The integer types of the package, by name, with their bounds and size.
 pub const INTEGERS: [(&str, i128, i128, u8); 8] = [
@@ -90,7 +89,7 @@ macro_rules! integers {
                 value(*self)
             }
 
-            fn plan(ty: &NqlType, at: &At) -> Result<Plan<Self>> {
+            fn plan(ty: &NqlType, at: &At) -> Checked<Plan<Self>> {
                 scalar(ty, at, stringify!($rust), &Self::nql_type(), |value| match value {
                     Value::Int(n) => $rust::try_from(n).ok(),
                     Value::Decimal(d) => $rust::try_from(d.to_i128()?).ok(),
@@ -122,7 +121,7 @@ impl Nql for bool {
         Value::Bool(*self)
     }
 
-    fn plan(ty: &NqlType, at: &At) -> Result<Plan<Self>> {
+    fn plan(ty: &NqlType, at: &At) -> Checked<Plan<Self>> {
         scalar(ty, at, "bool", &Self::nql_type(), |value| match value {
             Value::Bool(b) => Some(b),
             _ => None,
@@ -139,7 +138,7 @@ impl Nql for f64 {
         Value::Float(*self)
     }
 
-    fn plan(ty: &NqlType, at: &At) -> Result<Plan<Self>> {
+    fn plan(ty: &NqlType, at: &At) -> Checked<Plan<Self>> {
         scalar(ty, at, "f64", &Self::nql_type(), |value| match value {
             Value::Float(x) => Some(x),
             _ => None,
@@ -156,7 +155,7 @@ impl Nql for f32 {
         Value::Float(f64::from(*self))
     }
 
-    fn plan(ty: &NqlType, at: &At) -> Result<Plan<Self>> {
+    fn plan(ty: &NqlType, at: &At) -> Checked<Plan<Self>> {
         scalar(ty, at, "f32", &Self::nql_type(), |value| match value {
             Value::Float(x) => Some(x as f32),
             _ => None,
@@ -173,7 +172,7 @@ impl Nql for String {
         Value::Text(self.as_str().into())
     }
 
-    fn plan(ty: &NqlType, at: &At) -> Result<Plan<Self>> {
+    fn plan(ty: &NqlType, at: &At) -> Checked<Plan<Self>> {
         scalar(ty, at, "String", &Self::nql_type(), |value| match value {
             Value::Text(text) => Some(text.to_string()),
             _ => None,
@@ -190,7 +189,7 @@ impl Nql for Decimal {
         Value::Decimal(*self)
     }
 
-    fn plan(ty: &NqlType, at: &At) -> Result<Plan<Self>> {
+    fn plan(ty: &NqlType, at: &At) -> Checked<Plan<Self>> {
         scalar(ty, at, "Decimal", &Self::nql_type(), |value| match value {
             Value::Decimal(d) => Some(d),
             _ => None,
@@ -211,7 +210,7 @@ impl Nql for Bytes {
         Value::Bytes(self.0.as_slice().into())
     }
 
-    fn plan(ty: &NqlType, at: &At) -> Result<Plan<Self>> {
+    fn plan(ty: &NqlType, at: &At) -> Checked<Plan<Self>> {
         scalar(ty, at, "Bytes", &Self::nql_type(), |value| match value {
             Value::Bytes(b) => Some(Bytes(b.to_vec())),
             _ => None,
@@ -243,7 +242,7 @@ impl Nql for SystemTime {
         )
     }
 
-    fn plan(ty: &NqlType, at: &At) -> Result<Plan<Self>> {
+    fn plan(ty: &NqlType, at: &At) -> Checked<Plan<Self>> {
         scalar(ty, at, "SystemTime", &Self::nql_type(), |value| {
             let Value::Timestamp(t) = value else {
                 return None;

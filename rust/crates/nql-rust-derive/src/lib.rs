@@ -102,7 +102,7 @@ fn structure(ident: &syn::Ident, fields: &syn::FieldsNamed) -> Result<Tokens> {
         fn plan(
             ty: &::nql_rust::NqlType,
             at: &::nql_rust::At,
-        ) -> ::nql_rust::Result<::nql_rust::Plan<Self>> {
+        ) -> ::nql_rust::Checked<::nql_rust::Plan<Self>> {
             let row = ::nql_rust::__private::Row::of(ty, at, #name)?;
             #(#plans)*
             let at = at.clone();
@@ -149,7 +149,7 @@ fn enumeration(ident: &syn::Ident, data: &syn::DataEnum) -> Result<Tokens> {
         fn plan(
             ty: &::nql_rust::NqlType,
             at: &::nql_rust::At,
-        ) -> ::nql_rust::Result<::nql_rust::Plan<Self>> {
+        ) -> ::nql_rust::Checked<::nql_rust::Plan<Self>> {
             ::nql_rust::__private::text(ty, at, #name, &Self::nql_type(), |text| match text {
                 #(#names => ::core::option::Option::Some(Self::#members),)*
                 _ => ::core::option::Option::None,
