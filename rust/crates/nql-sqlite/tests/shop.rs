@@ -279,3 +279,50 @@ impl ColumnTypes {
         RowExpr::Field(name.to_string(), ty)
     }
 }
+
+#[test]
+fn more_keys_than_one_statement_takes() {
+    let path = file(
+        "keys",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY);
+         WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i + 1 FROM n WHERE i < 70000)
+         INSERT INTO t SELECT i FROM n;",
+    );
+    let database = open(&path);
+    let t = table(&database, "t");
+    let request = Request {
+        by: vec!["id".to_string()],
+        ..Request::default()
+    };
+    let keys: Vec<Vec<Value>> = (1..=70_000).rev().map(|id| vec![Value::Int(id)]).collect();
+    let read = t.reader.read(&keys, &request, &Run::new()).unwrap();
+    let mut found = 0;
+    for batch in read {
+        for (key, row_) in batch.unwrap().into_keyed() {
+            assert_eq!(row_, row(keys[key].clone()));
+            found += 1;
+        }
+    }
+    assert_eq!(found, 70_000);
+}
+
+/// In WAL mode, where a reader blocks no writer, a run sees one snapshot.
+#[test]
+fn a_run_sees_one_snapshot() {
+    let path = file(
+        "wal",
+        "PRAGMA journal_mode = wal; CREATE TABLE t (id INTEGER PRIMARY KEY);",
+    );
+    let database = open(&path);
+    let t = table(&database, "t");
+    let count = |run: &Run| {
+        let read = t.reader.read(&[Vec::new()], &Request::default(), run);
+        read.unwrap().collect_rows().unwrap().len()
+    };
+    let run = Run::new();
+    assert_eq!(count(&run), 0);
+    let writer = rusqlite::Connection::open(&path).unwrap();
+    writer.execute_batch("INSERT INTO t VALUES (1)").unwrap();
+    assert_eq!(count(&run), 0);
+    assert_eq!(count(&Run::new()), 1);
+}
