@@ -9,7 +9,7 @@ use crate::plan::derive::implicitly;
 use crate::plan::dynamic::dynamic;
 use crate::syntax::ast::Expression;
 use crate::types::domain::Domain;
-use crate::types::domain::{convert, relation, Relation};
+use crate::types::domain::{relation, Relation};
 use crate::types::element::{Kind, PrimitiveType, RESERVED_NAMES};
 use crate::types::ty::NqlType;
 use crate::types::value::{LiteralForm, Value};
@@ -89,12 +89,7 @@ impl Conversion {
     pub fn apply(&self, value: &Value) -> Result<Value, String> {
         match self.declared {
             Some(apply) => apply(value),
-            None => convert(
-                value,
-                self.source.domain(),
-                self.target.domain(),
-                self.target.qualified_name(),
-            ),
+            None => self.target.read(value, self.source.domain()),
         }
     }
 }

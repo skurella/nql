@@ -27,15 +27,16 @@ pub fn apply(operation: &Operation, row: &[&Value]) -> Value {
     match operation {
         Operation::Split => split(text(row[0]), text(row[1])),
         Operation::Join => join(list(row[0]), text(row[1])),
-        Operation::Index => index(list(row[0]), int(row[1])),
+        Operation::Index => elements(row[0]).map_or(Value::Null, |items| index(items, int(row[1]))),
         Operation::First => index(list(row[0]), 0),
         Operation::Slice { from, to } => {
             let mut bounds = row[1..].iter().map(|bound| int(bound));
             let from = from.then(|| bounds.next().expect("a lower bound"));
             let to = to.then(|| bounds.next().expect("an upper bound"));
-            let elements = list(row[0]);
-            let (from, to) = slice_range(elements.len(), from, to);
-            Value::List(elements[from..to].to_vec())
+            elements(row[0]).map_or(Value::Null, |items| {
+                let (from, to) = slice_range(items.len(), from, to);
+                Value::List(items[from..to].to_vec())
+            })
         }
         Operation::Sort { keys } => sort(list(row[0]), list(row[1]), keys),
         Operation::Distinct => distinct(list(row[0]).iter()),
@@ -59,10 +60,27 @@ fn text(value: &Value) -> &str {
     }
 }
 
+/// An index or a slice bound, of any integer type: one beyond `i64` is past
+/// every list's end.
 fn int(value: &Value) -> i64 {
     match value {
         Value::Int(n) => *n,
+        Value::Decimal(d) => {
+            let past = if d.is_negative() { i64::MIN } else { i64::MAX };
+            d.to_i128()
+                .and_then(|n| i64::try_from(n).ok())
+                .unwrap_or(past)
+        }
         other => panic!("{other:?} is not an int"),
+    }
+}
+
+/// What `[i]` and `[a:b]` take part of: a list, which a `dynamic` value may
+/// not be.
+fn elements(value: &Value) -> Option<&[Value]> {
+    match value {
+        Value::List(items) => Some(items),
+        _ => None,
     }
 }
 

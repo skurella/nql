@@ -140,7 +140,33 @@ const EXTRA: &[(&str, &str)] = &[
     ("casts", "sort(rows, by: {weight})[:2].name"),
     ("casts", "sort(rows, by: {bonus: desc(bonus)}).name"),
     ("casts", "rows[0].name"),
+    ("university", "students.{s => n: s.name, g: results[student_name = s.name].grade}"),
+    ("university", "results.{r => c: count(students[cohort = r.grade])}"),
+    ("university", "students.{name, g: results[student_name = name].grade}"),
+    ("university", "students.{name, g: results[name = student_name and grade = 85].grade}"),
+    ("university", "courses.{title, r: results[course_title = title and grade = 92]}"),
+    ("university", "students.{name, c: courses[staff_name = name].title}"),
+    ("university", "results.{s: student_name, c: count(students[name = student_name])}"),
+    ("university", "students.{name, n: count(results[student_name = name]), p: results[grade = cohort]}"),
+    ("university", "courses.{lectures.{week, same: results[grade = week]}}"),
+    ("university", "students.{name, f: results[grade = 85].grade}"),
+    ("university", "students.{name, e: results[student_name = name and grade = cohort / 0]}"),
+    ("university", "students.{name, e: results[grade / 0 = cohort]}"),
+    ("university", "students.{name, g: results[student_name = name][:1].grade}"),
+    ("casts", "rows.{name, same: rows[(bonus = mark) ?? false].name}"),
+    ("casts", "rows.{name, same: rows[(bonus = bonus) ?? false].name}"),
+    ("casts", "rows.{m: mark, same: rows[mark = m].name}"),
+    ("casts", "rows.{m: mark, same: rows[weight = m].name}"),
+    ("casts", "rows.{m: weight, same: rows[mark = m].name}"),
+    ("casts", "rows.{w: weight, same: rows[weight = w].name}"),
+    ("casts", "rows.{c: code, same: rows[code = c and mark = 1 / 0].name}"),
     ("casts", "rows[(bonus = 1) ?? false].name"),
+    ("casts", "rows[bonus = 1].name"),
+    ("casts", "rows[bonus != 1].name"),
+    ("casts", "rows[not (bonus = 1)].name"),
+    ("casts", "rows[bonus > 0 and mark > 1].name"),
+    ("casts", "rows[bonus > 0 or mark > 1].name"),
+    ("casts", "count(rows[bonus = 1])"),
     ("casts", "rows[(bonus > 0) ?? true].name"),
     ("casts", "rows[(bonus > 0 and mark > 1) ?? true].name"),
     ("casts", "rows[((bonus > 0) ?? false) or mark > 1].name"),
@@ -241,7 +267,7 @@ fn batched(catalog: &SchemaCatalog, built: &Built) -> (&'static str, String, boo
 #[test]
 fn pushed_down_and_streamed_runs_give_the_whole_result() {
     let catalogs = nql::stdlib::corpus::load_catalogs(CORPUS);
-    let (mut compared, mut streamed, mut rewritten) = (0, 0, 0);
+    let (mut compared, mut streamed, mut rewritten, mut looked_up) = (0, 0, 0, 0);
     let mut differences = Vec::new();
     for (name, query) in corpus_queries() {
         let catalog = &catalogs[&name];
@@ -271,6 +297,7 @@ fn pushed_down_and_streamed_runs_give_the_whole_result() {
                     Some(&sources),
                 );
                 rewritten += usize::from(explain.contains(" ["));
+                looked_up += usize::from(explain.contains("lookup "));
                 let whole = describe_result(&built.plan, built.root, &sources);
                 let (kind, text, streams) = batched(&sources, &built);
                 streamed += usize::from(streams);
@@ -294,12 +321,15 @@ fn pushed_down_and_streamed_runs_give_the_whole_result() {
             }
         }
     }
-    println!("compared {compared}, streamed {streamed}, with a request {rewritten}");
+    println!(
+        "compared {compared}, streamed {streamed}, with a request {rewritten}, \
+         looked up {looked_up}"
+    );
     assert!(
         differences.is_empty(),
         "{} differ:\n{}",
         differences.len(),
         differences[..differences.len().min(8)].join("\n\n")
     );
-    assert!(streamed > 500 && rewritten > 200);
+    assert!(streamed > 500 && rewritten > 200 && looked_up > 40);
 }

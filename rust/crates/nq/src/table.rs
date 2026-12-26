@@ -11,6 +11,18 @@ use crate::layout::{tree, Atom, Node, Paint};
 /// The narrowest a column is cut to.
 const NARROWEST: usize = 8;
 
+/// `text` with its control characters written out, so that data cannot drive a
+/// terminal. New lines and tabs stay.
+pub fn visible(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            '\n' | '\t' => c.to_string(),
+            c if c.is_control() => format!("\\x{:02x}", u32::from(c)),
+            c => c.to_string(),
+        })
+        .collect()
+}
+
 /// A JSON string's text, on one line.
 fn unquoted(json: &str) -> String {
     let text = serde_json::from_str::<String>(json).unwrap_or_else(|_| json.to_string());
@@ -109,6 +121,7 @@ pub fn write(
     is_list: bool,
     paint: Paint,
     limit: Option<usize>,
+    terminal: bool,
 ) -> io::Result<()> {
     let names: Vec<String> = match ty.kind.as_struct() {
         Some(record) => record.fields.iter().map(|f| f.name.clone()).collect(),
@@ -125,6 +138,12 @@ pub fn write(
         })
         .collect();
     let mut header: Vec<String> = names;
+    if terminal {
+        header = header.iter().map(|h| visible(h)).collect();
+        for cell in cells.iter_mut().flatten() {
+            cell.text = visible(&cell.text);
+        }
+    }
     // One struct reads better down than across.
     if !is_list && ty.kind.as_struct().is_some() {
         let row = cells.pop().unwrap_or_default();

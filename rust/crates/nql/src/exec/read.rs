@@ -6,6 +6,7 @@ use std::sync::Arc;
 use super::{apply_per_row, Executor};
 use crate::error::ExecutionError;
 use crate::package::{Accept, Aggregation, Key, LinkDef, PackageError, Reader, Request, Source};
+use crate::plan::node::NodeId;
 use crate::types::element::Kind;
 use crate::types::ty::{list_depth, struct_element, NqlType};
 use crate::types::value::{format_literal, Value, ValueKey};
@@ -19,6 +20,8 @@ type Index = HashMap<Vec<ValueKey>, Vec<Value>>;
 pub(super) struct ReadCache {
     whole: HashMap<usize, (Arc<dyn Reader>, Value)>,
     indexes: HashMap<(usize, Vec<String>), Arc<Index>>,
+    /// The paired lists of lookups, by their node.
+    pub(super) lookups: HashMap<NodeId, Arc<super::lookup::Paired>>,
 }
 
 pub(crate) fn address(reader: &Arc<dyn Reader>) -> usize {
@@ -71,7 +74,7 @@ impl Executor<'_> {
     }
 
     /// The rows of each of `keys`, which are distinct and not empty.
-    fn read_rows(
+    pub(super) fn read_rows(
         &self,
         reader: &Arc<dyn Reader>,
         keys: &[Key],

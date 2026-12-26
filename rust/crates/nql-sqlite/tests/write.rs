@@ -107,8 +107,10 @@ fn modes_types_and_failures() {
                 secs: 86_400,
                 nanos: 500_000_000,
             }),
-            text("[\"a\\\"b\",\"é\"]"),
-            text("[{\"n\":1}]"),
+            Value::List(vec![text("a\"b"), text("é")]),
+            Value::List(vec![Value::Object(std::sync::Arc::new(
+                nql::types::value::Object::from_pairs([("n", Value::Int(1))])
+            ))]),
         ]
     );
 

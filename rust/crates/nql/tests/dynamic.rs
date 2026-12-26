@@ -488,7 +488,7 @@ fn design_and_edges() {
             ),
             (
                 "group(it, by: {id})",
-                "error: function 'group' takes no dynamic value; cast it, e.g. it::list(struct(id: int))",
+                "error: function 'group' takes no dynamic value; cast it, e.g. it::list(struct(id: text))",
             ),
             (
                 "it.(count(tags))",

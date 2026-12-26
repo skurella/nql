@@ -32,6 +32,9 @@ pub fn create(options: Options) -> Result<Box<dyn Writer>> {
     }))
 }
 
+/// The most bytes of a name in Postgres.
+const NAME_BYTES: usize = 63;
+
 struct PostgresWriter {
     url: String,
     schema: String,
@@ -114,6 +117,10 @@ pub(crate) fn text(value: &Value, ty: &NqlType) -> std::result::Result<Option<St
         (_, Value::Float(x)) if x.is_infinite() => {
             format!("{}Infinity", if *x < 0.0 { "-" } else { "" })
         }
+        // Postgres keeps microseconds, and would round what is finer.
+        (_, Value::Timestamp(t)) if t.nanos % 1_000 != 0 => {
+            return Err("a time finer than a microsecond is not written to Postgres".to_string())
+        }
         (Some(domain), Value::Date(_) | Value::Timestamp(_)) => {
             let text = text_form(value, domain);
             if text.starts_with(['-', '+']) || text.starts_with("0000") {
@@ -188,6 +195,14 @@ fn copy(open: &mut Open, rows: Vec<Value>) -> std::result::Result<(), String> {
 impl Writer for PostgresWriter {
     fn begin(&mut self, ty: &NqlType) -> Result<()> {
         let shape = ResultShape::new(ty)?;
+        let columns = shape.columns.iter().map(|c| &c.0);
+        let names = [&self.schema, &self.table].into_iter().chain(columns);
+        if let Some(name) = names.into_iter().find(|name| name.len() > NAME_BYTES) {
+            // Postgres cuts such a name without a word.
+            return Err(self.error(format!(
+                "the name '{name}' is longer than {NAME_BYTES} bytes"
+            )));
+        }
         let mut client = crate::connect(&self.url)?;
         let table = format!("{}.{}", quote(&self.schema), quote(&self.table));
         let columns: Vec<String> = shape

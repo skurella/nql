@@ -9,6 +9,7 @@
 
 mod dynamic;
 mod json;
+mod lookup;
 mod matching;
 mod ops;
 pub(crate) mod read;
@@ -29,7 +30,9 @@ use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::{post_order, slots};
 use crate::types::element::Kind;
 use crate::types::syntax::type_syntax;
-use crate::types::ty::{cardinality_of, list_depth, strip, struct_element, NqlType};
+use crate::types::ty::{
+    cardinality_of, element_kind, list_depth, same_kind, strip, struct_element, NqlType,
+};
 use crate::types::value::{Value, ValueKey};
 
 pub use json::format_result_json;
@@ -236,6 +239,7 @@ impl<'a> Executor<'a> {
                 link,
                 request,
             } => self.link(plan.ty(*producer), child(*producer), link, request)?,
+            NodeKind::Lookup(lookup) => self.lookup(plan, id, lookup, values)?,
             NodeKind::Struct { fields } => {
                 let columns: Vec<&Value> = fields.iter().map(|(_, f)| child(*f)).collect();
                 apply_per_row(output_depth, &columns, false, &mut |row| {
@@ -376,7 +380,14 @@ impl<'a> Executor<'a> {
                 depth,
             } => {
                 let target = strip(&node.output_type, *depth);
+                let source = strip(plan.ty(*operand), *depth);
+                // Without a conversion, structs may still take a common type.
+                let conforms =
+                    conversion.is_none() && !same_kind(element_kind(source), element_kind(target));
                 apply_per_row(*depth, &[child(*operand)], false, &mut |row| {
+                    if conforms {
+                        return conform(row[0], source, target);
+                    }
                     cast_whole(row[0], conversion.as_ref(), target, *cast_if)
                 })
             }
@@ -453,6 +464,34 @@ pub(crate) fn first_absent(value: &Value, target: &NqlType) -> Option<Value> {
     }
 }
 
+/// `value`, of `from`, as a value of the common type `to`: each primitive
+/// under its lists and structs converted to the one there.
+fn conform(value: &Value, from: &NqlType, to: &NqlType) -> Value {
+    if matches!(value, Value::Null | Value::Error(_)) {
+        return value.clone();
+    }
+    match (value, &from.kind, &to.kind) {
+        (Value::List(items), Kind::List(from), Kind::List(to)) => Value::List(
+            items
+                .iter()
+                .map(|item| conform(item, &from.item, &to.item))
+                .collect(),
+        ),
+        (Value::Struct(values), Kind::Struct(from), Kind::Struct(to)) => Value::Struct(
+            values
+                .iter()
+                .zip(from.fields.iter().zip(&to.fields))
+                .map(|(value, (from, to))| conform(value, &from.ty, &to.ty))
+                .collect(),
+        ),
+        (_, Kind::Primitive(from), Kind::Primitive(to)) if from != to => {
+            let conversion = Conversion::derived(from, to).expect("a common type");
+            attempt(conversion.apply(value))
+        }
+        _ => value.clone(),
+    }
+}
+
 /// The value cast to `target` as a whole. A null where `target` has no `?`, at
 /// the value or at a list level inside it, fails the value; so does an element
 /// that `conversion` does not convert. Without a conversion the elements are
@@ -512,6 +551,7 @@ fn kind_name(kind: &NodeKind) -> &'static str {
         NodeKind::Flatten { .. } => "FlattenNode",
         NodeKind::Scan { .. } => "ScanNode",
         NodeKind::Link { .. } => "LinkNode",
+        NodeKind::Lookup(_) => "LookupNode",
         NodeKind::Function { .. } => "FunctionNode",
         NodeKind::Aggregate { .. } => "AggregateNode",
         NodeKind::Cast { .. } => "CastNode",
@@ -629,8 +669,10 @@ fn filter_row(elements: &Value, keeps: &Value) -> Value {
     let kept = elements
         .iter()
         .zip(keeps)
+        // A row whose condition is null is not kept.
         .filter(|(_, keep)| match keep {
             Value::Bool(keep) => *keep,
+            Value::Null => false,
             other => panic!("a filter predicate holds {other:?}"),
         })
         .map(|(element, _)| element.clone())

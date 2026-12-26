@@ -1,12 +1,14 @@
 //! The LQP: nodes in a vector, and the checks each node makes on
 //! construction (docs/implementation/lqp.md). Port of `planner/lqp/__init__.py`.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::package::{LinkDef, Request};
 use crate::plan::catalog::Conversion;
 use crate::plan::dynamic::DynamicNode;
 use crate::plan::functions::{AggregateSignature, ScalarSignature};
+use crate::plan::lookup::Lookup;
 use crate::plan::ops::{check_apply, Operation};
 use crate::plan::slots::slots;
 use crate::types::alignments::{alignments_of, first_lists, with_fresh_first_lists};
@@ -14,6 +16,7 @@ use crate::types::cardinality::{
     has_alignment, prefix, same_alignment, same_axis, same_cardinality, same_cardinality_with,
     suffix, Axis, Minted,
 };
+use crate::types::decimal::Decimal;
 use crate::types::element::{Kind, StructType};
 use crate::types::ty::{
     cardinality_of, common_type, effective_field_type, element_kind, element_of, is_optional_at,
@@ -152,6 +155,8 @@ pub enum NodeKind {
         cast_if: bool,
         depth: usize,
     },
+    /// The elements of one list, per row, whose fields equal the row's keys.
+    Lookup(Box<Lookup>),
     /// `value ?? fallback`.
     Coalesce { value: NodeId, fallback: NodeId },
     /// `has_value(operand)`.
@@ -212,6 +217,9 @@ pub enum MatchRows {
 #[derive(Clone, Debug, Default)]
 pub struct Plan {
     pub nodes: Vec<Node>,
+    /// For a float literal, its value as written (`ast::Literal::exact`): a
+    /// constant taken at a decimal type keeps every digit.
+    pub(crate) written: HashMap<NodeId, Decimal>,
 }
 
 impl Plan {
@@ -225,6 +233,12 @@ impl Plan {
 
     pub fn is_empty(&self) -> bool {
         self.nodes.is_empty()
+    }
+
+    /// Drops the nodes added after the first `len`.
+    pub(crate) fn truncate(&mut self, len: usize) {
+        self.nodes.truncate(len);
+        self.written.retain(|node, _| node.index() < len);
     }
 
     pub fn node(&self, id: NodeId) -> &Node {
@@ -333,6 +347,12 @@ fn check_node(plan: &Plan, kind: &NodeKind, output_type: &NqlType) {
         NodeKind::GroupBy { input, key } => check_group_by(plan, output_type, *input, *key),
         NodeKind::Flatten { input } => check_flatten(plan, output_type, *input),
         NodeKind::Scan { .. } => {}
+        NodeKind::Lookup(lookup) => {
+            assert!(
+                list_depth(output_type) == lookup.context + 1,
+                "LookupNode gives one list per row"
+            );
+        }
         NodeKind::Link {
             producer,
             link,
@@ -677,10 +697,6 @@ fn check_filter(plan: &Plan, output_type: &NqlType, input: NodeId, predicate: No
     assert!(
         output_cardinality[rows - 1].optional == input_cardinality[rows - 1].optional,
         "FilterNode output list optional differs from its input's"
-    );
-    assert!(
-        !element_of(plan.ty(predicate)).optional,
-        "FilterNode predicate is optional"
     );
     assert!(
         output_cardinality[rows - 1].alignment.minted_as() == Some(Minted::Rows),
@@ -1171,10 +1187,22 @@ fn check_cast(
                 conversion.target.name()
             );
         }
-        None => assert!(
-            same_kind(element_kind(output_type), element_kind(operand_type)),
-            "CastNode without a conversion changes its operand's element"
-        ),
+        // Without a conversion the element is kept, or is a struct whose
+        // fields are converted to a common type's.
+        None => {
+            let (output, operand) = (element_kind(output_type), element_kind(operand_type));
+            let names = |kind: &Kind| -> Option<Vec<String>> {
+                let fields = &kind.as_struct()?.fields;
+                Some(fields.iter().map(|f| f.name.clone()).collect())
+            };
+            let structs = names(output).is_some() && names(output) == names(operand);
+            if !structs {
+                assert!(
+                    same_kind(output, operand),
+                    "CastNode without a conversion changes its operand's element"
+                );
+            }
+        }
     }
 }
 

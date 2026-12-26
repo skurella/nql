@@ -79,12 +79,14 @@ impl Builder<'_> {
         // The query's AST numbers its nodes from the start, and its spans are
         // of its own text: the nodes it adds get the name's span.
         let built = std::mem::take(&mut self.built);
+        let in_target = std::mem::replace(&mut self.in_target, false);
         let first_new = self.spans.len();
         self.expanding.push(name.to_string());
         let scope = self.root_scope();
         let result = self.visit(&query, &scope);
         self.expanding.pop();
         self.built = built;
+        self.in_target = in_target;
         for entry in &mut self.spans[first_new..] {
             *entry = Some(span);
         }
@@ -120,8 +122,9 @@ impl Builder<'_> {
             scope,
             &package.name,
         );
-        // A field a `dynamic` input may have does not hide a package's name.
-        if let Some((resolution, _)) = taken {
+        // A field a `dynamic` input may have does not hide a package's name,
+        // and in a cast's target nothing does.
+        if let Some((resolution, _)) = taken.filter(|_| !self.in_target) {
             let fallback = matches!(
                 resolution,
                 Resolution::InputField { producer, .. } if is_dynamic(self.ty(producer))

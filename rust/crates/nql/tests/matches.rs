@@ -28,6 +28,12 @@ const PREDICATES: &[(&str, usize)] = &[
     ("who = c.name", 1),
     ("who = c.name and c.id > 1", 1),
     ("(k = c.k) ?? false", 1),
+    // A condition that may be null drops the row.
+    ("k = c.k", 1),
+    ("k = c.id", 1),
+    ("k = c.k and customer_id = c.id", 1),
+    ("customer_id = c.id and k = c.k and total > 10", 1),
+    ("k = c.k and total > 10", 1),
     ("(k = c.id) ?? false", 1),
     ("((k = c.k) ?? false) and customer_id = c.id", 1),
     ("f = c.x", 1),
