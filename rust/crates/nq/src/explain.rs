@@ -156,7 +156,7 @@ fn final_rows(rows: &FinalRows, query: &str) -> Vec<(&'static str, String)> {
     lines
 }
 
-pub fn follow(standing: &Standing, query: &str, paint: Paint) -> String {
+pub fn follow(standing: &Standing, query: &str, asked_final: bool, paint: Paint) -> String {
     let gives = match standing.gives {
         Gives::RowsCome => "rows that only come",
         Gives::RowsChange => "rows that come, change and go",
@@ -200,7 +200,10 @@ pub fn follow(standing: &Standing, query: &str, paint: Paint) -> String {
         let verb = if index == 0 { "computes again" } else { "" };
         lines.push((verb, text(query, Some(*span))));
     }
-    lines.extend(final_rows(&standing.final_rows, query));
+    // Without event time there is nothing to say of final rows, unless asked.
+    if asked_final || standing.sources.iter().any(|source| source.timed) {
+        lines.extend(final_rows(&standing.final_rows, query));
+    }
     let mut said = Vec::new();
     for source in &standing.sources {
         let rows = match source.keeps_rows {

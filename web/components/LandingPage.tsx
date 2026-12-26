@@ -247,11 +247,12 @@ export default function LandingPage({ turnstileSiteKey }: { turnstileSiteKey: st
               <div className="card fadeUp">
                 <div style={{ display: "flex", alignItems: "baseline", gap: "0.75rem", marginBottom: "0.5rem" }}>
                   <div className="cardTitle">Live views over event streams</div>
-                  <span className="statusLabel statusFuture">Planned</span>
+                  <span className="statusLabel statusActive">In progress</span>
                 </div>
                 <p className="prose">
-                  NQL views can be maintained incrementally over a change stream. A{" "}
-                  <code>useNqlQuery</code>{" "}hook subscribes a component to a live view&mdash;it
+                  <code>nq</code> already <Link className="textLink" href="/docs/following">maintains
+                  views incrementally</Link> over logs, Kafka topics and Postgres changes. Planned: a{" "}
+                  <code>useNqlQuery</code>{" "}hook that subscribes a component to a live view&mdash;it
                   rerenders when the underlying data changes. No polling, no manual subscription
                   management.
                 </p>
@@ -364,6 +365,7 @@ export default function LandingPage({ turnstileSiteKey }: { turnstileSiteKey: st
                 { dot: "dotDone",   name: "Recursion",             desc: <><code>recurse</code> over trees and graphs</>,                                                                                      status: "statusDone",   label: "Done"    },
                 { dot: "dotDone",   name: "Ordering & slicing",    desc: <><code>sort</code>, indexing and slices, <code>distinct</code>, <code>union</code></>,                                              status: "statusDone",   label: "Done"    },
                 { dot: "dotDone",   name: "Text and time",         desc: "Functions on text, numbers, dates and timestamps",                                                                                    status: "statusDone",   label: "Done"    },
+                { dot: "dotDone",   name: "Live results",          desc: <><code>nq</code> keeps a query&rsquo;s result current as its inputs change: <Link className="textLink" href="/docs/following">follow and views</Link></>,                    status: "statusDone",   label: "Done"    },
                 { dot: "dotFuture", name: "Optimizer passes",      desc: "Constant folding, projection elimination, predicate pushdown",                                                                        status: "statusFuture", label: "Planned" },
                 { dot: "dotFuture", name: "SQL backend",           desc: "Lower sections of the NQL LQP to SQL",                                                                                               status: "statusFuture", label: "Planned" },
               ].map(({ dot, name, desc, status, label }) => (

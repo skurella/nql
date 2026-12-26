@@ -87,6 +87,8 @@ pub struct Source {
     /// Rows only come, each after those there are.
     pub grows: bool,
     pub keeps_rows: bool,
+    /// A field says when each of its rows happened.
+    pub timed: bool,
 }
 
 impl Prepared {
@@ -115,13 +117,17 @@ impl Prepared {
                 keeps.push(one);
             }
         }
-        let feeds: Vec<_> = view.sources().map(|source| source.feed.cloned()).collect();
+        let feeds: Vec<_> = view
+            .sources()
+            .map(|source| (source.feed.cloned(), source.reader.event_time().is_some()))
+            .collect();
         let sources = explained.sources.into_iter().zip(feeds);
-        let sources = sources.map(|((name, changes, keeps_rows), feed)| Source {
+        let sources = sources.map(|((name, changes, keeps_rows), (feed, timed))| Source {
             name,
             grows: feed.as_ref().is_some_and(|feed| feed.grows),
             follows: feed.filter(|_| changes).map(|feed| feed.names),
             keeps_rows,
+            timed,
         });
         Ok(Standing {
             final_rows: self.final_rows()?,
