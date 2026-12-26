@@ -27,6 +27,7 @@ pub fn session() -> Session {
         .with(nql_sqlite::package())
         .with(nql_postgres::package())
         .with(nql_git::package())
+        .with(nql_fs::package())
 }
 
 /// A failed input, where the query looks like the file that was meant.
