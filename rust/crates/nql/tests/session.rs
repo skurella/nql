@@ -662,3 +662,62 @@ fn a_cancelled_run_fails() {
     assert!(batches.next().unwrap().is_err());
     assert!(batches.next().is_none());
 }
+
+#[test]
+fn order_and_limit_go_to_the_reader_per_key() {
+    let log = Log::default();
+    let session = shop(Mode::Honest, &log);
+    let explain = |query: &str| session.prepare(query).unwrap().explain();
+    let plan = explain("customers.{name, top: sort(orders, by: {total: desc(total)})[:2].id}");
+    assert!(
+        plan.contains("order total Descending limit 0 Some(2)"),
+        "{plan}"
+    );
+    assert!(!plan.contains("apply"), "{plan}");
+    assert!(explain("orders[1:4].id").contains("limit 1 Some(3)"));
+    assert!(explain("orders[2].id").contains("limit 2 Some(1)"));
+    // A link with two consumers gives the rows up to the last either takes.
+    let plan = explain("customers.{a: orders[1:2], b: orders[:3]}");
+    assert!(plan.contains("limit 0 Some(3)"), "{plan}");
+    // One that takes all of them leaves it.
+    assert!(!explain("customers.{a: orders[:1], b: orders}").contains("limit"));
+    assert_eq!(
+        result(
+            &session,
+            "customers.{name, top: sort(orders, by: {total: desc(total)})[:1].total}"
+        ),
+        r#"[{"name": "Ann", "top": [30]}, {"name": "Bo", "top": [70]}, {"name": "Cy", "top": []}]"#
+    );
+}
+
+#[test]
+fn a_slice_stops_the_read_of_a_source_that_takes_no_limit() {
+    let number = record("number", vec![field("n", int())]);
+    let ty = list(number.ty());
+    let log = Log::default();
+    let rows = (0..1000).map(|n| row(vec![Int(n)])).collect();
+    let reader = Rows::new("numbers", &ty, rows, Mode::Nothing, &log);
+    let mut session = Session::new();
+    session.bind("numbers", Source::new(ty, reader));
+    for (query, expected, most) in [
+        ("numbers[:5].n", "[0, 1, 2, 3, 4]", 6),
+        (
+            "numbers[3:6].{m: n}",
+            r#"[{"m": 3}, {"m": 4}, {"m": 5}]"#,
+            6,
+        ),
+        ("numbers[n > 10][:2].n", "[11, 12]", 14),
+        ("numbers[4].n", "4", 6),
+        ("count(numbers[:7])", "7", 8),
+        ("numbers[:3] | sum(it.n)", "3", 4),
+    ] {
+        log.given.store(0, Ordering::SeqCst);
+        let prepared = session.prepare(query).unwrap();
+        let value = prepared.run().unwrap();
+        let json = format_result_json(&value, prepared.ty());
+        let compact: String = json.split('\n').map(str::trim).collect();
+        assert_eq!(compact.replace(",", ", ").replace(",  ", ", "), expected);
+        let given = log.given.load(Ordering::SeqCst);
+        assert!(given <= most, "{query} read {given} rows");
+    }
+}
