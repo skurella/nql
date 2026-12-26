@@ -13,6 +13,11 @@ pub struct TestDatabase {
 impl TestDatabase {
     /// None, with a note, where no server is named.
     pub fn new(test: &str, sql: &str) -> Option<TestDatabase> {
+        TestDatabase::encoded(test, "UTF8", sql)
+    }
+
+    /// `new` with the server encoding `encoding`.
+    pub fn encoded(test: &str, encoding: &str, sql: &str) -> Option<TestDatabase> {
         let Ok(server) = std::env::var("NQL_TEST_POSTGRES") else {
             println!("skipped {test}: NQL_TEST_POSTGRES is not set");
             return None;
@@ -23,7 +28,10 @@ impl TestDatabase {
             .batch_execute(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
             .unwrap();
         client
-            .batch_execute(&format!("CREATE DATABASE {name} TEMPLATE template0"))
+            .batch_execute(&format!(
+                "CREATE DATABASE {name} TEMPLATE template0 ENCODING '{encoding}' \
+                 LC_COLLATE 'C' LC_CTYPE 'C'"
+            ))
             .unwrap();
         let (base, _) = server.rsplit_once('/').expect("a url with a database");
         let url = format!("{base}/{name}");

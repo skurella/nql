@@ -2,6 +2,7 @@
 //! its foreign keys give.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use nql::types::ty::NqlType;
 
@@ -63,6 +64,13 @@ pub enum SqlKind {
         bounded: bool,
     },
     Text,
+    /// A type of listed texts, ordered as listed: `equality` and `order` give
+    /// its text, and the column itself its order.
+    Enum {
+        /// As SQL writes the type.
+        name: String,
+        labels: Arc<[Arc<str>]>,
+    },
     Bool,
     Date,
     Timestamp {

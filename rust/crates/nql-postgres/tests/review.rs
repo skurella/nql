@@ -163,3 +163,82 @@ fn guards_are_of_the_error_values() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// D19: an enum is ordered as it is declared, pushed or not.
+#[test]
+fn enums_are_ordered_as_declared() {
+    // Declared in an order that is not that of the texts.
+    let sql = r#"CREATE TYPE mood AS ENUM ('sad', 'ok', 'happy', 'Ecstatic');
+        CREATE SCHEMA other;
+        CREATE TYPE other."Size" AS ENUM ('s', 'm', 'l');
+        CREATE DOMAIN calm AS mood CHECK (VALUE <> 'Ecstatic');
+        CREATE TABLE t (id int PRIMARY KEY, m mood NOT NULL, size other."Size" NOT NULL,
+                        c calm, name text NOT NULL);
+        INSERT INTO t VALUES (1, 'happy', 'l', 'ok', 'happy'), (2, 'sad', 's', NULL, 'z'),
+          (3, 'Ecstatic', 'm', 'sad', 'a'), (4, 'ok', 'l', 'happy', 'ok');"#;
+    let Some(db) = TestDatabase::new("enums", sql) else {
+        return;
+    };
+    both(
+        &db,
+        &[
+            ("max(t.m)", r#""Ecstatic""#),
+            ("min(t.m)", r#""sad""#),
+            (r#"t[m < "happy"].id"#, "[2,4]"),
+            (r#"t[m >= "happy"].id"#, "[1,3]"),
+            (r#"t["ok" < m].id"#, "[1,3]"),
+            (r#"count(t[m > "sad"])"#, "3"),
+            (r#"t[m = "ok"].id"#, "[4]"),
+            ("sort(t, by: {c}).id", "[3,1,4,2]"),
+            ("sort(t, by: {m}).id", "[2,4,1,3]"),
+            ("sort(t, by: {m: desc(m)}).id", "[3,1,4,2]"),
+            ("sort(t, by: {size})[0].id", "2"),
+            ("max(t.size)", r#""l""#),
+            (r#"t[size > "s"].id"#, "[1,3,4]"),
+            // A text function and a text beside it compare the texts.
+            (r#"t[starts_with(m, "h")].id"#, "[1]"),
+            ("t[m = name].id", "[1,4]"),
+            // With a text column the two compare as texts.
+            ("t[m < name].id", "[2,3]"),
+        ],
+    );
+}
+
+/// Databases that are not in UTF-8: what their texts compare as is not what
+/// Rust's strings do, so nothing is pushed that could differ.
+#[test]
+fn databases_that_are_not_utf8() {
+    let sql = "CREATE TABLE t (id int PRIMARY KEY, s text NOT NULL);
+               INSERT INTO t VALUES (1, 'a'), (2, 'é');";
+    let Some(latin) = TestDatabase::encoded("latin1", "LATIN1", sql) else {
+        return;
+    };
+    both(
+        &latin,
+        &[
+            // LATIN1 has no euro sign, and the query is no error.
+            (r#"t[s = "€"].id"#, "[]"),
+            (r#"t[s != "€"].id"#, "[1,2]"),
+            (r#"t[s = "é"].id"#, "[2]"),
+        ],
+    );
+    let sql = "CREATE TABLE p (name text PRIMARY KEY);
+               INSERT INTO p VALUES ('a'), (E'\\xff');
+               CREATE TABLE t (id int PRIMARY KEY, s text NOT NULL REFERENCES p);
+               INSERT INTO t VALUES (1, 'a'), (2, E'\\xff');";
+    let Some(ascii) = TestDatabase::encoded("ascii", "SQL_ASCII", sql) else {
+        return;
+    };
+    let (pushed, whole) = (session(&ascii, true), session(&ascii, false));
+    for query in [
+        r#"t[s != "a"].id"#,
+        r#"count(t[s != "b"])"#,
+        "max(t.s)",
+        "t.p.name",
+    ] {
+        let expected = json(&whole, query);
+        let found = json(&pushed, query);
+        assert!(expected.starts_with("error"), "{query}: {expected}");
+        assert!(found.starts_with("error"), "{query}: {found}");
+    }
+}

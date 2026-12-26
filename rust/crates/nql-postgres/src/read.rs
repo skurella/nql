@@ -284,6 +284,15 @@ fn with(kind: SqlKind, operand: &str, key: Option<(&str, &str)>) -> SqlColumn {
     }
 }
 
+/// A column of texts in a database that is not UTF-8: a literal or a key may
+/// have no form in it, which is an error to Postgres and not to NQL.
+fn not_compared(mut sql: SqlColumn) -> SqlColumn {
+    sql.equality = None;
+    sql.order = None;
+    sql.key = None;
+    sql
+}
+
 /// A column whose values are its texts, compared as they are read.
 fn as_text(name: &str) -> SqlColumn {
     let mut sql = with(
@@ -322,8 +331,14 @@ impl Catalog {
             b'e' => {
                 let labels = self.labels.get(&oid).cloned().unwrap_or_default();
                 let mut sql = as_text(&name);
-                sql.kind = SqlKind::Text;
+                sql.kind = SqlKind::Enum {
+                    name: format!("{}.{}", quote(&row.schema), quote(&row.name)),
+                    labels: labels.iter().map(|l| l.as_str().into()).collect(),
+                };
                 sql.select = "{}".to_string();
+                if !self.utf8 {
+                    sql = not_compared(sql);
+                }
                 return Mapped::scalar(&types::enumeration(&name, labels), sql);
             }
             b'c' => return self.composite(row.relation, &name),
@@ -385,6 +400,9 @@ impl Catalog {
                 let mut sql = with(SqlKind::Text, equal, Some((equal, "text")));
                 // Bytes are in code point order in UTF-8.
                 sql.order = self.utf8.then(|| collated.to_string());
+                if !self.utf8 {
+                    sql = not_compared(sql);
+                }
                 Mapped::scalar(&ty, sql)
             }
             // `char(n)` ignores trailing spaces, which its values have here.
@@ -424,9 +442,13 @@ impl Catalog {
     }
 
     fn other(&self, name: &str) -> Mapped {
+        let mut sql = as_text(name);
+        if !self.utf8 {
+            sql = not_compared(sql);
+        }
         Mapped {
             ty: primitive(&types::opaque(name)),
-            sql: as_text(name),
+            sql,
             binary: false,
         }
     }

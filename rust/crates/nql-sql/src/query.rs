@@ -11,6 +11,7 @@
 //! - an order by such a value is refused.
 
 use std::fmt::Write;
+use std::sync::Arc;
 
 use nql::package::{Accept, Aggregation, Direction, Request, RowExpr};
 use nql::types::decimal::Decimal;
@@ -53,7 +54,12 @@ struct Sql {
     kind: SqlKind,
     /// The operand of `=`; the whole expression for a computed value.
     equality: Option<String>,
+    /// The operand of `<` and of `order by`, in the value's own order.
     order: Option<String>,
+    /// The operand of a text function, and of a comparison with a text.
+    text: Option<String>,
+    /// The texts that a literal is one of.
+    listed: Option<Arc<[Arc<str>]>>,
     nullable: bool,
     null_test: bool,
     literal: Option<Value>,
@@ -72,7 +78,9 @@ impl Sql {
         Sql {
             kind,
             equality: Some(sql.clone()),
-            order: Some(sql),
+            order: Some(sql.clone()),
+            text: Some(sql),
+            listed: None,
             nullable,
             null_test: true,
             literal: None,
@@ -733,7 +741,9 @@ fn key_value(kind: &SqlKind, value: &Value, dialect: Dialect) -> Option<Value> {
         (SqlKind::Opaque(name), Value::Text(text)) if name == "uuid" && !is_uuid(text) => {
             return None
         }
-        (SqlKind::Text | SqlKind::Opaque(_), Value::Text(_)) => value.clone(),
+        (SqlKind::Text | SqlKind::Enum { .. } | SqlKind::Opaque(_), Value::Text(_)) => {
+            value.clone()
+        }
         (SqlKind::Bool, Value::Bool(_)) => value.clone(),
         (SqlKind::Date, Value::Date(_)) => value.clone(),
         (SqlKind::Timestamp { .. }, Value::Timestamp(_)) => value.clone(),
@@ -828,7 +838,7 @@ enum Family<'a> {
 fn family(kind: &SqlKind) -> Option<Family<'_>> {
     Some(match kind {
         SqlKind::Int { .. } | SqlKind::Float | SqlKind::Decimal { .. } => Family::Number,
-        SqlKind::Text => Family::Text,
+        SqlKind::Text | SqlKind::Enum { .. } => Family::Text,
         SqlKind::Bool => Family::Bool,
         SqlKind::Date => Family::Date,
         SqlKind::Timestamp { zoned } => Family::Timestamp(*zoned),
@@ -879,10 +889,17 @@ impl<'a> Builder<'a> {
                 let sql = &column.sql;
                 let at =
                     |template: &Option<String>| template.as_ref().map(|t| self.operand(column, t));
+                // An enum's own order is the column's; `sql.order` is its text's.
+                let own = match &sql.kind {
+                    SqlKind::Enum { .. } => at(&Some("{}".to_string())),
+                    _ => at(&sql.order),
+                };
                 Some(Sql {
                     kind: sql.kind.clone(),
                     equality: at(&sql.equality),
-                    order: at(&sql.order),
+                    order: own,
+                    text: at(&sql.order),
+                    listed: None,
                     nullable: column.ty.optional,
                     null_test: sql.null_test,
                     literal: None,
@@ -955,6 +972,8 @@ impl<'a> Builder<'a> {
                     SqlKind::Float => "float8",
                     SqlKind::Decimal { .. } => "numeric",
                     SqlKind::Text | SqlKind::Opaque(_) => "text",
+                    // No literal is of this kind.
+                    SqlKind::Enum { .. } => return None,
                     SqlKind::Bool => "bool",
                     SqlKind::Date => "date",
                     SqlKind::Timestamp { zoned: true } => "timestamptz",
@@ -976,10 +995,16 @@ impl<'a> Builder<'a> {
             }
             _ => sql.clone(),
         };
+        let listed = match ty.domain() {
+            Domain::OneOf(texts) => Some(texts.clone()),
+            _ => None,
+        };
         Some(Sql {
             kind,
             equality: Some(sql),
-            order: Some(order),
+            order: Some(order.clone()),
+            text: Some(order),
+            listed,
             nullable: value == Value::Null,
             null_test: true,
             literal: Some(value),
@@ -1029,7 +1054,7 @@ impl<'a> Builder<'a> {
                 if first.kind != SqlKind::Text || second.kind != SqlKind::Text {
                     return None;
                 }
-                let (text, part) = (first.order?, second.order?);
+                let (text, part) = (first.text?, second.text?);
                 bool_of(match (self.dialect, name) {
                     (Dialect::Sqlite, "starts_with") => format!("(instr({text}, {part}) = 1)"),
                     (Dialect::Sqlite, _) => format!("(instr({text}, {part}) > 0)"),
@@ -1066,9 +1091,28 @@ impl<'a> Builder<'a> {
         // Two columns state their collation, which may differ.
         let operand = |sql: &Sql| match equality && literal {
             true => sql.equality.clone(),
-            false => sql.order.clone(),
+            false => sql.text.clone(),
         };
-        let (mut a, mut b) = (operand(&first)?, operand(&second)?);
+        let own = |sql: &Sql| sql.order.clone();
+        let (mut a, mut b) = match (equality, &first.kind, &second.kind) {
+            (true, ..) => (operand(&first)?, operand(&second)?),
+            // Two enums of one type in its order; of two types, refused.
+            (false, SqlKind::Enum { name: x, .. }, SqlKind::Enum { name: y, .. }) => {
+                (x == y).then_some(())?;
+                (own(&first)?, own(&second)?)
+            }
+            // A literal of the enum is cast to it; any other text is compared
+            // with the enum's text.
+            (false, SqlKind::Enum { name, labels }, _)
+                if second.listed.as_ref() == Some(labels) =>
+            {
+                (own(&first)?, format!("{}::{name}", second.equality?))
+            }
+            (false, _, SqlKind::Enum { name, labels }) if first.listed.as_ref() == Some(labels) => {
+                (format!("{}::{name}", first.equality?), own(&second)?)
+            }
+            _ => (operand(&first)?, operand(&second)?),
+        };
         let operator = if name == "!=" { "<>" } else { name };
         let float = first.kind == SqlKind::Float || second.kind == SqlKind::Float;
         if !float {
