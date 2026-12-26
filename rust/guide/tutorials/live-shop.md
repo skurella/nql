@@ -65,7 +65,7 @@ The list is a JSON column. Now a customer buys something:
 $ psql "$SHOP_URL" -qc "insert into orders (id, customer_id, status, placed_at) values (111, 6, 'new', now())"
 $ nq run --once --config live-shop.yaml
 customer_orders: 6 rows, up to date
-customer_orders: wrote 6 rows to public.customer_orders
+customer_orders: wrote 1 row to public.customer_orders
 $ psql "$SHOP_URL" -c 'select name, orders from customer_orders where id = 6'
      name     |             orders
 --------------+--------------------------------
