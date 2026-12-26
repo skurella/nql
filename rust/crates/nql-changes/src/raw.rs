@@ -51,7 +51,8 @@ pub(crate) fn rows(replay: &Replay, logged: &NqlType, step: &Step) -> Vec<(Id, V
     let mut out = Vec::new();
     let mut row = |op: &str, id: Value, before: Option<&Held>, after: Option<&Held>| {
         let index = i64::try_from(out.len()).expect("a row's index");
-        let key = Key::of(&[&Value::Int(number), &Value::Int(index)]);
+        let restarts = Value::Int(replay.restarts as i64);
+        let key = Key::of(&[&restarts, &Value::Int(number), &Value::Int(index)]);
         let of = |held: Option<&Held>| held.map_or(Value::Null, Held::to_value);
         let values = vec![
             Value::Int(number),

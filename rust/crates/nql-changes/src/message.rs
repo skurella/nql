@@ -1,5 +1,7 @@
 //! The lines of a log: a header, then messages. Positions are written only
-//! where they moved.
+//! where they moved. A log is only appended to: a writer that starts on one
+//! ends a torn line with [`TORN`] and writes a header that goes on from the
+//! last whole message.
 
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::sync::Arc;
@@ -16,10 +18,23 @@ use crate::{decode, encode};
 /// The rows of one part of a large list.
 pub(crate) const PART_ROWS: usize = 1000;
 
+/// Ends a line that was never finished, which every reader skips. JSON holds
+/// no such byte.
+pub(crate) const TORN: u8 = 0x18;
+
+/// The last message a header goes on from.
+#[derive(Clone)]
+pub(crate) struct After {
+    pub stream: String,
+    pub n: u64,
+}
+
 pub(crate) enum Line {
     Header {
         stream: String,
         ty: String,
+        /// None: a log of its own starts here.
+        after: Option<After>,
     },
     Message {
         n: u64,
@@ -50,16 +65,18 @@ impl Line {
         };
         let (mut header, mut stream, mut ty, mut n) = (false, None, None, None);
         let (mut moved, mut set, mut change, mut more) = (None, None, None, false);
+        let mut after = None;
         for (key, value) in entries {
             match key.as_str() {
                 "nql" if value == Raw::Number("1".to_string()) => header = true,
                 "nql" => return Err(fail("a log of a version this does not read")),
                 "stream" => stream = Some(decode::text(&value)?.to_string()),
                 "type" => ty = Some(decode::text(&value)?.to_string()),
-                "n" => match value {
-                    Raw::Number(digits) => n = digits.parse().ok(),
-                    _ => return Err(fail("'n' is not a number")),
-                },
+                "n" => n = Some(whole(&value).ok_or_else(|| fail("'n' is not a number"))?),
+                "after" => {
+                    let found = After::read(&value);
+                    after = Some(found.ok_or_else(|| fail("'after' is not {stream, n}"))?);
+                }
                 "at" => moved = Some(decode::dynamic(&value)?),
                 "set" => set = Some(value),
                 "change" => change = Some(value),
@@ -69,7 +86,7 @@ impl Line {
         }
         if header {
             return match (stream, ty) {
-                (Some(stream), Some(ty)) => Ok(Line::Header { stream, ty }),
+                (Some(stream), Some(ty)) => Ok(Line::Header { stream, ty, after }),
                 _ => Err(fail("a header without 'stream' and 'type'")),
             };
         }
@@ -84,11 +101,41 @@ impl Line {
     }
 }
 
-pub(crate) fn header(stream: &str, ty: &str) -> String {
+fn whole(raw: &Raw) -> Option<u64> {
+    match raw {
+        Raw::Number(digits) => digits.parse().ok(),
+        _ => None,
+    }
+}
+
+impl After {
+    fn read(raw: &Raw) -> Option<After> {
+        let Raw::Object(entries) = raw else {
+            return None;
+        };
+        let [(first, stream), (second, n)] = entries.as_slice() else {
+            return None;
+        };
+        let (true, true, Raw::String(stream)) = (first == "stream", second == "n", stream) else {
+            return None;
+        };
+        Some(After {
+            stream: stream.clone(),
+            n: whole(n)?,
+        })
+    }
+}
+
+pub(crate) fn header(stream: &str, ty: &str, after: Option<&After>) -> String {
     let mut out = String::from("{\"nql\":1,\"stream\":");
     write_string(&mut out, stream);
     out.push_str(",\"type\":");
     write_string(&mut out, ty);
+    if let Some(after) = after {
+        out.push_str(",\"after\":{\"stream\":");
+        write_string(&mut out, &after.stream);
+        out.push_str(&format!(",\"n\":{}}}", after.n));
+    }
     out.push_str("}\n");
     out
 }

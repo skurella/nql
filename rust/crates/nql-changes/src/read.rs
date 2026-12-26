@@ -9,7 +9,7 @@ use nql::package::prelude::*;
 use nql::package::{Lines, Result, BATCH_ROWS};
 use nql::types::value::Object;
 
-use crate::message::Line;
+use crate::message::{Line, TORN};
 use crate::raw;
 use crate::replay::{Cursor, Replay, Sniff, Step, SLICE};
 use crate::{types, Target};
@@ -39,7 +39,7 @@ fn header(lines: &mut Lines, name: &str, pipe: bool) -> Result<(Vec<u8>, u64)> {
     loop {
         if let Some((_, text)) = lines.take()? {
             number += 1;
-            if !text.is_empty() {
+            if !text.is_empty() && text.last() != Some(&TORN) {
                 return Ok((text.to_vec(), number));
             }
             continue;
@@ -243,9 +243,12 @@ struct LogCommits {
 
 /// `{stream, n}`: the last message taken in.
 fn position(replay: &Replay) -> Option<Value> {
+    if replay.read_stream.is_empty() {
+        return None;
+    }
     let n = i64::try_from(replay.n?).ok()?;
     let pairs = [
-        ("stream", Value::Text(replay.stream.as_str().into())),
+        ("stream", Value::Text(replay.read_stream.as_str().into())),
         ("n", Value::Int(n)),
     ];
     Some(Value::Object(Arc::new(Object::from_pairs(pairs))))
@@ -283,7 +286,9 @@ impl LogCommits {
         })
     }
 
-    fn commit(&self, step: &Step) -> Commit {
+    fn commit(&mut self, step: &Step) -> Result<Commit> {
+        // Read on, so as to say whether this was the last there is.
+        let caught_up = !self.cursor.lines.ready()?;
         let replay = &self.cursor.replay;
         let changes = match self.log.raw {
             true => {
@@ -298,13 +303,13 @@ impl LogCommits {
                 change.map_or(Vec::new(), |c| vec![(0, TableChange::Change(c))])
             }
         };
-        Commit {
+        Ok(Commit {
             changes,
             position: position(replay),
             time: None,
-            caught_up: !self.cursor.lines.has_line(),
+            caught_up,
             ended: self.cursor.lines.ended(),
-        }
+        })
     }
 
     /// The position to resume from is not in the log.
@@ -330,10 +335,10 @@ impl Commits for LogCommits {
                 let replay = &self.cursor.replay;
                 match &self.state {
                     State::First => {}
-                    State::Following => return Ok(self.commit(&step)),
+                    State::Following => return self.commit(&step),
                     State::Resuming { stream, n } => {
                         let here = replay.n.expect("a message was taken");
-                        if replay.stream == *stream {
+                        if replay.read_stream == *stream {
                             if here > *n {
                                 return Err(self.lost(stream, *n));
                             }

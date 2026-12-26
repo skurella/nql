@@ -168,7 +168,7 @@ fn written_kept_followed_and_resumed() {
 }
 
 #[test]
-fn a_torn_end_is_waited_for_and_then_cut() {
+fn a_torn_end_is_waited_for_and_then_skipped() {
     for name in ["x.changes", "x.changes.zst"] {
         let path = directory("torn").join(name);
         keep(&path, 0, &states()[..2]).finish().unwrap();
@@ -183,7 +183,7 @@ fn a_torn_end_is_waited_for_and_then_cut() {
                 assert_eq!(value, Some(states()[0].clone()), "cut {cut}");
             }
 
-            // The writer cuts what is torn, and goes on.
+            // The writer ends what is torn, and goes on.
             let value = value.expect("a value");
             let mut replica = package().keep(options(&path)).unwrap();
             replica.begin(&shape(list(order()))).unwrap();
@@ -205,12 +205,15 @@ fn what_is_refused() {
     let mut replica = keep(&path, 0, &states[..2]);
     let source = open(&path, false);
 
-    // Another type.
-    let mut other = package().keep(options(&path)).unwrap();
-    let error = other.begin(&shape(list(int()))).unwrap_err();
-    assert!(error.0.contains("is a log of list(struct"), "{error}");
+    // A second writer, through the replica or as an output.
+    let mut second = package().keep(options(&path)).unwrap();
+    let error = second.begin(&shape(list(order()))).unwrap_err();
+    assert!(error.0.contains("another writer is writing"), "{error}");
+    let mut output = package().create(options(&path)).unwrap();
+    let error = output.begin(&list(order())).unwrap_err();
+    assert!(error.0.contains("another writer is writing"), "{error}");
 
-    // Another writer, after which this one stops.
+    // Something that takes no lock writes to it: the writer stops.
     let text = std::fs::read_to_string(&path).unwrap();
     let mut file = std::fs::OpenOptions::new()
         .append(true)
@@ -219,6 +222,14 @@ fn what_is_refused() {
     file.write_all(b"{\"n\":2}\n").unwrap();
     let error = replica.apply(None, &at(9)).unwrap_err();
     assert!(error.0.contains("another writer"), "{error}");
+    drop(replica);
+
+    // Another type, which leaves the log as it was.
+    let kept = std::fs::read(&path).unwrap();
+    let mut other = package().keep(options(&path)).unwrap();
+    let error = other.begin(&shape(list(int()))).unwrap_err();
+    assert!(error.0.contains("is a log of list(struct"), "{error}");
+    assert_eq!(std::fs::read(&path).unwrap(), kept);
 
     // A file that is no log is not written over.
     let other = path.with_file_name("other.changes");

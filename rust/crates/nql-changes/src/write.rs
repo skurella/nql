@@ -1,14 +1,19 @@
 //! Writing a log: a query's result, or a value kept current.
+//!
+//! One writer at a time: a lock on the file is held while writing. A value
+//! that is kept is only ever appended to the log.
 
-use std::fs::{File, OpenOptions};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use nql::change::{Change, Held, Key, Rows};
 use nql::package::prelude::*;
 use nql::package::Result;
 
-use crate::message::{header, message, moved, no_positions, stream_id, Body, Line, PART_ROWS};
+use crate::message::{
+    header, merge, message, moved, no_positions, stream_id, After, Body, Line, PART_ROWS, TORN,
+};
 use crate::replay::{Replay, Sniff};
 use crate::{encode, types, Target};
 
@@ -99,6 +104,8 @@ pub(crate) struct LogWriter {
     compress: bool,
     out: Option<Sink>,
     file: Option<AtomicFile>,
+    /// The lock on a log that is replaced, so that none is writing it.
+    lock: Option<File>,
     ty: Option<NqlType>,
     /// Rows not yet written: a part is written once another follows it.
     pending: Vec<Value>,
@@ -112,6 +119,7 @@ impl LogWriter {
             compress,
             out: None,
             file: None,
+            lock: None,
             ty: None,
             pending: Vec::new(),
             rows: 0,
@@ -150,14 +158,17 @@ impl Writer for LogWriter {
     fn begin(&mut self, ty: &NqlType) -> Result<()> {
         let bytes: Bytes = match &self.target {
             Target::Standard => Box::new(io::stdout()),
-            Target::File(path, _) => {
+            Target::File(path, name) => {
+                if path.is_file() {
+                    self.lock = Some(locked(path, name)?);
+                }
                 let (atomic, file) = AtomicFile::create(path).map_err(failed(&self.target))?;
                 self.file = Some(atomic);
                 Box::new(file)
             }
         };
         let mut out = Sink::new(bytes, self.compress).map_err(failed(&self.target))?;
-        out.line(&header(&stream_id(), &types::write(ty)))
+        out.line(&header(&stream_id(), &types::write(ty), None))
             .map_err(failed(&self.target))?;
         self.out = Some(out);
         self.ty = Some(ty.clone());
@@ -179,6 +190,7 @@ impl Writer for LogWriter {
         if let Some(file) = self.file.take() {
             file.commit().map_err(failed(&self.target))?;
         }
+        self.lock = None;
         Ok(Written {
             rows: self.rows,
             to: match &self.target {
@@ -191,91 +203,172 @@ impl Writer for LogWriter {
     fn abort(&mut self) {
         self.out = None;
         self.file = None;
+        self.lock = None;
+    }
+}
+
+/// The file at `path`, made if it is not there, opened to be read and appended
+/// to, and locked against other writers until it is closed.
+fn locked(path: &Path, name: &str) -> Result<File> {
+    let fail = |e: io::Error| PackageError::new(format!("{name}: {e}"));
+    loop {
+        let file = OpenOptions::new()
+            .read(true)
+            .append(true)
+            .create(true)
+            .open(path)
+            .map_err(fail)?;
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => {
+                return Err(PackageError::new(format!(
+                    "{name}: another writer is writing this log"
+                )))
+            }
+            Err(TryLockError::Error(e)) => return Err(fail(e)),
+        }
+        // Replaced between the open and the lock: the new one is to be locked.
+        if same_file(&file, path).map_err(fail)? {
+            return Ok(file);
+        }
+    }
+}
+
+fn same_file(file: &File, path: &Path) -> io::Result<bool> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let (open, there) = (file.metadata()?, std::fs::metadata(path)?);
+        Ok((open.dev(), open.ino()) == (there.dev(), there.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (file, path);
+        Ok(true)
     }
 }
 
 /// What a log that is there holds, up to its last whole message.
 struct Found {
-    stream: String,
     ty: String,
-    /// The number of the next message.
-    next: u64,
+    /// The writer's run whose header was last.
+    stream: String,
+    /// The number of the last message.
+    last: Option<u64>,
     at: Value,
     has_value: bool,
-    compressed: bool,
-    /// Its bytes unpacked up to there.
-    whole: Vec<u8>,
-    /// Something after them is to be cut off.
+    /// Its text ends in a line that was never finished.
     torn: bool,
 }
 
-fn scan(path: &Path, name: &str) -> Result<Option<Found>> {
-    let fail = |e: io::Error| PackageError::new(format!("{name}: {e}"));
-    let mut packed = Vec::new();
-    match File::open(path) {
-        Ok(mut file) => file.read_to_end(&mut packed).map_err(fail)?,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(fail(e)),
-    };
-
-    // Unpacked, as far as it goes.
-    let compressed = packed.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]);
-    let (mut bytes, mut torn) = (Vec::new(), false);
-    if compressed {
-        let mut decoder = zstd::stream::read::Decoder::new(&packed[..]).map_err(fail)?;
-        torn = decoder.read_to_end(&mut bytes).is_err();
-    } else {
-        nql::package::Unpack::unpack(&mut Sniff::default(), &packed, &mut bytes).map_err(fail)?;
-    }
-
+/// Reads the whole lines of `text` as a reader does. An error where it is not a
+/// log: then it is not to be written to.
+fn scan(text: &[u8], name: &str) -> Result<Found> {
     let mut found = Found {
-        stream: String::new(),
         ty: String::new(),
-        next: 0,
+        stream: String::new(),
+        last: None,
         at: no_positions(),
         has_value: false,
-        compressed,
-        whole: Vec::new(),
-        torn,
+        torn: !text.is_empty() && !text.ends_with(b"\n"),
     };
-    let (mut end, mut from, mut number) = (0, 0, 0);
-    while let Some(length) = bytes[from..].iter().position(|b| *b == b'\n') {
-        let text = &bytes[from..from + length];
-        from += length + 1;
-        number += 1;
-        if text.is_empty() {
+    let mut lines = text.split(|b| *b == b'\n');
+    // What follows the last new line is no line.
+    lines.next_back();
+    for (number, line) in (1..).zip(lines) {
+        if line.is_empty() || line.last() == Some(&TORN) {
             continue;
         }
-        match Line::parse(text, name, number)? {
-            Line::Header { stream, ty } => {
+        match Line::parse(line, name, number)? {
+            Line::Header { stream, ty, after } => {
                 (found.stream, found.ty) = (stream, ty);
-                (found.next, found.at, found.has_value) = (0, no_positions(), false);
-                end = from;
+                match after {
+                    Some(after) => found.last = Some(after.n),
+                    None => {
+                        (found.last, found.at, found.has_value) = (None, no_positions(), false);
+                    }
+                }
             }
             Line::Message { n, moved, body } => {
                 if matches!(body, Body::Set { more: true, .. }) {
                     continue;
                 }
                 if let Some(moved) = moved {
-                    found.at = crate::message::merge(&found.at, &moved)?;
+                    found.at = merge(&found.at, &moved)?;
                 }
                 found.has_value |= matches!(body, Body::Set { .. });
-                found.next = n + 1;
-                end = from;
+                found.last = Some(n);
             }
         }
     }
-    // Only a torn header is written over; anything else is not this format's.
-    let start = &bytes[..bytes.len().min(7)];
-    if end == 0 && !b"{\"nql\":".starts_with(start) {
+    // A header that was never finished may be written after; nothing else.
+    let start = &text[..text.len().min(7)];
+    if found.ty.is_empty() && !b"{\"nql\":".starts_with(start) {
         return Err(PackageError::new(format!(
             "{name}: is not a log of changes"
         )));
     }
-    found.torn |= end < bytes.len();
-    bytes.truncate(end);
-    found.whole = bytes;
-    Ok((end > 0).then_some(found))
+    Ok(found)
+}
+
+/// The first bytes of a zstd frame.
+const MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
+
+/// How packed bytes end.
+#[derive(Debug, PartialEq)]
+enum End {
+    /// After a frame.
+    Whole,
+    /// In a frame, after a block: an empty last block ends it.
+    Open,
+    /// In a block or in a frame's header.
+    Cut,
+}
+
+/// How the zstd frames of `packed` end, told by the sizes they give.
+fn end_of(mut packed: &[u8]) -> End {
+    while !packed.is_empty() {
+        let [a, b, c, d, descriptor, rest @ ..] = packed else {
+            return End::Cut;
+        };
+        if [*a, *b, *c, *d] != MAGIC {
+            return End::Cut;
+        }
+        // The window, the dictionary's id and the content's size.
+        let single = descriptor & 0x20 != 0;
+        let dictionary = [0, 1, 2, 4][usize::from(descriptor & 3)];
+        let size = [usize::from(single), 2, 4, 8][usize::from(descriptor >> 6)];
+        let Some(mut rest) = rest.get(usize::from(!single) + dictionary + size..) else {
+            return End::Cut;
+        };
+        loop {
+            if rest.is_empty() {
+                return End::Open;
+            }
+            let [a, b, c, after @ ..] = rest else {
+                return End::Cut;
+            };
+            let block = u32::from_le_bytes([*a, *b, *c, 0]);
+            // A block of one repeated byte holds it once.
+            let length = match (block >> 1) & 3 {
+                1 => 1,
+                _ => (block >> 3) as usize,
+            };
+            let Some(next) = after.get(length..) else {
+                return End::Cut;
+            };
+            rest = next;
+            if block & 1 != 0 {
+                break;
+            }
+        }
+        let checksum = if descriptor & 4 != 0 { 4 } else { 0 };
+        let Some(next) = rest.get(checksum..) else {
+            return End::Cut;
+        };
+        packed = next;
+    }
+    End::Whole
 }
 
 /// A value kept as a log that is appended to.
@@ -284,6 +377,8 @@ pub(crate) struct LogReplica {
     compress: bool,
     sync: bool,
     out: Option<Sink>,
+    /// The file, locked while it is written; None for a pipe.
+    lock: Option<File>,
     ty: Option<NqlType>,
     next: u64,
     at: Value,
@@ -300,6 +395,7 @@ impl LogReplica {
             compress,
             sync,
             out: None,
+            lock: None,
             ty: None,
             next: 0,
             at: no_positions(),
@@ -309,29 +405,79 @@ impl LogReplica {
         }
     }
 
-    /// Makes the file at `path` end at its last whole message, and opens it to
-    /// be appended to.
-    fn reopen(&mut self, path: &PathBuf, found: &Found) -> io::Result<Bytes> {
-        if found.torn && found.compressed {
-            // A frame that was not ended cannot be appended after: written anew.
-            let (atomic, file) = AtomicFile::create(path)?;
-            zstd::stream::copy_encode(&found.whole[..], file, 0)?;
-            atomic.commit()?;
+    /// Locks the log at `path` and reads it, then writes the header that goes
+    /// on from it, or starts it.
+    fn open(&mut self, path: &Path, name: &str, ty: &str) -> Result<Sink> {
+        let fail = |e: io::Error| PackageError::new(format!("{name}: {e}"));
+        let mut file = locked(path, name)?;
+        let mut packed = Vec::new();
+        file.read_to_end(&mut packed).map_err(fail)?;
+
+        // Its text, unpacked as far as it goes.
+        let compressed = match packed.is_empty() {
+            true => self.compress,
+            false => packed.starts_with(&MAGIC),
+        };
+        let mut text = Vec::new();
+        if compressed && !packed.is_empty() {
+            let mut decoder = zstd::stream::read::Decoder::new(&packed[..]).map_err(fail)?;
+            // What a cut frame gave before its end is kept.
+            let _ = decoder.read_to_end(&mut text);
+        } else {
+            nql::package::Unpack::unpack(&mut Sniff::default(), &packed, &mut text)
+                .map_err(fail)?;
         }
-        let file = OpenOptions::new().append(true).open(path)?;
-        if found.torn && !found.compressed {
-            file.set_len(found.whole.len() as u64)?;
+        let found = scan(&text, name)?;
+        if !found.ty.is_empty() && found.ty != ty {
+            return Err(PackageError::new(format!(
+                "{name}: is a log of {}, not of {ty}",
+                found.ty
+            )));
         }
-        Ok(Box::new(file))
+
+        // A frame that was not ended is ended, so that another can follow.
+        if compressed {
+            match end_of(&packed) {
+                End::Whole => {}
+                End::Open => file.write_all(&[1, 0, 0]).map_err(fail)?,
+                // Cut within a block, it cannot be: written anew, and followers
+                // are told that the file was replaced.
+                End::Cut => {
+                    let (atomic, new) = AtomicFile::create(path).map_err(fail)?;
+                    zstd::stream::copy_encode(&text[..], new, 0).map_err(fail)?;
+                    atomic.commit().map_err(fail)?;
+                    file = locked(path, name)?;
+                }
+            }
+        }
+
+        let bytes = Box::new(file.try_clone().map_err(fail)?);
+        let mut out = Sink::new(bytes, compressed).map_err(fail)?;
+        if found.torn {
+            out.line(&format!("{}\n", TORN as char)).map_err(fail)?;
+        }
+        let after = found.last.map(|n| After {
+            stream: found.stream.clone(),
+            n,
+        });
+        out.line(&header(&stream_id(), ty, after.as_ref()))
+            .map_err(fail)?;
+        self.next = found.last.map_or(0, |n| n + 1);
+        (self.at, self.has_value) = (found.at, found.has_value);
+        self.length = file.metadata().map_err(fail)?.len();
+        self.lock = Some(file);
+        Ok(out)
     }
 
-    /// An error where the file is not as this writer left it.
+    /// An error where the file is not as this writer left it: something that
+    /// takes no lock has written to it.
     fn alone(&self) -> Result<()> {
-        let Target::File(path, name) = &self.target else {
+        let (Target::File(path, name), Some(file)) = (&self.target, &self.lock) else {
             return Ok(());
         };
         let length = std::fs::metadata(path).map(|m| m.len()).ok();
-        if length != Some(self.length) {
+        let same = same_file(file, path).unwrap_or(false);
+        if length != Some(self.length) || !same {
             return Err(PackageError::new(format!(
                 "{name}: another writer has changed the log"
             )));
@@ -354,14 +500,12 @@ impl LogReplica {
         self.alone()?;
         let out = self.out.as_mut().expect("begin was called");
         lines(out, &self.target)?;
-        if let Target::File(path, _) = &self.target {
+        if let Some(file) = &self.lock {
             let fail = failed(&self.target);
             if self.sync {
-                File::open(path)
-                    .and_then(|f| f.sync_data())
-                    .map_err(&fail)?;
+                file.sync_data().map_err(&fail)?;
             }
-            self.length = std::fs::metadata(path).map_err(&fail)?.len();
+            self.length = file.metadata().map_err(&fail)?.len();
         }
         self.next += 1;
         self.messages += 1;
@@ -373,43 +517,27 @@ impl Replica for LogReplica {
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>> {
         let ty = types::write(&shape.ty);
         self.ty = Some(shape.ty.clone());
-        let found = match &self.target {
-            Target::Standard => None,
-            Target::File(path, name) => scan(path, name)?,
-        };
-        let mut compress = self.compress;
-        let bytes: Bytes = match &self.target {
-            Target::Standard => Box::new(io::stdout()),
-            Target::File(path, name) => match &found {
-                Some(found) => {
-                    if found.ty != ty {
-                        return Err(PackageError::new(format!(
-                            "{name}: is a log of {}, not of {ty}",
-                            found.ty
-                        )));
-                    }
-                    compress = found.compressed;
-                    let path = path.clone();
-                    self.reopen(&path, found).map_err(failed(&self.target))?
-                }
-                None => Box::new(File::create(path).map_err(failed(&self.target))?),
-            },
-        };
-        let mut out = Sink::new(bytes, compress).map_err(failed(&self.target))?;
-        match &found {
-            Some(found) => {
-                (self.next, self.has_value) = (found.next, found.has_value);
-                self.at = found.at.clone();
+        let out = match &self.target {
+            // A pipe or a device holds no log to go on from.
+            Target::File(path, name) if !path.exists() || path.is_file() => {
+                let (path, name) = (path.clone(), name.clone());
+                self.open(&path, &name, &ty)?
             }
-            None => out
-                .line(&header(&stream_id(), &ty))
-                .map_err(failed(&self.target))?,
-        }
+            target => {
+                let bytes: Bytes = match target {
+                    Target::Standard => Box::new(io::stdout()),
+                    Target::File(path, _) => {
+                        let file = OpenOptions::new().write(true).open(path);
+                        Box::new(file.map_err(failed(target))?)
+                    }
+                };
+                let mut out = Sink::new(bytes, self.compress).map_err(failed(target))?;
+                out.line(&header(&stream_id(), &ty, None))
+                    .map_err(failed(target))?;
+                out
+            }
+        };
         self.out = Some(out);
-        if let Target::File(path, _) = &self.target {
-            let length = std::fs::metadata(path).map_err(failed(&self.target))?;
-            self.length = length.len();
-        }
         let known = self.has_value && self.at != no_positions();
         Ok(known.then(|| self.at.clone()))
     }
@@ -450,6 +578,7 @@ impl Replica for LogReplica {
         if let Some(out) = self.out.take() {
             out.finish().map_err(failed(&self.target))?;
         }
+        self.lock = None;
         Ok(Written {
             rows: self.messages,
             to: match &self.target {
