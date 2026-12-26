@@ -78,6 +78,9 @@ fn keys_read_back_exactly() {
         let mut rng = Rng::new(seed);
         let values: Vec<Value> = (0..rng.below(4)).map(|_| any_value(&mut rng, 2)).collect();
         let mut key = Key::of(&values.iter().collect::<Vec<_>>());
+        if rng.one_in(4) {
+            key = Key::tuple(&[key.components().first().cloned().unwrap_or_default()]);
+        }
         // A sort's place: descending components, which only their bytes give.
         if rng.one_in(3) {
             let by = any_value(&mut rng, 1);
@@ -171,4 +174,24 @@ fn a_type_as_a_value_reads_back() {
     encode::dynamic(&mut out, &value);
     let back = decode::dynamic(&parsed(&out)).unwrap_or_else(|e| panic!("{e}: {out}"));
     assert_eq!(back, value);
+}
+
+#[test]
+fn struct_keys_of_one_field_are_arrays() {
+    let text = Value::Text("a".into());
+    let written = |values: Vec<Value>| {
+        let mut out = String::new();
+        let key = Key::of_value(&Value::Struct(values));
+        encode::key(&mut out, &key);
+        assert_eq!(decode::key(&parsed(&out)).unwrap(), key, "{out}");
+        out
+    };
+    assert_eq!(written(vec![text.clone()]), r#"["a"]"#);
+    let list = Value::List(vec![Value::Int(1)]);
+    assert_eq!(written(vec![list]), "[[1]]");
+    let inner = Value::Struct(vec![text.clone()]);
+    assert_eq!(written(vec![inner]), r#"[{"$struct":["a"]}]"#);
+    let two = written(vec![text, Value::Int(1)]);
+    assert_eq!(two, r#"{"$struct":["a",1]}"#);
+    assert_eq!(written(Vec::new()), r#"{"$struct":[]}"#);
 }

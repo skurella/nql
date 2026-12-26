@@ -278,14 +278,28 @@ fn component(out: &mut String, part: &Key, value: &Value) {
     }
 }
 
+/// Whether `part` is an ascending tuple of one part: a struct key of one field.
+fn is_single(part: &Key, value: &Value) -> bool {
+    matches!(value, Value::Struct(fields) if fields.len() == 1) && Key::of(&[value]) == *part
+}
+
 /// An id or a place: the value of a key of one component, else an array of the
-/// components' values.
+/// components' values. A struct key of one field is the array of that field's
+/// value, `["a"]`, which no key of several components is; one of more fields is
+/// `{"$struct": …}`, so as not to be read as several components.
 pub(crate) fn key(out: &mut String, id: &Key) {
     let parts = id.components();
     let values: Vec<Value> = parts.iter().flat_map(Key::decode).collect();
     match (parts.as_slice(), values.as_slice()) {
         ([part], [Value::List(items)]) if Key::of(&[&values[0]]) == *part => {
             tag(out, "list", |out| sequence(out, ['[', ']'], items, dynamic))
+        }
+        ([part], [value]) if is_single(part, value) => {
+            let inner = &part.parts()[0];
+            let values = inner.decode();
+            out.push('[');
+            component(out, inner, &values[0]);
+            out.push(']');
         }
         ([part], [value]) => component(out, part, value),
         _ => sequence(
