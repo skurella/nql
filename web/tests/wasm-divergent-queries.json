@@ -7,6 +7,144 @@
   {
    "query": "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 < 0.5",
    "rust": "parse"
+  },
+  {
+   "query": "rows.(weight // 2)",
+   "rust": "ok"
+  },
+  {
+   "query": "rows.(mark // 2.0)",
+   "rust": "ok"
+  }
+ ],
+ "python/tests/queries.py > aggregates": [
+  {
+   "query": "students[cohort = max(students.cohort)].{name}",
+   "rust": "ok"
+  }
+ ],
+ "python/tests/queries.py > optional": [
+  {
+   "query": "rows[f > 0]",
+   "rust": "ok"
+  },
+  {
+   "query": "sum(marks)",
+   "rust": "ok"
+  },
+  {
+   "query": "min(marks)",
+   "rust": "ok"
+  },
+  {
+   "query": "sum(people.age)",
+   "rust": "ok"
+  },
+  {
+   "query": "any(marks.(it > 0))",
+   "rust": "ok"
+  },
+  {
+   "query": "group(people, by: {name}, into: {s: sum(age)})",
+   "rust": "ok"
+  },
+  {
+   "query": "r5 ?? {f: mark}",
+   "rust": "ok"
+  },
+  {
+   "query": "r5 ?? {f: 1.5}",
+   "rust": "ok"
+  },
+  {
+   "query": "s_null ?? {g: mark, marks: xs}",
+   "rust": "ok"
+  },
+  {
+   "query": "marks[has_value(marks)]",
+   "rust": "annotation"
+  },
+  {
+   "query": "sum(xs.(max(xs[it > 5])))",
+   "rust": "ok"
+  }
+ ],
+ "python/tests/queries.py > explicit_casts": [
+  {
+   "query": "rows.(code::?int)",
+   "rust": "ok"
+  },
+  {
+   "query": "\"1.0\"::float::int",
+   "rust": "ok"
+  },
+  {
+   "query": "{int: 1}.(2.0::int)",
+   "rust": "ok"
+  },
+  {
+   "query": "\"1.0\"::float",
+   "rust": "ok"
+  }
+ ],
+ "python/tests/queries.py > list_literals": [
+  {
+   "query": "[1, 2.5]",
+   "rust": "ok"
+  }
+ ],
+ "python/tests/queries.py > errors": [
+  {
+   "query": "7 // 2.0",
+   "rust": "ok"
+  },
+  {
+   "query": "7.0 // 2",
+   "rust": "ok"
+  },
+  {
+   "query": "7 / 2 // 3",
+   "rust": "ok"
+  },
+  {
+   "query": "\"a\" < \"b\"",
+   "rust": "ok"
+  },
+  {
+   "query": "true < false",
+   "rust": "ok"
+  },
+  {
+   "query": "(students.cohort)[students.cohort >= 2024]",
+   "rust": "annotation"
+  },
+  {
+   "query": "courses.lectures[courses.staff_name = \"Mead\"]",
+   "rust": "annotation"
+  },
+  {
+   "query": "students[results.grade > 90]",
+   "rust": "annotation"
+  },
+  {
+   "query": "min(students.name)",
+   "rust": "ok"
+  },
+  {
+   "query": "max(students.name)",
+   "rust": "ok"
+  },
+  {
+   "query": "min(students.{flag: cohort >= 2024}.flag)",
+   "rust": "ok"
+  },
+  {
+   "query": "max(students.{flag: cohort >= 2024}.flag)",
+   "rust": "ok"
+  },
+  {
+   "query": "(degrees.years)[year > 1]",
+   "rust": "annotation"
   }
  ]
 }
