@@ -10,18 +10,22 @@ section: The nq command
 A server answers NQL over the Postgres protocol, so `psql`, psycopg, JDBC and
 other Postgres clients can send NQL where they send SQL. It can answer HTTP too.
 
-It is not a command of `nq` yet. It is the `nql-serve` library, with an example
-program that opens JSON, CSV, SQLite and git. In `rust/examples`, after
-`./make-project.sh` and `sqlite3 shop.db < shop.sql`:
+`nq serve` takes the same inputs and `nq.yaml` as `nq` itself. In
+`rust/examples`, after `./make-project.sh` and `sqlite3 shop.db < shop.sql`:
 
 ```console no-run
-$ cargo run -p nql-serve --example serve -- git:project shop=shop.db logs=app.ndjson --http 127.0.0.1:8080
-postgres on 127.0.0.1:5433
-http on 127.0.0.1:8080
+$ nq serve git:project shop=shop.db logs=app.ndjson --http 8080
+connect with: psql -h 127.0.0.1 -p 5433
+or over HTTP:  curl --data 'QUERY' http://127.0.0.1:8080/query
+names: deploys, it, logs, project, releases, repo, sales, shop  (end a query with ;  Ctrl-C stops)
 ```
 
-The input without a name is `it`, and its fields are names, as in `nq`. Give at
-most one: a second one replaces it.
+The names are the inputs and everything `nq.yaml` configures. The input without a
+name is `it`, and its fields are names too. A server reads its sources anew for
+each query, so standard input cannot be served.
+
+`--listen ADDR` (default `127.0.0.1:5433`) and `--http ADDR` take a port or
+`host:port`.
 
 ## psql
 
@@ -46,26 +50,40 @@ $ psql -h localhost -p 5433 -c 'commits[0].summry'
 ERROR:  no field 'summry'
 LINE 1: commits[0].summry
         ^
+HINT:  names here: sha, short, summary, message, author, committer, parent_count, parents, files, changes
 ```
 
 A list of structs is one row per element, with a column per field. Any other
 result is a `value` column. Lists and structs in a column are `jsonb`.
 
-`\dt` lists the lists you can query. It does not look inside a database you named,
-such as `shop`.
+`\dt` lists the lists you can query, and `releases` is a named query:
 
 ```console no-run
 $ psql -h localhost -p 5433 -c '\dt'
-         List of relations
+          List of relations
  Schema |   Name   | Type  | Owner
 --------+----------+-------+-------
  public | branches | table | nql
  public | commits  | table | nql
+ public | deploys  | table | nql
  public | files    | table | nql
  public | logs     | table | nql
+ public | releases | table | nql
+ public | sales    | table | nql
  public | tags     | table | nql
-(5 rows)
+(8 rows)
+
+$ psql -h localhost -p 5433 -c 'releases'
+  name  |                summary                 | live
+--------+----------------------------------------+------
+ v0.1.0 | Test the slugs                         |    0
+ v0.2.0 | Add links with a function              |    1
+ v1.0.0 | Allow 120 requests a minute            |    1
+ v1.0.1 | Fix a slug collision: eight characters |    0
+(4 rows)
 ```
+
+It does not list the tables of a database you named, such as `shop`.
 
 ## psycopg
 
@@ -103,21 +121,28 @@ $ curl -s localhost:8080/query -d 'nope'
 
 ## Passwords and limits
 
-The server listens on loopback and trusts it. To listen elsewhere you must give a
-password, `--password TEXT`, asked of every user name. There is **no TLS**: over a
-network, rows and results are sent in the clear.
+The server listens on loopback and trusts it. `NQ_PASSWORD` sets a password,
+asked of every client under any user name, and listening on another address
+needs one:
+
+```console no-run
+$ nq serve shop.db --listen 0.0.0.0:5433
+error: listening on 0.0.0.0:5433, which is not a loopback address, takes a password: set NQ_PASSWORD
+$ NQ_PASSWORD=secret nq serve shop.db --listen 0.0.0.0:5433
+```
+
+There is **no TLS**: over a network, queries and results are sent in the clear.
 
 - One query per message. NQL has no parameters such as `$1`.
-- No transactions. `BEGIN`, `SET` and `SHOW` get fixed answers; each query reads
-  the sources anew.
+- No transactions. `BEGIN`, `SET` and `SHOW` get fixed answers.
 - Of the Postgres catalog only `\dt` and `\d` are answered, so a BI tool that
   explores the schema finds little.
-- HTTP errors give the message and a position, not the caret or the list of names
-  that `nq` shows.
+- HTTP errors give the message and a position, without the list of names.
 
 ## In your program
 
-A server takes a session, so it serves whatever you opened in it:
+The server is the `nql-serve` library. It takes a session, so it serves whatever
+you opened in it:
 
 ```rust ignore
 let server = nql_serve::serve(Arc::new(session), nql_serve::ServeOptions::default())?;
