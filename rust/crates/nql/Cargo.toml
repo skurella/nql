@@ -12,6 +12,7 @@ std = ["dep:regex"]
 tooling = ["serde_json/preserve_order"]
 
 [dependencies]
+imbl = "7.1.0"
 lalrpop-util = "0.23.2"
 regex = { version = "1.13", optional = true }
 serde = { version = "1.0.230", features = ["derive"] }

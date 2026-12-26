@@ -1,6 +1,7 @@
 //! NQL: parser, planner, the in-memory executor, the package API and (with
 //! features) the standard catalogs, the session and tooling.
 
+pub mod change;
 pub mod error;
 pub mod exec;
 pub mod optimize;
