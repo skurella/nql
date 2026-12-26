@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 nql = { path = "../nql" }
+sha2 = "0.11"
 serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip"] }
 
 # The end-to-end tests run a session over both databases.

@@ -56,7 +56,14 @@ impl Drop for TestDatabase {
     fn drop(&mut self) {
         if let Ok(mut client) = Client::connect(&self.server, NoTls) {
             let drop = format!("DROP DATABASE IF EXISTS {} WITH (FORCE)", self.name);
-            let _ = client.batch_execute(&drop);
+            // A follower's temporary slot goes a moment after its connection,
+            // and the database cannot be dropped before that.
+            for _ in 0..50 {
+                if client.batch_execute(&drop).is_ok() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
         }
     }
 }

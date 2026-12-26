@@ -1246,7 +1246,7 @@ fn bounds(name: &str, a: &SqlKind, b: &SqlKind) -> Option<SqlKind> {
 }
 
 /// `value`, each error value in it saying which column it is of.
-pub(crate) fn located(value: Value, place: &dyn Fn() -> String) -> Value {
+pub fn located(value: Value, place: &dyn Fn() -> String) -> Value {
     match value {
         Value::Error(message) => Value::Error(format!("{}: {message}", place()).into()),
         Value::List(items) => Value::List(items.into_iter().map(|v| located(v, place)).collect()),

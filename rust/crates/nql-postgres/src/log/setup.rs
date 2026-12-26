@@ -34,6 +34,7 @@ pub fn check_wal_level(client: &mut Client) -> Result<()> {
 }
 
 /// Makes the publication `named` publish all of `tables`, and gives its name.
+/// Followers that start together do this one after another.
 /// One the source names is created where it is missing but not altered; with
 /// `create` false (going on from a position) nothing is created.
 pub fn publication(
@@ -43,6 +44,27 @@ pub fn publication(
     create: bool,
 ) -> Result<String> {
     let name = named.unwrap_or(PUBLICATION);
+    client.batch_execute("BEGIN").map_err(failed)?;
+    let made = client
+        .execute(
+            "SELECT pg_advisory_xact_lock(hashtext('nql publication'), hashtext($1))",
+            &[&name],
+        )
+        .map_err(failed)
+        .and_then(|_| published(client, name, named.is_some(), tables, create));
+    let end = if made.is_ok() { "COMMIT" } else { "ROLLBACK" };
+    client.batch_execute(end).map_err(failed)?;
+    made.map(|()| name.to_string())
+}
+
+/// As [`publication`], within its transaction. `named`: the source names it.
+fn published(
+    client: &mut Client,
+    name: &str,
+    named: bool,
+    tables: &[Followed],
+    create: bool,
+) -> Result<()> {
     let quoted = quote(name);
     let list = |tables: &[&Followed]| {
         let names: Vec<String> = tables.iter().map(|t| t.full_name()).collect();
@@ -73,7 +95,7 @@ pub fn publication(
                 message(e)
             ))
         })?;
-        return Ok(name.to_string());
+        return Ok(());
     };
     if !found.get::<_, bool>(0) {
         return Err(PackageError(format!(
@@ -138,7 +160,7 @@ pub fn publication(
     if !missing.is_empty() {
         let add = format!("ALTER PUBLICATION {quoted} ADD TABLE {}", list(&missing));
         // Only the default one is ours to alter.
-        if named.is_some() || !create {
+        if named || !create {
             return Err(PackageError(format!(
                 "publication '{name}' does not publish {}: run {add}",
                 list(&missing)
@@ -148,7 +170,7 @@ pub fn publication(
             PackageError(format!("publication '{name}': {}: run {add}", message(e)))
         })?;
     }
-    Ok(name.to_string())
+    Ok(())
 }
 
 /// A permanent slot's place: where it is confirmed to.
@@ -214,10 +236,22 @@ fn lock(client: &mut Client, name: &str) -> Result<()> {
     Ok(())
 }
 
-/// A permanent slot made anew: from here on. One that is there is dropped.
+/// The names of the slots that are dropped and made anew.
+const OWN: &str = "nq_";
+
+/// A permanent slot made anew: from here on. One that is there is dropped
+/// where its name says it is ours.
 pub fn new_slot(client: &mut Client, name: &str) -> Result<u64> {
     lock(client, name)?;
     if found(client, name)?.is_some() {
+        if !name.starts_with(OWN) {
+            return Err(PackageError(format!(
+                "slot '{name}' is there already, and without a position only a slot whose name \
+                 starts with '{OWN}' is dropped and made anew, as another program may read it: \
+                 name the source's slot so, or, if nothing else reads '{name}', run \
+                 SELECT pg_drop_replication_slot('{name}')"
+            )));
+        }
         client
             .execute("SELECT pg_drop_replication_slot($1)", &[&name])
             .map_err(failed)?;

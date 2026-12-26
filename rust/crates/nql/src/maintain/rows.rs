@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 
 use crate::change::{diff, Change, Entry, Held, Key, ListChange, Rows};
 use crate::package::{Names, RowChange, TableChange};
+use crate::types::domain::Domain;
+use crate::types::element::Kind;
 use crate::types::ty::{struct_element, NqlType};
 use crate::types::value::{format_literal, Value};
 
@@ -17,7 +19,7 @@ pub(super) fn named(names: &Names, row: &NqlType, values: Vec<Value>) -> Result<
             Names::Fields(fields) => fields_id(fields, row, &value),
             // Offsets are only known from the log: a place in what was read.
             Names::Given => Key::index(rows.len()),
-            Names::Whole => whole_id(&value, |id| rows.get(id).is_some()),
+            Names::Whole => whole_id(row, &value, |id| rows.get(id).is_some()),
         };
         if rows.get(&id).is_some() {
             return Err(format!("two rows of the key {id}"));
@@ -25,6 +27,33 @@ pub(super) fn named(names: &Names, row: &NqlType, values: Vec<Value>) -> Result<
         rows.insert(id.clone(), id, Held::new(value, row));
     }
     Ok(rows)
+}
+
+/// Whether NQL has values of `ty` equal that are written in other ways: 1.0
+/// and 1.00, 0.0 and -0.0, `{}` and `{"a": null}`.
+fn equal_in_other_ways(ty: &NqlType) -> bool {
+    match &ty.kind {
+        Kind::Primitive(p) => matches!(
+            p.domain(),
+            Domain::Decimal { .. } | Domain::Float { .. } | Domain::Dynamic
+        ),
+        Kind::Struct(record) => record.fields.iter().any(|f| equal_in_other_ways(&f.ty)),
+        Kind::List(list) => equal_in_other_ways(&list.item),
+    }
+}
+
+/// What begins the written form in an id.
+const WRITTEN: char = '\0';
+
+/// One component for a value of `ty` that tells it from all that are written
+/// otherwise: its key, and where keys may be equal also its written form.
+fn exact_key(ty: &NqlType, value: &Value) -> Key {
+    let key = Key::of_value(value);
+    if !equal_in_other_ways(ty) {
+        return key;
+    }
+    let written = Value::Text(format!("{WRITTEN}{value:?}").into());
+    Key::tuple(&[key, Key::of_value(&written)])
 }
 
 /// The id of a row named by the values of its `fields`: one component.
@@ -37,7 +66,7 @@ fn fields_id(fields: &[String], row: &NqlType, value: &Value) -> Key {
         .iter()
         .map(|field| {
             let index = record.field_index(field).expect("a field of the key");
-            Key::of_value(&values[index])
+            exact_key(&record.fields[index].ty, &values[index])
         })
         .collect();
     match parts.len() {
@@ -46,14 +75,21 @@ fn fields_id(fields: &[String], row: &NqlType, value: &Value) -> Key {
     }
 }
 
-/// The id of a row named by itself: the first of its equals' ids that is not
-/// taken.
-fn whole_id(value: &Value, taken: impl Fn(&Key) -> bool) -> Key {
-    let row = Key::of_value(value);
+/// The id of the `number`th of the rows written as `value`.
+fn numbered(row: &NqlType, value: &Value, number: usize) -> Key {
+    Key::tuple(&[exact_key(row, value), Key::index(number)])
+}
+
+/// The number of the first of the equals of `value` whose id is not taken.
+fn free_number(row: &NqlType, value: &Value, taken: impl Fn(&Key) -> bool) -> usize {
     (0..)
-        .map(|number| Key::tuple(&[row.clone(), Key::index(number)]))
-        .find(|id| !taken(id))
+        .find(|number| !taken(&numbered(row, value, *number)))
         .expect("a number is free")
+}
+
+/// The id of a row named by itself.
+fn whole_id(row: &NqlType, value: &Value, taken: impl Fn(&Key) -> bool) -> Key {
+    numbered(row, value, free_number(row, value, taken))
 }
 
 /// The rows a batch of changes touched, and what each is now.
@@ -114,19 +150,20 @@ impl Batch<'_> {
     }
 }
 
+/// The values of an id, without the written forms it holds.
 fn shown(id: &Key) -> String {
-    let values = id.decode();
-    let written: Vec<String> = values
-        .iter()
-        .map(|value| match value {
+    fn written(value: &Value) -> Option<String> {
+        match value {
+            Value::Text(text) if text.starts_with(WRITTEN) => None,
             Value::Struct(parts) => {
-                let parts: Vec<String> = parts.iter().map(format_literal).collect();
-                parts.join(", ")
+                let parts: Vec<String> = parts.iter().filter_map(written).collect();
+                Some(parts.join(", "))
             }
-            value => format_literal(value),
-        })
-        .collect();
-    written.join(", ")
+            value => Some(format_literal(value)),
+        }
+    }
+    let values: Vec<String> = id.decode().iter().filter_map(written).collect();
+    values.join(", ")
 }
 
 /// The change of the list `value` that `change` of the table `feed` makes,
@@ -240,10 +277,8 @@ fn carried(kept: &Held, after: Value, unchanged: &[usize]) -> Value {
 fn whole(batch: &mut Batch, table: &str, row: &NqlType, change: RowChange) -> Result<(), String> {
     // The last of the equals of a row goes, and the next one comes after them.
     let last = |batch: &Batch, value: &Value| {
-        let next = whole_id(value, |id| batch.get(id).is_some());
-        let number = next.parts()[1].as_index().expect("a number");
-        let number = number.checked_sub(1)?;
-        Some(Key::tuple(&[Key::of_value(value), Key::index(number)]))
+        let next = free_number(row, value, |id| batch.get(id).is_some());
+        Some(numbered(row, value, next.checked_sub(1)?))
     };
     let missing = || format!("table '{table}': no such row to take");
     let (old, new, unchanged) = match change {
@@ -271,7 +306,7 @@ fn whole(batch: &mut Batch, table: &str, row: &NqlType, change: RowChange) -> Re
             Some(kept) => carried(kept, new, &unchanged),
             None => new,
         };
-        let id = whole_id(&new, |id| batch.get(id).is_some());
+        let id = whole_id(row, &new, |id| batch.get(id).is_some());
         batch.set(id, Some(Held::new(new, row)));
     }
     Ok(())

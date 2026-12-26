@@ -92,7 +92,8 @@ impl Package for Postgres {
             .option("schema", "the schema (public)")
             .option(
                 "slot",
-                "following: a permanent replication slot, to restart from",
+                "following: a permanent replication slot, to restart from; nq_… is made anew \
+                 by a run without a position",
             )
             .option("publication", "following: the publication (nql)")
             .option("table", "writing: the table")

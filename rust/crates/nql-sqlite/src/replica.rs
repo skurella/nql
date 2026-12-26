@@ -45,6 +45,11 @@ struct SqliteStore {
     connection: Option<Connection>,
 }
 
+/// The unique index of a table's key.
+fn index_of(table: &str) -> String {
+    format!("nq_key_{table}")
+}
+
 /// The names, declared types and nullability of a table's columns.
 type Columns = Vec<(String, String, bool)>;
 
@@ -269,6 +274,22 @@ impl SqliteStore {
             let why = format!("has other columns: {}", names.join(", "));
             return Ok(Found::Other { why, n });
         }
+        let held: Vec<String> = connection
+            .prepare("SELECT name FROM pragma_index_info(?1) ORDER BY seqno")?
+            .query_map([index_of(&self.table)], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let key: Vec<&str> = table
+            .key
+            .iter()
+            .map(|&i| table.columns[i].0.as_str())
+            .collect();
+        if held != key {
+            let why = match held.is_empty() {
+                true => "was made without a key".to_string(),
+                false => format!("has another key: ({})", held.join(", ")),
+            };
+            return Ok(Found::Other { why, n });
+        }
         Ok(Found::Ours { n: counted, at })
     }
 
@@ -312,7 +333,7 @@ impl SqliteStore {
                     .collect();
                 transaction.execute_batch(&format!(
                     "CREATE UNIQUE INDEX {} ON {target} ({})",
-                    quote(&format!("nq_key_{}", self.table)),
+                    quote(&index_of(&self.table)),
                     columns.join(", ")
                 ))?;
             }
@@ -344,6 +365,10 @@ impl Store for SqliteStore {
             Failure::Sql(error) => self.error(error),
             Failure::Other(message) => self.error(message),
         })
+    }
+
+    fn table(&self) -> &str {
+        &self.table
     }
 
     fn name(&self) -> String {
