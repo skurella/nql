@@ -146,6 +146,7 @@ pub struct TableReplica<S> {
     store: S,
     key: Vec<String>,
     replace: bool,
+    rebuild: bool,
     state: Option<State>,
 }
 
@@ -171,6 +172,7 @@ impl<S: Store> TableReplica<S> {
             store,
             key,
             replace,
+            rebuild: false,
             state: None,
         }
     }
@@ -422,6 +424,10 @@ impl<S: Store> Replica for TableReplica<S> {
         ResultShape::new(&shape.ty).is_ok_and(|result| nested(&result.columns).is_empty())
     }
 
+    fn rebuild(&mut self) {
+        self.rebuild = true;
+    }
+
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>> {
         if self.store.table().eq_ignore_ascii_case(POSITIONS) {
             return Err(PackageError(format!(
@@ -465,6 +471,8 @@ impl<S: Store> Replica for TableReplica<S> {
             Found::Missing { n } => (n, true, None),
             Found::Ours { n, at } => (Some(n), false, at),
             Found::Other { n, .. } if self.replace => (n, true, None),
+            // `nq_positions` has a row for a table nq made.
+            Found::Other { n: Some(n), .. } if self.rebuild => (Some(n), true, None),
             Found::Other { why, .. } => {
                 return Err(PackageError(format!(
                     "the table {} {why}: give the option `replace: true` to drop it and make it \

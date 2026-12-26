@@ -182,10 +182,14 @@ $ (sleep 1; psql "$SHOP_URL" -qc "update orders set status = 'shipped' where id 
 
 The count went down by one while `nq` followed, and the second `nq` reads what was written to
 the end. `nq` makes a publication `nql` for the tables it follows, and a slot that goes with the
-process. To stop and go on, as a [view](views.md#stopping-and-starting-again) with a state does,
-the slot has to stay: name it with `?slot=NAME`, one for each view. A slot that nobody reads
-holds back the server's log, so drop one you no longer use:
-`select pg_drop_replication_slot('NAME')`.
+process.
+
+To stop and go on, the slot has to stay. A [view](views.md#stopping-and-starting-again) with a
+state has its own, named after the source and the view, as `nq_shop_orders`; with `?slot=NAME`
+on the source it is `NAME` and the view (`nq_NAME_orders`), and `--follow --state` counts as the
+view `follow`. A slot that stays holds back the server's log while nothing reads it, so drop one
+you no longer use: `select pg_drop_replication_slot('NAME')`. `nq status` and `nq run` name the
+ones that no view of `nq.yaml` reads.
 
 ## Keep a table current
 

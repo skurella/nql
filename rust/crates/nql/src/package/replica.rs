@@ -34,6 +34,10 @@ pub trait Replica: Send {
         Vec::new()
     }
 
+    /// Before `begin`: the value is started over, so a place this made itself
+    /// that no longer fits it may be made anew.
+    fn rebuild(&mut self) {}
+
     /// What it already holds, by the positions of its last commit; None:
     /// nothing to go on from. An error where it cannot take a value of this
     /// shape, or its changes, before anything runs.
