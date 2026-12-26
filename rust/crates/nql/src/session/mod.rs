@@ -179,7 +179,18 @@ impl Session {
         to: &str,
         on: &[(&str, &str)],
     ) -> Result<(), Error> {
-        relate::relate(self.catalog_mut(), from, name, to, on)
+        relate::relate(self.catalog_mut(), from, name, to, on, false)
+    }
+
+    /// `relate` for a link to one row: the first that matches, or null.
+    pub fn relate_one(
+        &mut self,
+        from: &str,
+        name: &str,
+        to: &str,
+        on: &[(&str, &str)],
+    ) -> Result<(), Error> {
+        relate::relate(self.catalog_mut(), from, name, to, on, true)
     }
 
     /// A type written as text: `list(postgres.numeric(10,2))?`.

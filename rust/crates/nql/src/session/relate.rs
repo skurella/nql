@@ -4,7 +4,9 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::error::{session_error, Error};
-use crate::package::{Batch, Batches, Key, LinkDef, Links, Reader, Request, Run, Source};
+use crate::package::{
+    optional, Batch, Batches, Key, LinkDef, Links, Reader, Request, Run, Source,
+};
 use crate::plan::catalog::SchemaCatalog;
 use crate::types::cardinality::Alignment;
 use crate::types::element::{Kind, StructType};
@@ -172,13 +174,15 @@ fn target_at(catalog: &SchemaCatalog, to: &str) -> Result<Source, Error> {
 }
 
 /// Adds the link `name` to the record `from`: the rows of `to` whose fields
-/// equal the record's, pair by pair of `on`.
+/// equal the record's, pair by pair of `on`; all of them as a list, or for
+/// `one` the first, null where there is none.
 pub(super) fn relate(
     catalog: &mut SchemaCatalog,
     from: &str,
     name: &str,
     to: &str,
     on: &[(&str, &str)],
+    one: bool,
 ) -> Result<(), Error> {
     let target = target_at(catalog, to)?;
     let Kind::Struct(row) = &element_of(&target.ty).kind else {
@@ -195,11 +199,11 @@ pub(super) fn relate(
         return Err(session_error(format!("{from} has no field {field:?}")));
     }
     let links = record.links.as_ref().expect("a record with links");
-    let ty = NqlType::list(
-        Alignment::catalog(to),
-        element_of(&target.ty).clone(),
-        false,
-    );
+    let row_type = element_of(&target.ty).clone();
+    let ty = match one {
+        true => optional(row_type),
+        false => NqlType::list(Alignment::catalog(to), row_type, false),
+    };
     links.add(LinkDef {
         name: name.to_string(),
         ty,

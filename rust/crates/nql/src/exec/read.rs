@@ -147,11 +147,6 @@ impl Executor<'_> {
 
         // The rows of each key, and from them each key's value.
         let rows = self.link_rows(link, request, &keys)?;
-        let optional = link.ty.optional
-            || link
-                .on
-                .iter()
-                .any(|on| record.get_field(on).ty.optional);
         let values: Vec<Value> = rows
             .into_iter()
             .zip(&keys)
@@ -164,7 +159,9 @@ impl Executor<'_> {
                 }
                 match rows.into_iter().next() {
                     Some(row) => row,
-                    None if optional => Value::Null,
+                    // Only the declared type says whether a row may be
+                    // missing: an optional key does not excuse a dangling one.
+                    None if link.ty.optional => Value::Null,
                     None => Value::Error(Arc::from(missing(link, key))),
                 }
             })
@@ -189,9 +186,15 @@ impl Executor<'_> {
         if link.to.is_empty() {
             return self.read_rows(&link.reader, keys, request);
         }
-        let mut by_key = request.clone();
-        by_key.by = link.to.clone();
-        if link.reader.accept(&by_key) == Accept::Exactly {
+        // A reader that takes the keys also takes what else it accepted, with
+        // them, when the plan was made.
+        let keys_alone = Request {
+            by: link.to.clone(),
+            ..Request::default()
+        };
+        if link.reader.accept(&keys_alone) == Accept::Exactly {
+            let mut by_key = request.clone();
+            by_key.by = keys_alone.by;
             return self.read_rows(&link.reader, keys, &by_key);
         }
         // Only the fields used may be left of a request here: rows that have
