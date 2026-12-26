@@ -224,7 +224,7 @@ impl Prepared {
 
         // Where every log only grows and so does the result, no log's first
         // rows need be waited for.
-        let grows = logs.iter().all(|(_, feed, ..)| feed.grows);
+        let grows = logs.iter().all(|(_, feed, ..)| feed.grows || feed.appends);
         let streams = at_once && grows && view.rows_only_come();
 
         // A thread for each log.

@@ -7,10 +7,10 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::ordered::{changed_ids, Failures};
-use super::Keeping;
 use super::{
     entry, extend, idle, listed, navigate, rows, way, At, Forward, Look, Rule, Updated, When,
 };
+use super::{Grouped, Keeping, Was};
 use crate::change::{diff, Change, Entry, Held, Key, ListChange, Step};
 use crate::exec::{first_error, group_kept_fields};
 use crate::maintain::motion::{erring, per_row, Inside, ListMotion, Motion};
@@ -219,6 +219,43 @@ fn identify(key: &Value) -> (Key, Option<Value>) {
 }
 
 impl Rule for Group {
+    fn takes_columns(&self) -> bool {
+        self.compact && self.depth == 0
+    }
+
+    fn append_groups(&self, groups: Vec<(Value, Key)>) -> Vec<Grouped> {
+        let prefix = path_key(&[]);
+        let append = |(key, place): (Value, Key)| {
+            let (group, _) = identify(&key);
+            let path = prefix.join(&group);
+            let key = || Held::new(key, &self.key_type);
+            let was = match self.keys.get(When::After, &path) {
+                None => {
+                    self.order.insert(prefix.join(&place), group.clone());
+                    self.keys.insert(path, (place.clone(), key()));
+                    Was::Not
+                }
+                Some((first, stored)) if place < first => {
+                    let key = key();
+                    let change = diff(&stored, &key);
+                    self.order.remove(&prefix.join(&first));
+                    self.order.insert(prefix.join(&place), group.clone());
+                    self.keys.insert(path, (place.clone(), key));
+                    Was::Elsewhere(change)
+                }
+                Some((first, _)) => {
+                    return Grouped {
+                        group,
+                        place: first,
+                        was: Was::There,
+                    }
+                }
+            };
+            Grouped { group, place, was }
+        };
+        groups.into_iter().map(append).collect()
+    }
+
     fn keeping(&self) -> Option<(&'static str, Keeping)> {
         match self.compact {
             _ if self.idle => None,

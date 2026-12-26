@@ -191,6 +191,24 @@ pub(crate) trait Rule {
     /// the node is looked up, so as to keep less.
     fn settle(&mut self, _inputs: &[&Motion], _needed: bool) {}
 
+    /// Whether it takes elements that come as columns, with no walk and no
+    /// lookups: `append`, or `append_groups` for a group.
+    fn takes_columns(&self) -> bool {
+        false
+    }
+
+    /// Elements that came to the list of the row `row`, after or among those
+    /// there are, each at its place. A row not seen starts with none.
+    fn append(&self, _row: &[Key], _places: &[Key], _elements: &[Value]) {
+        unimplemented!("this rule takes no columns");
+    }
+
+    /// Groups of rows that came, each by its key and the place of the first of
+    /// them, in no order.
+    fn append_groups(&self, _groups: Vec<(Value, Key)>) -> Vec<Grouped> {
+        unimplemented!("this rule takes no columns");
+    }
+
     /// A step is over: what nothing will ask for again is dropped.
     fn end(&self) {}
 
@@ -407,6 +425,23 @@ pub(crate) enum Keeping {
     Each(NodeId),
     /// An entry for each element.
     Elements,
+}
+
+/// What rows that came did to one group.
+pub(crate) struct Grouped {
+    pub group: Key,
+    /// The group's place now.
+    pub place: Key,
+    pub was: Was,
+}
+
+/// What a group was before rows came to it.
+pub(crate) enum Was {
+    Not,
+    There,
+    /// At another place, with another first member, whose key may be written
+    /// otherwise.
+    Elsewhere(Option<Change>),
 }
 
 /// The ids and places of a value that is a list.

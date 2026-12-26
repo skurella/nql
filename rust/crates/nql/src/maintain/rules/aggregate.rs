@@ -39,6 +39,7 @@ pub(super) fn rule(plan: &Plan, node: NodeId) -> Box<dyn Rule> {
     let inputs = [*operand];
     match extreme_order(signature) {
         Some((order, greatest)) => Box::new(Extreme {
+            node,
             depth,
             inputs,
             order,
@@ -92,6 +93,21 @@ struct Accumulated {
 }
 
 impl Rule for Accumulated {
+    fn takes_columns(&self) -> bool {
+        true
+    }
+
+    fn append(&self, row: &[Key], _places: &[Key], elements: &[Value]) {
+        let key = path_key(row);
+        let state = self.state.get(When::After, &key);
+        let mut state = state.unwrap_or_else(|| self.empty.clone());
+        match self.counts {
+            true => elements.iter().for_each(|_| state.add(&Value::Null)),
+            false => elements.iter().for_each(|element| state.add(element)),
+        }
+        self.state.insert(key, state);
+    }
+
     fn keeping(&self) -> Option<(&'static str, Keeping)> {
         (!self.idle).then_some(("a running total", Keeping::One))
     }
@@ -210,6 +226,7 @@ impl Rule for Accumulated {
 }
 
 struct Extreme {
+    node: NodeId,
     depth: usize,
     inputs: [NodeId; 1],
     order: Order,
@@ -266,6 +283,20 @@ impl Extreme {
 }
 
 impl Rule for Extreme {
+    fn takes_columns(&self) -> bool {
+        true
+    }
+
+    fn append(&self, row: &[Key], places: &[Key], elements: &[Value]) {
+        let at = At {
+            node: self.node,
+            row,
+        };
+        for (place, element) in places.iter().zip(elements) {
+            self.add(at, place, element.clone());
+        }
+    }
+
     fn keeping(&self) -> Option<(&'static str, Keeping)> {
         match self.least {
             _ if self.idle => None,

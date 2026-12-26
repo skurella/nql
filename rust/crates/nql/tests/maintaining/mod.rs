@@ -106,12 +106,19 @@ pub struct Mutator<'p> {
 
 impl Mutator<'_> {
     /// `value`, a list, with new rows: after those there are, or anywhere.
-    fn append(&self, rng: &mut Rng, value: &Held, ty: &NqlType, moves: Moves) -> Held {
+    fn append(
+        &self,
+        rng: &mut Rng,
+        value: &Held,
+        ty: &NqlType,
+        count: usize,
+        moves: Moves,
+    ) -> Held {
         let (Kind::List(list), Held::List(rows)) = (&ty.kind, value) else {
             return value.clone();
         };
         let mut rows = rows.clone();
-        for _ in 0..1 + rng.below(3) {
+        for _ in 0..count {
             let Some(row) = self.fresh(rng, &list.item) else {
                 continue;
             };
@@ -366,25 +373,28 @@ pub struct Mode {
     /// Every node is checked. Else only the result's changes are, and the view
     /// keeps only what those need.
     pub checked: bool,
+    /// Rows that come are taken as columns where the plan allows.
+    pub bulk: bool,
+    /// The whole value is asked for too.
+    pub whole: bool,
 }
 
-pub const MODES: [Mode; 4] = [
+const fn mode(moves: Moves, checked: bool, bulk: bool, whole: bool) -> Mode {
     Mode {
-        moves: Moves::Anything,
-        checked: true,
-    },
-    Mode {
-        moves: Moves::Grows,
-        checked: true,
-    },
-    Mode {
-        moves: Moves::Grows,
-        checked: false,
-    },
-    Mode {
-        moves: Moves::Appends,
-        checked: false,
-    },
+        moves,
+        checked,
+        bulk,
+        whole,
+    }
+}
+
+pub const MODES: [Mode; 6] = [
+    mode(Moves::Anything, true, true, true),
+    mode(Moves::Grows, true, true, true),
+    mode(Moves::Grows, false, true, false),
+    mode(Moves::Grows, false, false, false),
+    mode(Moves::Appends, false, true, false),
+    mode(Moves::Grows, false, true, true),
 ];
 
 impl World {
@@ -397,6 +407,8 @@ impl World {
 /// What the runs did.
 #[derive(Default, Debug)]
 pub struct Tally {
+    /// The runs whose view takes rows as columns.
+    pub column_runs: usize,
     pub queries: usize,
     pub not_built: usize,
     pub runs: usize,
@@ -491,7 +503,7 @@ fn follow(
     // readers say; then the test changes the logs only.
     let frozen = world.fed() && seed % 2 == 1;
     let options = ViewOptions {
-        whole: mode.checked,
+        whole: mode.checked || mode.whole,
         moves: (!frozen).then_some(mode.moves),
         every_node: mode.checked,
     };
@@ -501,6 +513,12 @@ fn follow(
         _ => View::as_built,
     };
     let mut view = new(&built.plan, built.root, &world.catalog, options).map_err(|e| e.0)?;
+    if !mode.bulk {
+        view.without_bulk();
+    }
+    if view.takes_columns() {
+        tally.column_runs += 1;
+    }
     let sources: Vec<(SourceId, usize)> = view
         .sources()
         .map(|source| {
@@ -562,7 +580,15 @@ fn follow(
                     }
                     let new = match mode.moves {
                         Moves::Anything => mutator.change(&mut rng, &values[entry], ty, true),
-                        moves => mutator.append(&mut rng, &values[entry], ty, moves),
+                        // Batches of several sizes; checking every node
+                        // costs too much for large ones.
+                        moves => {
+                            let count = match mode.checked {
+                                true => 1 + rng.below(3),
+                                false => *rng.pick(&[0, 1, 1, 2, 2, 3, 30]),
+                            };
+                            mutator.append(&mut rng, &values[entry], ty, count, moves)
+                        }
                     };
                     if let Some(change) = diff(&values[entry], &new) {
                         values[entry] =
@@ -608,10 +634,11 @@ fn follow(
                 ));
             }
         }
-        if !mode.checked {
+        if mode.checked {
+            view.check_nodes()?;
+        } else if !mode.whole {
             continue;
         }
-        view.check_nodes()?;
 
         // What was given, step by step, is what the view holds, ids and all.
         if given.error.is_none() && result != view.value() {

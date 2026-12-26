@@ -13,6 +13,7 @@
 //! computed from its inputs.
 
 mod analysis;
+mod bulk;
 mod check;
 mod errors;
 mod explain;

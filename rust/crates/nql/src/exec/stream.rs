@@ -1132,3 +1132,72 @@ impl Iterator for RowBatches<'_> {
         self.advance().transpose()
     }
 }
+
+/// How rows that come to one source, after or among those there are, go
+/// through a plan: what a view does with them without looking any row up.
+pub(crate) struct Appending {
+    /// The nodes that are the new rows.
+    pub drivers: Vec<NodeId>,
+    /// The nodes that no row changes.
+    pub fixed: Vec<NodeId>,
+    /// The nodes that give for the new rows their part of what they give for
+    /// all, in order.
+    pub rows: Vec<NodeId>,
+    /// The aggregates of the whole list.
+    pub folds: Vec<NodeId>,
+    pub groups: Vec<AppendingGroup>,
+    /// The nodes that run after, on what was folded and grouped, in order.
+    pub end: Vec<NodeId>,
+}
+
+/// A group of the new rows.
+pub(crate) struct AppendingGroup {
+    pub node: NodeId,
+    /// The nodes made of the groups, in order; reads of the key are also in
+    /// `end`.
+    pub nodes: Vec<NodeId>,
+    /// The aggregates of each group's rows.
+    pub aggregates: Vec<NodeId>,
+}
+
+/// How rows of the source `key` go through the plan, where each node takes them
+/// by itself, or folds or groups them: no slice, index or sort of them.
+pub(crate) fn appending(
+    catalog: &crate::plan::catalog::SchemaCatalog,
+    plan: &Plan,
+    root: NodeId,
+    key: &str,
+) -> Option<Appending> {
+    let executor = Executor::new(catalog);
+    let mut nodes = post_order(plan, root);
+    nodes.sort_unstable();
+    let driver = Driver::Scan {
+        key: key.to_string(),
+        request: Request::default(),
+    };
+    let analysis = analyze_from(&executor, plan, root, &nodes, driver)?;
+    let indexes = |&fold: &NodeId| matches!(plan.kind(fold), NodeKind::Apply { .. });
+    let takes = !analysis.limits.is_empty() || analysis.folds.iter().any(indexes);
+    if takes || !analysis.tops.is_empty() {
+        return None;
+    }
+    let drivers = analysis.drivers;
+    let mut rows = analysis.batch;
+    rows.retain(|node| !drivers.contains(node));
+    Some(Appending {
+        fixed: analysis.fixed,
+        rows,
+        folds: analysis.folds,
+        groups: analysis
+            .groups
+            .into_iter()
+            .map(|group| AppendingGroup {
+                node: group.node,
+                nodes: group.nodes,
+                aggregates: group.aggregates,
+            })
+            .collect(),
+        end: analysis.end,
+        drivers,
+    })
+}

@@ -3,20 +3,25 @@
 use std::collections::BTreeSet;
 
 use super::analysis::{motions, needs, source_motion, Moves};
+use super::bulk::{Bulk, Computed};
 use super::errors::Errors;
 use super::lookup::{way, Look};
 use super::motion::Motion;
-use super::rules::{rule_for, Reads, Rules};
+use super::rules::{rule_for, At, Grouped, Reads, Rules, Updated, Was};
 use super::sources::{self, SourceChange, SourceId, SourceInfo, SourceState, Sources};
 use super::tables::{Size, When};
 use super::walk::{Touched, Walk};
-use crate::change::{Change, Held, Rows};
+use crate::change::{diff, Change, Entry, Held, ListChange, Rows, Step};
 use crate::error::ExecutionError;
 use crate::exec::recurse::placeholders;
 use crate::optimize::{lifted_out, links_as_matches, matches};
+use crate::package::TableChange;
 use crate::plan::catalog::SchemaCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::plan::ops::Operation;
 use crate::plan::slots::{post_order, slots};
+use crate::types::ty::strip;
+use crate::types::value::Value;
 
 /// The nodes of `order` that the rules read, from the root down: a rule may
 /// compute what a node below it does, which then needs no keeping current.
@@ -75,6 +80,30 @@ pub struct StepResult {
     pub error: Option<ExecutionError>,
 }
 
+/// What rows did to the groups of the node `node`, whose members are not kept.
+fn group_change(look: &Look, node: NodeId, came: &[Grouped]) -> Option<Change> {
+    let entries = came.iter().filter_map(|came| {
+        let entry = match &came.was {
+            Was::Not => {
+                let key = [Step::Id(came.group.clone()), Step::Field(0)];
+                let key = look.get(node, &key, When::After);
+                let none = Held::List(Rows::from_keyed([]));
+                Entry::Insert {
+                    place: Some(came.place.clone()),
+                    value: Held::Struct(vec![key, none].into()),
+                }
+            }
+            Was::There => return None,
+            Was::Elsewhere(key) => Entry::Update {
+                place: Some(came.place.clone()),
+                change: key.clone().and_then(|key| Change::fields(vec![(0, key)])),
+            },
+        };
+        Some((came.group.clone(), entry))
+    });
+    ListChange::build(entries.collect())
+}
+
 /// A query kept current.
 pub struct View {
     pub(super) plan: Plan,
@@ -90,6 +119,8 @@ pub struct View {
     pub(super) motions: Vec<Motion>,
     pub(super) options: ViewOptions,
     reads: Reads,
+    /// How rows that only come are taken without a walk, where they can be.
+    bulk: Option<Bulk>,
     pub(super) steps: u64,
     errors: Errors,
     /// The result's change since the last one given, while it is an error.
@@ -231,7 +262,12 @@ impl View {
             source.drops = !asked && source.motion.only_come();
         }
 
+        let bulk = Bulk::find(
+            &plan, root, catalog, &order, &rules, &reads, &sources, &motions,
+        );
+
         Ok(View {
+            bulk,
             motions,
             options,
             reads,
@@ -271,11 +307,33 @@ impl View {
         result
     }
 
-    /// Whether the result is a list whose rows only come, each after those
-    /// there are, and never change.
+    /// Keeps to the walk, for tests that compare the two.
+    #[doc(hidden)]
+    pub fn without_bulk(&mut self) {
+        self.bulk = None;
+    }
+
+    /// Whether rows that come are taken without a walk.
+    pub fn takes_columns(&self) -> bool {
+        self.bulk.is_some()
+    }
+
+    /// Whether the result is a list whose rows only come and never change, so
+    /// that each can be passed on as it comes.
     pub fn rows_only_come(&self) -> bool {
-        let motion = &self.motions[self.root.index()];
-        motion.only_come() && !motion.rows().anywhere
+        // A sort puts each row among those there are: its order is what the
+        // query asks for, which arrival would not keep.
+        let sorts = self.order.iter().any(|&node| {
+            let kind = self.plan.kind(node);
+            matches!(
+                kind,
+                NodeKind::Apply {
+                    operation: Operation::Sort { .. },
+                    ..
+                }
+            )
+        });
+        !sorts && self.motions[self.root.index()].only_come()
     }
 
     /// Whether an error in the result would never go again.
@@ -329,13 +387,188 @@ impl View {
         &mut self,
         changes: Vec<(SourceId, SourceChange)>,
     ) -> Result<StepResult, ExecutionError> {
+        if self.bulk.is_some() {
+            return self.run_columns(changes);
+        }
+        let change = self.walk_step(changes)?;
+        Ok(self.given(change))
+    }
+
+    /// A step where rows that come are taken as columns; any other change is
+    /// walked.
+    fn run_columns(
+        &mut self,
+        changes: Vec<(SourceId, SourceChange)>,
+    ) -> Result<StepResult, ExecutionError> {
+        let first = self.steps == 0;
+        let bulk = self.bulk.as_ref().expect("a way to take columns");
+        let source = SourceId(bulk.source);
+        let changes = changes.into_iter().map(|(id, change)| (id.0, change));
+        let came = match bulk.came(changes.collect(), first) {
+            Ok(came) => came,
+            Err(changes) => {
+                let changes = changes.into_iter().map(|(id, c)| (SourceId(id), c));
+                let change = self.walk_step(changes.collect())?;
+                return Ok(self.given(change));
+            }
+        };
+
+        // What the rules keep is made for no rows before the first are taken.
+        let start = match first {
+            true => {
+                let none = SourceChange::Table(TableChange::Rows(Vec::new()));
+                self.walk_step(vec![(source, none)])?
+            }
+            false => None,
+        };
+        let bulk = self.bulk.as_ref().expect("a way to take columns");
+        match bulk.compute(&self.plan, &self.catalog, came) {
+            Ok(computed) => {
+                let change = self.take_columns(computed, first)?;
+                Ok(self.given(change))
+            }
+            // An error value: walked from here on.
+            Err(came) => {
+                self.bulk = None;
+                let rows = came.places.into_iter().zip(came.rows).collect();
+                let rows = SourceChange::Table(TableChange::Append { part: 0, rows });
+                let change = self.walk_step(vec![(source, rows)])?;
+                // At the start the result is given whole.
+                let change = match (start, change) {
+                    (Some(start), Some(change)) => start.then(change),
+                    (start, change) => start.or(change),
+                };
+                Ok(self.given(change))
+            }
+        }
+    }
+
+    /// The step of rows computed by the executor: the rules take their
+    /// columns, and the nodes after them are walked.
+    fn take_columns(
+        &mut self,
+        mut computed: Computed,
+        first: bool,
+    ) -> Result<Option<Change>, ExecutionError> {
+        let bulk = self.bulk.as_ref().expect("a way to take columns");
+        let all = bulk.plan.drivers.first().expect("a driver");
+        let all = computed.places[all.index()].clone().expect("places");
+        self.sources[bulk.source].arrived(&all)?;
+        for &node in &self.order {
+            self.rules.get(node).begin();
+        }
+        let grouped = bulk.keep(&self.plan, &self.rules, &computed);
+
+        // The changes of the folds and the groups.
+        let mut made: Vec<Option<Change>> = vec![None; self.plan.len()];
+        let look = Look::new(&self.plan, &self.catalog, &self.rules, &self.sources);
+        for &node in &bulk.plan.folds {
+            let rule = self.rules.get(node);
+            let at = At { node, row: &[] };
+            made[node.index()] = match Updated::compared(rule, at, &look) {
+                Updated::Change(change) => change,
+                Updated::Touched(_) => panic!("an aggregate's change"),
+            };
+        }
+        for (group, came) in bulk.plan.groups.iter().zip(&grouped) {
+            made[group.node.index()] = group_change(&look, group.node, came);
+            for &node in &group.aggregates {
+                made[node.index()] = self.aggregate_change(&look, node, came);
+            }
+        }
+
+        // The nodes after them, walked.
+        for &node in &bulk.plan.end {
+            if self.order.binary_search(&node).is_err() {
+                continue;
+            }
+            let rule = self.rules.get(node);
+            let changes_of = |inputs: &[NodeId]| {
+                let inputs = inputs.iter();
+                let changes: Vec<Option<&Change>> =
+                    inputs.map(|input| made[input.index()].as_ref()).collect();
+                changes
+            };
+            let outer = rule.outer().map_or(&[][..], |(_, outer)| outer);
+            let walk = Walk {
+                look: &look,
+                node,
+                rule,
+                all: false,
+            };
+            let (inputs, outer) = (changes_of(rule.inputs()), changes_of(outer));
+            rule.prepare(&look, Some(&inputs));
+            made[node.index()] = walk.walk(&mut Vec::new(), &inputs, &outer, &Touched::default());
+        }
+
+        // The rows themselves, or the root's change.
+        let change = if bulk.gives_rows {
+            let element = strip(self.plan.ty(self.root), 1);
+            let places = computed.places[self.root.index()].take().expect("places");
+            let Some(Value::List(rows)) = computed.values[self.root.index()].take() else {
+                panic!("rows that are not a list");
+            };
+            let rows = places.iter().cloned().zip(rows);
+            let rows = rows.map(|(place, row)| (place, Held::new(row, element)));
+            match first {
+                true => {
+                    let rows = rows.map(|(place, row)| (place.clone(), place, row));
+                    Some(Change::Set(Held::List(Rows::from_keyed(rows))))
+                }
+                false => ListChange::build(
+                    rows.map(|(place, value)| (place, Entry::Insert { place: None, value }))
+                        .collect(),
+                ),
+            }
+        } else if first {
+            Some(Change::Set(look.get(self.root, &[], When::After)))
+        } else {
+            made[self.root.index()].take()
+        };
+        if let Some(error) = look.failure.borrow_mut().take() {
+            return Err(error);
+        }
+        drop(look);
+        self.changes = vec![None; self.plan.len()];
+        self.changes[self.root.index()] = change.clone();
+        self.steps += 1;
+        self.drop_unasked();
+        Ok(change)
+    }
+
+    /// The change of a grouped aggregate, group by group.
+    fn aggregate_change(&self, look: &Look, node: NodeId, came: &[Grouped]) -> Option<Change> {
+        let rule = self.rules.get(node);
+        let entries = came.iter().map(|came| {
+            let row = std::slice::from_ref(&came.group);
+            let at = At { node, row };
+            let after = look.row(rule, at, When::After);
+            let entry = match came.was {
+                Was::Not => Entry::Insert {
+                    place: Some(came.place.clone()),
+                    value: after,
+                },
+                Was::There | Was::Elsewhere(_) => Entry::Update {
+                    place: matches!(came.was, Was::Elsewhere(_)).then(|| came.place.clone()),
+                    change: diff(&look.row(rule, at, When::Before), &after),
+                },
+            };
+            (came.group.clone(), entry)
+        });
+        ListChange::build(entries.collect())
+    }
+
+    /// Each node's change, its inputs' being made before it; gives the root's.
+    fn walk_step(
+        &mut self,
+        changes: Vec<(SourceId, SourceChange)>,
+    ) -> Result<Option<Change>, ExecutionError> {
         let first = self.steps == 0;
         sources::take(&mut self.sources, &self.catalog, changes, first)?;
         for &node in &self.order {
             self.rules.get(node).begin();
         }
 
-        // Each node's change, its inputs' being made before it.
         let mut made: Vec<Option<Change>> = vec![None; self.plan.len()];
         let look = Look::new(&self.plan, &self.catalog, &self.rules, &self.sources);
         for &node in &self.order {
@@ -373,17 +606,20 @@ impl View {
             return Err(error);
         }
         drop(look);
+        let root = made[self.root.index()].clone();
         if !self.options.every_node {
-            let root = made[self.root.index()].take();
             made = vec![None; self.plan.len()];
-            made[self.root.index()] = root;
+            made[self.root.index()] = root.clone();
         }
         self.changes = made;
         self.steps += 1;
         self.drop_unasked();
+        Ok(root)
+    }
 
-        // Where the result holds an error, its change waits.
-        let change = self.changes[self.root.index()].clone();
+    /// What a step gives: the change, unless the result holds an error, where
+    /// it waits.
+    fn given(&mut self, change: Option<Change>) -> StepResult {
         if let Some(change) = &change {
             self.errors.apply(change);
         }
@@ -391,7 +627,7 @@ impl View {
             (Some(before), Some(change)) => before.then(change),
             (before, change) => before.or(change),
         };
-        Ok(match self.errors.first() {
+        match self.errors.first() {
             Some(message) => {
                 self.pending = change;
                 StepResult {
@@ -403,7 +639,7 @@ impl View {
                 change,
                 error: None,
             },
-        })
+        }
     }
 
     /// A step is over: drops what nothing will ask for again.
