@@ -193,9 +193,11 @@ impl TableReader {
 
     fn folds(&self, aggregate: &Aggregation, request: &Request) -> Option<Folds> {
         let name = &*aggregate.function;
-        let Some(operand) = &aggregate.operand else {
-            return (name == "count").then(|| Folds(vec![count(lit(1_i64))]));
-        };
+        // `count` counts rows, whatever the operand holds.
+        if name == "count" {
+            return Some(Folds(vec![count(lit(1_i64))]));
+        }
+        let operand = aggregate.operand.as_ref()?;
         let RowExpr::Field(field, _) = operand else {
             return None;
         };
@@ -210,7 +212,6 @@ impl TableReader {
         }
         let c = column(&self.schema, field)?;
         let fold = match (name, c.kind) {
-            ("count", _) => vec![count(c.expr)],
             // DataFusion's integer sum wraps: kept in `i64` only where the
             // whole table cannot overflow it.
             ("sum", Kind::Int(magnitude)) if magnitude <= u32::MAX.into() => {
@@ -466,10 +467,13 @@ fn batch_row(columns: &[ArrayRef], row: usize) -> Vec<Value> {
     }
 }
 
-/// One aggregate from DataFusion's values; a null sum is that of no rows.
+/// One aggregate from DataFusion's values, which are null for no rows.
 fn folded(aggregate: &Aggregation, parts: Vec<Value>) -> Value {
     let mut parts = parts.into_iter();
     let first = parts.next().expect("a column");
+    if first == Value::Null {
+        return aggregate.empty.clone();
+    }
     let number = |v: &Value| match v {
         Value::Int(n) => i128::from(*n),
         Value::Decimal(d) => d.to_i128().expect("a whole sum"),
@@ -477,21 +481,23 @@ fn folded(aggregate: &Aggregation, parts: Vec<Value>) -> Value {
     };
     match &*aggregate.function {
         "sum" => match aggregate.ty.domain() {
-            Domain::Integer { max, .. } if *max <= i128::from(i64::MAX) => {
-                match i64::try_from(number(&first)) {
-                    Ok(sum) => Value::Int(sum),
-                    Err(_) => Value::Error("integer overflow".into()),
+            Domain::Integer { min, max } => {
+                let sum = number(&first);
+                if !(*min..=*max).contains(&sum) {
+                    return Value::Error("integer overflow".into());
+                }
+                // A type past `i64` holds its values as decimals.
+                match i64::try_from(sum) {
+                    Ok(sum) if *max <= i128::from(i64::MAX) => Value::Int(sum),
+                    _ => Value::Decimal(Decimal::from_i128(sum)),
                 }
             }
-            _ if first == Value::Null => Value::Decimal(Decimal::from_i128(0)),
             _ => first,
         },
         "avg" => match number(&parts.next().expect("a count")) {
-            0 => Value::Null,
+            0 => aggregate.empty.clone(),
             count => Value::Float(number(&first) as f64 / count as f64),
         },
-        "any" if first == Value::Null => Value::Bool(false),
-        "all" if first == Value::Null => Value::Bool(true),
         _ => first,
     }
 }

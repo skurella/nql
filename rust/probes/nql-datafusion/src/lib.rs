@@ -79,57 +79,19 @@ pub fn open_table(path: &str) -> Result<Source> {
     table(&Arc::new(Engine::new()?), &path_of(path), &Context::none())
 }
 
-/// A column's type as the standard type that holds its values the same way:
-/// the session has no operators on a package's own types yet.
-fn standard(ty: &NqlType) -> NqlType {
-    let kind = match &ty.kind {
-        Kind::Primitive(p) => {
-            let name = match p.domain() {
-                Domain::Integer { max, .. } if *max <= i128::from(i64::MAX) => "int",
-                Domain::Float { .. } => "float",
-                Domain::Text { .. } => "text",
-                Domain::Decimal { .. } => "decimal",
-                Domain::Date => "date",
-                Domain::Timestamp { .. } => "timestamp",
-                Domain::Bool => "bool",
-                _ => return ty.clone(),
-            };
-            Kind::Primitive(PrimitiveType::new(name))
-        }
-        _ => return ty.clone(),
-    };
-    NqlType {
-        kind,
-        optional: ty.optional,
-    }
-}
-
-/// `source`, a list of records, with standard column types, as a record `name`.
-pub fn with_standard_types(name: &str, source: &Source) -> Result<NqlType> {
-    let Kind::List(rows) = &source.ty.kind else {
-        return Err(PackageError(format!("{name}: not a table")));
-    };
-    let Kind::Struct(row) = &rows.item.kind else {
-        return Err(PackageError(format!("{name}: rows are not structs")));
-    };
-    let fields = row
-        .fields
-        .iter()
-        .map(|f| field(&f.name, standard(&f.ty)))
-        .collect();
-    Ok(list(record(name, fields).ty()))
-}
-
 /// A file, or a directory of files of one schema, as a list of rows.
 fn table(engine: &Arc<Engine>, path: &Path, context: &Context) -> Result<Source> {
     let text = path.display().to_string();
     // The type, and the whole reads, are the `parquet` package's.
     let files = nql_arrow::parquet().open(Options::at(&text), context)?;
-    let name = path.file_stem().expect("a name").to_string_lossy();
-    let ty = with_standard_types(&name, &files)?;
-    let Kind::List(rows) = &ty.kind else {
-        unreachable!("a list");
+    let Kind::List(rows) = &files.ty.kind else {
+        return Err(PackageError(format!("{text}: not a table")));
     };
-    let reader = run::TableReader::new(engine.clone(), path, (*rows.item).clone(), files.reader)?;
-    Ok(Source::new(ty.clone(), reader))
+    let Kind::Struct(row) = &rows.item.kind else {
+        return Err(PackageError(format!("{text}: rows are not structs")));
+    };
+    let name = path.file_stem().expect("a name").to_string_lossy();
+    let row = record(&name, row.fields.clone()).ty();
+    let reader = run::TableReader::new(engine.clone(), path, row.clone(), files.reader)?;
+    Ok(Source::new(list(row), reader))
 }

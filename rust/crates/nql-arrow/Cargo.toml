@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 arrow-array = "60"
 arrow-buffer = "60"
+arrow-cast = { version = "60", default-features = false }
 arrow-ipc = { version = "60", features = ["lz4", "zstd"] }
 arrow-schema = "60"
 glob = "0.3"

@@ -19,12 +19,12 @@ async fn rows(frame: DataFrame) -> Vec<Value> {
 }
 
 fn memory(path: &str, query: &str) -> Value {
-    let mut session = Session::new();
-    let mut files = nql_arrow::parquet()
-        .open(Options::at(path), &Context::none())
+    let mut session = Session::new()
+        .with(nql_arrow::package())
+        .with(nql_arrow::parquet());
+    session
+        .open("events", "parquet", Options::at(path))
         .expect("opens");
-    files.ty = nql_datafusion::with_standard_types("events", &files).expect("a table");
-    session.bind("events", files);
     let prepared = session.prepare(query).expect("prepares");
     let start = Instant::now();
     let value = prepared.run().expect("runs");
