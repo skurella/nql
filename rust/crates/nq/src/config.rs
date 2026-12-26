@@ -247,8 +247,9 @@ impl Config {
             }
             _ => (None, location),
         };
-        let relative = Path::new(path).is_relative();
-        if !relative {
+        // `changes:-` and `changes:` are standard input or output.
+        let standard = prefix.is_some() && matches!(path, "" | "-");
+        if standard || !Path::new(path).is_relative() {
             return location.to_string();
         }
         let joined: PathBuf = self.directory.join(path).components().collect();

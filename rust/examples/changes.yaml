@@ -1,0 +1,10 @@
+# nq.yaml for the page on logs of changes. `live.ndjson` is made by the page or by
+# you: head -3 app.ndjson > live.ndjson
+sources:
+  log: {path: live.ndjson, type: "struct(ts: timestamp, level: text, msg: text)"}
+  history: {package: changes, path: out/levels.changes, raw: true}
+views:
+  levels:
+    query: 'group(log, by: {level}).{level, n: count(value)}'
+    to: out/levels.changes
+state: out/state

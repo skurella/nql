@@ -289,6 +289,125 @@ fn main() -> std::result::Result<(), nql::session::Error> {
 }
 ```
 
+## A source that changes
+
+`nq --follow` and `nq run` need one more thing of a source: a **log** of what happens to its
+rows. A reader gives it as a `Feed`. Opened, a log gives commits: first the rows there are,
+then what happens to them, each with the position to go on from.
+
+```rust
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use nql::package::prelude::*;
+use nql::session::Session;
+
+/// Numbers that a program adds to.
+#[derive(Clone, Default)]
+struct Numbers(Arc<Mutex<Vec<i64>>>);
+
+impl Reader for Numbers {
+    fn read(&self, _keys: &[Key], _request: &Request, _run: &Run) -> Result<Batches> {
+        let all = self.0.lock().unwrap();
+        Ok(Batches::of_rows(all.iter().map(|&n| Value::Int(n)).collect()))
+    }
+
+    fn describe(&self, _request: &Request) -> String {
+        "numbers in memory".to_string()
+    }
+
+    fn feed(&self) -> Option<Feed> {
+        Some(Feed {
+            log: Arc::new(self.clone()),
+            table: "numbers".to_string(),
+            // The log names each row with an id, here its place.
+            names: Names::Given,
+            // Rows only come, each after those there are.
+            grows: true,
+            appends: true,
+        })
+    }
+}
+
+impl Log for Numbers {
+    fn open(&self, _: &[Wanted], from: Option<&Value>, run: &Run) -> Result<Box<dyn Commits>> {
+        // A position is what a commit gave: here how many numbers were read.
+        let next = match from {
+            None => 0,
+            Some(Value::Int(n)) => *n as usize,
+            Some(_) => return Err(PackageError::new("not a position of numbers")),
+        };
+        let (numbers, run) = (self.clone(), run.clone());
+        Ok(Box::new(Tail { numbers, next, run }))
+    }
+
+    fn describe(&self) -> String {
+        "numbers in memory".to_string()
+    }
+}
+
+struct Tail {
+    numbers: Numbers,
+    next: usize,
+    run: Run,
+}
+
+impl Commits for Tail {
+    fn next(&mut self, wait: Duration) -> Result<Commit> {
+        if self.run.is_cancelled() {
+            return Err(PackageError::cancelled());
+        }
+        let all = self.numbers.0.lock().unwrap().clone();
+        let new = all.iter().enumerate().skip(self.next);
+        let rows: Vec<(Id, Value)> = new.map(|(i, &n)| (Id::index(i), Value::Int(n))).collect();
+        if rows.is_empty() {
+            std::thread::sleep(wait);
+        }
+        self.next = all.len();
+        let changes = match rows.is_empty() {
+            true => Vec::new(),
+            // The one table the log was opened for, and its partition.
+            false => vec![(0, TableChange::Append { part: 0, rows })],
+        };
+        Ok(Commit {
+            changes,
+            position: Some(Value::Int(self.next as i64)),
+            caught_up: true,
+            ..Commit::default()
+        })
+    }
+}
+
+fn main() -> std::result::Result<(), nql::session::Error> {
+    let numbers = Numbers::default();
+    numbers.0.lock().unwrap().extend([1, 2]);
+    let mut session = Session::new();
+    let ty = list(primitive(&PrimitiveType::new("int")));
+    session.bind("numbers", Source::new(ty, numbers.clone()));
+
+    let query = session.prepare("sum(numbers)")?;
+    let mut following = query.follow(Run::new())?;
+    let mut until = |wanted: i64| -> std::result::Result<(), nql::session::Error> {
+        loop {
+            following.next(Duration::from_millis(10))?;
+            if following.value().map(|v| v.to_value()) == Some(Value::Int(wanted)) {
+                return Ok(());
+            }
+        }
+    };
+    until(3)?;
+    numbers.0.lock().unwrap().push(4);
+    until(7)
+}
+```
+
+Rows that change need more: `Names::Fields` for a primary key, and `TableChange::Rows` with
+inserts, updates and deletes. `Commits::stored` says up to where the log may forget, and a
+quiet `next` waits no longer than asked. A source whose rows carry an event time gives its
+partitions, with `Batch::of_partition` and an `Append` of no rows for each, so that
+[`lateness`](event-time.md) can be judged. With the `testing` feature, `nql::package::testing::Tables` is a
+source that changes, to try your own queries against.
+
 ## Writers
 
 A writer takes a query's result. It is told the type first, so it can refuse, as

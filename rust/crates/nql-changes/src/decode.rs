@@ -14,9 +14,45 @@ use nql_json::raw::Raw;
 use crate::encode::after;
 use crate::types;
 
+/// `raw` as it was written, cut short.
+fn shown(raw: &Raw) -> String {
+    let mut out = String::new();
+    write_raw(&mut out, raw);
+    match out.chars().count() > 60 {
+        true => out.chars().take(59).collect::<String>() + "…",
+        false => out,
+    }
+}
+
+fn write_raw(out: &mut String, raw: &Raw) {
+    match raw {
+        Raw::Null => out.push_str("null"),
+        Raw::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Raw::Number(digits) => out.push_str(digits),
+        Raw::String(text) => nql_json::write_string(out, text),
+        Raw::Array(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                out.push_str(if i == 0 { "" } else { "," });
+                write_raw(out, item);
+            }
+            out.push(']');
+        }
+        Raw::Object(entries) => {
+            out.push('{');
+            for (i, (key, value)) in entries.iter().enumerate() {
+                out.push_str(if i == 0 { "" } else { "," });
+                nql_json::write_string(out, key);
+                out.push(':');
+                write_raw(out, value);
+            }
+            out.push('}');
+        }
+    }
+}
+
 fn wrong<T>(what: &str, found: &Raw) -> Result<T> {
-    let found = format!("{found:?}");
-    let found: String = found.chars().take(80).collect();
+    let found = shown(found);
     Err(PackageError::new(format!("expected {what}, found {found}")))
 }
 
@@ -194,8 +230,8 @@ pub(crate) fn dynamic(raw: &Raw) -> Result<Value> {
     })
 }
 
-fn scalar(domain: &Domain, raw: &Raw) -> Result<Value> {
-    Ok(match (domain, raw) {
+fn scalar(ty: &PrimitiveType, raw: &Raw) -> Result<Value> {
+    Ok(match (ty.domain(), raw) {
         (Domain::Dynamic, raw) => dynamic(raw)?,
         (Domain::Bool, Raw::Bool(b)) => Value::Bool(*b),
         (Domain::Integer { .. }, Raw::Number(_)) => Value::Int(integer(raw)?),
@@ -212,8 +248,15 @@ fn scalar(domain: &Domain, raw: &Raw) -> Result<Value> {
             Value::Timestamp(timestamp(raw)?)
         }
         (Domain::Type, Raw::String(_)) => type_value(raw)?,
-        (_, other) => return wrong("a value of the column's type", other),
+        (_, other) => return wrong(&format!("{} {}", article(ty.name()), ty.name()), other),
     })
+}
+
+fn article(name: &str) -> &'static str {
+    match name.starts_with(['a', 'e', 'i', 'o']) {
+        true => "an",
+        false => "a",
+    }
 }
 
 /// A value with ids, of `ty`.
@@ -225,7 +268,7 @@ pub(crate) fn held(ty: &NqlType, raw: &Raw) -> Result<Held> {
         return Ok(Held::Value(untagged(name, value)?));
     }
     Ok(match &ty.kind {
-        Kind::Primitive(p) => Held::Value(scalar(p.domain(), raw)?),
+        Kind::Primitive(p) => Held::Value(scalar(p, raw)?),
         Kind::Struct(record) => {
             let found = entries(raw)?;
             if found.len() != record.fields.len() {
@@ -239,12 +282,16 @@ pub(crate) fn held(ty: &NqlType, raw: &Raw) -> Result<Held> {
                     if data_key(key) != field.name {
                         return wrong(&format!("the field '{}'", field.name), raw);
                     }
-                    held(&field.ty, value)
+                    held(&field.ty, value).map_err(|e| in_field(&field.name, e))
                 });
             Held::Struct(fields.collect::<Result<_>>()?)
         }
         Kind::List(list) => Held::List(rows(&list.item, raw)?),
     })
+}
+
+fn in_field(name: &str, error: PackageError) -> PackageError {
+    error.while_(format!("field '{name}'"))
 }
 
 fn rows(item: &NqlType, raw: &Raw) -> Result<Rows> {
@@ -335,7 +382,8 @@ pub(crate) fn change(ty: &NqlType, raw: &Raw) -> Result<Option<Change>> {
                 if changes.iter().any(|(other, _)| *other == index as u32) {
                     return wrong("each field once", body);
                 }
-                let inner = change(&record.fields[index].ty, inner)?;
+                let inner = change(&record.fields[index].ty, inner);
+                let inner = inner.map_err(|e| in_field(name, e))?;
                 changes.extend(inner.map(|c| (index as u32, c)));
             }
             Change::fields(changes)

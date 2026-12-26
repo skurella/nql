@@ -20,6 +20,8 @@ struct Job {
     name: String,
     prepared: Prepared,
     keeper: Keeper,
+    /// The file or table it is kept in, where it is one.
+    at: Option<String>,
 }
 
 /// The place of `to`: a sink of that name, or a place as it is written.
@@ -102,6 +104,7 @@ fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
     let prepared = workspace.prepare(&query)?;
 
     let target = target(workspace, &key, line, &to)?;
+    let at = kept_at(&target);
     let package = write::package(workspace, &target)?;
     let rows = prepared.rows_only_come();
     let mut keeper = Keeper::new(package, target.options, every, rows).map_err(|mut failure| {
@@ -120,12 +123,29 @@ fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
         name: name.to_string(),
         prepared,
         keeper,
+        at,
+    })
+}
+
+/// What two views cannot both be kept in: a file, or a table of one. Standard
+/// output takes several, and a topic says itself what it takes.
+fn kept_at(target: &Target) -> Option<String> {
+    let options = &target.options;
+    let file = options.text("location").or_else(|| options.text("path"));
+    let file = file.or_else(|| options.text("url"))?;
+    if matches!(file, "" | "-" | "changes:" | "changes:-") || target.package == "kafka" {
+        return None;
+    }
+    Some(match options.text("table") {
+        Some(table) => format!("the table {table} of {file}"),
+        None => file.to_string(),
     })
 }
 
 /// Notes what the view's place takes; an error where an earlier view took it.
 fn claim(job: Job, claimed: &mut HashMap<String, String>) -> Result<Job> {
-    for claim in job.keeper.claims() {
+    let claims = job.keeper.claims().into_iter().chain(job.at.clone());
+    for claim in claims {
         if let Some(other) = claimed.insert(claim.clone(), job.name.clone()) {
             return Err(Failure::wrong(format!(
                 "views '{other}' and '{}' both take {claim}",
@@ -204,6 +224,7 @@ pub fn run(args: &Args) -> Result<()> {
                     name,
                     prepared,
                     keeper,
+                    at: _,
                 } = job;
                 let kept = keep(&prepared, keeper, &cancel, once, Some(&name));
                 kept.map_or_else(|failure| report(&name, &failure), |()| 0)

@@ -1,0 +1,14 @@
+# nq.yaml for the tutorial on a log that grows. `live.ndjson` is made by the tutorial.
+sources:
+  log: {path: live.ndjson, type: "struct(ts: timestamp, level: text, msg: text)"}
+queries:
+  errors: 'log[level = "error"].{ts, msg}'
+  per_level: 'group(log, by: {level}).{level, n: count(value)}'
+  per_minute: |
+    group(log, by: {minute: truncate(ts, "minute")})
+      .{minute, n: count(value), errors: count(value[level = "error"])}
+views:
+  errors: {to: out/errors.ndjson}
+  per_level: {to: {package: sqlite, path: out/log.db, table: per_level, key: [level]}}
+  per_minute: {to: {package: sqlite, path: out/log.db, table: per_minute, key: [minute]}}
+state: out/state
