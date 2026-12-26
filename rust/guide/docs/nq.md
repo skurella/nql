@@ -259,8 +259,8 @@ when nothing that can still come would change it, and then keeps nothing for it.
 The rows are in the order they became final, not the query's, and the result only
 grows, so NDJSON files and plain Kafka topics take it.
 
-```console
-$ nq 'group(it, by: {minute: truncate(ts, "minute")}).{minute, n: count(value)}' \
+```sh
+nq 'group(it, by: {minute: truncate(ts, "minute")}).{minute, n: count(value)}' \
     orders.ndjson -O event_time=ts -O lateness=10s -O 'type=struct(ts: timestamp)' \
     --follow --final
 ```
