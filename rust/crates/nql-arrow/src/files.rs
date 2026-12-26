@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use arrow_array::{RecordBatch, RecordBatchOptions};
 use arrow_cast::cast::{cast_with_options, CastOptions};
 use arrow_schema::{ArrowError, Schema, SchemaRef};
+use nql::package::files::find;
 use nql::package::prelude::*;
 use nql::package::{list, path_of, record, AtomicFile};
 use nql::types::ty::same_type_with;
@@ -68,41 +69,6 @@ fn one_path(location: Option<String>, path: Option<String>) -> Result<String> {
             "options: give one of 'location' and 'path'",
         )),
     }
-}
-
-/// The files a path names: itself, those of a directory with the format's
-/// extension, or those a glob matches; in name order.
-fn find(format: Format, text: &str) -> Result<Vec<PathBuf>> {
-    let path = path_of(text);
-    let mut files = Vec::new();
-    if path.is_dir() {
-        for entry in fs::read_dir(&path).map_err(|e| failed(&path, e))? {
-            let file = entry.map_err(|e| failed(&path, e))?.path();
-            let extension = file.extension().and_then(|e| e.to_str());
-            let ours = extension.is_some_and(|e| format.extensions().contains(&e));
-            let hidden = file
-                .file_name()
-                .is_some_and(|n| n.to_string_lossy().starts_with(['.', '_']));
-            if ours && !hidden && file.is_file() {
-                files.push(file);
-            }
-        }
-    } else if !path.exists() && text.contains(['*', '?', '[']) {
-        let pattern = path.to_string_lossy();
-        for file in glob::glob(&pattern).map_err(|e| failed(&path, e))? {
-            let file = file.map_err(|e| failed(&path, e))?;
-            if file.is_file() {
-                files.push(file);
-            }
-        }
-    } else {
-        return Ok(vec![path]);
-    }
-    if files.is_empty() {
-        return Err(PackageError(format!("{text}: no {} files", format.name())));
-    }
-    files.sort();
-    Ok(files)
 }
 
 /// The record's name: the file's stem, or for many files their directory's name.
@@ -174,7 +140,7 @@ fn merge(fields: &mut [FieldDef], more: &[FieldDef], first: &Path, file: &Path) 
 pub(crate) fn open(format: Format, options: Options) -> Result<Source> {
     let ReadOptions { location, path } = options.parse()?;
     let text = one_path(location, path)?;
-    let files = find(format, &text)?;
+    let files = find(&text, format.name(), format.extensions())?;
     let mut fields: Vec<FieldDef> = Vec::new();
     for (i, file) in files.iter().enumerate() {
         let more = fields_of(&format.schema(file)?);

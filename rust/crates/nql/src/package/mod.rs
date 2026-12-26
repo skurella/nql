@@ -10,6 +10,7 @@
 
 mod atomic;
 mod batch;
+pub mod files;
 mod function;
 mod options;
 mod record;
