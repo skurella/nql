@@ -157,14 +157,23 @@ fn a_result_followed_through_a_topic_of_changes() {
     let replica = format!("{}_first", setup.name);
     setup.configure(&replica);
 
-    let mut writer = start(&setup.writer);
-    // The topic and its value are there before a reader starts.
-    let until = Instant::now() + Duration::from_secs(30);
-    while rows(&setup.reader, &["totals", "-t", "ndjson"]).is_err() {
-        assert!(Instant::now() < until, "no value in the topic");
-        thread::sleep(Duration::from_millis(100));
-    }
+    // The reader starts first: it waits for the topic, and a single run fails.
+    let single = rows(&setup.reader, &["totals", "-t", "ndjson"]).expect_err("nothing yet");
+    assert!(
+        single.contains("no stream of changes there yet"),
+        "{single}"
+    );
     let mut reader = start(&setup.reader);
+    let until = Instant::now() + Duration::from_secs(30);
+    loop {
+        let said = fs::read_to_string(setup.reader.join("log")).unwrap_or_default();
+        if said.contains("copy: waiting: ") {
+            break;
+        }
+        assert!(Instant::now() < until, "not waiting: {said}");
+        thread::sleep(Duration::from_millis(50));
+    }
+    let mut writer = start(&setup.writer);
     setup.same("at the start");
 
     for round in 0..6 {

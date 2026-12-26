@@ -95,12 +95,21 @@ fn holds(cluster: &Cluster, topic: &str, offset: i64) -> Result<()> {
 
 /// Opens the topic `topic`, whose first record is a header.
 pub(crate) fn open(cluster: Cluster, topic: String, context: &Context) -> Result<Source> {
+    let fail = |what: &str| cluster.failed(format!("{topic}: {what}"));
+    // What a follower may wait for is said so.
+    let absent = |what: &str| fail(&format!("{what}: no stream of changes there yet"));
     let consumer = cluster.consumer()?;
-    let partitions = cluster.partitions(&consumer, &topic)?;
+    let partitions = match cluster.partitions(&consumer, &topic) {
+        Ok(partitions) => partitions,
+        Err(error) if error.0.contains("there is no topic") => {
+            return Err(absent("there is no such topic"))
+        }
+        Err(error) => return Err(error),
+    };
     if partitions.len() != 1 {
         return Err(cluster.failed(format!("{topic}: a stream of changes has one partition")));
     }
-    let fail = |what: &str| cluster.failed(format!("{topic}: {what}"));
+
     holds(&cluster, &topic, 0)?;
 
     let consumer = consumer_of(&cluster, &topic, 0)?;
@@ -108,7 +117,7 @@ pub(crate) fn open(cluster: Cluster, topic: String, context: &Context) -> Result
     let (header, after) = loop {
         match poll(&cluster, &topic, &consumer, SLICE)? {
             Polled::Line(line, after) => break (line, after),
-            Polled::End => return Err(fail("holds no header yet")),
+            Polled::End => return Err(absent("it holds no header")),
             Polled::Nothing if Instant::now() < until => {}
             Polled::Nothing => return Err(fail("the broker stopped answering")),
         }

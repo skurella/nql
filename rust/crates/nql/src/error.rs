@@ -73,11 +73,25 @@ impl std::error::Error for ExecutionError {}
 
 /// The error of a `group` whose input is not longer than the enclosing
 /// context `context`; inside a row, a value at exactly the context is one
-/// value per row.
-pub fn singleton_message(construct: &str, context: &[crate::types::cardinality::Axis]) -> String {
+/// value per row. `sibling` is the input's name where it is a field written
+/// before this one, which is that and not what else has the name.
+pub fn singleton_message(
+    construct: &str,
+    context: &[crate::types::cardinality::Axis],
+    sibling: Option<String>,
+) -> String {
     let mut message = format!("{construct} requires a non-singleton input");
-    if !context.is_empty() {
-        message.push_str("; this is a single value per enclosing row");
+    match sibling {
+        Some(sibling) => message.push_str(&shadowing(&sibling)),
+        None if !context.is_empty() => {
+            message.push_str("; this is a single value per enclosing row");
+        }
+        None => {}
     }
     message
+}
+
+/// What an error says of an input that is a field written before it.
+pub fn shadowing(sibling: &str) -> String {
+    format!("; '{sibling}' is the field written before it here, one value and not a list")
 }

@@ -39,7 +39,7 @@ pub use explain::{Explained, Gives, Growth, Holds};
 #[cfg(feature = "std")]
 pub use finality::{Finality, Matched, Never, Span as Window, Until};
 pub use motion::{Inside, ListMotion, Motion};
-pub use save::{Entry, Stored};
+pub use save::{saved_error, Entry, Stored};
 pub use sources::{SourceChange, SourceId, SourceInfo};
 pub use view::{StepResult, View, ViewOptions};
 pub use why::{id_text, Chosen, Used, UsedRow, Why};

@@ -197,6 +197,16 @@ fn errors_come_in_the_pythons_order_and_words() {
             ErrorKind::Annotation,
             "filter requires a list, but what it follows is a single value",
         ),
+        (
+            "{n: count(xs), s: sort(n)}",
+            ErrorKind::Annotation,
+            "sort requires a non-singleton input; 'n' is the field written before it here, one value and not a list",
+        ),
+        (
+            "{n: count(xs), s: n[true]}",
+            ErrorKind::Annotation,
+            "filter requires a list, but what it follows is a single value; 'n' is the field written before it here, one value and not a list",
+        ),
     ];
     for (source, kind, message) in cases {
         assert_eq!(error_of(source), (kind, message.to_string()), "{source}");
