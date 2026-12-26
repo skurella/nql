@@ -670,6 +670,11 @@ fn key_value(kind: &SqlKind, value: &Value, dialect: Dialect) -> Option<Value> {
         (SqlKind::Int { .. }, Value::Decimal(d)) => Value::Int(i64::try_from(d.to_i128()?).ok()?),
         (SqlKind::Int { .. }, Value::Bool(b)) => Value::Int(i64::from(*b)),
         (SqlKind::Decimal { .. }, Value::Int(_) | Value::Decimal(_)) => value.clone(),
+        // Postgres fails on a key that is not a uuid; only its canonical text
+        // equals one.
+        (SqlKind::Opaque(name), Value::Text(text)) if name == "uuid" && !is_uuid(text) => {
+            return None
+        }
         (SqlKind::Text | SqlKind::Opaque(_), Value::Text(_)) => value.clone(),
         (SqlKind::Bool, Value::Bool(_)) => value.clone(),
         (SqlKind::Date, Value::Date(_)) => value.clone(),
@@ -681,6 +686,14 @@ fn key_value(kind: &SqlKind, value: &Value, dialect: Dialect) -> Option<Value> {
         Dialect::Postgres => postgres_text(kind, &value).map(|text| Value::Text(text.into())),
         Dialect::Sqlite => sqlite_value(&value),
     }
+}
+
+fn is_uuid(text: &str) -> bool {
+    text.len() == 36
+        && text.bytes().enumerate().all(|(i, b)| match i {
+            8 | 13 | 18 | 23 => b == b'-',
+            _ => matches!(b, b'0'..=b'9' | b'a'..=b'f'),
+        })
 }
 
 /// The text Postgres reads `value` from, or None where it cannot hold it.
