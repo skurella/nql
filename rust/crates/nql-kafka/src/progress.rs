@@ -48,7 +48,13 @@ impl Sender {
     pub fn new(cluster: &Cluster, transaction: Option<&str>) -> Result<Sender> {
         // A transaction that starts as the last one ends is asked for again
         // after the backoff.
-        let mut options = cluster.options(&[("linger.ms", "5"), ("retry.backoff.ms", "5")]);
+        // A whole value is one transaction, so it may take longer than the
+        // client's minute.
+        let mut options = cluster.options(&[
+            ("linger.ms", "5"),
+            ("retry.backoff.ms", "5"),
+            ("transaction.timeout.ms", "300000"),
+        ]);
         // Keys go to the partitions Java clients would put them in.
         options
             .set("partitioner", "murmur2_random")
