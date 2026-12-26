@@ -29,6 +29,16 @@ pub(crate) struct WriteOptions {
 pub(crate) struct RecordKey {
     places: Vec<usize>,
     ty: NqlType,
+    /// The one field's value is the key, without the object around it.
+    bare: bool,
+}
+
+/// A record key of one value: a text as it is, anything else as JSON.
+pub(crate) fn bare_key(value: &Value, ty: &NqlType) -> Vec<u8> {
+    match value {
+        Value::Text(text) => text.as_bytes().to_vec(),
+        other => to_json(ty, other, Style::Compact).into_bytes(),
+    }
 }
 
 impl RecordKey {
@@ -50,14 +60,25 @@ impl RecordKey {
         Ok(RecordKey {
             places,
             ty: NqlType::structure(fields, false),
+            bare: false,
         })
     }
 
-    /// The key of a row, a JSON object of the key's fields.
+    /// A key that names rows by itself: of one field, its value alone.
+    pub fn named(row: &NqlType, names: &[String]) -> Result<RecordKey> {
+        let mut key = RecordKey::new(row, names)?;
+        key.bare = key.places.len() == 1;
+        Ok(key)
+    }
+
+    /// The key of a row: a JSON object of the key's fields, or a bare value.
     pub fn of(&self, row: &Value) -> Vec<u8> {
         let Value::Struct(fields) = row else {
             return to_json(&self.ty, row, Style::Compact).into_bytes();
         };
+        if let (true, Kind::Struct(record)) = (self.bare, &self.ty.kind) {
+            return bare_key(&fields[self.places[0]], &record.fields[0].ty);
+        }
         let key = self.places.iter().map(|&at| fields[at].clone()).collect();
         to_json(&self.ty, &Value::Struct(key), Style::Compact).into_bytes()
     }

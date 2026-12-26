@@ -40,7 +40,7 @@ $ nq 'customers[:2].{id, name, orders: orders.{id, status}}' $SHOP_URL
 ```yaml
 # nq.yaml
 sources:
-  shop: {package: postgres, url: "${SHOP_URL}", slot: nq_live_shop}
+  shop: {package: postgres, url: "${SHOP_URL}"}
 queries:
   customer_orders: 'shop.customers.{id, name, orders: orders.{id, status}}'
 views:
@@ -65,7 +65,7 @@ The list is a JSON column. Now a customer buys something:
 $ psql "$SHOP_URL" -qc "insert into orders (id, customer_id, status, placed_at) values (111, 6, 'new', now())"
 $ nq run --once --config live-shop.yaml
 customer_orders: 6 rows, up to date
-customer_orders: wrote 6 rows to public.customer_orders
+customer_orders: wrote 1 row to public.customer_orders
 $ psql "$SHOP_URL" -c 'select name, orders from customer_orders where id = 6'
      name     |             orders
 --------------+--------------------------------
@@ -73,8 +73,9 @@ $ psql "$SHOP_URL" -c 'select name, orders from customer_orders where id = 6'
 (1 row)
 ```
 
-The second run did not read the tables again. The source's `slot` is where Postgres keeps what
-happened meanwhile, and `state:` says how far the view got. Without `--once`, `nq run` stays
+The second run did not read the tables again. Postgres keeps what happened meanwhile in a
+replication slot of the view's own, `nq_shop_customer_orders` (the source and the view), and
+`state:` says how far the view got. Without `--once`, `nq run` stays
 and the row changes as the order is committed.
 
 ## Send it to a second process
@@ -99,10 +100,10 @@ $ cat copy.json
 ]
 ```
 
-No slot is named here, so this one starts over each time.
+This one keeps no state, so its slot goes with the process and it starts over each time.
 
 When you are done with a slot, drop it: a slot that nobody reads holds back the server's log.
 
 ```console
-$ psql "$SHOP_URL" -qAtc "select pg_drop_replication_slot('nq_live_shop')"
+$ psql "$SHOP_URL" -qAtc "select pg_drop_replication_slot('nq_shop_customer_orders')"
 ```

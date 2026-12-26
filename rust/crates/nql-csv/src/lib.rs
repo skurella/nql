@@ -1,5 +1,6 @@
 //! CSV and TSV, in and out.
 
+mod follow;
 mod read;
 mod write;
 

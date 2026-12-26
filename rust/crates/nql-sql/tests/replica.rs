@@ -197,7 +197,7 @@ fn check(db: &Db, table: &str, rows: &BTreeMap<i64, Held>) {
 fn shape(nested: bool) -> Shape {
     Shape {
         ty: list(row_type(nested)),
-        key: Some(vec!["id".to_string()]),
+        key: None,
         grows: false,
     }
 }
@@ -236,11 +236,43 @@ fn a_table_follows_random_changes() {
                     assert_eq!(found, (!nested).then(|| at(step)));
                     if nested {
                         replica.reset(&value(&rows), &at(step)).unwrap();
+                        // Written anew with nothing changed.
+                        assert_eq!(replica.finish().unwrap().rows, 0);
                     }
                     check(&db, table, &rows);
                 }
             }
         }
+    }
+}
+
+/// Where the ids are made of the column `id`, it is the primary key.
+#[test]
+fn a_keyed_table_follows_random_changes() {
+    for db in Db::both("keyed") {
+        let keyed = || Shape {
+            key: Some(vec!["id".to_string()]),
+            ..shape(false)
+        };
+        let mut random = Random(9);
+        let mut rows = BTreeMap::new();
+        mutate(&mut random, &mut rows, false);
+        let mut replica = db.replica("flat", &[]);
+        assert_eq!(replica.begin(&keyed()).unwrap(), None);
+        replica.reset(&value(&rows), &at(0)).unwrap();
+        for step in 1..=60 {
+            let before = value(&rows);
+            mutate(&mut random, &mut rows, false);
+            let change = diff(&before, &value(&rows));
+            replica.apply(change.as_ref(), &at(step)).unwrap();
+            if step % 20 == 0 {
+                check(&db, "flat", &rows);
+                replica.finish().unwrap();
+                replica = db.replica("flat", &[]);
+                assert_eq!(replica.begin(&keyed()).unwrap(), Some(at(step)));
+            }
+        }
+        assert!(!db.rows("flat").0.contains(&"nq_id".to_string()));
     }
 }
 
@@ -251,11 +283,11 @@ fn one_writer_and_one_key() {
         let rows: BTreeMap<i64, Held> = (0..3)
             .map(|i| (i, row(&mut random, i, None, false)))
             .collect();
-        let mut first = db.replica("t", &[]);
+        let mut first = db.replica("t", &[("key", "id".into())]);
         first.begin(&shape(false)).unwrap();
         first.reset(&value(&rows), &at(0)).unwrap();
 
-        let mut second = db.replica("t", &[]);
+        let mut second = db.replica("t", &[("key", "id".into())]);
         assert_eq!(second.begin(&shape(false)).unwrap(), Some(at(0)));
         second.apply(None, &at(1)).unwrap();
         let error = first.apply(None, &at(2)).unwrap_err().0;
@@ -263,8 +295,8 @@ fn one_writer_and_one_key() {
         assert_eq!(db.positions("t"), at(1));
 
         // Two starts of a table that is not there: one wins.
-        let mut one = db.replica("u", &[]);
-        let mut other = db.replica("u", &[]);
+        let mut one = db.replica("u", &[("key", "id".into())]);
+        let mut other = db.replica("u", &[("key", "id".into())]);
         one.begin(&shape(false)).unwrap();
         other.begin(&shape(false)).unwrap();
         one.reset(&value(&rows), &at(0)).unwrap();
@@ -307,12 +339,16 @@ fn one_writer_and_one_key() {
 fn only_its_own_tables() {
     for db in Db::both("own") {
         db.execute("CREATE TABLE t (id int); INSERT INTO t VALUES (1)");
-        let error = db.replica("t", &[]).begin(&shape(false)).unwrap_err().0;
+        let error = db
+            .replica("t", &[("key", "id".into())])
+            .begin(&shape(false))
+            .unwrap_err()
+            .0;
         assert!(error.contains("was not made by nq"), "{error}");
         assert!(error.contains("replace: true"), "{error}");
 
         // Replaced at the first write, not before.
-        let mut replica = db.replica("t", &[("replace", true.into())]);
+        let mut replica = db.replica("t", &[("replace", true.into()), ("key", "id".into())]);
         assert_eq!(replica.begin(&shape(false)).unwrap(), None);
         assert_eq!(db.rows("t").1.len(), 1);
         let mut random = Random(2);
@@ -321,12 +357,16 @@ fn only_its_own_tables() {
         check(&db, "t", &rows);
 
         // Its own table of another shape.
-        let error = db.replica("t", &[]).begin(&shape(true)).unwrap_err().0;
+        let error = db
+            .replica("t", &[("key", "id".into())])
+            .begin(&shape(true))
+            .unwrap_err()
+            .0;
         assert!(error.contains("has other columns"), "{error}");
 
         // A table that was dropped is made again.
         db.execute("DROP TABLE t");
-        let mut replica = db.replica("t", &[]);
+        let mut replica = db.replica("t", &[("key", "id".into())]);
         assert_eq!(replica.begin(&shape(false)).unwrap(), None);
         replica.reset(&value(&rows), &at(1)).unwrap();
         check(&db, "t", &rows);
@@ -413,7 +453,7 @@ fn child_applies() {
         postgres: location.starts_with("postgres").then(Default::default),
         location,
     };
-    let mut replica = db.replica("t", &[]);
+    let mut replica = db.replica("t", &[("key", "id".into())]);
     let (shape, _) = generation(0);
     let found = replica.begin(&shape).unwrap();
     let mut n = match found {
