@@ -93,13 +93,8 @@ statistics rule out a filter. `nq explain` shows it:
 
 ```console
 $ nq explain 'it[units > 25].product' sales.parquet
-%0 = scan "it" [parquet sales.parquet [2 of 5 columns; units > 25]] : {date: arrow.utf8, region: arrow.utf8, product: arrow.utf8, units: arrow.int64, revenue: arrow.float64} @ (A,)
-%1 = field_access %0 "units" : arrow.int64 @ (A,)
-%2 = literal 25 : arrow.int64
-%3 = lift %2 to %0 zip_depth 0 depth 1 : arrow.int64 @ (A,)
-%4 = function > (%1, %3) : bool @ (A,)
-%5 = filter %0 by %4 : {date: arrow.utf8, region: arrow.utf8, product: arrow.utf8, units: arrow.int64, revenue: arrow.float64} @ (B,)
-%6 = field_access %5 "product" : arrow.utf8 @ (B,)
+read    it: parquet sales.parquet [2 of 5 columns; units > 25]
+filter  units > 25
 ```
 
 `2 of 5 columns; units > 25` means two columns are read and row groups without a

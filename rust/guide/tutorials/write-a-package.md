@@ -250,14 +250,12 @@ fn window<T>(items: Vec<T>, request: &Request) -> impl Iterator<Item = T> {
 }
 ```
 
-`describe` is the line `nq explain` shows. It is how you see that the limit and
-the fields arrived:
+`describe` is what `nq explain` shows of a read. It is how you see that the limit
+and the fields arrived:
 
 ```console
 $ nq explain 'entries[:2].name' fs:project
-%0 = scan "it" [a value in memory] : {name: text, path: text, size: int, modified: timestamp, kind: fs.kind, extension: text?}
-%1 = link %0 "entries" [entries under /examples/project, at most 2 each, names only] : {name: text, path: text, size: int, modified: timestamp, kind: fs.kind, extension: text?} @ (A,)
-%2 = field_access %1 "name" : text @ (A,)
+read  entries of file: /examples/project, at most 2 each, names only
 ```
 
 ## Test it
@@ -324,7 +322,7 @@ name       kind  size
 README.md  file   115
 tests      dir      0
 tinylink   dir      0
-$ nq 'recurse(it, f => f.entries)[(extension = "py") ?? false].path' fs:project
+$ nq 'recurse(it, f => f.entries)[extension = "py"].path' fs:project
 [
   "tests/test_metrics.py",
   "tests/test_shorten.py",
@@ -336,8 +334,7 @@ $ nq 'recurse(it, f => f.entries)[(extension = "py") ?? false].path' fs:project
 ]
 ```
 
-`extension` is `text?`, so a test of it is too, and a filter takes a `bool`.
-`?? false` decides what a file without an extension is.
+`extension` is `text?`. A file without one is not kept.
 
 ## What this package does not do
 

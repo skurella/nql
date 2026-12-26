@@ -35,12 +35,12 @@ $ nq 'it[amount::float > 5].id' events.json
 error: cannot cast null to float
 ```
 
-The `amount` of the third event is null, and a null cannot be cast to `float`.
-Ask for `float?`, and say what null means:
+The `amount` of one event is null and of another a list, and neither is a
+`float`. A cast does not skip them. Test the kind first:
 
 ```console
-$ nq 'it[(amount::(float?) > 5) ?? false].id' events.json
-error: cannot cast [3, 4] to float
+$ nq 'it[kind(amount) = "int"].{id, n: amount::int}' events.json
+[{"id": 1, "n": 10}]
 ```
 
 `nq schema` reads the file and lists what it holds, and how often:
@@ -69,7 +69,7 @@ events
   user      {name: text, age: dynamic?}?
   tags      dynamic?
   amount    dynamic?
-$ nq 'sum(it.ms ?? 0)' app.ndjson -O infer=true
+$ nq 'sum(it.ms)' app.ndjson -O infer=true
 2461
 ```
 

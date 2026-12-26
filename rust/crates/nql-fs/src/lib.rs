@@ -140,7 +140,7 @@ fn row(root: &Path, path: &str, request: &Request) -> Result<Value> {
     ]))
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 enum What {
     Entries,
     Parent,
@@ -239,8 +239,8 @@ impl Reader for FsLink {
     }
 
     fn describe(&self, request: &Request) -> String {
-        let what = format!("{:?}", self.what).to_lowercase();
-        let mut line = format!("{what} under {}", self.root.display());
+        // `nq explain` says which link; we say where and how much.
+        let mut line = self.root.display().to_string();
         if let Some(take) = request.limit.and_then(|l| l.take) {
             line += &format!(", at most {take} each");
         }

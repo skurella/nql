@@ -27,7 +27,7 @@ sales
   region     text
   product    text
   units      int
-  revenue    float
+  revenue    decimal
 ```
 
 ## Options
@@ -57,7 +57,8 @@ $ nq 'it[0]' sales.csv -O types=text
 | Column holds | NQL type |
 | --- | --- |
 | only whole numbers | `int`, or `decimal` if one passes 64 bits |
-| only numbers | `float` |
+| numbers with a point | `decimal` |
+| numbers with an exponent | `float` |
 | only `true` and `false` | `bool` |
 | numbers with leading zeros, such as `007` | `text` |
 | anything else, dates and times included | `text` |

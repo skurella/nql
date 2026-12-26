@@ -244,7 +244,7 @@ let query = "group(orders, by: {customer}).{customer, orders: count(value)}";
 let refused = nql.query::<Count>(query).unwrap_err();
 assert_eq!(
     refused.to_string(),
-    "field 'orders': int does not fit u64; write orders::(rust.u64)\n\n\
+    "field 'orders': int does not fit u64; write count(value)::(rust.u64)\n\n\
      1 | group(orders, by: {customer}).{customer, orders: count(value)}\n  \
        |                                                  ^^^^^^^^^^^^"
 );

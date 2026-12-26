@@ -169,12 +169,8 @@ one per row. A database answers it with one query:
 
 ```console
 $ nq explain 'customers.{name, n: count(orders)}' shop.db
-%0 = scan "it" [the database] : {}
-%1 = link %0 "customers" [SELECT t."id" AS c0, t."name" AS c1 FROM "customers" AS t] : {id: sqlite.integer, name: sqlite.text, country: sqlite.text, email: sqlite.text?, phone: sqlite.text?, joined: sqlite.date} @ (A,)
-%2 = field_access %1 "name" : sqlite.text @ (A,)
-%3 = link %1 "orders" [WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT nq_key, count(*) FROM (SELECT k.ord AS nq_key FROM k JOIN "orders" AS t ON t."customer_id" = k.k0) AS q GROUP BY nq_key] : int @ (A,)
-%4 = struct {name: %2, n: %3} : {name: sqlite.text, n: int} @ (A,)
-%5 = projection %4 over %1 depth 1 : {name: sqlite.text, n: int} @ (A,)
+read  customers: SELECT t."id" AS c0, t."name" AS c1 FROM "customers" AS t
+read  orders of customers: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT nq_key, count(*) FROM (SELECT k.ord AS nq_key FROM k JOIN "orders" AS t ON t."customer_id" = k.k0) AS q GROUP BY nq_key
 ```
 
 Two SQL statements for six customers, not seven.
@@ -211,10 +207,17 @@ pub enum Accept {
 The request is for each key by itself: a limit of 2 is two rows per key.
 `fields` are those the query uses; the others may be null.
 
-Accept nothing you cannot do exactly as NQL does: nulls, errors, text order,
-rounding. `RowExpr` is a field, a literal or a call, with NQL's function names.
-The default is `No`, and the query still works. Only rows that are structs are
-offered anything.
+`Exactly` means just what NQL would give on the whole rows: a filter drops a row
+whose condition is null, order is NQL's (nulls last ascending, text by code
+point), and an error value stays an error. The verdict is for the whole request.
+`AtLeast` is only for a filter: with an order, a limit or an aggregate in the
+request, answer `No` instead. If you cannot promise, answer `No`, and the query
+still works. `RowExpr` is a field, a literal or a call, with NQL's function
+names.
+
+Only rows that are structs are offered anything. `run.state(key, init)` keeps
+something for one run of a query, such as the transaction all reads of a
+database see.
 
 ```rust
 use nql::package::prelude::*;
@@ -252,7 +255,7 @@ fn main() -> std::result::Result<(), nql::session::Error> {
     let ty = list(record("natural", vec![n]).ty());
     session.bind("naturals", Source::new(ty, Naturals));
     let query = session.prepare("naturals[2:5].n")?;
-    assert!(query.explain_reads().contains("take: Some(3)"));
+    assert!(query.explain().contains("take: Some(3)"));
     assert_eq!(query.run()?, Value::List([2, 3, 4].map(Value::Int).to_vec()));
     Ok(())
 }
