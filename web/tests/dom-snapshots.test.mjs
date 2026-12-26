@@ -1,8 +1,8 @@
 /**
- * DOM snapshots of the result grid and the Columns menu: the markup each
- * renders (on the server, with react-dom) for representative results and
- * views, compared with tests/dom-snapshots.test.mjs.snapshot. A change to how
- * results render shows up as a diff of that file.
+ * DOM snapshots of the result grid, the Columns menu and a guide page: the
+ * markup each renders (on the server, with react-dom) for representative
+ * results, views and sample pages, compared with tests/dom-snapshots.test.mjs.snapshot. A change to how
+ * these render shows up as a diff of that file.
  *
  * After an intended change, rewrite the snapshots with
  * `npm run test:update-snapshots` and review the diff.
@@ -19,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
 import { emptyView } from "../lib/resultLayout.ts";
+import { buildGuide } from "../scripts/guide/build.mjs";
 import { loadNql } from "../scripts/nqlNode.mjs";
 import { snapshotEntries } from "./snapshotEntries.mjs";
 
@@ -33,9 +34,12 @@ let render;
 const ENTRY = `
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { DocsMenu, GuideArticle } from "@/components/GuideView";
 import ResultGrid, { ColumnMenu } from "@/components/ResultGrid";
 
 export const renderGrid = (props) => renderToStaticMarkup(createElement(ResultGrid, props));
+export const renderPage = (props) => renderToStaticMarkup(createElement(GuideArticle, props));
+export const renderDocsMenu = (props) => renderToStaticMarkup(createElement(DocsMenu, props));
 export const renderMenu = (props) => renderToStaticMarkup(createElement(ColumnMenu, { id: "menu", onViewChange: () => {}, ...props }));
 `;
 
@@ -98,6 +102,16 @@ for (const [viewName, menuView] of MENU_VIEWS) {
     snapshot(t, render.renderMenu({ type, view: menuView }));
   });
 }
+
+const guide = buildGuide(join(webDir, "tests/fixtures/guide"));
+
+snapshots.test("guide page: docs/elements", (t) => {
+  snapshot(t, render.renderPage({ kind: "docs", pages: guide.docs, page: guide.docs[0] }));
+});
+
+snapshots.test("guide menu: docs", (t) => {
+  snapshot(t, render.renderDocsMenu({ pages: guide.docs, current: "elements", contents: true }));
+});
 
 snapshots.testNoStaleEntries();
 

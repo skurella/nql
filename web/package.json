@@ -4,12 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "stage-assets": "node scripts/stage-assets.mjs && node scripts/tour-results.mjs",
+    "stage-assets": "node scripts/stage-assets.mjs && node scripts/tour-results.mjs && node scripts/stage-guide.mjs",
     "predev": "npm run stage-assets",
     "dev": "next dev",
     "prebuild": "npm run stage-assets",
     "build": "next build --webpack",
-    "cf-build": "opennextjs-cloudflare build",
+    "cf-build": "opennextjs-cloudflare build && opennextjs-cloudflare populateCache local",
     "preview": "npm run cf-build && opennextjs-cloudflare preview",
     "deploy": "npm run cf-build && wrangler deploy --var GIT_SHA:$(git rev-parse --short HEAD)",
     "upload": "npm run cf-build && opennextjs-cloudflare upload",
@@ -38,6 +38,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
+    "marked": "^16.4.2",
     "pyodide": "^314.0.8",
     "typescript": "^7.0.2",
     "wrangler": "^4.166.0"
