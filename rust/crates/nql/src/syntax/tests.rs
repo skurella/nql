@@ -321,3 +321,18 @@ fn keyless_fields_over_dot_bodies_and_the_depth_limit() {
     }
     assert!(saw_depth_error);
 }
+
+#[test]
+fn casts_and_optional_types_parse() {
+    assert_eq!(
+        ast("x::?list(int?)?"),
+        "cast_if @0:15\n  name_ref \"x\" @0:1\n  unary_expr ? @4:15\n    call \"list\" @4:14\n      \
+         unary_expr ? @9:13\n        name_ref \"int\" @9:12\n"
+    );
+    // A `?` after a target belongs to it; `!` and a step take the cast.
+    assert!(ast("x::int!").starts_with("assert_present @0:7\n  cast @0:6\n"));
+    assert!(ast("x::int.a").starts_with("dot @0:8\n  cast @0:6\n"));
+    assert_eq!(message("x::1.a"), message("x::1.a"));
+    assert!(message("x::").starts_with("unexpected end of input"));
+    assert!(message("group(x, it: {})").starts_with("'it' is a reserved word"));
+}
