@@ -30,10 +30,13 @@ pub type ScalarKernel = fn(&[&Value]) -> Result<Value, String>;
 /// An aggregate's implementation: folds the elements of a list.
 pub type AggregateKernel = fn(&[Value]) -> Result<Value, String>;
 
+type ScalarFn = dyn Fn(&[&Value]) -> Result<Value, String> + Send + Sync;
+type FoldFn = dyn Fn(&[Value]) -> Result<Value, String> + Send + Sync;
+
 /// The implementation of a chosen scalar signature: a declared
 /// `ScalarKernel`, or one derived from its types, which holds what it needs.
 #[derive(Clone)]
-pub struct Kernel(Arc<dyn Fn(&[&Value]) -> Result<Value, String> + Send + Sync>);
+pub struct Kernel(Arc<ScalarFn>);
 
 impl Kernel {
     pub fn new(
@@ -55,7 +58,7 @@ impl fmt::Debug for Kernel {
 
 /// `Kernel`, of an aggregate.
 #[derive(Clone)]
-pub struct Fold(Arc<dyn Fn(&[Value]) -> Result<Value, String> + Send + Sync>);
+pub struct Fold(Arc<FoldFn>);
 
 impl Fold {
     pub fn new(fold: impl Fn(&[Value]) -> Result<Value, String> + Send + Sync + 'static) -> Fold {

@@ -14,6 +14,7 @@ use crate::plan::catalog::{check_type_catalog, TypeCatalog};
 use crate::plan::functions::{choose_signature, Function, NoSignature, ScalarFunction};
 use crate::types::cardinality::{Alignment, Origin};
 use crate::types::element::{FieldDef, Kind, PrimitiveType};
+use crate::types::time::Timestamp;
 use crate::types::ty::{cardinality_of, NqlType};
 use crate::types::value::{LiteralForm, Value};
 
@@ -413,8 +414,7 @@ fn default_type_catalog() {
             "timestamp",
             "bytes",
             "decimal",
-            "date",
-            "dynamic"
+            "date"
         ]
     );
     let (ty, value) = types.literal(LiteralForm::Int, &Value::Int(3));
@@ -723,13 +723,13 @@ fn conforms_reports_what_does_not_fit() {
     assert!(conforms(&short, &ty)
         .unwrap()
         .starts_with("expected struct with"));
-    // An int is not a float, a timestamp is text, an element list may hold null where optional.
+    // An int is not a float, a text is not a timestamp, an element list may
+    // hold null where optional.
     assert!(conforms(&Value::Int(1), &scalar("float", false)).is_some());
+    let timestamp = scalar("timestamp", false);
+    assert!(conforms(&Value::Text("2020-01-01".into()), &timestamp).is_some());
     assert_eq!(
-        conforms(
-            &Value::Text("2020-01-01".into()),
-            &scalar("timestamp", false)
-        ),
+        conforms(&Value::Timestamp(Timestamp::from_date(0)), &timestamp),
         None
     );
     assert_eq!(conforms(&Value::Null, &scalar("int", true)), None);
