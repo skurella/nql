@@ -124,8 +124,10 @@ several keys lead there or the table refers to itself.
 declares a column `DATE`; the package reads what was declared, and a value that is
 not one is an error value in its place.
 
-**D26. JSON lines without a type are `list(dynamic?)`.** Lines are read as a stream, so a
-`null` line cannot be excluded beforehand.
+**D26. JSON lines without a type are `list(dynamic)`,** and a line that is `null` an error value.
+Lines are read as a stream, so a null line cannot be excluded beforehand; with
+`list(dynamic?)`, which would say so, `avg` and `group` over any log file were refused.
+`type: "dynamic?"` reads null lines as null.
 
 **D27. `dynamic` is the language's, not the json package's.** Steps over it are part of the
 language, and Postgres's `jsonb` needs the same type.
