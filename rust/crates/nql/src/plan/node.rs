@@ -192,6 +192,11 @@ impl Plan {
         self.nodes.is_empty()
     }
 
+    /// Drops the nodes added after the first `len`.
+    pub(crate) fn truncate(&mut self, len: usize) {
+        self.nodes.truncate(len);
+    }
+
     pub fn node(&self, id: NodeId) -> &Node {
         &self.nodes[id.index()]
     }

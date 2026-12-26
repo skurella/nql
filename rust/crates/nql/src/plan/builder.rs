@@ -159,6 +159,16 @@ impl Built {
     }
 }
 
+/// The builder's state before a trial build.
+struct Checkpoint {
+    nodes: usize,
+    built: HashMap<AstId, NodeId>,
+    spans: Vec<Option<Span>>,
+    field_accesses: HashMap<(NodeId, String), NodeId>,
+    input_scan: Option<NodeId>,
+    queries: HashMap<String, NodeId>,
+}
+
 pub struct Builder<'a> {
     catalog: &'a SchemaCatalog,
     functions: &'a FunctionCatalog,
@@ -178,7 +188,7 @@ pub struct Builder<'a> {
     /// Whether each bracket tried so far is an index, so that a bracket
     /// built again inside a trial (`is_index`) is not tried again: nested
     /// brackets would take exponential time.
-    indexes: HashMap<AstId, bool>,
+    indexes: HashMap<(Option<String>, AstId), bool>,
     /// The scan of the input, and the node of each named query built so far:
     /// one per query, so that its rows are the same wherever it is named.
     input_scan: Option<NodeId>,
@@ -395,7 +405,7 @@ impl<'a> Builder<'a> {
         }
 
         // An int that does not read the element is an index.
-        if self.is_index(node, operand, scope) {
+        if self.is_index(node, self.ty(operand).clone(), scope) {
             return self.visit_index(node, operand, scope);
         }
 
@@ -404,40 +414,62 @@ impl<'a> Builder<'a> {
         self.filter(node, operand, scope, predicate_context)
     }
 
-    /// Whether `[e]` is an index: `e`, built once per element as a filter's
-    /// predicate is, is an int that reads nothing of the element. The plan is
-    /// left as it was.
-    fn is_index(&mut self, node: &Bracket, operand: NodeId, scope: &Scope) -> bool {
+    /// Whether `[e]` is an index of a list of type `ty`: `e`, built once per
+    /// element as a filter's predicate is, is an int that reads nothing of the
+    /// element. The builder is left as it was.
+    fn is_index(&mut self, node: &Bracket, ty: NqlType, scope: &Scope) -> bool {
         if node.binder.is_some() {
             return false;
         }
-        if let Some(known) = self.indexes.get(&node.id) {
+        // Named queries number their nodes each from the start.
+        let key = (self.expanding.last().cloned(), node.id);
+        if let Some(known) = self.indexes.get(&key) {
             return *known;
         }
         let depth = scope.context().cardinality().len();
-        let nodes = self.plan.len();
-        let built = self.built.clone();
-        let spans = self.spans.clone();
-        let field_accesses = self.field_accesses.clone();
+        let checkpoint = self.checkpoint();
 
-        let context = Context::new(&self.plan, operand, depth + 1);
-        let element_scope = self.element_scope(operand, scope, context, None);
+        // The elements are a placeholder's, so that a read of them is told
+        // from a read of the whole list, which `e` may name.
+        let elements = self.add_node(NodeKind::Placeholder, ty);
+        let context = Context::new(&self.plan, elements, depth + 1);
+        let element_scope = self.element_scope(elements, scope, context, None);
         let is_index = match self.visit(&node.expr, &element_scope) {
             Ok(value) => {
                 let ty = self.ty(value);
                 list_depth(ty) == depth + 1
                     && element_kind(ty).as_primitive().is_some_and(is_int)
-                    && !reads(&self.plan, value, operand)
+                    && !reads(&self.plan, value, elements)
             }
             Err(_) => false,
         };
 
-        self.plan.nodes.truncate(nodes);
-        self.built = built;
-        self.spans = spans;
-        self.field_accesses = field_accesses;
-        self.indexes.insert(node.id, is_index);
+        self.restore(checkpoint);
+        self.indexes.insert(key, is_index);
         is_index
+    }
+
+    /// What a trial build may change, to put back with `restore`.
+    fn checkpoint(&self) -> Checkpoint {
+        Checkpoint {
+            nodes: self.plan.len(),
+            built: self.built.clone(),
+            spans: self.spans.clone(),
+            field_accesses: self.field_accesses.clone(),
+            input_scan: self.input_scan,
+            queries: self.queries.clone(),
+        }
+    }
+
+    /// Forgets all that was built since `checkpoint`: the nodes, and every
+    /// record of one.
+    fn restore(&mut self, checkpoint: Checkpoint) {
+        self.plan.truncate(checkpoint.nodes);
+        self.built = checkpoint.built;
+        self.spans = checkpoint.spans;
+        self.field_accesses = checkpoint.field_accesses;
+        self.input_scan = checkpoint.input_scan;
+        self.queries = checkpoint.queries;
     }
 
     /// `operand[i]`: per row of the context `K`, the element of the list at
