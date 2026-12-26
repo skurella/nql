@@ -1,7 +1,7 @@
 //! Serves files and repositories, to try the server by hand.
 //!
 //! ```sh
-//! cargo run -p nql-serve --example serve -- . --http 127.0.0.1:8080
+//! cargo run -p nql-serve --example serve -- git:.. --http 127.0.0.1:8080
 //! psql -h localhost -p 5433 -c 'commits[:5].{sha, summary}'
 //! ```
 //!
