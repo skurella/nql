@@ -193,3 +193,28 @@ fn base64(text: &str) -> Option<Vec<u8>> {
     }
     Some(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn written(message: &str) -> String {
+        String::from_utf8(decoded(message.as_bytes()).expect("encoded")).unwrap()
+    }
+
+    #[test]
+    fn values_of_maps_and_times_of_day() {
+        let date = r#"{"type":"int32","name":"io.debezium.time.Date"}"#;
+        let time = r#"{"type":"int64","name":"io.debezium.time.MicroTime","field":"at"}"#;
+        let map = format!(r#"{{"type":"map","values":{date},"field":"days"}}"#);
+        let pairs = format!(r#"{{"type":"map","keys":{date},"values":{date},"field":"by"}}"#);
+        let message = format!(
+            r#"{{"schema":{{"type":"struct","fields":[{time},{map},{pairs}]}},
+                "payload":{{"at":3723500000,"days":{{"a":1}},"by":[[0,1]]}}}}"#
+        );
+        assert_eq!(
+            written(&message),
+            r#"{"at":"01:02:03.5","days":{"a":"1970-01-02"},"by":[["1970-01-01","1970-01-02"]]}"#
+        );
+    }
+}

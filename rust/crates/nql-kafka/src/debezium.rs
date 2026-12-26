@@ -226,3 +226,29 @@ pub(crate) fn envelope(
          \"source\":{{\"name\":{name}}},\"ts_ms\":{millis}}}"
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use nql::types::value::Object;
+
+    use super::*;
+
+    #[test]
+    fn the_placeholder_in_each_form() {
+        let text = Value::Text(UNAVAILABLE.into());
+        let map = Object::from_pairs([(UNAVAILABLE, text.clone())]);
+        for found in [
+            text.clone(),
+            Value::Bytes(UNAVAILABLE.as_bytes().into()),
+            Value::List(vec![text.clone()]),
+            Value::Object(Arc::new(map)),
+            Value::Error(format!("cannot cast {UNAVAILABLE} to date").into()),
+        ] {
+            assert!(unavailable(&found), "{found:?}");
+        }
+        assert!(!unavailable(&Value::List(vec![text.clone(), text])));
+        assert!(!unavailable(&Value::Null));
+    }
+}

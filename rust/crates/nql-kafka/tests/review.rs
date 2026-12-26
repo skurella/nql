@@ -1,71 +1,15 @@
-//! What a review found in reading, following and keeping topics.
+//! What a review found in reading and following topics.
 
 mod common;
 
-use std::collections::BTreeMap;
 use std::time::Duration;
 
+use common::views::*;
 use common::*;
-use nql::change::{apply, Held};
 use nql::package::prelude::*;
 use nql::package::RowChange;
-use nql::session::Session;
 use rdkafka::producer::Producer;
-
-fn numbers(value: &Value) -> Vec<i64> {
-    let Value::List(rows) = value else {
-        panic!("{value:?}")
-    };
-    rows.iter()
-        .map(|r| match r {
-            Value::Int(n) => *n,
-            o => panic!("{o:?}"),
-        })
-        .collect()
-}
-
-fn session(brokers: &str, topic: &str, options: &[(&str, &str)]) -> Session {
-    let mut session = Session::new().with(nql_kafka::package());
-    let base = Options::at(&format!("kafka://{brokers}/{topic}"));
-    let options = options.iter().fold(base, |o, (k, v)| o.with(k, *v));
-    session.open("t", "kafka", options).unwrap();
-    session
-}
-
-/// Follows until caught up and quiet; the value, or the error.
-fn followed(session: &Session, query: &str) -> std::result::Result<Value, String> {
-    let prepared = session.prepare(query).unwrap();
-    let mut following = prepared.follow(Run::new()).unwrap();
-    let mut value = Held::Value(Value::Null);
-    let mut quiet = 0;
-    loop {
-        let moved = following.next(NOW).map_err(|e| e.to_string())?;
-        if let Some(e) = moved.error {
-            return Err(e.to_string());
-        }
-        match moved.change {
-            Some(change) => {
-                value = apply(&value, &change).unwrap();
-                quiet = 0;
-            }
-            None if moved.caught_up => quiet += 1,
-            None => {}
-        }
-        if quiet > 4 {
-            return Ok(value.to_value());
-        }
-    }
-}
-
-fn event(before: &str, after: &str, op: &str) -> String {
-    format!("{{\"before\":{before},\"after\":{after},\"op\":\"{op}\",\"ts_ms\":1}}")
-}
-
-const NAMES: &[(&str, &str)] = &[
-    ("format", "debezium"),
-    ("key", "id"),
-    ("type", "struct(id: int, name: text?)"),
-];
+use std::collections::BTreeMap;
 
 /// A topic written by transactions whose records retention has all deleted: the
 /// position is before the last commit marker.
@@ -95,34 +39,6 @@ fn a_position_before_a_commit_marker_goes_on_after_retention() {
         "nothing was lost, at {position:?}: {}",
         opened.err().unwrap()
     );
-}
-
-fn delete_topic(brokers: &str, topic: &str) {
-    let admin: rdkafka::admin::AdminClient<rdkafka::client::DefaultClientContext> =
-        rdkafka::ClientConfig::new()
-            .set("bootstrap.servers", brokers)
-            .create()
-            .unwrap();
-    futures_executor::block_on(admin.delete_topics(&[topic], &rdkafka::admin::AdminOptions::new()))
-        .unwrap();
-}
-
-fn create_named(brokers: &str, topic: &str, partitions: i32) {
-    use rdkafka::admin::*;
-    let admin: AdminClient<rdkafka::client::DefaultClientContext> = rdkafka::ClientConfig::new()
-        .set("bootstrap.servers", brokers)
-        .create()
-        .unwrap();
-    let new = NewTopic::new(topic, partitions, TopicReplication::Fixed(1));
-    for _ in 0..50 {
-        let made =
-            futures_executor::block_on(admin.create_topics([&new], &AdminOptions::new())).unwrap();
-        if made[0].is_ok() {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
-    panic!("not made");
 }
 
 /// Deleted and made again while the run was down, and as long as before.
@@ -331,139 +247,6 @@ fn a_key_written_in_two_ways_is_one_row_followed_or_not() {
     assert!(differ.is_empty(), "{differ:?}");
 }
 
-#[test]
-fn no_message_repeats_a_secret() {
-    let Some(brokers) = brokers() else { return };
-    let topic = create(&brokers, "fx-secret", 1);
-    let try_with = |name: &str, value: serde_json::Value| {
-        let mut config = serde_json::Map::new();
-        config.insert(name.into(), value);
-        let o = Options::at(&format!("kafka://{brokers}/{topic}"))
-            .with("config", serde_json::Value::Object(config));
-        let read = open(o.clone()).err().map(|e| e.0);
-        println!("{name}: {read:?}");
-        read.unwrap_or_default()
-    };
-    let mut leaked = vec![];
-    for (name, value) in [
-        ("sasl.pasword", "hunter2"),
-        ("sasl.password.x", "hunter2"),
-        ("security.protocol", "hunter2"),
-        ("ssl.key.pem", "hunter2"),
-        ("sasl.oauthbearer.client.secret", "hunter2"),
-    ] {
-        if try_with(name, value.into()).contains("hunter2") {
-            leaked.push(name)
-        }
-    }
-    let e = open(Options::at("kafka://user:hunter2@localhost:1/x"))
-        .err()
-        .unwrap()
-        .0;
-    println!("{e}");
-    if e.contains("hunter2") {
-        leaked.push("location")
-    }
-    assert!(leaked.is_empty(), "{leaked:?}");
-}
-
-fn state(dir: &std::path::Path) -> Box<dyn nql::package::StateStore> {
-    struct File(std::path::PathBuf, BTreeMap<(String, Vec<u8>), Vec<u8>>);
-    impl nql::package::StateStore for File {
-        fn load(&mut self) -> nql::package::Result<Vec<nql::maintain::Stored>> {
-            let mem = MEM.lock().unwrap();
-            self.1 = mem.get(&self.0).cloned().unwrap_or_default();
-            Ok(self
-                .1
-                .iter()
-                .map(|((n, k), v)| (n.clone(), k.clone(), v.clone()))
-                .collect())
-        }
-        fn commit(&mut self, changes: Vec<nql::maintain::Entry>) -> nql::package::Result<()> {
-            for c in changes {
-                match c.value {
-                    Some(v) => {
-                        self.1.insert((c.node, c.key), v);
-                    }
-                    None => {
-                        self.1.remove(&(c.node, c.key));
-                    }
-                }
-            }
-            MEM.lock().unwrap().insert(self.0.clone(), self.1.clone());
-            Ok(())
-        }
-    }
-    type Entries = BTreeMap<(String, Vec<u8>), Vec<u8>>;
-    static MEM: std::sync::Mutex<BTreeMap<std::path::PathBuf, Entries>> =
-        std::sync::Mutex::new(BTreeMap::new());
-    Box::new(File(dir.to_path_buf(), BTreeMap::new()))
-}
-
-/// One run of a view kept with a state, until `quiet` steps bring nothing.
-fn run_view(s: &Session, query: &str, sink: &str, name: &str) -> std::result::Result<(), String> {
-    let prepared = s.prepare(query).unwrap();
-    let mut keeping =
-        nql::session::Keeping::new(nql_kafka::package().keep(Options::at(sink)).unwrap());
-    keeping.state = Some(state(std::path::Path::new(name)));
-    let mut kept = prepared
-        .keep(Run::new(), keeping)
-        .map_err(|e| e.to_string())?;
-    let mut quiet = 0;
-    while quiet < 5 {
-        let moved = kept.next(NOW).map_err(|e| e.to_string())?;
-        if let Some(e) = moved.error {
-            return Err(e.to_string());
-        }
-        quiet = if moved.change.is_none() && moved.caught_up {
-            quiet + 1
-        } else {
-            0
-        };
-    }
-    kept.finish().map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-/// A result that changes, kept in a topic with a state, and started again.
-#[test]
-fn an_upsert_topic_goes_on_from_a_state() {
-    let Some(brokers) = brokers() else { return };
-    let topic = create(&brokers, "fx-in", 1);
-    let sink = format!("kafka://{brokers}/{}", unique("fx-out"));
-    let s = session(&brokers, &topic, &[("type", "struct(k: text, n: int)")]);
-    let query = "group(t, by: {k}).{k, total: sum(value.n)}";
-    produce(
-        &brokers,
-        &topic,
-        ["{\"k\":\"a\",\"n\":1}", "{\"k\":\"b\",\"n\":2}"].map(|v| sent(0, v)),
-    );
-    run_view(&s, query, &sink, &topic).unwrap();
-    produce(
-        &brokers,
-        &topic,
-        ["{\"k\":\"a\",\"n\":10}"].map(|v| sent(0, v)),
-    );
-    run_view(&s, query, &sink, &topic).unwrap();
-}
-
-/// NaN and null are two groups, and one record key.
-#[test]
-fn keys_that_json_writes_alike_are_two_records() {
-    let Some(brokers) = brokers() else { return };
-    let topic = create(&brokers, "fx-nan", 1);
-    let sink = unique("fx-out");
-    let s = session(&brokers, &topic, &[("type", "struct(k: text?)")]);
-    produce(
-        &brokers,
-        &topic,
-        ["{\"k\":null}", "{\"k\":\"nan\"}", "{\"k\":\"inf\"}"].map(|v| sent(0, v)),
-    );
-    let query = "group(t.{k: k::float?}, by: {k}).{k, n: count(value)}";
-    println!("{:?}", s.prepare(query).unwrap().run());
-    run_view(&s, query, &format!("kafka://{brokers}/{sink}"), &topic).unwrap();
-}
-
 fn docker(args: &[&str]) {
     assert!(std::process::Command::new("docker")
         .args(args)
@@ -580,66 +363,4 @@ fn encoded_values_inside_arrays_are_decoded() {
     );
     println!("{:?}", s.prepare("t.days").unwrap().run());
     assert!(one.is_ok());
-}
-
-type Kept = std::sync::Arc<std::sync::Mutex<(Option<Held>, Option<Value>)>>;
-
-struct Place(Kept);
-
-impl Replica for Place {
-    fn begin(&mut self, _: &Shape) -> nql::package::Result<Option<Positions>> {
-        Ok(self.0.lock().unwrap().1.clone())
-    }
-    fn reset(&mut self, value: &Held, at: &Positions) -> nql::package::Result<()> {
-        *self.0.lock().unwrap() = (Some(value.clone()), Some(at.clone()));
-        Ok(())
-    }
-    fn apply(
-        &mut self,
-        change: Option<&nql::change::Change>,
-        at: &Positions,
-    ) -> nql::package::Result<()> {
-        let mut kept = self.0.lock().unwrap();
-        if let Some(change) = change {
-            kept.0 = Some(apply(kept.0.as_ref().unwrap(), change).unwrap())
-        }
-        kept.1 = Some(at.clone());
-        Ok(())
-    }
-    fn finish(&mut self) -> nql::package::Result<Written> {
-        Ok(Written { rows: 0, to: None })
-    }
-}
-
-/// The same through a view with a state.
-#[test]
-fn events_that_come_again_do_not_stop_a_view_with_a_state() {
-    let Some(brokers) = brokers() else { return };
-    let topic = create(&brokers, "fx-twice", 1);
-    let c = event("null", "{\"id\":1,\"name\":\"a\"}", "c");
-    produce(&brokers, &topic, [sent(0, &c)]);
-    let s = session(&brokers, &topic, NAMES);
-    let place = Kept::default();
-    let run = || -> std::result::Result<(), String> {
-        let mut keeping = nql::session::Keeping::new(Box::new(Place(place.clone())));
-        keeping.state = Some(state(std::path::Path::new(&topic)));
-        let mut kept = s
-            .prepare("t.name")
-            .unwrap()
-            .keep(Run::new(), keeping)
-            .map_err(|e| e.to_string())?;
-        for _ in 0..15 {
-            let m = kept.next(NOW).map_err(|e| e.to_string())?;
-            if let Some(e) = m.error {
-                return Err(e.to_string());
-            }
-        }
-        Ok(())
-    };
-    run().unwrap();
-    produce(&brokers, &topic, [sent(0, &c)]);
-    println!("unbroken: {:?}", followed(&s, "t.name"));
-    let again = [run(), run()];
-    println!("{again:?}");
-    assert_eq!(again, [Ok(()), Ok(())]);
 }
