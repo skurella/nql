@@ -470,7 +470,7 @@ fn a_read_that_is_over_has_let_go_of_the_file() {
             cancelled += usize::from(locked(&path));
         }
         let mut whole = t.reader.read(&[Vec::new()], request, &Run::new()).unwrap();
-        while let Some(batch) = whole.next() {
+        for batch in whole.by_ref() {
             batch.unwrap();
         }
         ended += usize::from(locked(&path));

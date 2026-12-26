@@ -288,3 +288,49 @@ fn the_reads_of_a_run_see_one_snapshot() {
         .batch_execute("SET lock_timeout = '2s'; DROP TABLE t")
         .unwrap();
 }
+
+/// A read that is over, its run too, holds no lock: what drops or cancels it
+/// may replace the table at once.
+#[test]
+fn a_read_that_is_over_has_let_go_of_the_table() {
+    // No autovacuum, whose lock would be taken for a reader's.
+    let sql = "CREATE TABLE t (id int4 PRIMARY KEY) WITH (autovacuum_enabled = false);
+               INSERT INTO t SELECT generate_series(1, 20000);";
+    let Some(db) = TestDatabase::new("release", sql) else {
+        return;
+    };
+    let t = table(&db.open(), "t");
+    let mut other = db.client();
+    let mut locked = || {
+        other
+            .batch_execute("BEGIN; LOCK TABLE t IN ACCESS EXCLUSIVE MODE NOWAIT; ROLLBACK")
+            .map_err(|_| other.batch_execute("ROLLBACK").unwrap())
+            .is_err()
+    };
+    let read = |run: &Run| {
+        t.reader
+            .read(&[Vec::new()], &Request::default(), run)
+            .unwrap()
+    };
+    let mut times = 0;
+    for _ in 0..20 {
+        let mut half = read(&Run::new());
+        half.next().unwrap().unwrap();
+        drop(half);
+        times += usize::from(locked());
+
+        let run = Run::new();
+        let mut stopped = read(&run);
+        stopped.next().unwrap().unwrap();
+        run.cancel();
+        assert!(stopped.next().unwrap().is_err());
+        run.end();
+        times += usize::from(locked());
+
+        let run = Run::new();
+        assert_eq!(read(&run).collect_rows().unwrap().len(), 20_000);
+        run.end();
+        times += usize::from(locked());
+    }
+    assert_eq!(times, 0, "times the table was still locked, of 60");
+}
