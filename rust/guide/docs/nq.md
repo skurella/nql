@@ -76,12 +76,12 @@ customers
   orders   → list(orders)
 
 employees
-  id            integer
-  name          text
-  title         text
-  manager_id    integer?
-  manager     → employees?
-  employees   → list(employees)
+  id                      integer
+  name                    text
+  title                   text
+  manager_id              integer?
+  manager               → employees?
+  employees_by_manager  → list(employees)
 
 order_items
   order_id      integer
@@ -106,7 +106,7 @@ products
   price          numeric
   order_items  → list(order_items)
 $ nq schema app.ndjson
-it, app: list(dynamic?)
+it, app: list(dynamic)
   fields:
     ts       text
     level    text
