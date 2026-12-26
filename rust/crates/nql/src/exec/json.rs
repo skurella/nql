@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use crate::types::element::Element;
+use crate::types::element::Kind;
 use crate::types::ty::NqlType;
 use crate::types::value::{format_float, Value};
 
@@ -12,7 +12,7 @@ use crate::types::value::{format_float, Value};
 /// `NaN`; text escaped as `ensure_ascii` does.
 pub fn format_result_json(value: &Value, ty: &NqlType) -> String {
     let mut out = String::new();
-    write_value(&mut out, value, ty, 0, 0);
+    write_value(&mut out, value, ty, 0);
     out
 }
 
@@ -23,35 +23,27 @@ fn newline(out: &mut String, indent: usize) {
     }
 }
 
-/// Writes `value` at list level `level` of `ty`'s cardinality, nested
-/// `indent` levels deep.
-fn write_value(out: &mut String, value: &Value, ty: &NqlType, level: usize, indent: usize) {
-    if level < ty.cardinality.len() {
-        match value {
-            Value::Null => out.push_str("null"),
-            Value::List(items) => {
-                if items.is_empty() {
-                    out.push_str("[]");
-                    return;
-                }
-                out.push('[');
-                for (index, item) in items.iter().enumerate() {
-                    if index > 0 {
-                        out.push(',');
-                    }
-                    newline(out, indent + 1);
-                    write_value(out, item, ty, level + 1, indent + 1);
-                }
-                newline(out, indent);
-                out.push(']');
-            }
-            other => panic!("expected a list at level {level}, got {other:?}"),
-        }
-        return;
-    }
-    match (value, &ty.element) {
+/// Writes `value`, of type `ty`, nested `indent` levels deep.
+fn write_value(out: &mut String, value: &Value, ty: &NqlType, indent: usize) {
+    match (value, &ty.kind) {
         (Value::Null, _) => out.push_str("null"),
-        (Value::Struct(values), Element::Struct(struct_type)) => {
+        (Value::List(items), Kind::List(list)) => {
+            if items.is_empty() {
+                out.push_str("[]");
+                return;
+            }
+            out.push('[');
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                newline(out, indent + 1);
+                write_value(out, item, &list.item, indent + 1);
+            }
+            newline(out, indent);
+            out.push(']');
+        }
+        (Value::Struct(values), Kind::Struct(struct_type)) => {
             if values.is_empty() {
                 out.push_str("{}");
                 return;
@@ -71,7 +63,7 @@ fn write_value(out: &mut String, value: &Value, ty: &NqlType, level: usize, inde
                 newline(out, indent + 1);
                 write_text(out, name);
                 out.push_str(": ");
-                write_value(out, field_value, field_type, 0, indent + 1);
+                write_value(out, field_value, field_type, indent + 1);
             }
             newline(out, indent);
             out.push('}');
@@ -90,6 +82,7 @@ fn write_value(out: &mut String, value: &Value, ty: &NqlType, level: usize, inde
             }
         }
         (Value::Text(text), _) => write_text(out, text),
+        (Value::Type(t), _) => write_text(out, &t.to_string()),
         (other, _) => panic!("cannot write {other:?} as JSON"),
     }
 }

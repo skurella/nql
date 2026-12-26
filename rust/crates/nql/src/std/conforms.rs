@@ -2,8 +2,8 @@
 //! `python/tests/type_checked_executor.py`, kept here so C5's checked
 //! executor can use it too.
 
-use crate::types::element::Element;
-use crate::types::ty::{is_optional_at, NqlType};
+use crate::types::element::Kind;
+use crate::types::ty::NqlType;
 use crate::types::value::Value;
 
 /// Why `value` does not have type `ty`, or None if it does. Null may appear
@@ -21,6 +21,7 @@ fn is_value_of(name: &str, value: &Value) -> bool {
         "float" => matches!(value, Value::Float(_)),
         "bool" => matches!(value, Value::Bool(_)),
         "text" | "timestamp" => matches!(value, Value::Text(_)),
+        "type" => matches!(value, Value::Type(_)),
         other => panic!("no value class for primitive {other:?}"),
     }
 }
@@ -30,19 +31,21 @@ fn check(value: &Value, ty: &NqlType, level: usize) -> Option<String> {
         return None;
     }
     if let Value::Null = value {
-        if is_optional_at(ty, level) {
+        if ty.optional {
             return None;
         }
         return Some(format!("null at level {level} of a non-optional"));
     }
-    if level < ty.cardinality.len() {
-        let Value::List(items) = value else {
-            return Some(format!("expected a list at level {level}, got {value:?}"));
-        };
-        return items.iter().find_map(|item| check(item, ty, level + 1));
-    }
-    match &ty.element {
-        Element::Struct(struct_type) => {
+    match &ty.kind {
+        Kind::List(list) => {
+            let Value::List(items) = value else {
+                return Some(format!("expected a list at level {level}, got {value:?}"));
+            };
+            items
+                .iter()
+                .find_map(|item| check(item, &list.item, level + 1))
+        }
+        Kind::Struct(struct_type) => {
             let names: Vec<&str> = struct_type.fields.iter().map(|f| f.name.as_str()).collect();
             let Value::Struct(values) = value else {
                 return Some(format!("expected struct with {names:?}, got {value:?}"));
@@ -59,7 +62,7 @@ fn check(value: &Value, ty: &NqlType, level: usize) -> Option<String> {
                         .map(|problem| format!("{}: {problem}", field.name))
                 })
         }
-        Element::Primitive(primitive) => {
+        Kind::Primitive(primitive) => {
             if is_value_of(primitive.name(), value) {
                 None
             } else {

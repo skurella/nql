@@ -6,7 +6,6 @@ pub mod plan;
 pub mod syntax;
 pub mod types;
 
-#[cfg(feature = "exec")]
 pub mod exec;
 #[cfg(feature = "std")]
 #[path = "std/mod.rs"]

@@ -1,12 +1,10 @@
-//! Binding a call's arguments to the parameters of the function it calls
-//! (`planner/arguments.py`).
+//! Which parameters a call binds, by how it is written (`planner/arguments.py`).
 
-use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 
 use crate::error::{ErrorKind, NqlError};
-use crate::plan::functions::{Default as ParameterDefault, ListFunction};
-use crate::syntax::ast::{self, AstId, Expression, Field};
+use crate::plan::functions::{positional_parameter_count, Function, Parameter, PassedBy};
+use crate::syntax::ast;
 use crate::syntax::pychar::py_repr_str;
 use crate::syntax::span::Span;
 
@@ -14,111 +12,93 @@ fn annotation_error(message: String, span: Span) -> NqlError {
     NqlError::new(ErrorKind::Annotation, message, span)
 }
 
-/// The call's argument for each of `function`'s parameters: positional
-/// arguments in order, named ones by name, and a synthesized argument for a
-/// named parameter the call leaves out. Checks, in this order, for a
-/// duplicate named argument, a named argument the function does not have,
-/// and the number of positional arguments.
-pub fn bind_arguments<'a>(
-    node: &'a ast::Call,
-    function: &dyn ListFunction,
-) -> Result<HashMap<&'static str, Cow<'a, Expression>>, NqlError> {
+/// The parameters of `function` that a call binds, one list of its
+/// `signatures_parameters`. The call is at `span` and gives `positional_count`
+/// arguments by position and the `named` ones by name. The call is an error,
+/// checked in this order, if it names an argument twice, if it names a
+/// parameter the function does not take by name, or if no list has
+/// `positional_count` parameters passed by position.
+pub fn call_parameters(
+    function: &dyn Function,
+    positional_count: usize,
+    named: &[ast::NamedArgument],
+    span: Span,
+) -> Result<Vec<Parameter>, NqlError> {
     // Check for duplicate named arguments.
     let mut seen: HashSet<&str> = HashSet::new();
-    for named_arg in &node.named_args {
-        if !seen.insert(&named_arg.name) {
+    for named_argument in named {
+        if !seen.insert(&named_argument.name) {
             return Err(annotation_error(
-                format!("duplicate argument {}", py_repr_str(&named_arg.name)),
-                named_arg.span,
+                format!("duplicate argument {}", py_repr_str(&named_argument.name)),
+                named_argument.span,
             ));
         }
     }
 
-    // Check that each named argument names a named parameter.
-    for named_arg in &node.named_args {
-        let known = function
-            .named_parameters()
+    // Check that each named argument names a parameter passed by name; one
+    // passed by position says so.
+    let lists = function.signatures_parameters();
+    let names_of = |passed_by: PassedBy| -> HashSet<&str> {
+        lists
             .iter()
-            .any(|parameter| parameter.parameter.name == named_arg.name);
-        if !known {
+            .flat_map(|list| list.iter())
+            .filter(|p| p.passed_by == passed_by)
+            .map(|p| p.name)
+            .collect()
+    };
+    let named_names = names_of(PassedBy::Name);
+    let positional_names = names_of(PassedBy::Position);
+    for named_argument in named {
+        let name = named_argument.name.as_str();
+        if positional_names.contains(name) {
+            return Err(annotation_error(
+                format!(
+                    "parameter {} of function {} is passed by position",
+                    py_repr_str(name),
+                    py_repr_str(function.name())
+                ),
+                named_argument.span,
+            ));
+        }
+        if !named_names.contains(name) {
             return Err(annotation_error(
                 format!(
                     "function {} has no parameter {}",
-                    py_repr_str(&node.name),
-                    py_repr_str(&named_arg.name)
+                    py_repr_str(function.name()),
+                    py_repr_str(name)
                 ),
-                named_arg.span,
+                named_argument.span,
             ));
         }
     }
 
-    // Check the number of positional arguments; the text says "positional"
-    // only where the function also takes named arguments.
-    let positional = function.positional_parameters();
-    if node.args.len() != positional.len() {
-        let kind = if function.named_parameters().is_empty() {
-            "argument"
-        } else {
-            "positional argument"
-        };
-        let plural = if positional.len() == 1 { "" } else { "s" };
-        return Err(annotation_error(
-            format!(
-                "function {} takes {} {kind}{plural}, got {}",
-                py_repr_str(&node.name),
-                positional.len(),
-                node.args.len()
-            ),
-            node.span,
-        ));
+    // Take a list for the number of arguments given by position.
+    if let Some(list) = lists
+        .iter()
+        .find(|list| positional_parameter_count(list) == positional_count)
+    {
+        return Ok(list.to_vec());
     }
 
-    // Bind the positional arguments in order and the named ones by name,
-    // synthesizing the default of a named parameter the call leaves out.
-    let mut arguments: HashMap<&'static str, Cow<'a, Expression>> = HashMap::new();
-    for (parameter, argument) in positional.iter().zip(&node.args) {
-        arguments.insert(parameter.name, Cow::Borrowed(argument));
-    }
-    for parameter in function.named_parameters() {
-        let given = node
-            .named_args
-            .iter()
-            .find(|named_arg| named_arg.name == parameter.parameter.name);
-        let argument = match given {
-            Some(named_arg) => Cow::Borrowed(&*named_arg.expr),
-            None => Cow::Owned(default_argument(parameter.default, node.span)),
-        };
-        arguments.insert(parameter.parameter.name, argument);
-    }
-    Ok(arguments)
-}
-
-/// The argument a call that leaves out a parameter gets, at the call's span.
-/// Its nodes are synthetic: the builder never records them.
-fn default_argument(default: ParameterDefault, span: Span) -> Expression {
-    let synthetic = AstId::SYNTHETIC;
-    match default {
-        ParameterDefault::AllFields => Expression::Struct(ast::Struct::new(
-            synthetic,
-            span,
-            vec![Field::Star(ast::Star::new(synthetic, span))],
-            None,
-        )),
-        // Built for binding only: `group` lowers a left-out `into:` itself,
-        // to its group node's `value` field.
-        ParameterDefault::ItAsValue => {
-            let it = Expression::NameRef(ast::NameRef::new(synthetic, span, ast::IT.to_string()));
-            Expression::Struct(ast::Struct::new(
-                synthetic,
-                span,
-                vec![Field::Named(ast::NamedField::new(
-                    synthetic,
-                    span,
-                    "value".to_string(),
-                    it,
-                ))],
-                None,
-            ))
-        }
-    }
+    // The text says "positional" only where the function also takes named
+    // arguments.
+    let counts: BTreeSet<usize> = lists
+        .iter()
+        .map(|list| positional_parameter_count(list))
+        .collect();
+    let kind = if named_names.is_empty() {
+        "argument"
+    } else {
+        "positional argument"
+    };
+    let plural = if counts.iter().eq([1].iter()) { "" } else { "s" };
+    let counts: Vec<String> = counts.iter().map(usize::to_string).collect();
+    Err(annotation_error(
+        format!(
+            "function {} takes {} {kind}{plural}, got {positional_count}",
+            py_repr_str(function.name()),
+            counts.join(" or ")
+        ),
+        span,
+    ))
 }

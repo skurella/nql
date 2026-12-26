@@ -48,6 +48,12 @@ pub enum Tok<'a> {
     Comma,
     Colon,
     Dot,
+    /// Postfix `?`.
+    Question,
+    /// `::`.
+    Cast,
+    /// `::?`.
+    CastIf,
 }
 
 /// A character no terminal starts with, or an unterminated text literal's
@@ -141,7 +147,9 @@ impl<'a> Lexer<'a> {
             state: self.state,
         };
         probe.skip_ignored();
-        probe.rest().starts_with(':')
+        // A `::` is a cast, not the colon of a name.
+        let rest = probe.rest();
+        rest.starts_with(':') && !rest.starts_with("::")
     }
 
     fn finish(&mut self, start: usize, tok: Tok<'a>) -> Item<'a> {
@@ -157,6 +165,7 @@ impl<'a> Lexer<'a> {
                 | Tok::RBracket
                 | Tok::RBrace
                 | Tok::Bang
+                | Tok::Question
         );
         self.prev_is_dot = tok == Tok::Dot;
         self.prev_is_operator = matches!(
@@ -169,6 +178,8 @@ impl<'a> Lexer<'a> {
                 | Tok::Percent
                 | Tok::Coalesce
                 | Tok::Compare(_)
+                | Tok::Cast
+                | Tok::CastIf
         );
         self.state.last_end.set(self.cp);
         self.state.any_token.set(true);
@@ -325,6 +336,7 @@ impl<'a> Lexer<'a> {
             });
         }
         let second = rest.chars().nth(1);
+        let third = rest.chars().nth(2);
         let (tok, len) = match (first, second) {
             ('=', Some('>')) => (Tok::Arrow, 2),
             ('=', _) => (Tok::Compare("="), 1),
@@ -335,6 +347,9 @@ impl<'a> Lexer<'a> {
             ('>', Some('=')) => (Tok::Compare(">="), 2),
             ('>', _) => (Tok::Compare(">"), 1),
             ('?', Some('?')) => (Tok::Coalesce, 2),
+            ('?', _) => (Tok::Question, 1),
+            (':', Some(':')) if third == Some('?') => (Tok::CastIf, 3),
+            (':', Some(':')) => (Tok::Cast, 2),
             ('/', Some('/')) => (Tok::SlashSlash, 2),
             ('/', _) => (Tok::Slash, 1),
             ('|', _) => (Tok::Pipe, 1),
@@ -409,6 +424,11 @@ mod tests {
         assert_eq!(lex("a/ /b")[1..3], [Tok::Slash, Tok::Slash]);
         assert_eq!(lex("a=>b")[1], Tok::Arrow);
         assert_eq!(lex("a??b")[1], Tok::Coalesce);
+        assert_eq!(lex("a???")[1..], [Tok::Coalesce, Tok::Question]);
+        assert_eq!(lex("a::b")[1], Tok::Cast);
+        assert_eq!(lex("a::?b")[1], Tok::CastIf);
+        assert_eq!(lex("true::int")[..2], [Tok::True, Tok::Cast]);
+        assert_eq!(lex("x::not")[2], Tok::Ident("not"));
         assert_eq!(
             lex("<= >= < > ="),
             [
@@ -458,8 +478,6 @@ mod tests {
     #[test]
     fn unexpected_characters() {
         assert_eq!(lex_err("1 $").span, Span::new(2, 3));
-        assert_eq!(lex_err("?").ch, '?');
-        assert_eq!(lex_err("x ? y").span, Span::new(2, 3));
         assert_eq!(lex_err("'a'").ch, '\'');
     }
 

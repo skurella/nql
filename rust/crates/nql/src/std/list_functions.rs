@@ -1,14 +1,18 @@
 //! `group`, `flatten` and `has_value`: the list functions of
 //! `functions/declarations.py` that are not aggregates.
 
+use std::sync::Arc;
+
 use crate::error::{singleton_message, ErrorKind, NqlError};
-use crate::plan::functions::{Call, Default, ListFunction, NamedParameter, Parameter};
-use crate::plan::node::{NodeId, NodeKind};
+use crate::plan::functions::{Call, Default, Function, Parameter};
+use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::syntax::pychar::py_repr_str;
 use crate::syntax::span::Span;
 use crate::types::cardinality::{Alignment, Axis, Minted};
-use crate::types::element::{Element, FieldDef, StructType};
+use crate::types::element::{FieldDef, PrimitiveType, StructType};
 use crate::types::ty::{
-    effective_field_type, is_optional_at, is_optional_from, struct_element, NqlType,
+    cardinality_of, effective_field_type, element_kind, element_of, is_optional_at, list_depth,
+    outermost_optional_depth, struct_element, wrap, NqlType,
 };
 
 fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {
@@ -19,32 +23,40 @@ fn unsupported_error(message: impl Into<String>, span: Span) -> NqlError {
     NqlError::new(ErrorKind::Unsupported, message, span)
 }
 
-static GROUP_POSITIONAL: [Parameter; 1] = [Parameter::value("input")];
-static GROUP_NAMED: [NamedParameter; 2] = [
-    NamedParameter {
-        parameter: Parameter::function("by", "{status}"),
-        default: Default::AllFields,
-    },
-    NamedParameter {
-        parameter: Parameter::function("into", "{n: count(it)}"),
-        default: Default::ItAsValue,
-    },
-];
+/// `node`, or the value a projection step `node` gives, through every
+/// projection: `x.(it)` gives `x`'s values.
+fn projected_value(plan: &Plan, mut node: NodeId) -> NodeId {
+    while let NodeKind::Projection { value, .. } = plan.kind(node) {
+        node = *value;
+    }
+    node
+}
 
 /// Partitions the immediate elements of its input by a key, `group`.
-pub struct GroupFunction;
+pub struct GroupFunction {
+    parameters: Vec<Parameter>,
+}
 
-impl ListFunction for GroupFunction {
+impl GroupFunction {
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> GroupFunction {
+        GroupFunction {
+            parameters: vec![
+                Parameter::positional("input", None),
+                Parameter::named("by", Default::AllFields, "{status}"),
+                Parameter::named("into", Default::ItAsValue, "{n: count(it)}"),
+            ],
+        }
+    }
+}
+
+impl Function for GroupFunction {
     fn name(&self) -> &str {
         "group"
     }
 
-    fn positional_parameters(&self) -> &[Parameter] {
-        &GROUP_POSITIONAL
-    }
-
-    fn named_parameters(&self) -> &[NamedParameter] {
-        &GROUP_NAMED
+    fn signatures_parameters(&self) -> Vec<&[Parameter]> {
+        vec![&self.parameters]
     }
 
     /// `group(x, by: {k1, k2})`. The `by:` struct is the key: it is
@@ -69,33 +81,34 @@ impl ListFunction for GroupFunction {
     /// evaluated once per group, with the key fields in scope and kept
     /// before its own, `it` the group's elements, and the elements' fields
     /// in scope as lists (docs/language/group.md).
-    fn build(&self, call: &mut dyn Call) -> Result<NodeId, NqlError> {
+    fn build(self: Arc<Self>, call: &mut dyn Call) -> Result<NodeId, NqlError> {
         let input_lqp = call.argument("input")?.node;
         let input_type = call.plan().ty(input_lqp).clone();
-        let Element::Struct(input_struct) = &input_type.element else {
+        let Some(input_struct) = element_kind(&input_type).as_struct() else {
             return Err(annotation_error("group requires a struct", call.span()));
         };
-        let input_cardinality = &input_type.cardinality;
         let context = call.context();
-        if input_cardinality.len() <= context.len() {
+        if list_depth(&input_type) <= context.len() {
             return Err(annotation_error(
                 singleton_message("group", &context),
                 call.span(),
             ));
         }
-        if input_cardinality.len() > context.len() + 1 {
+        if list_depth(&input_type) > context.len() + 1 {
             return Err(annotation_error(
                 "group takes struct elements, but each element here is a list; \
                  flatten first: group(flatten(...), ...)",
                 call.span(),
             ));
         }
-        if is_optional_from(&input_type, context.len()) {
+        if element_of(&input_type).optional {
             return Err(unsupported_error(
-                "group of an optional list or optional elements is not supported yet",
+                "group of a list with optional elements is not supported yet",
                 call.span(),
             ));
         }
+        // Of an optional list, the groups are null where the list is.
+        let optional_list = is_optional_at(&input_type, context.len());
 
         // Evaluate the key per element.
         let key_lqp = call.apply_argument("by", input_lqp, None)?;
@@ -115,17 +128,26 @@ impl ListFunction for GroupFunction {
         // language: such a key could be computed fine. It guards against a
         // key that silently replaces the element field the user meant to
         // keep. The key's plan decides, however it is spelled: `grade`,
-        // `it.grade`, or a sibling that reads it.
+        // `it.grade`, `it.(grade)`, or a sibling that reads it.
         let key_fields = match call.plan().kind(key_lqp) {
-            NodeKind::Projection { fields, .. } => fields.clone(),
-            other => panic!("the key is a projection, not {other:?}"),
+            NodeKind::Struct { fields } => fields.clone(),
+            // `by: {}`, the struct `{}` lifted to the elements.
+            NodeKind::Lift { producer, .. }
+                if matches!(call.plan().kind(*producer), NodeKind::Struct { fields } if fields.is_empty()) =>
+            {
+                Vec::new()
+            }
+            other => panic!("a group key that is not a struct: {other:?}"),
         };
         for (name, key_field) in &key_fields {
-            let is_element_field = match call.plan().kind(*key_field) {
+            let plan = call.plan();
+            let is_element_field = match plan.kind(projected_value(plan, *key_field)) {
                 NodeKind::FieldAccess {
                     producer,
                     field_name,
-                } => *producer == input_lqp && field_name == name,
+                } if field_name == name => {
+                    projected_value(plan, *producer) == projected_value(plan, input_lqp)
+                }
                 _ => false,
             };
             if input_struct.has_field(name) && !is_element_field {
@@ -133,7 +155,7 @@ impl ListFunction for GroupFunction {
                     format!(
                         "group key {} is not a pure field reference; give the key \
                          another name, e.g. {{k: ...}}",
-                        crate::syntax::pychar::py_repr_str(name)
+                        py_repr_str(name)
                     ),
                     call.function_span("by", name),
                 ));
@@ -142,37 +164,38 @@ impl ListFunction for GroupFunction {
 
         // The group node keeps the key whole, next to `value`, whose rows
         // drop the fields the key carries.
-        let value_type = NqlType::new(
-            Element::Struct(StructType::new(
-                input_struct
-                    .fields
-                    .iter()
-                    .filter(|f| !key_struct.has_field(&f.name))
-                    .cloned()
-                    .collect(),
-            )),
-            vec![Axis::new(Alignment::minted(Minted::Value), false)],
+        let kept = input_struct
+            .fields
+            .iter()
+            .filter(|f| !key_struct.has_field(&f.name))
+            .cloned()
+            .collect();
+        let value_type = NqlType::list(
+            Alignment::minted(Minted::Value),
+            NqlType::structure(kept, false),
             false,
         );
         // The groups partition the input's elements, once per row of the
         // context.
         let mut output_cardinality = context.clone();
-        output_cardinality.push(Axis::new(Alignment::minted(Minted::Groups), false));
-        let key_whole_type = NqlType::new(Element::Struct(key_struct.clone()), Vec::new(), false);
-        let group_struct = StructType::new(vec![
-            FieldDef::new("key", key_whole_type.clone()),
-            FieldDef::new("value", value_type.clone()),
-        ]);
+        output_cardinality.push(Axis::new(
+            Alignment::minted(Minted::Groups),
+            optional_list,
+        ));
+        let key_whole_type = NqlType::new(key_struct.clone(), false);
+        let group_struct = NqlType::structure(
+            vec![
+                FieldDef::new("key", key_whole_type.clone()),
+                FieldDef::new("value", value_type.clone()),
+            ],
+            false,
+        );
         let group_lqp = call.add(
             NodeKind::GroupBy {
                 input: input_lqp,
                 key: key_lqp,
             },
-            NqlType::new(
-                Element::Struct(group_struct),
-                output_cardinality.clone(),
-                false,
-            ),
+            wrap(group_struct, &output_cardinality),
         );
         let group_type = call.plan().ty(group_lqp).clone();
         let group_key_type = effective_field_type(&key_whole_type, &group_type);
@@ -183,6 +206,10 @@ impl ListFunction for GroupFunction {
             },
             group_key_type.clone(),
         );
+        // No query text produced the group node or its `key` read: they span
+        // the call.
+        call.set_span(group_lqp, call.span());
+        call.set_span(group_key_lqp, call.span());
         let group_value_lqp = call.add(
             NodeKind::FieldAccess {
                 producer: group_lqp,
@@ -211,6 +238,8 @@ impl ListFunction for GroupFunction {
         // A left-out `into:` is `{value: it}`: the group's elements.
         let (into_fields, into_field_lqps): (Vec<FieldDef>, Vec<(String, NodeId)>) =
             if call.uses_default_argument("into") {
+                // No query text produced the `value` read either.
+                call.set_span(group_value_lqp, call.span());
                 (
                     vec![FieldDef::new("value", value_type.clone())],
                     vec![("value".to_string(), group_value_lqp)],
@@ -238,10 +267,7 @@ impl ListFunction for GroupFunction {
                     // cannot write them again.
                     if key_struct.has_field(into_name) {
                         return Err(annotation_error(
-                            format!(
-                                "duplicate field {}",
-                                crate::syntax::pychar::py_repr_str(into_name)
-                            ),
+                            format!("duplicate field {}", py_repr_str(into_name)),
                             call.function_span("into", into_name),
                         ));
                     }
@@ -250,104 +276,139 @@ impl ListFunction for GroupFunction {
                 }
                 (into_struct.fields.clone(), into_field_lqps)
             };
-        let mut fields = key_struct.fields.clone();
-        fields.extend(into_fields);
-        let mut projection_fields = key_field_lqps;
-        projection_fields.extend(into_field_lqps);
+
+        // One struct per group; without fields, the struct `{}` lifted to the
+        // groups.
+        let mut struct_fields = key_struct.fields.clone();
+        struct_fields.extend(into_fields);
+        let output_struct = NqlType::structure(struct_fields, false);
+        let output_type = wrap(output_struct, &output_cardinality);
+        let mut output_fields = key_field_lqps;
+        output_fields.extend(into_field_lqps);
+        if output_fields.is_empty() {
+            let empty = call.add(
+                NodeKind::Struct {
+                    fields: output_fields,
+                },
+                NqlType::new(StructType::new(Vec::new()), false),
+            );
+            call.set_span(empty, call.span());
+            return Ok(call.add(
+                NodeKind::Lift {
+                    producer: empty,
+                    donor: group_lqp,
+                    zip_depth: 0,
+                    depth: output_cardinality.len(),
+                },
+                output_type,
+            ));
+        }
         Ok(call.add(
-            NodeKind::Projection {
-                fields: projection_fields,
-                input: Some(group_lqp),
+            NodeKind::Struct {
+                fields: output_fields,
             },
-            NqlType::new(
-                Element::Struct(StructType::new(fields)),
-                output_cardinality,
-                false,
-            ),
+            output_type,
         ))
     }
 }
 
-static FLATTEN_POSITIONAL: [Parameter; 1] = [Parameter::value("input")];
-
 /// Concatenates every axis of its input past K into one list, `flatten`.
-pub struct FlattenFunction;
+pub struct FlattenFunction {
+    parameters: Vec<Parameter>,
+}
 
-impl ListFunction for FlattenFunction {
+impl FlattenFunction {
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> FlattenFunction {
+        FlattenFunction {
+            parameters: vec![Parameter::positional("input", None)],
+        }
+    }
+}
+
+impl Function for FlattenFunction {
     fn name(&self) -> &str {
         "flatten"
     }
 
-    fn positional_parameters(&self) -> &[Parameter] {
-        &FLATTEN_POSITIONAL
+    fn signatures_parameters(&self) -> Vec<&[Parameter]> {
+        vec![&self.parameters]
     }
 
-    /// `flatten(x)` concatenates every axis of `x` past the enclosing
-    /// context K into one list, with a fresh alignment, once per row of K.
-    /// `x` needs at least two axes past K: with one it is already a list per
-    /// row of K, and there is nothing to flatten.
+    /// `flatten(x)` concatenates every axis of `x` past the enclosing context
+    /// K into one list, with a fresh alignment, once per row of K. `x` needs
+    /// at least two axes past K: with one it is already a list per row of K,
+    /// and there is nothing to flatten.
     ///
     /// - top level, `flatten(degrees.years.modules)`: `(D, Y, M)` -> `(F,)`
     /// - `degrees.{m: flatten(years.modules)}`: K = `(D,)`, `(D, Y, M)` -> `(D, F)`
     /// - error: `flatten(students)`, one axis past K
-    fn build(&self, call: &mut dyn Call) -> Result<NodeId, NqlError> {
+    fn build(self: Arc<Self>, call: &mut dyn Call) -> Result<NodeId, NqlError> {
         let input_lqp = call.argument("input")?.node;
         let input_type = call.plan().ty(input_lqp).clone();
-        let context = call.context();
-        if input_type.cardinality.len() - context.len().min(input_type.cardinality.len()) < 2 {
+        let mut cardinality = call.context();
+        if list_depth(&input_type) < cardinality.len() + 2 {
             return Err(annotation_error(
                 "flatten input has nothing to flatten beneath the enclosing context; \
                  it needs a nested list",
                 call.span(),
             ));
         }
-        // An optional list is not supported yet; a null inner list adds no
-        // elements.
-        if is_optional_at(&input_type, context.len()) {
-            return Err(unsupported_error(
-                "flatten of an optional list is not supported yet",
-                call.span(),
-            ));
-        }
+        // Of an optional list, the result is null where the list is; a null
+        // inner list adds no elements.
+        let optional_list = is_optional_at(&input_type, cardinality.len());
         // Concatenating keeps the elements as they are.
-        let mut cardinality = context;
-        cardinality.push(Axis::new(Alignment::minted(Minted::Rows), false));
+        cardinality.push(Axis::new(Alignment::minted(Minted::Rows), optional_list));
         Ok(call.add(
             NodeKind::Flatten { input: input_lqp },
-            NqlType::new(input_type.element.clone(), cardinality, input_type.optional),
+            wrap(element_of(&input_type).clone(), &cardinality),
         ))
     }
 }
 
-static HAS_VALUE_POSITIONAL: [Parameter; 1] = [Parameter::value("operand")];
-
 /// `has_value(x)`: whether `x` is present.
-pub struct HasValueFunction;
+pub struct HasValueFunction {
+    parameters: Vec<Parameter>,
+}
 
-impl ListFunction for HasValueFunction {
+impl HasValueFunction {
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> HasValueFunction {
+        HasValueFunction {
+            parameters: vec![Parameter::positional("operand", None)],
+        }
+    }
+}
+
+impl Function for HasValueFunction {
     fn name(&self) -> &str {
         "has_value"
     }
 
-    fn positional_parameters(&self) -> &[Parameter] {
-        &HAS_VALUE_POSITIONAL
+    fn signatures_parameters(&self) -> Vec<&[Parameter]> {
+        vec![&self.parameters]
     }
 
-    /// `has_value(x)` tests `x` once per row of the enclosing context K, and
-    /// does not lift over a list: for `ys: list(int)?`, `has_value(ys)` is
-    /// one bool.
-    fn build(&self, call: &mut dyn Call) -> Result<NodeId, NqlError> {
+    /// `has_value(x)` tests the outermost `?` of `x` going inward from the
+    /// enclosing context K: once per row of K where `x` is optional there, or
+    /// on a list that is not optional, once per value at its first optional
+    /// level. For `ys: list(int)?`, `has_value(ys)` is one bool; for
+    /// `marks: list(int?)`, one bool per mark.
+    fn build(self: Arc<Self>, call: &mut dyn Call) -> Result<NodeId, NqlError> {
         let operand = call.argument("operand")?.node;
-        let context = call.context();
-        if !is_optional_at(call.plan().ty(operand), context.len()) {
+        let depth = call.context().len();
+        let Some(resolved_depth) = outermost_optional_depth(call.plan().ty(operand), depth) else {
             return Err(annotation_error(
                 "has_value needs an optional value",
                 call.span(),
             ));
-        }
+        };
+        let mut cardinality = cardinality_of(call.plan().ty(operand));
+        cardinality.truncate(resolved_depth);
+        let element = NqlType::new(PrimitiveType::bool(), false);
         Ok(call.add(
             NodeKind::HasValue { operand },
-            NqlType::new(Element::bool(), context, false),
+            wrap(element, &cardinality),
         ))
     }
 }

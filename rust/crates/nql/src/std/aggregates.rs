@@ -1,4 +1,4 @@
-//! The aggregates of `python/nql/functions/builtins.py` (`count`, `single`,
+//! The aggregates of `python/nql/functions/default_catalog.py` (`count`, `single`,
 //! `sum`, `min`, `max`, `avg`, `any`, `all`) and the declarations they are
 //! made with (`ScalarAggregateFunction`, `CountFunction`, `SingleFunction` of
 //! `declarations.py`).
@@ -11,7 +11,7 @@ use crate::plan::functions::{
     NoSignature, Signature,
 };
 use crate::types::element::PrimitiveType;
-use crate::types::ty::NqlType;
+use crate::types::ty::{element_kind, element_of, list_depth, NqlType};
 use crate::types::value::Value;
 
 use super::types::{float, int};
@@ -39,7 +39,7 @@ impl ScalarAggregate {
         optional_result: bool,
         takes_error_elements: bool,
     ) -> ScalarAggregate {
-        check_signatures(name, &signatures, 1);
+        check_signatures(name, &signatures, 1, Some(1));
         ScalarAggregate {
             name: name.to_string(),
             signatures,
@@ -65,11 +65,7 @@ impl Aggregate for ScalarAggregate {
     ) -> Result<AggregateSignature, String> {
         // The declared signature for the element type, with the fewest
         // implicit conversions.
-        let declared = match choose_signature(
-            &self.signatures,
-            std::slice::from_ref(&element.element),
-            types,
-        ) {
+        let declared = match choose_signature(&self.signatures, &[element_kind(element)], types) {
             Ok(choice) => &self.signatures[choice.index],
             Err(NoSignature::NoneFits) => {
                 return Err(format!(
@@ -86,20 +82,20 @@ impl Aggregate for ScalarAggregate {
             }
         };
         // Each element is a scalar that is not optional.
-        if !element.cardinality.is_empty() {
+        if list_depth(element) > 0 {
             return Err(format!(
                 "aggregate '{name}' takes a list of scalar elements, but each element here is \
                  a list; flatten first: {name}(flatten(...))",
                 name = self.name
             ));
         }
-        if element.optional {
+        if element_of(element).optional {
             return Err(format!(
                 "aggregate '{}' takes a list of elements that are not optional",
                 self.name
             ));
         }
-        let parameter = &declared.parameters[0];
+        let parameter = declared.parameter_types()[0];
         let element = NqlType::primitive(parameter, false);
         let result = NqlType::primitive(&declared.result, self.optional_result);
         let kernel = declared.kernel;
@@ -302,11 +298,7 @@ fn signature(
     result: PrimitiveType,
     kernel: AggregateKernel,
 ) -> Signature<AggregateKernel> {
-    Signature {
-        parameters: vec![parameter],
-        result,
-        kernel,
-    }
+    Signature::new(&[("operand", parameter)], result, kernel)
 }
 
 /// A list of ints gives an int, a list of floats a float.

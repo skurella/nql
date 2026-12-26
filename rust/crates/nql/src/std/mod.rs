@@ -1,5 +1,5 @@
-//! The standard type catalog, operators, aggregates and JSON catalogs.
-//! `group`/`flatten`/`has_value` are added by C4.
+//! The standard type catalog, scalar functions, list functions and JSON
+//! catalogs.
 
 pub mod aggregates;
 pub mod conforms;
@@ -15,28 +15,18 @@ use std::sync::Arc;
 
 use crate::plan::functions::{AggregateFunction, FunctionCatalog};
 
-/// The standard function catalog: every operator, and each aggregate
-/// wrapped in `AggregateFunction`.
+/// The standard function catalog: every scalar function, the aggregates, each
+/// wrapped in `AggregateFunction`, `group`, `flatten` and `has_value`.
 pub fn function_catalog() -> FunctionCatalog {
     let mut catalog = FunctionCatalog::new();
-    catalog.binary = operators::binary_operators();
-    catalog.unary = operators::unary_operators();
-    for aggregate in aggregates::aggregates() {
-        catalog.functions.insert(
-            aggregate.name().to_string(),
-            Arc::new(AggregateFunction(aggregate)),
-        );
+    for function in operators::scalar_functions() {
+        catalog.insert(function);
     }
-    catalog
-        .functions
-        .insert("group".to_string(), Arc::new(list_functions::GroupFunction));
-    catalog.functions.insert(
-        "flatten".to_string(),
-        Arc::new(list_functions::FlattenFunction),
-    );
-    catalog.functions.insert(
-        "has_value".to_string(),
-        Arc::new(list_functions::HasValueFunction),
-    );
+    for aggregate in aggregates::aggregates() {
+        catalog.insert(Arc::new(AggregateFunction::new(aggregate)));
+    }
+    catalog.insert(Arc::new(list_functions::GroupFunction::new()));
+    catalog.insert(Arc::new(list_functions::FlattenFunction::new()));
+    catalog.insert(Arc::new(list_functions::HasValueFunction::new()));
     catalog
 }

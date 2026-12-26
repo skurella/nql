@@ -227,7 +227,7 @@ impl BinaryExpr {
     }
 }
 
-/// A prefix expression: `-` or `not`.
+/// An operator with one operand: prefix `-` and `not`, and postfix `?`.
 #[derive(Clone, Debug)]
 pub struct UnaryExpr {
     pub id: AstId,
@@ -265,6 +265,37 @@ impl Binder {
             span,
             depth: 1,
             name,
+        }
+    }
+}
+
+/// `operand::target` (`cast_if` false) or `operand::?target` (`cast_if`
+/// true): a cast of the operand to the type `target` names.
+#[derive(Clone, Debug)]
+pub struct Cast {
+    pub id: AstId,
+    pub span: Span,
+    pub depth: u32,
+    pub operand: Box<Expression>,
+    pub target: Box<Expression>,
+    pub cast_if: bool,
+}
+
+impl Cast {
+    pub fn new(
+        id: AstId,
+        span: Span,
+        operand: Expression,
+        target: Expression,
+        cast_if: bool,
+    ) -> Cast {
+        Cast {
+            id,
+            span,
+            depth: depth_over([&operand.depth(), &target.depth()]),
+            operand: Box::new(operand),
+            target: Box::new(target),
+            cast_if,
         }
     }
 }
@@ -440,16 +471,25 @@ pub struct ValueProjection {
     pub span: Span,
     pub depth: u32,
     pub expr: Box<Expression>,
+    /// The value projection's own text, `.(...)`.
+    pub suffix_span: Span,
     pub binder: Option<Binder>,
 }
 
 impl ValueProjection {
-    pub fn new(id: AstId, span: Span, expr: Expression, binder: Option<Binder>) -> ValueProjection {
+    pub fn new(
+        id: AstId,
+        span: Span,
+        expr: Expression,
+        suffix_span: Span,
+        binder: Option<Binder>,
+    ) -> ValueProjection {
         ValueProjection {
             id,
             span,
             depth: depth_over([&expr.depth()]),
             expr: Box::new(expr),
+            suffix_span,
             binder,
         }
     }
@@ -514,6 +554,7 @@ pub enum Expression {
     Pipe(Pipe),
     Coalesce(Coalesce),
     AssertPresent(AssertPresent),
+    Cast(Cast),
 }
 
 macro_rules! each_expression {
@@ -534,6 +575,7 @@ macro_rules! each_expression {
             Expression::Pipe($n) => $body,
             Expression::Coalesce($n) => $body,
             Expression::AssertPresent($n) => $body,
+            Expression::Cast($n) => $body,
         }
     };
 }
@@ -554,13 +596,15 @@ impl Expression {
 }
 
 /// The field name a keyless field takes from `expr`, or `None` if it
-/// implies none: `a` is `a`; `x.{...}`, `x[p]` and `x!` keep the name of `x`.
+/// implies none: `a` is `a`; `x.{...}`, `x[p]`, `x!` and `x::T` keep the name
+/// of `x`.
 /// Anything else names nothing, including a field step `x.b` and `it`.
 pub fn implied_name(expr: &Expression) -> Option<&str> {
     match expr {
         Expression::NameRef(n) => (n.name != IT).then_some(n.name.as_str()),
         Expression::AssertPresent(a) => implied_name(&a.operand),
         Expression::Bracket(b) => implied_name(&b.operand),
+        Expression::Cast(c) => implied_name(&c.operand),
         Expression::Dot(d) if keeps_name(&d.body) => implied_name(&d.source),
         _ => None,
     }

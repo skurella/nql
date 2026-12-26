@@ -158,14 +158,14 @@ impl Ctx {
     fn reject_it(&self, name: &str, name_span: Span, what: &str) {
         if name == IT {
             self.record(parse_error(
-                format!("'it' is a reserved word and cannot name a {what}"),
+                format!("'it' is a reserved word and cannot name {what}"),
                 name_span,
             ));
         }
     }
 
     pub fn named_field(&self, span: Span, name: &str, name_span: Span, expr: Expression) -> Field {
-        self.reject_it(name, name_span, "field");
+        self.reject_it(name, name_span, "a field");
         let expr = if self.too_deep(span, expr.depth()) {
             self.placeholder(span)
         } else {
@@ -216,7 +216,14 @@ impl Ctx {
         Expression::ListLiteral(ListLiteral::new(self.id(), span, elements))
     }
 
-    pub fn named_argument(&self, span: Span, name: &str, expr: Expression) -> NamedArgument {
+    pub fn named_argument(
+        &self,
+        span: Span,
+        name: &str,
+        name_span: Span,
+        expr: Expression,
+    ) -> NamedArgument {
+        self.reject_it(name, name_span, "an argument");
         let expr = if self.too_deep(span, expr.depth()) {
             self.placeholder(span)
         } else {
@@ -226,7 +233,7 @@ impl Ctx {
     }
 
     pub fn call(&self, span: Span, name: &str, name_span: Span, args: Vec<CallArg>) -> Expression {
-        self.reject_it(name, name_span, "function");
+        self.reject_it(name, name_span, "a function");
         let mut positional = Vec::new();
         let mut named = Vec::new();
         for arg in args {
@@ -288,6 +295,19 @@ impl Ctx {
             return self.placeholder(span);
         }
         Expression::AssertPresent(AssertPresent::new(self.id(), span, operand))
+    }
+
+    pub fn cast(
+        &self,
+        span: Span,
+        operand: Expression,
+        target: Expression,
+        cast_if: bool,
+    ) -> Expression {
+        if self.too_deep(span, operand.depth().max(target.depth())) {
+            return self.placeholder(span);
+        }
+        Expression::Cast(Cast::new(self.id(), span, operand, target, cast_if))
     }
 
     pub fn pipe(
@@ -369,7 +389,7 @@ impl Ctx {
         if self.too_deep(span, expr.depth()) {
             return self.placeholder(span);
         }
-        Expression::ValueProjection(ValueProjection::new(self.id(), span, expr, binder))
+        Expression::ValueProjection(ValueProjection::new(self.id(), span, expr, span, binder))
     }
 }
 

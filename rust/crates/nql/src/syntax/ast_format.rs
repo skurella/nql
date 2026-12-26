@@ -99,6 +99,12 @@ fn walk_expression(lines: &mut Vec<String>, node: &Expression, indent: usize) {
             lines.push(format!("{prefix}assert_present {}", span(n.span)));
             walk_expression(lines, &n.operand, indent + 2);
         }
+        Expression::Cast(n) => {
+            let kind = if n.cast_if { "cast_if" } else { "cast" };
+            lines.push(format!("{prefix}{kind} {}", span(n.span)));
+            walk_expression(lines, &n.operand, indent + 2);
+            walk_expression(lines, &n.target, indent + 2);
+        }
         Expression::Bracket(n) => {
             lines.push(format!("{prefix}bracket {}", span(n.span)));
             walk_expression(lines, &n.operand, indent + 2);

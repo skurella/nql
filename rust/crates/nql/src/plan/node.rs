@@ -1,18 +1,19 @@
 //! The LQP: nodes in a vector, and the checks each node makes on
-//! construction (docs/implementation/lqp.md).
+//! construction (docs/implementation/lqp.md). Port of `planner/lqp/__init__.py`.
 
 use crate::plan::catalog::Conversion;
-use crate::plan::functions::{AggregateSignature, BinaryOp, OpSignature, UnaryOp};
+use crate::plan::functions::{AggregateSignature, ScalarSignature};
 use crate::plan::slots::slots;
 use crate::types::alignments::{alignments_of, first_lists};
 use crate::types::cardinality::{
     has_alignment, prefix, same_alignment, same_axis, same_cardinality, same_cardinality_with,
     suffix, Axis, Minted,
 };
-use crate::types::element::{Element, PrimitiveType, StructType};
+use crate::types::element::{Kind, StructType};
 use crate::types::ty::{
-    common_type, effective_field_type, is_optional_at, is_optional_from, present_at,
-    relative_field_type, same_element, same_type, same_type_with, NqlType,
+    cardinality_of, common_type, effective_field_type, element_kind, element_of, is_optional_at,
+    list_depth, optional_at, relative_field_type, same_kind, same_type, same_type_with, strip,
+    NqlType,
 };
 use crate::types::value::Value;
 
@@ -37,33 +38,30 @@ pub struct Node {
 /// What a node computes, one variant per node class. Edges are `NodeId`s.
 #[derive(Clone, Debug)]
 pub enum NodeKind {
-    /// A literal. Its value is an `Int`, `Float`, `Text` or `Bool`.
+    /// One value: a literal, such as `3`, or the type a type name names, such
+    /// as `int`.
     Literal { value: Value },
-    /// Assembles a struct from a set of named fields. Covers both struct
-    /// literals and projections over a named input. For singleton output
-    /// (empty output cardinality), `input` is None and the fields reach
-    /// their data through field accesses (or direct edges for sibling
-    /// refs). For table output, `input` carries the producing node and
-    /// serves as a uniform shape source: used by the executor when fields
-    /// don't naturally cover the input (`customers.{}`) and as the donor for
-    /// the lifts of names and literals in its fields. Its cardinality is the
-    /// output's.
-    ///
-    /// Only a projection without fields may have an input with more axes
-    /// than its output; it then gives one empty struct per row of the
-    /// output's axes. That is the donor for a step whose elements are
-    /// themselves lists.
+    /// A struct `{...}`: one struct per row of its cardinality `K`, from the
+    /// values its fields have in that row. Every field starts with `K`. A
+    /// struct without fields has nothing to give its rows, so it is one
+    /// struct, at `K = ()`; the builder lifts it to a longer context.
+    Struct { fields: Vec<(String, NodeId)> },
+    /// A projection step, `input.(value)` or `input.{...}`: one value per row
+    /// of the first `depth` axes of `input`, the value `value` has in that
+    /// row. Where `input`'s row is null the output is null, so where `input`
+    /// is optional at `depth` the output is `value`'s type made optional.
     Projection {
-        fields: Vec<(String, NodeId)>,
-        input: Option<NodeId>,
+        input: NodeId,
+        value: NodeId,
+        depth: usize,
     },
     /// A list literal `[e1, e2, ...]`: per row of the enclosing context `K`,
-    /// the list of its elements' values, in the written order. `depth` is
-    /// the length of `K`, and every element starts with `K`. The output is
-    /// at `K`, then the list's own axis, then the elements' axes past `K`.
-    /// Its type past the list's axis is the elements' common type: optional
-    /// wherever one of them is. The node mints a fresh alignment for every
-    /// axis past `K`, those inside struct fields included.
+    /// the list of its elements' values, in the written order. `depth` is the
+    /// length of `K`, and every element starts with `K`. The output is at `K`,
+    /// then the list's own axis, then the elements' axes past `K`. Its type
+    /// past the list's axis is the elements' common type: optional wherever
+    /// one of them is. The node mints a fresh alignment for every axis past
+    /// `K`, those inside struct fields included.
     ListLiteral { elements: Vec<NodeId>, depth: usize },
     /// Reads one field of a complex-typed producer. Appears wherever a
     /// consumer crosses an operator boundary to destructure a complex value.
@@ -72,38 +70,36 @@ pub enum NodeKind {
         producer: NodeId,
         field_name: String,
     },
-    /// Materializes a producer at the cardinality of `donor`, followed by
-    /// the producer's levels past `zip_depth`. The first `zip_depth` levels
-    /// of producer and donor are paired (zipped); the producer is repeated
-    /// (broadcast) over the donor's remaining levels.
+    /// Materializes a producer at the first `depth` levels of `donor`'s
+    /// cardinality, followed by the producer's levels past `zip_depth`. The
+    /// first `zip_depth` levels of producer and donor are paired (zipped); the
+    /// producer is repeated (broadcast) over the donor's next levels, up to
+    /// `depth`.
     Lift {
         producer: NodeId,
         donor: NodeId,
         zip_depth: usize,
+        depth: usize,
     },
     /// Selects elements from `input` using a bool predicate, one per row of
     /// the predicate's cardinality: a prefix of the input's, whose last axis
     /// is the one filtered. Every other axis of the input is kept; the
     /// filtered axis gets a fresh alignment because the row set changes.
     Filter { input: NodeId, predicate: NodeId },
-    /// Partitions `input` rows by `key`, a projection over `input` giving
-    /// one key struct per row. Each output row is `{key, value}`.
+    /// Partitions `input` rows by `key`, one key struct per row of `input`.
+    /// Each output row is `{key, value}`.
     GroupBy { input: NodeId, key: NodeId },
     /// Concatenates every axis of `input` past the enclosing context `K`
     /// into one list, once per row of `K`.
     Flatten { input: NodeId },
     /// A named catalog lookup; the value is resolved at execution time.
     Scan { key: String },
-    /// `left op right`, through the chosen signature of the operator.
-    BinaryExpr {
-        signature: OpSignature<BinaryOp>,
-        left: NodeId,
-        right: NodeId,
-    },
-    /// `op operand`, through the chosen signature of the operator.
-    UnaryExpr {
-        signature: OpSignature<UnaryOp>,
-        operand: NodeId,
+    /// A call of a scalar function, such as `left + right` or `-operand`,
+    /// through the signature the builder chose: the arguments' element types
+    /// are its parameters, and the output's element type is its result.
+    Function {
+        signature: ScalarSignature,
+        arguments: Vec<NodeId>,
     },
     /// Reduces `operand` along its first axis past the aggregate's enclosing
     /// context `K`, once per row of `K`.
@@ -111,20 +107,23 @@ pub enum NodeKind {
         signature: AggregateSignature,
         operand: NodeId,
     },
-    /// Each element of `operand`, at every level of its lists, converted by
-    /// `conversion`.
+    /// `operand` with the value `depth` levels in cast to the output's type
+    /// there. The output keeps the operand's axes, and its optionals above
+    /// `depth`; from `depth` on each is optional as the output says. With a
+    /// `conversion`, each element, at every level of the operand's lists, is
+    /// converted. The value at `depth` is cast as a whole: a null where the
+    /// output has no `?`, or an element that does not convert, makes it an
+    /// error value, or null under `cast_if`.
     Cast {
         operand: NodeId,
-        conversion: Conversion,
+        conversion: Option<Conversion>,
         cast_if: bool,
+        depth: usize,
     },
     /// `value ?? fallback`.
     Coalesce { value: NodeId, fallback: NodeId },
     /// `has_value(operand)`.
     HasValue { operand: NodeId },
-    /// `operand!`: `operand` with its value `depth` levels in present; null
-    /// there is an execution error.
-    AssertPresent { operand: NodeId, depth: usize },
 }
 
 /// The nodes of a plan, in a vector. Nodes built and then not used stay in
@@ -178,9 +177,10 @@ impl Plan {
     /// The length of the enclosing context `K` of the aggregate node `id`.
     pub fn context_depth(&self, id: NodeId) -> usize {
         match self.kind(id) {
-            NodeKind::Aggregate { operand, .. } => {
-                aggregate_context_depth(&self.ty(id).cardinality, &self.ty(*operand).cardinality)
-            }
+            NodeKind::Aggregate { operand, .. } => aggregate_context_depth(
+                &cardinality_of(self.ty(id)),
+                &cardinality_of(self.ty(*operand)),
+            ),
             other => panic!("context_depth of a node that is not an aggregate: {other:?}"),
         }
     }
@@ -203,23 +203,20 @@ pub fn aggregate_context_depth(output_cardinality: &[Axis], operand_cardinality:
     output_cardinality.len().min(operand_cardinality.len())
 }
 
-/// Whether `elements` are exactly the primitives `parameters`.
-fn takes(parameters: &[PrimitiveType], elements: &[&Element]) -> bool {
-    parameters.len() == elements.len()
-        && parameters
-            .iter()
-            .zip(elements)
-            .all(|(p, e)| e.is_primitive(p))
+/// Whether a value is a type.
+fn is_type_value(value: &Value) -> bool {
+    matches!(value, Value::Type(_))
 }
 
 fn check_node(plan: &Plan, kind: &NodeKind, output_type: &NqlType) {
     match kind {
-        NodeKind::Literal { .. } => {
-            assert!(!output_type.optional, "LiteralNode output is optional");
-        }
-        NodeKind::Projection { fields, input } => {
-            check_projection(plan, output_type, fields, *input)
-        }
+        NodeKind::Literal { value } => check_literal(output_type, value),
+        NodeKind::Struct { fields } => check_struct(plan, output_type, fields),
+        NodeKind::Projection {
+            input,
+            value,
+            depth,
+        } => check_projection(plan, output_type, *input, *value, *depth),
         NodeKind::ListLiteral { elements, depth } => {
             check_list_literal(plan, output_type, elements, *depth)
         }
@@ -231,21 +228,18 @@ fn check_node(plan: &Plan, kind: &NodeKind, output_type: &NqlType) {
             producer,
             donor,
             zip_depth,
-        } => check_lift(plan, output_type, *producer, *donor, *zip_depth),
+            depth,
+        } => check_lift(plan, output_type, *producer, *donor, *zip_depth, *depth),
         NodeKind::Filter { input, predicate } => {
             check_filter(plan, output_type, *input, *predicate)
         }
         NodeKind::GroupBy { input, key } => check_group_by(plan, output_type, *input, *key),
         NodeKind::Flatten { input } => check_flatten(plan, output_type, *input),
         NodeKind::Scan { .. } => {}
-        NodeKind::BinaryExpr {
+        NodeKind::Function {
             signature,
-            left,
-            right,
-        } => check_binary_expr(plan, output_type, signature, *left, *right),
-        NodeKind::UnaryExpr { signature, operand } => {
-            check_unary_expr(plan, output_type, signature, *operand)
-        }
+            arguments,
+        } => check_function(plan, output_type, signature, arguments),
         NodeKind::Aggregate { signature, operand } => {
             check_aggregate(plan, output_type, signature, *operand)
         }
@@ -253,73 +247,93 @@ fn check_node(plan: &Plan, kind: &NodeKind, output_type: &NqlType) {
             operand,
             conversion,
             cast_if,
-        } => check_cast(plan, output_type, *operand, conversion, *cast_if),
+            depth,
+        } => check_cast(
+            plan,
+            output_type,
+            *operand,
+            conversion.as_ref(),
+            *cast_if,
+            *depth,
+        ),
         NodeKind::Coalesce { value, fallback } => {
             check_coalesce(plan, output_type, *value, *fallback)
         }
         NodeKind::HasValue { operand } => check_has_value(plan, output_type, *operand),
-        NodeKind::AssertPresent { operand, depth } => {
-            check_assert_present(plan, output_type, *operand, *depth)
-        }
+    }
+}
+
+fn check_literal(output_type: &NqlType, value: &Value) {
+    assert!(
+        !element_of(output_type).optional,
+        "LiteralNode output is optional"
+    );
+    let has_type_type = element_kind(output_type)
+        .as_primitive()
+        .is_some_and(|p| p.is_type());
+    assert!(
+        is_type_value(value) == has_type_type,
+        "LiteralNode {value:?} does not have type {:?}",
+        element_kind(output_type)
+    );
+}
+
+fn check_struct(plan: &Plan, output_type: &NqlType, fields: &[(String, NodeId)]) {
+    let output_cardinality = cardinality_of(output_type);
+    if fields.is_empty() {
+        assert!(
+            output_cardinality.is_empty(),
+            "a struct without fields is one struct, not one per row of {output_cardinality:?}"
+        );
+    }
+    assert!(
+        !element_of(output_type).optional,
+        "StructNode output struct is optional"
+    );
+    for (name, field) in fields {
+        let field_cardinality = cardinality_of(plan.ty(*field));
+        assert!(
+            same_cardinality(
+                prefix(&field_cardinality, output_cardinality.len()),
+                &output_cardinality
+            ),
+            "StructNode field {name:?} at {field_cardinality:?} \
+             does not start with output {output_cardinality:?}"
+        );
     }
 }
 
 fn check_projection(
     plan: &Plan,
     output_type: &NqlType,
-    fields: &[(String, NodeId)],
-    input: Option<NodeId>,
+    input: NodeId,
+    value: NodeId,
+    depth: usize,
 ) {
-    let output_cardinality = &output_type.cardinality;
-    if !output_cardinality.is_empty() {
-        assert!(
-            input.is_some(),
-            "a projection with table output {output_cardinality:?} needs an input"
-        );
-    } else if let Some(input) = input {
-        panic!(
-            "a projection with single-struct output takes no input, got one at {:?}",
-            plan.ty(input).cardinality
-        );
-    }
-    if let Some(input) = input {
-        let input_cardinality = &plan.ty(input).cardinality;
-        if !fields.is_empty() {
-            assert!(
-                same_cardinality(input_cardinality, output_cardinality),
-                "ProjectionNode input {input_cardinality:?} differs from output \
-                 {output_cardinality:?}"
-            );
-        } else {
-            assert!(
-                same_cardinality(
-                    prefix(input_cardinality, output_cardinality.len()),
-                    output_cardinality
-                ),
-                "ProjectionNode input {input_cardinality:?} does not start with output \
-                 {output_cardinality:?}"
-            );
-        }
+    let input_cardinality = cardinality_of(plan.ty(input));
+    let value_cardinality = cardinality_of(plan.ty(value));
+    assert!(
+        depth <= input_cardinality.len(),
+        "ProjectionNode depth {depth} is past its input's cardinality"
+    );
+    let context = &input_cardinality[..depth];
+    assert!(
+        same_cardinality(prefix(&value_cardinality, depth), context),
+        "ProjectionNode value at {value_cardinality:?} does not start with its input's \
+         first {depth} axes {context:?}"
+    );
+    let mut expected = plan.ty(value).clone();
+    if is_optional_at(plan.ty(input), depth) {
+        expected = optional_at(&expected, depth);
     }
     assert!(
-        !output_type.optional,
-        "ProjectionNode output struct is optional"
+        same_type(output_type, &expected),
+        "ProjectionNode output is not its value's type, made optional where its input is"
     );
-    for (name, field) in fields {
-        let field_cardinality = &plan.ty(*field).cardinality;
-        assert!(
-            same_cardinality(
-                prefix(field_cardinality, output_cardinality.len()),
-                output_cardinality
-            ),
-            "ProjectionNode field {name:?} at {field_cardinality:?} \
-             does not start with output {output_cardinality:?}"
-        );
-    }
 }
 
 fn check_list_literal(plan: &Plan, output_type: &NqlType, elements: &[NodeId], depth: usize) {
-    let output_cardinality = &output_type.cardinality;
+    let output_cardinality = cardinality_of(output_type);
     assert!(!elements.is_empty(), "ListLiteralNode has no elements");
     assert!(
         depth < output_cardinality.len(),
@@ -329,9 +343,9 @@ fn check_list_literal(plan: &Plan, output_type: &NqlType, elements: &[NodeId], d
     // Every element starts with `K`.
     let context = &output_cardinality[..depth];
     for element in elements {
-        let element_cardinality = &plan.ty(*element).cardinality;
+        let element_cardinality = cardinality_of(plan.ty(*element));
         assert!(
-            same_cardinality(prefix(element_cardinality, depth), context),
+            same_cardinality(prefix(&element_cardinality, depth), context),
             "ListLiteralNode element at {element_cardinality:?} \
              does not start with its context {context:?}"
         );
@@ -348,15 +362,15 @@ fn check_list_literal(plan: &Plan, output_type: &NqlType, elements: &[NodeId], d
         !output_cardinality[depth].optional,
         "ListLiteralNode list is optional"
     );
-    let output_element_type = relative_field_type(output_type, &output_cardinality[..depth + 1]);
+    let output_element_type = strip(output_type, depth + 1);
     assert!(
-        same_type_with(&output_element_type, &common, false, true),
+        same_type_with(output_element_type, &common, false, true),
         "ListLiteralNode output is not its elements' common type"
     );
 
     // Every alignment past `K` is minted here, each for one axis.
     let mut minted = vec![output_cardinality[depth].alignment.clone()];
-    minted.extend(alignments_of(&output_element_type));
+    minted.extend(alignments_of(output_element_type));
     for (index, alignment) in minted.iter().enumerate() {
         for other in &minted[index + 1..] {
             assert!(
@@ -382,17 +396,17 @@ fn check_list_literal(plan: &Plan, output_type: &NqlType, elements: &[NodeId], d
 
 fn check_field_access(plan: &Plan, output_type: &NqlType, producer: NodeId, field_name: &str) {
     let producer_type = plan.ty(producer);
-    let producer_cardinality = &producer_type.cardinality;
-    let output_cardinality = &output_type.cardinality;
+    let producer_cardinality = cardinality_of(producer_type);
+    let output_cardinality = cardinality_of(output_type);
     assert!(
         same_cardinality(
-            prefix(output_cardinality, producer_cardinality.len()),
-            producer_cardinality
+            prefix(&output_cardinality, producer_cardinality.len()),
+            &producer_cardinality
         ),
         "FieldAccessNode output {output_cardinality:?} \
          does not start with producer {producer_cardinality:?}"
     );
-    let Element::Struct(producer_struct) = &producer_type.element else {
+    let Some(producer_struct) = element_kind(producer_type).as_struct() else {
         panic!("FieldAccessNode producer is not a struct");
     };
     let field_type = &producer_struct.get_field(field_name).ty;
@@ -411,40 +425,46 @@ fn check_lift(
     producer: NodeId,
     donor: NodeId,
     zip_depth: usize,
+    depth: usize,
 ) {
-    let producer_cardinality = &plan.ty(producer).cardinality;
-    let donor_cardinality = &plan.ty(donor).cardinality;
+    let producer_cardinality = cardinality_of(plan.ty(producer));
+    let donor_cardinality = cardinality_of(plan.ty(donor));
     assert!(
-        zip_depth < donor_cardinality.len(),
+        depth <= donor_cardinality.len(),
+        "LiftNode depth {depth} is past its donor's cardinality"
+    );
+    let donor_cardinality = &donor_cardinality[..depth];
+    assert!(
+        zip_depth < depth,
         "zip_depth {zip_depth} leaves no donor level to add to {donor_cardinality:?}"
     );
     assert!(
         same_cardinality(
-            prefix(producer_cardinality, zip_depth),
+            prefix(&producer_cardinality, zip_depth),
             prefix(donor_cardinality, zip_depth)
         ),
         "producer {producer_cardinality:?} and donor {donor_cardinality:?} \
          differ in their first {zip_depth} levels"
     );
-    let mut expected = donor_cardinality.clone();
-    expected.extend_from_slice(suffix(producer_cardinality, zip_depth));
+    let mut expected = donor_cardinality.to_vec();
+    expected.extend_from_slice(suffix(&producer_cardinality, zip_depth));
+    let output_cardinality = cardinality_of(output_type);
     assert!(
-        same_cardinality(&output_type.cardinality, &expected),
-        "LiftNode output {:?} inconsistent with producer {producer_cardinality:?}, \
-         donor {donor_cardinality:?} and zip_depth {zip_depth}",
-        output_type.cardinality
+        same_cardinality(&output_cardinality, &expected),
+        "LiftNode output {output_cardinality:?} inconsistent with producer \
+         {producer_cardinality:?}, donor {donor_cardinality:?} and zip_depth {zip_depth}"
     );
     assert!(
-        output_type.optional == plan.ty(producer).optional,
+        element_of(output_type).optional == element_of(plan.ty(producer)).optional,
         "LiftNode output element optional differs from its producer's"
     );
 }
 
 fn check_filter(plan: &Plan, output_type: &NqlType, input: NodeId, predicate: NodeId) {
     let input_type = plan.ty(input);
-    let input_cardinality = &input_type.cardinality;
-    let predicate_cardinality = &plan.ty(predicate).cardinality;
-    let output_cardinality = &output_type.cardinality;
+    let input_cardinality = cardinality_of(input_type);
+    let predicate_cardinality = cardinality_of(plan.ty(predicate));
+    let output_cardinality = cardinality_of(output_type);
     // The predicate is at a non-empty prefix of the input's axes.
     assert!(
         !input_cardinality.is_empty(),
@@ -456,33 +476,39 @@ fn check_filter(plan: &Plan, output_type: &NqlType, input: NodeId, predicate: No
     );
     let rows = predicate_cardinality.len();
     assert!(
-        same_cardinality(predicate_cardinality, prefix(input_cardinality, rows)),
+        same_cardinality(&predicate_cardinality, prefix(&input_cardinality, rows)),
         "FilterNode predicate at {predicate_cardinality:?} does not start \
          input {input_cardinality:?}"
     );
     // Every axis but the filtered one, the predicate's last, is kept.
     assert!(
-        output_cardinality.len() == input_cardinality.len()
-            && same_cardinality(
-                prefix(output_cardinality, rows - 1),
-                prefix(input_cardinality, rows - 1)
-            )
-            && same_cardinality(
-                suffix(output_cardinality, rows),
-                suffix(input_cardinality, rows)
-            ),
+        output_cardinality.len() == input_cardinality.len(),
         "FilterNode output {output_cardinality:?} does not keep the other axes \
          of input {input_cardinality:?}"
     );
+    assert!(
+        same_cardinality(
+            prefix(&output_cardinality, rows - 1),
+            prefix(&input_cardinality, rows - 1)
+        ),
+        "FilterNode output does not keep the axes before the filtered one"
+    );
+    assert!(
+        same_cardinality(
+            suffix(&output_cardinality, rows),
+            suffix(&input_cardinality, rows)
+        ),
+        "FilterNode output does not keep the axes after the filtered one"
+    );
     // The filtered axis gets a fresh alignment.
     assert!(
-        !has_alignment(input_cardinality, &output_cardinality[rows - 1].alignment),
+        !has_alignment(&input_cardinality, &output_cardinality[rows - 1].alignment),
         "FilterNode output {output_cardinality:?} does not mint a fresh alignment \
          for axis {} of input {input_cardinality:?}",
         rows - 1
     );
     assert!(
-        output_type.optional == input_type.optional,
+        element_of(output_type).optional == element_of(input_type).optional,
         "FilterNode output element optional differs from its input's"
     );
     assert!(
@@ -490,7 +516,7 @@ fn check_filter(plan: &Plan, output_type: &NqlType, input: NodeId, predicate: No
         "FilterNode output list optional differs from its input's"
     );
     assert!(
-        !plan.ty(predicate).optional,
+        !element_of(plan.ty(predicate)).optional,
         "FilterNode predicate is optional"
     );
     assert!(
@@ -501,44 +527,44 @@ fn check_filter(plan: &Plan, output_type: &NqlType, input: NodeId, predicate: No
 
 fn check_group_by(plan: &Plan, output_type: &NqlType, input: NodeId, key: NodeId) {
     let input_type = plan.ty(input);
-    let input_cardinality = &input_type.cardinality;
+    let input_cardinality = cardinality_of(input_type);
     let key_type = plan.ty(key);
-    let key_cardinality = &key_type.cardinality;
-    let output_cardinality = &output_type.cardinality;
+    let key_cardinality = cardinality_of(key_type);
+    let output_cardinality = cardinality_of(output_type);
     assert!(
-        same_cardinality(key_cardinality, input_cardinality),
+        same_cardinality(&key_cardinality, &input_cardinality),
         "GroupByNode key at {key_cardinality:?} differs from input {input_cardinality:?}"
     );
-    assert!(
-        !output_cardinality.is_empty(),
-        "GroupByNode output has empty cardinality"
-    );
-    let context = &output_cardinality[..output_cardinality.len() - 1];
+    let Some((groups, context)) = output_cardinality.split_last() else {
+        panic!("GroupByNode output has empty cardinality");
+    };
     assert!(
         input_cardinality.len() == context.len() + 1,
         "GroupByNode input {input_cardinality:?} is not one axis past its context {context:?}"
     );
     assert!(
-        same_cardinality(&input_cardinality[..input_cardinality.len() - 1], context),
+        same_cardinality(&input_cardinality[..context.len()], context),
         "GroupByNode input {input_cardinality:?} is not one axis past its context {context:?}"
     );
     assert!(
-        !is_optional_from(input_type, context.len()),
-        "GroupByNode input is an optional list or has optional elements"
+        !element_of(input_type).optional,
+        "GroupByNode input has optional elements"
     );
-    let groups = output_cardinality.last().expect("output is not empty");
-    assert!(!groups.optional, "GroupByNode groups list is optional");
     assert!(
-        !has_alignment(input_cardinality, &groups.alignment),
+        groups.optional == input_cardinality[context.len()].optional,
+        "GroupByNode groups list is not optional exactly where its input's is"
+    );
+    assert!(
+        !has_alignment(&input_cardinality, &groups.alignment),
         "GroupByNode output {output_cardinality:?} does not mint a fresh alignment \
          for its groups (input {input_cardinality:?})"
     );
     // Each output row is `{key, value}`: the group's key struct, and its
     // rows with input fields only, in input order.
-    let Element::Struct(input_struct) = &input_type.element else {
+    let Some(input_struct) = element_kind(input_type).as_struct() else {
         panic!("GroupByNode input is not a struct");
     };
-    let Element::Struct(output_struct) = &output_type.element else {
+    let Some(output_struct) = element_kind(output_type).as_struct() else {
         panic!("GroupByNode output is not a struct");
     };
     let output_names: Vec<&str> = output_struct
@@ -553,38 +579,40 @@ fn check_group_by(plan: &Plan, output_type: &NqlType, input: NodeId, key: NodeId
     assert!(
         same_type(
             &output_struct.get_field("key").ty,
-            &NqlType::new(key_type.element.clone(), Vec::new(), false)
+            &NqlType::new(element_kind(key_type).clone(), false)
         ),
         "GroupByNode output key is not its key's element"
     );
     let value_type = &output_struct.get_field("value").ty;
-    let value_struct = match &value_type.element {
-        Element::Struct(s) if value_type.cardinality.len() == 1 => s,
+    let value_cardinality = cardinality_of(value_type);
+    let value_struct = match element_kind(value_type) {
+        Kind::Struct(s) if value_cardinality.len() == 1 => s,
         _ => panic!("GroupByNode output value is not a list of structs"),
     };
-    let input_value_struct = StructType {
-        fields: input_struct
+    let input_value_struct = StructType::new(
+        input_struct
             .fields
             .iter()
             .filter(|f| value_struct.has_field(&f.name))
             .cloned()
             .collect(),
-    };
+    );
     assert!(
-        same_element(
-            &Element::Struct(value_struct.clone()),
-            &Element::Struct(input_value_struct)
+        same_kind(
+            &Kind::Struct(value_struct.clone()),
+            &Kind::Struct(input_value_struct)
         ),
         "GroupByNode output value has fields its input does not, or in another order"
     );
     // The node mints fresh alignments for its groups and its values.
-    let value_alignment = &value_type.cardinality[0].alignment;
+    let value_alignment = &value_cardinality[0].alignment;
     assert!(
-        !has_alignment(output_cardinality, value_alignment)
-            && !has_alignment(input_cardinality, value_alignment),
-        "GroupByNode output value {:?} does not mint a fresh alignment \
-         (input {input_cardinality:?}, output {output_cardinality:?})",
-        value_type.cardinality
+        !has_alignment(&output_cardinality, value_alignment),
+        "GroupByNode output value does not mint a fresh alignment"
+    );
+    assert!(
+        !has_alignment(&input_cardinality, value_alignment),
+        "GroupByNode output value does not mint a fresh alignment"
     );
     assert!(
         groups.alignment.minted_as() == Some(Minted::Groups),
@@ -598,46 +626,44 @@ fn check_group_by(plan: &Plan, output_type: &NqlType, input: NodeId, key: NodeId
 
 fn check_flatten(plan: &Plan, output_type: &NqlType, input: NodeId) {
     let input_type = plan.ty(input);
+    let input_cardinality = cardinality_of(input_type);
+    let output_cardinality = cardinality_of(output_type);
     // The element type is kept, and whether it may be null.
     assert!(
-        same_element(&output_type.element, &input_type.element),
+        same_kind(element_kind(output_type), element_kind(input_type)),
         "FlattenNode output element {:?} differs from input element {:?}",
-        output_type.element,
-        input_type.element
+        element_kind(output_type),
+        element_kind(input_type)
     );
     assert!(
-        output_type.optional == input_type.optional,
+        element_of(output_type).optional == element_of(input_type).optional,
         "FlattenNode output element optional differs from its input's"
     );
     // The input extends K by at least two axes.
+    let Some((concatenated, context)) = output_cardinality.split_last() else {
+        panic!("FlattenNode output has empty cardinality");
+    };
     assert!(
-        !output_type.cardinality.is_empty(),
-        "FlattenNode output has empty cardinality"
+        input_cardinality.len() >= context.len() + 2,
+        "FlattenNode input {input_cardinality:?} does not have two axes past its \
+         context {context:?}"
     );
-    let context = &output_type.cardinality[..output_type.cardinality.len() - 1];
     assert!(
-        input_type.cardinality.len() >= context.len() + 2
-            && same_cardinality(prefix(&input_type.cardinality, context.len()), context),
-        "FlattenNode input {:?} does not have two axes past its context {context:?}",
-        input_type.cardinality
+        same_cardinality(prefix(&input_cardinality, context.len()), context),
+        "FlattenNode input {input_cardinality:?} does not have two axes past its \
+         context {context:?}"
     );
-    // The list at K is present (inner lists past it may be null), and so is
-    // the concatenated list.
+    // The concatenated list is optional exactly where the list at K is; inner
+    // lists past it may be null.
     assert!(
-        !is_optional_at(input_type, context.len()),
-        "FlattenNode input is an optional list"
-    );
-    let concatenated = output_type.cardinality.last().expect("output is not empty");
-    assert!(
-        !concatenated.optional,
-        "FlattenNode output list is optional"
+        concatenated.optional == is_optional_at(input_type, context.len()),
+        "FlattenNode output list is not optional exactly where its input's is"
     );
     // The concatenated list has a fresh alignment.
     assert!(
-        !has_alignment(&input_type.cardinality, &concatenated.alignment),
-        "FlattenNode output {:?} does not mint a fresh alignment (input {:?})",
-        output_type.cardinality,
-        input_type.cardinality
+        !has_alignment(&input_cardinality, &concatenated.alignment),
+        "FlattenNode output {output_cardinality:?} does not mint a fresh alignment \
+         (input {input_cardinality:?})"
     );
     assert!(
         concatenated.alignment.minted_as() == Some(Minted::Rows),
@@ -645,87 +671,57 @@ fn check_flatten(plan: &Plan, output_type: &NqlType, input: NodeId) {
     );
 }
 
-fn check_binary_expr(
+fn check_function(
     plan: &Plan,
     output_type: &NqlType,
-    signature: &OpSignature<BinaryOp>,
-    left: NodeId,
-    right: NodeId,
+    signature: &ScalarSignature,
+    arguments: &[NodeId],
 ) {
-    // The signature is one of the operator's, takes the operands' elements
-    // and types the output.
-    let operator = &signature.op;
-    assert!(
-        signature.index < operator.signatures.len(),
-        "BinaryExprNode signature {} is not one of {}'s",
-        signature.index,
-        operator.name
-    );
-    let chosen = signature.signature();
-    let operand_elements = [&plan.ty(left).element, &plan.ty(right).element];
-    assert!(
-        takes(&chosen.parameters, &operand_elements),
-        "BinaryExprNode signature {:?} does not take its operands {operand_elements:?}",
-        chosen.parameters
-    );
-    assert!(
-        output_type.element.is_primitive(&chosen.result),
-        "BinaryExprNode output element is not its signature's result"
-    );
-    // The operands and the output share their axes, and the output is
-    // optional where an operand is.
-    let left_cardinality = &plan.ty(left).cardinality;
-    let right_cardinality = &plan.ty(right).cardinality;
-    let output_cardinality = &output_type.cardinality;
-    assert!(
-        same_cardinality(left_cardinality, right_cardinality)
-            && same_cardinality(right_cardinality, output_cardinality),
-        "BinaryExprNode left {left_cardinality:?}, right {right_cardinality:?} \
-         and output {output_cardinality:?} differ"
-    );
-    let either_optional = plan.ty(left).optional || plan.ty(right).optional;
-    assert!(
-        output_type.optional == either_optional,
-        "BinaryExprNode output is not optional exactly where an operand is"
-    );
-}
+    assert!(!arguments.is_empty(), "FunctionNode has no arguments");
 
-fn check_unary_expr(
-    plan: &Plan,
-    output_type: &NqlType,
-    signature: &OpSignature<UnaryOp>,
-    operand: NodeId,
-) {
-    // The signature is one of the operator's, takes the operand's element
+    // The signature is one of the function's, takes the arguments' elements
     // and types the output.
-    let operator = &signature.op;
+    let function = &signature.function;
     assert!(
-        signature.index < operator.signatures.len(),
-        "UnaryExprNode signature {} is not one of {}'s",
+        signature.index < function.signatures.len(),
+        "FunctionNode signature {} is not one of {}'s",
         signature.index,
-        operator.name
+        function.name
     );
     let chosen = signature.signature();
-    let operand_elements = [&plan.ty(operand).element];
+    let parameters = chosen.parameter_types();
     assert!(
-        takes(&chosen.parameters, &operand_elements),
-        "UnaryExprNode signature {:?} does not take its operand {operand_elements:?}",
-        chosen.parameters
+        parameters.len() == arguments.len(),
+        "FunctionNode signature {parameters:?} does not take its arguments"
     );
+    for (argument, parameter) in arguments.iter().zip(&parameters) {
+        assert!(
+            element_kind(plan.ty(*argument)).is_primitive(parameter),
+            "FunctionNode signature {parameters:?} does not take its arguments"
+        );
+    }
     assert!(
-        output_type.element.is_primitive(&chosen.result),
-        "UnaryExprNode output element is not its signature's result"
+        element_kind(output_type).is_primitive(&chosen.result),
+        "FunctionNode output element is not its signature's result"
     );
-    // The output keeps the operand's axes and whether it is optional.
-    let operand_cardinality = &plan.ty(operand).cardinality;
-    let output_cardinality = &output_type.cardinality;
+
+    // The arguments and the output share their axes, and the output is
+    // optional where an argument is.
+    let output_cardinality = cardinality_of(output_type);
+    for (index, argument) in arguments.iter().enumerate() {
+        let argument_cardinality = cardinality_of(plan.ty(*argument));
+        assert!(
+            same_cardinality(&argument_cardinality, &output_cardinality),
+            "FunctionNode argument {index} {argument_cardinality:?} differs from output \
+             {output_cardinality:?}"
+        );
+    }
+    let any_optional = arguments
+        .iter()
+        .any(|argument| element_of(plan.ty(*argument)).optional);
     assert!(
-        same_cardinality(operand_cardinality, output_cardinality),
-        "UnaryExprNode operand {operand_cardinality:?} differs from output {output_cardinality:?}"
-    );
-    assert!(
-        output_type.optional == plan.ty(operand).optional,
-        "UnaryExprNode output element optional differs from its operand's"
+        element_of(output_type).optional == any_optional,
+        "FunctionNode output is not optional exactly where an argument is"
     );
 }
 
@@ -736,56 +732,55 @@ fn check_aggregate(
     operand: NodeId,
 ) {
     let operand_type = plan.ty(operand);
-    let operand_cardinality = &operand_type.cardinality;
-    // The operand has a list past `K` to fold, which is not optional.
-    let depth = aggregate_context_depth(&output_type.cardinality, operand_cardinality);
+    let operand_cardinality = cardinality_of(operand_type);
+    // The operand has a list past `K` to fold, which may be optional.
+    let depth = aggregate_context_depth(&cardinality_of(output_type), &operand_cardinality);
     assert!(
         depth < operand_cardinality.len(),
         "AggregateNode output {:?} leaves nothing of operand {operand_cardinality:?} to fold",
-        output_type.cardinality
+        cardinality_of(output_type)
     );
-    assert!(
-        !is_optional_at(operand_type, depth),
-        "AggregateNode folds an optional list"
-    );
+    let optional_list = is_optional_at(operand_type, depth);
 
     // The signature is for the folded list's elements, and its result is the
     // output per row of `K` apart from alignments. Whether it is the right
     // signature for them is its aggregate's typing (`signature_for`), not
     // re-checked.
-    let element = relative_field_type(operand_type, &operand_cardinality[..depth + 1]);
+    let element = strip(operand_type, depth + 1);
     assert!(
-        same_type_with(&signature.element, &element, false, true),
+        same_type_with(&signature.element, element, false, true),
         "AggregateNode signature is for {:?}, but the folded list's elements are {element:?}",
         signature.element
     );
-    let result = &signature.result;
-    let output_per_row = relative_field_type(output_type, &output_type.cardinality[..depth]);
+    let mut result = signature.result.clone();
+    let output_per_row = strip(output_type, depth);
+    // Of an optional list, the output is null where the list is.
+    if optional_list {
+        result.optional = true;
+    }
     assert!(
-        same_type_with(&output_per_row, result, false, true),
+        same_type_with(output_per_row, &result, false, true),
         "AggregateNode output {output_type:?} is not its signature's result: {result:?}"
     );
 
     // What is inside each first list of the result keeps its alignments.
-    let before = first_lists(result);
-    let after = first_lists(&output_per_row);
+    let before = first_lists(&result);
+    let after = first_lists(output_per_row);
     assert!(
         before.len() == after.len(),
         "AggregateNode result has first lists the output does not"
     );
     for (old, new) in before.iter().zip(&after) {
         assert!(
-            same_type(
-                &relative_field_type(new, &new.cardinality[..1]),
-                &relative_field_type(old, &old.cardinality[..1]),
-            ),
+            same_type(strip(new, 1), strip(old, 1)),
             "AggregateNode changes an alignment inside a first list"
         );
     }
 
     // Each first list has an alignment minted here, as picked.
-    let old_alignments: Vec<_> = before.iter().map(|t| &t.cardinality[0].alignment).collect();
-    let new_alignments: Vec<_> = after.iter().map(|t| &t.cardinality[0].alignment).collect();
+    let first_alignment = |t: &NqlType| cardinality_of(t)[0].alignment.clone();
+    let old_alignments: Vec<_> = before.iter().map(first_alignment).collect();
+    let new_alignments: Vec<_> = after.iter().map(first_alignment).collect();
     let operand_alignments = alignments_of(operand_type);
     for alignment in &new_alignments {
         assert!(
@@ -801,7 +796,7 @@ fn check_aggregate(
     }
 
     // Every other alignment of the output is the operand's.
-    for alignment in alignments_of(&output_per_row) {
+    for alignment in alignments_of(output_per_row) {
         if new_alignments
             .iter()
             .any(|new| same_alignment(&alignment, new))
@@ -820,8 +815,8 @@ fn check_aggregate(
     // Two first lists share one exactly where they shared one.
     for index in 0..before.len() {
         for other in index + 1..before.len() {
-            let shared = same_alignment(old_alignments[index], old_alignments[other]);
-            let share = same_alignment(new_alignments[index], new_alignments[other]);
+            let shared = same_alignment(&old_alignments[index], &old_alignments[other]);
+            let share = same_alignment(&new_alignments[index], &new_alignments[other]);
             assert!(
                 share == shared,
                 "AggregateNode first lists do not share alignments as the result's do"
@@ -834,54 +829,90 @@ fn check_cast(
     plan: &Plan,
     output_type: &NqlType,
     operand: NodeId,
-    conversion: &Conversion,
+    conversion: Option<&Conversion>,
     cast_if: bool,
+    depth: usize,
 ) {
     let operand_type = plan.ty(operand);
-    assert!(!cast_if, "CastNode cast_if comes with explicit casts");
-    // The conversion takes the operand's element and gives the output's.
+    let operand_cardinality = cardinality_of(operand_type);
+
+    // `depth` is a level of the operand.
     assert!(
-        operand_type.element.is_primitive(&conversion.source),
-        "CastNode conversion from {} does not take its operand",
-        conversion.source.name()
+        depth <= operand_cardinality.len(),
+        "CastNode depth {depth} is past its operand's cardinality"
     );
-    assert!(
-        output_type.element.is_primitive(&conversion.target),
-        "CastNode conversion to {} does not give its output",
-        conversion.target.name()
-    );
+
     // The output keeps the operand's axes.
+    let output_cardinality = cardinality_of(output_type);
     assert!(
-        same_cardinality(&output_type.cardinality, &operand_type.cardinality),
-        "CastNode output {:?} differs from operand {:?}",
-        output_type.cardinality,
-        operand_type.cardinality
+        same_cardinality_with(&output_cardinality, &operand_cardinality, true, false),
+        "CastNode output {output_cardinality:?} differs from operand {operand_cardinality:?}"
     );
-    // The output is optional exactly where the operand is.
-    assert!(
-        output_type.optional == operand_type.optional,
-        "CastNode output is not optional exactly where its operand is"
-    );
+
+    // The output is optional where the operand is above `depth`; from `depth`
+    // on it is optional as the target says.
+    for level in 0..depth {
+        assert!(
+            is_optional_at(output_type, level) == is_optional_at(operand_type, level),
+            "CastNode output is not optional exactly where its operand is, at level {level}"
+        );
+    }
+
+    // `cast_if` gives null where the value does not cast.
+    if cast_if {
+        assert!(
+            strip(output_type, depth).optional,
+            "CastNode with cast_if is not optional at its depth"
+        );
+    }
+
+    // The conversion takes the operand's element and gives the output's;
+    // without one the element is kept.
+    match conversion {
+        Some(conversion) => {
+            assert!(
+                element_kind(operand_type).is_primitive(&conversion.source),
+                "CastNode conversion from {} does not take its operand",
+                conversion.source.name()
+            );
+            assert!(
+                element_kind(output_type).is_primitive(&conversion.target),
+                "CastNode conversion to {} does not give its output",
+                conversion.target.name()
+            );
+        }
+        None => assert!(
+            same_kind(element_kind(output_type), element_kind(operand_type)),
+            "CastNode without a conversion changes its operand's element"
+        ),
+    }
 }
 
 fn check_coalesce(plan: &Plan, output_type: &NqlType, value: NodeId, fallback: NodeId) {
     let value_type = plan.ty(value);
     let fallback_type = plan.ty(fallback);
-    let cardinality = &output_type.cardinality;
-    assert!(value_type.optional, "CoalesceNode value is not optional");
+    let cardinality = cardinality_of(output_type);
     assert!(
-        same_cardinality(&value_type.cardinality, cardinality)
-            && same_cardinality(&fallback_type.cardinality, cardinality),
+        element_of(value_type).optional,
+        "CoalesceNode value is not optional"
+    );
+    assert!(
+        same_cardinality(&cardinality_of(value_type), &cardinality),
         "CoalesceNode value, fallback and output differ in cardinality"
     );
     assert!(
-        output_type.optional == fallback_type.optional,
+        same_cardinality(&cardinality_of(fallback_type), &cardinality),
+        "CoalesceNode value, fallback and output differ in cardinality"
+    );
+    assert!(
+        element_of(output_type).optional == element_of(fallback_type).optional,
         "CoalesceNode output element optional differs from its fallback's"
     );
     // The output element is each side's.
-    for side in [&value_type.element, &fallback_type.element] {
+    let element = element_kind(output_type);
+    for side in [element_kind(value_type), element_kind(fallback_type)] {
         assert!(
-            same_element(&output_type.element, side),
+            same_kind(element, side),
             "CoalesceNode output element differs from its value's and fallback's"
         );
     }
@@ -889,39 +920,26 @@ fn check_coalesce(plan: &Plan, output_type: &NqlType, value: NodeId, fallback: N
 
 fn check_has_value(plan: &Plan, output_type: &NqlType, operand: NodeId) {
     let operand_type = plan.ty(operand);
-    let depth = output_type.cardinality.len();
+    let depth = list_depth(output_type);
     assert!(
         is_optional_at(operand_type, depth),
         "HasValueNode operand is not optional"
     );
     assert!(
-        same_cardinality_with(
-            &output_type.cardinality,
-            prefix(&operand_type.cardinality, depth),
-            true,
-            true
+        same_cardinality(
+            &cardinality_of(output_type),
+            prefix(&cardinality_of(operand_type), depth)
         ),
         "HasValueNode output is not at the operand's enclosing context"
     );
     assert!(
-        output_type.element.is_primitive(&PrimitiveType::bool()),
+        element_kind(output_type)
+            .as_primitive()
+            .is_some_and(|p| p.is_bool()),
         "HasValueNode output is not bool"
     );
-    assert!(!output_type.optional, "HasValueNode output is optional");
-}
-
-fn check_assert_present(plan: &Plan, output_type: &NqlType, operand: NodeId, depth: usize) {
-    let operand_type = plan.ty(operand);
     assert!(
-        depth <= operand_type.cardinality.len(),
-        "AssertPresentNode depth {depth} is past its operand's cardinality"
-    );
-    assert!(
-        is_optional_at(operand_type, depth),
-        "AssertPresentNode operand is not optional"
-    );
-    assert!(
-        same_type(output_type, &present_at(operand_type, depth)),
-        "AssertPresentNode output is not its operand made present"
+        !element_of(output_type).optional,
+        "HasValueNode output is optional"
     );
 }

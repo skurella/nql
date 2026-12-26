@@ -10,26 +10,27 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::plan::catalog::SchemaCatalog;
+use crate::plan::catalog::{SchemaCatalog, TypeCatalog};
 use crate::plan::node::{NodeId, Plan};
 use crate::syntax::ast::{Binder, IT};
 use crate::types::cardinality::{prefix, same_cardinality, Axis, Cardinality};
-use crate::types::element::Element;
+use crate::types::element::{Kind, PrimitiveType};
+use crate::types::ty::{cardinality_of, element_kind};
 
 /// The enclosing context `K` of an expression: it is built once per row of
 /// `K` (docs/language/enclosing-context.md). Each frame of a scope is paired
 /// with one: the context of what is built under the frame, which the frame's
 /// names are paired with.
 ///
-/// `input` is a node with one value per row of `K`: the input of the nearest
-/// dot's body, projection, value projection, filter or `group` argument that
-/// encloses the expression in the query, or the donor that gives that
-/// input's rows. It is None outside all of them, where `K` is `()`. A name
-/// or literal lifted to the context is lifted to `input`, and a struct's
-/// projection takes it as its input.
+/// `input` is the node whose first `depth` axes are `K`: the input of the
+/// nearest dot's body, projection step, filter or `group` argument that
+/// encloses the expression in the query. It has more axes than `depth` when
+/// that input's elements are themselves lists. It is None outside all of
+/// them, where `K` is `()`.
 #[derive(Clone, Debug)]
 pub struct Context {
     pub input: Option<NodeId>,
+    pub depth: usize,
     cardinality: Cardinality,
 }
 
@@ -38,21 +39,34 @@ impl Context {
     pub fn root() -> Context {
         Context {
             input: None,
+            depth: 0,
             cardinality: Vec::new(),
         }
     }
 
-    /// The context of what is built once per row of `input`.
-    pub fn of(plan: &Plan, input: NodeId) -> Context {
+    /// The context of the first `depth` axes of `input`.
+    pub fn new(plan: &Plan, input: NodeId, depth: usize) -> Context {
+        let mut cardinality = cardinality_of(plan.ty(input));
+        assert!(depth <= cardinality.len());
+        cardinality.truncate(depth);
         Context {
             input: Some(input),
-            cardinality: plan.ty(input).cardinality.clone(),
+            depth,
+            cardinality,
         }
     }
 
-    /// `K`: the cardinality of `input`, or `()` without one.
+    /// `K`: the first `depth` axes of `input`, or `()` without one.
     pub fn cardinality(&self) -> &[Axis] {
         &self.cardinality
+    }
+
+    /// Whether `other` is the same context: the same input and depth.
+    pub fn same(&self, other: &Context) -> bool {
+        if self.input != other.input {
+            return false;
+        }
+        self.depth == other.depth
     }
 }
 
@@ -91,9 +105,8 @@ impl OutputFrame {
 /// as names. It binds no name; a `BoundNameFrame` above it binds the element.
 /// A field resolves to an `InputField` of `input`.
 ///
-/// Its context is the input's rows, or fewer of them (a donor's), and then
-/// each field is a list of the input's elements in that row (`group`'s
-/// `into:`).
+/// Its context is the input's rows, or fewer of them, and then each field is a
+/// list of the input's elements in that row (`group`'s `into:`).
 #[derive(Clone, Debug)]
 pub struct InputFrame {
     pub input: NodeId,
@@ -101,8 +114,8 @@ pub struct InputFrame {
 
 impl InputFrame {
     pub fn lookup(&self, plan: &Plan, name: &str) -> Option<Resolution> {
-        match &plan.ty(self.input).element {
-            Element::Struct(input_struct) if input_struct.has_field(name) => {
+        match element_kind(plan.ty(self.input)) {
+            Kind::Struct(input_struct) if input_struct.has_field(name) => {
                 Some(Resolution::InputField {
                     producer: self.input,
                     field_name: name.to_string(),
@@ -152,11 +165,11 @@ pub enum Frame {
     Output(OutputFrame),
     Input(InputFrame),
     BoundName(BoundNameFrame),
-    /// The root frame, backed by the schema catalog. It sits at the bottom of
-    /// the initial scope and is checked last, so local bindings always shadow
-    /// catalog names. A catalog name resolves to `Resolution::Catalog`, for
-    /// which the builder adds a fresh scan.
-    Schema,
+    /// The root frame, at the bottom of the initial scope, so local bindings
+    /// shadow its names: the schema catalog's tables, then the names of the
+    /// primitive types, `bool` and the type catalog's, so a table hides a type
+    /// of its name. The builder adds a fresh node per lookup.
+    Catalog,
 }
 
 /// What a name resolves to.
@@ -171,7 +184,9 @@ pub enum Resolution {
         field_name: String,
     },
     /// An entry of the schema catalog.
-    Catalog(String),
+    Table(String),
+    /// The name of a primitive type.
+    Type(PrimitiveType),
 }
 
 struct Link {
@@ -191,13 +206,13 @@ pub struct Scope {
 }
 
 impl Scope {
-    /// The scope a query starts in: the catalog's tables, in the context
-    /// `()`.
+    /// The scope a query starts in: the catalog's tables and the type names, in
+    /// the context `()`.
     pub fn root() -> Scope {
         Scope {
             head: Rc::new(Link {
                 context: Rc::new(Context::root()),
-                frame: Frame::Schema,
+                frame: Frame::Catalog,
                 parent: None,
             }),
         }
@@ -225,7 +240,7 @@ impl Scope {
                 assert!(
                     same_cardinality(
                         prefix(
-                            &plan.ty(input_frame.input).cardinality,
+                            &cardinality_of(plan.ty(input_frame.input)),
                             context.cardinality().len()
                         ),
                         context.cardinality()
@@ -248,7 +263,7 @@ impl Scope {
     }
 
     /// The (context, frame) records, innermost first.
-    fn records(&self) -> impl Iterator<Item = (&Context, &Frame)> {
+    pub fn records(&self) -> impl Iterator<Item = (&Context, &Frame)> {
         let mut next = Some(&self.head);
         std::iter::from_fn(move || {
             let link = next?;
@@ -275,6 +290,7 @@ impl Scope {
 pub fn resolve(
     plan: &Plan,
     catalog: &SchemaCatalog,
+    types: &dyn TypeCatalog,
     scope: &Scope,
     name: &str,
 ) -> Option<(Resolution, usize)> {
@@ -293,9 +309,16 @@ pub fn resolve(
             Frame::Output(output) => output.lookup(name).map(Resolution::Node),
             Frame::Input(input) => input.lookup(plan, name),
             Frame::BoundName(bound) => bound.lookup(name),
-            Frame::Schema => catalog
-                .contains(name)
-                .then(|| Resolution::Catalog(name.to_string())),
+            Frame::Catalog => {
+                if catalog.contains(name) {
+                    Some(Resolution::Table(name.to_string()))
+                } else {
+                    std::iter::once(PrimitiveType::bool())
+                        .chain(types.primitives().iter().cloned())
+                        .find(|primitive| primitive.name() == name)
+                        .map(Resolution::Type)
+                }
+            }
         };
         if let Some(found) = found {
             return Some((found, context.cardinality().len()));

@@ -1,16 +1,16 @@
-//! The operators of `python/nql/functions/builtins.py`, with typed kernels.
+//! The scalar functions of `python/nql/functions/default_catalog.py`, the
+//! operators among them, with typed kernels.
 //!
 //! A kernel gets present, non-error scalars of its parameter types and
 //! panics on anything else (Python's `_typed` assertion), except `and` and
-//! `or`, which are declared `takes_nulls` and decide on null and error
-//! operands themselves. Arithmetic is checked `i64` (`integer overflow`).
+//! `or`, which are declared to take null and error elements and decide what
+//! they mean. Arithmetic is checked `i64` (`integer overflow`).
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::plan::functions::{BinaryKernel, BinaryOp, Signature, UnaryKernel, UnaryOp};
+use crate::plan::functions::{ScalarFunction, ScalarKernel, Signature};
 use crate::types::element::PrimitiveType;
-use crate::types::value::Value;
+use crate::types::value::{TypeKind, TypeValue, Value};
 
 use super::types::{float, int, text};
 
@@ -241,7 +241,7 @@ pub fn ne_bool(a: &Value, b: &Value) -> KernelResult {
 /// scalars, in SQL's three-valued logic: a side equal to `deciding` gives it
 /// whatever the other side is, even an error value; otherwise an error value
 /// on either side gives that error (the left one first), and a null side
-/// gives null. The executor walks lists.
+/// gives null.
 pub fn logical(deciding: bool, a: &Value, b: &Value) -> KernelResult {
     if *a == Value::Bool(deciding) || *b == Value::Bool(deciding) {
         return Ok(Value::Bool(deciding));
@@ -295,149 +295,167 @@ pub fn not(a: &Value) -> KernelResult {
     }
 }
 
+// --- Types ---------------------------------------------------------------------------
+
+fn type_of(value: &Value) -> &Arc<TypeValue> {
+    match value {
+        Value::Type(t) => t,
+        other => panic!("{other:?} is not a value of type"),
+    }
+}
+
+/// `list(T)`: the list type of items of type `T`.
+pub fn list_of(item: &Value) -> KernelResult {
+    let item = type_of(item).clone();
+    Ok(Value::Type(Arc::new(TypeValue {
+        kind: TypeKind::List(item),
+        optional: false,
+    })))
+}
+
+/// `T?`: the optional type of a type that is not optional. A type is optional
+/// at most once, so `?` of `int?` fails.
+pub fn optional(type_value: &Value) -> KernelResult {
+    let type_value = type_of(type_value);
+    if type_value.optional {
+        return Err(format!("type '{type_value}' is already optional"));
+    }
+    Ok(Value::Type(Arc::new(TypeValue {
+        kind: type_value.kind.clone(),
+        optional: true,
+    })))
+}
+
 // --- Declarations -------------------------------------------------------------------
 
-fn binary_signature(
-    parameters: [PrimitiveType; 2],
+/// A signature of a binary operator, over `left` and `right`.
+fn binary(
+    operand: PrimitiveType,
     result: PrimitiveType,
-    kernel: BinaryKernel,
-) -> Signature<BinaryKernel> {
-    Signature {
-        parameters: parameters.to_vec(),
+    kernel: ScalarKernel,
+) -> Signature<ScalarKernel> {
+    Signature::new(
+        &[("left", operand.clone()), ("right", operand)],
         result,
         kernel,
-    }
+    )
+}
+
+/// A signature of a unary operator.
+fn unary(
+    operand: PrimitiveType,
+    result: PrimitiveType,
+    kernel: ScalarKernel,
+) -> Signature<ScalarKernel> {
+    Signature::new(&[("operand", operand)], result, kernel)
+}
+
+/// A kernel of one operand, or of two, as a `ScalarKernel`.
+macro_rules! kernel {
+    ($kernel:ident, 1) => {
+        |operands: &[&Value]| $kernel(operands[0])
+    };
+    ($kernel:ident, 2) => {
+        |operands: &[&Value]| $kernel(operands[0], operands[1])
+    };
 }
 
 /// Two ints give an int, two floats a float.
-fn arithmetic(name: &str, int_kernel: BinaryKernel, float_kernel: BinaryKernel) -> BinaryOp {
-    BinaryOp::new(
-        name,
-        false,
+macro_rules! arithmetic {
+    ($int_kernel:ident, $float_kernel:ident) => {
         vec![
-            binary_signature([int(), int()], int(), int_kernel),
-            binary_signature([float(), float()], float(), float_kernel),
-        ],
-    )
-}
-
-fn comparison_signatures(
-    int_kernel: BinaryKernel,
-    float_kernel: BinaryKernel,
-) -> Vec<Signature<BinaryKernel>> {
-    vec![
-        binary_signature([int(), int()], PrimitiveType::bool(), int_kernel),
-        binary_signature([float(), float()], PrimitiveType::bool(), float_kernel),
-    ]
+            binary(int(), int(), kernel!($int_kernel, 2)),
+            binary(float(), float(), kernel!($float_kernel, 2)),
+        ]
+    };
 }
 
 /// Two ints or two floats give a bool.
-fn comparison(name: &str, int_kernel: BinaryKernel, float_kernel: BinaryKernel) -> BinaryOp {
-    BinaryOp::new(name, false, comparison_signatures(int_kernel, float_kernel))
+macro_rules! comparisons {
+    ($int_kernel:ident, $float_kernel:ident) => {
+        vec![
+            binary(int(), PrimitiveType::bool(), kernel!($int_kernel, 2)),
+            binary(float(), PrimitiveType::bool(), kernel!($float_kernel, 2)),
+        ]
+    };
 }
 
 /// Two ints, two floats, two texts or two bools give a bool.
-fn equality(
-    name: &str,
-    int_kernel: BinaryKernel,
-    float_kernel: BinaryKernel,
-    text_kernel: BinaryKernel,
-    bool_kernel: BinaryKernel,
-) -> BinaryOp {
-    let mut signatures = comparison_signatures(int_kernel, float_kernel);
-    signatures.push(binary_signature(
-        [text(), text()],
-        PrimitiveType::bool(),
-        text_kernel,
-    ));
-    signatures.push(binary_signature(
-        [PrimitiveType::bool(), PrimitiveType::bool()],
-        PrimitiveType::bool(),
-        bool_kernel,
-    ));
-    BinaryOp::new(name, false, signatures)
-}
-
-fn logical_op(name: &str, kernel: BinaryKernel) -> BinaryOp {
-    BinaryOp::new(
-        name,
-        true,
-        vec![binary_signature(
-            [PrimitiveType::bool(), PrimitiveType::bool()],
+macro_rules! equality {
+    ($int_kernel:ident, $float_kernel:ident, $text_kernel:ident, $bool_kernel:ident) => {{
+        let mut signatures = comparisons!($int_kernel, $float_kernel);
+        signatures.push(binary(
+            text(),
             PrimitiveType::bool(),
-            kernel,
-        )],
-    )
+            kernel!($text_kernel, 2),
+        ));
+        signatures.push(binary(
+            PrimitiveType::bool(),
+            PrimitiveType::bool(),
+            kernel!($bool_kernel, 2),
+        ));
+        signatures
+    }};
 }
 
-/// Every binary operator, by symbol, with the signatures of `BINARY_OPS`.
-pub fn binary_operators() -> HashMap<String, Arc<BinaryOp>> {
-    let ops = vec![
-        arithmetic("+", add_int, add_float),
-        arithmetic("-", sub_int, sub_float),
-        arithmetic("*", mul_int, mul_float),
+/// Every scalar function, by name, with the signatures of `SCALAR_FUNCTIONS`.
+pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
+    let function = |name: &str, signatures| Arc::new(ScalarFunction::new(name, signatures, false));
+    let logical_function = |name: &str, kernel| {
+        let signature = binary(PrimitiveType::bool(), PrimitiveType::bool(), kernel);
+        Arc::new(ScalarFunction::new(name, vec![signature], true))
+    };
+    // Subtraction, and negation with one operand.
+    let mut minus = arithmetic!(sub_int, sub_float);
+    minus.push(unary(int(), int(), kernel!(neg_int, 1)));
+    minus.push(unary(float(), float(), kernel!(neg_float, 1)));
+    vec![
+        function("+", arithmetic!(add_int, add_float)),
+        function("-", minus),
+        function("*", arithmetic!(mul_int, mul_float)),
         // Two ints divide into a float, exactly rounded: `7 / 2` is `3.5`.
-        BinaryOp::new(
+        function(
             "/",
-            false,
             vec![
-                binary_signature([int(), int()], float(), div_int),
-                binary_signature([float(), float()], float(), div_float),
+                binary(int(), float(), kernel!(div_int, 2)),
+                binary(float(), float(), kernel!(div_float, 2)),
             ],
         ),
-        BinaryOp::new(
-            "//",
-            false,
-            vec![binary_signature([int(), int()], int(), floordiv_int)],
-        ),
+        function("//", vec![binary(int(), int(), kernel!(floordiv_int, 2))]),
         // Floored, like `//`, so `a = (a // b) * b + a % b` holds for ints.
-        arithmetic("%", mod_int, mod_float),
-        equality("=", eq_int, eq_float, eq_text, eq_bool),
-        equality("!=", ne_int, ne_float, ne_text, ne_bool),
-        comparison("<", lt_int, lt_float),
-        comparison("<=", le_int, le_float),
-        comparison(">", gt_int, gt_float),
-        comparison(">=", ge_int, ge_float),
-        logical_op("and", and),
-        logical_op("or", or),
-    ];
-    ops.into_iter()
-        .map(|op| (op.name.clone(), Arc::new(op)))
-        .collect()
-}
-
-fn unary_signature(
-    parameter: PrimitiveType,
-    result: PrimitiveType,
-    kernel: UnaryKernel,
-) -> Signature<UnaryKernel> {
-    Signature {
-        parameters: vec![parameter],
-        result,
-        kernel,
-    }
-}
-
-/// Every unary operator, by symbol, with the signatures of `UNARY_OPS`.
-pub fn unary_operators() -> HashMap<String, Arc<UnaryOp>> {
-    let ops = vec![
-        UnaryOp::new(
-            "-",
-            vec![
-                unary_signature(int(), int(), neg_int),
-                unary_signature(float(), float(), neg_float),
-            ],
-        ),
-        UnaryOp::new(
+        function("%", arithmetic!(mod_int, mod_float)),
+        function("=", equality!(eq_int, eq_float, eq_text, eq_bool)),
+        function("!=", equality!(ne_int, ne_float, ne_text, ne_bool)),
+        function("<", comparisons!(lt_int, lt_float)),
+        function("<=", comparisons!(le_int, le_float)),
+        function(">", comparisons!(gt_int, gt_float)),
+        function(">=", comparisons!(ge_int, ge_float)),
+        logical_function("and", kernel!(and, 2)),
+        logical_function("or", kernel!(or, 2)),
+        function(
             "not",
-            vec![unary_signature(
+            vec![unary(
                 PrimitiveType::bool(),
                 PrimitiveType::bool(),
-                not,
+                kernel!(not, 1),
             )],
         ),
-    ];
-    ops.into_iter()
-        .map(|op| (op.name.clone(), Arc::new(op)))
-        .collect()
+        function(
+            "?",
+            vec![unary(
+                PrimitiveType::type_(),
+                PrimitiveType::type_(),
+                kernel!(optional, 1),
+            )],
+        ),
+        function(
+            "list",
+            vec![Signature::new(
+                // The type of the list's items.
+                &[("item", PrimitiveType::type_())],
+                PrimitiveType::type_(),
+                kernel!(list_of, 1) as ScalarKernel,
+            )],
+        ),
+    ]
 }

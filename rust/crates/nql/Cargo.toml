@@ -5,6 +5,8 @@ edition.workspace = true
 
 [features]
 default = ["exec", "std", "tooling"]
+# The executor is part of the planner, which runs a cast's target; kept for
+# dependents that name it.
 exec = ["std"]
 std = ["dep:serde_json"]
 tooling = ["dep:serde_json", "serde_json/preserve_order"]

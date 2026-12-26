@@ -4,6 +4,8 @@
 //! before parents), into a vector of values; a node's value is computed from
 //! its children's. An error value is an ordinary value that nodes pass
 //! along; the query raises one only if its result holds it.
+//!
+//! The builder runs it too, on a cast's target, so it is part of the planner.
 
 mod json;
 
@@ -14,12 +16,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::error::ExecutionError;
-use crate::plan::catalog::SchemaCatalog;
-use crate::plan::functions::BinaryKernel;
+use crate::plan::catalog::{Conversion, SchemaCatalog};
 use crate::plan::node::{NodeId, NodeKind, Plan};
-use crate::plan::slots::post_order;
-use crate::types::ty::{struct_element, NqlType};
-use crate::types::value::Value;
+use crate::plan::slots::{post_order, slots};
+use crate::types::element::Kind;
+use crate::types::syntax::type_syntax;
+use crate::types::ty::{cardinality_of, list_depth, strip, struct_element, NqlType};
+use crate::types::value::{TypeValue, Value};
 
 pub use json::format_result_json;
 
@@ -34,6 +37,7 @@ pub fn describe_result(
 }
 
 /// As `describe_result`, asserting that each node's value conforms to its type.
+#[cfg(feature = "std")]
 pub fn describe_result_checked(
     plan: &Plan,
     root: NodeId,
@@ -53,6 +57,7 @@ fn describe_with(executor: Executor, plan: &Plan, root: NodeId) -> (&'static str
 pub struct Executor<'a> {
     catalog: &'a SchemaCatalog,
     checked: bool,
+    known: HashMap<NodeId, Value>,
 }
 
 impl<'a> Executor<'a> {
@@ -60,13 +65,22 @@ impl<'a> Executor<'a> {
         Executor {
             catalog,
             checked: false,
+            known: HashMap::new(),
         }
     }
 
     /// An executor that asserts, after each node, that its value conforms to
     /// its type (`tests/type_checked_executor.py`).
+    #[cfg(feature = "std")]
     pub fn checked(mut self) -> Executor<'a> {
         self.checked = true;
+        self
+    }
+
+    /// Gives values for some nodes up front, so they are not executed, nor
+    /// what only they read.
+    pub fn with_known(mut self, known: HashMap<NodeId, Value>) -> Executor<'a> {
+        self.known = known;
         self
     }
 
@@ -75,15 +89,24 @@ impl<'a> Executor<'a> {
     /// the `ExecutionError`. Error values the value does not hold are never
     /// raised.
     pub fn execute(&self, plan: &Plan, root: NodeId) -> Result<Value, ExecutionError> {
-        let mut reachable = post_order(plan, root);
-        reachable.sort_unstable();
         let mut values: Vec<Option<Value>> = vec![None; plan.len()];
+        let reachable = match self.known.is_empty() {
+            true => {
+                let mut reachable = post_order(plan, root);
+                reachable.sort_unstable();
+                reachable
+            }
+            false => {
+                for (node, value) in &self.known {
+                    values[node.index()] = Some(value.clone());
+                }
+                self.reachable_past_known(plan, root)
+            }
+        };
         for id in reachable {
             let value = self.eval(plan, id, &values);
             if self.checked {
-                if let Some(problem) = crate::stdlib::conforms::conforms(&value, plan.ty(id)) {
-                    panic!("{}: {problem}", kind_name(plan.kind(id)));
-                }
+                self.check(plan, id, &value);
             }
             values[id.index()] = Some(value);
         }
@@ -94,6 +117,33 @@ impl<'a> Executor<'a> {
         }
     }
 
+    #[cfg(feature = "std")]
+    fn check(&self, plan: &Plan, id: NodeId, value: &Value) {
+        if let Some(problem) = crate::stdlib::conforms::conforms(value, plan.ty(id)) {
+            panic!("{}: {problem}", kind_name(plan.kind(id)));
+        }
+    }
+
+    #[cfg(not(feature = "std"))]
+    fn check(&self, _plan: &Plan, _id: NodeId, _value: &Value) {}
+
+    /// The nodes to evaluate for `root`: those it reads, not going into a
+    /// node whose value is known.
+    fn reachable_past_known(&self, plan: &Plan, root: NodeId) -> Vec<NodeId> {
+        let mut seen = vec![false; plan.len()];
+        let mut stack = vec![root];
+        let mut reachable = Vec::new();
+        while let Some(node) = stack.pop() {
+            if self.known.contains_key(&node) || std::mem::replace(&mut seen[node.index()], true) {
+                continue;
+            }
+            reachable.push(node);
+            stack.extend(slots(plan.kind(node)).into_iter().map(|slot| slot.child));
+        }
+        reachable.sort_unstable();
+        reachable
+    }
+
     fn eval(&self, plan: &Plan, id: NodeId, values: &[Option<Value>]) -> Value {
         let child = |node: NodeId| -> &Value {
             values[node.index()]
@@ -101,7 +151,8 @@ impl<'a> Executor<'a> {
                 .expect("a child is evaluated before its parent")
         };
         let node = plan.node(id);
-        let depth_of = |node: NodeId| plan.ty(node).cardinality.len();
+        let depth_of = |node: NodeId| list_depth(plan.ty(node));
+        let output_depth = list_depth(&node.output_type);
         match &node.kind {
             NodeKind::Literal { value } => value.clone(),
             NodeKind::Scan { key } => self
@@ -109,19 +160,28 @@ impl<'a> Executor<'a> {
                 .get_value(key)
                 .unwrap_or_else(|| panic!("no catalog entry {key:?}"))
                 .clone(),
-            NodeKind::Projection { fields, input } => match input {
-                None => Value::Struct(fields.iter().map(|(_, f)| child(*f).clone()).collect()),
-                Some(input) => {
-                    let mut operands: Vec<&Value> = vec![child(*input)];
-                    operands.extend(fields.iter().map(|(_, f)| child(*f)));
-                    apply_per_row(node.output_type.cardinality.len(), &operands, &mut |row| {
-                        Value::Struct(row[1..].iter().map(|v| (*v).clone()).collect())
-                    })
-                }
-            },
+            NodeKind::Struct { fields } => {
+                let columns: Vec<&Value> = fields.iter().map(|(_, f)| child(*f)).collect();
+                apply_per_row(output_depth, &columns, false, &mut |row| {
+                    Value::Struct(row.iter().map(|v| (*v).clone()).collect())
+                })
+            }
+            NodeKind::Projection {
+                input,
+                value,
+                depth,
+            } => apply_per_row(
+                *depth,
+                &[child(*input), child(*value)],
+                false,
+                &mut |row| match row[0] {
+                    Value::Null => Value::Null,
+                    _ => row[1].clone(),
+                },
+            ),
             NodeKind::ListLiteral { elements, depth } => {
                 let operands: Vec<&Value> = elements.iter().map(|e| child(*e)).collect();
-                apply_per_row(*depth, &operands, &mut |row| {
+                apply_per_row(*depth, &operands, false, &mut |row| {
                     Value::List(row.iter().map(|v| (*v).clone()).collect())
                 })
             }
@@ -135,9 +195,8 @@ impl<'a> Executor<'a> {
                 apply_per_row(
                     depth_of(*producer),
                     &[child(*producer)],
+                    true,
                     &mut |row| match row[0] {
-                        Value::Null => Value::Null,
-                        Value::Error(_) => row[0].clone(),
                         Value::Struct(fields) => fields[index].clone(),
                         other => panic!("field access on {other:?}"),
                     },
@@ -147,51 +206,54 @@ impl<'a> Executor<'a> {
                 producer,
                 donor,
                 zip_depth,
+                depth,
             } => {
-                let broadcast_depth = depth_of(*donor) - zip_depth;
-                apply_per_row(*zip_depth, &[child(*producer), child(*donor)], &mut |row| {
-                    let value_row = row[0];
-                    apply_per_row(broadcast_depth, &[row[1]], &mut |_| value_row.clone())
-                })
+                let broadcast_depth = depth - zip_depth;
+                apply_per_row(
+                    *zip_depth,
+                    &[child(*producer), child(*donor)],
+                    false,
+                    &mut |row| {
+                        let value_row = row[0];
+                        apply_per_row(broadcast_depth, &[row[1]], false, &mut |_| value_row.clone())
+                    },
+                )
             }
             NodeKind::Filter { input, predicate } => {
                 let depth = depth_of(*predicate) - 1;
-                apply_per_row(depth, &[child(*input), child(*predicate)], &mut |row| {
-                    filter_row(row[0], row[1])
-                })
+                apply_per_row(
+                    depth,
+                    &[child(*input), child(*predicate)],
+                    true,
+                    &mut |row| filter_row(row[0], row[1]),
+                )
             }
             NodeKind::GroupBy { input, key } => {
                 let kept = group_kept_fields(plan.ty(*input), &node.output_type);
-                let depth = node.output_type.cardinality.len() - 1;
-                apply_per_row(depth, &[child(*input), child(*key)], &mut |row| {
-                    group_rows(row[0], row[1], &kept)
-                })
+                apply_per_row(
+                    output_depth - 1,
+                    &[child(*input), child(*key)],
+                    true,
+                    &mut |row| group_rows(row[0], row[1], &kept),
+                )
             }
             NodeKind::Flatten { input } => {
-                let context_depth = node.output_type.cardinality.len() - 1;
+                let context_depth = output_depth - 1;
                 let axes = depth_of(*input) - context_depth;
-                apply_per_row(context_depth, &[child(*input)], &mut |row| {
+                apply_per_row(context_depth, &[child(*input)], true, &mut |row| {
                     concatenate_axes(row[0], axes)
                 })
             }
-            NodeKind::BinaryExpr {
+            NodeKind::Function {
                 signature,
-                left,
-                right,
+                arguments,
             } => {
                 let kernel = signature.signature().kernel;
-                let takes_nulls = signature.op.takes_nulls;
-                if takes_nulls {
-                    logical_pointwise(child(*left), child(*right), kernel)
-                } else {
-                    per_element(&[child(*left), child(*right)], &|operands| {
-                        kernel(operands[0], operands[1])
-                    })
-                }
-            }
-            NodeKind::UnaryExpr { signature, operand } => {
-                let kernel = signature.signature().kernel;
-                per_element(&[child(*operand)], &|operands| kernel(operands[0]))
+                let skip = !signature.function.takes_null_and_error_elements;
+                let operands: Vec<&Value> = arguments.iter().map(|a| child(*a)).collect();
+                apply_per_row(output_depth, &operands, skip, &mut |row| {
+                    attempt(kernel(row))
+                })
             }
             NodeKind::Aggregate { signature, operand } => {
                 let takes_error_elements = signature.declared_by.takes_error_elements();
@@ -199,8 +261,8 @@ impl<'a> Executor<'a> {
                 apply_per_row(
                     plan.context_depth(id),
                     &[child(*operand)],
+                    true,
                     &mut |row| match row[0] {
-                        Value::Error(_) => row[0].clone(),
                         Value::List(elements) => {
                             if !takes_error_elements {
                                 if let Some(error) = elements.iter().find(|e| is_error(e)) {
@@ -216,41 +278,113 @@ impl<'a> Executor<'a> {
             NodeKind::Cast {
                 operand,
                 conversion,
-                ..
+                cast_if,
+                depth,
             } => {
-                let apply = conversion.apply;
-                per_element(&[child(*operand)], &|operands| apply(operands[0]))
+                let target = strip(&node.output_type, *depth);
+                apply_per_row(*depth, &[child(*operand)], false, &mut |row| {
+                    cast_whole(row[0], conversion.as_ref(), target, *cast_if)
+                })
             }
             NodeKind::Coalesce { value, fallback } => apply_per_row(
-                node.output_type.cardinality.len(),
+                output_depth,
                 &[child(*value), child(*fallback)],
+                false,
                 &mut |row| match row[0] {
                     Value::Null => row[1].clone(),
                     value => value.clone(),
                 },
             ),
             NodeKind::HasValue { operand } => apply_per_row(
-                node.output_type.cardinality.len(),
+                output_depth,
                 &[child(*operand)],
+                false,
                 &mut |row| match row[0] {
                     Value::Error(_) => row[0].clone(),
                     Value::Null => Value::Bool(false),
                     _ => Value::Bool(true),
                 },
             ),
-            NodeKind::AssertPresent { operand, depth } => {
-                apply_per_row(*depth, &[child(*operand)], &mut |row| match row[0] {
-                    Value::Null => Value::Error(Arc::from("'!' found null")),
-                    value => value.clone(),
-                })
-            }
         }
+    }
+}
+
+// --- Casts ---------------------------------------------------------------------
+
+/// An error value for the first null, at the value or at a list level inside
+/// it, where `target`, the type of `value`, has no `?`.
+fn first_absent(value: &Value, target: &NqlType) -> Option<Value> {
+    match value {
+        Value::Null if target.optional => None,
+        Value::Null => Some(Value::Error(Arc::from(format!(
+            "'{}' is not optional, but found null",
+            type_syntax(target)
+        )))),
+        Value::Error(_) => None,
+        _ => match &target.kind {
+            Kind::List(list) => {
+                let Value::List(items) = value else {
+                    panic!("a list type's value is {value:?}");
+                };
+                items.iter().find_map(|item| first_absent(item, &list.item))
+            }
+            _ => None,
+        },
+    }
+}
+
+/// The value cast to `target` as a whole. A null where `target` has no `?`, at
+/// the value or at a list level inside it, fails the value; so does an element
+/// that `conversion` does not convert. Without a conversion the elements are
+/// kept. A failed value is its error value, or null under `cast_if`. A value
+/// that holds an error value is that error value when there is a conversion.
+fn cast_whole(
+    whole: &Value,
+    conversion: Option<&Conversion>,
+    target: &NqlType,
+    cast_if: bool,
+) -> Value {
+    // An error value that is the whole value stays.
+    if is_error(whole) {
+        return whole.clone();
+    }
+
+    // A value that holds an error value is that error value, when converted.
+    if conversion.is_some() {
+        if let Some(message) = first_error(whole) {
+            return Value::Error(message.clone());
+        }
+    }
+
+    // A null where the target has no `?` fails the value.
+    if let Some(failure) = first_absent(whole, target) {
+        return if cast_if { Value::Null } else { failure };
+    }
+
+    // Without a conversion the value is kept.
+    let Some(conversion) = conversion else {
+        return whole.clone();
+    };
+
+    // Each element converted; a failure anywhere fails the whole value.
+    let apply = conversion.apply;
+    let converted = apply_per_row(
+        cardinality_of(target).len(),
+        &[whole],
+        true,
+        &mut |row| attempt(apply(row[0])),
+    );
+    match first_error(&converted) {
+        Some(_) if cast_if => Value::Null,
+        Some(message) => Value::Error(message.clone()),
+        None => converted,
     }
 }
 
 fn kind_name(kind: &NodeKind) -> &'static str {
     match kind {
         NodeKind::Literal { .. } => "LiteralNode",
+        NodeKind::Struct { .. } => "StructNode",
         NodeKind::Projection { .. } => "ProjectionNode",
         NodeKind::ListLiteral { .. } => "ListLiteralNode",
         NodeKind::FieldAccess { .. } => "FieldAccessNode",
@@ -259,13 +393,11 @@ fn kind_name(kind: &NodeKind) -> &'static str {
         NodeKind::GroupBy { .. } => "GroupByNode",
         NodeKind::Flatten { .. } => "FlattenNode",
         NodeKind::Scan { .. } => "ScanNode",
-        NodeKind::BinaryExpr { .. } => "BinaryExprNode",
-        NodeKind::UnaryExpr { .. } => "UnaryExprNode",
+        NodeKind::Function { .. } => "FunctionNode",
         NodeKind::Aggregate { .. } => "AggregateNode",
         NodeKind::Cast { .. } => "CastNode",
         NodeKind::Coalesce { .. } => "CoalesceNode",
         NodeKind::HasValue { .. } => "HasValueNode",
-        NodeKind::AssertPresent { .. } => "AssertPresentNode",
     }
 }
 
@@ -307,13 +439,16 @@ fn attempt(result: Result<Value, String>) -> Value {
 /// results. At depth 0 it is `function(values)`. Where one of the `values`
 /// has an error value instead of a list on the way, the result there is that
 /// error: its rows are unknown. Otherwise, where one has a null list, the
-/// result there is null: a row that does not exist computes nothing.
+/// result there is null: a row that does not exist computes nothing. With
+/// `skip_nulls_and_errors` the rows themselves are checked the same way, so
+/// `function` sees only present values.
 fn apply_per_row<'a>(
     depth: usize,
     values: &[&'a Value],
+    skip_nulls_and_errors: bool,
     function: &mut dyn FnMut(&[&'a Value]) -> Value,
 ) -> Value {
-    if depth == 0 {
+    if depth == 0 && !skip_nulls_and_errors {
         return function(values);
     }
     if let Some(error) = error_among(values) {
@@ -321,6 +456,9 @@ fn apply_per_row<'a>(
     }
     if values.iter().any(|value| matches!(value, Value::Null)) {
         return Value::Null;
+    }
+    if depth == 0 {
+        return function(values);
     }
     let lists: Vec<&'a Vec<Value>> = values
         .iter()
@@ -337,85 +475,10 @@ fn apply_per_row<'a>(
     let rows = (0..length)
         .map(|index| {
             let row: Vec<&'a Value> = lists.iter().map(|list| &list[index]).collect();
-            apply_per_row(depth - 1, &row, function)
+            apply_per_row(depth - 1, &row, skip_nulls_and_errors, function)
         })
         .collect();
     Value::List(rows)
-}
-
-/// Applies a scalar kernel pointwise over operands of the same cardinality
-/// (`kernels.py`'s `per_element`): an error operand, a list as a whole or an
-/// element, gives that error; otherwise a null operand gives null; lists are
-/// walked in parallel; a failing kernel gives an error value.
-fn per_element(operands: &[&Value], scalar: &dyn Fn(&[&Value]) -> Result<Value, String>) -> Value {
-    if let Some(error) = error_among(operands) {
-        return error.clone();
-    }
-    if operands
-        .iter()
-        .any(|operand| matches!(operand, Value::Null))
-    {
-        return Value::Null;
-    }
-    if operands
-        .iter()
-        .all(|operand| matches!(operand, Value::List(_)))
-    {
-        let lists: Vec<&Vec<Value>> = operands
-            .iter()
-            .map(|operand| match operand {
-                Value::List(items) => items,
-                _ => unreachable!(),
-            })
-            .collect();
-        return Value::List(zip_lists(&lists, |elements| per_element(elements, scalar)));
-    }
-    assert!(
-        !operands
-            .iter()
-            .any(|operand| matches!(operand, Value::List(_))),
-        "operands of different cardinalities: {operands:?}"
-    );
-    attempt(scalar(operands))
-}
-
-/// Calls `f` on the elements at each position of `lists`, which have one length.
-fn zip_lists(lists: &[&Vec<Value>], mut f: impl FnMut(&[&Value]) -> Value) -> Vec<Value> {
-    let length = lists[0].len();
-    assert!(
-        lists.iter().all(|list| list.len() == length),
-        "lists of different lengths"
-    );
-    (0..length)
-        .map(|index| {
-            let row: Vec<&Value> = lists.iter().map(|list| &list[index]).collect();
-            f(&row)
-        })
-        .collect()
-}
-
-/// `and` / `or` pointwise (`builtins.py`'s `_logical`): lists are walked in
-/// parallel; a list that is null or an error as a whole against a list gives
-/// the error, else null, since its elements are unknown; the kernel decides
-/// on scalars, null and error operands included.
-fn logical_pointwise(a: &Value, b: &Value, kernel: BinaryKernel) -> Value {
-    match (a, b) {
-        (Value::List(x), Value::List(y)) => Value::List(zip_lists(&[x, y], |row| {
-            logical_pointwise(row[0], row[1], kernel)
-        })),
-        (Value::List(_), other) | (other, Value::List(_)) => {
-            if is_error(other) {
-                other.clone()
-            } else {
-                assert!(
-                    matches!(other, Value::Null),
-                    "a list against {other:?} in a logical operator"
-                );
-                Value::Null
-            }
-        }
-        _ => attempt(kernel(a, b)),
-    }
 }
 
 // --- Filter -------------------------------------------------------------------
@@ -478,6 +541,7 @@ enum Frozen {
     Int(i64),
     Float(u64),
     Text(Arc<str>),
+    Type(Arc<TypeValue>),
     Struct(Vec<Frozen>),
     List(Vec<Frozen>),
 }
@@ -491,6 +555,7 @@ fn frozen(value: &Value) -> Frozen {
         Value::Float(x) if *x == 0.0 => Frozen::Float(0.0f64.to_bits()),
         Value::Float(x) => Frozen::Float(x.to_bits()),
         Value::Text(text) => Frozen::Text(text.clone()),
+        Value::Type(t) => Frozen::Type(t.clone()),
         Value::Struct(fields) => Frozen::Struct(fields.iter().map(frozen).collect()),
         Value::List(items) => Frozen::List(items.iter().map(frozen).collect()),
         Value::Error(_) => panic!("an error value in a group key"),

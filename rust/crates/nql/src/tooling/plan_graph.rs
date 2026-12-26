@@ -8,7 +8,8 @@ use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::{post_order, slots, Slot};
 use crate::syntax::span::Span;
 use crate::tooling::schema_display::describe_type;
-use crate::types::ty::NqlType;
+use crate::types::syntax::type_syntax;
+use crate::types::ty::{cardinality_of, strip};
 use crate::types::value::format_literal;
 
 /// Describe the plan below `root` as JSON-ready nodes and
@@ -17,8 +18,8 @@ use crate::types::value::format_literal;
 /// Node ids, types and alignment names match `format_lqp`'s `%N` lines: the
 /// same post-order walk, each shared node emitted once. `alignments` names
 /// the output type's cardinality, outermost first; empty for a singleton.
-/// A lift also carries its `zip_depth`, and an assert_present and a
-/// list_literal their `depth`. `type_tree` is the output type as a
+/// A lift also carries its `zip_depth`, and a lift, a cast, a list_literal and
+/// a projection their `depth`; a cast also carries `cast_if`. `type_tree` is the output type as a
 /// schema-style tree. With `source_span` (e.g. `Built::source_span`), nodes
 /// carry the `span` of query text they came from. Pass the formatter given to
 /// `format_lqp` to share its alignment names.
@@ -41,6 +42,7 @@ pub fn plan_graph(
         let (kind, detail): (&str, Option<String>) = match &node.kind {
             NodeKind::Literal { value } => ("literal", Some(format_literal(value))),
             NodeKind::Scan { key } => ("scan", Some(key.clone())),
+            NodeKind::Struct { .. } => ("struct", None),
             NodeKind::Projection { .. } => ("projection", None),
             NodeKind::ListLiteral { .. } => ("list_literal", None),
             NodeKind::FieldAccess { field_name, .. } => ("field_access", Some(field_name.clone())),
@@ -48,26 +50,17 @@ pub fn plan_graph(
             NodeKind::Filter { .. } => ("filter", None),
             NodeKind::GroupBy { .. } => ("group", None),
             NodeKind::Flatten { .. } => ("flatten", None),
-            NodeKind::BinaryExpr { signature, .. } => {
-                ("binary_expr", Some(signature.name().to_string()))
-            }
-            NodeKind::UnaryExpr { signature, .. } => {
-                ("unary_expr", Some(signature.name().to_string()))
+            NodeKind::Function { signature, .. } => {
+                ("function", Some(signature.function.name.clone()))
             }
             NodeKind::Aggregate { signature, .. } => {
                 ("aggregate", Some(signature.declared_by.name().to_string()))
             }
-            NodeKind::Cast { .. } => {
-                let target = NqlType::new(
-                    node.output_type.element.clone(),
-                    Vec::new(),
-                    node.output_type.optional,
-                );
-                ("cast", Some(type_formatter.format(&target)))
+            NodeKind::Cast { depth, .. } => {
+                ("cast", Some(type_syntax(strip(&node.output_type, *depth))))
             }
             NodeKind::Coalesce { .. } => ("coalesce", None),
             NodeKind::HasValue { .. } => ("has_value", None),
-            NodeKind::AssertPresent { .. } => ("assert_present", None),
         };
 
         // The node, then an edge from each of its slots.
@@ -78,10 +71,17 @@ pub fn plan_graph(
             entry.insert("detail".to_string(), Json::from(detail));
         }
         match &node.kind {
-            NodeKind::Lift { zip_depth, .. } => {
+            NodeKind::Lift {
+                zip_depth, depth, ..
+            } => {
                 entry.insert("zip_depth".to_string(), Json::from(*zip_depth));
+                entry.insert("depth".to_string(), Json::from(*depth));
             }
-            NodeKind::AssertPresent { depth, .. } | NodeKind::ListLiteral { depth, .. } => {
+            NodeKind::Cast { cast_if, depth, .. } => {
+                entry.insert("cast_if".to_string(), Json::Bool(*cast_if));
+                entry.insert("depth".to_string(), Json::from(*depth));
+            }
+            NodeKind::ListLiteral { depth, .. } | NodeKind::Projection { depth, .. } => {
                 entry.insert("depth".to_string(), Json::from(*depth));
             }
             _ => {}
@@ -92,7 +92,7 @@ pub fn plan_graph(
         );
         entry.insert(
             "alignments".to_string(),
-            Json::from(type_formatter.alignment_names(&node.output_type.cardinality)),
+            Json::from(type_formatter.alignment_names(&cardinality_of(&node.output_type))),
         );
         // The same formatter names the tree's alignments, so they match the edges.
         entry.insert(
@@ -128,7 +128,7 @@ pub fn plan_graph(
 }
 
 /// Whether `slot` gives the node its shape rather than data it computes
-/// with: a table projection's `input` and a lift's `donor`
+/// with: a projection's `input` and a lift's `donor`
 /// (docs/implementation/lqp.md).
 fn is_shape_slot(kind: &NodeKind, slot: &Slot) -> bool {
     match kind {
