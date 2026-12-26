@@ -8,15 +8,23 @@
 //! followed one, since it is decided row by row from the partition alone. The
 //! source's watermark is the least of its partitions'; with `idle`, a partition
 //! quiet that long stops counting, and with all quiet the watermark follows the
-//! clock less the lateness. What `idle` decided is part of the position.
+//! clock less the lateness. Both only where the log says it has caught up: what
+//! is still to be read is not quiet. The watermark is part of the position;
+//! which partitions were quiet is not, so a restart hears them out again.
+//!
+//! **Copies.** `unique` holds within a partition, like lateness, so that what
+//! is a copy does not depend on which partition was read first. A row whose id
+//! holds a null or an error has no id, and is no copy.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs::OpenOptions;
+use std::hash::{Hash as _, Hasher as _};
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use super::{
     Accept, Batch, Batches, Commit, Commits, Feed, Key, Log, Options, PackageError, Reader,
@@ -43,6 +51,9 @@ pub struct Facts {
     unique: Vec<String>,
     changes: bool,
     clock: Clock,
+    /// How long a partition has been quiet is told by this: a clock that does
+    /// not jump.
+    ticks: Clock,
 }
 
 /// How many rows were set aside, and why.
@@ -84,6 +95,16 @@ impl Aside {
 fn now() -> Timestamp {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     let since = since.unwrap_or_default();
+    Timestamp {
+        secs: i64::try_from(since.as_secs()).unwrap_or(i64::MAX),
+        nanos: since.subsec_nanos(),
+    }
+}
+
+/// The time since the first call, which no change of the clock moves.
+fn ticks() -> Timestamp {
+    static START: OnceLock<Instant> = OnceLock::new();
+    let since = START.get_or_init(Instant::now).elapsed();
     Timestamp {
         secs: i64::try_from(since.as_secs()).unwrap_or(i64::MAX),
         nanos: since.subsec_nanos(),
@@ -163,12 +184,13 @@ impl Facts {
             unique,
             changes,
             clock: Arc::new(now),
+            ticks: Arc::new(ticks),
         })
     }
 
     /// These facts by another clock.
     pub fn with_clock(mut self, clock: Clock) -> Facts {
-        self.clock = clock;
+        (self.clock, self.ticks) = (clock.clone(), clock);
         self
     }
 
@@ -280,6 +302,7 @@ impl Facts {
                 keeps_all,
                 ..Aside::default()
             }),
+            written: Mutex::default(),
         };
         Ok(Source::new(
             source.ty,
@@ -331,6 +354,8 @@ struct Rules {
     row: NqlType,
     facts: Facts,
     aside: Arc<Aside>,
+    /// The lines `late` holds, by their hashes, once it has been read.
+    written: Mutex<Option<HashSet<u64>>>,
 }
 
 /// What has been seen of a source's rows, in one read or one following.
@@ -359,13 +384,10 @@ enum Why {
 }
 
 impl Gate {
-    /// Takes in an id that was seen, written as its values and its time.
+    /// Takes in an id that was seen, as `id_value` wrote it, and its time.
     fn seen_at(&mut self, id: &Value, time: &Value) -> Result<()> {
         let wrong = || PackageError::new("not an id of a source with facts");
-        let Value::List(id) = id else {
-            return Err(wrong());
-        };
-        let id = Id::of(&id.iter().collect::<Vec<_>>());
+        let id = id_of(id).ok_or_else(wrong)?;
         let time = match time {
             Value::Text(text) => Some(Timestamp::parse(text).ok_or_else(wrong)?.0),
             _ => None,
@@ -410,9 +432,7 @@ impl Gate {
         let greatest = self.parts.entry(part).or_default();
         *greatest = (*greatest).max(time);
         self.idle.remove(&part);
-        if !rules.unique.is_empty() {
-            let values: Vec<&Value> = rules.unique.iter().map(|&at| &fields[at]).collect();
-            let id = Id::of(&values);
+        if let Some(id) = rules.id(part, fields) {
             if self.seen.contains_key(&id) {
                 return Some(Why::Copy);
             }
@@ -428,9 +448,11 @@ impl Gate {
     }
 
     /// The least of the partitions' watermarks, of those that count; None
-    /// where one of them has no row yet.
-    fn least(&self, lateness: Duration) -> Option<Timestamp> {
-        let mut active = self.parts.keys().filter(|part| !self.idle.contains(part));
+    /// where one of them has no row yet. A quiet partition counts too while
+    /// there is more to read, which may be its rows.
+    fn least(&self, lateness: Duration, caught_up: bool) -> Option<Timestamp> {
+        let counts = |part: &&i64| !caught_up || !self.idle.contains(part);
+        let mut active = self.parts.keys().filter(counts);
         let first = self.of_part(*active.next()?, lateness)?;
         active.try_fold(first, |least, &part| {
             Some(least.min(self.of_part(part, lateness)?))
@@ -439,14 +461,15 @@ impl Gate {
 
     /// Moves the source's watermark on, and forgets the ids of rows a copy of
     /// which would be late anyway.
-    fn advance(&mut self, rules: &Rules, now: Timestamp) {
+    fn advance(&mut self, rules: &Rules, now: Timestamp, caught_up: bool) {
         let Some(lateness) = rules.facts.lateness else {
             return;
         };
-        let least = self.least(lateness);
+        let least = self.least(lateness, caught_up);
         self.reached = self.reached.max(least);
         // With every partition quiet, the clock moves it, by whole seconds.
-        if !self.parts.is_empty() && self.parts.keys().all(|p| self.idle.contains(p)) {
+        let quiet = self.parts.keys().all(|p| self.idle.contains(p));
+        if caught_up && quiet && !self.parts.is_empty() {
             let by_clock = shifted(now, lateness, true);
             let by_clock = Timestamp {
                 nanos: 0,
@@ -470,6 +493,23 @@ impl Gate {
 }
 
 impl Rules {
+    /// What names a row of `part` among its copies; None where the source has
+    /// no `unique`, or the row no id.
+    fn id(&self, part: i64, fields: &[Value]) -> Option<Id> {
+        if self.unique.is_empty() {
+            return None;
+        }
+        let part = Value::Int(part);
+        let mut values = vec![&part];
+        for &at in &self.unique {
+            match &fields[at] {
+                Value::Null | Value::Error(_) => return None,
+                value => values.push(value),
+            }
+        }
+        Some(Id::of(&values))
+    }
+
     /// The rows of `part` that are the source's; the others are counted, and
     /// the late ones written where `late` says.
     fn filter(
@@ -511,17 +551,28 @@ impl Rules {
             return Ok(());
         };
         let fail = |e: std::io::Error| PackageError(format!("late: {}: {e}", path.display()));
+        // A row is read again by a later run, and after a restart: a line the
+        // file holds is not added to it.
+        let mut written = self.written.lock().expect("the late rows written");
+        let written = match &mut *written {
+            Some(written) => written,
+            unread => unread.insert(lines_of(path).map_err(fail)?),
+        };
         let mut lines = String::new();
         for row in rows {
             // One line: the writer's newlines are only between parts.
             let pretty = format_result_json(row, &self.row);
+            let mut line = String::new();
             for part in pretty.lines().map(str::trim_start) {
-                lines.push_str(part);
+                line.push_str(part);
                 if part.ends_with(',') {
-                    lines.push(' ');
+                    line.push(' ');
                 }
             }
-            lines.push('\n');
+            if written.insert(hash(line.as_bytes())) {
+                lines.push_str(&line);
+                lines.push('\n');
+            }
         }
         let file = OpenOptions::new().create(true).append(true).open(path);
         file.map_err(fail)?
@@ -546,6 +597,23 @@ impl Rules {
             .filter_map(|(index, row)| kept.next_if_eq(&index).map(|_| row))
             .collect())
     }
+}
+
+fn hash(line: &[u8]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    line.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// The hashes of the lines of the file at `path`; none where there is no file.
+fn lines_of(path: &Path) -> std::io::Result<HashSet<u64>> {
+    let text = match std::fs::read(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(e),
+    };
+    let lines = text.split(|b| *b == b'\n').filter(|line| !line.is_empty());
+    Ok(lines.map(hash).collect())
 }
 
 /// The package's reader, giving only the rows that are the source's.
@@ -700,7 +768,7 @@ struct TimedCommits {
     inner: Box<dyn Commits>,
     rules: Arc<Rules>,
     gate: Gate,
-    /// When each partition last gave a row, or was first seen.
+    /// The ticks at which each partition last gave a row, or was first seen.
     heard: BTreeMap<i64, Timestamp>,
 }
 
@@ -708,6 +776,7 @@ impl Commits for TimedCommits {
     fn next(&mut self, wait: Duration) -> Result<Commit> {
         let mut commit = self.inner.next(wait)?;
         let now = (self.rules.facts.clock)();
+        let tick = (self.rules.facts.ticks)();
         let mut changes = Vec::new();
         for (table, change) in commit.changes {
             let TableChange::Append { part, rows } = change else {
@@ -718,7 +787,7 @@ impl Commits for TimedCommits {
             // An append of no rows says a partition is there.
             self.gate.parts.entry(part).or_default();
             if !rows.is_empty() {
-                self.heard.insert(part, now);
+                self.heard.insert(part, tick);
             }
             let rows = self
                 .rules
@@ -732,13 +801,13 @@ impl Commits for TimedCommits {
         // A quiet partition stops counting, once all there was is read.
         if let (Some(idle), true) = (self.rules.facts.idle, commit.caught_up) {
             for &part in self.gate.parts.keys() {
-                let heard = *self.heard.entry(part).or_insert(now);
-                if now >= shifted(heard, idle, false) {
+                let heard = *self.heard.entry(part).or_insert(tick);
+                if tick >= shifted(heard, idle, false) {
                     self.gate.idle.insert(part);
                 }
             }
         }
-        self.gate.advance(&self.rules, now);
+        self.gate.advance(&self.rules, now, commit.caught_up);
         commit.position = commit.position.map(|at| stored(&self.gate, at));
         Ok(commit)
     }
@@ -753,7 +822,7 @@ impl Commits for TimedCommits {
         };
         let noted = std::mem::take(noted).into_iter();
         noted
-            .map(|(id, time)| (Value::List(id.decode()), time.map(time_value)))
+            .map(|(id, time)| (id_value(&id), time.map(time_value)))
             .collect()
     }
 
@@ -772,19 +841,36 @@ fn time_value(time: Option<Timestamp>) -> Value {
     }
 }
 
+/// An id as a plain value that gives it back exactly: its bytes in hex, since a
+/// position is kept as JSON, which holds no date.
+fn id_value(id: &Id) -> Value {
+    let hex: String = id.as_bytes().iter().map(|b| format!("{b:02x}")).collect();
+    Value::Text(hex.into())
+}
+
+fn id_of(value: &Value) -> Option<Id> {
+    let Value::Text(hex) = value else {
+        return None;
+    };
+    let bytes = (0..hex.len()).step_by(2).map(|at| {
+        let byte = hex.get(at..at + 2)?;
+        u8::from_str_radix(byte, 16).ok()
+    });
+    Id::from_bytes(&bytes.collect::<Option<Vec<u8>>>()?)
+}
+
 /// The position to go on from: the log's, and what was decided.
 fn stored(gate: &Gate, at: Value) -> Value {
     let pair = |a: Value, b: Value| Value::List(vec![a, b]);
     let parts = gate.parts.iter();
     let parts = parts.map(|(&part, &time)| pair(Value::Int(part), time_value(time)));
-    let idle = gate.idle.iter().map(|&part| Value::Int(part));
     // Kept entry by entry, the ids are not in the position.
-    let seen = gate.seen.iter().filter(|_| gate.noted.is_none());
-    let seen = seen.map(|(id, &time)| pair(Value::List(id.decode()), time_value(time)));
+    let held = gate.noted.is_none().then(|| gate.seen.iter());
+    let seen = held.into_iter().flatten();
+    let seen = seen.map(|(id, &time)| pair(id_value(id), time_value(time)));
     let pairs = [
         ("at", at),
         ("parts", Value::List(parts.collect())),
-        ("idle", Value::List(idle.collect())),
         ("reached", time_value(gate.reached)),
         ("seen", Value::List(seen.collect())),
     ];
@@ -819,12 +905,6 @@ fn restored(position: &Value) -> Result<(Gate, Value)> {
             return Err(wrong());
         };
         gate.parts.insert(part, time(&greatest)?);
-    }
-    for part in list("idle")? {
-        let Value::Int(part) = part else {
-            return Err(wrong());
-        };
-        gate.idle.insert(*part);
     }
     for entry in list("seen")? {
         let (id, at) = pair(entry)?;

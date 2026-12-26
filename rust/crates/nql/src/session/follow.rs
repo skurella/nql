@@ -93,6 +93,8 @@ pub struct Following {
     time: Option<Timestamp>,
     /// What the logs gave to be kept, by their names, not yet taken.
     remembered: Vec<(String, Value, Option<Value>)>,
+    /// Whether what the logs give to be kept is kept.
+    keeps: bool,
 }
 
 /// What a view that was loaded goes on from.
@@ -265,7 +267,16 @@ impl Prepared {
                     tables.push(at);
                     all.push(wanted);
                 }
-                None => logs.push((source.name.to_string(), feed, vec![at], vec![wanted])),
+                // Positions are kept by the log's name, so each has its own.
+                None => {
+                    let mut name = source.name.to_string();
+                    let mut number = 1;
+                    while logs.iter().any(|log| log.0 == name) {
+                        number += 1;
+                        name = format!("{}#{number}", source.name);
+                    }
+                    logs.push((name, feed, vec![at], vec![wanted]));
+                }
             }
         }
         if logs.is_empty() {
@@ -298,14 +309,12 @@ impl Prepared {
             let (resumed, position) = (from.is_some(), from);
             let own = reader.and_then(|(reader, keeps)| feed.log.for_reader(reader, keeps));
             let log = own.unwrap_or(feed.log);
-            // Only a reader that keeps a state can be given entries to keep.
-            let opened = match reader_keeps {
-                true => {
-                    let kept = resume.as_mut().and_then(|r| r.remembered.remove(&name));
-                    log.open_keeping(&wanted, position.as_ref(), kept.unwrap_or_default(), &run)?
-                }
-                false => log.open(&wanted, position.as_ref(), &run)?,
-            };
+            // What a restart needs beside the position is given entry by entry,
+            // and kept by a reader with a state. Without one nothing goes on
+            // from a position, which so need not hold it.
+            let kept = resume.as_mut().and_then(|r| r.remembered.remove(&name));
+            let kept = kept.unwrap_or_default();
+            let opened = log.open_keeping(&wanted, position.as_ref(), kept, &run)?;
             let (stored, asked) = channel();
             let (send, stop) = (send.clone(), stop.clone());
             thread::Builder::new()
@@ -342,6 +351,7 @@ impl Prepared {
             resumed: resume.is_some(),
             time: None,
             remembered: Vec::new(),
+            keeps: reader_keeps,
         })
     }
 }
@@ -422,7 +432,7 @@ impl Following {
                     taken += 1;
                     let (commit, watermark, remembered) = commit?;
                     let name = &self.logs[log].name;
-                    let remembered = remembered.into_iter();
+                    let remembered = remembered.into_iter().filter(|_| self.keeps);
                     self.remembered
                         .extend(remembered.map(|(key, value)| (name.clone(), key, value)));
                     self.logs[log].watermark = watermark.or(self.logs[log].watermark);

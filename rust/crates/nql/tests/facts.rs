@@ -215,7 +215,7 @@ fn model(rows: &[Sent], partitions: i64, given: Given) -> (Vec<Sent>, Counts) {
                 continue;
             }
             greatest = greatest.max(Some(sent.at));
-            if given.unique && !ids.insert(sent.id) {
+            if given.unique && !ids.insert((sent.part, sent.id)) {
                 counts.copies += 1;
                 continue;
             }
