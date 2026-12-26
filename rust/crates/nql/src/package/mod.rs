@@ -13,6 +13,7 @@
 
 mod atomic;
 mod batch;
+pub mod clock;
 mod feed;
 mod lines;
 mod options;

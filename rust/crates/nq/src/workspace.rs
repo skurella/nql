@@ -28,6 +28,7 @@ pub fn session() -> Session {
         .with(nql_postgres::package())
         .with(nql_git::package())
         .with(nql_changes::package())
+        .with(nql::package::clock::package())
 }
 
 /// A failed input, where the query looks like the file that was meant.

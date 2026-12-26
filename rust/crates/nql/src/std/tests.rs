@@ -8,10 +8,13 @@ mod data {
 use super::conforms::conforms;
 use super::corpus::load_catalogs;
 use super::operators::*;
+use super::time_functions::windows;
 use super::types::{float, int, text, type_catalog};
 use super::{aggregates, function_catalog};
 use crate::plan::catalog::{check_type_catalog, TypeCatalog};
-use crate::plan::functions::{choose_signature, Function, NoSignature, ScalarFunction};
+use crate::plan::functions::{
+    choose_signature, Function, NoSignature, ScalarFunction, ScalarSignature,
+};
 use crate::types::cardinality::{Alignment, Origin};
 use crate::types::element::{FieldDef, Kind, PrimitiveType};
 use crate::types::time::Timestamp;
@@ -467,6 +470,7 @@ fn function_catalog_holds_every_function() {
             ">=",
             "?",
             "abs",
+            "add",
             "add_days",
             "add_seconds",
             "all",
@@ -521,6 +525,7 @@ fn function_catalog_holds_every_function() {
             "union_all",
             "upper",
             "weekday",
+            "windows",
             "year",
         ]
     );
@@ -788,4 +793,85 @@ fn conforms_reports_what_does_not_fit() {
     let optional_list = NqlType::list(Alignment::catalog("l"), scalar("int", false), true);
     assert_eq!(conforms(&Value::Null, &optional_list), None);
     assert!(conforms(&Value::List(vec![Value::Null]), &optional_list).is_some());
+}
+
+// --- Times ---------------------------------------------------------------------
+
+fn monotone(name: &str, index: usize) -> &'static [usize] {
+    let function = function_catalog()
+        .function(name)
+        .and_then(Function::as_scalar);
+    ScalarSignature::new(function.expect("a scalar function"), index).monotone_in()
+}
+
+#[test]
+fn what_is_declared_monotone() {
+    assert_eq!(monotone("truncate", 0), [0]);
+    assert_eq!(monotone("add_seconds", 0), [0, 1]);
+    assert_eq!(monotone("add", 0), [0]);
+    for name in ["date", "year", "epoch"] {
+        assert_eq!(monotone(name, 0), [0], "{name}");
+    }
+    for name in ["hour", "weekday", "month", "day", "quarter", "*"] {
+        assert_eq!(monotone(name, 0), [0; 0], "{name}");
+    }
+    assert_eq!(monotone("+", 0), [0, 1]);
+    // `-` as a subtraction, then as a negation.
+    assert_eq!(monotone("-", 0), [0]);
+    assert_eq!(monotone("-", 2), [0; 0]);
+
+    let catalog = type_catalog();
+    let casts = |from: &str, to: &str| {
+        let [from, to] = [from, to].map(PrimitiveType::new);
+        catalog.conversion(&from, &to).map(|c| c.monotone())
+    };
+    assert_eq!(casts("timestamp", "date"), Some(true));
+    assert_eq!(casts("int", "float"), Some(true));
+    assert_eq!(casts("int", "text"), Some(false));
+}
+
+/// Against the definition: a window holds a time from its start to its size
+/// later, and `windows` gives all those that do.
+#[test]
+fn windows_hold_their_time() {
+    let texts = |text: &str| Value::Text(text.into());
+    let lengths = [
+        "1 second",
+        "7 seconds",
+        "1 minute",
+        "15 minutes",
+        "1 hour",
+        "1 day",
+        "2 weeks",
+    ];
+    let seconds = [1, 7, 60, 900, 3600, 86_400, 1_209_600];
+    for time in [-86_401, -1, 0, 1, 1_772_706_030] {
+        let at = Timestamp {
+            secs: time,
+            nanos: 5,
+        };
+        for (size, size_seconds) in lengths.iter().zip(seconds) {
+            for (every, step) in lengths.iter().zip(seconds) {
+                if size_seconds / step > 2000 {
+                    continue;
+                }
+                let found = windows(&Value::Timestamp(at), &texts(size), &texts(every));
+                let Value::List(found) = found else {
+                    panic!("{found:?}");
+                };
+                let origin = if step % 604_800 == 0 { -259_200 } else { 0 };
+                let mut start = time - (time - origin).rem_euclid(step);
+                let mut expected = Vec::new();
+                while start + size_seconds > time {
+                    expected.push(Value::Timestamp(Timestamp {
+                        secs: start,
+                        nanos: 0,
+                    }));
+                    start -= step;
+                }
+                expected.reverse();
+                assert_eq!(found, expected, "{time} {size} {every}");
+            }
+        }
+    }
 }

@@ -945,3 +945,20 @@ fn a_relation_is_the_sessions_own() {
     assert!(without.prepare("customers.same").is_err());
     assert!(customer.links().all().is_empty());
 }
+
+#[test]
+fn the_clock_is_a_source() {
+    let mut session = nql::session::Session::new().with(nql::package::clock::package());
+    let options = nql::package::Options::new().with("at", "2026-01-01T12:34:56Z");
+    session.open("now", "clock", options).expect("a clock");
+    let prepared = session
+        .prepare(r#"windows(now, "1 hour", "30 minutes")"#)
+        .expect("a query");
+    let value = prepared.run().expect("a run");
+    let at = |text| {
+        let (time, _) = nql::types::time::Timestamp::parse(text).expect("a time");
+        nql::types::value::Value::Timestamp(time)
+    };
+    let expected = vec![at("2026-01-01T12:00:00Z"), at("2026-01-01T12:30:00Z")];
+    assert_eq!(value, nql::types::value::Value::List(expected));
+}
