@@ -22,6 +22,9 @@ pub enum Step {
         of: Option<String>,
         does: String,
     },
+    /// Rows are matched by keys in memory: whose rows, and where the query
+    /// asks for each equality.
+    Match { of: String, on: Vec<Option<Span>> },
     /// Work in memory: what, and where the query asks for it.
     Memory {
         verb: &'static str,
@@ -45,6 +48,7 @@ pub(super) fn steps(
     root: NodeId,
     catalog: &SchemaCatalog,
     span: impl Fn(NodeId) -> Option<Span>,
+    equalities: impl Fn(NodeId) -> Vec<NodeId>,
 ) -> Vec<Step> {
     let mut nodes = post_order(plan, root);
     nodes.sort_unstable();
@@ -55,7 +59,9 @@ pub(super) fn steps(
         let passes = matches!(kind, NodeKind::Lift { .. }) && inner.contains_key(&id);
         for (index, slot) in slots(kind).iter().enumerate() {
             let tested = matches!(kind, NodeKind::Filter { .. }) && index == 1;
-            if computes(kind) || tested || passes {
+            // The first two slots of a match are its rows; the others keys.
+            let key = matches!(kind, NodeKind::Match { .. }) && index >= 2;
+            if computes(kind) || tested || passes || key {
                 inner.insert(slot.child, true);
             }
         }
@@ -98,6 +104,10 @@ pub(super) fn steps(
                 });
             }
             NodeKind::Filter { predicate, .. } => steps.push(memory("filter", *predicate)),
+            NodeKind::Match { target, .. } => steps.push(Step::Match {
+                of: rows_name(plan, *target),
+                on: equalities(id).into_iter().map(&span).collect(),
+            }),
             NodeKind::GroupBy { key, .. } => steps.push(memory("group by", *key)),
             NodeKind::Aggregate { .. } => steps.push(memory("aggregate", id)),
             NodeKind::Flatten { .. } => steps.push(memory("flatten", id)),
@@ -108,4 +118,17 @@ pub(super) fn steps(
         }
     }
     steps
+}
+
+/// What the rows `node` gives are called: the source or link they are of.
+fn rows_name(plan: &Plan, node: NodeId) -> String {
+    match plan.kind(node) {
+        NodeKind::Scan { key, .. } => key.clone(),
+        NodeKind::Link { link, .. } | NodeKind::Target { link } => link.name.clone(),
+        NodeKind::FieldAccess { field_name, .. } => field_name.clone(),
+        NodeKind::Filter { input, .. } => rows_name(plan, *input),
+        NodeKind::Lift { producer, .. } => rows_name(plan, *producer),
+        NodeKind::Match { target, .. } => rows_name(plan, *target),
+        _ => "rows".to_string(),
+    }
 }

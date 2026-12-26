@@ -5,7 +5,7 @@ use serde_json::{Map, Value as Json};
 
 use crate::plan::dynamic::DynamicNode;
 use crate::plan::format::TypeFormatter;
-use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::plan::node::{MatchRows, NodeId, NodeKind, Plan};
 use crate::plan::slots::{post_order, slots, Slot};
 use crate::syntax::span::Span;
 use crate::tooling::schema_display::describe_type;
@@ -50,6 +50,13 @@ pub fn plan_graph(
             NodeKind::FieldAccess { field_name, .. } => ("field_access", Some(field_name.clone())),
             NodeKind::Lift { .. } => ("lift", None),
             NodeKind::Filter { .. } => ("filter", None),
+            NodeKind::Match { rows, .. } => match rows {
+                MatchRows::All => ("match", None),
+                MatchRows::Linked(link) | MatchRows::First(link) => {
+                    ("match", Some(link.name.clone()))
+                }
+            },
+            NodeKind::Target { link } => ("target", Some(link.name.clone())),
             NodeKind::GroupBy { .. } => ("group", None),
             NodeKind::Flatten { .. } => ("flatten", None),
             NodeKind::Function { signature, .. } => {
@@ -88,6 +95,9 @@ pub fn plan_graph(
         }
         match &node.kind {
             NodeKind::Lift {
+                zip_depth, depth, ..
+            }
+            | NodeKind::Match {
                 zip_depth, depth, ..
             } => {
                 entry.insert("zip_depth".to_string(), Json::from(*zip_depth));
@@ -145,12 +155,12 @@ pub fn plan_graph(
 }
 
 /// Whether `slot` gives the node its shape rather than data it computes
-/// with: a projection's `input` and a lift's `donor`
+/// with: a projection's `input`, and the `donor` of a lift and a match
 /// (docs/implementation/lqp.md).
 fn is_shape_slot(kind: &NodeKind, slot: &Slot) -> bool {
     match kind {
         NodeKind::Projection { .. } => slot.attribute == "input",
-        NodeKind::Lift { .. } => slot.attribute == "donor",
+        NodeKind::Lift { .. } | NodeKind::Match { .. } => slot.attribute == "donor",
         _ => false,
     }
 }

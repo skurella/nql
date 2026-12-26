@@ -321,6 +321,9 @@ fn grouped_stage(
     let per_row = match plan.kind(id) {
         NodeKind::Lift {
             zip_depth, depth, ..
+        }
+        | NodeKind::Match {
+            zip_depth, depth, ..
         } => *zip_depth <= 1 && *depth >= 2,
         _ => acts_per_row(plan, id, &as_batch),
     };
@@ -437,6 +440,18 @@ fn acts_per_row(plan: &Plan, id: NodeId, stages: &HashMap<NodeId, Stage>) -> boo
             let paired = batched(producer) == (*zip_depth >= 1);
             *depth >= 1 && batched(donor) && paired
         }
+        // Per row of the donor, matched against the whole target; where their
+        // first axes are paired, the target comes with the batch too.
+        NodeKind::Match {
+            target,
+            donor,
+            zip_depth,
+            depth,
+            ..
+        } => {
+            let paired = batched(target) == (*zip_depth >= 1);
+            *depth >= 1 && batched(donor) && paired
+        }
         NodeKind::Filter { input, predicate } => all(&[*input, *predicate]),
         NodeKind::Projection {
             input,
@@ -459,6 +474,7 @@ fn acts_per_row(plan: &Plan, id: NodeId, stages: &HashMap<NodeId, Stage>) -> boo
             arguments, depth, ..
         } => *depth >= 1 && all(arguments),
         NodeKind::StructType { .. }
+        | NodeKind::Target { .. }
         | NodeKind::Scan { .. }
         | NodeKind::Literal { .. }
         | NodeKind::Placeholder

@@ -46,6 +46,10 @@ pub fn explain(prepared: &Prepared, query: &str, paint: Paint) -> String {
                 Some(("read", format!("{what}: {does}")))
             }
             Step::Memory { verb, span } => Some((*verb, text(query, *span))),
+            Step::Match { of, on } => {
+                let on: Vec<String> = on.iter().map(|span| text(query, *span)).collect();
+                Some(("match", format!("{of} by {}", on.join(" and "))))
+            }
         })
         .collect();
     let width = lines.iter().map(|l| l.0.width()).max().unwrap_or(0);

@@ -17,8 +17,8 @@ use crate::types::cardinality::{
 use crate::types::element::{Kind, StructType};
 use crate::types::ty::{
     cardinality_of, common_type, effective_field_type, element_kind, element_of, is_optional_at,
-    list_depth, optional_at, relative_field_type, same_kind, same_type, same_type_with, strip,
-    struct_element, NqlType,
+    list_depth, optional_at, relative_field_type, same_kind, same_kind_with, same_type,
+    same_type_with, strip, struct_element, NqlType,
 };
 use crate::types::value::Value;
 
@@ -91,6 +91,25 @@ pub enum NodeKind {
     /// is the one filtered. Every other axis of the input is kept; the
     /// filtered axis gets a fresh alignment because the row set changes.
     Filter { input: NodeId, predicate: NodeId },
+    /// Per row of the first `depth` axes of `donor`, the rows of `target`
+    /// whose keys equal the donor row's: what a filter by equality over
+    /// `target` lifted to `donor` gives, without lifting it. The first
+    /// `zip_depth` axes of target and donor are paired, as in a `Lift`. Each
+    /// `on` pair is a key of the target's rows, at the target's first
+    /// `zip_depth + 1` axes, and a key of the donor's rows, at the donor's
+    /// first `depth` axes. The output is at those `depth` axes, then a fresh
+    /// one for the rows kept, then the target's axes past them; with
+    /// `MatchRows::First`, which keeps one row, it has no axis for them.
+    Match {
+        target: NodeId,
+        donor: NodeId,
+        zip_depth: usize,
+        depth: usize,
+        on: Vec<(NodeId, NodeId)>,
+        rows: MatchRows,
+    },
+    /// All the rows of a relational link's target, the reader read whole.
+    Target { link: Arc<LinkDef> },
     /// Partitions `input` rows by `key`, one key struct per row of `input`.
     /// Each output row is `{key, value}`.
     GroupBy { input: NodeId, key: NodeId },
@@ -170,6 +189,22 @@ pub enum NodeKind {
         max_depth: Option<NodeId>,
         depth: usize,
     },
+}
+
+/// Which of the rows that match a `Match` gives, and how its keys compare.
+#[derive(Clone, Debug)]
+pub enum MatchRows {
+    /// Every row, as a filter by `=` keeps them: a null or NaN key equals
+    /// nothing, and an error value in a key is the list's where no other key
+    /// of the pair of rows differs.
+    All,
+    /// Every row, as a link to many reads them: a null donor row gives null,
+    /// an error value in a donor row's key is that row's, and a target row
+    /// with none in a key matches nothing.
+    Linked(Arc<LinkDef>),
+    /// As `Linked`, the first row or, where there is none, what a link to one
+    /// gives: null, or the error value `no 'customer' for customer_id = 7`.
+    First(Arc<LinkDef>),
 }
 
 /// The nodes of a plan, in a vector. Nodes built and then not used stay in
@@ -279,6 +314,22 @@ fn check_node(plan: &Plan, kind: &NodeKind, output_type: &NqlType) {
         NodeKind::Filter { input, predicate } => {
             check_filter(plan, output_type, *input, *predicate)
         }
+        NodeKind::Match {
+            target,
+            donor,
+            zip_depth,
+            depth,
+            on,
+            rows,
+        } => check_match(
+            plan,
+            output_type,
+            (*target, *donor),
+            (*zip_depth, *depth),
+            on,
+            rows,
+        ),
+        NodeKind::Target { link } => check_target(output_type, link),
         NodeKind::GroupBy { input, key } => check_group_by(plan, output_type, *input, *key),
         NodeKind::Flatten { input } => check_flatten(plan, output_type, *input),
         NodeKind::Scan { .. } => {}
@@ -634,6 +685,132 @@ fn check_filter(plan: &Plan, output_type: &NqlType, input: NodeId, predicate: No
     assert!(
         output_cardinality[rows - 1].alignment.minted_as() == Some(Minted::Rows),
         "FilterNode output is not minted as rows"
+    );
+}
+
+fn check_match(
+    plan: &Plan,
+    output_type: &NqlType,
+    (target, donor): (NodeId, NodeId),
+    (zip_depth, depth): (usize, usize),
+    on: &[(NodeId, NodeId)],
+    rows: &MatchRows,
+) {
+    let target_type = plan.ty(target);
+    let target_cardinality = cardinality_of(target_type);
+    let donor_cardinality = cardinality_of(plan.ty(donor));
+    let output_cardinality = cardinality_of(output_type);
+
+    // The donor has the context, the target a list past the paired axes.
+    assert!(
+        depth <= donor_cardinality.len(),
+        "MatchNode depth {depth} is past its donor's cardinality"
+    );
+    assert!(zip_depth <= depth, "MatchNode zip_depth is past its depth");
+    assert!(
+        zip_depth < target_cardinality.len(),
+        "MatchNode target has no list past its paired axes"
+    );
+    let context = &donor_cardinality[..depth];
+    assert!(
+        same_cardinality(
+            prefix(&target_cardinality, zip_depth),
+            prefix(context, zip_depth)
+        ),
+        "MatchNode target and donor differ in their first {zip_depth} levels"
+    );
+
+    // The keys: scalars of the target's rows and of the donor's.
+    assert!(!on.is_empty(), "MatchNode has no keys");
+    for &(target_key, donor_key) in on {
+        let target_rows = cardinality_of(plan.ty(target_key));
+        let donor_rows = cardinality_of(plan.ty(donor_key));
+        assert!(
+            same_cardinality(&target_rows, &target_cardinality[..zip_depth + 1]),
+            "MatchNode target key is not one value per target row"
+        );
+        assert!(
+            same_cardinality(&donor_rows, context),
+            "MatchNode donor key is not one value per donor row"
+        );
+        for key in [target_key, donor_key] {
+            assert!(
+                element_kind(plan.ty(key)).as_primitive().is_some(),
+                "MatchNode key is not a scalar"
+            );
+        }
+    }
+
+    // The output: the context, the rows kept, and the target's axes past them.
+    assert!(
+        same_cardinality(prefix(&output_cardinality, depth), context),
+        "MatchNode output does not start with its context"
+    );
+    let after = &target_cardinality[zip_depth + 1..];
+    let listed = !matches!(rows, MatchRows::First(_));
+    let past = depth + usize::from(listed);
+    assert!(
+        same_cardinality(suffix(&output_cardinality, past), after),
+        "MatchNode output does not keep the target's axes past its rows"
+    );
+    if listed {
+        assert!(
+            output_cardinality.len() > depth,
+            "MatchNode output has no list of rows"
+        );
+        let alignment = &output_cardinality[depth].alignment;
+        assert!(
+            !has_alignment(&target_cardinality, alignment),
+            "MatchNode does not mint a fresh alignment"
+        );
+        assert!(
+            !has_alignment(context, alignment),
+            "MatchNode does not mint a fresh alignment"
+        );
+        assert!(
+            alignment.minted_as() == Some(Minted::Rows),
+            "MatchNode output is not minted as rows"
+        );
+    }
+    assert!(
+        same_kind_with(
+            element_kind(output_type),
+            element_kind(target_type),
+            false,
+            false
+        ),
+        "MatchNode output element is not its target's"
+    );
+    if matches!(rows, MatchRows::All) {
+        assert!(
+            output_cardinality[depth].optional == target_cardinality[zip_depth].optional,
+            "MatchNode output list optional differs from its target's"
+        );
+        assert!(
+            element_of(output_type).optional == element_of(target_type).optional,
+            "MatchNode output element optional differs from its target's"
+        );
+    }
+}
+
+fn check_target(output_type: &NqlType, link: &LinkDef) {
+    assert!(
+        !link.to.is_empty(),
+        "TargetNode of a link that is not relational"
+    );
+    assert!(!output_type.optional, "TargetNode output is optional");
+    assert!(
+        list_depth(output_type) == 1,
+        "TargetNode output is not a list"
+    );
+    assert!(
+        same_kind_with(
+            element_kind(output_type),
+            element_kind(&link.ty),
+            false,
+            false
+        ),
+        "TargetNode output is not its link's rows"
     );
 }
 

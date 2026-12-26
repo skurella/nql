@@ -92,6 +92,28 @@ impl Executor<'_> {
         Ok(rows)
     }
 
+    /// All the rows of the target of the relational link `link`.
+    pub(super) fn target(&self, link: &LinkDef) -> Result<Value, ExecutionError> {
+        let record = struct_element(&link.ty);
+        let list = NqlType::list(
+            crate::types::cardinality::Alignment::catalog("target"),
+            NqlType::new(record.clone(), false),
+            false,
+        );
+        let target = Source {
+            ty: list,
+            reader: link.reader.clone(),
+        };
+        let value = self.read_whole(&target)?;
+        if !matches!(value, Value::List(_)) {
+            return Err(ExecutionError(format!(
+                "the target of link '{}' is not a list",
+                link.name
+            )));
+        }
+        Ok(value)
+    }
+
     /// The link's value for each struct of `producer`, read in one call with
     /// each distinct key once. A struct that is null gives null; one that is
     /// an error value, or has one in its key, that error; a null in the key
@@ -235,20 +257,8 @@ impl Executor<'_> {
             .iter()
             .map(|to| record.field_index(to).expect("a target field is stored"))
             .collect();
-        let list = NqlType::list(
-            crate::types::cardinality::Alignment::catalog("target"),
-            NqlType::new(record.clone(), false),
-            false,
-        );
-        let target = Source {
-            ty: list,
-            reader: link.reader.clone(),
-        };
-        let Value::List(rows) = self.read_whole(&target)? else {
-            return Err(ExecutionError(format!(
-                "the target of link '{}' is not a list",
-                link.name
-            )));
+        let Value::List(rows) = self.target(link)? else {
+            unreachable!("a target is a list");
         };
         let mut index = Index::new();
         for row in rows {
@@ -271,7 +281,7 @@ impl Executor<'_> {
 }
 
 /// `no 'customer' for customer_id = 7`.
-fn missing(link: &LinkDef, key: &[Value]) -> String {
+pub(super) fn missing(link: &LinkDef, key: &[Value]) -> String {
     let fields: Vec<String> = link
         .on
         .iter()

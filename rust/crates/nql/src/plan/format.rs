@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::package::{Reader, Request};
 use crate::plan::catalog::SchemaCatalog;
 use crate::plan::dynamic::DynamicNode;
-use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::plan::node::{MatchRows, NodeId, NodeKind, Plan};
 use crate::plan::ops::Operation;
 use crate::plan::slots::slots;
 use crate::types::cardinality::{Alignment, Axis};
@@ -233,6 +233,32 @@ fn format_node(
         NodeKind::Filter { input, predicate } => {
             format!("filter {} by {}", r(input), r(predicate))
         }
+        NodeKind::Match {
+            target,
+            donor,
+            zip_depth,
+            depth,
+            on,
+            rows,
+        } => {
+            let on: Vec<String> = on
+                .iter()
+                .map(|(target, donor)| format!("{} = {}", r(target), r(donor)))
+                .collect();
+            let mut text = format!(
+                "match {} to {} on {} zip_depth {zip_depth} depth {depth}",
+                r(target),
+                r(donor),
+                on.join(" and ")
+            );
+            match rows {
+                MatchRows::All => {}
+                MatchRows::Linked(link) => text += &format!(" link \"{}\"", link.name),
+                MatchRows::First(link) => text += &format!(" first \"{}\"", link.name),
+            }
+            text
+        }
+        NodeKind::Target { link } => format!("target \"{}\"", link.name),
         NodeKind::GroupBy { input, key } => format!("group {} by {}", r(input), r(key)),
         NodeKind::Flatten { input } => format!("flatten {}", r(input)),
         NodeKind::Function {
