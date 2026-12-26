@@ -13,7 +13,7 @@ mod write;
 
 pub use json::json_text;
 pub use query::{Dialect, Parameter, Statement};
-pub use reader::{database, Connection};
+pub use reader::{database, Connection, Rows};
 pub use schema::{link_names, Column, ForeignKey, LinkName, Schema, SqlColumn, SqlKind, Table};
 pub use write::{Mode, ResultShape};
 

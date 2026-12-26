@@ -284,6 +284,17 @@ fn float_folds_match_python() {
             same_float(&sum_float(&values).unwrap(), *sum),
             "sum {elements:x?}"
         );
+        // With a NaN, `min` and `max` follow the one order of values, not
+        // Python's: NaN is after every other float.
+        let numbers: Vec<f64> = elements.iter().map(|b| f64::from_bits(*b)).collect();
+        if numbers.iter().any(|x| x.is_nan()) {
+            let Value::Float(least) = min_float(&values).unwrap() else {
+                panic!("min {elements:x?}");
+            };
+            assert_eq!(least.is_nan(), numbers.iter().all(|x| x.is_nan()));
+            assert!(matches!(max_float(&values), Ok(Value::Float(x)) if x.is_nan()));
+            continue;
+        }
         for (name, actual, expected) in [
             ("min", min_float(&values).unwrap(), min),
             ("max", max_float(&values).unwrap(), max),

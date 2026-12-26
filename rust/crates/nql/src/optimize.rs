@@ -1,8 +1,10 @@
 //! Pushing work down to readers: the only rewrite of a built plan. Each read
 //! (a `Scan` or a `Link`) whose consumers are all known offers its reader, in
-//! turn, the conjuncts of a filter directly on it, an aggregate that is its
-//! only consumer, and the fields used. What the reader takes `Exactly` leaves
-//! the plan; `AtLeast` stays in it as well.
+//! turn, the conjuncts of a filter directly on it, the order of a sort by
+//! fields, a slice or index with constant bounds, an aggregate, and the fields
+//! used. What the reader takes `Exactly` leaves the plan. A filter it answers
+//! `AtLeast` stays in the plan as well, so that nothing after it is offered;
+//! for anything else only `Exactly` counts.
 //!
 //! A node is rewritten in place and keeps its type: the read takes the place
 //! of the filter or aggregate, and what it replaces becomes unreachable.
@@ -10,12 +12,14 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::package::{Accept, Aggregation, Reader, Request, RowExpr};
+use crate::package::{Accept, Aggregation, Direction, Limit, Reader, Request, RowExpr};
 use crate::plan::catalog::SchemaCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::plan::ops::{Operation, SortKeys};
 use crate::plan::slots::{post_order, slots};
 use crate::types::element::{Kind, PrimitiveType, StructType};
 use crate::types::ty::{element_kind, element_of, list_depth, NqlType};
+use crate::types::value::Value;
 
 /// The functions a reader may be asked to filter by: none of them can fail on
 /// values of their types.
@@ -37,11 +41,18 @@ const AGGREGATES: [&str; 7] = ["count", "sum", "min", "max", "avg", "any", "all"
 
 /// Rewrites the plan below `root`.
 pub fn push_down(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog) {
-    // Filters and aggregates, inner before outer. Order and limit: offer them
-    // here, between the two, when the plan has sort and slice nodes.
+    // Inner before outer.
     for id in reachable(plan, root) {
         match plan.kind(id) {
             NodeKind::Filter { .. } => push_filter(plan, root, catalog, id),
+            NodeKind::Apply {
+                operation: Operation::Sort { .. },
+                ..
+            } => push_order(plan, root, catalog, id),
+            NodeKind::Apply {
+                operation: Operation::Slice { .. } | Operation::Index,
+                ..
+            } => push_limit(plan, root, catalog, id),
             NodeKind::Aggregate { .. } => push_aggregate(plan, root, catalog, id),
             _ => {}
         }
@@ -304,6 +315,196 @@ fn constant(plan: &Plan, node: NodeId) -> Option<RowExpr> {
     }
 }
 
+// --- Order ----------------------------------------------------------------------
+
+/// A sort by fields of a read's rows, as the read's order.
+fn push_order(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: NodeId) {
+    let NodeKind::Apply {
+        operation: Operation::Sort { keys },
+        arguments,
+        depth,
+    } = plan.kind(id)
+    else {
+        return;
+    };
+    let SortKeys::Fields(keys) = keys else {
+        return;
+    };
+    let (&[input, by], depth) = (arguments.as_slice(), *depth) else {
+        panic!("a sort of {} arguments", arguments.len());
+    };
+    let descending: Vec<bool> = keys.iter().map(|key| key.descending).collect();
+    if !reachable(plan, root).contains(&id) {
+        return;
+    }
+    let Some(read) = Read::of(plan, catalog, input) else {
+        return;
+    };
+    let sorts_the_rows = read.rows && list_depth(plan.ty(input)) == depth + 1;
+    let ordered = !read.request.order.is_empty();
+    let limited = read.request.limit.is_some() || read.request.aggregate.is_some();
+    if !sorts_the_rows || ordered || limited {
+        return;
+    }
+    let NodeKind::Struct { fields } = plan.kind(by) else {
+        return;
+    };
+    // Each key is a field of the rows, perhaps marked with its direction.
+    let order = fields
+        .iter()
+        .zip(&descending)
+        .map(|((_, node), &descending)| {
+            let mut node = *node;
+            while let NodeKind::Apply {
+                operation: Operation::Direct { .. },
+                arguments,
+                ..
+            } = plan.kind(node)
+            {
+                node = arguments[0];
+            }
+            let expression = row_expr(plan, node, input)?;
+            matches!(expression, RowExpr::Field(..)).then_some(())?;
+            let direction = match descending {
+                true => Direction::Descending,
+                false => Direction::Ascending,
+            };
+            Some((expression, direction))
+        })
+        .collect::<Option<Vec<_>>>();
+    let Some(order) = order else {
+        return;
+    };
+    if !only_read_by(plan, root, input, id, by) {
+        return;
+    }
+    let mut request = read.request.clone();
+    request.order = order;
+    if read.accept(&request) == Accept::Exactly {
+        replace_with_read(plan, id, input, request);
+    }
+}
+
+// --- Limits ---------------------------------------------------------------------
+
+/// The rows a slice or index with constant, non-negative bounds takes of its
+/// list, or None.
+pub(crate) fn constant_limit(plan: &Plan, id: NodeId) -> Option<Limit> {
+    let NodeKind::Apply {
+        operation,
+        arguments,
+        ..
+    } = plan.kind(id)
+    else {
+        return None;
+    };
+    let mut bounds = arguments[1..]
+        .iter()
+        .map(|&bound| match constant(plan, bound) {
+            Some(RowExpr::Literal(Value::Int(n), _)) => u64::try_from(n).ok(),
+            _ => None,
+        });
+    match operation {
+        Operation::Index => Some(Limit {
+            skip: bounds.next()??,
+            take: Some(1),
+        }),
+        Operation::First => Some(Limit {
+            skip: 0,
+            take: Some(1),
+        }),
+        Operation::Slice { from, to } => {
+            let skip = if *from { bounds.next()?? } else { 0 };
+            let take = match to {
+                true => Some(bounds.next()??.saturating_sub(skip)),
+                false => None,
+            };
+            Some(Limit { skip, take })
+        }
+        _ => None,
+    }
+}
+
+fn push_limit(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: NodeId) {
+    let NodeKind::Apply {
+        operation,
+        arguments,
+        depth,
+    } = plan.kind(id)
+    else {
+        return;
+    };
+    let is_index = matches!(operation, Operation::Index);
+    let (input, depth) = (arguments[0], *depth);
+    if !reachable(plan, root).contains(&id) {
+        return;
+    }
+    let Some(read) = Read::of(plan, catalog, input) else {
+        return;
+    };
+    if !read.rows || list_depth(plan.ty(input)) != depth + 1 {
+        return;
+    }
+    if read.request.limit.is_some() || read.request.aggregate.is_some() {
+        return;
+    }
+
+    // Everything that reads the rows takes some of them.
+    let consumers = consumers(plan, root);
+    let readers = consumers.get(&input).cloned().unwrap_or_default();
+    if input == root {
+        return;
+    }
+    let limits = readers
+        .iter()
+        .map(|&reader| match plan.kind(reader) {
+            NodeKind::Apply { arguments, .. } if arguments[0] == input => {
+                constant_limit(plan, reader)
+            }
+            _ => None,
+        })
+        .collect::<Option<Vec<Limit>>>();
+    let Some(limits) = limits else {
+        return;
+    };
+
+    let mut request = read.request.clone();
+    if let [limit] = limits[..] {
+        // The read gives exactly the slice.
+        request.limit = Some(limit);
+        if read.accept(&request) != Accept::Exactly {
+            return;
+        }
+        if is_index {
+            set_request(&mut plan.nodes[input.index()].kind, request);
+            plan.nodes[id.index()].kind = NodeKind::Apply {
+                operation: Operation::First,
+                arguments: vec![input],
+                depth,
+            };
+        } else {
+            replace_with_read(plan, id, input, request);
+        }
+        return;
+    }
+    // Several take of them: the read gives the rows up to the last taken, and
+    // each takes its own as before.
+    let ends = limits
+        .iter()
+        .map(|limit| Some(limit.skip.saturating_add(limit.take?)))
+        .collect::<Option<Vec<u64>>>();
+    let Some(end) = ends.and_then(|ends| ends.into_iter().max()) else {
+        return;
+    };
+    request.limit = Some(Limit {
+        skip: 0,
+        take: Some(end),
+    });
+    if read.accept(&request) == Accept::Exactly {
+        set_request(&mut plan.nodes[input.index()].kind, request);
+    }
+}
+
 // --- Aggregates -----------------------------------------------------------------
 
 fn push_aggregate(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: NodeId) {
@@ -365,7 +566,7 @@ fn push_aggregate(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: No
     if list_depth(plan.ty(operand)) != rows_depth {
         return;
     }
-    if read.request.aggregate.is_some() || read.request.limit.is_some() {
+    if read.request.aggregate.is_some() {
         return;
     }
     // Nothing else reads the rows, or what leads from them to the aggregate.
@@ -494,6 +695,18 @@ fn used_fields(
                 }
             }
             NodeKind::HasValue { .. } => {}
+            // These give some of the rows, or the rows in another order.
+            NodeKind::Apply {
+                operation:
+                    Operation::Slice { .. }
+                    | Operation::Index
+                    | Operation::First
+                    | Operation::Sort {
+                        keys: SortKeys::Fields(_),
+                    },
+                arguments,
+                ..
+            } if arguments[0] == node => fields.extend(through()?),
             NodeKind::Aggregate { signature, .. } if signature.declared_by.name() == "count" => {}
             // A group's rows are read through its `value`; the key is built by
             // nodes of its own.

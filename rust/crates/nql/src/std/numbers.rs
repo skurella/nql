@@ -38,8 +38,10 @@ fn pow10(exponent: u32) -> Option<i128> {
 /// away from zero.
 fn round_decimal(d: Decimal, digits: i64) -> Result<Decimal, String> {
     let scale = i64::from(d.scale());
+    // Padded, so that `round(x, 2)` shows two digits in every row.
     if digits >= scale {
-        return Ok(d);
+        let padded = u32::try_from(digits).ok().and_then(|n| d.rescale(n));
+        return Ok(padded.unwrap_or(d));
     }
     let Some(unit) = u32::try_from(scale.saturating_sub(digits))
         .ok()

@@ -26,8 +26,12 @@ pub(super) fn is_text(p: &PrimitiveType) -> bool {
     matches!(p.domain(), Domain::Text { .. } | Domain::OneOf(_))
 }
 
+/// An integer type whose values are `Value::Int`, as the kernels read them.
 pub(crate) fn is_int(p: &PrimitiveType) -> bool {
-    matches!(p.domain(), Domain::Integer { .. })
+    match p.domain() {
+        Domain::Integer { min, max } => i64::try_from(*min).is_ok() && i64::try_from(*max).is_ok(),
+        _ => false,
+    }
 }
 
 fn str_of(value: &Value) -> &str {

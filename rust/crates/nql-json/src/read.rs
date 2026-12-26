@@ -54,8 +54,9 @@ pub(crate) fn open(context: &Context, mut input: Input, options: ReadOptions) ->
         (None, None) => {
             let dynamic = primitive(&PrimitiveType::new("dynamic"));
             let row = match framing {
-                // Nothing is read, so any line may be null.
-                Framing::Lines | Framing::Values => optional(dynamic),
+                // Nothing is read, so a null line is not known of: it is an
+                // error value. A type `dynamic?` reads it as null.
+                Framing::Lines | Framing::Values => dynamic,
                 // A document is read to know whether it holds a null.
                 Framing::Array | Framing::One => {
                     let mut values = all(&input, framing)?;

@@ -1117,6 +1117,8 @@ name = "nql-rust"
 version = "0.1.0"
 dependencies = [
  "nql",
+ "nql-csv",
+ "nql-json",
  "nql-rust-derive",
 ]
 
@@ -1130,10 +1132,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "nql-serve"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "getrandom",
+ "hmac",
+ "nql",
+ "nql-csv",
+ "nql-git",
+ "nql-json",
+ "nql-sqlite",
+ "sha2",
+ "stringprep",
+]
+
+[[package]]
 name = "nql-sql"
 version = "0.1.0"
 dependencies = [
  "nql",
+ "nql-postgres",
+ "nql-sqlite",
+ "postgres",
+ "rusqlite",
  "serde_json",
 ]
 

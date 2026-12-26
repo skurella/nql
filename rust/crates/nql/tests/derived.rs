@@ -147,6 +147,31 @@ fn catalog() -> SchemaCatalog {
     entry("due", scalar(&t.date), day("2024-03-01"));
     entry("seen", scalar(&t.timestamp), moment("2024-03-01 00:00:00"));
     entry("status", scalar(&t.status), text("paid"));
+    let size = pg(
+        "size",
+        Domain::OneOf(Arc::from(["small", "medium", "large"].map(Arc::from))),
+    );
+    entry("size", scalar(&size), text("medium"));
+    let duration = PrimitiveType::of_package(
+        "arrow",
+        "duration",
+        Domain::Opaque(Arc::from("duration")),
+        Storage::Utf8,
+    );
+    entry("wait", scalar(&duration), text("PT9S"));
+    entry(
+        "waits",
+        NqlType::list(Alignment::catalog("waits"), scalar(&duration), false),
+        Value::List(vec![text("PT9S"), text("PT10S"), text("PT9S")]),
+    );
+    // A float32 that declares no wider type.
+    let half = PrimitiveType::of_package(
+        "arrow",
+        "half",
+        Domain::Float { bits: 32 },
+        Storage::Float { bytes: 4 },
+    );
+    entry("narrow", scalar(&half), Value::Float(f64::from(0.1f32)));
     entry("code", scalar(&t.varchar), text("ab"));
     entry("flag", scalar(&t.bool), Value::Bool(true));
     entry("id", scalar(&t.uuid), text("a-b"));
@@ -345,7 +370,13 @@ fn arithmetic() {
             "price + factor",
             "pg.numeric(10,2) and pg.float8 have no common type; cast one of them",
         ),
-        ("price / factor", "pg.float8 = 125.0"),
+        (
+            "price / factor",
+            "pg.numeric(10,2) and pg.float8 have no common type; cast one of them",
+        ),
+        ("factor / quantity", "pg.float8 = 0.03333333333333333"),
+        ("quantity / factor", "pg.float8 = 30.0"),
+        ("price / 0.9", "pg.numeric = 13.88888888888888888888888889"),
         ("ratio + ratio", "pg.float8 = 0.20000000298023224"),
         ("ratio * 0.5", "pg.float8 = 0.05000000074505806"),
         ("factor + quantity", "pg.float8 = 3.1"),
@@ -399,7 +430,7 @@ fn comparisons_and_logic() {
         ("stamp > \"2024-03-01\"", "bool = true"),
         ("stamp > seen", "bool = true"),
         ("id = \"a-b\"", "bool = true"),
-        ("id < \"b\"", "operator '<' takes no pg.uuid and pg.uuid"),
+        ("id < \"b\"", "values of pg.uuid have no order"),
         ("flag = true", "bool = true"),
         ("flag and quantity > 1", "bool = true"),
         ("not flag", "bool = false"),
@@ -573,4 +604,119 @@ fn a_packages_integer_takes_the_narrowest_declared_signature() {
     let argument = Kind::Primitive(t.int4);
     let choice = choose_signature(&signatures, &[&argument], &type_catalog());
     assert_eq!(choice.map(|c| c.index), Ok(1));
+}
+
+#[test]
+fn one_order_of_values() {
+    check(&[
+        ("size < \"large\"", "bool = true"),
+        ("size > \"small\"", "bool = true"),
+        ("\"small\" >= size", "bool = false"),
+        ("size < code", "bool = false"),
+        (
+            "sort([size, \"large\", \"small\"])",
+            "list(pg.size) = [\"small\", \"medium\", \"large\"]",
+        ),
+        (
+            "sort(desc([size, \"large\", \"small\"]))",
+            "list(pg.size) = [\"large\", \"medium\", \"small\"]",
+        ),
+        ("min([size, \"large\", \"small\"])", "pg.size? = \"small\""),
+        ("max([size, \"large\", \"small\"])", "pg.size? = \"large\""),
+        ("max([\"nan\"::float, 1.0])", "float? = nan"),
+        ("min([\"nan\"::float, 1.0])", "float? = 1.0"),
+        ("sort([\"nan\"::float, 1.0])", "list(float) = [1.0, nan]"),
+        ("\"nan\"::float > 1.0", "bool = false"),
+    ]);
+}
+
+#[test]
+fn library_functions() {
+    check(&[
+        ("starts_with(code, \"a\")", "bool = true"),
+        ("starts_with(status, \"p\")", "bool = true"),
+        ("contains(code, \"abcdef\")", "bool = false"),
+        ("upper(status)", "text = \"PAID\""),
+        ("length(code)", "int = 2"),
+        ("concat(code, \"-\", status)", "text = \"ab-paid\""),
+        ("split(code, \"b\")", "list(text) = [\"a\", \"\"]"),
+        ("slice(code, small)", "text = \"\""),
+        (
+            "slice(code, huge)",
+            "function 'slice' takes no pg.varchar(3) and rust.u64",
+        ),
+        ("upper(quantity)", "function 'upper' takes no pg.int4"),
+        ("abs(price)", "decimal = 12.50"),
+        ("abs(quantity)", "pg.int8 = 3"),
+        ("floor(huge)", "rust.u64 = 18446744073709551615"),
+        ("round(price, 1)", "decimal = 12.5"),
+        ("round(quantity, quantity)", "pg.int8 = 3"),
+        ("year(due)", "int = 2024"),
+        ("add_days(due, quantity)", "pg.date = 2024-03-04"),
+        (
+            "truncate(seen, \"month\")",
+            "pg.timestamp = 2024-03-01T00:00:00",
+        ),
+        ("seconds_between(due, \"2024-03-02\")", "int = 86400"),
+        ("seconds_between(stamp, \"2024-03-02\")", "int = 43200"),
+        (
+            "seconds_between(due, \"soon\")",
+            "\"soon\" is not a value of pg.date",
+        ),
+        ("orders.(year(day))", "list(int) = [2024, 2023, 2024]"),
+    ]);
+}
+
+#[test]
+fn opaque_values_are_equal_or_not() {
+    check(&[
+        ("wait = \"PT9S\"", "bool = true"),
+        ("wait != \"PT10S\"", "bool = true"),
+        ("count(waits)", "int = 3"),
+        (
+            "distinct(waits)",
+            "list(arrow.duration) = [\"PT9S\", \"PT10S\"]",
+        ),
+        (
+            "group(waits.{d: it}, by: {d}).{d, n: count(value)}",
+            "list(struct{d: arrow.duration, n: int}) = [{d: \"PT9S\", n: 2}, {d: \"PT10S\", n: 1}]",
+        ),
+        (
+            "waits[it = wait]",
+            "list(arrow.duration) = [\"PT9S\", \"PT9S\"]",
+        ),
+        ("wait < \"PT10S\"", "values of arrow.duration have no order"),
+        ("wait >= wait", "values of arrow.duration have no order"),
+        ("wait < code", "values of arrow.duration have no order"),
+        ("min(waits)", "values of arrow.duration have no order"),
+        ("max(waits)", "values of arrow.duration have no order"),
+        ("sort(waits)", "values of arrow.duration have no order"),
+        (
+            "sort(desc(waits))",
+            "values of arrow.duration have no order",
+        ),
+        (
+            "sort([1, 2], by: {wait})",
+            "values of arrow.duration have no order",
+        ),
+        ("sum(waits)", "aggregate 'sum' takes no arrow.duration"),
+    ]);
+}
+
+#[test]
+fn a_float32_is_computed_in_float() {
+    check(&[
+        ("narrow + narrow", "float = 0.20000000298023224"),
+        ("narrow * 3", "float = 0.30000000447034836"),
+        ("-narrow", "float = -0.10000000149011612"),
+        ("narrow / narrow", "float = 1.0"),
+        ("narrow + quantity", "float = 3.100000001490116"),
+        (
+            "sum([narrow, narrow, narrow])",
+            "float = 0.30000000447034836",
+        ),
+        ("avg([narrow, narrow])", "float? = 0.10000000149011612"),
+        ("max([narrow, narrow])", "arrow.half? = 0.10000000149011612"),
+        ("narrow = 0.1", "bool = false"),
+    ]);
 }

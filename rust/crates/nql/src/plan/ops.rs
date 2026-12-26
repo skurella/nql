@@ -1,7 +1,7 @@
 //! The operations of an `Apply` node: what the library computes once per row
 //! from whole values, lists included (indexing, slicing, sorting, splitting).
 
-use std::sync::Arc;
+pub use crate::types::order::Order;
 
 use crate::plan::node::{NodeId, Plan};
 use crate::types::cardinality::{prefix, same_cardinality};
@@ -17,6 +17,9 @@ pub enum Operation {
     /// `xs[i]`, arguments the list and the index: the element, from the end
     /// where the index is negative, or null past either end.
     Index,
+    /// The first element of the list, or null: what `xs[i]` becomes where the
+    /// reader skips to it.
+    First,
     /// `xs[a:b]`, arguments the list, then `a` and `b` where written.
     Slice { from: bool, to: bool },
     /// `sort`, arguments the list and its keys, one per element: the `by:`
@@ -36,6 +39,7 @@ impl Operation {
             Operation::Split => "split",
             Operation::Join => "join",
             Operation::Index => "index",
+            Operation::First => "first",
             Operation::Slice { .. } => "slice",
             Operation::Sort { .. } => "sort",
             Operation::Direct { descending: true } => "desc",
@@ -59,19 +63,6 @@ pub enum SortKeys {
 pub struct SortKey {
     pub order: Order,
     pub descending: bool,
-}
-
-/// How present values of one type compare. Null comes after every present
-/// value.
-#[derive(Clone, Debug)]
-pub enum Order {
-    /// By the value: numbers by magnitude (NaN after every float), text by
-    /// code point, `false` before `true`, dates and timestamps by time.
-    Value,
-    /// By the place among the texts of an enum.
-    Listed(Arc<[Arc<str>]>),
-    /// Field by field.
-    Fields(Vec<Order>),
 }
 
 /// The arguments start with the same first `depth` axes.

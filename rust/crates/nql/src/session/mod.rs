@@ -30,8 +30,10 @@ use crate::plan::builder::{Builder, Built};
 use crate::plan::catalog::SchemaCatalog;
 use crate::plan::format::{format_lqp_in, format_lqp_reads, TypeFormatter};
 use crate::plan::functions::FunctionCatalog;
+use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::syntax::parser::parse;
-use crate::types::element::PrimitiveType;
+use crate::syntax::span::Span;
+use crate::types::element::{Kind, PrimitiveType};
 use crate::types::ty::NqlType;
 use crate::types::value::Value;
 
@@ -170,13 +172,13 @@ impl Session {
         Ok(())
     }
 
-    pub fn bind(&mut self, name: &str, source: Source) {
-        self.catalog_mut().register_source(name, source);
+    pub fn bind(&mut self, name: &str, source: impl Into<Source>) {
+        self.catalog_mut().register_source(name, source.into());
     }
 
     /// Makes `source` the input: `it`, and where it is one struct, its fields
     /// and links as names too.
-    pub fn bind_input(&mut self, source: Source) {
+    pub fn bind_input(&mut self, source: impl Into<Source>) {
         self.bind(INPUT, source);
         self.catalog_mut().set_input(INPUT);
     }
@@ -278,6 +280,16 @@ impl Prepared {
         self.built.plan.ty(self.built.root)
     }
 
+    /// Where the query wrote the field `path`, as `total` or `item.price`, of
+    /// its result's rows: the expression that gives it.
+    pub fn field_span(&self, path: &str) -> Option<Span> {
+        let mut node = self.built.root;
+        for name in path.split('.') {
+            node = field_of(&self.built.plan, node, name)?;
+        }
+        self.built.source_span(node)
+    }
+
     /// The plan, with what each read asks of its reader.
     pub fn explain(&self) -> String {
         format_lqp_in(
@@ -308,6 +320,19 @@ impl Prepared {
 
     /// `run` as part of `run`, which may be cancelled.
     pub fn run_in(&self, run: Run) -> Result<Value, Error> {
+        // Where a slice needs only the start of a source, only that is read.
+        let mut batches = self.batches_in(run.clone());
+        if batches.0.stops_early() {
+            let is_list = matches!(self.ty().kind, Kind::List(_));
+            let mut rows = Vec::new();
+            for batch in &mut batches {
+                rows.extend(batch?);
+            }
+            return Ok(match is_list {
+                true => Value::List(rows),
+                false => rows.pop().expect("one value"),
+            });
+        }
         Ok(self
             .executor(run)
             .execute(&self.built.plan, self.built.root)?)
@@ -348,6 +373,21 @@ impl Prepared {
             writer.write(rows?)?;
         }
         Ok(writer.finish()?)
+    }
+}
+
+/// The node that gives the field `name` of the rows `node` gives, where the
+/// plan shows it.
+fn field_of(plan: &Plan, node: NodeId, name: &str) -> Option<NodeId> {
+    match plan.kind(node) {
+        NodeKind::Struct { fields } => {
+            let found = fields.iter().find(|(field, _)| field == name);
+            found.map(|(_, value)| *value)
+        }
+        NodeKind::Projection { value, .. } => field_of(plan, *value, name),
+        NodeKind::Filter { input, .. } => field_of(plan, *input, name),
+        NodeKind::Lift { producer, .. } => field_of(plan, *producer, name),
+        _ => None,
     }
 }
 

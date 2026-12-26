@@ -88,6 +88,9 @@ pub struct SqlColumn {
     /// True where the stored value is read as an error value; None where no
     /// stored value is.
     pub wrong: Option<String>,
+    /// Whether `wrong` is true of nothing else: an aggregate, which says that
+    /// there was an error value, needs it.
+    pub wrong_is_exact: bool,
 }
 
 impl SqlColumn {
@@ -101,6 +104,7 @@ impl SqlColumn {
             key: None,
             null_test: false,
             wrong: None,
+            wrong_is_exact: true,
         }
     }
 
@@ -114,6 +118,7 @@ impl SqlColumn {
             key: Some(("{}".to_string(), key.to_string())),
             null_test: true,
             wrong: None,
+            wrong_is_exact: true,
         }
     }
 }
@@ -138,8 +143,9 @@ pub struct LinkName {
 ///   columns, the referenced table's name.
 /// - To many, on the referenced table: the referencing table's name
 ///   (`customers.orders`). Where a table has several foreign keys to the same
-///   table, `_by_` and the column without `_id` follow
-///   (`users.messages_by_sender`).
+///   table, or the key refers to its own table, `_by_` and the column without
+///   `_id` follow (`users.messages_by_sender`,
+///   `employees.employees_by_manager`).
 /// - A name that a column or an earlier link of the table has gets `_link`,
 ///   then `_link2`, `_link3`, …. The links to one are named first.
 pub fn link_names(schema: &Schema) -> Vec<LinkName> {
@@ -196,7 +202,7 @@ pub fn link_names(schema: &Schema) -> Vec<LinkName> {
         let table = &schema.tables[from];
         let same = keys.iter().filter(|k| k.0 == from && k.2 == to).count();
         let mut wanted = table.name.clone();
-        if same > 1 {
+        if same > 1 || from == to {
             let columns: Vec<&str> = table.foreign_keys[index]
                 .columns
                 .iter()

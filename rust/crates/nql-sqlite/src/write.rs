@@ -156,8 +156,12 @@ impl Writer for SqliteWriter {
             "INSERT INTO {table} ({}) VALUES ({places})",
             names.join(", ")
         );
+        // Changes stay in memory until the commit, so that a query that reads
+        // this file as it writes it is not locked out halfway.
         connection
-            .execute_batch(&format!("BEGIN IMMEDIATE; {setup}"))
+            .execute_batch(&format!(
+                "PRAGMA cache_spill = OFF; BEGIN IMMEDIATE; {setup}"
+            ))
             .map_err(|e| self.error(e))?;
         self.open = Some(Open {
             connection,
