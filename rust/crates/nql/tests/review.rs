@@ -1,5 +1,6 @@
 //! Bugs a review of the language found, each with its siblings.
 
+#[allow(dead_code)]
 mod common;
 
 use common::catalog;
