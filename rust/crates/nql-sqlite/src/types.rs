@@ -159,6 +159,15 @@ pub fn scaled_numeric(precision: &str, scale: u32) -> PrimitiveType {
         .widening_to(&ColumnType::Numeric.primitive())
 }
 
+/// `numeric(p,s)`, as a column declared so is read.
+pub fn named(text: &str) -> Option<PrimitiveType> {
+    let numbers = text.strip_prefix("numeric(")?.strip_suffix(')')?;
+    let (precision, scale) = numbers.split_once(',')?;
+    let (precision, scale) = (precision.trim(), scale.trim().parse().ok()?);
+    let precision: u32 = precision.parse().ok()?;
+    (scale <= 38).then(|| scaled_numeric(&precision.to_string(), scale))
+}
+
 /// The precision of a `NUMERIC(p,…)`, as written.
 pub fn declared_precision(declared: &str) -> Option<&str> {
     let (_, rest) = declared.split_once('(')?;

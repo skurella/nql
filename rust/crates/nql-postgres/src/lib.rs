@@ -99,6 +99,10 @@ impl Package for Postgres {
         types::named(text).or_else(|| self.types().into_iter().find(|t| t.name() == text))
     }
 
+    fn source_types(&self) -> Option<&str> {
+        Some("a database's own types, such as enums, are known only in a query that names it")
+    }
+
     fn open(&self, options: Options, _context: &Context) -> Result<Source> {
         let options: OpenOptions = options.parse()?;
         let url = url(options.location, options.url)?;

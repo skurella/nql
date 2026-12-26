@@ -93,9 +93,17 @@ impl Session {
             }
             Arc::make_mut(&mut self.functions).insert(Arc::new(function));
         }
-        self.types.add_package(&package);
-        self.packages.push(Arc::new(package));
+        let package: Arc<dyn Package> = Arc::new(package);
+        self.types.add_package(package.clone());
+        self.packages.push(package);
         Ok(self)
+    }
+
+    /// Whether `ty` is a type only a source that has it makes known, as a
+    /// database's enum is: its package does not declare it, nor read it from
+    /// its text.
+    pub fn is_of_a_source(&self, ty: &PrimitiveType) -> bool {
+        !self.types.declares(ty)
     }
 
     /// Plans are run as built, with nothing pushed to readers.
@@ -202,7 +210,9 @@ impl Session {
     }
 
     pub fn bind(&mut self, name: &str, source: impl Into<Source>) {
-        self.catalog_mut().register_source(name, source.into());
+        let source = source.into();
+        self.types.add_source(name, &source.ty);
+        self.catalog_mut().register_source(name, source);
     }
 
     /// Makes `source` the input: `it`, and where it is one struct, its fields
@@ -276,7 +286,6 @@ impl Session {
             text,
             rest: text,
             types: &self.types,
-            packages: &self.packages,
         }
         .whole()
     }

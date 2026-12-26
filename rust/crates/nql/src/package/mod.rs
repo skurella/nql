@@ -178,6 +178,13 @@ pub trait Package: Send + Sync {
         Vec::new()
     }
 
+    /// For a package whose sources bring types of their own, such as a
+    /// database's enums: what to say of where those are known, after "no type
+    /// 'x' in package 'p'".
+    fn source_types(&self) -> Option<&str> {
+        None
+    }
+
     /// The functions a query can call besides the standard ones, declared with
     /// [`function`]. A name that is taken is refused.
     fn functions(&self) -> Vec<ScalarFunction> {
