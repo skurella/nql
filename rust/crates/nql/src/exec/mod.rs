@@ -24,6 +24,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::error::ExecutionError;
+use crate::package::PackageError;
 use crate::package::Run;
 use crate::plan::catalog::{Conversion, SchemaCatalog};
 use crate::plan::node::{NodeId, NodeKind, Plan};
@@ -74,6 +75,8 @@ pub struct Executor<'a> {
     reads: RefCell<read::ReadCache>,
     /// Where the error that ended the run came from, once one has.
     origin: Cell<Option<origin::Origin>>,
+    /// Whether a reader failed, which is its package's error, not the query's.
+    unreadable: Cell<bool>,
 }
 
 impl<'a> Executor<'a> {
@@ -85,6 +88,7 @@ impl<'a> Executor<'a> {
             run: Run::new(),
             reads: RefCell::default(),
             origin: Cell::new(None),
+            unreadable: Cell::new(false),
         }
     }
 
@@ -147,6 +151,18 @@ impl<'a> Executor<'a> {
     /// Where the error that ended the last run came from, if the plan made it.
     pub fn origin(&self) -> Option<origin::Origin> {
         self.origin.get()
+    }
+
+    /// Whether the run that failed did so because a reader did.
+    pub(crate) fn unreadable(&self) -> bool {
+        self.unreadable.get()
+    }
+
+    /// The error of a reader that failed; a cancelled read is the run's.
+    fn read_failed(&self, error: PackageError) -> ExecutionError {
+        let cancelled = error == PackageError::cancelled();
+        self.unreadable.set(!cancelled);
+        ExecutionError(error.0)
     }
 
     /// Counts the rows that came before those the origin's row is among.

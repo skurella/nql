@@ -754,6 +754,7 @@ fn key_value(kind: &SqlKind, value: &Value, dialect: Dialect) -> Option<Value> {
         (SqlKind::Int { .. }, Value::Int(_)) => value.clone(),
         (SqlKind::Int { .. }, Value::Decimal(d)) => Value::Int(i64::try_from(d.to_i128()?).ok()?),
         (SqlKind::Int { .. }, Value::Bool(b)) => Value::Int(i64::from(*b)),
+        (SqlKind::Float, Value::Int(_) | Value::Float(_)) => value.clone(),
         (SqlKind::Decimal { .. }, Value::Int(_) | Value::Decimal(_)) => value.clone(),
         // Postgres fails on a key that is not a uuid; only its canonical text
         // equals one.

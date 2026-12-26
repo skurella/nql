@@ -44,6 +44,8 @@ pub struct LookupKey {
     /// Whether the condition names the field first, which decides whose error
     /// it gives where both sides are errors.
     pub field_first: bool,
+    /// Whether it is written with `?? false`, so that a null makes it false.
+    pub null_false: bool,
 }
 
 #[derive(Clone, Debug)]

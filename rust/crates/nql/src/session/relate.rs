@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::error::{session_error, Error};
 use crate::package::{optional, Batch, Batches, Key, LinkDef, Links, Reader, Request, Run, Source};
 use crate::plan::catalog::SchemaCatalog;
-use crate::stdlib::derived::equatable;
+use crate::plan::keys;
 use crate::types::cardinality::Alignment;
 use crate::types::element::{FieldDef, Kind, ListType, StructType};
 use crate::types::syntax::type_syntax;
@@ -36,9 +36,12 @@ fn copied(ty: &NqlType, copies: &mut Copies) -> NqlType {
                 })
                 .collect();
             let mut own = record.with_fields(fields);
-            if let Some(links) = &record.links {
-                own.links = Some(copied_links(links, copies));
-            }
+            // Every record has links to add to, before any link leads to it:
+            // a relation added later is then there through that link too.
+            own.links = Some(match &record.links {
+                Some(links) => copied_links(links, copies),
+                None => Arc::new(Links::default()),
+            });
             Kind::Struct(own)
         }
     };
@@ -113,31 +116,6 @@ fn named(ty: &NqlType, name: &str, seen: &mut HashSet<usize>, found: &mut Vec<St
     }
 }
 
-/// `ty` with links given to the struct at `path`, through stored fields.
-fn with_links(ty: &NqlType, path: &[&str]) -> Option<NqlType> {
-    let kind = match &ty.kind {
-        Kind::List(list) => {
-            let item = with_links(&list.item, path)?;
-            return Some(NqlType::list(list.alignment.clone(), item, ty.optional));
-        }
-        Kind::Struct(record) => match path.split_first() {
-            None => {
-                let mut record = record.clone();
-                record.links = Some(Arc::new(Links::default()));
-                record
-            }
-            Some((first, rest)) => {
-                let mut fields = record.fields.clone();
-                let field = fields.iter_mut().find(|f| f.name == *first)?;
-                field.ty = with_links(&field.ty, rest)?;
-                record.with_fields(fields)
-            }
-        },
-        Kind::Primitive(_) => return None,
-    };
-    Some(NqlType::new(kind, ty.optional))
-}
-
 /// The struct that `from` names: a path such as `shop.orders`, or a record's
 /// name, `commit` or `repo.commit`. It has links to add to.
 fn record_at(catalog: &mut SchemaCatalog, from: &str) -> Result<StructType, Error> {
@@ -146,18 +124,7 @@ fn record_at(catalog: &mut SchemaCatalog, from: &str) -> Result<StructType, Erro
         let Kind::Struct(record) = &element_of(&ty).kind else {
             return Err(session_error(format!("{from} is not a struct")));
         };
-        if record.links.is_some() {
-            return Ok(record.clone());
-        }
-        // A plain struct of a source: give it links, in a new source type.
-        let mut source = catalog
-            .get_source(path[0])
-            .expect("the path's source")
-            .clone();
-        source.ty = with_links(&source.ty, &path[1..])
-            .ok_or_else(|| session_error(format!("{from} cannot have links")))?;
-        catalog.register_source(path[0], source);
-        return record_at(catalog, from);
+        return Ok(record.clone());
     }
     let (sources, name) = match path.as_slice() {
         [name] => (catalog.names().to_vec(), *name),
@@ -171,7 +138,7 @@ fn record_at(catalog: &mut SchemaCatalog, from: &str) -> Result<StructType, Erro
             named(ty, name, &mut seen, &mut found);
         }
     }
-    let mut found = found.into_iter().filter(|r| r.links.is_some());
+    let mut found = found.into_iter();
     match (found.next(), found.next()) {
         (Some(record), None) => Ok(record),
         (None, _) => Err(session_error(format!("no record {from:?}"))),
@@ -275,7 +242,7 @@ pub(super) fn relate(
         let own_ty = &record.get_field(own).ty;
         let other_ty = &row.get_field(other).ty;
         let comparable = match (own_ty.kind.as_primitive(), other_ty.kind.as_primitive()) {
-            (Some(a), Some(b)) => equatable(a, b),
+            (Some(a), Some(b)) => keys::comparable_by_eq(a, b),
             _ => false,
         };
         if !comparable {

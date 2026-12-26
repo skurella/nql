@@ -768,6 +768,11 @@ impl<'a> RowBatches<'a> {
         self.executor.origin()
     }
 
+    /// Whether the batches ended because a reader failed.
+    pub fn unreadable(&self) -> bool {
+        self.executor.unreadable()
+    }
+
     /// Whether the plan runs batch by batch.
     pub fn streams(&self) -> bool {
         analyze(&self.executor, self.plan, self.root).is_some()
@@ -786,7 +791,8 @@ impl<'a> RowBatches<'a> {
         let Some(analysis) = analyze(&self.executor, self.plan, self.root) else {
             return Ok(None);
         };
-        let failed = |error: crate::package::PackageError| ExecutionError(error.0);
+        let executor = &self.executor;
+        let failed = |error| executor.read_failed(error);
         let (reader, request) = analysis.driver.reader(&self.executor);
         // A value in memory is one batch.
         let batches = match reader.constant() {

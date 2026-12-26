@@ -13,8 +13,9 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::package::{Accept, Aggregation, Direction, Limit, Reader, Request, RowExpr};
+use crate::package::{Accept, Aggregation, Direction, Limit, LinkDef, Reader, Request, RowExpr};
 use crate::plan::catalog::{Conversion, SchemaCatalog};
+use crate::plan::keys;
 use crate::plan::lookup::{Lookup, LookupKey, LookupList};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::{Operation, SortKeys};
@@ -114,12 +115,21 @@ impl Read {
                     source.ty.clone(),
                 )
             }
-            NodeKind::Link { link, request, .. } => (
-                link.reader.clone(),
-                link.to.clone(),
+            NodeKind::Link {
+                producer,
+                link,
                 request,
-                link.ty.clone(),
-            ),
+            } => {
+                if !keyed_link(struct_element(plan.ty(*producer)), link) {
+                    return None;
+                }
+                (
+                    link.reader.clone(),
+                    link.to.clone(),
+                    request,
+                    link.ty.clone(),
+                )
+            }
             _ => return None,
         };
         let record = match element_kind(&ty) {
@@ -172,6 +182,24 @@ impl Read {
         request.by = self.by.clone();
         self.reader.accept(&request)
     }
+}
+
+/// Whether the reader of a relational link can be asked for its keys, from
+/// structs of `record`; where it cannot, the pairs are found in memory.
+fn keyed_link(record: &StructType, link: &LinkDef) -> bool {
+    // A link with no `to` fields is its reader's to answer, whatever it gives.
+    if link.to.is_empty() {
+        return true;
+    }
+    let target = struct_element(&link.ty);
+    let primitive =
+        |record: &StructType, name: &String| record.field(name)?.ty.kind.as_primitive().cloned();
+    link.on.iter().zip(&link.to).all(|(on, to)| {
+        match (primitive(record, on), primitive(target, to)) {
+            (Some(on), Some(to)) => keys::keyed(&on, &to),
+            _ => true,
+        }
+    })
 }
 
 /// The node `id` made a read like `source`, asking `request`.
@@ -429,9 +457,10 @@ fn unconverted(plan: &Plan, mut node: NodeId) -> (NodeId, Vec<Conversion>) {
 /// The condition `field of an element of `list` = a value per row`, if that is
 /// what `node` is, perhaps with `?? false` for nulls, which match nothing.
 fn lookup_key(plan: &Plan, mut node: NodeId, list: NodeId, context: usize) -> Option<LookupKey> {
+    let mut null_false = false;
     if let NodeKind::Coalesce { value, fallback } = *plan.kind(node) {
         match constant(plan, fallback)? {
-            RowExpr::Literal(Value::Bool(false), _) => node = value,
+            RowExpr::Literal(Value::Bool(false), _) => (node, null_false) = (value, true),
             _ => return None,
         }
     }
@@ -508,6 +537,7 @@ fn lookup_key(plan: &Plan, mut node: NodeId, list: NodeId, context: usize) -> Op
         value_conversions,
         ty,
         field_first,
+        null_false,
     })
 }
 

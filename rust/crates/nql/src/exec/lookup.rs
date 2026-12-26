@@ -17,10 +17,10 @@ use crate::types::value::{Value, ValueKey};
 pub(super) struct Paired {
     rows: Vec<Value>,
     places: HashMap<Vec<ValueKey>, Vec<usize>>,
-    /// The fields of the first element, and of the first with an error value
-    /// in one of them.
-    first: Vec<Value>,
-    wrong: Option<Vec<Value>>,
+    /// Where each compared field is in an element.
+    at: Vec<usize>,
+    /// The elements with an error value in one of them.
+    wrong: Vec<usize>,
 }
 
 fn converted(value: &Value, conversions: &[Conversion]) -> Value {
@@ -54,32 +54,32 @@ fn form(value: &Value) -> Option<ValueKey> {
     }
 }
 
+/// The values an element compares, converted as the conditions say.
+fn fields_of(row: &Value, at: &[usize], keys: &[LookupKey]) -> Vec<Value> {
+    keys.iter()
+        .zip(at)
+        .map(|(key, &at)| match row {
+            Value::Struct(fields) => converted(&fields[at], &key.field_conversions),
+            other => other.clone(),
+        })
+        .collect()
+}
+
 fn paired(list: &[Value], record: &NqlType, keys: &[LookupKey]) -> Paired {
     let record = struct_element(record);
-    let at: Vec<usize> = keys
-        .iter()
-        .map(|key| record.field_index(&key.field).expect("a field compared"))
-        .collect();
     let mut paired = Paired {
         rows: list.to_vec(),
         places: HashMap::new(),
-        first: Vec::new(),
-        wrong: None,
+        at: keys
+            .iter()
+            .map(|key| record.field_index(&key.field).expect("a field compared"))
+            .collect(),
+        wrong: Vec::new(),
     };
     for (place, row) in list.iter().enumerate() {
-        let fields: Vec<Value> = keys
-            .iter()
-            .zip(&at)
-            .map(|(key, &at)| match row {
-                Value::Struct(fields) => converted(&fields[at], &key.field_conversions),
-                other => other.clone(),
-            })
-            .collect();
-        if place == 0 {
-            paired.first = fields.clone();
-        }
+        let fields = fields_of(row, &paired.at, keys);
         if fields.iter().any(|f| matches!(f, Value::Error(_))) {
-            paired.wrong.get_or_insert(fields);
+            paired.wrong.push(place);
         } else if let Some(form) = fields.iter().map(form).collect::<Option<Vec<_>>>() {
             paired.places.entry(form).or_default().push(place);
         }
@@ -87,34 +87,42 @@ fn paired(list: &[Value], record: &NqlType, keys: &[LookupKey]) -> Paired {
     paired
 }
 
-/// The error the conditions give for an element with `fields` and a row with
-/// `keys`: the first of an operand, in the order written.
+/// The error the conditions joined by `and` give for an element with `fields`
+/// and a row with `keys`: none where one of them is false, else the first of
+/// an operand, in the order written.
 fn condition_error(lookup: &[LookupKey], fields: &[Value], keys: &[Value]) -> Option<Value> {
-    lookup
-        .iter()
-        .zip(fields.iter().zip(keys))
-        .find_map(|(condition, (field, key))| {
-            let operands = match condition.field_first {
-                true => [field, key],
-                false => [key, field],
-            };
-            error_among(&operands).cloned()
-        })
+    let mut failed = None;
+    for (condition, (field, key)) in lookup.iter().zip(fields.iter().zip(keys)) {
+        let operands = match condition.field_first {
+            true => [field, key],
+            false => [key, field],
+        };
+        if let Some(error) = error_among(&operands) {
+            failed.get_or_insert_with(|| error.clone());
+        } else if operands.contains(&&Value::Null) {
+            // `false` under `?? false`, else null, which an error outdoes.
+            if condition.null_false {
+                return None;
+            }
+        } else if form(field).is_none() || form(field) != form(key) {
+            return None;
+        }
+    }
+    failed
 }
 
 impl Paired {
     /// The elements for a row with `keys`.
     fn of(&self, lookup: &[LookupKey], keys: &[Value]) -> Value {
-        if self.rows.is_empty() {
-            return Value::List(Vec::new());
-        }
-        // An error key fails on the first element; a field's error where it is.
-        let failed = if keys.iter().any(|k| matches!(k, Value::Error(_))) {
-            condition_error(lookup, &self.first, keys)
-        } else {
-            self.wrong
-                .as_ref()
-                .and_then(|fields| condition_error(lookup, fields, keys))
+        // An error key may fail on any element; a field's error where it is.
+        let failing = |place: usize| {
+            let fields = fields_of(&self.rows[place], &self.at, lookup);
+            condition_error(lookup, &fields, keys)
+        };
+        let wrong_key = keys.iter().any(|k| matches!(k, Value::Error(_)));
+        let failed = match wrong_key {
+            true => (0..self.rows.len()).find_map(failing),
+            false => self.wrong.iter().copied().find_map(failing),
         };
         if let Some(error) = failed {
             return error;

@@ -80,7 +80,15 @@ pub(crate) fn open(context: &Context, mut input: Input, options: ReadOptions) ->
         _ => list(row.clone()),
     };
     if let Some(value) = loaded {
-        return Ok(Source::value(ty, value));
+        let how = match framing {
+            Framing::One => "document",
+            _ => "array",
+        };
+        return Ok(Source::loaded(
+            ty,
+            value,
+            format!("json {} ({how})", input.name),
+        ));
     }
     let reader = JsonReader {
         input,

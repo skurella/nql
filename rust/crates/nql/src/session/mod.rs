@@ -332,8 +332,11 @@ pub struct Prepared {
 
 impl Prepared {
     /// `error`, at the place in the query that made it, and in its row.
-    fn placed(&self, error: ExecutionError, origin: Option<Origin>) -> Error {
+    fn placed(&self, error: ExecutionError, origin: Option<Origin>, unreadable: bool) -> Error {
         let mut placed = Error::from(error);
+        if unreadable {
+            placed.kind = ErrorKind::Package;
+        }
         let Some(origin) = origin else {
             return placed;
         };
@@ -392,8 +395,10 @@ impl Prepared {
     pub fn run_in(&self, run: Run) -> Result<Value, Error> {
         // Where a slice needs only the start of a source, only that is read.
         let mut batches = self.batches_in(run.clone());
-        if batches.rows().stops_early() {
-            let is_list = matches!(self.ty().kind, Kind::List(_));
+        // Batches have no rows both for a list that is empty and for one that
+        // is null, so a list that may be null is run whole.
+        let is_list = matches!(self.ty().kind, Kind::List(_));
+        if batches.rows().stops_early() && !(is_list && self.ty().optional) {
             let mut rows = Vec::new();
             for batch in &mut batches {
                 rows.extend(batch?);
@@ -405,7 +410,8 @@ impl Prepared {
         }
         let executor = self.executor(run.clone());
         let value = executor.execute(&self.built.plan, self.built.root);
-        let value = value.map_err(|error| self.placed(error, executor.origin()));
+        let value =
+            value.map_err(|error| self.placed(error, executor.origin(), executor.unreadable()));
         run.end();
         value
     }
@@ -492,7 +498,10 @@ impl Iterator for Batched<'_> {
     fn next(&mut self) -> Option<Self::Item> {
         let rows = self.rows.as_mut().expect("held until dropped");
         let next = rows.next()?;
-        Some(next.map_err(|error| self.prepared.placed(error, rows.origin())))
+        Some(next.map_err(|error| {
+            let prepared = self.prepared;
+            prepared.placed(error, rows.origin(), rows.unreadable())
+        }))
     }
 }
 

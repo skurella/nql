@@ -232,7 +232,14 @@ impl Source {
 
     /// A value that is already in memory.
     pub fn value(ty: NqlType, value: Value) -> Source {
-        Source::new(ty, Constant(value))
+        Source::new(ty, Constant { value, from: None })
+    }
+
+    /// A value already in memory that was read from `from`, a file's path,
+    /// which the plan says.
+    pub fn loaded(ty: NqlType, value: Value, from: impl Into<String>) -> Source {
+        let from = Some(from.into());
+        Source::new(ty, Constant { value, from })
     }
 }
 
@@ -379,18 +386,24 @@ pub fn path_of(text: &str) -> PathBuf {
     }
 }
 
-struct Constant(Value);
+struct Constant {
+    value: Value,
+    from: Option<String>,
+}
 
 impl Reader for Constant {
     fn read(&self, _keys: &[Key], _request: &Request, _run: &Run) -> Result<Batches> {
-        Ok(Batches::of_value(self.0.clone()))
+        Ok(Batches::of_value(self.value.clone()))
     }
 
     fn describe(&self, _request: &Request) -> String {
-        "a value in memory".to_string()
+        match &self.from {
+            Some(from) => from.clone(),
+            None => "a value in memory".to_string(),
+        }
     }
 
     fn constant(&self) -> Option<&Value> {
-        Some(&self.0)
+        Some(&self.value)
     }
 }
