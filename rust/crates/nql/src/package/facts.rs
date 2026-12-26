@@ -522,6 +522,12 @@ struct Timed {
 }
 
 impl Reader for Timed {
+    fn event_time(&self) -> Option<(&str, bool)> {
+        let at = self.rules.event_time?;
+        let row = self.rules.row.kind.as_struct()?;
+        Some((&row.fields[at].name, self.rules.facts.lateness.is_some()))
+    }
+
     fn read(&self, keys: &[Key], request: &Request, run: &Run) -> Result<Batches> {
         let batches = self.inner.read(keys, request, run)?;
         if !self.rules.facts.decides() {

@@ -1,0 +1,328 @@
+//! Final rows: over random logs in several partitions, every row that a query
+//! gives as final is a row of the query run on the whole log, each once, none
+//! missing when the logs end, and what is kept does not grow with the logs.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use nql::change::{apply, Held, Key as Id};
+use nql::package::prelude::*;
+use nql::package::{Commit, Commits, Facts, Feed, Log, Names, TableChange, Wanted};
+use nql::session::{Following, Session};
+use nql::types::element::PrimitiveType;
+use nql::types::time::Timestamp;
+
+struct Rng(u64);
+
+impl Rng {
+    fn below(&mut self, n: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % n.max(1)
+    }
+}
+
+/// A row as it arrives.
+#[derive(Clone, Copy, Debug)]
+struct Sent {
+    part: i64,
+    id: i64,
+    at: i64,
+    v: i64,
+}
+
+const START: i64 = 1_700_000_040;
+
+fn row(sent: &Sent) -> Value {
+    let ts = Timestamp {
+        secs: START + sent.at,
+        nanos: 0,
+    };
+    Value::Struct(vec![
+        Value::Int(sent.id),
+        Value::Timestamp(ts),
+        Value::Int(sent.v),
+    ])
+}
+
+fn row_type() -> NqlType {
+    let int = || primitive(&PrimitiveType::new("int"));
+    let ts = primitive(&PrimitiveType::new("timestamp"));
+    let fields = vec![field("id", int()), field("ts", ts), field("v", int())];
+    NqlType::structure(fields, false)
+}
+
+#[derive(Clone)]
+struct Scripted {
+    name: &'static str,
+    rows: Arc<Vec<Sent>>,
+    partitions: i64,
+    chunk: u64,
+    /// How far each log is, and which this is: none goes far ahead of another.
+    pace: (Arc<[AtomicUsize; 2]>, usize),
+}
+
+struct Reading {
+    log: Scripted,
+    at: usize,
+    rng: Rng,
+    declared: bool,
+}
+
+impl Commits for Reading {
+    fn next(&mut self, _wait: Duration) -> Result<Commit> {
+        let rows = &self.log.rows;
+        let mut changes = Vec::new();
+        if !self.declared {
+            for part in 0..self.log.partitions {
+                let rows = Vec::new();
+                changes.push((0, TableChange::Append { part, rows }));
+            }
+            self.declared = true;
+        }
+        let count = 1 + self.rng.below(self.log.chunk) as usize;
+        let (pace, own) = &self.log.pace;
+        let other = pace[1 - own].load(Ordering::Relaxed);
+        let ahead = self.at > other.saturating_add(20);
+        let until = match ahead {
+            true => {
+                std::thread::sleep(Duration::from_micros(50));
+                self.at
+            }
+            false => rows.len().min(self.at + count),
+        };
+        for (offset, sent) in rows.iter().enumerate().take(until).skip(self.at) {
+            let append = TableChange::Append {
+                part: sent.part,
+                rows: vec![(Id::index(offset), row(sent))],
+            };
+            changes.push((0, append));
+        }
+        self.at = until;
+        let done = self.at == rows.len();
+        // A log that has ended holds no other back; nor does one not read.
+        let reached = if done { usize::MAX } else { until };
+        pace[*own].store(reached, Ordering::Relaxed);
+        Ok(Commit {
+            changes,
+            position: Some(Value::Int(self.at as i64)),
+            time: None,
+            caught_up: done,
+            ended: done,
+        })
+    }
+}
+
+impl Log for Scripted {
+    fn open(&self, _: &[Wanted], _: Option<&Value>, _: &Run) -> Result<Box<dyn Commits>> {
+        if self.pace.0[self.pace.1].load(Ordering::Relaxed) == usize::MAX {
+            self.pace.0[self.pace.1].store(0, Ordering::Relaxed);
+        }
+        Ok(Box::new(Reading {
+            log: self.clone(),
+            at: 0,
+            rng: Rng(self.rows.len() as u64 * 7 + self.chunk),
+            declared: false,
+        }))
+    }
+
+    fn describe(&self) -> String {
+        "a script".to_string()
+    }
+}
+
+impl Reader for Scripted {
+    fn read(&self, _: &[nql::package::Key], _: &Request, _: &Run) -> Result<Batches> {
+        let batches = (0..self.partitions).map(|part| {
+            let of_part = self.rows.iter().filter(|sent| sent.part == part);
+            Ok(Batch::of_partition(part, of_part.map(row).collect()))
+        });
+        Ok(Batches::new(batches.collect::<Vec<_>>().into_iter()))
+    }
+
+    fn feed(&self) -> Option<Feed> {
+        Some(Feed {
+            log: Arc::new(self.clone()),
+            table: self.name.to_string(),
+            names: Names::Given,
+            grows: self.partitions == 1,
+            appends: self.partitions > 1,
+        })
+    }
+
+    fn arrives(&self) -> bool {
+        true
+    }
+
+    fn describe(&self, _: &Request) -> String {
+        "a script".to_string()
+    }
+}
+
+/// Rows of rising times, some a little out of order and some far back.
+fn sent(rng: &mut Rng, partitions: i64, count: i64, ids: u64) -> Vec<Sent> {
+    (0..count)
+        .map(|id| {
+            // Logs of the same count keep the same time.
+            let clock = id * 4 + rng.below(4) as i64;
+            let at = match rng.below(10) {
+                0 => clock - rng.below(120) as i64,
+                1 | 2 => clock - rng.below(10) as i64,
+                _ => clock,
+            };
+            Sent {
+                part: rng.below(partitions as u64) as i64,
+                id,
+                at,
+                v: rng.below(ids) as i64,
+            }
+        })
+        .collect()
+}
+
+fn session(logs: &[Scripted], lateness: i64) -> Session {
+    let mut session = Session::new();
+    for log in logs {
+        let mut options = Options::new()
+            .with("event_time", "ts")
+            .with("lateness", format!("{lateness}s"));
+        let facts = Facts::take(&mut options).unwrap();
+        let ty = nql::package::list(row_type());
+        let source = facts.apply(Source::new(ty, log.clone())).unwrap();
+        session.bind(log.name, source);
+    }
+    session
+}
+
+const QUERIES: &[&str] = &[
+    "orders[v > 2].{id, ts}",
+    r#"group(orders, by: {h: truncate(ts, "1 minute")}).{h, n: count(value), s: sum(value.v)}"#,
+    r#"group(orders, by: {h: truncate(ts, "1 minute"), v}).{h, v, ids: sort(value.id)}"#,
+    r#"(group(orders[v != 1], by: {h: truncate(ts, "30 seconds")}).{h, n: count(value)})[n > 2]"#,
+    r#"group(flatten(orders.(windows(ts, "1 minute", "20 seconds").{w: it, v: v})), by: {w}).{w, n: count(value), s: sum(value.v)}"#,
+    r#"group(orders, by: {h: truncate(ts, "1 minute")}).{h, top: sort(value, by: {v: desc(v), id: id})[:3].id}"#,
+    r#"flatten(group(orders, by: {h: truncate(ts, "1 minute")}).{top: sort(value, by: {v: desc(v), id: id})[:3].id}.top)"#,
+    "group(orders, by: {ts, v}).{ts, v, n: count(value)}",
+    "orders.{o: id, t: ts, paid: sort(payments[v = o and ts >= t and ts < add_seconds(t, 30)].id)}",
+    "(orders.{o: id, t: ts, paid: payments[v = o and ts >= t and ts < add_seconds(t, 30)]})[count(paid) = 0].o",
+    "orders.{o: id, t: ts, near: count(payments[v = o and ts > add_seconds(t, -20) and ts <= add_seconds(t, 20)])}",
+    r#"group(orders.{o: id, ts, t: ts, paid: payments[v = o and ts >= t and ts < add_seconds(t, 40)]}, by: {h: truncate(ts, "1 minute")}).{h, unpaid: count(value[count(paid) = 0])}"#,
+];
+
+/// The rows, in one order: final rows come as they become final.
+fn sorted(value: Value) -> Vec<String> {
+    let Value::List(rows) = value else {
+        panic!("{value:?} is not rows");
+    };
+    let mut rows: Vec<String> = rows.iter().map(|row| format!("{row:?}")).collect();
+    rows.sort();
+    rows
+}
+
+/// The rows given until the logs end, the most kept on the way, and how many
+/// were given before they ended.
+fn followed(mut following: Following) -> (Value, usize, usize) {
+    let mut value = Held::Value(Value::Null);
+    let (mut most, mut early) = (0, 0);
+    loop {
+        let moved = following.next(Duration::from_millis(5)).expect("a step");
+        assert_eq!(moved.error, None);
+        if let Some(change) = moved.change {
+            value = apply(&value, &change).unwrap();
+        }
+        most = most.max(following.kept());
+        if moved.ended {
+            assert_eq!(following.left_out(), 0);
+            break (value.to_value(), most, early);
+        }
+        early = match &value {
+            Held::List(rows) => rows.len(),
+            _ => 0,
+        };
+    }
+}
+
+fn logs(seed: u64, count: i64) -> Vec<Scripted> {
+    let mut rng = Rng(seed * 2_654_435_761);
+    let partitions = 1 + rng.below(3) as i64;
+    let chunk = 1 + rng.below(9);
+    let orders = sent(&mut rng, partitions, count, 6);
+    let payments = sent(&mut rng, partitions, count, count as u64);
+    // Payments that pay orders, in their time.
+    let payments = payments.iter().map(|p| {
+        let order = &orders[(p.v as usize).min(orders.len() - 1)];
+        match p.id % 2 {
+            0 => Sent { v: order.id, ..*p },
+            _ => *p,
+        }
+    });
+    let payments = payments.collect();
+    // A log that no query opens is as if it had ended.
+    let pace = Arc::new([usize::MAX, usize::MAX].map(AtomicUsize::new));
+    [("orders", orders), ("payments", payments)]
+        .into_iter()
+        .enumerate()
+        .map(|(at, (name, rows))| Scripted {
+            name,
+            rows: Arc::new(rows),
+            partitions,
+            chunk,
+            pace: (pace.clone(), at),
+        })
+        .collect()
+}
+
+#[test]
+fn every_row_given_as_final_is_a_row_of_a_run_each_once() {
+    let seeds = std::env::var("NQL_FINAL_SEEDS").ok();
+    let seeds: u64 = seeds.and_then(|s| s.parse().ok()).unwrap_or(40);
+    let only = std::env::var("NQL_FINAL_QUERY").ok();
+    let (mut early, mut rows) = (0, 0);
+    for seed in 1..seeds {
+        let logs = logs(seed, 10 + (seed as i64 * 13) % 90);
+        let session = session(&logs, (seed % 4) as i64 * 15);
+        for query in QUERIES {
+            if only.as_ref().is_some_and(|only| only != query) {
+                continue;
+            }
+            let prepared = session.prepare(query).expect(query);
+            let expected = sorted(prepared.run().expect(query));
+            let following = prepared.follow_final(Run::new()).expect(query);
+            let (given, _, before) = followed(following);
+            let given = sorted(given);
+            assert_eq!(given, expected, "seed {seed} {query}");
+            early += before;
+            rows += given.len();
+        }
+    }
+    // Not all of them only at the end.
+    println!("{early} of {rows} rows before the end");
+    assert!(early > rows / 5 || only.is_some());
+}
+
+#[test]
+fn what_is_kept_for_final_rows_does_not_grow_with_the_logs() {
+    for query in QUERIES {
+        let only = std::env::var("NQL_FINAL_QUERY").ok();
+        if only.as_ref().is_some_and(|only| only != query) {
+            continue;
+        }
+        let kept = |count: i64| {
+            let logs = logs(2, count);
+            // Both logs a query joins are waited for from the start.
+            if query.contains("payments") {
+                for log in &logs {
+                    log.pace.0[log.pace.1].store(0, Ordering::Relaxed);
+                }
+            }
+            let session = session(&logs, 15);
+            let prepared = session.prepare(query).expect(query);
+            let following = prepared.follow_final(Run::new()).expect(query);
+            followed(following).1
+        };
+        let (few, many) = (kept(2000), kept(8000));
+        assert!(many <= few * 2 + 20, "{query}: {few} entries, then {many}");
+    }
+}

@@ -13,7 +13,10 @@ use std::time::{Duration, Instant};
 
 use super::{session_error, Error, ErrorKind, Prepared};
 use crate::change::Change;
-use crate::maintain::{SourceChange, SourceId, View, ViewOptions};
+use crate::error::{ErrorKind as QueryErrorKind, ExecutionError, NqlError};
+use crate::maintain::{
+    Closing, Finality, Never, Passed, SourceChange, SourceId, SourceInfo, View, ViewOptions,
+};
 use crate::package::{
     Commit, Commits, Feed, PackageError, Positions, Run, Shape, TableChange, Wanted,
 };
@@ -73,9 +76,33 @@ struct Followed {
     first: Vec<SourceChange>,
 }
 
+/// What keeps a followed query's result.
+enum Engine {
+    /// The result as it is now.
+    Current(View),
+    /// Each row once, when it is final.
+    Final(Closing),
+}
+
+impl Engine {
+    fn step(
+        &mut self,
+        changes: Vec<(SourceId, SourceChange)>,
+        passed: Passed,
+    ) -> Result<(Option<Change>, Option<ExecutionError>), ExecutionError> {
+        match self {
+            Engine::Current(view) => {
+                let stepped = view.step(changes)?;
+                Ok((stepped.change, stepped.error))
+            }
+            Engine::Final(closing) => Ok((closing.step(changes, passed)?, None)),
+        }
+    }
+}
+
 /// A query followed: its view and the logs it is fed from.
 pub struct Following {
-    view: View,
+    view: Engine,
     shape: Shape,
     sources: Vec<Followed>,
     logs: Vec<Heard>,
@@ -179,12 +206,52 @@ impl Prepared {
     /// Follows the query: opens the log of every source that has one. Sources
     /// without are read once, by the first step. Cancelling `run` ends it.
     pub fn follow(&self, run: Run) -> Result<Following, Error> {
-        let view = self.view()?;
+        let view = Engine::Current(self.view()?);
+        self.following(view, self.rows_only_come(), run)
+    }
 
+    /// `follow`, but each row of the result is given once, when nothing that
+    /// can still come would change it, and nothing is then kept for it. The
+    /// rows are in the order they became final. Refused, before anything is
+    /// read, where no row ever would be.
+    pub fn follow_final(&self, run: Run) -> Result<Following, Error> {
+        let view = self.view()?;
+        match view.finality() {
+            Finality::Arrival => self.following(Engine::Current(view), true, run),
+            Finality::Watermark(until) => {
+                let (plan, root) = &self.as_built;
+                let closing = View::closing(plan, *root, &self.catalog, until)?;
+                self.following(Engine::Final(closing), true, run)
+            }
+            Finality::Never(never) => Err(self.never_final(never)),
+        }
+    }
+
+    fn never_final(&self, never: Never) -> Error {
+        let why = format!("no row of this result is ever final: {}", never.why);
+        match self
+            .as_built_spans
+            .get(never.node.index())
+            .copied()
+            .flatten()
+        {
+            Some(span) => {
+                let error = NqlError::new(QueryErrorKind::Annotation, why, span);
+                Error::of_query(error, &self.query)
+            }
+            None => session_error(why),
+        }
+    }
+
+    fn following(&self, view: Engine, grows: bool, run: Run) -> Result<Following, Error> {
         // The sources that change, by their log.
         let mut sources = Vec::new();
         let mut logs: Vec<(String, Feed, Vec<usize>, Vec<Wanted>)> = Vec::new();
-        for source in view.sources() {
+        let found: Vec<SourceInfo> = match &view {
+            Engine::Current(view) => view.sources().collect(),
+            Engine::Final(closing) => closing.sources().collect(),
+        };
+        for source in found {
             let Some(feed) = source.feed.cloned() else {
                 continue;
             };
@@ -221,6 +288,10 @@ impl Prepared {
             ));
         }
 
+        // Final rows are of what has come so far: no first rows are waited
+        // for.
+        let started = matches!(view, Engine::Final(_));
+
         // A thread for each log.
         let (send, commits) = sync_channel(WAITING);
         let stop = Arc::new(AtomicBool::new(false));
@@ -240,7 +311,7 @@ impl Prepared {
                 watermark: None,
                 caught_up: false,
                 ended: false,
-                started: false,
+                started,
                 stored,
             });
         }
@@ -248,7 +319,7 @@ impl Prepared {
         let shape = Shape {
             ty: self.ty().clone(),
             key: None,
-            grows: self.rows_only_come(),
+            grows,
         };
         Ok(Following {
             view,
@@ -352,6 +423,39 @@ impl Following {
         Ok(())
     }
 
+    /// How far the watermarks of the logs have come together.
+    fn passed(&self) -> Passed {
+        let mut open = self.logs.iter().filter(|log| !log.ended).peekable();
+        if open.peek().is_none() {
+            return Passed::Everything;
+        }
+        let least = open.try_fold(None, |least: Option<Timestamp>, log| {
+            let own = log.watermark?;
+            Some(Some(least.map_or(own, |least| least.min(own))))
+        });
+        match least.flatten() {
+            Some(time) => Passed::Time(time),
+            None => Passed::Nothing,
+        }
+    }
+
+    /// Rows that came after the final rows they belong to were given, and
+    /// were left out of them.
+    pub fn left_out(&self) -> u64 {
+        match &self.view {
+            Engine::Current(_) => 0,
+            Engine::Final(closing) => closing.late(),
+        }
+    }
+
+    /// What the view keeps, as entries.
+    pub fn kept(&self) -> usize {
+        match &self.view {
+            Engine::Current(view) => view.kept().iter().map(|(_, n, _)| n).sum(),
+            Engine::Final(closing) => closing.kept(),
+        }
+    }
+
     fn step(
         &mut self,
         mut changes: Vec<(SourceId, SourceChange)>,
@@ -388,18 +492,18 @@ impl Following {
                 ..Moved::default()
             });
         }
-        let stepped = self.view.step(changes)?;
+        let (change, error) = self.view.step(changes, self.passed())?;
         let positions = self.logs.iter().filter_map(|log| {
             let position = log.position.clone()?;
             Some((log.name.clone(), position))
         });
         Ok(Moved {
-            change: stepped.change,
+            change,
             positions: Some(Value::Object(Arc::new(Object::from_pairs(positions)))),
             time: self.time.take(),
             caught_up,
             ended,
-            error: stepped.error.map(Error::from),
+            error: error.map(Error::from),
             watermark,
         })
     }

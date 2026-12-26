@@ -319,6 +319,7 @@ impl Session {
             built,
             as_built,
             as_built_spans,
+            query: query.to_string(),
         })
     }
 
@@ -370,6 +371,7 @@ pub struct Prepared {
     as_built: (Plan, NodeId),
     /// Where the query wrote each node of that plan.
     as_built_spans: Vec<Option<Span>>,
+    query: String,
 }
 
 impl Prepared {
