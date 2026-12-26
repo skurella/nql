@@ -26,7 +26,7 @@ use types::{SessionTypes, TypeText};
 
 use crate::exec::stream::RowBatches;
 use crate::exec::Executor;
-use crate::optimize::{matches, push_down};
+use crate::optimize::{lifted_out, matches, push_down};
 use crate::package::{Context, Options, Package, PackageError, Run, Source, Writer, Written};
 use crate::plan::builder::{Builder, Built};
 use crate::plan::catalog::SchemaCatalog;
@@ -49,6 +49,7 @@ pub struct Session {
     types: SessionTypes,
     pushes_down: bool,
     matches: bool,
+    lifts_out: bool,
 }
 
 impl Default for Session {
@@ -67,6 +68,7 @@ impl Session {
             types: SessionTypes::new(),
             pushes_down: true,
             matches: true,
+            lifts_out: true,
         }
     }
 
@@ -86,6 +88,12 @@ impl Session {
     /// filters, not as matches.
     pub fn without_matches(mut self) -> Session {
         self.matches = false;
+        self
+    }
+
+    /// What does not depend on a row is computed for each row, as written.
+    pub fn without_lifting_out(mut self) -> Session {
+        self.lifts_out = false;
         self
     }
 
@@ -269,6 +277,10 @@ impl Session {
     /// Parses, types and plans `query`.
     pub fn prepare(&self, query: &str) -> Result<Prepared, Error> {
         let mut built = self.build(query)?;
+        // First, so that what is read once can be pushed to its reader.
+        if self.lifts_out {
+            built.rewrite(lifted_out(&built.plan, built.root));
+        }
         if self.pushes_down {
             push_down(&mut built.plan, built.root, &self.catalog);
         }
