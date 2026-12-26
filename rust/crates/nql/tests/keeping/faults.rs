@@ -90,9 +90,7 @@ impl Replica for MemoryReplica {
         let value = self.memory.0.lock().unwrap().value.clone();
         let value = value.ok_or_else(|| PackageError::new("a change before the value"))?;
         let value = match change {
-            Some(change) => {
-                apply(&value, change).map_err(|e| PackageError::new(e.to_string()))?
-            }
+            Some(change) => apply(&value, change).map_err(|e| PackageError::new(e.to_string()))?,
             None => value,
         };
         self.memory.set(value, at);

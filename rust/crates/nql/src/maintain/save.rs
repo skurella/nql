@@ -200,7 +200,8 @@ impl View {
         entries: impl IntoIterator<Item = (String, Vec<u8>, Vec<u8>)>,
     ) -> Result<(), ExecutionError> {
         assert_eq!(self.steps, 0, "a view is loaded before its first step");
-        let mut rows: Vec<Vec<(Key, Key, Held)>> = self.sources.iter().map(|_| Vec::new()).collect();
+        let mut rows: Vec<Vec<(Key, Key, Held)>> =
+            self.sources.iter().map(|_| Vec::new()).collect();
         let mut wholes: BTreeMap<usize, Held> = BTreeMap::new();
         let mut tables: BTreeMap<String, _> = BTreeMap::new();
         for &node in &self.order {

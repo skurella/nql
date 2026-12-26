@@ -38,6 +38,9 @@ pub struct Keeping {
     pub state: Option<Box<dyn StateStore>>,
     /// With a state: the least time between two commits.
     pub every: Duration,
+    /// One step, one commit of the state and one change of the place for each
+    /// commit of a source, none merged with the next; `every` is then not used.
+    pub each_commit: bool,
     /// Forget what the state holds, and write the place anew.
     pub rebuild: bool,
     /// What the sources are beyond their types, as the caller knows them; empty:
@@ -51,6 +54,7 @@ impl Keeping {
             place,
             state: None,
             every: Duration::ZERO,
+            each_commit: false,
             rebuild: false,
             options: Vec::new(),
         }
@@ -207,13 +211,20 @@ impl Prepared {
         let Keeping {
             mut place,
             state,
-            every,
+            mut every,
+            each_commit,
             rebuild,
             options,
         } = keeping;
+        if each_commit {
+            every = Duration::ZERO;
+        }
         let mut view = self.view()?;
         let Some(mut store) = state else {
-            let following = self.follow_view(view, run, None)?;
+            let mut following = self.follow_view(view, run, None)?;
+            if each_commit {
+                following.every_commit();
+            }
             // What it holds already is replaced: nothing is saved to go on from.
             place.begin(following.shape())?;
             return Ok(Kept {
@@ -266,7 +277,10 @@ impl Prepared {
         let resume = meta.as_ref().map(|meta| Resume {
             positions: meta.positions.clone().unwrap_or(Value::Null),
         });
-        let following = self.follow_view(view, run, resume)?;
+        let mut following = self.follow_view(view, run, resume)?;
+        if each_commit {
+            following.every_commit();
+        }
         let at = place.begin(following.shape())?;
 
         // Where the place is, and what brings it to where the state is.

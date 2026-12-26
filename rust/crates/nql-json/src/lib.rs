@@ -128,8 +128,7 @@ impl Package for Json {
     }
 
     fn keep(&self, options: Options) -> Result<Box<dyn Replica>> {
-        write::keep(options)?.ok_or_else(|| {
-            PackageError::new("package 'json' does not keep values current")
-        })
+        write::keep(options)?
+            .ok_or_else(|| PackageError::new("package 'json' does not keep values current"))
     }
 }

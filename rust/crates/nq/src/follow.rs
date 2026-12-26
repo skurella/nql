@@ -9,14 +9,14 @@ use nql::package::{Options, Run};
 use nql::session::Prepared;
 
 use crate::args::{Args, Format};
+use crate::config::Place;
 use crate::failure::{Failure, Result};
 use crate::inputs::Target;
-use crate::config::Place;
-use crate::keep::{duration, keep, Keeper, Said};
-use crate::state;
+use crate::keep::{keep, Every, Keeper, Said};
 use crate::layout::Paint;
 use crate::output;
 use crate::screen::{fit, Screen};
+use crate::state;
 use crate::workspace::Workspace;
 use crate::write;
 
@@ -54,14 +54,16 @@ pub fn follow(
     }
     if let Some(target) = place(workspace, args)? {
         let every = match &args.every {
-            Some(text) => Some(duration(text).ok_or_else(|| {
-                Failure::wrong(format!("--every takes a time, as 1s: '{text}'"))
+            Some(text) => Some(Every::parse(text).ok_or_else(|| {
+                Failure::wrong(format!("--every takes a time, as 1s, or commit: '{text}'"))
             })?),
             None => None,
         };
+        let (every, each_commit) = Every::split(every);
         let package = write::package(workspace, &target)?;
         let rows = prepared.rows_only_come();
         let mut keeper = Keeper::new(package, target.options, every, rows)?;
+        keeper.each_commit = each_commit;
         if let Some(place) = &args.state {
             let place = Place::Location(place.clone());
             keeper.state = Some(state::open(workspace, &place, "--state", 0, "follow")?);

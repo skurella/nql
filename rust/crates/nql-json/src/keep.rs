@@ -202,9 +202,8 @@ impl Replica for Lines {
                 self.name
             )));
         }
-        file.write_all(text.as_bytes()).map_err(|error| {
-            PackageError::new(format!("writing {}: {error}", self.name))
-        })?;
+        file.write_all(text.as_bytes())
+            .map_err(|error| PackageError::new(format!("writing {}: {error}", self.name)))?;
         self.length += text.len() as u64;
         self.written += added.len() as u64;
         self.set_mark(at)

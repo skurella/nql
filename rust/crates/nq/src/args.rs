@@ -32,7 +32,8 @@ options:
       --json-arg NAME=JSON  bind NAME to a JSON value
       --type                print the result's type, without running
       --follow              keep the result current as the inputs change (Ctrl-C ends)
-      --every TIME          follow -o: how often a file is written again (1s)
+      --every TIME          follow -o: how often a file is written again (1s);
+                            commit: each commit of a source by itself
       --once                run: end when every source has caught up
       --state PLACE         follow -o: go on from there after a restart
       --rebuild             run: forget the views' states and start them over
@@ -355,8 +356,11 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
     if args.state.is_some() && !(args.follow && args.output.is_some()) {
         return Err(Failure::wrong("--state goes with --follow and -o"));
     }
-    if args.every.is_some() && !(args.follow && args.output.is_some()) {
-        return Err(Failure::wrong("--every goes with --follow and -o"));
+    let placed = args.output.is_some() || args.format == Some(Format::Changes);
+    if args.every.is_some() && !(args.follow && placed) {
+        return Err(Failure::wrong(
+            "--every goes with --follow and -o or -t changes",
+        ));
     }
     for (index, text) in positional.into_iter().enumerate().skip(first) {
         let mut input = input(text);

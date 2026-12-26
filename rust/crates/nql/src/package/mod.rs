@@ -38,8 +38,8 @@ pub use lines::{Lines, Unpack};
 pub use options::{expand_environment, redact, Options};
 pub use record::{field, list, optional, primitive, record, LinkDef, Links, Record};
 pub use replica::{Positions, Replica, Rewritten, Shape};
-pub use state::{state_shape, Replicated, StateStore};
 pub use request::{Accept, Aggregation, Direction, Limit, Request, RowExpr};
+pub use state::{state_shape, Replicated, StateStore};
 
 use crate::types::element::PrimitiveType;
 use crate::types::ty::NqlType;

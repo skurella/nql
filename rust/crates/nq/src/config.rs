@@ -67,7 +67,8 @@ pub struct View {
     /// A location, options, or the name of a sink.
     pub to: Place,
     /// How often a file that is written whole is written again, and with a
-    /// state the least time between two commits.
+    /// state the least time between two commits; `commit`: each commit of a
+    /// source is passed on by itself.
     pub every: Option<String>,
     /// Where a restart goes on from, in place of the file's `state:`.
     pub state: Option<Place>,

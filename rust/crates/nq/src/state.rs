@@ -160,9 +160,7 @@ pub fn source_facts(workspace: &Workspace, query: &str) -> Vec<(String, String)>
         if let Some(source) = config.sources.get(&name) {
             let written = match &source.value {
                 Place::Location(location) => location.clone(),
-                Place::Options(options) => {
-                    serde_json::to_string(options).expect("options as JSON")
-                }
+                Place::Options(options) => serde_json::to_string(options).expect("options as JSON"),
             };
             facts.push((format!("source '{name}'"), written));
         }

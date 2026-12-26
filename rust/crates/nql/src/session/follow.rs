@@ -80,6 +80,8 @@ pub struct Following {
     stop: Arc<AtomicBool>,
     run: Run,
     started: bool,
+    /// One step for each commit that has changes.
+    each_commit: bool,
     /// The changes of resumed logs that came before the first step.
     early: Vec<(SourceId, SourceChange)>,
     /// What the first step of a loaded view reads again.
@@ -270,6 +272,7 @@ impl Prepared {
             stop,
             run,
             started: false,
+            each_commit: false,
             early: Vec::new(),
             reread,
         })
@@ -293,6 +296,12 @@ impl Following {
             Some((log.name.clone(), position))
         });
         Value::Object(Arc::new(Object::from_pairs(positions)))
+    }
+
+    /// From now on a step takes at most one commit that has changes, so that
+    /// every state of a source's commits is given.
+    pub fn every_commit(&mut self) {
+        self.each_commit = true;
     }
 
     /// The whole result now; None before the first step.
@@ -335,7 +344,16 @@ impl Following {
             match next {
                 Ok((log, commit)) => {
                     taken += 1;
-                    self.hear(log, commit?, &mut changes)?;
+                    let commit = commit?;
+                    // The first rows are gathered whole: only what comes after
+                    // them is taken a commit at a time.
+                    let alone = self.each_commit
+                        && !commit.changes.is_empty()
+                        && (self.started || self.logs[log].resumed);
+                    self.hear(log, commit, &mut changes)?;
+                    if alone {
+                        break;
+                    }
                 }
                 Err(RecvTimeoutError::Timeout) => {
                     if taken > 0 || Instant::now() >= until {

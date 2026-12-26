@@ -9,7 +9,7 @@ use crate::args::Args;
 use crate::config::Place;
 use crate::failure::{Failure, Result};
 use crate::inputs::Target;
-use crate::keep::{duration, keep, Keeper};
+use crate::keep::{keep, Every, Keeper};
 use crate::state;
 use crate::workspace::Workspace;
 use crate::write;
@@ -42,11 +42,13 @@ fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
     let (line, key) = (entry.line, format!("views.{name}"));
     let to = entry.value.to.clone();
     let every = match &entry.value.every {
-        Some(text) => Some(duration(text).ok_or_else(|| {
-            config.fail(line, &key, format!("every: a time as 1s, not '{text}'"))
+        Some(text) => Some(Every::parse(text).ok_or_else(|| {
+            let message = format!("every: a time as 1s, or commit, not '{text}'");
+            config.fail(line, &key, message)
         })?),
         None => None,
     };
+    let (every, each_commit) = Every::split(every);
     // Its own `state:`, or the file's.
     let state = match (&entry.value.state, &config.state) {
         (Some(place), _) => Some((place.clone(), format!("{key}.state"), line)),
@@ -69,18 +71,17 @@ fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
     let target = target(workspace, &key, line, &to)?;
     let package = write::package(workspace, &target)?;
     let rows = prepared.rows_only_come();
-    let mut keeper =
-        Keeper::new(package, target.options, every, rows).map_err(|mut failure| {
-            failure.message = format!("to: {}", failure.message);
-            failure
-        })?;
+    let mut keeper = Keeper::new(package, target.options, every, rows).map_err(|mut failure| {
+        failure.message = format!("to: {}", failure.message);
+        failure
+    })?;
     if let Some((place, key, line)) = state {
         if prepared.can_change() {
             keeper.state = Some(state::open(workspace, &place, &key, line, name)?);
             keeper.facts = state::source_facts(workspace, &query);
         }
     }
-    keeper.rebuild = rebuild;
+    (keeper.rebuild, keeper.each_commit) = (rebuild, each_commit);
     Ok(Job {
         name: name.to_string(),
         prepared,

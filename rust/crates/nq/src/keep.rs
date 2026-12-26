@@ -18,6 +18,30 @@ const WAIT: Duration = Duration::from_millis(100);
 /// How often a file is written again where `every` does not say.
 pub const EVERY: Duration = Duration::from_secs(1);
 
+/// What `every` says: a time, or `commit`.
+pub enum Every {
+    Time(Duration),
+    Commit,
+}
+
+impl Every {
+    pub fn parse(text: &str) -> Option<Every> {
+        match text {
+            "commit" => Some(Every::Commit),
+            time => duration(time).map(Every::Time),
+        }
+    }
+
+    /// The time, where it says one, and whether it says `commit`.
+    pub fn split(every: Option<Every>) -> (Option<Duration>, bool) {
+        match every {
+            Some(Every::Time(time)) => (Some(time), false),
+            Some(Every::Commit) => (None, true),
+            None => (None, false),
+        }
+    }
+}
+
 /// `500ms`, `1s`, `5m`, `2h`.
 pub fn duration(text: &str) -> Option<Duration> {
     let digits = text.len() - text.trim_start_matches(|c: char| c.is_ascii_digit()).len();
@@ -45,6 +69,8 @@ pub struct Keeper {
     pub state: Option<State>,
     /// Forget the state and start over.
     pub rebuild: bool,
+    /// `every: commit`: each commit of a source is passed on by itself.
+    pub each_commit: bool,
     /// What the sources are, for the state.
     pub facts: Vec<(String, String)>,
 }
@@ -100,6 +126,7 @@ impl Keeper {
             every,
             state: None,
             rebuild: false,
+            each_commit: false,
             facts: Vec::new(),
         })
     }
@@ -201,6 +228,7 @@ pub fn keep(
         every,
         state,
         rebuild,
+        each_commit,
         facts,
     } = keeper;
 
@@ -221,6 +249,7 @@ pub fn keep(
     }
 
     let mut keeping = Keeping::new(replica);
+    keeping.each_commit = each_commit;
     let mut lock = None;
     if let Some(state) = state {
         (keeping.state, lock) = (Some(state.store), state.lock);

@@ -10,7 +10,7 @@ mod shop;
 use std::time::{Duration, Instant};
 
 use nql::change::Held;
-use nql::package::{Replicated, Run, StateStore};
+use nql::package::{Replicated, RowChange, Run, StateStore};
 use nql::session::{Error, Keeping, Kept, Prepared};
 use nql::types::value::Value;
 
@@ -143,7 +143,11 @@ fn killed(query: &str, seed: u64, every: Duration) -> u32 {
             catch_up(kept.as_mut().expect("opened"), &mut at, &db.position())
         })();
         if let Err(error) = result {
-            assert!(error.message.contains("killed"), "{query}: {}", error.message);
+            assert!(
+                error.message.contains("killed"),
+                "{query}: {}",
+                error.message
+            );
             kills += 1;
             kept = None;
         }
@@ -260,4 +264,45 @@ fn a_source_without_a_log_is_read_again() {
     let mut kept = world.keep(&after, Duration::ZERO, false).unwrap();
     catch_up(&mut kept, &mut None, &db.position()).unwrap();
     assert_eq!(Value::List(world.place.rows()), after.run().unwrap());
+}
+
+/// With `each_commit`, quick commits are not merged: an order that is new and
+/// then cancelled is given as both, with a state or without.
+#[test]
+fn every_commit_is_given_by_itself() {
+    for stateful in [false, true] {
+        let db = nql::package::testing::Tables::new();
+        let mut session = nql::session::Session::new();
+        let fields = ["id", "status"].map(|name| {
+            let ty = nql::types::element::PrimitiveType::new("int");
+            nql::package::field(name, nql::package::primitive(&ty))
+        });
+        let row = nql::types::ty::NqlType::structure(fields.to_vec(), false);
+        session.bind("orders", db.table("orders", row, &["id"], vec![]));
+        let prepared = session.prepare("orders").unwrap();
+        let world = World::default();
+        let mut keeping = Keeping::new(world.place.replica(&world.faults));
+        keeping.state = stateful.then(|| state(&world.state, &world.faults));
+        keeping.each_commit = true;
+        let mut kept = prepared.keep(Run::new(), keeping).unwrap();
+        let mut at = None;
+        catch_up(&mut kept, &mut at, &db.position()).unwrap();
+
+        let order = |status| Value::Struct(vec![Value::Int(1), Value::Int(status)]);
+        db.commit(vec![("orders", RowChange::Insert(order(0)))]);
+        for status in [1, 2, 3] {
+            let update = RowChange::Update {
+                before: None,
+                after: order(status),
+                unchanged: Vec::new(),
+            };
+            db.commit(vec![("orders", update)]);
+        }
+        catch_up(&mut kept, &mut at, &db.position()).unwrap();
+        let history = &world.place.0.lock().unwrap().history;
+        let given: Vec<Value> = history.iter().map(|(value, _)| value.to_value()).collect();
+        let mut expected = vec![Value::List(Vec::new())];
+        expected.extend([0, 1, 2, 3].map(|status| Value::List(vec![order(status)])));
+        assert_eq!(given, expected, "with a state: {stateful}");
+    }
 }

@@ -108,4 +108,3 @@ pub fn commit(db: &Tables, next: &mut i64, rng: &mut Rng) {
     }
     db.commit(changes);
 }
-

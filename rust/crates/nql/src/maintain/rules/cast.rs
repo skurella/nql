@@ -4,9 +4,9 @@
 
 use super::ordered::{changed_ids, Failures};
 use super::{diff, extend, rows, way, At, Forward, Look, Rule, Updated, When};
-use crate::maintain::tables::Kept;
 use crate::change::{Change, Held, Key, Step};
 use crate::exec::cast_whole;
+use crate::maintain::tables::Kept;
 use crate::plan::catalog::Conversion;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::element::Kind;
