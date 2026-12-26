@@ -1,5 +1,6 @@
 //! Reading a file: its schema, its values and what is pushed to it.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::sync_channel;
 use std::sync::Mutex;
@@ -10,14 +11,14 @@ use nql::types::decimal::Decimal;
 use nql::types::time::{parse_date, Timestamp};
 use nql::types::value::format_float;
 use nql_sql::{
-    quote, Column, Connection, Dialect, ForeignKey, Parameter, Rows, Schema, SqlColumn, SqlKind,
-    Statement, Table,
+    json_value, quote, Column, Connection, Dialect, ForeignKey, Parameter, Rows, Schema, SqlColumn,
+    SqlKind, Statement, Table,
 };
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use rusqlite::{params_from_iter, OpenFlags};
 
 use crate::functions::{error, extreme, register};
-use crate::types::ColumnType;
+use crate::types::{declared_precision, declared_scale, scaled_numeric, ColumnType};
 
 pub fn open(path: &Path) -> Result<Source> {
     let doing = |e: rusqlite::Error| PackageError(format!("opening {}: {e}", path.display()));
@@ -68,9 +69,21 @@ fn schema(connection: &rusqlite::Connection, utf8: bool) -> rusqlite::Result<Sch
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    let unsure = compound_views(connection)?;
     let mut tables = Vec::new();
     for info in &infos {
-        tables.push(table(connection, info, utf8)?);
+        // A view of a table that is gone, or a virtual table of a module that
+        // is not there, is left out.
+        let select = format!("SELECT * FROM {}", quote(&info.name));
+        if info.view && connection.prepare(&select).is_err() {
+            continue;
+        }
+        let uncertain = unsure.contains(&info.name.to_lowercase());
+        match table(connection, info, utf8, uncertain) {
+            Ok(table) => tables.push(table),
+            Err(_) if info.view => continue,
+            Err(error) => return Err(error),
+        }
     }
     // A foreign key names its table in any case, and may leave out the
     // columns, meaning the primary key.
@@ -112,7 +125,12 @@ fn schema(connection: &rusqlite::Connection, utf8: bool) -> rusqlite::Result<Sch
     Ok(Schema { tables })
 }
 
-fn table(connection: &rusqlite::Connection, info: &Info, utf8: bool) -> rusqlite::Result<Table> {
+fn table(
+    connection: &rusqlite::Connection,
+    info: &Info,
+    utf8: bool,
+    uncertain: bool,
+) -> rusqlite::Result<Table> {
     let mut statement = connection.prepare(
         "SELECT name, type, \"notnull\", pk FROM pragma_table_xinfo(?1) \
          WHERE hidden <> 1 ORDER BY cid",
@@ -155,15 +173,25 @@ fn table(connection: &rusqlite::Connection, info: &Info, utf8: bool) -> rusqlite
     let columns = rows
         .into_iter()
         .map(|(name, declared, not_null, pk)| {
-            let ty = ColumnType::of_declared(&declared);
+            let ty = match uncertain {
+                true => ColumnType::Any,
+                false => ColumnType::of_declared(&declared),
+            };
             let rowid = pk > 0
                 && primary_key.len() == 1
                 && !info.without_rowid
                 && !has_index
                 && declared.eq_ignore_ascii_case("INTEGER");
             let nullable = info.view || !(not_null || rowid);
-            let mut nql = primitive(&ty.primitive());
-            if nullable {
+            let scale = (ty == ColumnType::Numeric)
+                .then(|| declared_precision(&declared).zip(declared_scale(&declared)))
+                .flatten();
+            let mut nql = match scale {
+                Some((precision, scale)) => primitive(&scaled_numeric(precision, scale)),
+                None => primitive(&ty.primitive()),
+            };
+            // JSON's own null is a null.
+            if nullable || ty == ColumnType::Json {
                 nql = optional(nql);
             }
             // A STRICT table holds only its declared types, of which these
@@ -210,6 +238,40 @@ fn table(connection: &rusqlite::Connection, info: &Info, utf8: bool) -> rusqlite
     })
 }
 
+/// The views, in small letters, whose columns may hold what their declared
+/// types do not say: SQLite types a column of a `UNION` by one of its sides.
+/// A view of such a view is one.
+fn compound_views(connection: &rusqlite::Connection) -> rusqlite::Result<HashSet<String>> {
+    let mut statement =
+        connection.prepare("SELECT name, sql FROM sqlite_schema WHERE type = 'view'")?;
+    let views = statement
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    // The words of each view's text; one in a string makes it unsure too.
+    let views: Vec<(String, HashSet<String>)> = views
+        .into_iter()
+        .map(|(name, sql)| {
+            let words = sql.split(|c: char| !(c.is_alphanumeric() || c == '_'));
+            (name.to_lowercase(), words.map(str::to_lowercase).collect())
+        })
+        .collect();
+    let compound = ["union", "intersect", "except"];
+    let mut unsure: HashSet<String> = HashSet::new();
+    loop {
+        let found = views.iter().find(|(name, words)| {
+            let mixes = compound.iter().any(|w| words.contains(*w));
+            let reads_one = words.iter().any(|w| unsure.contains(w));
+            !unsure.contains(name) && (mixes || reads_one)
+        });
+        let Some((name, _)) = found else {
+            return Ok(unsure);
+        };
+        unsure.insert(name.clone());
+    }
+}
+
 /// What is pushed for a column of `ty`. Where the table does not hold the
 /// column to its type, a value of another kind is found in the query itself:
 /// a check when the file is opened would not hold for later writes.
@@ -227,12 +289,13 @@ fn column(ty: ColumnType, typed: bool, view: bool, utf8: bool) -> SqlColumn {
         T::Real => SqlColumn::plain(SqlKind::Float, "REAL"),
         T::Numeric => SqlColumn::plain(SqlKind::Decimal { bounded: true }, "NUMERIC"),
         T::Blob => SqlColumn::plain(SqlKind::Bytes, "BLOB"),
-        T::Text => SqlColumn::plain(SqlKind::Text, "TEXT"),
+        T::Text | T::Label | T::Time => SqlColumn::plain(SqlKind::Text, "TEXT"),
         T::Date => SqlColumn::plain(SqlKind::Date, "TEXT"),
         T::Datetime => SqlColumn::plain(SqlKind::Timestamp { zoned: false }, "TEXT"),
-        T::Any => {
+        T::Json | T::Any => {
             let mut sql = SqlColumn::read_only();
-            sql.null_test = true;
+            // JSON's `null` is a null and not `NULL` in SQL.
+            sql.null_test = ty == T::Any;
             sql.wrong = Some(wrong(ty));
             return sql;
         }
@@ -249,7 +312,7 @@ fn column(ty: ColumnType, typed: bool, view: bool, utf8: bool) -> SqlColumn {
     // takes the affinity away. Texts of a date are in time order, and those of
     // a time once `T` and the space are one.
     let operand = match ty {
-        T::Date => Some("+{} COLLATE BINARY"),
+        T::Date | T::Label | T::Time => Some("+{} COLLATE BINARY"),
         T::Datetime => Some("replace({}, 'T', ' ') COLLATE BINARY"),
         _ => None,
     };
@@ -259,7 +322,7 @@ fn column(ty: ColumnType, typed: bool, view: bool, utf8: bool) -> SqlColumn {
     }
     // A float key is not equal to itself as NQL has it; a date's affinity
     // would match keys that its values do not equal.
-    if view || matches!(ty, T::Real | T::Date | T::Datetime) {
+    if view || matches!(ty, T::Real | T::Date | T::Datetime | T::Label | T::Time) {
         sql.key = None;
     }
     // A STRICT table still holds a text that is not UTF-8.
@@ -308,8 +371,13 @@ pub(crate) fn value(value: ValueRef<'_>, ty: &PrimitiveType) -> Value {
             .and_then(Timestamp::parse)
             .map(|(t, _)| Value::Timestamp(t)),
         (Domain::Bytes { .. }, ValueRef::Blob(bytes)) => Some(Value::Bytes(bytes.into())),
-        (Domain::Decimal { .. }, ValueRef::Integer(n)) => Some(Value::Decimal(n.into())),
-        (Domain::Decimal { .. }, ValueRef::Real(x)) => Decimal::from_f64(x).map(Value::Decimal),
+        (Domain::Decimal { .. }, ValueRef::Integer(n)) => Some(at_scale(n.into(), ty)),
+        (Domain::Decimal { .. }, ValueRef::Real(x)) => {
+            Decimal::from_f64(x).map(|d| at_scale(d, ty))
+        }
+        // The standard `dynamic` is a JSON column's; `sqlite.any` is not.
+        (Domain::Dynamic, ValueRef::Text(text)) if ty.package().is_none() => json_value(text).ok(),
+        (Domain::Dynamic, ValueRef::Blob(_)) if ty.package().is_none() => None,
         (Domain::Dynamic, ValueRef::Integer(n)) => Some(Value::Int(n)),
         (Domain::Dynamic, ValueRef::Real(x)) => Some(Value::Float(x)),
         (Domain::Dynamic, ValueRef::Text(text)) => utf8(text).map(|t| Value::Text(t.into())),
@@ -333,6 +401,13 @@ pub(crate) fn value(value: ValueRef<'_>, ty: &PrimitiveType) -> Value {
         let column = ty.qualified_name();
         Value::Error(format!("a {column} column holds {found}").into())
     })
+}
+
+/// `number` at the scale its column declares, where it has no more digits.
+fn at_scale(number: Decimal, ty: &PrimitiveType) -> Value {
+    let declared = declared_scale(ty.name());
+    let shown = declared.and_then(|scale| number.rescale(scale));
+    Value::Decimal(shown.unwrap_or(number))
 }
 
 fn utf8(bytes: &[u8]) -> Option<&str> {

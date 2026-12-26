@@ -76,12 +76,12 @@ customers
   orders   → list(orders)
 
 employees
-  id            integer
-  name          text
-  title         text
-  manager_id    integer?
-  manager     → employees?
-  employees   → list(employees)
+  id                      integer
+  name                    text
+  title                   text
+  manager_id              integer?
+  manager               → employees?
+  employees_by_manager  → list(employees)
 
 order_items
   order_id      integer
@@ -103,10 +103,10 @@ products
   id             integer
   name           text
   category       text
-  price          numeric
+  price          numeric(8,2)
   order_items  → list(order_items)
 $ nq schema app.ndjson
-it, app: list(dynamic?)
+it, app: list(dynamic)
   fields:
     ts       text
     level    text
@@ -207,7 +207,7 @@ query needs.
 ```console
 $ nq explain 'orders[status = "paid"].id' shop.db
 %0 = scan "it" [the database] : {}
-%1 = link %0 "orders" [SELECT t."id" AS c0, t."status" AS c1 FROM "orders" AS t WHERE (((t."status" COLLATE BINARY = ?1)) OR typeof(t."status") NOT IN ('text', 'null'))] : {id: sqlite.integer, customer_id: sqlite.integer, status: sqlite.text, placed_at: sqlite.datetime, shipped_at: sqlite.datetime?} @ (A,)
+%1 = link %0 "orders" [SELECT t."id" AS c0, t."status" AS c1 FROM "orders" AS t WHERE (((t."status" COLLATE BINARY = ?1)) OR nql_error_text(t."status")) ORDER BY t."id", t._rowid_] : {id: sqlite.integer, customer_id: sqlite.integer, status: sqlite.text, placed_at: sqlite.datetime, shipped_at: sqlite.datetime?} @ (A,)
 %2 = field_access %1 "status" : sqlite.text @ (A,)
 %3 = literal "paid" : sqlite.text
 %4 = lift %3 to %1 zip_depth 0 depth 1 : sqlite.text @ (A,)

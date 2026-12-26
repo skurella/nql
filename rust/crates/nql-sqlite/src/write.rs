@@ -61,11 +61,11 @@ impl SqliteWriter {
 
 /// The declared type of a column. Decimals and integers beyond 64 bits are
 /// NUMERIC, and a value SQLite cannot hold exactly is refused.
-fn declared(ty: &NqlType) -> &'static str {
+fn declared(ty: &NqlType) -> String {
     let Kind::Primitive(p) = &ty.kind else {
-        return "TEXT";
+        return "JSON".to_string();
     };
-    match p.domain() {
+    let name = match p.domain() {
         Domain::Bool => "BOOLEAN",
         Domain::Integer { min, max } => {
             let narrow = *min >= i64::MIN.into() && *max <= i64::MAX.into();
@@ -75,17 +75,23 @@ fn declared(ty: &NqlType) -> &'static str {
                 "NUMERIC"
             }
         }
+        Domain::Decimal {
+            precision: Some(p),
+            scale: Some(s),
+        } => return format!("NUMERIC({p},{s})"),
+        // `sqlite.numeric(p,s)`, whose domain is any decimal.
+        Domain::Decimal { .. } if p.name().starts_with("numeric(") => {
+            return p.name().to_ascii_uppercase()
+        }
         Domain::Decimal { .. } => "NUMERIC",
         Domain::Float { .. } => "REAL",
         Domain::Bytes { .. } => "BLOB",
         Domain::Date => "DATE",
         Domain::Timestamp { .. } => "DATETIME",
-        Domain::Text { .. }
-        | Domain::OneOf(_)
-        | Domain::Opaque(_)
-        | Domain::Dynamic
-        | Domain::Type => "TEXT",
-    }
+        Domain::Dynamic => "JSON",
+        Domain::Text { .. } | Domain::OneOf(_) | Domain::Opaque(_) | Domain::Type => "TEXT",
+    };
+    name.to_string()
 }
 
 fn cell(value: Value, ty: &NqlType) -> std::result::Result<SqlValue, String> {

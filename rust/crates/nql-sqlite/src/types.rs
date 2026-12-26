@@ -15,12 +15,20 @@ pub enum ColumnType {
     Date,
     Datetime,
     Boolean,
-    /// `ANY`, or no declared type: each value says what it is.
+    /// `TIME`: the text of a time, which NQL has no type for.
+    Time,
+    /// Text in a column of a name such as `UUID` or `STRING`, which SQLite
+    /// does not know for a text's: it stores a number there as a number.
+    Label,
+    /// JSON text, read as `dynamic`.
+    Json,
+    /// `ANY`, no declared type, or a name of no known meaning: each value
+    /// says what it is.
     Any,
 }
 
 impl ColumnType {
-    pub const ALL: [ColumnType; 9] = [
+    pub const ALL: [ColumnType; 12] = [
         ColumnType::Integer,
         ColumnType::Real,
         ColumnType::Text,
@@ -29,6 +37,9 @@ impl ColumnType {
         ColumnType::Date,
         ColumnType::Datetime,
         ColumnType::Boolean,
+        ColumnType::Time,
+        ColumnType::Label,
+        ColumnType::Json,
         ColumnType::Any,
     ];
 
@@ -43,25 +54,34 @@ impl ColumnType {
             ColumnType::Date => "date",
             ColumnType::Datetime => "datetime",
             ColumnType::Boolean => "boolean",
+            ColumnType::Time => "time",
+            ColumnType::Label => "label",
+            ColumnType::Json => "json",
             ColumnType::Any => "any",
         }
     }
 
-    /// By the whole declared name where it is a common one, else by SQLite's
-    /// affinity rules.
+    /// The type of a declared type, without its `(…)`: by the whole name
+    /// where it is a common one, else by SQLite's affinity rules, but that a
+    /// name of numeric affinity is a number only where it says so.
     pub fn of_declared(declared: &str) -> ColumnType {
-        let name = declared.trim().to_ascii_uppercase();
+        let name = base_name(declared);
         let has = |parts: &[&str]| parts.iter().any(|p| name.contains(p));
-        match name.as_str() {
+        let first = name.split(' ').next().unwrap_or_default();
+        match first {
             "" | "ANY" => ColumnType::Any,
             "BOOL" | "BOOLEAN" => ColumnType::Boolean,
             "DATE" => ColumnType::Date,
-            "DATETIME" | "TIMESTAMP" => ColumnType::Datetime,
+            "DATETIME" | "TIMESTAMP" | "TIMESTAMPTZ" => ColumnType::Datetime,
+            "TIME" | "TIMETZ" => ColumnType::Time,
+            "JSON" | "JSONB" => ColumnType::Json,
+            "UUID" | "STRING" | "ENUM" => ColumnType::Label,
             _ if has(&["INT"]) => ColumnType::Integer,
             _ if has(&["CHAR", "CLOB", "TEXT"]) => ColumnType::Text,
             _ if has(&["BLOB"]) => ColumnType::Blob,
             _ if has(&["REAL", "FLOA", "DOUB"]) => ColumnType::Real,
-            _ => ColumnType::Numeric,
+            "NUMERIC" | "DECIMAL" | "DEC" | "NUMBER" => ColumnType::Numeric,
+            _ => ColumnType::Any,
         }
     }
 
@@ -86,6 +106,10 @@ impl ColumnType {
                 },
                 Storage::Instant,
             ),
+            ColumnType::Time => ("time", Domain::text(), Storage::Utf8),
+            ColumnType::Label => return ColumnType::Text.primitive(),
+            // The standard type, as Postgres's `jsonb` is.
+            ColumnType::Json => return PrimitiveType::new("dynamic"),
             // The standard type, as Postgres's `bool` is.
             ColumnType::Boolean => return PrimitiveType::bool(),
             ColumnType::Any => ("any", Domain::Dynamic, Storage::Dynamic),
@@ -96,5 +120,48 @@ impl ColumnType {
 
 pub fn all() -> Vec<PrimitiveType> {
     let own = ColumnType::ALL.iter().map(|t| t.primitive());
-    own.filter(|t| t.package().is_some()).collect()
+    let mut types: Vec<PrimitiveType> = own.filter(|t| t.package().is_some()).collect();
+    types.dedup();
+    types
+}
+
+/// A declared type in capitals, without what is in brackets.
+fn base_name(declared: &str) -> String {
+    let mut depth = 0;
+    let outside = declared.chars().filter(|c| {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => return depth == 0,
+        }
+        false
+    });
+    let name: String = outside.collect::<String>().to_ascii_uppercase();
+    name.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The scale a `NUMERIC(p,s)` declares, or 0 for `NUMERIC(p)`.
+pub fn declared_scale(declared: &str) -> Option<u32> {
+    let (_, rest) = declared.split_once('(')?;
+    let numbers = rest.split_once(')')?.0;
+    let scale = match numbers.split_once(',') {
+        Some((_, scale)) => scale.trim().parse().ok()?,
+        None => 0,
+    };
+    (scale <= 38).then_some(scale)
+}
+
+/// `numeric` showing `scale` digits after the point; its domain is as wide.
+pub fn scaled_numeric(precision: &str, scale: u32) -> PrimitiveType {
+    let name = format!("numeric({precision},{scale})");
+    let storage = Storage::Decimal { bytes: 16 };
+    PrimitiveType::of_package("sqlite", &name, Domain::decimal(), storage)
+        .widening_to(&ColumnType::Numeric.primitive())
+}
+
+/// The precision of a `NUMERIC(p,…)`, as written.
+pub fn declared_precision(declared: &str) -> Option<&str> {
+    let (_, rest) = declared.split_once('(')?;
+    let numbers = rest.split_once(')')?.0;
+    Some(numbers.split(',').next()?.trim())
 }

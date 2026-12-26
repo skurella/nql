@@ -186,7 +186,17 @@ fn guards_are_of_the_error_values() {
         "x'00'",
     ];
     let types = [
-        "INTEGER", "REAL", "TEXT", "BLOB", "NUMERIC", "BOOLEAN", "DATE", "DATETIME",
+        "INTEGER",
+        "REAL",
+        "TEXT",
+        "BLOB",
+        "NUMERIC",
+        "NUMERIC(10,2)",
+        "BOOLEAN",
+        "DATE",
+        "DATETIME",
+        "TIME",
+        "UUID",
     ];
     let mut wrong = Vec::new();
     for declared in types {
@@ -195,7 +205,7 @@ fn guards_are_of_the_error_values() {
                 "CREATE TABLE t (id INTEGER PRIMARY KEY, c {declared});
                  INSERT INTO t VALUES (1, {stored});"
             );
-            let path = file(&format!("guard-{declared}-{i}"), &sql);
+            let path = file(&format!("guard-{i}"), &sql);
             let database = nql_sqlite::package()
                 .open(Options::at(path.to_str().unwrap()), &Context::none())
                 .unwrap();
@@ -274,4 +284,101 @@ fn the_writer_refuses_dates_that_sqlite_has_not() {
         let found = write("d", "timestamp", midnight(&text));
         assert!(found.contains("0000 to 9999"), "{found}");
     }
+}
+
+/// Declared types as applications write them.
+#[test]
+fn declared_types() {
+    let path = file(
+        "declared",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, j JSON, tm TIME, a DATETIME(6), b TIMESTAMP(3),
+           c TIMESTAMP WITH TIME ZONE, u UUID, s STRING, e ENUM, v VARCHAR(20),
+           n NUMERIC(10, 2), d DECIMAL, m MONEY, g GEOMETRY);
+         INSERT INTO t VALUES (1, '{\"k\": [1, null]}', '10:30', '2024-01-05 10:00:00',
+           '2024-01-05T10:00:00.5', '2024-01-05 10:00:00+02:00', 'abc', 'def', 'x', 'ghi',
+           18.5, 2, '$5', 'p');
+         INSERT INTO t (id, j) VALUES (2, 1);
+         INSERT INTO t (id, j) VALUES (3, 'null');",
+    );
+    let session = session(&path, true);
+    let schema = session.prepare("t").unwrap().ty().kind.clone();
+    let printed = format!("{schema:?}");
+    for expected in [
+        "j\", ty: NqlType { kind: Primitive(dynamic), optional: true",
+        "tm\", ty: NqlType { kind: Primitive(sqlite.time)",
+        "a\", ty: NqlType { kind: Primitive(sqlite.datetime)",
+        "b\", ty: NqlType { kind: Primitive(sqlite.datetime)",
+        "c\", ty: NqlType { kind: Primitive(sqlite.datetime)",
+        "u\", ty: NqlType { kind: Primitive(sqlite.text)",
+        "s\", ty: NqlType { kind: Primitive(sqlite.text)",
+        "e\", ty: NqlType { kind: Primitive(sqlite.text)",
+        "v\", ty: NqlType { kind: Primitive(sqlite.text)",
+        "n\", ty: NqlType { kind: Primitive(sqlite.numeric(10,2))",
+        "d\", ty: NqlType { kind: Primitive(sqlite.numeric)",
+        "m\", ty: NqlType { kind: Primitive(sqlite.any)",
+        "g\", ty: NqlType { kind: Primitive(sqlite.any)",
+    ] {
+        assert!(printed.contains(expected), "{expected}\n{printed}");
+    }
+    both(
+        &path,
+        &[
+            (
+                "t[0].{j, c, n, d, m}",
+                r#"{"j":{"k":[1,null]},"c":"2024-01-05T08:00:00","n":18.50,"d":2,"m":"$5"}"#,
+            ),
+            ("t.j", r#"[{"k":[1,null]},1,null]"#),
+            (r#"t[has_value(j)].id"#, "[1,2]"),
+            (r#"t[u ?? "" = "abc"].id"#, "[1]"),
+        ],
+    );
+}
+
+/// A numeric column shows its declared scale where the number is exact at it.
+#[test]
+fn declared_scale() {
+    let path = file(
+        "scale",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, n NUMERIC(10,2) NOT NULL);
+         INSERT INTO t VALUES (1, 18.5), (2, 32), (3, 0.125);",
+    );
+    both(
+        &path,
+        &[
+            ("t.n", "[18.50,32.00,0.125]"),
+            ("max(t.n)", "32.00"),
+            ("t[n > 18].id", "[1,2]"),
+            ("sum(t[:2].n)", "50.50"),
+        ],
+    );
+}
+
+#[test]
+fn a_broken_view_does_not_close_the_database() {
+    let path = file(
+        "views",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT);
+         INSERT INTO t VALUES (1, 'a');
+         CREATE TABLE gone (x);
+         CREATE VIEW broken AS SELECT x FROM gone;
+         DROP TABLE gone;
+         CREATE VIEW mixed AS SELECT id, name FROM t UNION ALL SELECT name, id FROM t;
+         CREATE VIEW over AS SELECT * FROM mixed;",
+    );
+    let session = session(&path, true);
+    for view in ["mixed", "over"] {
+        let ty = session.prepare(view).unwrap().ty().kind.clone();
+        let printed = format!("{ty:?}");
+        assert!(!printed.contains("sqlite.integer"), "{view}: {printed}");
+    }
+    both(
+        &path,
+        &[
+            ("t.name", r#"["a"]"#),
+            ("mixed.id", r#"[1,"a"]"#),
+            ("over.name", r#"["a",1]"#),
+        ],
+    );
+    let found = json(&session, "broken");
+    assert!(found.starts_with("error"), "{found}");
 }
