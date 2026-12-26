@@ -140,7 +140,7 @@ $ nq explain 'orders[status = "paid"].{id, who: customer.name}' $SHOP_URL
 read  orders: SELECT t."id" AS c0, t."customer_id" AS c1 FROM "public"."orders" AS t WHERE (t."status" = $1::text::text) ORDER BY t."id"
 read  customer of orders: SELECT k.ord - 1 AS nq_key, t."name" AS c0 FROM unnest($1::text[]::int8[]) WITH ORDINALITY AS k(k0, ord) JOIN "public"."customers" AS t ON t."id" = k.k0 ORDER BY k.ord, t."id"
 $ nq explain 'count(orders[placed_at >= "2025-03-01"])' $SHOP_URL
-read       orders: SELECT t."placed_at" AS c0 FROM "public"."orders" AS t WHERE (((t."placed_at" >= $1::text::timestamp)) OR NOT isfinite(t."placed_at")) ORDER BY t."id"
+read       orders: SELECT t."placed_at" AS c0 FROM "public"."orders" AS t WHERE ((t."placed_at" >= $1::text::timestamp) OR NOT isfinite(t."placed_at")) ORDER BY t."id"
 filter     placed_at >= "2025-03-01"
 aggregate  count(orders[placed_at >= "2025-03-01"])
 ```

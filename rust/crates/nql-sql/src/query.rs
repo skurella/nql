@@ -117,6 +117,8 @@ enum Fold {
     Extreme,
     /// Of integers: the exact sum and the count.
     Average,
+    /// `any` (true) or `all` (false): the value that decides it.
+    Deciding(bool),
 }
 
 struct Folded {
@@ -253,9 +255,12 @@ impl Query<'_> {
                 let parts: Vec<Value> = values.by_ref().take(fold.width).collect();
                 let wrong = fold.wrong.is_some()
                     && matches!(values.next(), Some(Value::Bool(true) | Value::Int(1)));
+                let value = fold.value(parts);
+                // A deciding element decides even beside an error value.
+                let decided = matches!(fold.fold, Fold::Deciding(d) if value == Value::Bool(d));
                 match &fold.wrong {
-                    Some(message) if wrong => Value::Error(message.as_str().into()),
-                    _ => fold.value(parts),
+                    Some(message) if wrong && !decided => Value::Error(message.as_str().into()),
+                    _ => value,
                 }
             })
             .collect();
@@ -281,6 +286,8 @@ impl Query<'_> {
                     }
                     "sum" => Fold::SumInt,
                     "avg" => Fold::Average,
+                    "any" => Fold::Deciding(true),
+                    "all" => Fold::Deciding(false),
                     _ => Fold::Extreme,
                 };
                 let width = match (&fold, self.dialect) {
@@ -398,22 +405,21 @@ impl Query<'_> {
             Dialect::Sqlite => "k.ord",
         };
 
+        // Each condition keeps the rows that pass it and those with an error
+        // value in what it reads, of the rows the conditions before it keep:
+        // a row that one drops raises nothing in another.
         let mut conditions = Vec::new();
-        let mut wrong: Vec<String> = Vec::new();
         for condition in &request.filter {
             let sql = builder.expression(condition)?;
             if sql.kind != SqlKind::Bool {
                 return None;
             }
-            conditions.push(sql.equality?);
-            wrong.extend(sql.wrong);
-            wrong.extend(sql.differs);
-        }
-        // A row with an error value in any condition is kept, even where
-        // another condition is false: the plan decides what that gives.
-        if !wrong.is_empty() {
-            let all = conditions.join(" AND ");
-            conditions = vec![format!("(({all}) OR {})", wrong.join(" OR "))];
+            let mut condition = sql.equality?;
+            let unsure: Vec<String> = sql.wrong.into_iter().chain(sql.differs).collect();
+            if !unsure.is_empty() {
+                condition = format!("({condition} OR {})", unsure.join(" OR "));
+            }
+            conditions.push(condition);
         }
         // Where the order does not show it is checked, and left out with its
         // parameters.
@@ -421,9 +427,8 @@ impl Query<'_> {
         let mut order = Vec::new();
         for (expression, direction) in &request.order {
             let sql = builder.expression(expression)?;
-            let nan = sql.kind == SqlKind::Float && self.dialect == Dialect::Postgres;
             let unsure = !sql.wrong.is_empty() || !sql.differs.is_empty();
-            if nan || unsure || sql.literal.is_some() {
+            if unsure || sql.literal.is_some() {
                 return None;
             }
             let direction = match direction {
@@ -582,15 +587,9 @@ impl Query<'_> {
             return Some(());
         };
         let sql = builder.expression(operand)?;
-        // SQL leaves nulls out, which NQL has no rule for: the operand must
-        // be present, by its type or by the filter.
-        let present = !sql.nullable
-            || self.request.filter.iter().any(|condition| {
-                matches!(condition, RowExpr::Call(call, arguments, _)
-                    if &**call == "has_value" && arguments.first() == Some(operand))
-            });
-        if !present {
-            return None;
+        // Both SQL and NQL leave nulls out.
+        if matches!(name, "any" | "all") {
+            return self.decide(name, sql, select, folds, columns);
         }
         let column = format!("c{}", select.len());
         let integer = matches!(sql.kind, SqlKind::Int { .. });
@@ -608,8 +607,10 @@ impl Query<'_> {
                     }
                 },
                 // SQLite holds its decimals as floats, whose sum is rounded.
+                // NQL rounds too where 38 digits do not hold a sum, one
+                // addition at a time, which these digits are far from.
                 Domain::Decimal { .. }
-                    if matches!(sql.kind, SqlKind::Decimal { .. })
+                    if matches!(sql.kind, SqlKind::Decimal { precision: Some(p) } if p <= 28)
                         && self.dialect == Dialect::Postgres =>
                 {
                     folds.push(format!("sum({column})::text"));
@@ -619,11 +620,7 @@ impl Query<'_> {
                 _ => return None,
             },
             "min" | "max" => {
-                let unordered = match sql.kind {
-                    SqlKind::Float => self.dialect == Dialect::Postgres,
-                    SqlKind::Bool | SqlKind::Bytes | SqlKind::Other => true,
-                    _ => false,
-                };
+                let unordered = matches!(sql.kind, SqlKind::Bool | SqlKind::Bytes | SqlKind::Other);
                 // Values that compare otherwise need the database's own of
                 // NQL's `min`.
                 if unordered || (!sql.differs.is_empty() && sql.extreme.is_none()) {
@@ -679,18 +676,61 @@ impl Query<'_> {
             _ => sql.equality?,
         };
         select.push(value);
+        self.flag(&sql.wrong, select, folds, columns);
+        Some(())
+    }
+
+    /// `any` or `all`: the greatest or the least of the conditions. A row
+    /// with an error value is left out of it and flagged.
+    fn decide(
+        &self,
+        name: &str,
+        sql: Sql,
+        select: &mut Vec<String>,
+        folds: &mut Vec<String>,
+        columns: &mut Vec<NqlType>,
+    ) -> Option<()> {
+        if sql.kind != SqlKind::Bool || !sql.differs.is_empty() {
+            return None;
+        }
+        let mut value = sql.equality?;
         if !sql.wrong.is_empty() {
             let wrong = sql.wrong.join(" OR ");
-            let column = format!("c{}", select.len());
-            select.push(format!("({wrong})"));
-            let (fold, ty) = match self.dialect {
-                Dialect::Postgres => (format!("bool_or({column})"), PrimitiveType::bool()),
-                Dialect::Sqlite => (format!("max({column})"), PrimitiveType::new("int")),
-            };
-            folds.push(fold);
-            columns.push(NqlType::primitive(&ty, true));
+            value = format!("CASE WHEN {wrong} THEN NULL ELSE {value} END");
         }
+        let column = format!("c{}", select.len());
+        let function = match (self.dialect, name) {
+            (Dialect::Postgres, "any") => "bool_or",
+            (Dialect::Postgres, _) => "bool_and",
+            (Dialect::Sqlite, "any") => "max",
+            (Dialect::Sqlite, _) => "min",
+        };
+        folds.push(format!("{function}({column})"));
+        columns.push(NqlType::primitive(&PrimitiveType::bool(), true));
+        select.push(value);
+        self.flag(&sql.wrong, select, folds, columns);
         Some(())
+    }
+
+    /// Where a row may hold an error value, asks whether one did.
+    fn flag(
+        &self,
+        wrong: &[String],
+        select: &mut Vec<String>,
+        folds: &mut Vec<String>,
+        columns: &mut Vec<NqlType>,
+    ) {
+        if wrong.is_empty() {
+            return;
+        }
+        let column = format!("c{}", select.len());
+        select.push(format!("({})", wrong.join(" OR ")));
+        let (fold, ty) = match self.dialect {
+            Dialect::Postgres => (format!("bool_or({column})"), PrimitiveType::bool()),
+            Dialect::Sqlite => (format!("max({column})"), PrimitiveType::new("int")),
+        };
+        folds.push(fold);
+        columns.push(NqlType::primitive(&ty, true));
     }
 }
 
@@ -703,8 +743,8 @@ fn optional_type(aggregate: &Aggregation) -> NqlType {
 }
 
 impl Folded {
-    /// The aggregate, from the database's columns. A null sum is that of no
-    /// rows.
+    /// The aggregate, from the database's columns. A null is that of no
+    /// values.
     fn value(&self, parts: Vec<Value>) -> Value {
         let number = |part: &Value| match part {
             Value::Int(n) => i128::from(*n),
@@ -718,6 +758,10 @@ impl Folded {
         };
         match self.fold {
             Fold::Count | Fold::Extreme => parts.into_iter().next().expect("a column"),
+            Fold::Deciding(decides) => match parts[0] {
+                Value::Null => Value::Bool(!decides),
+                ref value => value.clone(),
+            },
             Fold::SumInt => match i64::try_from(halves(&parts)) {
                 Ok(sum) => Value::Int(sum),
                 Err(_) => Value::Error("integer overflow".into()),
@@ -944,9 +988,13 @@ impl<'a> Builder<'a> {
             Domain::Integer { .. } => match value {
                 Value::Int(n) => SqlKind::Int { min: *n, max: *n },
                 Value::Null => SqlKind::Int { min: 0, max: 0 },
-                _ => SqlKind::Decimal { bounded: true },
+                _ => SqlKind::Decimal {
+                    precision: Some(38),
+                },
             },
-            Domain::Decimal { .. } => SqlKind::Decimal { bounded: true },
+            Domain::Decimal { .. } => SqlKind::Decimal {
+                precision: Some(38),
+            },
             Domain::Float { .. } => SqlKind::Float,
             Domain::Text { .. } | Domain::OneOf(_) => SqlKind::Text,
             Domain::Date => SqlKind::Date,
@@ -1153,7 +1201,7 @@ impl<'a> Builder<'a> {
         for (sql, kind) in [(&mut a, &first.kind), (&mut b, &second.kind)] {
             match kind {
                 SqlKind::Float => {}
-                SqlKind::Decimal { bounded: false } => return None,
+                SqlKind::Decimal { precision: None } => return None,
                 _ => {
                     *sql = match self.dialect {
                         Dialect::Sqlite => format!("CAST({sql} AS REAL)"),

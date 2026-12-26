@@ -96,9 +96,10 @@ pub struct Limit {
 ///
 /// `count` counts rows, those with a null or an error value in the operand
 /// included. Every other aggregate leaves nulls out, and is not offered an
-/// operand that may be null. A sum of integers or decimals is exact, and an
-/// error value where `ty` does not hold it; a sum of floats adds one at a
-/// time; `min` and `max` follow the order of values that `order` does, the
+/// operand that may be null. A sum of integers is exact, and an error
+/// value where `ty` does not hold it. A sum of decimals adds one at a time and
+/// rounds what does not fit 38 digits, so accept one only where every sum fits;
+/// a sum of floats also adds one at a time; `min` and `max` follow the order of values that `order` does, the
 /// first of equals.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Aggregation {

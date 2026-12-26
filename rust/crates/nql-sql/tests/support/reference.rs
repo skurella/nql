@@ -154,14 +154,24 @@ fn aggregate(aggregation: &Aggregation, names: &[String], rows: &[Vec<Value>]) -
     let Some(operand) = &aggregation.operand else {
         return Value::Int(rows.len() as i64);
     };
-    let values: Vec<Value> = rows.iter().map(|r| evaluate(operand, names, r)).collect();
+    // Nulls are left out.
+    let values: Vec<Value> = rows
+        .iter()
+        .map(|r| evaluate(operand, names, r))
+        .filter(|v| *v != Value::Null)
+        .collect();
+    if matches!(&*aggregation.function, "any" | "all") {
+        // A deciding element decides even beside an error value.
+        let deciding = Value::Bool(&*aggregation.function == "any");
+        if values.contains(&deciding) {
+            return deciding;
+        }
+        let failed = values.iter().find(|v| is_error(v)).cloned();
+        return failed.unwrap_or_else(|| Value::Bool(&*aggregation.function == "all"));
+    }
     if let Some(e) = values.iter().find(|v| is_error(v)) {
         return e.clone();
     }
-    assert!(
-        !values.contains(&Value::Null),
-        "an aggregate over an optional value was accepted: {aggregation:?}"
-    );
     let decimal = matches!(aggregation.ty.domain(), Domain::Decimal { .. });
     match &*aggregation.function {
         "sum" if decimal => {
@@ -172,9 +182,10 @@ fn aggregate(aggregation: &Aggregation, names: &[String], rows: &[Vec<Value>]) -
                     Value::Int(n) => Decimal::from(*n),
                     other => panic!("{other:?}"),
                 };
-                match sum.checked_add(&value) {
+                // As NQL adds, rounding what 38 digits do not hold.
+                match sum.rounded_add(&value) {
                     Some(next) => sum = next,
-                    None => return error("decimal overflow"),
+                    None => return error("integer overflow"),
                 }
             }
             Value::Decimal(sum)
@@ -223,16 +234,21 @@ fn filtered(
     let mut kept = Vec::new();
     let mut failed = false;
     for row in rows {
-        let mut keep = true;
-        for condition in &request.filter {
-            match evaluate(condition, names, row) {
-                Value::Bool(b) => keep &= b,
-                Value::Null => keep = false,
-                Value::Error(_) => failed = true,
-                other => panic!("a condition gives {other:?}"),
-            }
+        let values: Vec<Value> = request
+            .filter
+            .iter()
+            .map(|condition| evaluate(condition, names, row))
+            .collect();
+        // A row that one condition drops raises nothing in another.
+        let dropped = values
+            .iter()
+            .any(|v| matches!(v, Value::Bool(false) | Value::Null));
+        if dropped {
+            continue;
         }
-        if keep {
+        if values.iter().any(is_error) {
+            failed = true;
+        } else {
             kept.push(row.clone());
         }
     }
@@ -546,7 +562,9 @@ impl Generator<'_> {
     }
 
     fn aggregation(&mut self, i: usize, filter: &mut Vec<RowExpr>) -> Aggregation {
-        let name = *self.random.of(&["count", "sum", "min", "max", "avg"]);
+        let name = *self
+            .random
+            .of(&["count", "sum", "min", "max", "avg", "any", "all"]);
         let column = self.column();
         let target = &self.columns[column];
         let int = PrimitiveType::new("int");
@@ -560,6 +578,14 @@ impl Generator<'_> {
             }
             "sum" => (Some(target.field()), int),
             "avg" => (Some(target.field()), PrimitiveType::new("float")),
+            "any" | "all" => {
+                let condition = if target.family() == "bool" && self.random.one_in(2) {
+                    target.field()
+                } else {
+                    self.comparison()
+                };
+                (Some(condition), PrimitiveType::bool())
+            }
             _ => (Some(target.field()), target.ty.clone()),
         };
         // What the language would not type is not asked for.
@@ -579,7 +605,7 @@ impl Generator<'_> {
         if let Some(operand) = &operand {
             for field in operand.fields() {
                 let column = self.columns.iter().find(|c| c.name == field).unwrap();
-                if column.optional && !self.random.one_in(10) {
+                if column.optional && self.random.one_in(4) {
                     filter.push(boolean("has_value", vec![column.field()]));
                 }
             }
@@ -589,7 +615,12 @@ impl Generator<'_> {
             function: name.into(),
             operand,
             ty,
-            empty: Value::Null,
+            empty: match name {
+                "count" | "sum" => Value::Int(0),
+                "any" => Value::Bool(false),
+                "all" => Value::Bool(true),
+                _ => Value::Null,
+            },
         }
     }
 
