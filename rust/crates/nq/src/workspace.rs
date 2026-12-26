@@ -2,14 +2,16 @@
 //! inputs. A configured source is opened only when a query names it.
 
 use std::collections::HashSet;
-use std::io::{Cursor, IsTerminal};
+use std::io::{BufRead, Cursor, IsTerminal};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use nql::package::expand_environment;
 use nql::package::prelude::*;
+use nql::plan::dynamic::is_dynamic;
 use nql::session::{Error, ErrorKind, Prepared, Session};
 use nql::syntax::parser::parse;
+use nql::types::element::Kind;
 
 use crate::args::{Args, Bound, Config as ConfigChoice, InputArg};
 use crate::config::{Config, Place};
@@ -38,6 +40,17 @@ fn misplaced(mut failure: Failure, query: Option<&str>) -> Failure {
         ));
     }
     failure
+}
+
+/// Whether `name` can name the whole of an input of type `ty` without taking
+/// the place of one of its fields: a list's name can, and a struct's where it
+/// has no such field. What a dynamic document holds is not known.
+fn hides_nothing(ty: &NqlType, name: &str) -> bool {
+    match &ty.kind {
+        Kind::List(_) => true,
+        Kind::Struct(record) => !record.has_field(name) && record.link(name).is_none(),
+        Kind::Primitive(_) => !is_dynamic(ty),
+    }
 }
 
 pub struct Workspace {
@@ -157,7 +170,7 @@ impl Workspace {
                 self.session.bind_input(source.clone());
                 self.bound.retain(|b| b != "it");
                 self.bound.insert(0, "it".to_string());
-                if stem != "it" && !self.bound.contains(&stem) {
+                if stem != "it" && !self.bound.contains(&stem) && hides_nothing(&source.ty, &stem) {
                     self.session.bind(&stem, source);
                     self.bound.push(stem);
                 }
@@ -367,23 +380,23 @@ impl Workspace {
             self.define(&name, &mut refs)?;
             self.open_configured(&name)?;
         }
-        self.open_stdin(&refs)?;
         self.link(&refs, false)
     }
 
-    /// With no input, what is piped in is `it`.
-    fn open_stdin(&mut self, refs: &Refs) -> Result<()> {
-        let free = self.stdin_free && !self.has_inputs;
-        if !free || std::io::stdin().is_terminal() {
-            return Ok(());
+    /// Whether standard input may still become `it`: there is no input, and
+    /// something is piped in. Nothing of it is taken.
+    fn stdin_waits(&self) -> bool {
+        if !self.stdin_free || self.has_inputs || std::io::stdin().is_terminal() {
+            return false;
         }
-        let wanted = match self.config {
-            None => !refs.names.is_empty(),
-            Some(_) => refs.names.contains("it"),
-        };
-        if !wanted {
-            return Ok(());
-        }
+        // What is looked at stays in the buffer that the input reads from.
+        std::io::stdin()
+            .lock()
+            .fill_buf()
+            .is_ok_and(|start| !start.is_empty())
+    }
+
+    fn open_stdin(&mut self) -> Result<()> {
         let start = Instant::now();
         let target = inputs::target(&self.session, None, "-", &[])?;
         self.open_target("it", target)?;
@@ -412,13 +425,9 @@ impl Workspace {
         for name in queries {
             failures.extend(self.define(&name, &mut Refs::default()).err());
         }
-        // With a configuration, only a query that says `it` reads what is piped.
-        if self.config.is_none() {
-            let it = Refs {
-                names: ["it".to_string()].into(),
-                ..Refs::default()
-            };
-            failures.extend(self.open_stdin(&it).err());
+        // With a configuration, only a query reads what is piped.
+        if self.config.is_none() && self.stdin_waits() {
+            failures.extend(self.open_stdin().err());
         }
         failures
     }
@@ -475,6 +484,13 @@ impl Workspace {
             .unwrap_or_else(|| inputs::stem(&location, &manifests));
         let first = !self.has_inputs && self.config.is_none();
         self.open_target(&name, target)?;
+        // As on the command line, the stem may not hide what is in the input.
+        let source = self.session.source(&name).expect("just opened");
+        if first && !hides_nothing(&source.ty, &name) {
+            self.session.bind_input(source);
+            self.has_inputs = true;
+            return Ok("it".to_string());
+        }
         self.bound.push(name.clone());
         self.has_inputs = true;
         // The first input is `it`, as on the command line.
@@ -483,6 +499,10 @@ impl Workspace {
             self.session.bind_input(source);
         }
         Ok(name)
+    }
+
+    pub fn has_inputs(&self) -> bool {
+        self.has_inputs
     }
 
     /// At a prompt, standard input is what is typed.
@@ -518,8 +538,15 @@ impl Workspace {
 
     pub fn prepare(&mut self, query: &str) -> Result<Prepared> {
         self.open_for(query)?;
-        self.session
-            .prepare(query)
-            .map_err(|error| crate::report::failure(self, query, error))
+        let mut prepared = self.session.prepare(query);
+        // What is piped in is read only where the query names what nothing
+        // else has, `it` at the root included.
+        if let Err(error) = &prepared {
+            if error.message.ends_with("not in scope") && self.stdin_waits() {
+                self.open_stdin()?;
+                prepared = self.session.prepare(query);
+            }
+        }
+        prepared.map_err(|error| crate::report::failure(self, query, error))
     }
 }
