@@ -1,11 +1,13 @@
 //! Writers that are killed, start again or meet, and what a follower then reads.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use nql::change::{apply, diff, Change, Held, Key, Rows};
 use nql::package::prelude::*;
 use nql::package::testing::read;
+use nql::types::value::Object;
 
 use super::{directory, object};
 use crate::package;
@@ -269,4 +271,34 @@ fn a_descending_sort_is_kept_and_read() {
     }
     replica.finish().unwrap();
     assert_eq!(read(&open(&path, false)).unwrap().len(), 3);
+}
+
+/// As deep as a source's values may be, read directly and by a follower's own
+/// thread.
+#[test]
+fn a_deep_value_is_read() {
+    let nest = |leaf: i64| {
+        (0..511).fold(Value::Int(leaf), |v, _| {
+            Value::Object(Arc::new(Object::from_pairs([("k", v)])))
+        })
+    };
+    let ty = primitive(&PrimitiveType::new("dynamic"));
+    let path = directory("deep").join("x.changes");
+    let mut replica = writer(&path, ty);
+    let (one, two) = (Held::Value(nest(1)), Held::Value(nest(2)));
+    replica.reset(&one, &at(0)).unwrap();
+    replica.apply(diff(&one, &two).as_ref(), &at(1)).unwrap();
+    replica.finish().unwrap();
+    assert_eq!(read(&open(&path, false)).unwrap(), [nest(2)]);
+    let mut session = nql::session::Session::new().with(crate::package());
+    let input = Options::at(path.to_str().unwrap());
+    session.open("d", "changes", input).unwrap();
+    let prepared = session.prepare("d").unwrap();
+    let mut following = prepared.follow(Run::new()).unwrap();
+    while following
+        .next(Duration::from_millis(20))
+        .unwrap()
+        .change
+        .is_none()
+    {}
 }
