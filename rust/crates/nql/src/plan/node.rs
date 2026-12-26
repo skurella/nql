@@ -794,12 +794,13 @@ fn check_function(
     // The signature is one of the function's, takes the arguments' elements
     // and types the output.
     let function = &signature.function;
-    assert!(
-        signature.derived.is_some() || signature.index < function.signatures.len(),
-        "FunctionNode signature {} is not one of {}'s",
-        signature.index,
-        function.name
-    );
+    if let Some(index) = signature.index {
+        assert!(
+            index < function.signatures.len(),
+            "FunctionNode signature {index} is not one of {}'s",
+            function.name
+        );
+    }
     let chosen = signature.signature();
     let parameters = chosen.parameter_types();
     assert!(

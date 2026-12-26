@@ -9,7 +9,8 @@ use regex::Regex;
 
 use crate::error::{ErrorKind, NqlError};
 use crate::plan::functions::{
-    Argument, Call, Doc, Function, Parameter, ScalarFunction, ScalarKernel, Signature,
+    derived_from, Argument, Call, DeriveSignature, Doc, Function, Parameter, ScalarFunction,
+    ScalarKernel, Signature,
 };
 use crate::plan::node::{NodeId, NodeKind};
 use crate::plan::ops::Operation;
@@ -193,14 +194,14 @@ fn text_of_one(
 }
 
 fn text_and(
-    types: &[PrimitiveType],
+    types: &[&PrimitiveType],
     second: &'static str,
     result: PrimitiveType,
     kernel: ScalarKernel,
 ) -> Option<Signature<ScalarKernel>> {
     match types {
         [a, b] if is_text(a) && is_text(b) => Some(Signature::new(
-            &[("text", a.clone()), (second, b.clone())],
+            &[("text", (*a).clone()), (second, (*b).clone())],
             result,
             kernel,
         )),
@@ -217,7 +218,7 @@ fn concat_signature(types: &[PrimitiveType]) -> Signature<ScalarKernel> {
 fn declare(
     name: &str,
     signatures: Vec<Signature<ScalarKernel>>,
-    derived: crate::plan::functions::Derived,
+    derived: DeriveSignature,
     summary: &'static str,
     example: &'static str,
 ) -> ScalarFunction {
@@ -230,79 +231,80 @@ fn declare(
 /// The scalar text functions.
 pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
     let bool_ = PrimitiveType::bool;
-    let mut functions = vec![
+    let mut functions =
+        vec![
         declare(
             "lower",
             vec![text_of_one(&text(), text(), lower)],
-            |t| match t {
+            |t| derived_from(match t {
                 [a] if is_text(a) => Some(text_of_one(a, text(), lower)),
                 _ => None,
-            },
+            }),
             "The text in lower case.",
             r#"lower("Ada")"#,
         ),
         declare(
             "upper",
             vec![text_of_one(&text(), text(), upper)],
-            |t| match t {
+            |t| derived_from(match t {
                 [a] if is_text(a) => Some(text_of_one(a, text(), upper)),
                 _ => None,
-            },
+            }),
             "The text in upper case.",
             r#"upper("Ada")"#,
         ),
         declare(
             "trim",
             vec![text_of_one(&text(), text(), trim)],
-            |t| match t {
+            |t| derived_from(match t {
                 [a] if is_text(a) => Some(text_of_one(a, text(), trim)),
                 _ => None,
-            },
+            }),
             "The text without white space at either end.",
             r#"trim("  Ada ")"#,
         ),
         declare(
             "length",
             vec![text_of_one(&text(), int(), length)],
-            |t| match t {
+            |t| derived_from(match t {
                 [a] if is_text(a) => Some(text_of_one(a, int(), length)),
                 _ => None,
-            },
+            }),
             "The number of characters of the text.",
             r#"length("Ada")"#,
         ),
         declare(
             "contains",
-            vec![text_and(&[text(), text()], "part", bool_(), contains).unwrap()],
-            |t| text_and(t, "part", PrimitiveType::bool(), contains),
+            vec![text_and(&[&text(), &text()], "part", bool_(), contains).unwrap()],
+            |t| derived_from(text_and(t, "part", PrimitiveType::bool(), contains)),
             "Whether the text has the part in it.",
             r#"contains("Lovelace", "love")"#,
         ),
         declare(
             "starts_with",
-            vec![text_and(&[text(), text()], "part", bool_(), starts_with).unwrap()],
-            |t| text_and(t, "part", PrimitiveType::bool(), starts_with),
+            vec![text_and(&[&text(), &text()], "part", bool_(), starts_with).unwrap()],
+            |t| derived_from(text_and(t, "part", PrimitiveType::bool(), starts_with)),
             "Whether the text starts with the part.",
             r#"starts_with("Lovelace", "Love")"#,
         ),
         declare(
             "ends_with",
-            vec![text_and(&[text(), text()], "part", bool_(), ends_with).unwrap()],
-            |t| text_and(t, "part", PrimitiveType::bool(), ends_with),
+            vec![text_and(&[&text(), &text()], "part", bool_(), ends_with).unwrap()],
+            |t| derived_from(text_and(t, "part", PrimitiveType::bool(), ends_with)),
             "Whether the text ends with the part.",
             r#"ends_with("Lovelace", "lace")"#,
         ),
         declare(
             "matches",
-            vec![text_and(&[text(), text()], "regex", bool_(), matches).unwrap()],
-            |t| text_and(t, "regex", PrimitiveType::bool(), matches),
+            vec![text_and(&[&text(), &text()], "regex", bool_(), matches).unwrap()],
+            |t| derived_from(text_and(t, "regex", PrimitiveType::bool(), matches)),
             "Whether the regex matches anywhere in the text.",
             r#"matches("CS101", "^[A-Z]+[0-9]+$")"#,
         ),
         declare(
             "extract",
-            vec![text_and(&[text(), text()], "regex", text(), extract).unwrap()],
-            |t| text_and(t, "regex", text(), extract),
+            vec![text_and(&[&text(), &text()], "regex", text(), extract).unwrap()],
+            |t| derived_from(text_and(t, "regex", text(), extract)),
             "The first group, or the whole match, of the regex in the text; null without a match.",
             r#"extract("CS101", "[0-9]+")"#,
         ),
@@ -313,14 +315,14 @@ pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
                 text(),
                 replace as ScalarKernel,
             )],
-            |t| match t {
-                [a, b, c] if t.iter().all(is_text) => Some(Signature::new(
-                    &[("text", a.clone()), ("from", b.clone()), ("to", c.clone())],
+            |t| derived_from(match t {
+                [a, b, c] if t.iter().all(|t| is_text(t)) => Some(Signature::new(
+                    &[("text", (*a).clone()), ("from", (*b).clone()), ("to", (*c).clone())],
                     text(),
                     replace,
                 )),
                 _ => None,
-            },
+            }),
             "The text with each occurrence of `from` replaced by `to`.",
             r#"replace("a-b-c", "-", " ")"#,
         ),
@@ -338,19 +340,19 @@ pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
                     slice as ScalarKernel,
                 ),
             ],
-            |t| match t {
+            |t| derived_from(match t {
                 [a, b] if is_text(a) && is_int(b) => Some(Signature::new(
-                    &[("text", a.clone()), ("from", b.clone())],
+                    &[("text", (*a).clone()), ("from", (*b).clone())],
                     text(),
                     slice,
                 )),
                 [a, b, c] if is_text(a) && is_int(b) && is_int(c) => Some(Signature::new(
-                    &[("text", a.clone()), ("from", b.clone()), ("to", c.clone())],
+                    &[("text", (*a).clone()), ("from", (*b).clone()), ("to", (*c).clone())],
                     text(),
                     slice,
                 )),
                 _ => None,
-            },
+            }),
             "The characters from `from` up to `to`; negative positions count from the end.",
             r#"slice("Lovelace", 0, 4)"#,
         ),
@@ -360,8 +362,9 @@ pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
                 .map(|count| concat_signature(&vec![text(); count]))
                 .collect(),
             |t| {
-                let fits = (2..=PARTS.len()).contains(&t.len()) && t.iter().all(is_text);
-                fits.then(|| concat_signature(t))
+                let fits = (2..=PARTS.len()).contains(&t.len()) && t.iter().all(|t| is_text(t));
+                let types: Vec<PrimitiveType> = t.iter().map(|t| (*t).clone()).collect();
+                derived_from(fits.then(|| concat_signature(&types)))
             },
             "The texts one after another.",
             r#"concat("Ada", " ", "Lovelace")"#,

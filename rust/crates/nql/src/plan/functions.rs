@@ -9,6 +9,9 @@ use std::sync::Arc;
 
 use crate::error::{ErrorKind, NqlError};
 use crate::plan::catalog::{Conversion, TypeCatalog};
+use crate::plan::derive::{
+    constant_of, constant_rows, implicitly, is_reference, retyped, Constant,
+};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::syntax::span::Span;
 use crate::types::alignments::with_fresh_first_lists;
@@ -28,6 +31,61 @@ use crate::types::value::Value;
 pub type ScalarKernel = fn(&[&Value]) -> Result<Value, String>;
 /// An aggregate's implementation: folds the elements of a list.
 pub type AggregateKernel = fn(&[Value]) -> Result<Value, String>;
+
+type ScalarFn = dyn Fn(&[&Value]) -> Result<Value, String> + Send + Sync;
+type FoldFn = dyn Fn(&[Value]) -> Result<Value, String> + Send + Sync;
+
+/// The implementation of a chosen scalar signature: a declared
+/// `ScalarKernel`, or one derived from its types, which holds what it needs.
+#[derive(Clone)]
+pub struct Kernel(Arc<ScalarFn>);
+
+impl Kernel {
+    pub fn new(
+        kernel: impl Fn(&[&Value]) -> Result<Value, String> + Send + Sync + 'static,
+    ) -> Kernel {
+        Kernel(Arc::new(kernel))
+    }
+
+    pub fn call(&self, operands: &[&Value]) -> Result<Value, String> {
+        (self.0)(operands)
+    }
+}
+
+impl fmt::Debug for Kernel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Kernel")
+    }
+}
+
+/// `Kernel`, of an aggregate.
+#[derive(Clone)]
+pub struct Fold(Arc<FoldFn>);
+
+impl Fold {
+    pub fn new(fold: impl Fn(&[Value]) -> Result<Value, String> + Send + Sync + 'static) -> Fold {
+        Fold(Arc::new(fold))
+    }
+
+    pub fn call(&self, elements: &[Value]) -> Result<Value, String> {
+        (self.0)(elements)
+    }
+}
+
+/// Why a function derives no signature for the types of a call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Underived {
+    /// It takes types like these, but the two have no type in common.
+    NoCommonType,
+    /// It takes no such types.
+    NotTaken,
+}
+
+/// A scalar function's signature for types it declares none for, derived from
+/// what the types hold: an operator's (`std::derived`), or a library
+/// function's for the types of a family (`lower` of a package's
+/// `varchar(20)`).
+pub type DeriveSignature = fn(&[&PrimitiveType]) -> Result<Signature<Kernel>, Underived>;
 
 /// How a call gives a parameter its argument.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,6 +152,19 @@ pub fn positional_parameter_count(parameters: &[Parameter]) -> usize {
         .iter()
         .filter(|p| p.passed_by == PassedBy::Position)
         .count()
+}
+
+/// A library function's derived signature, whose kernel is a plain function:
+/// None where it takes no such types.
+pub fn derived_from(
+    signature: Option<Signature<ScalarKernel>>,
+) -> Result<Signature<Kernel>, Underived> {
+    let signature = signature.ok_or(Underived::NotTaken)?;
+    Ok(Signature {
+        parameters: signature.parameters,
+        result: signature.result,
+        kernel: Kernel::new(signature.kernel),
+    })
 }
 
 /// A scalar function or aggregate declared for one list of parameter element
@@ -267,14 +338,25 @@ pub fn choose_signature<K>(
     let Some(fewest) = fits.iter().map(SignatureChoice::conversion_count).min() else {
         return Err(NoSignature::NoneFits);
     };
-    let mut best = fits
+    let best: Vec<SignatureChoice> = fits
         .into_iter()
-        .filter(|choice| choice.conversion_count() == fewest);
-    let first = best.next().expect("a choice has the fewest conversions");
-    if best.next().is_some() {
-        return Err(NoSignature::Tie);
+        .filter(|choice| choice.conversion_count() == fewest)
+        .collect();
+    // Of several, the one whose parameters all convert to the others' is the
+    // most specific: a package's integer is taken as an `int`, not a `float`.
+    let narrower = |a: &SignatureChoice, b: &SignatureChoice| {
+        let a = signatures[a.index].parameter_types();
+        let b = signatures[b.index].parameter_types();
+        a.iter().zip(b).all(|(a, b)| implicitly(a, b))
+    };
+    let most = best
+        .iter()
+        .position(|a| best.iter().all(|b| narrower(a, b)));
+    let alone = (best.len() == 1).then_some(0);
+    match alone.or(most) {
+        Some(index) => Ok(best[index].clone()),
+        None => Err(NoSignature::Tie),
     }
-    Ok(first)
 }
 
 // --- Calls -------------------------------------------------------------------
@@ -314,6 +396,16 @@ pub trait Call {
     /// row of the context, so it is zipped with all its axes; the lift's
     /// source is `span`. Otherwise `producer` itself.
     fn lift(&mut self, producer: NodeId, donor: NodeId, span: Span) -> NodeId;
+
+    /// A literal `value` of type `ty`, in the rows of `rows` (a donor and
+    /// depth), whose source is `span`: a constant taken at another type.
+    fn literal(
+        &mut self,
+        value: Value,
+        ty: PrimitiveType,
+        rows: Option<(NodeId, usize)>,
+        span: Span,
+    ) -> NodeId;
 
     /// `operand` converted by `conversion`, a cast whose source is `span`.
     fn cast(&mut self, operand: NodeId, conversion: &Conversion, span: Span) -> NodeId;
@@ -387,11 +479,6 @@ fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {
 
 // --- Scalar functions ------------------------------------------------------------
 
-/// The signature of a scalar function for the argument types of a call, for
-/// types of a family its declared signatures do not list: `lower` of a
-/// package's `varchar(20)`. None: no such signature.
-pub type Derived = fn(&[PrimitiveType]) -> Option<Signature<ScalarKernel>>;
-
 /// What is wrong with the arguments a call writes as literals, such as a
 /// regex that does not compile: one entry per argument, None where it is not
 /// a literal.
@@ -417,7 +504,10 @@ pub struct ScalarFunction {
     pub name: String,
     pub signatures: Vec<Signature<ScalarKernel>>,
     pub takes_null_and_error_elements: bool,
-    pub derived: Option<Derived>,
+    pub derived: Option<DeriveSignature>,
+    /// Whether the arguments are values of one kind, so that a constant among
+    /// two takes the other's type.
+    pub alike: bool,
     /// Whether the result may be null although no argument is: `extract`
     /// where nothing matches.
     pub optional_result: bool,
@@ -437,6 +527,7 @@ impl ScalarFunction {
             signatures,
             takes_null_and_error_elements,
             derived: None,
+            alike: false,
             optional_result: false,
             check_literals: None,
             doc: None,
@@ -470,44 +561,210 @@ impl ScalarFunction {
         }
     }
 
-    /// The signature `derived` gives for these argument types, if any.
-    fn derive(&self, kinds: &[&Kind]) -> Option<Signature<ScalarKernel>> {
-        let types: Option<Vec<PrimitiveType>> =
-            kinds.iter().map(|k| k.as_primitive().cloned()).collect();
-        let signature = (self.derived?)(&types?)?;
-        (signature.parameters.len() == kinds.len()).then_some(signature)
+    /// This function, with `derive` for the types it declares no signature
+    /// for, as an operator: its two arguments are alike.
+    pub fn with_derived(mut self, derive: DeriveSignature) -> ScalarFunction {
+        self.derived = Some(derive);
+        self.alike = true;
+        self
+    }
+
+    /// The signature for `arguments`: a declared one where they are all of the
+    /// reference's types and one fits, else the derived one, with constants
+    /// taken at the other argument's type. Rewrites `arguments` to the nodes
+    /// the signature takes.
+    fn choose(
+        &self,
+        call: &mut dyn Call,
+        arguments: &mut [Argument],
+    ) -> Result<(ScalarSignature, Vec<Option<Conversion>>), NqlError> {
+        let these = if arguments.len() == 1 {
+            "this type"
+        } else {
+            "these types"
+        };
+        let what = format!("function '{}'", self.name);
+        let kinds = |call: &dyn Call, arguments: &[Argument]| -> Vec<Kind> {
+            arguments
+                .iter()
+                .map(|argument| element_kind(call.plan().ty(argument.node)).clone())
+                .collect()
+        };
+        let before = kinds(call, arguments);
+        let primitives: Option<Vec<&PrimitiveType>> =
+            before.iter().map(Kind::as_primitive).collect();
+        let reference = primitives
+            .as_ref()
+            .is_some_and(|types| types.iter().all(|ty| is_reference(ty)));
+        let refused: Vec<&Kind> = before.iter().collect();
+
+        // A declared signature.
+        let derive = self.derived.filter(|_| primitives.is_some());
+        if reference || derive.is_none() {
+            match choose_signature(&self.signatures, &refused, call.type_catalog()) {
+                Ok(choice) => {
+                    let signature =
+                        ScalarSignature::declared(&self.signatures[choice.index], choice.index);
+                    return Ok((signature.of(self), choice.conversions));
+                }
+                Err(NoSignature::NoneFits) if derive.is_some() => {}
+                Err(NoSignature::NoneFits) => {
+                    return Err(annotation_error(
+                        format!("{what} not supported for {these}"),
+                        call.span(),
+                    ));
+                }
+                Err(NoSignature::Tie) => {
+                    return Err(annotation_error(
+                        format!(
+                            "{what} is ambiguous for {these}: \
+                             several signatures need the same number of conversions"
+                        ),
+                        call.span(),
+                    ));
+                }
+            }
+        }
+        let derive = derive.expect("a signature is derived");
+
+        // A constant takes the type of the other argument.
+        if self.alike && arguments.len() == 2 {
+            // A text is read at the other's type only to be compared.
+            let arithmetic = matches!(&*self.name, "+" | "-" | "*" | "/" | "//" | "%");
+            retype_constants(call, arguments, !arithmetic)?;
+        }
+        let after = kinds(call, arguments);
+        let types: Vec<&PrimitiveType> = after
+            .iter()
+            .map(|kind| kind.as_primitive().expect("a primitive stays one"))
+            .collect();
+        match derive(&types) {
+            Ok(signature) => {
+                let conversions = vec![None; arguments.len()];
+                Ok((ScalarSignature::derived(signature).of(self), conversions))
+            }
+            // Of the reference's types alone, the message is the reference's.
+            Err(_) if reference => Err(annotation_error(
+                format!("{what} not supported for {these}"),
+                call.span(),
+            )),
+            Err(why) => {
+                let names: Vec<&str> = types.iter().map(|t| t.qualified_name()).collect();
+                let names = names.join(" and ");
+                // Only the operators have no description.
+                let kind = if self.doc.is_some() {
+                    "function"
+                } else {
+                    "operator"
+                };
+                let message = match why {
+                    Underived::NoCommonType => {
+                        format!("{names} have no common type; cast one of them")
+                    }
+                    Underived::NotTaken => format!("{kind} '{}' takes no {names}", self.name),
+                };
+                Err(annotation_error(message, call.span()))
+            }
+        }
     }
 }
 
-/// What an LQP node holds of a scalar function's signature: the function, and
-/// which of its signatures.
+/// Takes a constant argument of two at the other's type, when that type, or
+/// the one it widens to, holds it.
+fn retype_constants(
+    call: &mut dyn Call,
+    arguments: &mut [Argument],
+    texts: bool,
+) -> Result<(), NqlError> {
+    for (index, other) in [(0, 1), (1, 0)] {
+        let plan = call.plan();
+        let own = element_kind(plan.ty(arguments[index].node)).as_primitive();
+        let target = element_kind(plan.ty(arguments[other].node)).as_primitive();
+        let (Some(own), Some(target)) = (own, target) else {
+            continue;
+        };
+        if own == target {
+            continue;
+        }
+        // Two constants keep their types, and so do the reference's numbers,
+        // whose conversions are declared.
+        let numeric = matches!(target.qualified_name(), "int" | "float");
+        if numeric || constant_of(plan, arguments[other].node).is_some() {
+            continue;
+        }
+        let Some(constant) = constant_of(plan, arguments[index].node) else {
+            continue;
+        };
+        if !texts && matches!(constant, Constant::Text(_)) {
+            continue;
+        }
+        let target = target.clone();
+        let rows = constant_rows(plan, arguments[index].node);
+        let span = arguments[index].span;
+        let retyped =
+            retyped(&constant, &target).map_err(|message| annotation_error(message, span))?;
+        if let Some((ty, value)) = retyped {
+            arguments[index].node = call.literal(value, ty, rows, span);
+            return Ok(());
+        }
+    }
+    Ok(())
+}
+
+/// What an LQP node holds of a scalar function's signature: the function, the
+/// signature, and which of the declared ones it is, None for a derived one.
 #[derive(Clone, Debug)]
 pub struct ScalarSignature {
     pub function: Arc<ScalarFunction>,
-    pub index: usize,
-    /// The signature, where it is not one the function declares.
-    pub derived: Option<Signature<ScalarKernel>>,
+    pub index: Option<usize>,
+    signature: Signature<Kernel>,
+}
+
+/// A signature before it is known whose it is.
+struct Chosen(Signature<Kernel>, Option<usize>);
+
+impl Chosen {
+    fn of(self, function: &ScalarFunction) -> ScalarSignature {
+        ScalarSignature {
+            function: Arc::new(function.clone()),
+            index: self.1,
+            signature: self.0,
+        }
+    }
 }
 
 impl ScalarSignature {
+    /// The declared signature `index` of `function`.
     pub fn new(function: Arc<ScalarFunction>, index: usize) -> ScalarSignature {
         assert!(
             index < function.signatures.len(),
             "{} has no signature {index}",
             function.name
         );
+        let signature = ScalarSignature::declared(&function.signatures[index], index).0;
         ScalarSignature {
             function,
-            index,
-            derived: None,
+            index: Some(index),
+            signature,
         }
     }
 
-    pub fn signature(&self) -> &Signature<ScalarKernel> {
-        match &self.derived {
-            Some(signature) => signature,
-            None => &self.function.signatures[self.index],
-        }
+    fn declared(signature: &Signature<ScalarKernel>, index: usize) -> Chosen {
+        let kernel = signature.kernel;
+        let signature = Signature {
+            parameters: signature.parameters.clone(),
+            result: signature.result.clone(),
+            kernel: Kernel::new(kernel),
+        };
+        Chosen(signature, Some(index))
+    }
+
+    fn derived(signature: Signature<Kernel>) -> Chosen {
+        Chosen(signature, None)
+    }
+
+    pub fn signature(&self) -> &Signature<Kernel> {
+        &self.signature
     }
 }
 
@@ -538,52 +795,15 @@ impl Function for ScalarFunction {
         }
 
         // The signature for the arguments' element types.
-        let types = if arguments.len() == 1 {
-            "this type"
-        } else {
-            "these types"
-        };
         let what = format!("function '{}'", self.name);
-        let kinds: Vec<Kind> = arguments
-            .iter()
-            .map(|argument| element_kind(call.plan().ty(argument.node)).clone())
-            .collect();
-        let kinds: Vec<&Kind> = kinds.iter().collect();
-        let derived = self.derive(&kinds);
-        let chosen = match &derived {
-            Some(signature) => Ok(SignatureChoice::new(
-                &signature.parameter_types(),
-                0,
-                vec![None; kinds.len()],
-            )),
-            None => choose_signature(&self.signatures, &kinds, call.type_catalog()),
-        };
-        let choice = match chosen {
-            Ok(choice) => choice,
-            Err(NoSignature::NoneFits) => {
-                return Err(annotation_error(
-                    format!("{what} not supported for {types}"),
-                    call.span(),
-                ));
-            }
-            Err(NoSignature::Tie) => {
-                return Err(annotation_error(
-                    format!(
-                        "{what} is ambiguous for {types}: \
-                         several signatures need the same number of conversions"
-                    ),
-                    call.span(),
-                ));
-            }
-        };
-
+        let (signature, conversions) = self.choose(call, &mut arguments)?;
         self.check_arguments(call.plan(), &arguments)?;
 
         // Each argument the signature converts is cast first, so one that is
         // lifted below is converted once per row of the context.
         let converted: Vec<NodeId> = arguments
             .iter()
-            .zip(&choice.conversions)
+            .zip(&conversions)
             .map(|(argument, conversion)| match conversion {
                 None => argument.node,
                 Some(conversion) => call.cast(argument.node, conversion, argument.span),
@@ -637,14 +857,6 @@ impl Function for ScalarFunction {
         let optional = lifted
             .iter()
             .any(|argument| element_of(call.plan().ty(*argument)).optional);
-        let signature = match derived {
-            Some(derived) => ScalarSignature {
-                function: self.clone(),
-                index: 0,
-                derived: Some(derived),
-            },
-            None => ScalarSignature::new(self.clone(), choice.index),
-        };
         let result = signature.signature().result.clone();
         let optional = optional || self.optional_result;
         let output_type = wrap(NqlType::new(result, optional), &cardinality);
@@ -698,7 +910,7 @@ pub struct AggregateSignature {
     pub declared_by: Arc<dyn Aggregate>,
     pub element: NqlType,
     pub result: NqlType,
-    pub kernel: AggregateKernel,
+    pub kernel: Fold,
 }
 
 impl fmt::Debug for AggregateSignature {

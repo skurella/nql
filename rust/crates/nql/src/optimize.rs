@@ -295,7 +295,7 @@ fn constant(plan: &Plan, node: NodeId) -> Option<RowExpr> {
             ..
         } => match constant(plan, *operand)? {
             RowExpr::Literal(value, _) => {
-                let converted = (conversion.apply)(&value).ok()?;
+                let converted = conversion.apply(&value).ok()?;
                 Some(RowExpr::Literal(converted, ty))
             }
             _ => None,

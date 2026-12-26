@@ -12,6 +12,7 @@ use crate::plan::functions::{ScalarFunction, ScalarKernel, Signature};
 use crate::types::element::PrimitiveType;
 use crate::types::value::{TypeKind, TypeValue, Value};
 
+use super::derived;
 use super::types::{float, int, text};
 
 const OVERFLOW: &str = "integer overflow";
@@ -400,19 +401,22 @@ macro_rules! equality {
 
 /// Every scalar function, by name, with the signatures of `SCALAR_FUNCTIONS`.
 pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
-    let function = |name: &str, signatures| Arc::new(ScalarFunction::new(name, signatures, false));
-    let logical_function = |name: &str, kernel| {
+    let function = |name: &str, signatures, derive| {
+        Arc::new(ScalarFunction::new(name, signatures, false).with_derived(derive))
+    };
+    let declared = |name: &str, signatures| Arc::new(ScalarFunction::new(name, signatures, false));
+    let logical_function = |name: &str, kernel, derive| {
         let signature = binary(PrimitiveType::bool(), PrimitiveType::bool(), kernel);
-        Arc::new(ScalarFunction::new(name, vec![signature], true))
+        Arc::new(ScalarFunction::new(name, vec![signature], true).with_derived(derive))
     };
     // Subtraction, and negation with one operand.
     let mut minus = arithmetic!(sub_int, sub_float);
     minus.push(unary(int(), int(), kernel!(neg_int, 1)));
     minus.push(unary(float(), float(), kernel!(neg_float, 1)));
     vec![
-        function("+", arithmetic!(add_int, add_float)),
-        function("-", minus),
-        function("*", arithmetic!(mul_int, mul_float)),
+        function("+", arithmetic!(add_int, add_float), derived::add),
+        function("-", minus, derived::sub),
+        function("*", arithmetic!(mul_int, mul_float), derived::mul),
         // Two ints divide into a float, exactly rounded: `7 / 2` is `3.5`.
         function(
             "/",
@@ -420,18 +424,31 @@ pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
                 binary(int(), float(), kernel!(div_int, 2)),
                 binary(float(), float(), kernel!(div_float, 2)),
             ],
+            derived::divide,
         ),
-        function("//", vec![binary(int(), int(), kernel!(floordiv_int, 2))]),
+        function(
+            "//",
+            vec![binary(int(), int(), kernel!(floordiv_int, 2))],
+            derived::floor_div,
+        ),
         // Floored, like `//`, so `a = (a // b) * b + a % b` holds for ints.
-        function("%", arithmetic!(mod_int, mod_float)),
-        function("=", equality!(eq_int, eq_float, eq_text, eq_bool)),
-        function("!=", equality!(ne_int, ne_float, ne_text, ne_bool)),
-        function("<", comparisons!(lt_int, lt_float)),
-        function("<=", comparisons!(le_int, le_float)),
-        function(">", comparisons!(gt_int, gt_float)),
-        function(">=", comparisons!(ge_int, ge_float)),
-        logical_function("and", kernel!(and, 2)),
-        logical_function("or", kernel!(or, 2)),
+        function("%", arithmetic!(mod_int, mod_float), derived::modulo),
+        function(
+            "=",
+            equality!(eq_int, eq_float, eq_text, eq_bool),
+            derived::eq,
+        ),
+        function(
+            "!=",
+            equality!(ne_int, ne_float, ne_text, ne_bool),
+            derived::ne,
+        ),
+        function("<", comparisons!(lt_int, lt_float), derived::lt),
+        function("<=", comparisons!(le_int, le_float), derived::le),
+        function(">", comparisons!(gt_int, gt_float), derived::gt),
+        function(">=", comparisons!(ge_int, ge_float), derived::ge),
+        logical_function("and", kernel!(and, 2), derived::and),
+        logical_function("or", kernel!(or, 2), derived::or),
         function(
             "not",
             vec![unary(
@@ -439,8 +456,9 @@ pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
                 PrimitiveType::bool(),
                 kernel!(not, 1),
             )],
+            derived::not,
         ),
-        function(
+        declared(
             "?",
             vec![unary(
                 PrimitiveType::type_(),
@@ -448,7 +466,7 @@ pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
                 kernel!(optional, 1),
             )],
         ),
-        function(
+        declared(
             "list",
             vec![Signature::new(
                 // The type of the list's items.
