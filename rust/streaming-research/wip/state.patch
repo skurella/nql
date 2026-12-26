@@ -1,6 +1,1302 @@
+diff --git a/rust/crates/nq/src/args.rs b/rust/crates/nq/src/args.rs
+index 4372879..d0053d4 100644
+--- a/rust/crates/nq/src/args.rs
++++ b/rust/crates/nq/src/args.rs
+@@ -32,8 +32,11 @@ options:
+       --json-arg NAME=JSON  bind NAME to a JSON value
+       --type                print the result's type, without running
+       --follow              keep the result current as the inputs change (Ctrl-C ends)
+-      --every TIME          follow -o: how often a file is written again (1s)
++      --every TIME          follow -o: how often a file is written again (1s);
++                            commit: each commit of a source by itself
+       --once                run: end when every source has caught up
++      --state PLACE         follow -o: go on from there after a restart
++      --rebuild             run: forget the views' states and start them over
+       --time                say where the time went
+       --config FILE         use this nq.yaml
+       --no-config           use no nq.yaml
+@@ -136,6 +139,10 @@ pub struct Args {
+     pub follow: bool,
+     pub every: Option<String>,
+     pub once: bool,
++    /// `run`: forget the views' states and write their places anew.
++    pub rebuild: bool,
++    /// `--follow`: where its state is kept.
++    pub state: Option<String>,
+     /// The views `run` keeps; none: all.
+     pub views: Vec<String>,
+     pub time: bool,
+@@ -189,6 +196,8 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
+         follow: false,
+         every: None,
+         once: false,
++        rebuild: false,
++        state: None,
+         views: Vec::new(),
+         time: false,
+         config: Config::Discover,
+@@ -280,6 +289,8 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
+             "--follow" => args.follow = true,
+             "--every" => args.every = Some(value()?),
+             "--once" => args.once = true,
++            "--rebuild" => args.rebuild = true,
++            "--state" => args.state = Some(value()?),
+             "--time" => args.time = true,
+             "-h" | "--help" => args.command = Command::Help,
+             "-V" | "--version" => args.command = Command::Version,
+@@ -339,8 +350,17 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
+     if args.once && args.command != Command::Run {
+         return Err(Failure::wrong("--once is an option of nq run"));
+     }
+-    if args.every.is_some() && !(args.follow && args.output.is_some()) {
+-        return Err(Failure::wrong("--every goes with --follow and -o"));
++    if args.rebuild && args.command != Command::Run && args.state.is_none() {
++        return Err(Failure::wrong("--rebuild is an option of nq run"));
++    }
++    if args.state.is_some() && !(args.follow && args.output.is_some()) {
++        return Err(Failure::wrong("--state goes with --follow and -o"));
++    }
++    let placed = args.output.is_some() || args.format == Some(Format::Changes);
++    if args.every.is_some() && !(args.follow && placed) {
++        return Err(Failure::wrong(
++            "--every goes with --follow and -o or -t changes",
++        ));
+     }
+     for (index, text) in positional.into_iter().enumerate().skip(first) {
+         let mut input = input(text);
+diff --git a/rust/crates/nq/src/config.rs b/rust/crates/nq/src/config.rs
+index 2cd4ca8..3e7a2c2 100644
+--- a/rust/crates/nq/src/config.rs
++++ b/rust/crates/nq/src/config.rs
+@@ -66,8 +66,12 @@ pub struct View {
+     pub query: Option<String>,
+     /// A location, options, or the name of a sink.
+     pub to: Place,
+-    /// How often a file that is written whole is written again.
++    /// How often a file that is written whole is written again, and with a
++    /// state the least time between two commits; `commit`: each commit of a
++    /// source is passed on by itself.
+     pub every: Option<String>,
++    /// Where a restart goes on from, in place of the file's `state:`.
++    pub state: Option<Place>,
+ }
+ 
+ #[derive(Debug, Default, Deserialize)]
+@@ -85,6 +89,8 @@ struct File {
+     sinks: Option<IndexMap<String, Spanned<Place>>>,
+     #[serde(default)]
+     views: Option<IndexMap<String, Spanned<View>>>,
++    #[serde(default)]
++    state: Option<Spanned<Place>>,
+ }
+ 
+ /// One entry, with the line it is on.
+@@ -106,6 +112,8 @@ pub struct Config {
+     pub queries: IndexMap<String, Entry<String>>,
+     pub sinks: IndexMap<String, Entry<Place>>,
+     pub views: IndexMap<String, Entry<View>>,
++    /// Where the views' state is kept.
++    pub state: Option<Entry<Place>>,
+ }
+ 
+ fn entries<T>(map: Option<IndexMap<String, Spanned<T>>>) -> IndexMap<String, Entry<T>> {
+@@ -172,6 +180,10 @@ impl Config {
+             queries: entries(file.queries),
+             sinks: entries(file.sinks),
+             views: entries(file.views),
++            state: file.state.map(|spanned| Entry {
++                line: spanned.referenced.line(),
++                value: spanned.value,
++            }),
+         })
+     }
+ 
+diff --git a/rust/crates/nq/src/follow.rs b/rust/crates/nq/src/follow.rs
+index 912f682..aa31abc 100644
+--- a/rust/crates/nq/src/follow.rs
++++ b/rust/crates/nq/src/follow.rs
+@@ -9,12 +9,14 @@ use nql::package::{Options, Run};
+ use nql::session::Prepared;
+ 
+ use crate::args::{Args, Format};
++use crate::config::Place;
+ use crate::failure::{Failure, Result};
+ use crate::inputs::Target;
+-use crate::keep::{duration, keep, Keeper, Said, EVERY};
++use crate::keep::{keep, Every, Keeper, Said};
+ use crate::layout::Paint;
+ use crate::output;
+ use crate::screen::{fit, Screen};
++use crate::state;
+ use crate::workspace::Workspace;
+ use crate::write;
+ 
+@@ -52,12 +54,21 @@ pub fn follow(
+     }
+     if let Some(target) = place(workspace, args)? {
+         let every = match &args.every {
+-            Some(text) => duration(text)
+-                .ok_or_else(|| Failure::wrong(format!("--every takes a time, as 1s: '{text}'")))?,
+-            None => EVERY,
++            Some(text) => Some(Every::parse(text).ok_or_else(|| {
++                Failure::wrong(format!("--every takes a time, as 1s, or commit: '{text}'"))
++            })?),
++            None => None,
+         };
++        let (every, each_commit) = Every::split(every);
+         let package = write::package(workspace, &target)?;
+-        let keeper = Keeper::new(package, target.options, every)?;
++        let rows = prepared.rows_only_come();
++        let mut keeper = Keeper::new(package, target.options, every, rows)?;
++        keeper.each_commit = each_commit;
++        if let Some(place) = &args.state {
++            let place = Place::Location(place.clone());
++            keeper.state = Some(state::open(workspace, &place, "--state", 0, "follow")?);
++            keeper.rebuild = args.rebuild;
++        }
+         return keep(prepared, keeper, run, false, None);
+     }
+ 
+diff --git a/rust/crates/nq/src/keep.rs b/rust/crates/nq/src/keep.rs
+index eb9fac7..b016ea6 100644
+--- a/rust/crates/nq/src/keep.rs
++++ b/rust/crates/nq/src/keep.rs
+@@ -5,18 +5,43 @@ use std::io::Write;
+ use std::sync::Arc;
+ use std::time::Duration;
+ 
+-use nql::change::{Change, Held};
++use nql::change::Held;
+ use nql::package::{Options, Package, PackageError, Replica, Rewritten, Run, Shape, Written};
+-use nql::session::{Moved, Prepared};
++use nql::session::{Keeping, Moved, Prepared};
+ use nql::types::value::{Object, Value};
+ 
+ use crate::failure::{Failure, Result, RUNNING};
++use crate::state::State;
+ 
+ /// How long a step is waited for, and so how late a file held back is written.
+ const WAIT: Duration = Duration::from_millis(100);
+ /// How often a file is written again where `every` does not say.
+ pub const EVERY: Duration = Duration::from_secs(1);
+ 
++/// What `every` says: a time, or `commit`.
++pub enum Every {
++    Time(Duration),
++    Commit,
++}
++
++impl Every {
++    pub fn parse(text: &str) -> Option<Every> {
++        match text {
++            "commit" => Some(Every::Commit),
++            time => duration(time).map(Every::Time),
++        }
++    }
++
++    /// The time, where it says one, and whether it says `commit`.
++    pub fn split(every: Option<Every>) -> (Option<Duration>, bool) {
++        match every {
++            Some(Every::Time(time)) => (Some(time), false),
++            Some(Every::Commit) => (None, true),
++            None => (None, false),
++        }
++    }
++}
++
+ /// `500ms`, `1s`, `5m`, `2h`.
+ pub fn duration(text: &str) -> Option<Duration> {
+     let digits = text.len() - text.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+@@ -37,83 +62,80 @@ pub struct Keeper {
+     replica: Box<dyn Replica>,
+     /// What one of the rows its `finish` counts is.
+     unit: &'static str,
+-    /// A value has been given.
+-    given: bool,
++    /// How often a file written whole is written again, and with a state the
++    /// least time between two commits.
++    every: Option<Duration>,
++    /// Where a restart goes on from.
++    pub state: Option<State>,
++    /// Forget the state and start over.
++    pub rebuild: bool,
++    /// `every: commit`: each commit of a source is passed on by itself.
++    pub each_commit: bool,
++    /// What the sources are, for the state.
++    pub facts: Vec<(String, String)>,
+ }
+ 
+ /// A replica's failure; a closed pipe is the normal end.
+-fn failed(error: PackageError) -> Failure {
+-    let mut failure = Failure::from(error);
++fn quiet(mut failure: Failure) -> Failure {
+     if failure.message.contains("Broken pipe") {
+         (failure.code, failure.message) = (0, String::new());
+     }
+     failure
+ }
+ 
++fn failed(error: PackageError) -> Failure {
++    quiet(Failure::from(error))
++}
++
+ impl Keeper {
+     /// The replica of `package`; where it only writes, a file written again
+-    /// whole, at most `every` so often.
+-    pub fn new(package: Arc<dyn Package>, options: Options, every: Duration) -> Result<Keeper> {
++    /// whole, at most `every` so often. A file of lines is appended to only
++    /// where `rows` only come.
++    pub fn new(
++        package: Arc<dyn Package>,
++        options: Options,
++        every: Option<Duration>,
++        rows: bool,
++    ) -> Result<Keeper> {
+         let manifest = package.manifest();
+-        let unit = match manifest.name.as_str() {
++        let name = manifest.name.as_str();
++        let unit = match name {
+             "changes" => "message",
+             _ => "row",
+         };
+-        let none = format!(
+-            "package '{}' does not keep values current",
+-            manifest.name.as_str()
+-        );
++        let none = format!("package '{name}' does not keep values current");
+         let replica = match package.keep(options.clone()) {
+-            Ok(replica) => replica,
+-            Err(error) if error.0 == none => {
++            // A result that changes is a file written whole.
++            Ok(_) if name == "json" && !rows => None,
++            Ok(replica) => Some(replica),
++            Err(error) if error.0 == none => None,
++            Err(error) => return Err(failed(error)),
++        };
++        let replica = match replica {
++            Some(replica) => replica,
++            None => {
+                 // Its options are checked now.
+                 package.create(options.clone())?.abort();
+                 let create = move || package.create(options.clone());
+-                Box::new(Rewritten::new(create, every))
++                Box::new(Rewritten::new(create, every.unwrap_or(EVERY)))
+             }
+-            Err(error) => return Err(failed(error)),
+         };
+         Ok(Keeper {
+             replica,
+             unit,
+-            given: false,
++            every,
++            state: None,
++            rebuild: false,
++            each_commit: false,
++            facts: Vec::new(),
+         })
+     }
+ 
+-    fn begin(&mut self, shape: &Shape) -> Result<()> {
+-        // What it holds already is replaced: nothing is saved to go on from.
+-        self.replica.begin(shape).map_err(failed)?;
+-        Ok(())
+-    }
+-
+-    /// Passes on a step; whether the replica is now at its positions.
+-    fn take(&mut self, moved: &Moved) -> Result<bool> {
+-        let at = moved.positions.as_ref().filter(|_| moved.error.is_none());
+-        if let Some(at) = at {
+-            match &moved.change {
+-                Some(Change::Set(value)) if !self.given => {
+-                    self.replica.reset(value, at).map_err(failed)?;
+-                    self.given = true;
+-                }
+-                change if self.given => {
+-                    self.replica.apply(change.as_ref(), at).map_err(failed)?;
+-                }
+-                _ => {}
+-            }
+-        }
+-        self.replica.idle().map_err(failed)?;
+-        Ok(at.is_some() && self.given)
+-    }
+-
+-    /// Writes what is held back; the line that says what was written.
+-    fn finish(mut self) -> Result<Option<String>> {
+-        if !self.given {
+-            return Ok(None);
+-        }
+-        let Written { rows, to } = self.replica.finish().map_err(failed)?;
+-        let unit = self.unit;
++    /// The line that says what was written.
++    fn said(unit: &str, written: Written) -> Option<String> {
++        let Written { rows, to } = written;
+         let s = if rows == 1 { "" } else { "s" };
+-        Ok(to.map(|to| format!("wrote {rows} {unit}{s} to {to}")))
++        to.map(|to| format!("wrote {rows} {unit}{s} to {to}"))
+     }
+ }
+ 
+@@ -170,7 +192,7 @@ fn say(line: String) {
+ /// starts its lines, and says when it is up to date.
+ pub fn keep(
+     prepared: &Prepared,
+-    mut keeper: Keeper,
++    keeper: Keeper,
+     run: &Run,
+     once: bool,
+     view: Option<&str>,
+@@ -179,14 +201,13 @@ pub fn keep(
+         Some(view) => format!("{view}: {text}"),
+         None => format!("error: {text}"),
+     };
+-    let done = |keeper: Keeper| -> Result<()> {
+-        if let Some(written) = keeper.finish()? {
++    let wrote = |written: Option<Written>, unit: &str| {
++        if let Some(written) = written.and_then(|w| Keeper::said(unit, w)) {
+             say(match view {
+                 Some(view) => format!("{view}: {written}"),
+                 None => written,
+             });
+         }
+-        Ok(())
+     };
+     let up_to_date = |value: Option<Held>| {
+         let Some(view) = view else {
+@@ -201,34 +222,56 @@ pub fn keep(
+         });
+     };
+ 
++    let Keeper {
++        mut replica,
++        unit,
++        every,
++        state,
++        rebuild,
++        each_commit,
++        facts,
++    } = keeper;
++
+     // A query that reads nothing that changes is written once.
+     if !prepared.can_change() {
+         let value = Held::new(prepared.run_in(run.clone())?, prepared.ty());
+-        keeper.begin(&Shape {
++        let shape = Shape {
+             ty: prepared.ty().clone(),
+             key: None,
+             grows: false,
+-        })?;
+-        keeper.take(&Moved {
+-            change: Some(Change::Set(value.clone())),
+-            positions: Some(Value::Object(Arc::new(Object::from_pairs::<&str>([])))),
+-            ..Moved::default()
+-        })?;
++        };
++        replica.begin(&shape).map_err(failed)?;
++        let at = Value::Object(Arc::new(Object::from_pairs::<&str>([])));
++        replica.reset(&value, &at).map_err(failed)?;
+         up_to_date(Some(value));
+-        return done(keeper);
++        wrote(Some(replica.finish().map_err(failed)?), unit);
++        return Ok(());
+     }
+ 
+-    let mut following = prepared.follow(run.clone())?;
+-    keeper.begin(following.shape())?;
++    let mut keeping = Keeping::new(replica);
++    keeping.each_commit = each_commit;
++    let mut lock = None;
++    if let Some(state) = state {
++        (keeping.state, lock) = (Some(state.store), state.lock);
++        (keeping.every, keeping.rebuild) = (every.unwrap_or_default(), rebuild);
++        keeping.options = facts;
++    }
++    let mut kept = prepared.keep(run.clone(), keeping).map_err(|error| {
++        let mut failure = quiet(Failure::from(error));
++        if failure.message.contains("belongs to another view") {
++            failure.message.push_str("\n--rebuild starts it over");
++        }
++        failure
++    })?;
+     let mut said = Said::default();
+     let (mut started, mut told) = (false, false);
+     loop {
+-        let moved = match following.next(WAIT) {
++        let moved = match kept.next(WAIT) {
+             Ok(moved) => moved,
+             Err(_) if run.is_cancelled() => break,
+             Err(error) => {
+-                done(keeper)?;
+-                return Err(error.into());
++                wrote(kept.finish()?, unit);
++                return Err(quiet(error.into()));
+             }
+         };
+         started |= moved.positions.is_some();
+@@ -241,17 +284,15 @@ pub fn keep(
+             Some(None) => told = false,
+             None => {}
+         }
+-        if keeper.take(&moved)? {
+-            following.stored();
+-        }
+         if started && moved.caught_up && !told && said.0.is_none() {
+-            up_to_date(view.and_then(|_| following.value()));
++            up_to_date(view.and_then(|_| kept.value()));
+             told = true;
+         }
+         if moved.ended || (once && started && moved.caught_up) {
+             break;
+         }
+     }
+-    done(keeper)?;
++    wrote(kept.finish().map_err(|error| quiet(error.into()))?, unit);
++    drop(lock);
+     said.outcome()
+ }
+diff --git a/rust/crates/nq/src/main.rs b/rust/crates/nq/src/main.rs
+index 0f1e762..507aaff 100644
+--- a/rust/crates/nq/src/main.rs
++++ b/rust/crates/nq/src/main.rs
+@@ -18,6 +18,7 @@ mod schema;
+ mod screen;
+ mod serve;
+ mod shape;
++mod state;
+ mod table;
+ mod views;
+ mod workspace;
+diff --git a/rust/crates/nq/src/state.rs b/rust/crates/nq/src/state.rs
+new file mode 100644
+index 0000000..7cd9fae
+--- /dev/null
++++ b/rust/crates/nq/src/state.rs
+@@ -0,0 +1,169 @@
++//! Where the views' states are: `state:` of `nq.yaml`, or `--state`.
++//!
++//! A directory holds an SQLite file for each view and a lock file that a second
++//! process is refused by. In a database, each view has a table of its own, and
++//! a second process is refused as of a kept table: by its commit number.
++
++use std::collections::{BTreeSet, HashSet};
++use std::fs::{self, File};
++use std::path::Path;
++
++use nql::package::{Context, Options, PackageError, Replicated, Request, Run, StateStore};
++use nql::syntax::parser::parse;
++use nql::types::value::Value;
++
++use crate::config::Place;
++use crate::failure::{Failure, Result};
++use crate::inputs::Target;
++use crate::refs::Refs;
++use crate::workspace::Workspace;
++use crate::write;
++
++/// The state of one view, and what keeps another process from it.
++pub struct State {
++    pub store: Box<dyn StateStore>,
++    pub lock: Option<File>,
++}
++
++/// Whether `location` is a database's rather than a directory.
++fn database(location: &str) -> bool {
++    let file = location.split_once('?').map_or(location, |(file, _)| file);
++    let extension = Path::new(file).extension().and_then(|e| e.to_str());
++    location.contains("://") || matches!(extension, Some("db" | "sqlite" | "sqlite3"))
++}
++
++/// The state of `view` in `place`; `key` and `line` say where that was written.
++pub fn open(
++    workspace: &Workspace,
++    place: &Place,
++    key: &str,
++    line: u64,
++    view: &str,
++) -> Result<State> {
++    let target = match place {
++        Place::Location(location) if !database(location) => {
++            let directory = match &workspace.config {
++                Some(config) => config.resolve(location),
++                None => location.clone(),
++            };
++            return in_directory(workspace, Path::new(&directory), view);
++        }
++        Place::Location(_) | Place::Options(_) if workspace.config.is_some() => {
++            workspace.place(key, line, place)?
++        }
++        Place::Location(location) => {
++            crate::inputs::target(&workspace.session, None, location, &[])?
++        }
++        Place::Options(_) => unreachable!("options come from a configuration"),
++    };
++    in_database(workspace, target, view)
++}
++
++fn in_directory(workspace: &Workspace, directory: &Path, view: &str) -> Result<State> {
++    if view.contains(['/', '\\']) || view.starts_with('.') {
++        return Err(Failure::wrong(format!(
++            "'{view}' cannot name a file of a state"
++        )));
++    }
++    let failed = |e: std::io::Error| Failure::source(format!("{}: {e}", directory.display()));
++    fs::create_dir_all(directory).map_err(failed)?;
++    let lock = File::create(directory.join(format!("{view}.lock"))).map_err(failed)?;
++    if let Err(error) = lock.try_lock() {
++        return Err(Failure::source(match error {
++            fs::TryLockError::WouldBlock => format!(
++                "another process keeps this view: its state in {} is locked",
++                directory.display()
++            ),
++            fs::TryLockError::Error(error) => format!("{}: {error}", directory.display()),
++        }));
++    }
++    let location = directory.join(format!("{view}.db")).display().to_string();
++    let target = Target {
++        package: "sqlite".to_string(),
++        options: Options::at(&location).with("table", "state"),
++    };
++    let mut state = in_database(workspace, target, view)?;
++    state.lock = Some(lock);
++    Ok(state)
++}
++
++fn in_database(workspace: &Workspace, mut target: Target, view: &str) -> Result<State> {
++    if target.options.text("table").is_none() {
++        let table = format!("nq_state_{view}");
++        target.options = target.options.with("table", table);
++    }
++    let package = write::package(workspace, &target)?;
++    let replica = package.keep(target.options.clone())?;
++    let table = target.options.remove("table");
++    let table = table.and_then(|t| t.as_str().map(str::to_string));
++    let table = table.ok_or_else(|| Failure::source("state: 'table' is a name"))?;
++    let options = target.options;
++    let read = move || rows(package.open(options.clone(), &Context::none())?, &table);
++    Ok(State {
++        store: Box::new(Replicated::new(replica, read)),
++        lock: None,
++    })
++}
++
++/// The rows of `table` of a database, the fields in the order a state has them.
++fn rows(
++    database: nql::package::Source,
++    table: &str,
++) -> std::result::Result<Vec<Value>, PackageError> {
++    let missing = || PackageError(format!("no table '{table}' with a view's state"));
++    let record = database.ty.kind.as_struct().ok_or_else(missing)?;
++    let link = record.link(table).ok_or_else(missing)?;
++    let fields = &nql::types::ty::struct_element(&link.ty).fields;
++    let places = ["node", "key", "value"].map(|name| fields.iter().position(|f| f.name == name));
++    let [Some(node), Some(key), Some(value)] = places else {
++        return Err(missing());
++    };
++    let rows = link
++        .reader
++        .read(&[Vec::new()], &Request::default(), &Run::new())?
++        .collect_rows()?;
++    Ok(rows
++        .into_iter()
++        .map(|row| match row {
++            Value::Struct(mut cells) => {
++                let mut take = |at: usize| std::mem::replace(&mut cells[at], Value::Null);
++                Value::Struct(vec![take(node), take(key), take(value)])
++            }
++            other => other,
++        })
++        .collect())
++}
++
++/// What `nq.yaml` says of the sources that `query` reads: what of them a state
++/// belongs to. Empty without a configuration, where their readers say it.
++pub fn source_facts(workspace: &Workspace, query: &str) -> Vec<(String, String)> {
++    let Some(config) = &workspace.config else {
++        return Vec::new();
++    };
++    let mut refs = Refs::default();
++    let mut texts = vec![query.to_string()];
++    let mut seen = HashSet::new();
++    let mut facts = Vec::new();
++    while let Some(text) = texts.pop() {
++        if let Ok(ast) = parse(&text) {
++            refs.add(&ast);
++        }
++        let new: Vec<String> = refs.names.difference(&seen).cloned().collect();
++        for name in new {
++            seen.insert(name.clone());
++            if let Some(query) = config.queries.get(&name) {
++                texts.push(query.value.clone());
++            }
++        }
++    }
++    for name in BTreeSet::from_iter(seen) {
++        if let Some(source) = config.sources.get(&name) {
++            let written = match &source.value {
++                Place::Location(location) => location.clone(),
++                Place::Options(options) => serde_json::to_string(options).expect("options as JSON"),
++            };
++            facts.push((format!("source '{name}'"), written));
++        }
++    }
++    facts
++}
+diff --git a/rust/crates/nq/src/views.rs b/rust/crates/nq/src/views.rs
+index 1aae104..7c9be29 100644
+--- a/rust/crates/nq/src/views.rs
++++ b/rust/crates/nq/src/views.rs
+@@ -9,7 +9,8 @@ use crate::args::Args;
+ use crate::config::Place;
+ use crate::failure::{Failure, Result};
+ use crate::inputs::Target;
+-use crate::keep::{duration, keep, Keeper, EVERY};
++use crate::keep::{keep, Every, Keeper};
++use crate::state;
+ use crate::workspace::Workspace;
+ use crate::write;
+ 
+@@ -35,15 +36,24 @@ fn target(workspace: &Workspace, key: &str, line: u64, to: &Place) -> Result<Tar
+     workspace.place(key, line, to)
+ }
+ 
+-fn job(workspace: &mut Workspace, name: &str) -> Result<Job> {
++fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
+     let config = workspace.config.as_ref().expect("views are configured");
+     let entry = &config.views[name];
+     let (line, key) = (entry.line, format!("views.{name}"));
+     let to = entry.value.to.clone();
+     let every = match &entry.value.every {
+-        Some(text) => duration(text)
+-            .ok_or_else(|| config.fail(line, &key, format!("every: a time as 1s, not '{text}'")))?,
+-        None => EVERY,
++        Some(text) => Some(Every::parse(text).ok_or_else(|| {
++            let message = format!("every: a time as 1s, or commit, not '{text}'");
++            config.fail(line, &key, message)
++        })?),
++        None => None,
++    };
++    let (every, each_commit) = Every::split(every);
++    // Its own `state:`, or the file's.
++    let state = match (&entry.value.state, &config.state) {
++        (Some(place), _) => Some((place.clone(), format!("{key}.state"), line)),
++        (None, Some(all)) => Some((all.value.clone(), "state".to_string(), all.line)),
++        (None, None) => None,
+     };
+ 
+     // The query: one of `queries`, or written here.
+@@ -60,10 +70,18 @@ fn job(workspace: &mut Workspace, name: &str) -> Result<Job> {
+ 
+     let target = target(workspace, &key, line, &to)?;
+     let package = write::package(workspace, &target)?;
+-    let keeper = Keeper::new(package, target.options, every).map_err(|mut failure| {
++    let rows = prepared.rows_only_come();
++    let mut keeper = Keeper::new(package, target.options, every, rows).map_err(|mut failure| {
+         failure.message = format!("to: {}", failure.message);
+         failure
+     })?;
++    if let Some((place, key, line)) = state {
++        if prepared.can_change() {
++            keeper.state = Some(state::open(workspace, &place, &key, line, name)?);
++            keeper.facts = state::source_facts(workspace, &query);
++        }
++    }
++    (keeper.rebuild, keeper.each_commit) = (rebuild, each_commit);
+     Ok(Job {
+         name: name.to_string(),
+         prepared,
+@@ -104,7 +122,7 @@ pub fn run(args: &Args) -> Result<()> {
+     let mut jobs = Vec::new();
+     let mut codes = Vec::new();
+     for name in &names {
+-        match job(&mut workspace, name) {
++        match job(&mut workspace, name, args.rebuild) {
+             Ok(job) => jobs.push(job),
+             Err(failure) => codes.push(report(name, &failure)),
+         }
+diff --git a/rust/crates/nq/tests/restart.rs b/rust/crates/nq/tests/restart.rs
+new file mode 100644
+index 0000000..2b9456a
+--- /dev/null
++++ b/rust/crates/nq/tests/restart.rs
+@@ -0,0 +1,300 @@
++//! `nq run` with a state, killed with SIGKILL at random moments while its
++//! sources grow: after the last start every place holds what the query gives,
++//! no row twice, and a change log read from its start says one sequence.
++
++use std::fs::{self, OpenOptions};
++use std::io::{BufRead, BufReader, Write};
++use std::path::{Path, PathBuf};
++use std::process::{ChildStderr, Command, Output, Stdio};
++use std::sync::mpsc::{channel, Receiver};
++use std::thread;
++use std::time::Duration;
++
++const NQ: &str = env!("CARGO_BIN_EXE_nq");
++
++const QUERIES: [(&str, &str); 3] = [
++    ("plain", "orders[total > 20].{id, total}"),
++    (
++        "grouped",
++        "group(orders, by: {customer}).{customer, n: count(value), total: sum(value.total)}",
++    ),
++    (
++        "joined",
++        "customers.{me: id, name, spent: sum(orders[customer = me].total)}",
++    ),
++];
++
++struct Rng(u64);
++
++impl Rng {
++    fn below(&mut self, n: u64) -> u64 {
++        self.0 ^= self.0 << 13;
++        self.0 ^= self.0 >> 7;
++        self.0 ^= self.0 << 17;
++        self.0 % n
++    }
++}
++
++fn directory(name: &str) -> PathBuf {
++    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
++        .join("restart")
++        .join(name);
++    let _ = fs::remove_dir_all(&path);
++    fs::create_dir_all(&path).expect("a directory");
++    path
++}
++
++/// The sources and the views: each query into a table, a file of lines and a
++/// log of changes.
++fn configure(directory: &Path, state: &str) {
++    let mut text = String::from(
++        "sources:
++  orders: {package: json, location: orders.ndjson, type: \"struct(id: int, customer: int, total: int)\"}
++  customers: {package: json, location: customers.ndjson, type: \"struct(id: int, name: text)\"}
++",
++    );
++    text.push_str(&format!("state: {state}\nviews:\n"));
++    for (name, query) in QUERIES {
++        for (place, to) in [
++            ("table", format!("\"sqlite:views.db?table={name}\"")),
++            ("lines", format!("{name}.ndjson")),
++            ("log", format!("{name}.changes")),
++        ] {
++            text.push_str(&format!(
++                "  {name}_{place}:\n    query: '{query}'\n    to: {to}\n"
++            ));
++        }
++    }
++    fs::write(directory.join("nq.yaml"), text).expect("nq.yaml");
++}
++
++fn append(directory: &Path, file: &str, lines: &str) {
++    let file = OpenOptions::new()
++        .create(true)
++        .append(true)
++        .open(directory.join(file));
++    file.expect("a source")
++        .write_all(lines.as_bytes())
++        .expect("lines appended");
++}
++
++/// A few new rows of the sources.
++fn grow(directory: &Path, rng: &mut Rng, next: &mut u64) {
++    let mut orders = String::new();
++    for _ in 0..rng.below(20) {
++        *next += 1;
++        let (customer, total) = (rng.below(8), rng.below(50));
++        orders.push_str(&format!(
++            "{{\"id\":{next},\"customer\":{customer},\"total\":{total}}}\n"
++        ));
++    }
++    append(directory, "orders.ndjson", &orders);
++    if rng.below(5) == 0 {
++        *next += 1;
++        let id = rng.below(8);
++        let customer = format!("{{\"id\":{id},\"name\":\"c{next}\"}}\n");
++        append(directory, "customers.ndjson", &customer);
++    }
++}
++
++fn nq(directory: &Path, args: &[&str]) -> Output {
++    Command::new(NQ)
++        .args(args)
++        .current_dir(directory)
++        .stdin(Stdio::null())
++        .output()
++        .expect("nq runs")
++}
++
++/// The rows a query of `nq` gives, one of JSON each.
++fn rows(directory: &Path, args: &[&str]) -> Vec<String> {
++    let output = nq(directory, args);
++    let said = String::from_utf8_lossy(&output.stderr);
++    assert!(output.status.success(), "{args:?}: {said}");
++    let out = String::from_utf8(output.stdout).expect("text");
++    out.lines().map(str::to_string).collect()
++}
++
++fn sorted(mut rows: Vec<String>) -> Vec<String> {
++    rows.sort();
++    rows
++}
++
++/// A log has one header, and its messages count up from 0.
++fn one_sequence(path: &Path) {
++    let text = fs::read_to_string(path).expect("the log");
++    let mut next = 0;
++    for (number, line) in text.lines().enumerate() {
++        let line: serde_json::Value = serde_json::from_str(line).expect("a line of JSON");
++        if number == 0 {
++            assert!(line["stream"].is_string(), "{line}");
++            continue;
++        }
++        assert!(line.get("stream").is_none(), "a second header: {line}");
++        assert_eq!(line["n"], next, "{}: line {number}", path.display());
++        // A value in parts is one message.
++        if line["more"] != true {
++            next += 1;
++        }
++    }
++}
++
++fn check(directory: &Path) {
++    let output = nq(directory, &["run", "--once"]);
++    let said = String::from_utf8_lossy(&output.stderr);
++    assert!(output.status.success(), "the last run: {said}");
++    for (name, query) in QUERIES {
++        let run = rows(directory, &[query, "-t", "ndjson"]);
++        let table = format!("it.{name}.{{*}}");
++        let table = rows(directory, &[&table, "views.db", "-t", "ndjson"]);
++        let without_id = |row: &String| {
++            let mut row: serde_json::Value = serde_json::from_str(row).expect("a row");
++            row.as_object_mut().expect("a struct").remove("nq_id");
++            row
++        };
++        let as_values = |rows: &[String]| {
++            let rows = rows.iter().map(|row| without_id(row).to_string());
++            sorted(rows.collect())
++        };
++        assert_eq!(as_values(&table), as_values(&run), "{name}: the table");
++
++        let lines = fs::read_to_string(directory.join(format!("{name}.ndjson")));
++        let lines: Vec<String> = lines.expect("lines").lines().map(str::to_string).collect();
++        assert_eq!(as_values(&lines), as_values(&run), "{name}: the lines");
++        assert_eq!(lines.len(), run.len(), "{name}: the lines");
++
++        let log = format!("{name}.changes");
++        let value = rows(directory, &["it", &log, "-t", "ndjson"]);
++        assert_eq!(as_values(&value), as_values(&run), "{name}: the log");
++        one_sequence(&directory.join(log));
++    }
++}
++
++const VIEWS: u64 = 9;
++
++fn lines_of(stderr: ChildStderr) -> Receiver<String> {
++    let (send, receive) = channel();
++    thread::spawn(move || {
++        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
++            if send.send(line).is_err() {
++                return;
++            }
++        }
++    });
++    receive
++}
++
++/// Kills `nq run` `kills` times at random moments while the sources grow.
++fn killed(name: &str, state: &str, seed: u64, kills: u32) {
++    let directory = directory(name);
++    configure(&directory, state);
++    let mut rng = Rng(seed);
++    let mut next = 0;
++    append(&directory, "orders.ndjson", "");
++    append(
++        &directory,
++        "customers.ndjson",
++        "{\"id\":1,\"name\":\"ann\"}\n",
++    );
++    grow(&directory, &mut rng, &mut next);
++
++    for _ in 0..kills {
++        let mut child = Command::new(NQ)
++            .args(["run"])
++            .current_dir(&directory)
++            .stdin(Stdio::null())
++            .stdout(Stdio::null())
++            .stderr(Stdio::piped())
++            .spawn()
++            .expect("nq starts");
++        let said = lines_of(child.stderr.take().expect("piped"));
++
++        // Killed at a random moment: while it starts, or once some of its views
++        // are up to date and the sources grow.
++        let up = rng.below(VIEWS + 1);
++        let mut heard = Vec::new();
++        while heard.len() < up as usize {
++            match said.recv_timeout(Duration::from_secs(30)) {
++                Ok(line) if line.ends_with("up to date") => heard.push(line),
++                Ok(line) => panic!("nq said: {line}"),
++                Err(error) => panic!("after {heard:?}: {error}"),
++            }
++        }
++        for _ in 0..rng.below(8) {
++            thread::sleep(Duration::from_millis(rng.below(25)));
++            grow(&directory, &mut rng, &mut next);
++        }
++        thread::sleep(Duration::from_millis(rng.below(30)));
++        if let Some(status) = child.try_wait().expect("a child") {
++            let said: Vec<String> = said.iter().collect();
++            panic!("nq ended on its own, {status}: {said:?}");
++        }
++        child.kill().expect("killed");
++        child.wait().expect("ended");
++        grow(&directory, &mut rng, &mut next);
++    }
++    check(&directory);
++}
++
++#[test]
++fn killed_with_a_directory_of_state() {
++    for seed in [3, 4] {
++        killed(&format!("directory{seed}"), ".nq/state", seed, 25);
++    }
++}
++
++#[test]
++fn killed_with_the_state_in_a_database() {
++    killed("database", "{package: sqlite, path: state.db}", 5, 25);
++}
++
++#[test]
++fn a_second_process_and_another_query_are_refused() {
++    let directory = directory("refused");
++    configure(&directory, ".nq/state");
++    append(
++        &directory,
++        "customers.ndjson",
++        "{\"id\":1,\"name\":\"ann\"}\n",
++    );
++    append(
++        &directory,
++        "orders.ndjson",
++        "{\"id\":1,\"customer\":1,\"total\":30}\n",
++    );
++    let mut first = Command::new(NQ)
++        .args(["run", "plain_table"])
++        .current_dir(&directory)
++        .stdin(Stdio::null())
++        .stderr(Stdio::null())
++        .spawn()
++        .expect("nq starts");
++    let lock = directory.join(".nq/state/plain_table.db");
++    while !lock.exists() {
++        thread::sleep(Duration::from_millis(10));
++    }
++    let second = nq(&directory, &["run", "plain_table", "--once"]);
++    let said = String::from_utf8_lossy(&second.stderr);
++    assert!(!second.status.success());
++    assert!(said.contains("another process keeps this view"), "{said}");
++    first.kill().expect("killed");
++    first.wait().expect("ended");
++
++    let once = nq(&directory, &["run", "plain_table", "--once"]);
++    assert!(once.status.success());
++    let text = fs::read_to_string(directory.join("nq.yaml")).expect("nq.yaml");
++    fs::write(
++        directory.join("nq.yaml"),
++        text.replace("total > 20", "total > 2"),
++    )
++    .expect("nq.yaml");
++    let other = nq(&directory, &["run", "plain_table", "--once"]);
++    let said = String::from_utf8_lossy(&other.stderr);
++    assert!(!other.status.success());
++    assert!(said.contains("the query was `"), "{said}");
++    assert!(said.contains("--rebuild"), "{said}");
++    let rebuilt = nq(&directory, &["run", "plain_table", "--once", "--rebuild"]);
++    assert!(rebuilt.status.success());
++    let kept = nq(&directory, &["run", "plain_table", "--once"]);
++    assert!(kept.status.success());
++}
+diff --git a/rust/crates/nql-json/src/keep.rs b/rust/crates/nql-json/src/keep.rs
+new file mode 100644
+index 0000000..82e7af6
+--- /dev/null
++++ b/rust/crates/nql-json/src/keep.rs
+@@ -0,0 +1,218 @@
++//! A file of lines that rows are appended to, for a result whose rows only
++//! come.
++//!
++//! Beside `x.ndjson` is `x.ndjson.nq`: the positions the rows are at and the
++//! length of the file that holds them, written anew after each append. What a
++//! stop in between left behind that length is cut off.
++
++use std::fs::{self, File, OpenOptions};
++use std::io::{self, Write};
++use std::path::PathBuf;
++
++use nql::change::bytes::{decode, encode};
++use nql::change::{Change, Entry, Held};
++use nql::package::prelude::*;
++use nql::package::Result;
++use nql::types::element::Kind;
++
++use crate::write::{to_json, Style};
++
++/// What the file beside says.
++struct Mark {
++    length: u64,
++    at: Value,
++    ty: String,
++}
++
++pub(crate) struct Lines {
++    path: PathBuf,
++    /// As it was written, for messages.
++    name: String,
++    row: Option<NqlType>,
++    /// The type as the mark has it.
++    ty: String,
++    file: Option<File>,
++    length: u64,
++    written: u64,
++}
++
++impl Lines {
++    pub fn new(path: PathBuf, name: String) -> Lines {
++        Lines {
++            path,
++            name,
++            row: None,
++            ty: String::new(),
++            file: None,
++            length: 0,
++            written: 0,
++        }
++    }
++
++    fn failed(&self) -> impl Fn(io::Error) -> PackageError + '_ {
++        |error| PackageError::new(format!("writing {}: {error}", self.name))
++    }
++
++    fn mark_path(&self) -> PathBuf {
++        let mut name = self.path.clone().into_os_string();
++        name.push(".nq");
++        name.into()
++    }
++
++    fn mark(&self) -> Result<Option<Mark>> {
++        let bytes = match fs::read(self.mark_path()) {
++            Ok(bytes) => bytes,
++            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
++            Err(error) => return Err(self.failed()(error)),
++        };
++        let mark = decode(&bytes, |r| {
++            Some(Mark {
++                length: r.number()?,
++                at: r.value()?,
++                ty: String::from_utf8(r.bytes()?.to_vec()).ok()?,
++            })
++        });
++        Ok(mark)
++    }
++
++    fn set_mark(&self, at: &Positions) -> Result<()> {
++        let bytes = encode(|w| {
++            w.number(self.length);
++            w.value(at);
++            w.bytes(self.ty.as_bytes());
++        });
++        let (atomic, mut file) = AtomicFile::create(&self.mark_path()).map_err(self.failed())?;
++        file.write_all(&bytes).map_err(self.failed())?;
++        atomic.commit().map_err(self.failed())
++    }
++
++    fn line(&self, row: &Held, out: &mut String) -> Result<()> {
++        let ty = self.row.as_ref().expect("begin was called");
++        let line = to_json(ty, &row.to_value(), Style::Compact);
++        // As the writer does, which has no form for an error either.
++        if let Some(message) = error_in(&row.to_value()) {
++            return Err(PackageError::new(format!(
++                "cannot write an error value: {message}"
++            )));
++        }
++        out.push_str(&line);
++        out.push('\n');
++        Ok(())
++    }
++}
++
++fn error_in(value: &Value) -> Option<&str> {
++    match value {
++        Value::Error(message) => Some(message),
++        Value::Struct(values) | Value::List(values) => values.iter().find_map(error_in),
++        Value::Object(object) => object.iter().find_map(|(_, value)| error_in(value)),
++        _ => None,
++    }
++}
++
++impl Replica for Lines {
++    fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>> {
++        let row = match &shape.ty.kind {
++            Kind::List(list) if shape.grows => (*list.item).clone(),
++            _ => {
++                return Err(PackageError::new(format!(
++                    "{}: the rows of this result change; a file of lines holds rows that only come",
++                    self.name
++                )))
++            }
++        };
++        self.ty = nql::types::syntax::type_syntax(&row);
++        self.row = Some(row);
++
++        // What is there is gone on from only where the mark says all of it.
++        let Some(mark) = self.mark()? else {
++            return Ok(None);
++        };
++        let length = fs::metadata(&self.path).map(|m| m.len()).ok();
++        if mark.ty != self.ty || length.is_none_or(|length| length < mark.length) {
++            return Ok(None);
++        }
++        let file = OpenOptions::new().append(true).open(&self.path);
++        let file = file.map_err(self.failed())?;
++        file.set_len(mark.length).map_err(self.failed())?;
++        self.file = Some(file);
++        self.length = mark.length;
++        Ok(Some(mark.at))
++    }
++
++    fn reset(&mut self, value: &Held, at: &Positions) -> Result<()> {
++        let Held::List(rows) = value else {
++            return Err(PackageError::new(format!("{}: not a list", self.name)));
++        };
++        let mut text = String::new();
++        for row in rows.values() {
++            self.line(row, &mut text)?;
++        }
++        // Without a mark a stop from here on starts over.
++        self.file = None;
++        match fs::remove_file(self.mark_path()) {
++            Err(error) if error.kind() != io::ErrorKind::NotFound => {
++                return Err(self.failed()(error))
++            }
++            _ => {}
++        }
++        let (atomic, mut file) = AtomicFile::create(&self.path).map_err(self.failed())?;
++        file.write_all(text.as_bytes()).map_err(self.failed())?;
++        atomic.commit().map_err(self.failed())?;
++        let file = OpenOptions::new().append(true).open(&self.path);
++        self.file = Some(file.map_err(self.failed())?);
++        self.length = text.len() as u64;
++        self.written += rows.len() as u64;
++        self.set_mark(at)
++    }
++
++    fn apply(&mut self, change: Option<&Change>, at: &Positions) -> Result<()> {
++        let changes = |what: &str| {
++            PackageError::new(format!(
++                "{}: {what}; a file of lines holds rows that only come",
++                self.name
++            ))
++        };
++        let mut added = Vec::new();
++        match change {
++            None => {}
++            Some(Change::List(list)) => {
++                for (id, entry) in list.entries() {
++                    let Entry::Insert { place, value } = entry else {
++                        return Err(changes("a row of the result changed"));
++                    };
++                    added.push((place.as_ref().unwrap_or(id), value));
++                }
++            }
++            Some(_) => return Err(changes("the result was replaced")),
++        }
++        added.sort_by(|a, b| a.0.cmp(b.0));
++        let mut text = String::new();
++        for (_, row) in &added {
++            self.line(row, &mut text)?;
++        }
++
++        let Some(file) = &mut self.file else {
++            return Err(PackageError::new("a change before the value"));
++        };
++        // Another writer is told by the length.
++        if file.metadata().map(|m| m.len()).ok() != Some(self.length) {
++            return Err(PackageError::new(format!(
++                "{}: another writer has changed the file",
++                self.name
++            )));
++        }
++        file.write_all(text.as_bytes())
++            .map_err(|error| PackageError::new(format!("writing {}: {error}", self.name)))?;
++        self.length += text.len() as u64;
++        self.written += added.len() as u64;
++        self.set_mark(at)
++    }
++
++    fn finish(&mut self) -> Result<Written> {
++        Ok(Written {
++            rows: self.written,
++            to: Some(self.name.clone()),
++        })
++    }
++}
+diff --git a/rust/crates/nql-json/src/lib.rs b/rust/crates/nql-json/src/lib.rs
+index 4074087..21bc0ac 100644
+--- a/rust/crates/nql-json/src/lib.rs
++++ b/rust/crates/nql-json/src/lib.rs
+@@ -3,6 +3,7 @@
+ mod feed;
+ mod infer;
+ mod input;
++mod keep;
+ mod parse;
+ mod read;
+ mod write;
+@@ -125,4 +126,9 @@ impl Package for Json {
+     fn create(&self, options: Options) -> Result<Box<dyn Writer>> {
+         write::create(options)
+     }
++
++    fn keep(&self, options: Options) -> Result<Box<dyn Replica>> {
++        write::keep(options)?
++            .ok_or_else(|| PackageError::new("package 'json' does not keep values current"))
++    }
+ }
+diff --git a/rust/crates/nql-json/src/write.rs b/rust/crates/nql-json/src/write.rs
+index d01f94a..2ca5d1b 100644
+--- a/rust/crates/nql-json/src/write.rs
++++ b/rust/crates/nql-json/src/write.rs
+@@ -212,6 +212,24 @@ struct WriteOptions {
+     compact: bool,
+ }
+ 
++/// A file of lines that rows are appended to; None: the options name no file
++/// of lines that could be.
++pub(crate) fn keep(options: Options) -> Result<Option<Box<dyn Replica>>> {
++    let options: WriteOptions = options.parse()?;
++    let location = crate::location(options.location, options.path)?;
++    let Some(name) = location.filter(|l| l != "-") else {
++        return Ok(None);
++    };
++    let path = path_of(&name);
++    let extension = extension(&path);
++    let lines = options
++        .lines
++        .unwrap_or(matches!(extension.as_deref(), Some("ndjson" | "jsonl")));
++    let gzip = path.extension().is_some_and(|e| e == "gz");
++    let keeps = lines && !gzip;
++    Ok(keeps.then(|| Box::new(crate::keep::Lines::new(path, name)) as Box<dyn Replica>))
++}
++
+ pub(crate) fn create(options: Options) -> Result<Box<dyn Writer>> {
+     let options: WriteOptions = options.parse()?;
+     let location = crate::location(options.location, options.path)?;
 diff --git a/rust/crates/nql/src/change/bytes.rs b/rust/crates/nql/src/change/bytes.rs
 new file mode 100644
-index 0000000..33d4a6b
+index 0000000..a582b0f
 --- /dev/null
 +++ b/rust/crates/nql/src/change/bytes.rs
 @@ -0,0 +1,429 @@
@@ -280,9 +1576,9 @@ index 0000000..33d4a6b
 +        std::str::from_utf8(self.bytes()?).ok().map(Arc::from)
 +    }
 +
++    /// A key as it was written: its bytes are not looked through.
 +    pub fn key(&mut self) -> Option<Key> {
-+        let bytes = self.bytes()?;
-+        Key::from_bytes(bytes)
++        self.bytes().map(Key::stored)
 +    }
 +
 +    fn some_key(&mut self) -> Option<Option<Key>> {
@@ -337,7 +1633,7 @@ index 0000000..33d4a6b
 +            9 => Value::Struct(self.several(Self::value)?),
 +            10 => Value::List(self.several(Self::value)?),
 +            11 => {
-+                let found = self.key()?.decode().pop()?;
++                let found = Key::from_bytes(self.bytes()?)?.decode().pop()?;
 +                matches!(found, Value::Type(_)).then_some(found)?
 +            }
 +            12 => {
@@ -433,6 +1729,23 @@ index 0000000..33d4a6b
 +    let found = read(&mut reader)?;
 +    reader.is_done().then_some(found)
 +}
+diff --git a/rust/crates/nql/src/change/key.rs b/rust/crates/nql/src/change/key.rs
+index abd8bf2..797bb63 100644
+--- a/rust/crates/nql/src/change/key.rs
++++ b/rust/crates/nql/src/change/key.rs
+@@ -144,6 +144,12 @@ impl Key {
+         super::decode::is_key(bytes).then(|| Key(bytes.into()))
+     }
+ 
++    /// The key of bytes that were a key's, as stored: not looked through, since
++    /// a sort's keys are not ones [`from_bytes`](Key::from_bytes) takes.
++    pub(crate) fn stored(bytes: &[u8]) -> Key {
++        Key(bytes.into())
++    }
++
+     /// The key split into keys of one component each.
+     pub fn components(&self) -> Vec<Key> {
+         let mut reader = Reader::new(&self.0);
 diff --git a/rust/crates/nql/src/change/mod.rs b/rust/crates/nql/src/change/mod.rs
 index b9424ef..eeb2f28 100644
 --- a/rust/crates/nql/src/change/mod.rs
@@ -555,7 +1868,7 @@ index 12f97d7..9edc948 100644
  mod laws;
  mod units;
 diff --git a/rust/crates/nql/src/maintain/errors.rs b/rust/crates/nql/src/maintain/errors.rs
-index dd1110f..4581d8e 100644
+index dd1110f..8654dcc 100644
 --- a/rust/crates/nql/src/maintain/errors.rs
 +++ b/rust/crates/nql/src/maintain/errors.rs
 @@ -18,6 +18,39 @@ impl Errors {
@@ -587,7 +1900,7 @@ index dd1110f..4581d8e 100644
 +                return None;
 +            };
 +            let path = path.iter().map(|key| match key {
-+                Value::Bytes(bytes) => Key::from_bytes(bytes),
++                Value::Bytes(bytes) => Some(Key::stored(bytes)),
 +                _ => None,
 +            });
 +            self.0.insert(path.collect::<Option<_>>()?, message.clone());
@@ -653,17 +1966,17 @@ index d094eb8..93cd815 100644
          self.ordered.begin();
          self.errors.begin();
 diff --git a/rust/crates/nql/src/maintain/rules/cast.rs b/rust/crates/nql/src/maintain/rules/cast.rs
-index 11b37bc..727718d 100644
+index 11b37bc..d6b3041 100644
 --- a/rust/crates/nql/src/maintain/rules/cast.rs
 +++ b/rust/crates/nql/src/maintain/rules/cast.rs
-@@ -4,6 +4,7 @@
- 
- use super::ordered::{changed_ids, Failures};
+@@ -6,6 +6,7 @@ use super::ordered::{changed_ids, Failures};
  use super::{diff, extend, rows, way, At, Forward, Look, Rule, Updated, When};
-+use crate::maintain::tables::Kept;
  use crate::change::{Change, Held, Key, Step};
  use crate::exec::cast_whole;
++use crate::maintain::tables::Kept;
  use crate::plan::catalog::Conversion;
+ use crate::plan::node::{NodeId, NodeKind, Plan};
+ use crate::types::element::Kind;
 @@ -180,6 +181,10 @@ impl Rule for ListCast {
          true
      }
@@ -866,7 +2179,7 @@ index 12a8d00..fc4fc95 100644
          self.positions.begin();
      }
 diff --git a/rust/crates/nql/src/maintain/rules/sort.rs b/rust/crates/nql/src/maintain/rules/sort.rs
-index a6444bc..dc31bd8 100644
+index a6444bc..789aa97 100644
 --- a/rust/crates/nql/src/maintain/rules/sort.rs
 +++ b/rust/crates/nql/src/maintain/rules/sort.rs
 @@ -6,7 +6,7 @@ use super::ordered::{changed_ids, Failures};
@@ -878,12 +2191,15 @@ index a6444bc..dc31bd8 100644
  use crate::plan::node::{NodeId, NodeKind, Plan};
  use crate::plan::ops::{Operation, SortKeys};
  use crate::types::value::Value;
-@@ -94,6 +94,10 @@ impl Rule for Sort {
+@@ -94,6 +94,13 @@ impl Rule for Sort {
          true
      }
  
 +    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
-+        vec![("order", Kept::Keys(&self.order))]
++        vec![
++            ("order", Kept::Keys(&self.order)),
++            ("errors", self.errors.kept()),
++        ]
 +    }
 +
      fn begin(&self) {
@@ -891,10 +2207,10 @@ index a6444bc..dc31bd8 100644
          self.errors.begin();
 diff --git a/rust/crates/nql/src/maintain/save.rs b/rust/crates/nql/src/maintain/save.rs
 new file mode 100644
-index 0000000..93a3f43
+index 0000000..11186dc
 --- /dev/null
 +++ b/rust/crates/nql/src/maintain/save.rs
-@@ -0,0 +1,269 @@
+@@ -0,0 +1,281 @@
 +//! What a view holds, as entries of one flat keyed list, so that it can be
 +//! stored and a view made from it in place of a first step.
 +//!
@@ -909,7 +2225,7 @@ index 0000000..93a3f43
 +
 +use std::collections::{BTreeMap, BTreeSet};
 +
-+use super::view::{SourceState, View};
++use super::view::{SourceId, SourceState, View};
 +use crate::change::bytes::{self, decode, encode};
 +use crate::change::{Change, Held, Key, Rows};
 +use crate::error::ExecutionError;
@@ -1097,7 +2413,8 @@ index 0000000..93a3f43
 +        entries: impl IntoIterator<Item = (String, Vec<u8>, Vec<u8>)>,
 +    ) -> Result<(), ExecutionError> {
 +        assert_eq!(self.steps, 0, "a view is loaded before its first step");
-+        let mut rows: Vec<Vec<(Key, Key, Held)>> = self.sources.iter().map(|_| Vec::new()).collect();
++        let mut rows: Vec<Vec<(Key, Key, Held)>> =
++            self.sources.iter().map(|_| Vec::new()).collect();
 +        let mut wholes: BTreeMap<usize, Held> = BTreeMap::new();
 +        let mut tables: BTreeMap<String, _> = BTreeMap::new();
 +        for &node in &self.order {
@@ -1107,7 +2424,7 @@ index 0000000..93a3f43
 +        }
 +
 +        for (node, key, value) in entries {
-+            let key = Key::from_bytes(&key).ok_or_else(|| unfit(format!("a key of {node}")))?;
++            let key = Key::stored(&key);
 +            let bad = || unfit(format!("an entry of {node}"));
 +            if let Some(source) = node.strip_prefix('s') {
 +                let (index, whole) = match source.strip_suffix(".whole") {
@@ -1159,13 +2476,24 @@ index 0000000..93a3f43
 +        Ok(())
 +    }
 +
-+    /// The rows the source `id` holds, by their ids.
-+    pub fn source_value(&self, id: super::SourceId) -> &Held {
++    /// What the source `id` holds, as the view has it.
++    pub fn source_value(&self, id: SourceId) -> &Held {
 +        &self.sources[id.0].value
++    }
++
++    /// Reads the source `id` whole, as the first step does: for one that has no
++    /// log, in a view that was loaded.
++    pub fn read_source(&self, id: SourceId) -> Result<Held, ExecutionError> {
++        self.read(&self.sources[id.0])
++    }
++
++    /// Whether the result holds an error.
++    pub fn is_error(&self) -> bool {
++        self.errors.first().is_some()
 +    }
 +}
 diff --git a/rust/crates/nql/src/maintain/tables.rs b/rust/crates/nql/src/maintain/tables.rs
-index f2073e3..8a802c7 100644
+index f2073e3..354390e 100644
 --- a/rust/crates/nql/src/maintain/tables.rs
 +++ b/rust/crates/nql/src/maintain/tables.rs
 @@ -2,10 +2,13 @@
@@ -1301,7 +2629,7 @@ index f2073e3..8a802c7 100644
 +    /// Puts an entry back; None where `value` is none of this table's.
 +    pub fn load(&self, key: Key, value: Value) -> Option<()> {
 +        match (self, value) {
-+            (Kept::Keys(table), Value::Bytes(bytes)) => table.insert(key, Key::from_bytes(&bytes)?),
++            (Kept::Keys(table), Value::Bytes(bytes)) => table.insert(key, Key::stored(&bytes)),
 +            (Kept::Values(table), value) => table.insert(key, value),
 +            (Kept::Counts(table), Value::Int(count)) => {
 +                table.insert(key, usize::try_from(count).ok()?);
@@ -1319,7 +2647,7 @@ index f2073e3..8a802c7 100644
  pub(crate) fn path_key(ids: &[Key]) -> Key {
      ids.iter().fold(Key::empty(), |path, id| path.join(id))
 diff --git a/rust/crates/nql/src/maintain/view.rs b/rust/crates/nql/src/maintain/view.rs
-index 15aa72f..90bbb1a 100644
+index 15aa72f..edcd048 100644
 --- a/rust/crates/nql/src/maintain/view.rs
 +++ b/rust/crates/nql/src/maintain/view.rs
 @@ -5,6 +5,7 @@ use std::sync::Arc;
@@ -1368,6 +2696,32 @@ index 15aa72f..90bbb1a 100644
              failed: None,
          })
      }
+@@ -222,6 +228,10 @@ impl View {
+         look.get(self.root, &way(&[]), When::After)
+     }
+ 
++    pub(super) fn read(&self, state: &SourceState) -> Result<Held, ExecutionError> {
++        read(&self.catalog, state)
++    }
++
+     pub(super) fn look(&self) -> Look<'_> {
+         Look::new(&self.plan, &self.catalog, &self.rules, &self.sources)
+     }
+@@ -316,12 +326,8 @@ impl View {
+                 if given.contains(&SourceId(index)) {
+                     continue;
+                 }
+-                let source = Source {
+-                    ty: state.ty.clone(),
+-                    reader: state.reader.clone(),
+-                };
+-                let value = Executor::new(&self.catalog).scan(&source, &Request::default())?;
+-                state.value = Held::new(value, &state.ty);
++                let value = read(&self.catalog, state)?;
++                state.value = value;
+             }
+         }
+         for state in &mut self.sources {
 @@ -347,6 +353,9 @@ impl View {
              };
              state.value = apply(&state.value, &change)
@@ -1378,7 +2732,24 @@ index 15aa72f..90bbb1a 100644
              state.change = match state.change.take() {
                  Some(earlier) => earlier.then(change),
                  None => Some(change),
-@@ -377,6 +386,7 @@ fn register(
+@@ -356,6 +365,16 @@ impl View {
+     }
+ }
+ 
++/// The value of a source as it is.
++fn read(catalog: &SchemaCatalog, state: &SourceState) -> Result<Held, ExecutionError> {
++    let source = Source {
++        ty: state.ty.clone(),
++        reader: state.reader.clone(),
++    };
++    let value = Executor::new(catalog).scan(&source, &Request::default())?;
++    Ok(Held::new(value, &state.ty))
++}
++
+ /// The source read by `reader`, registered once.
+ fn register(
+     sources: &mut Vec<SourceState>,
+@@ -377,6 +396,7 @@ fn register(
          value: nothing.clone(),
          before: nothing,
          change: None,
@@ -1386,6 +2757,1035 @@ index 15aa72f..90bbb1a 100644
      });
      SourceId(sources.len() - 1)
  }
+diff --git a/rust/crates/nql/src/package/mod.rs b/rust/crates/nql/src/package/mod.rs
+index 559a78e..35dd331 100644
+--- a/rust/crates/nql/src/package/mod.rs
++++ b/rust/crates/nql/src/package/mod.rs
+@@ -20,6 +20,7 @@ mod options;
+ mod record;
+ mod replica;
+ mod request;
++mod state;
+ pub mod testing;
+ 
+ use std::any::Any;
+@@ -38,6 +39,7 @@ pub use options::{expand_environment, redact, Options};
+ pub use record::{field, list, optional, primitive, record, LinkDef, Links, Record};
+ pub use replica::{Positions, Replica, Rewritten, Shape};
+ pub use request::{Accept, Aggregation, Direction, Limit, Request, RowExpr};
++pub use state::{state_shape, Replicated, StateStore};
+ 
+ use crate::types::element::PrimitiveType;
+ use crate::types::ty::NqlType;
+diff --git a/rust/crates/nql/src/package/state.rs b/rust/crates/nql/src/package/state.rs
+new file mode 100644
+index 0000000..5711862
+--- /dev/null
++++ b/rust/crates/nql/src/package/state.rs
+@@ -0,0 +1,173 @@
++//! Where a view's state is kept: a flat keyed list, in any place that can
++//! keep one and be read back.
++//!
++//! The list is `list(struct(node: text, key: bytes, value: bytes))`, keyed by
++//! `node` and `key`.
++
++use std::collections::HashSet;
++use std::sync::Arc;
++
++use super::{field, list, primitive, record, PackageError, Positions, Replica, Result, Shape};
++use crate::change::{Change, Entry, Held, Key, ListChange, Rows};
++use crate::maintain;
++use crate::types::element::PrimitiveType;
++use crate::types::value::{Object, Value};
++
++/// The state of one view.
++pub trait StateStore: Send {
++    /// Every entry there is: its node, key and value.
++    fn load(&mut self) -> Result<Vec<(String, Vec<u8>, Vec<u8>)>>;
++
++    /// Writes the entries that differ, after [`load`](StateStore::load): all of
++    /// them or none. Fails where another writer has moved the state on since.
++    fn commit(&mut self, changes: Vec<maintain::Entry>) -> Result<()>;
++}
++
++/// The shape a [`Replica`] that holds a state is given.
++pub fn state_shape() -> Shape {
++    let text = |name: &str, ty: &str| field(name, primitive(&PrimitiveType::new(ty)));
++    let fields = vec![
++        text("node", "text"),
++        text("key", "bytes"),
++        text("value", "bytes"),
++    ];
++    Shape {
++        ty: list(record("entry", fields).ty()),
++        key: Some(vec!["node".to_string(), "key".to_string()]),
++        grows: false,
++    }
++}
++
++fn id(node: &str, key: &[u8]) -> Key {
++    Key::of(&[&Value::Text(node.into()), &Value::Bytes(key.into())])
++}
++
++fn row(node: &str, key: &[u8], value: Vec<u8>) -> Held {
++    let fields = [
++        Value::Text(node.into()),
++        Value::Bytes(key.into()),
++        Value::Bytes(value.into()),
++    ];
++    Held::Struct(fields.into_iter().map(Held::Value).collect())
++}
++
++type Read = dyn FnMut() -> Result<Vec<Value>> + Send;
++
++/// A state in a place that a [`Replica`] writes, read back by `read`, which
++/// gives the rows with the fields in the order of [`state_shape`].
++pub struct Replicated {
++    replica: Box<dyn Replica>,
++    read: Box<Read>,
++    /// The ids of the entries that are there.
++    known: HashSet<Key>,
++    /// The commits made, which the replica is given as its position.
++    commits: i64,
++    /// Whether the replica holds a value that changes apply to.
++    whole: bool,
++}
++
++impl Replicated {
++    pub fn new(
++        replica: Box<dyn Replica>,
++        read: impl FnMut() -> Result<Vec<Value>> + Send + 'static,
++    ) -> Replicated {
++        Replicated {
++            replica,
++            read: Box::new(read),
++            known: HashSet::new(),
++            commits: 0,
++            whole: false,
++        }
++    }
++}
++
++fn not_a_state() -> PackageError {
++    PackageError::new("what is there is no state of a view")
++}
++
++impl StateStore for Replicated {
++    fn load(&mut self) -> Result<Vec<(String, Vec<u8>, Vec<u8>)>> {
++        self.known.clear();
++        let at = self.replica.begin(&state_shape())?;
++        self.whole = at.is_some();
++        let Some(at) = at else {
++            return Ok(Vec::new());
++        };
++        let commits = match &at {
++            Value::Object(at) => at.get("commits"),
++            _ => None,
++        };
++        let Some(&Value::Int(commits)) = commits else {
++            return Err(not_a_state());
++        };
++        self.commits = commits;
++
++        let mut entries = Vec::new();
++        for row in (self.read)()? {
++            let Value::Struct(fields) = row else {
++                return Err(not_a_state());
++            };
++            let [Value::Text(node), Value::Bytes(key), Value::Bytes(value)] = fields.as_slice()
++            else {
++                return Err(not_a_state());
++            };
++            self.known.insert(id(node, key));
++            entries.push((node.to_string(), key.to_vec(), value.to_vec()));
++        }
++        Ok(entries)
++    }
++
++    fn commit(&mut self, changes: Vec<maintain::Entry>) -> Result<()> {
++        if changes.is_empty() {
++            return Ok(());
++        }
++        let mut entries = Vec::with_capacity(changes.len());
++        let mut known = Vec::with_capacity(changes.len());
++        for change in changes {
++            let at = id(&change.node, &change.key);
++            let there = self.known.contains(&at);
++            let entry = match change.value {
++                Some(value) if there => Entry::Update {
++                    place: None,
++                    change: Some(Change::Struct(vec![(
++                        2,
++                        Change::Set(Held::Value(Value::Bytes(value.into()))),
++                    )])),
++                },
++                Some(value) => Entry::Insert {
++                    place: None,
++                    value: row(&change.node, &change.key, value),
++                },
++                None if there => Entry::Remove,
++                None => continue,
++            };
++            known.push((at.clone(), !matches!(entry, Entry::Remove)));
++            entries.push((at, entry));
++        }
++
++        let commits = self.commits + 1;
++        let at: Positions = Value::Object(Arc::new(Object::from_pairs([(
++            "commits",
++            Value::Int(commits),
++        )])));
++        if self.whole {
++            let change = ListChange::build(entries);
++            self.replica.apply(change.as_ref(), &at)?;
++        } else {
++            let rows = entries.into_iter().filter_map(|(id, entry)| match entry {
++                Entry::Insert { value, .. } => Some((id.clone(), id, value)),
++                _ => None,
++            });
++            self.replica
++                .reset(&Held::List(Rows::from_keyed(rows)), &at)?;
++        }
++        (self.commits, self.whole) = (commits, true);
++        for (at, there) in known {
++            match there {
++                true => self.known.insert(at),
++                false => self.known.remove(&at),
++            };
++        }
++        Ok(())
++    }
++}
+diff --git a/rust/crates/nql/src/session/commits.rs b/rust/crates/nql/src/session/commits.rs
+index 5f2bc8b..bc2137f 100644
+--- a/rust/crates/nql/src/session/commits.rs
++++ b/rust/crates/nql/src/session/commits.rs
+@@ -28,6 +28,19 @@ impl Table {
+         }
+     }
+ 
++    /// Takes up the naming of rows where `value`, the source's, left it.
++    pub fn resume(&mut self, value: &Held) {
++        let (Names::Whole, Held::List(rows)) = (&self.names, value) else {
++            return;
++        };
++        for (id, _, _) in rows.iter() {
++            // The id is the whole row's key and a number among equal ones.
++            if let Some(whole) = id.untuple().and_then(|parts| parts.into_iter().next()) {
++                *self.equal.entry(whole).or_insert(0) += 1;
++            }
++        }
++    }
++
+     /// The value before the first rows: none.
+     pub fn empty(&self) -> Held {
+         match &self.ty.kind {
+diff --git a/rust/crates/nql/src/session/follow.rs b/rust/crates/nql/src/session/follow.rs
+index 76d7bcb..efbc0cb 100644
+--- a/rust/crates/nql/src/session/follow.rs
++++ b/rust/crates/nql/src/session/follow.rs
+@@ -54,9 +54,14 @@ struct Heard {
+     ended: bool,
+     /// The first rows are all here.
+     started: bool,
++    /// Gone on from a saved position: what comes are changes.
++    resumed: bool,
+     stored: Sender<Value>,
+ }
+ 
++/// A source without a log, in a view that was loaded: read once more.
++struct Reread(SourceId);
++
+ struct Followed {
+     id: SourceId,
+     table: Table,
+@@ -75,6 +80,18 @@ pub struct Following {
+     stop: Arc<AtomicBool>,
+     run: Run,
+     started: bool,
++    /// One step for each commit that has changes.
++    each_commit: bool,
++    /// The changes of resumed logs that came before the first step.
++    early: Vec<(SourceId, SourceChange)>,
++    /// What the first step of a loaded view reads again.
++    reread: Vec<Reread>,
++}
++
++/// What a view that was loaded goes on from.
++pub(super) struct Resume {
++    /// Each log's saved position, by its name.
++    pub positions: Value,
+ }
+ 
+ /// Reads one log until it ends, fails or nobody listens.
+@@ -152,17 +169,38 @@ impl Prepared {
+     /// Follows the query: opens the log of every source that has one. Sources
+     /// without are read once, by the first step. Cancelling `run` ends it.
+     pub fn follow(&self, run: Run) -> Result<Following, Error> {
++        let view = self.view()?;
++        self.follow_view(view, run, None)
++    }
++
++    /// A view of the query that has not stepped.
++    pub(super) fn view(&self) -> Result<View, Error> {
+         let (plan, root) = &self.as_built;
+-        let view = View::new(plan, *root, &self.catalog)?;
++        Ok(View::new(plan, *root, &self.catalog)?)
++    }
+ 
++    /// Follows `view`, which is of this query and, with `resume`, loaded.
++    pub(super) fn follow_view(
++        &self,
++        view: View,
++        run: Run,
++        resume: Option<Resume>,
++    ) -> Result<Following, Error> {
+         // The sources that change, by their log.
+         let mut sources = Vec::new();
+         let mut logs: Vec<(String, Feed, Vec<usize>, Vec<Wanted>)> = Vec::new();
++        let mut reread = Vec::new();
+         for source in view.sources() {
+             let Some(feed) = source.reader.feed() else {
++                if resume.is_some() {
++                    reread.push(Reread(source.id));
++                }
+                 continue;
+             };
+-            let table = Table::new(source.ty.clone(), feed.names.clone());
++            let mut table = Table::new(source.ty.clone(), feed.names.clone());
++            if resume.is_some() {
++                table.resume(view.source_value(source.id));
++            }
+             let at = sources.len();
+             let wanted = Wanted {
+                 table: feed.table.clone(),
+@@ -195,7 +233,13 @@ impl Prepared {
+         let stop = Arc::new(AtomicBool::new(false));
+         let mut heard = Vec::new();
+         for (index, (name, feed, tables, wanted)) in logs.into_iter().enumerate() {
+-            let opened = feed.log.open(&wanted, None, &run)?;
++            // Without a saved position the rows are read again, and compared.
++            let from = resume.as_ref().and_then(|resume| match &resume.positions {
++                Value::Object(positions) => positions.get(&name),
++                _ => None,
++            });
++            let opened = feed.log.open(&wanted, from, &run)?;
++            let (resumed, position) = (from.is_some(), from.cloned());
+             let (stored, asked) = channel();
+             let (send, stop) = (send.clone(), stop.clone());
+             thread::Builder::new()
+@@ -205,10 +249,11 @@ impl Prepared {
+             heard.push(Heard {
+                 name,
+                 tables,
+-                position: None,
++                position,
+                 caught_up: false,
+                 ended: false,
+-                started: false,
++                started: resumed,
++                resumed,
+                 stored,
+             });
+         }
+@@ -227,6 +272,9 @@ impl Prepared {
+             stop,
+             run,
+             started: false,
++            each_commit: false,
++            early: Vec::new(),
++            reread,
+         })
+     }
+ }
+@@ -237,6 +285,25 @@ impl Following {
+         &self.shape
+     }
+ 
++    pub(super) fn view_mut(&mut self) -> &mut View {
++        &mut self.view
++    }
++
++    /// Where every log is, by the name of its first source.
++    pub(super) fn positions(&self) -> Value {
++        let positions = self.logs.iter().filter_map(|log| {
++            let position = log.position.clone()?;
++            Some((log.name.clone(), position))
++        });
++        Value::Object(Arc::new(Object::from_pairs(positions)))
++    }
++
++    /// From now on a step takes at most one commit that has changes, so that
++    /// every state of a source's commits is given.
++    pub fn every_commit(&mut self) {
++        self.each_commit = true;
++    }
++
+     /// The whole result now; None before the first step.
+     pub fn value(&self) -> Option<Held> {
+         self.started.then(|| self.view.value())
+@@ -277,7 +344,16 @@ impl Following {
+             match next {
+                 Ok((log, commit)) => {
+                     taken += 1;
+-                    self.hear(log, commit?, &mut changes)?;
++                    let commit = commit?;
++                    // The first rows are gathered whole: only what comes after
++                    // them is taken a commit at a time.
++                    let alone = self.each_commit
++                        && !commit.changes.is_empty()
++                        && (self.started || self.logs[log].resumed);
++                    self.hear(log, commit, &mut changes)?;
++                    if alone {
++                        break;
++                    }
+                 }
+                 Err(RecvTimeoutError::Timeout) => {
+                     if taken > 0 || Instant::now() >= until {
+@@ -313,6 +389,10 @@ impl Following {
+                 changes.push((source.id, change));
+                 continue;
+             }
++            if log.resumed {
++                self.early.push((source.id, change));
++                continue;
++            }
+             source.first = match change {
+                 SourceChange::Value(value) => value,
+                 SourceChange::Change(change) => apply(&source.first, &change)
+@@ -340,7 +420,7 @@ impl Following {
+             if !self.logs.iter().all(|log| log.started) {
+                 return Ok(Moved::default());
+             }
+-            for log in &self.logs {
++            for log in self.logs.iter().filter(|log| !log.resumed) {
+                 let lacks = |&at: &usize| {
+                     let source = &self.sources[at];
+                     source.table.lacks(&source.first)
+@@ -350,11 +430,17 @@ impl Following {
+                     return Err(Error::new(ErrorKind::Package, message));
+                 }
+             }
+-            let firsts = self.sources.iter_mut().map(|source| {
+-                let first = std::mem::replace(&mut source.first, source.table.empty());
+-                (source.id, SourceChange::Value(first))
+-            });
+-            changes = firsts.collect();
++            changes = std::mem::take(&mut self.early);
++            for log in self.logs.iter().filter(|log| !log.resumed) {
++                for &at in &log.tables {
++                    let source = &mut self.sources[at];
++                    let first = std::mem::replace(&mut source.first, source.table.empty());
++                    changes.push((source.id, SourceChange::Value(first)));
++                }
++            }
++            for Reread(id) in std::mem::take(&mut self.reread) {
++                changes.push((id, SourceChange::Value(self.view.read_source(id)?)));
++            }
+             self.started = true;
+         } else if !heard {
+             return Ok(Moved {
+@@ -364,13 +450,9 @@ impl Following {
+             });
+         }
+         let stepped = self.view.step(changes)?;
+-        let positions = self.logs.iter().filter_map(|log| {
+-            let position = log.position.clone()?;
+-            Some((log.name.clone(), position))
+-        });
+         Ok(Moved {
+             change: stepped.change,
+-            positions: Some(Value::Object(Arc::new(Object::from_pairs(positions)))),
++            positions: Some(self.positions()),
+             caught_up,
+             ended,
+             error: stepped.error.map(Error::from),
+diff --git a/rust/crates/nql/src/session/identity.rs b/rust/crates/nql/src/session/identity.rs
+new file mode 100644
+index 0000000..6a81320
+--- /dev/null
++++ b/rust/crates/nql/src/session/identity.rs
+@@ -0,0 +1,68 @@
++//! What a saved state belongs to: the query, what it reads and how the plan
++//! reads it. A state of another is refused, saying what differs.
++
++use super::Prepared;
++use crate::maintain::View;
++use crate::package::{redact, Request};
++use crate::plan::format::{format_lqp, TypeFormatter};
++use crate::types::syntax::type_syntax;
++
++/// Facts by name, in the order they are compared.
++pub(super) type Identity = Vec<(String, String)>;
++
++/// `options` says what the sources are beyond their types; where it is empty,
++/// their readers do.
++pub(super) fn identity(prepared: &Prepared, view: &View, options: &[(String, String)]) -> Identity {
++    let mut facts = vec![("query".to_string(), prepared.query.clone())];
++    for source in view.sources() {
++        let name = source.name;
++        facts.push((
++            format!("type of the source '{name}'"),
++            type_syntax(source.ty),
++        ));
++        if let Some(feed) = source.reader.feed() {
++            facts.push((
++                format!("rows of the source '{name}'"),
++                format!("{:?}, only added: {}", feed.names, feed.grows),
++            ));
++        }
++        if options.is_empty() {
++            let described = source.reader.describe(&Request::default());
++            facts.push((format!("source '{name}'"), redact(&described)));
++        }
++    }
++    facts.extend(
++        options
++            .iter()
++            .map(|(name, value)| (name.clone(), redact(value))),
++    );
++    let (plan, root) = &prepared.as_built;
++    let plan = format_lqp(plan, *root, &mut TypeFormatter::new());
++    facts.push(("plan".to_string(), plan));
++    facts
++}
++
++/// The first fact that differs, said; None where the two are the same.
++pub(super) fn difference(saved: &[(String, String)], now: &[(String, String)]) -> Option<String> {
++    let of = |facts: &[(String, String)], name: &str| {
++        let found = facts.iter().find(|(n, _)| n == name);
++        found.map(|(_, value)| value.clone())
++    };
++    for (name, value) in now {
++        match of(saved, name) {
++            None => return Some(format!("the {name} was not there")),
++            Some(before) if before == *value => {}
++            Some(before) if name == "plan" => {
++                let changed = |(a, b): &(&str, &str)| a != b;
++                let line = before.lines().zip(value.lines()).find(changed);
++                return Some(match line {
++                    Some((a, b)) => format!("the plan differs: `{a}` is now `{b}`"),
++                    None => "the plan differs".to_string(),
++                });
++            }
++            Some(before) => return Some(format!("the {name} was `{before}` and is `{value}`")),
++        }
++    }
++    let gone = saved.iter().find(|(name, _)| of(now, name).is_none());
++    gone.map(|(name, _)| format!("the {name} is gone"))
++}
+diff --git a/rust/crates/nql/src/session/kept.rs b/rust/crates/nql/src/session/kept.rs
+new file mode 100644
+index 0000000..a606169
+--- /dev/null
++++ b/rust/crates/nql/src/session/kept.rs
+@@ -0,0 +1,468 @@
++//! A followed query kept in a place, and, with a state, one that goes on where
++//! it was after a restart, without losing or repeating anything.
++//!
++//! With a state, each commit is made in this order:
++//!
++//! 1. the state: what the view holds that differs, and with it the change of the
++//!    result, the positions of the sources and the position the place is to be
++//!    at after it, all or none;
++//! 2. the place: the change, and that position;
++//! 3. the sources' logs are told they may forget.
++//!
++//! So the place is at the state's position or at the one before it. Started
++//! again, a place at the one before is given the kept change; one at any other
++//! is written anew from the whole value.
++
++use std::sync::Arc;
++use std::time::{Duration, Instant};
++
++use super::follow::{Following, Moved, Resume};
++use super::identity::{difference, identity, Identity};
++use super::{session_error, Error, Prepared};
++use crate::change::bytes::{decode, encode, Reader, Writer};
++use crate::change::{Change, Held, Key};
++use crate::maintain::Entry;
++use crate::package::{Positions, Replica, Run, StateStore, Written};
++use crate::types::value::{Object, Value};
++
++/// The node of the state's entry that is about the whole view.
++const VIEW: &str = "view";
++/// The key of a place's position that no source has: it tells one commit from
++/// every other.
++const COMMIT: &str = "#";
++
++/// Where a followed query is kept, and how.
++pub struct Keeping {
++    pub place: Box<dyn Replica>,
++    /// Without one, a run starts over.
++    pub state: Option<Box<dyn StateStore>>,
++    /// With a state: the least time between two commits.
++    pub every: Duration,
++    /// One step, one commit of the state and one change of the place for each
++    /// commit of a source, none merged with the next; `every` is then not used.
++    pub each_commit: bool,
++    /// Forget what the state holds, and write the place anew.
++    pub rebuild: bool,
++    /// What the sources are beyond their types, as the caller knows them; empty:
++    /// as their readers say.
++    pub options: Vec<(String, String)>,
++}
++
++impl Keeping {
++    pub fn new(place: Box<dyn Replica>) -> Keeping {
++        Keeping {
++            place,
++            state: None,
++            every: Duration::ZERO,
++            each_commit: false,
++            rebuild: false,
++            options: Vec::new(),
++        }
++    }
++}
++
++/// What the place was last given.
++#[derive(Clone, Default)]
++struct Given {
++    before: Option<Positions>,
++    now: Option<Positions>,
++    /// The change from `before` to `now`, where it may be needed again.
++    change: Option<Change>,
++}
++
++/// The state's entry about the whole view.
++#[derive(Clone, Default)]
++struct Meta {
++    identity: Identity,
++    /// Where every log is, as the view holds it.
++    positions: Option<Positions>,
++    given: Given,
++    /// Names the state, and counts what the place was given.
++    name: String,
++    count: u64,
++}
++
++fn some(w: &mut Writer, value: Option<&Value>) {
++    match value {
++        Some(value) => {
++            w.number(1);
++            w.value(value);
++        }
++        None => w.number(0),
++    }
++}
++
++fn option(r: &mut Reader) -> Option<Option<Value>> {
++    match r.number()? {
++        0 => Some(None),
++        _ => r.value().map(Some),
++    }
++}
++
++fn text(r: &mut Reader) -> Option<String> {
++    String::from_utf8(r.bytes()?.to_vec()).ok()
++}
++
++impl Meta {
++    fn write(&self) -> Vec<u8> {
++        encode(|w| {
++            w.number(self.identity.len() as u64);
++            for (name, value) in &self.identity {
++                w.bytes(name.as_bytes());
++                w.bytes(value.as_bytes());
++            }
++            some(w, self.positions.as_ref());
++            some(w, self.given.before.as_ref());
++            some(w, self.given.now.as_ref());
++            match &self.given.change {
++                Some(change) => {
++                    w.number(1);
++                    w.change(change);
++                }
++                None => w.number(0),
++            }
++            w.bytes(self.name.as_bytes());
++            w.number(self.count);
++        })
++    }
++
++    fn read(bytes: &[u8]) -> Option<Meta> {
++        decode(bytes, |r| {
++            let count = r.number()?;
++            let identity = (0..count).map(|_| Some((text(r)?, text(r)?)));
++            let identity = identity.collect::<Option<_>>()?;
++            let positions = option(r)?;
++            let before = option(r)?;
++            let now = option(r)?;
++            let change = match r.number()? {
++                0 => None,
++                _ => Some(r.change()?),
++            };
++            Some(Meta {
++                identity,
++                positions,
++                given: Given {
++                    before,
++                    now,
++                    change,
++                },
++                name: text(r)?,
++                count: r.number()?,
++            })
++        })
++    }
++}
++
++/// Whether two positions say the same.
++fn same(a: Option<&Positions>, b: Option<&Positions>) -> bool {
++    a.map(Key::of_value) == b.map(Key::of_value)
++}
++
++/// `positions` without what tells the commits apart.
++fn of_logs(positions: &Positions) -> Positions {
++    match positions {
++        Value::Object(object) => {
++            let logs = object.iter().filter(|(name, _)| *name != COMMIT);
++            let logs = logs.map(|(name, at)| (name, at.clone()));
++            Value::Object(Arc::new(Object::from_pairs(logs)))
++        }
++        other => other.clone(),
++    }
++}
++
++/// A name no other state has.
++fn new_name() -> String {
++    let since = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
++    format!("{:x}.{:x}", since.as_nanos(), std::process::id())
++}
++
++/// A state and what was last written to it.
++struct Saved {
++    store: Box<dyn StateStore>,
++    meta: Meta,
++    /// The bytes of the meta entry that is stored.
++    written: Vec<u8>,
++    every: Duration,
++    committed: Instant,
++    /// A step was made since the last commit.
++    behind: bool,
++}
++
++/// A followed query kept in a place.
++pub struct Kept {
++    following: Following,
++    place: Box<dyn Replica>,
++    saved: Option<Saved>,
++    /// With a state: the changes since the last commit, as one.
++    buffered: Option<Change>,
++    /// Where the logs were at the last step whose result was no error, which
++    /// is where the value that the place is given is.
++    good: Option<Positions>,
++    /// The place holds a value that changes apply to.
++    ready: bool,
++    /// A commit failed part of the way: nothing more is written.
++    broken: bool,
++}
++
++impl Prepared {
++    /// Follows the query into a place. With a state that holds something, goes
++    /// on where that was saved; a state of another query is refused.
++    pub fn keep(&self, run: Run, keeping: Keeping) -> Result<Kept, Error> {
++        let Keeping {
++            mut place,
++            state,
++            mut every,
++            each_commit,
++            rebuild,
++            options,
++        } = keeping;
++        if each_commit {
++            every = Duration::ZERO;
++        }
++        let mut view = self.view()?;
++        let Some(mut store) = state else {
++            let mut following = self.follow_view(view, run, None)?;
++            if each_commit {
++                following.every_commit();
++            }
++            // What it holds already is replaced: nothing is saved to go on from.
++            place.begin(following.shape())?;
++            return Ok(Kept {
++                following,
++                place,
++                saved: None,
++                buffered: None,
++                good: None,
++                ready: false,
++                broken: false,
++            });
++        };
++
++        // What was saved, taken apart or thrown away.
++        let identity = identity(self, &view, &options);
++        let mut entries = store.load()?;
++        let found = entries
++            .iter()
++            .position(|(node, _, _)| node == VIEW)
++            .map(|at| entries.swap_remove(at).2);
++        let meta = match &found {
++            Some(bytes) if !rebuild => {
++                let meta = Meta::read(bytes).ok_or_else(|| {
++                    session_error("the state is of another version of nql, or is damaged")
++                })?;
++                if let Some(differs) = difference(&meta.identity, &identity) {
++                    return Err(session_error(format!(
++                        "the state belongs to another view: {differs}"
++                    )));
++                }
++                Some(meta)
++            }
++            _ => {
++                let all = entries.drain(..).map(|(node, key, _)| (node, key));
++                let view = found.iter().map(|_| (VIEW.to_string(), Vec::new()));
++                let removed = all.chain(view).map(|(node, key)| Entry {
++                    node,
++                    key,
++                    value: None,
++                });
++                store.commit(removed.collect())?;
++                None
++            }
++        };
++        if meta.is_some() {
++            view.load(entries)?;
++        }
++        view.note_changes();
++
++        let resume = meta.as_ref().map(|meta| Resume {
++            positions: meta.positions.clone().unwrap_or(Value::Null),
++        });
++        let mut following = self.follow_view(view, run, resume)?;
++        if each_commit {
++            following.every_commit();
++        }
++        let at = place.begin(following.shape())?;
++
++        // Where the place is, and what brings it to where the state is.
++        let written = meta.as_ref().map(Meta::write).unwrap_or_default();
++        let meta_positions = meta.as_ref().and_then(|meta| meta.given.now.as_ref());
++        let meta_positions = meta_positions.map(of_logs);
++        let meta = meta.unwrap_or_else(|| Meta {
++            identity,
++            name: new_name(),
++            ..Meta::default()
++        });
++        let given = &meta.given;
++        let mut ready = false;
++        if given.now.is_some() && same(at.as_ref(), given.now.as_ref()) {
++            ready = true;
++        } else if let (Some(change), Some(now)) = (&given.change, &given.now) {
++            if same(at.as_ref(), given.before.as_ref()) {
++                place.apply(Some(change), now)?;
++                ready = true;
++            }
++        }
++        Ok(Kept {
++            following,
++            place,
++            saved: Some(Saved {
++                store,
++                meta,
++                written,
++                every,
++                committed: Instant::now(),
++                behind: false,
++            }),
++            buffered: None,
++            good: meta_positions,
++            ready,
++            broken: false,
++        })
++    }
++}
++
++impl Kept {
++    /// The whole result now; None before the first step.
++    pub fn value(&self) -> Option<Held> {
++        self.following.value()
++    }
++
++    /// Takes a step, and writes what is due.
++    pub fn next(&mut self, wait: Duration) -> Result<Moved, Error> {
++        let moved = self.following.next(wait)?;
++        let Some(saved) = &mut self.saved else {
++            self.pass_on(&moved)?;
++            self.place.idle()?;
++            return Ok(moved);
++        };
++        if moved.positions.is_some() {
++            saved.behind = true;
++            if moved.error.is_none() {
++                self.good = moved.positions.clone();
++            }
++        }
++        let due = saved.behind && (moved.ended || saved.committed.elapsed() >= saved.every);
++        if let Some(change) = &moved.change {
++            self.buffered = match self.buffered.take() {
++                Some(earlier) => earlier.then(change.clone()),
++                None => Some(change.clone()),
++            };
++        }
++        if due {
++            self.write()?;
++        }
++        self.place.idle()?;
++        Ok(moved)
++    }
++
++    /// Without a state: the step's change goes on at once.
++    fn pass_on(&mut self, moved: &Moved) -> Result<(), Error> {
++        let at = moved.positions.as_ref().filter(|_| moved.error.is_none());
++        let Some(at) = at else {
++            return Ok(());
++        };
++        match &moved.change {
++            Some(Change::Set(value)) if !self.ready => {
++                self.place.reset(value, at)?;
++                self.ready = true;
++            }
++            change if self.ready => self.place.apply(change.as_ref(), at)?,
++            _ => return Ok(()),
++        }
++        self.following.stored();
++        Ok(())
++    }
++
++    fn write(&mut self) -> Result<(), Error> {
++        self.broken = true;
++        self.commit()?;
++        self.broken = false;
++        Ok(())
++    }
++
++    /// The state, then the place, then the logs.
++    fn commit(&mut self) -> Result<(), Error> {
++        let Some(saved) = &mut self.saved else {
++            return Ok(());
++        };
++        let positions = self.following.positions();
++        let view = self.following.view_mut();
++        let failing = view.is_error();
++        let mut change = self.buffered.take();
++
++        // A place that holds no value of this view is given the whole one.
++        let reset = (!self.ready && !failing).then(|| view.value());
++        if let Some(value) = &reset {
++            change = Some(Change::Set(value.clone()));
++        }
++
++        let meta = &mut saved.meta;
++        let good = self.good.clone().unwrap_or_else(|| positions.clone());
++        let moved = self.ready && !failing && {
++            let given = meta.given.now.as_ref().map(of_logs);
++            !same(given.as_ref(), Some(&good))
++        };
++        let give = (change.is_some() || moved).then(|| {
++            meta.count += 1;
++            let token = Value::Text(format!("{}:{}", meta.name, meta.count).into());
++            let mut at = match &good {
++                Value::Object(logs) => logs
++                    .iter()
++                    .map(|(name, at)| (name.to_string(), at.clone()))
++                    .collect::<Vec<_>>(),
++                _ => Vec::new(),
++            };
++            at.push((COMMIT.to_string(), token));
++            Value::Object(Arc::new(Object::from_pairs(at)))
++        });
++        if let Some(now) = &give {
++            // A whole value is not kept: the view gives it again, unless the
++            // result is an error by then.
++            let kept = change
++                .clone()
++                .filter(|change| failing || !matches!(change, Change::Set(_)));
++            meta.given = Given {
++                before: meta.given.now.take(),
++                now: Some(now.clone()),
++                change: kept,
++            };
++        }
++        meta.positions = Some(positions);
++
++        let mut entries = view.changes();
++        let written = meta.write();
++        if written != saved.written {
++            entries.push(Entry {
++                node: VIEW.to_string(),
++                key: Vec::new(),
++                value: Some(written.clone()),
++            });
++        }
++        saved.store.commit(entries)?;
++        saved.written = written;
++        saved.committed = Instant::now();
++        saved.behind = false;
++
++        if let Some(now) = &give {
++            match &reset {
++                Some(value) => self.place.reset(value, now)?,
++                None => self.place.apply(change.as_ref(), now)?,
++            }
++            self.ready = true;
++        }
++        self.following.stored();
++        Ok(())
++    }
++
++    /// Writes what is held back, the state's and the place's.
++    pub fn finish(mut self) -> Result<Option<Written>, Error> {
++        let behind = self.saved.as_ref().is_some_and(|saved| saved.behind);
++        if behind && !self.broken {
++            self.write()?;
++        }
++        if !self.ready {
++            return Ok(None);
++        }
++        Ok(Some(self.place.finish()?))
++    }
++}
+diff --git a/rust/crates/nql/src/session/mod.rs b/rust/crates/nql/src/session/mod.rs
+index d83ec87..6398906 100644
+--- a/rust/crates/nql/src/session/mod.rs
++++ b/rust/crates/nql/src/session/mod.rs
+@@ -11,6 +11,8 @@
+ mod commits;
+ mod error;
+ mod follow;
++mod identity;
++mod kept;
+ mod relate;
+ mod schema;
+ mod steps;
+@@ -21,6 +23,7 @@ use std::sync::Arc;
+ 
+ pub use error::{Error, ErrorKind};
+ pub use follow::{Following, Moved};
++pub use kept::{Keeping, Kept};
+ pub use schema::Schema;
+ pub use steps::Step;
+ 
+@@ -302,6 +305,7 @@ impl Session {
+             built.rewrite(matches(&built.plan, built.root));
+         }
+         Ok(Prepared {
++            query: query.to_string(),
+             catalog: self.catalog.clone(),
+             built,
+             as_built,
+@@ -340,6 +344,8 @@ pub struct Input<'a> {
+ 
+ /// A query that is typed and planned, over the sources as they were.
+ pub struct Prepared {
++    /// The query as it was written.
++    query: String,
+     catalog: Arc<SchemaCatalog>,
+     built: Built,
+     /// The plan before any rewrite, and its root: what `follow` keeps current.
 diff --git a/rust/crates/nql/src/std/accumulator.rs b/rust/crates/nql/src/std/accumulator.rs
 index 139f4e6..4a8dcd0 100644
 --- a/rust/crates/nql/src/std/accumulator.rs
@@ -1402,6 +3802,562 @@ index 139f4e6..4a8dcd0 100644
      pub fn add(&mut self, element: &Value) {
          self.change(element, 1);
      }
+diff --git a/rust/crates/nql/tests/following.rs b/rust/crates/nql/tests/following.rs
+index 63964e2..e021139 100644
+--- a/rust/crates/nql/tests/following.rs
++++ b/rust/crates/nql/tests/following.rs
+@@ -102,7 +102,11 @@ fn commit(db: &Tables, next: &mut i64, rng: &mut Rng) {
+                     }
+                 }
+                 let before = (table == "tags").then(|| row.clone());
+-                RowChange::Update { before, after }
++                RowChange::Update {
++                    before,
++                    after,
++                    unchanged: Vec::new(),
++                }
+             }
+             _ => RowChange::Insert(fresh),
+         };
+diff --git a/rust/crates/nql/tests/keeping.rs b/rust/crates/nql/tests/keeping.rs
+new file mode 100644
+index 0000000..e7904f5
+--- /dev/null
++++ b/rust/crates/nql/tests/keeping.rs
+@@ -0,0 +1,308 @@
++//! A followed query kept with a state: stopped at any point of a commit and
++//! started again, its place ends at what a run gives, and every value the place
++//! was at is one a run gave.
++
++#[path = "keeping/faults.rs"]
++mod faults;
++#[path = "keeping/shop.rs"]
++mod shop;
++
++use std::time::{Duration, Instant};
++
++use nql::change::Held;
++use nql::package::{Replicated, RowChange, Run, StateStore};
++use nql::session::{Error, Keeping, Kept, Prepared};
++use nql::types::value::Value;
++
++use faults::{Faults, Memory};
++use shop::{commit, shop, Rng};
++
++const SHORT: Duration = Duration::from_millis(2);
++
++fn state(memory: &Memory, faults: &Faults) -> Box<dyn StateStore> {
++    let read = memory.clone();
++    Box::new(Replicated::new(memory.replica(faults), move || {
++        Ok(read.rows())
++    }))
++}
++
++/// What outlives the process: the place and the state.
++#[derive(Default)]
++struct World {
++    place: Memory,
++    state: Memory,
++    faults: Faults,
++}
++
++impl World {
++    fn keep(&self, prepared: &Prepared, every: Duration, rebuild: bool) -> Result<Kept, Error> {
++        let mut keeping = Keeping::new(self.place.replica(&self.faults));
++        keeping.state = Some(state(&self.state, &self.faults));
++        (keeping.every, keeping.rebuild) = (every, rebuild);
++        prepared.keep(Run::new(), keeping)
++    }
++}
++
++fn sorted(value: Value) -> Value {
++    match value {
++        Value::List(mut rows) => {
++            rows.sort_by_key(|row| format!("{row:?}"));
++            Value::List(rows)
++        }
++        other => other,
++    }
++}
++
++/// Steps until the view has taken everything up to `position`. `at` is where
++/// the last step that said it was.
++fn catch_up(kept: &mut Kept, at: &mut Option<Value>, position: &Value) -> Result<(), Error> {
++    let until = Instant::now() + Duration::from_secs(20);
++    loop {
++        let there = at.as_ref().is_some_and(|at| match at {
++            Value::Object(at) => at.iter().any(|(_, at)| at == position),
++            _ => false,
++        });
++        if there {
++            return Ok(());
++        }
++        assert!(Instant::now() < until, "did not catch up to {position:?}");
++        if let Some(positions) = kept.next(SHORT)?.positions {
++            *at = Some(positions);
++        }
++    }
++}
++
++/// The position of the tables that a place's positions name.
++fn position_of(at: &Value) -> i64 {
++    let Value::Object(at) = at else {
++        panic!("positions: {at:?}");
++    };
++    let found = at.iter().find(|(name, _)| *name != "#");
++    match found {
++        Some((_, Value::Int(at))) => *at,
++        other => panic!("no position in {other:?}"),
++    }
++}
++
++const QUERIES: &[&str] = &[
++    "orders[total > 20].{id, total}",
++    "group(orders, by: {customer}).{customer, n: count(value), total: sum(value.total)}",
++    "customers.{me: id, name, spent: sum(orders[customer = me].total)}",
++    "{customers: count(customers), orders: count(orders)}",
++    "sort(orders, by: {total: desc(total)})[:3]",
++    "tags",
++    "distinct(orders.customer)",
++    // An error that comes and goes: what was given before stands meanwhile.
++    "orders[100 / (total - 7) > 3].{id, total}",
++];
++
++/// Runs `query` over random commits, killed at random points; `every` of the
++/// state's commits.
++fn killed(query: &str, seed: u64, every: Duration) -> u32 {
++    let (db, session) = shop();
++    let prepared = session.prepare(query).expect(query);
++    let world = World::default();
++    let mut rng = Rng(seed * 6151);
++    let mut next = 0;
++    commit(&db, &mut next, &mut rng);
++    let normal = |value: Value| match query == "tags" {
++        true => sorted(value),
++        false => value,
++    };
++
++    // What a run gave after each commit, by the tables' position.
++    let mut runs = std::collections::HashMap::new();
++    let run = |db: &nql::package::testing::Tables, runs: &mut std::collections::HashMap<_, _>| {
++        let Value::Int(at) = db.position() else {
++            panic!("a position");
++        };
++        if let Ok(value) = prepared.run() {
++            runs.insert(at, normal(value));
++        }
++    };
++    run(&db, &mut runs);
++
++    let mut kills = 0;
++    let mut kept = None;
++    let mut at = None;
++    let mut checked = 0;
++    for round in 0..40 {
++        for _ in 0..rng.below(3) {
++            commit(&db, &mut next, &mut rng);
++            run(&db, &mut runs);
++        }
++        // Most rounds, the process is going to die somewhere.
++        if rng.below(3) > 0 {
++            world.faults.after(rng.below(8) as u32);
++        }
++        let result = (|| {
++            if kept.is_none() {
++                at = None;
++                kept = Some(world.keep(&prepared, every, false)?);
++            }
++            catch_up(kept.as_mut().expect("opened"), &mut at, &db.position())
++        })();
++        if let Err(error) = result {
++            assert!(
++                error.message.contains("killed"),
++                "{query}: {}",
++                error.message
++            );
++            kills += 1;
++            kept = None;
++        }
++        world.faults.none();
++
++        let held = world.place.0.lock().unwrap();
++        for (value, at) in &held.history[checked..] {
++            let expected = &runs[&position_of(at)];
++            let value = normal(value.to_value());
++            assert_eq!(value, *expected, "{query}, seed {seed}, round {round}");
++        }
++        checked = held.history.len();
++    }
++
++    // A last start, left to finish.
++    let mut kept = match kept {
++        Some(kept) => kept,
++        None => {
++            at = None;
++            world.keep(&prepared, every, false).expect(query)
++        }
++    };
++    commit(&db, &mut next, &mut rng);
++    // Until the result is no error.
++    while prepared.run().is_err() {
++        commit(&db, &mut next, &mut rng);
++    }
++    catch_up(&mut kept, &mut at, &db.position()).expect(query);
++    let whole = kept.value().expect("a value").to_value();
++    kept.finish().expect(query);
++    let run = normal(prepared.run().expect(query));
++    assert_eq!(normal(whole), run, "{query}, seed {seed}: the view");
++    let place = world.place.0.lock().unwrap().value.clone();
++    let place = place.as_ref().map(Held::to_value).expect("a value");
++    assert_eq!(normal(place), run, "{query}, seed {seed}: the place");
++    kills
++}
++
++#[test]
++fn killed_at_any_point() {
++    let mut kills = 0;
++    for query in QUERIES {
++        for seed in 1..5 {
++            kills += killed(query, seed, Duration::ZERO);
++        }
++    }
++    println!("{kills} kills");
++    assert!(kills > 100, "too few kills to say anything: {kills}");
++}
++
++#[test]
++fn killed_with_commits_held_back() {
++    for query in QUERIES {
++        for seed in 1..3 {
++            killed(query, seed, Duration::from_millis(3));
++        }
++    }
++}
++
++#[test]
++fn another_query_is_refused_and_rebuild_takes_over() {
++    let (db, session) = shop();
++    let mut rng = Rng(5);
++    let mut next = 0;
++    commit(&db, &mut next, &mut rng);
++    commit(&db, &mut next, &mut rng);
++    let world = World::default();
++    let prepare = |query: &str| session.prepare(query).expect(query);
++    let first = prepare("orders.total");
++    let mut kept = world.keep(&first, Duration::ZERO, false).unwrap();
++    catch_up(&mut kept, &mut None, &db.position()).unwrap();
++    drop(kept);
++
++    let other = prepare("orders[total > 1].total");
++    let error = world.keep(&other, Duration::ZERO, false).err().unwrap();
++    assert!(
++        error.message.contains("the query was `orders.total`"),
++        "{}",
++        error.message
++    );
++
++    let mut kept = world.keep(&other, Duration::ZERO, true).unwrap();
++    catch_up(&mut kept, &mut None, &db.position()).unwrap();
++    assert_eq!(Value::List(world.place.rows()), other.run().unwrap());
++}
++
++/// A source without a log is read again after a restart, and what changed in it
++/// while nothing ran is passed on.
++#[test]
++fn a_source_without_a_log_is_read_again() {
++    let (db, mut session) = shop();
++    let mut rng = Rng(11);
++    let mut next = 0;
++    for _ in 0..4 {
++        commit(&db, &mut next, &mut rng);
++    }
++    let value = |n: i64| {
++        let ty = nql::types::ty::NqlType::primitive(
++            &nql::types::element::PrimitiveType::new("int"),
++            false,
++        );
++        nql::package::Source::value(ty, Value::Int(n))
++    };
++    session.bind("least", value(10));
++    let world = World::default();
++    let query = "orders[total > least].{id, total}";
++    let before = session.prepare(query).unwrap();
++    let mut kept = world.keep(&before, Duration::ZERO, false).unwrap();
++    catch_up(&mut kept, &mut None, &db.position()).unwrap();
++    drop(kept);
++
++    session.bind("least", value(30));
++    let after = session.prepare(query).unwrap();
++    let mut kept = world.keep(&after, Duration::ZERO, false).unwrap();
++    catch_up(&mut kept, &mut None, &db.position()).unwrap();
++    assert_eq!(Value::List(world.place.rows()), after.run().unwrap());
++}
++
++/// With `each_commit`, quick commits are not merged: an order that is new and
++/// then cancelled is given as both, with a state or without.
++#[test]
++fn every_commit_is_given_by_itself() {
++    for stateful in [false, true] {
++        let db = nql::package::testing::Tables::new();
++        let mut session = nql::session::Session::new();
++        let fields = ["id", "status"].map(|name| {
++            let ty = nql::types::element::PrimitiveType::new("int");
++            nql::package::field(name, nql::package::primitive(&ty))
++        });
++        let row = nql::types::ty::NqlType::structure(fields.to_vec(), false);
++        session.bind("orders", db.table("orders", row, &["id"], vec![]));
++        let prepared = session.prepare("orders").unwrap();
++        let world = World::default();
++        let mut keeping = Keeping::new(world.place.replica(&world.faults));
++        keeping.state = stateful.then(|| state(&world.state, &world.faults));
++        keeping.each_commit = true;
++        let mut kept = prepared.keep(Run::new(), keeping).unwrap();
++        let mut at = None;
++        catch_up(&mut kept, &mut at, &db.position()).unwrap();
++
++        let order = |status| Value::Struct(vec![Value::Int(1), Value::Int(status)]);
++        db.commit(vec![("orders", RowChange::Insert(order(0)))]);
++        for status in [1, 2, 3] {
++            let update = RowChange::Update {
++                before: None,
++                after: order(status),
++                unchanged: Vec::new(),
++            };
++            db.commit(vec![("orders", update)]);
++        }
++        catch_up(&mut kept, &mut at, &db.position()).unwrap();
++        let history = &world.place.0.lock().unwrap().history;
++        let given: Vec<Value> = history.iter().map(|(value, _)| value.to_value()).collect();
++        let mut expected = vec![Value::List(Vec::new())];
++        expected.extend([0, 1, 2, 3].map(|status| Value::List(vec![order(status)])));
++        assert_eq!(given, expected, "with a state: {stateful}");
++    }
++}
+diff --git a/rust/crates/nql/tests/keeping/faults.rs b/rust/crates/nql/tests/keeping/faults.rs
+new file mode 100644
+index 0000000..ee05f7e
+--- /dev/null
++++ b/rust/crates/nql/tests/keeping/faults.rs
+@@ -0,0 +1,103 @@
++//! A place and a state in memory that stop working at a chosen point, as a
++//! process that is killed there.
++
++use std::sync::{Arc, Mutex};
++
++use nql::change::{apply, Change, Held};
++use nql::package::{PackageError, Positions, Replica, Result, Shape, Written};
++use nql::types::value::Value;
++
++/// How many points are passed before one fails, and every one after it.
++#[derive(Clone, Default)]
++pub struct Faults(Arc<Mutex<Option<u32>>>);
++
++impl Faults {
++    pub fn after(&self, points: u32) {
++        *self.0.lock().unwrap() = Some(points);
++    }
++
++    pub fn none(&self) {
++        *self.0.lock().unwrap() = None;
++    }
++
++    fn point(&self) -> Result<()> {
++        match self.0.lock().unwrap().as_mut() {
++            Some(0) => Err(PackageError::new("killed")),
++            Some(left) => {
++                *left -= 1;
++                Ok(())
++            }
++            None => Ok(()),
++        }
++    }
++}
++
++#[derive(Default)]
++pub struct Stored {
++    pub value: Option<Held>,
++    pub at: Option<Positions>,
++    /// Every value it has been at, with the positions.
++    pub history: Vec<(Held, Positions)>,
++}
++
++/// What outlives the process.
++#[derive(Clone, Default)]
++pub struct Memory(pub Arc<Mutex<Stored>>);
++
++pub struct MemoryReplica {
++    memory: Memory,
++    faults: Faults,
++}
++
++impl Memory {
++    pub fn replica(&self, faults: &Faults) -> Box<MemoryReplica> {
++        Box::new(MemoryReplica {
++            memory: self.clone(),
++            faults: faults.clone(),
++        })
++    }
++
++    pub fn rows(&self) -> Vec<Value> {
++        let held = self.0.lock().unwrap();
++        match held.value.as_ref().map(Held::to_value) {
++            Some(Value::List(rows)) => rows,
++            _ => Vec::new(),
++        }
++    }
++
++    fn set(&self, value: Held, at: &Positions) {
++        let mut held = self.0.lock().unwrap();
++        held.history.push((value.clone(), at.clone()));
++        held.value = Some(value);
++        held.at = Some(at.clone());
++    }
++}
++
++impl Replica for MemoryReplica {
++    fn begin(&mut self, _shape: &Shape) -> Result<Option<Positions>> {
++        self.faults.point()?;
++        Ok(self.memory.0.lock().unwrap().at.clone())
++    }
++
++    fn reset(&mut self, value: &Held, at: &Positions) -> Result<()> {
++        self.faults.point()?;
++        self.memory.set(value.clone(), at);
++        self.faults.point()
++    }
++
++    fn apply(&mut self, change: Option<&Change>, at: &Positions) -> Result<()> {
++        self.faults.point()?;
++        let value = self.memory.0.lock().unwrap().value.clone();
++        let value = value.ok_or_else(|| PackageError::new("a change before the value"))?;
++        let value = match change {
++            Some(change) => apply(&value, change).map_err(|e| PackageError::new(e.to_string()))?,
++            None => value,
++        };
++        self.memory.set(value, at);
++        self.faults.point()
++    }
++
++    fn finish(&mut self) -> Result<Written> {
++        Ok(Written { rows: 0, to: None })
++    }
++}
+diff --git a/rust/crates/nql/tests/keeping/shop.rs b/rust/crates/nql/tests/keeping/shop.rs
+new file mode 100644
+index 0000000..7c10151
+--- /dev/null
++++ b/rust/crates/nql/tests/keeping/shop.rs
+@@ -0,0 +1,110 @@
++//! Tables of a shop that change at random, as in `following.rs`.
++
++use nql::package::testing::Tables;
++use nql::package::{field, primitive, RowChange};
++use nql::session::Session;
++use nql::types::element::PrimitiveType;
++use nql::types::ty::NqlType;
++use nql::types::value::Value;
++
++/// A generator that says the same for one seed.
++pub struct Rng(pub u64);
++
++impl Rng {
++    pub fn below(&mut self, n: usize) -> usize {
++        self.0 ^= self.0 << 13;
++        self.0 ^= self.0 >> 7;
++        self.0 ^= self.0 << 17;
++        (self.0 % n.max(1) as u64) as usize
++    }
++}
++
++fn int(n: i64) -> Value {
++    Value::Int(n)
++}
++
++fn text(text: &str) -> Value {
++    Value::Text(text.into())
++}
++
++fn row_type(fields: &[(&str, &str)]) -> NqlType {
++    let fields = fields
++        .iter()
++        .map(|(name, ty)| field(name, primitive(&PrimitiveType::new(ty))));
++    NqlType::structure(fields.collect(), false)
++}
++
++fn customer(id: i64, rng: &mut Rng) -> Value {
++    Value::Struct(vec![int(id), text(["ann", "bo", "cy"][rng.below(3)])])
++}
++
++fn order(id: i64, rng: &mut Rng) -> Value {
++    let customer = int(rng.below(6) as i64);
++    Value::Struct(vec![int(id), customer, int(rng.below(50) as i64)])
++}
++
++/// A tag has no key: equal rows are told apart by number only.
++fn tag(rng: &mut Rng) -> Value {
++    Value::Struct(vec![text(["x", "y"][rng.below(2)])])
++}
++
++pub fn shop() -> (Tables, Session) {
++    let db = Tables::new();
++    let mut session = Session::new();
++    let customers = row_type(&[("id", "int"), ("name", "text")]);
++    session.bind(
++        "customers",
++        db.table("customers", customers, &["id"], vec![]),
++    );
++    let orders = row_type(&[("id", "int"), ("customer", "int"), ("total", "int")]);
++    session.bind("orders", db.table("orders", orders, &["id"], vec![]));
++    session.bind(
++        "tags",
++        db.table("tags", row_type(&[("tag", "text")]), &[], vec![]),
++    );
++    (db, session)
++}
++
++/// One transaction of a few random changes.
++pub fn commit(db: &Tables, next: &mut i64, rng: &mut Rng) {
++    let mut changes = Vec::new();
++    let mut touched = Vec::new();
++    for _ in 0..1 + rng.below(3) {
++        let table = ["customers", "orders", "tags"][rng.below(3)];
++        let rows = db.rows(table);
++        let old = (!rows.is_empty()).then(|| rows[rng.below(rows.len())].clone());
++        // Each row is touched once, so that the changes hold together.
++        let free = old.filter(|row| !touched.contains(&(table, row.clone())));
++        *next += 1;
++        let fresh = match table {
++            "customers" => customer(*next, rng),
++            "orders" => order(*next, rng),
++            _ => tag(rng),
++        };
++        let change = match (rng.below(4), free) {
++            (0, Some(row)) => {
++                touched.push((table, row.clone()));
++                RowChange::Delete(row)
++            }
++            (1, Some(row)) => {
++                touched.push((table, row.clone()));
++                let mut after = fresh;
++                // The key stays.
++                if let (Value::Struct(after), Value::Struct(row)) = (&mut after, &row) {
++                    if table != "tags" {
++                        after[0] = row[0].clone();
++                    }
++                }
++                let before = (table == "tags").then(|| row.clone());
++                RowChange::Update {
++                    before,
++                    after,
++                    unchanged: Vec::new(),
++                }
++            }
++            _ => RowChange::Insert(fresh),
++        };
++        changes.push((table, change));
++    }
++    db.commit(changes);
++}
 diff --git a/rust/crates/nql/tests/maintaining/mod.rs b/rust/crates/nql/tests/maintaining/mod.rs
 index 359046c..f8cdc35 100644
 --- a/rust/crates/nql/tests/maintaining/mod.rs
