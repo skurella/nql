@@ -1,7 +1,7 @@
 //! A row without a readable event time is set aside: in a single run, in a
 //! followed one, and alike in both.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const ROWS: &str = r#"{"id":1,"ts":"2026-03-01T10:00:00Z","n":1}
@@ -21,7 +21,7 @@ fn directory(name: &str) -> PathBuf {
     directory
 }
 
-fn nq(directory: &PathBuf, arguments: &[&str]) -> Output {
+fn nq(directory: &Path, arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_nq"))
         .args(arguments)
         .current_dir(directory)
@@ -35,7 +35,7 @@ fn said(bytes: &[u8]) -> String {
 
 /// The ids a single run and a followed view give, which agree, with what is
 /// said and written as late.
-fn both(directory: &PathBuf) -> (String, String) {
+fn both(directory: &Path) -> (String, String) {
     // Each starts a `late` file of its own.
     let run = |arguments: &[&str]| {
         let _ = std::fs::remove_file(directory.join("late.ndjson"));
@@ -57,7 +57,7 @@ fn both(directory: &PathBuf) -> (String, String) {
     (once.0, once.1.join("\n") + "\n" + &once.2)
 }
 
-fn configure(directory: &PathBuf, facts: &str) {
+fn configure(directory: &Path, facts: &str) {
     let config = format!(
         "sources:\n  events: {{path: events.ndjson, \
          type: \"struct(id: int, ts: timestamp, n: int)\", {facts}}}\n\
