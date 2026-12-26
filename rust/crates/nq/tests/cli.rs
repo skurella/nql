@@ -1,0 +1,133 @@
+//! What the command does around a query: inputs, the configuration, exit codes.
+
+use std::fs;
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+/// A temporary directory with `files`, removed when dropped.
+struct Directory(PathBuf);
+
+impl Directory {
+    fn new(name: &str, files: &[(&str, &str)]) -> Directory {
+        let path = std::env::temp_dir().join(format!("nq-cli-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&path);
+        fs::create_dir_all(&path).expect("a temporary directory");
+        for (file, text) in files {
+            fs::write(path.join(file), text).expect("a file");
+        }
+        Directory(path)
+    }
+
+    /// The exit code, standard output and standard error of `nq arguments`.
+    fn nq(&self, arguments: &[&str], input: &str) -> (i32, String, String) {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_nq"))
+            .args(arguments)
+            .current_dir(&self.0)
+            .env_remove("NQ_PASSWORD")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("nq runs");
+        let mut stdin = child.stdin.take().expect("piped");
+        // It may end without reading.
+        let _ = stdin.write_all(input.as_bytes());
+        drop(stdin);
+        let output = child.wait_with_output().expect("nq ends");
+        (
+            output.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    }
+}
+
+impl Drop for Directory {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn standard_input_is_it_where_there_is_no_input() {
+    let directory = Directory::new("stdin", &[]);
+    let (code, out, _) = directory.nq(&["it.a"], "{\"a\": 1}");
+    assert_eq!((code, out.as_str()), (0, "1\n"));
+    // An object's fields are names.
+    let (_, out, _) = directory.nq(&["a"], "{\"a\": 2}");
+    assert_eq!(out, "2\n");
+    let (_, out, _) = directory.nq(&["sum(it.n)", "csv:-"], "n\n1\n2\n");
+    assert_eq!(out, "3\n");
+}
+
+#[test]
+fn options_follow_a_location_or_its_input() {
+    let directory = Directory::new("options", &[("a.csv", "x;y\n1;2\n")]);
+    for arguments in [
+        &["it.y", "a.csv?delimiter=;"][..],
+        &["it.y", "a.csv", "-O", "delimiter=;"],
+        &["a.y", "a.csv?delimiter=;"],
+        &["t.y", "t=a.csv?delimiter=;"],
+    ] {
+        let (code, out, err) = directory.nq(arguments, "");
+        assert_eq!((code, out.as_str()), (0, "[2]\n"), "{arguments:?} {err}");
+    }
+    let (code, _, err) = directory.nq(&["it", "a.csv?delim=;"], "");
+    assert_eq!(code, 1);
+    assert!(err.contains("has no option 'delim'"), "{err}");
+}
+
+#[test]
+fn a_configured_source_opens_only_where_a_query_names_it() {
+    let configuration = "sources:\n  good: a.json\n  gone: nothere.json\n\
+                         queries:\n  doubled: good.(it::int * 2)\n";
+    let directory = Directory::new("lazy", &[("nq.yaml", configuration), ("a.json", "[1, 2]")]);
+    let (code, out, err) = directory.nq(&["doubled"], "");
+    assert_eq!((code, out.as_str()), (0, "[2, 4]\n"), "{err}");
+    let (code, _, err) = directory.nq(&["gone"], "");
+    assert_eq!(code, 1);
+    assert!(
+        err.contains("nq.yaml:3: sources.gone: nothere.json"),
+        "{err}"
+    );
+}
+
+#[test]
+fn the_exit_code_says_whose_fault_it_is() {
+    let directory = Directory::new("codes", &[]);
+    for (query, code) in [("1 +", 2), ("nope", 2), ("1 // 0", 3)] {
+        assert_eq!(directory.nq(&[query], "").0, code, "{query}");
+    }
+    assert_eq!(directory.nq(&["it", "nothere.json"], "").0, 1);
+    assert_eq!(directory.nq(&["1", "--nope"], "").0, 2);
+}
+
+#[test]
+fn a_closed_pipe_ends_quietly() {
+    let directory = Directory::new("pipe", &[]);
+    fs::write(directory.0.join("n.ndjson"), "{\"n\": 1}\n".repeat(100_000)).expect("a file");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_nq"))
+        .args(["it", "n.ndjson", "-t", "ndjson"])
+        .current_dir(&directory.0)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("nq runs");
+    let mut stdout = child.stdout.take().expect("piped");
+    stdout.read_exact(&mut [0; 9]).expect("a first row");
+    drop(stdout);
+    let output = child.wait_with_output().expect("nq ends");
+    assert_eq!(output.status.code(), Some(0));
+    assert!(output.stderr.is_empty());
+}
+
+#[test]
+fn a_name_that_is_not_there_lists_those_that_are() {
+    let directory = Directory::new("names", &[("a.json", "[{\"total\": 1}]")]);
+    let (_, _, err) = directory.nq(&["totl", "a.json"], "");
+    assert!(
+        err.starts_with("error: name 'totl' not in scope\nnames here: "),
+        "{err}"
+    );
+}
