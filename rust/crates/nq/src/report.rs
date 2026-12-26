@@ -1,6 +1,7 @@
 //! A query's error: the fact, what is there instead, and the query with the
 //! place underlined.
 
+use std::io::IsTerminal;
 use std::path::Path;
 
 use nql::session::{Error, ErrorKind};
@@ -105,10 +106,15 @@ fn notes(workspace: &Workspace, query: &str, error: &Error) -> Vec<String> {
             }
         }
         if names.is_empty() {
-            notes.push("nothing is open: name an input after the query".to_string());
+            notes.push(
+                "nothing is open: name an input after the query, - for standard input".to_string(),
+            );
         } else {
             let label = if scope { "names here" } else { "fields here" };
             notes.push(format!("{label}: {}", list(name, &names)));
+        }
+        if scope && workspace.has_inputs() && !std::io::stdin().is_terminal() {
+            notes.push("standard input is read where it is an input, written -".to_string());
         }
         if scope && workspace.session.functions().function(name).is_some() {
             notes.push(format!("'{name}' is a function, called as {name}(…)"));

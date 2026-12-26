@@ -79,16 +79,24 @@ pub fn write(
         .iter()
         .find(|p| p.manifest().name == target.package)
         .ok_or_else(|| Failure::source(format!("no package '{}'", target.package)))?;
+    // A database is written a table at a time, which the report names.
+    let table = (target.package == "sqlite")
+        .then(|| target.options.text("table").map(str::to_string))
+        .flatten();
     let mut writer = package
         .create(target.options)
         .map_err(|error| Failure::source(format!("-o {output}: {}", how(output, &error.0))))?;
-    prepared
+    let mut written = prepared
         .write_in(writer.as_mut(), run.clone())
         .map_err(|error| {
             let mut failure = Failure::from(error);
             failure.message = how(output, &failure.message);
             failure
-        })
+        })?;
+    if let Some(table) = table {
+        written.to = written.to.map(|file| format!("{table} in {file}"));
+    }
+    Ok(written)
 }
 
 /// A writer's message, with what to write on the command line where that is

@@ -304,6 +304,11 @@ pub fn lines(
         Format::Json => json(prepared, paint, run, out)?,
         Format::Ndjson => ndjson(prepared, run, out)?,
         Format::Raw => raw(prepared, run, out)?,
+        // A table's cells cannot show rows that are lists.
+        Format::Table if matches!(rows(prepared.ty()).ty.kind, Kind::List(_)) => {
+            eprintln!("note: the rows are lists, which a table cannot show; this is JSON");
+            json(prepared, paint, run, out)?;
+        }
         Format::Table => {
             let (ty, all, is_list) = collect(prepared, run)?;
             table::write(out, &ty, &all, is_list, paint, width)?;

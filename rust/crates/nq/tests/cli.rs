@@ -62,6 +62,38 @@ fn standard_input_is_it_where_there_is_no_input() {
 }
 
 #[test]
+fn standard_input_is_read_only_where_a_query_needs_it() {
+    let configuration = "sources:\n  good: a.json\n";
+    let directory = Directory::new("piped", &[("nq.yaml", configuration), ("a.json", "[1]")]);
+    // Also beside a configuration.
+    let (_, out, _) = directory.nq(&["a"], "{\"a\": 1}");
+    assert_eq!(out, "1\n");
+    // A pipe nobody closes: a step's `it` does not read it.
+    let mut child = Command::new(env!("CARGO_BIN_EXE_nq"))
+        .args(["[1, 2].(it)"])
+        .current_dir(&directory.0)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("nq runs");
+    let held = child.stdin.take();
+    let mut out = String::new();
+    let mut stdout = child.stdout.take().expect("piped");
+    stdout.read_to_string(&mut out).expect("it ends");
+    assert_eq!(out, "[1, 2]\n");
+    child.wait().expect("nq ends");
+    drop(held);
+}
+
+#[test]
+fn a_stem_hides_no_field_of_its_input() {
+    let text = "{\"orders\": [{\"id\": 7}]}";
+    let directory = Directory::new("stem", &[("orders.json", text)]);
+    let (_, out, _) = directory.nq(&["orders.id", "orders.json"], "");
+    assert_eq!(out, "[7]\n");
+}
+
+#[test]
 fn options_follow_a_location_or_its_input() {
     let directory = Directory::new("options", &[("a.csv", "x;y\n1;2\n")]);
     for arguments in [

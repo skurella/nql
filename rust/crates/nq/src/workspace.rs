@@ -2,7 +2,7 @@
 //! inputs. A configured source is opened only when a query names it.
 
 use std::collections::HashSet;
-use std::io::{Cursor, IsTerminal};
+use std::io::{BufRead, Cursor, IsTerminal};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -380,26 +380,23 @@ impl Workspace {
             self.define(&name, &mut refs)?;
             self.open_configured(&name)?;
         }
-        self.open_stdin(&refs)?;
         self.link(&refs, false)
     }
 
-    /// With no input, what is piped in is `it`.
-    fn open_stdin(&mut self, refs: &Refs) -> Result<()> {
-        let free = self.stdin_free && !self.has_inputs;
-        if !free || std::io::stdin().is_terminal() {
-            return Ok(());
+    /// Whether standard input may still become `it`: there is no input, and
+    /// something is piped in. Nothing of it is taken.
+    fn stdin_waits(&self) -> bool {
+        if !self.stdin_free || self.has_inputs || std::io::stdin().is_terminal() {
+            return false;
         }
-        // A name that is a type's or one `--arg` bound needs no input.
-        let unknown =
-            |name: &String| !self.bound.contains(name) && self.session.parse_type(name).is_err();
-        let wanted = match self.config {
-            None => refs.names.iter().any(unknown),
-            Some(_) => refs.names.contains("it"),
-        };
-        if !wanted {
-            return Ok(());
-        }
+        // What is looked at stays in the buffer that the input reads from.
+        std::io::stdin()
+            .lock()
+            .fill_buf()
+            .is_ok_and(|start| !start.is_empty())
+    }
+
+    fn open_stdin(&mut self) -> Result<()> {
         let start = Instant::now();
         let target = inputs::target(&self.session, None, "-", &[])?;
         self.open_target("it", target)?;
@@ -428,13 +425,9 @@ impl Workspace {
         for name in queries {
             failures.extend(self.define(&name, &mut Refs::default()).err());
         }
-        // With a configuration, only a query that says `it` reads what is piped.
-        if self.config.is_none() {
-            let it = Refs {
-                names: ["it".to_string()].into(),
-                ..Refs::default()
-            };
-            failures.extend(self.open_stdin(&it).err());
+        // With a configuration, only a query reads what is piped.
+        if self.config.is_none() && self.stdin_waits() {
+            failures.extend(self.open_stdin().err());
         }
         failures
     }
@@ -508,6 +501,10 @@ impl Workspace {
         Ok(name)
     }
 
+    pub fn has_inputs(&self) -> bool {
+        self.has_inputs
+    }
+
     /// At a prompt, standard input is what is typed.
     pub fn keep_stdin(&mut self) {
         self.stdin_free = false;
@@ -541,8 +538,15 @@ impl Workspace {
 
     pub fn prepare(&mut self, query: &str) -> Result<Prepared> {
         self.open_for(query)?;
-        self.session
-            .prepare(query)
-            .map_err(|error| crate::report::failure(self, query, error))
+        let mut prepared = self.session.prepare(query);
+        // What is piped in is read only where the query names what nothing
+        // else has, `it` at the root included.
+        if let Err(error) = &prepared {
+            if error.message.ends_with("not in scope") && self.stdin_waits() {
+                self.open_stdin()?;
+                prepared = self.session.prepare(query);
+            }
+        }
+        prepared.map_err(|error| crate::report::failure(self, query, error))
     }
 }
