@@ -1,5 +1,9 @@
+use std::fs::File;
 use std::io::{self, Write};
+use std::path::Path;
 
+use flate2::write::GzEncoder;
+use flate2::Compression;
 use nql::package::prelude::*;
 use nql::package::{Result, Written};
 use nql::types::domain::{natural_domain, text_form};
@@ -25,11 +29,36 @@ enum Columns {
     Value(NqlType),
 }
 
+enum Out {
+    Standard(io::Stdout),
+    File(File),
+    Gzip(Box<GzEncoder<File>>),
+}
+
+impl Write for Out {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        match self {
+            Out::Standard(out) => out.write(bytes),
+            Out::File(out) => out.write(bytes),
+            Out::Gzip(out) => out.write(bytes),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Out::Standard(out) => out.flush(),
+            Out::File(out) => out.flush(),
+            // Flushing what gzip holds back would cost compression.
+            Out::Gzip(_) => Ok(()),
+        }
+    }
+}
+
 struct CsvWriter {
     layout: Layout,
     /// The file being written, until it is whole.
     file: Option<AtomicFile>,
-    out: Option<csv::Writer<Box<dyn Write>>>,
+    out: Option<csv::Writer<Out>>,
     columns: Columns,
     rows: u64,
 }
@@ -100,13 +129,24 @@ impl CsvWriter {
         PackageError::new(format!("writing {name}: {error}"))
     }
 
-    fn open(&mut self) -> io::Result<Box<dyn Write>> {
+    fn open(&mut self) -> io::Result<Out> {
         let Some((path, _)) = &self.layout.file else {
-            return Ok(Box::new(io::stdout()));
+            return Ok(Out::Standard(io::stdout()));
         };
         let (atomic, file) = AtomicFile::create(path)?;
         self.file = Some(atomic);
-        Ok(Box::new(file))
+        let gzip = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("gz"));
+        Ok(if gzip {
+            Out::Gzip(Box::new(GzEncoder::new(file, Compression::default())))
+        } else {
+            Out::File(file)
+        })
+    }
+
+    fn path(&self) -> Option<&Path> {
+        self.layout.file.as_ref().map(|(path, _)| path.as_path())
     }
 
     fn record(&mut self, cells: &[String]) -> Result<()> {
@@ -120,7 +160,7 @@ impl Writer for CsvWriter {
         self.columns = columns(ty);
         let out = self.open().map_err(|e| self.failed(e))?;
         let writer = csv::WriterBuilder::new()
-            .delimiter(self.layout.delimiter)
+            .delimiter(self.layout.delimiter(self.path()))
             .from_writer(out);
         self.out = Some(writer);
         if self.layout.header {
@@ -158,9 +198,11 @@ impl Writer for CsvWriter {
     }
 
     fn finish(&mut self) -> Result<Written> {
-        let mut out = self.out.take().expect("begin was called");
-        out.flush().map_err(|e| self.failed(e))?;
-        drop(out);
+        let out = self.out.take().expect("begin was called");
+        let out = out.into_inner().map_err(|e| self.failed(e.error()))?;
+        if let Out::Gzip(out) = out {
+            out.finish().map_err(|e| self.failed(e))?;
+        }
         let to = self.layout.file.as_ref().map(|(_, name)| name.clone());
         if let Some(file) = self.file.take() {
             file.commit().map_err(|e| self.failed(e))?;

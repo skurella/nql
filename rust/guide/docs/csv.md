@@ -15,7 +15,8 @@ north     286
 south     273
 ```
 
-`.csv` and `.tsv` files. The first line names the columns, and the types are
+`.csv` and `.tsv` files, gzipped as `.gz` or not; a glob or a directory
+(`csv:dir`) of files with the same header is one list. The first line names the columns, and the types are
 inferred from the whole file.
 
 ```console

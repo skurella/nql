@@ -3,12 +3,14 @@ use std::io::{BufReader, Cursor, Read};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use flate2::read::MultiGzDecoder;
+use nql::package::files;
 use nql::package::prelude::*;
 use nql::package::Result;
 use nql::types::decimal::Decimal;
 use serde::Deserialize;
 
-use crate::{Layout, Place};
+use crate::{Layout, Place, EXTENSIONS};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -27,7 +29,8 @@ enum Types {
     Text,
 }
 
-/// A file, or standard input, which is kept to be read again.
+/// A file, or standard input, which is kept to be read again. Either may be
+/// gzipped.
 #[derive(Clone)]
 enum Data {
     File(PathBuf),
@@ -52,13 +55,25 @@ impl Input {
             )),
             Data::Memory(bytes) => Box::new(Cursor::new(bytes.clone())),
         };
+        let failed = |e: std::io::Error| PackageError::new(format!("{}: {e}", self.name));
+        let mut magic = Vec::new();
+        input
+            .by_ref()
+            .take(2)
+            .read_to_end(&mut magic)
+            .map_err(failed)?;
+        let gzip = magic == [0x1f, 0x8b];
+        let mut input: Box<dyn Read + Send> = Box::new(Cursor::new(magic).chain(input));
+        if gzip {
+            input = Box::new(MultiGzDecoder::new(input));
+        }
         // A byte order mark is not part of the first name.
         let mut start = Vec::new();
         input
             .by_ref()
             .take(3)
             .read_to_end(&mut start)
-            .map_err(|e| PackageError::new(format!("{}: {e}", self.name)))?;
+            .map_err(failed)?;
         if start == b"\xef\xbb\xbf" {
             start.clear();
         }
@@ -184,47 +199,120 @@ pub(crate) fn open(options: ReadOptions) -> Result<Source> {
         delimiter: options.delimiter,
     }
     .layout()?;
-    let (data, name) = match layout.file {
-        Some((path, written)) => (Data::File(path), written),
+    let header = layout.header;
+    let input = |data, name: String, delimiter| Input {
+        name: name.into(),
+        data,
+        header,
+        delimiter,
+    };
+    let inputs = match &layout.file {
+        Some((path, written)) => {
+            let many = files::is_many(written);
+            let found = files::find(written, "CSV", &EXTENSIONS)?;
+            found
+                .into_iter()
+                .map(|file| {
+                    // One file is named as it was written.
+                    let name = match many {
+                        true => file.display().to_string(),
+                        false => written.clone(),
+                    };
+                    let file = if many { file } else { path.clone() };
+                    let delimiter = layout.delimiter(Some(&file));
+                    input(Data::File(file), name, delimiter)
+                })
+                .collect()
+        }
         None => {
             let mut bytes = Vec::new();
             std::io::stdin().read_to_end(&mut bytes)?;
-            (Data::Memory(bytes.into()), "standard input".to_string())
+            let data = Data::Memory(bytes.into());
+            let delimiter = layout.delimiter(None);
+            vec![input(data, "standard input".to_string(), delimiter)]
         }
     };
-    source(
-        Input {
-            name: name.into(),
-            data,
-            header: layout.header,
-            delimiter: layout.delimiter,
-        },
-        types == Types::Infer,
-    )
+    source(inputs, types == Types::Infer)
 }
 
-fn source(input: Input, infer: bool) -> Result<Source> {
+/// The names of an input's columns, empty where it has no header; None for one
+/// with nothing in it.
+fn names(input: &Input) -> Result<Option<Vec<String>>> {
     let mut records = input.records()?;
-    let mut record = csv::StringRecord::new();
-    let names: Vec<String> = if input.header {
+    if input.header {
         let header = records.headers().map_err(|e| input.error(e))?;
-        header.iter().map(str::to_string).collect()
-    } else {
-        let mut first = input.records()?;
-        first.read_record(&mut record).map_err(|e| input.error(e))?;
-        vec![String::new(); record.len()]
-    };
-    if names.is_empty() {
-        return Err(PackageError::new(format!("{}: is empty", input.name)));
+        let names: Vec<String> = header.iter().map(str::to_string).collect();
+        return Ok((!names.is_empty()).then_some(names));
     }
+    let mut record = csv::StringRecord::new();
+    let any = records
+        .read_record(&mut record)
+        .map_err(|e| input.error(e))?;
+    Ok(any.then(|| vec![String::new(); record.len()]))
+}
+
+/// How the columns of `file` differ from those of the first file.
+fn differ(first: &[String], more: &[String], file: &Input, one: &Input) -> Result<()> {
+    let count = first.len().max(more.len());
+    let difference = (0..count).find(|&i| first.get(i) != more.get(i));
+    let Some(i) = difference else {
+        return Ok(());
+    };
+    let problem = match (first.get(i), more.get(i)) {
+        (Some(name), Some(other)) => format!("column {} is '{other}', but '{name}'", i + 1),
+        // Without a header only the number of columns can differ.
+        _ if !file.header => {
+            let (more, first) = (more.len(), first.len());
+            return Err(PackageError::new(format!(
+                "{}: {more} columns, but {first} in {}",
+                file.name, one.name
+            )));
+        }
+        (Some(name), None) => format!("column '{name}' is missing, which is"),
+        (None, Some(other)) => format!("column '{other}' is not"),
+        (None, None) => unreachable!("one of them has column {i}"),
+    };
+    Err(PackageError::new(format!(
+        "{}: {problem} in {}",
+        file.name, one.name
+    )))
+}
+
+fn source(mut inputs: Vec<Input>, infer: bool) -> Result<Source> {
+    // Every file's columns are those of the first that has any.
+    let mut first: Option<(Vec<String>, Input)> = None;
+    let mut full = Vec::new();
+    for input in inputs.drain(..) {
+        let Some(found) = names(&input)? else {
+            // Without a header an empty file only has no rows.
+            if input.header {
+                return Err(PackageError::new(format!("{}: is empty", input.name)));
+            }
+            first.get_or_insert_with(|| (Vec::new(), input.clone()));
+            continue;
+        };
+        match &first {
+            Some((names, one)) if !names.is_empty() => differ(names, &found, &input, one)?,
+            _ => first = Some((found, input.clone())),
+        }
+        full.push(input);
+    }
+    let (names, one) = first.expect("a location names a file");
+    if names.is_empty() {
+        return Err(PackageError::new(format!("{}: is empty", one.name)));
+    }
+    let mut record = csv::StringRecord::new();
     let mut columns = vec![Column::default(); names.len()];
     if infer {
-        while records
-            .read_record(&mut record)
-            .map_err(|e| input.error(e))?
-        {
-            for (column, text) in columns.iter_mut().zip(&record) {
-                column.add(text);
+        for input in &full {
+            let mut records = input.records()?;
+            while records
+                .read_record(&mut record)
+                .map_err(|e| input.error(e))?
+            {
+                for (column, text) in columns.iter_mut().zip(&record) {
+                    column.add(text);
+                }
             }
         }
     } else {
@@ -244,39 +332,68 @@ fn source(input: Input, infer: bool) -> Result<Source> {
         if fields.iter().any(|f| f.name == name) {
             return Err(PackageError::new(format!(
                 "{}:1: two columns named '{name}'",
-                input.name
+                one.name
             )));
         }
         fields.push(field(&name, column.ty()));
     }
     let row = NqlType::structure(fields.clone(), false);
-    Ok(Source::new(list(row), CsvReader { input, fields }))
+    let reader = CsvReader {
+        inputs: full,
+        fields,
+    };
+    Ok(Source::new(list(row), reader))
 }
 
 struct CsvReader {
-    input: Input,
+    inputs: Vec<Input>,
     fields: Vec<FieldDef>,
+}
+
+impl CsvReader {
+    fn row(input: &Input, fields: &[FieldDef], record: &csv::StringRecord) -> Value {
+        let line = record.position().map_or(0, |p| p.line());
+        let values = fields.iter().zip(record).map(|(field, text)| {
+            value(&field.ty, text).unwrap_or_else(|problem| {
+                let message = format!("{}:{line}: {}: {problem}", input.name, field.name);
+                Value::Error(message.into())
+            })
+        });
+        Value::Struct(values.collect())
+    }
 }
 
 impl Reader for CsvReader {
     fn read(&self, _keys: &[Key], _request: &Request, run: &Run) -> Result<Batches> {
-        let (input, fields, run) = (self.input.clone(), self.fields.clone(), run.clone());
-        let mut records = input.records()?;
+        let (fields, run) = (self.fields.clone(), run.clone());
+        // The files are opened one after the other.
+        let mut inputs = self.inputs.clone().into_iter();
+        let mut current: Option<(Input, Records)> = None;
         let mut record = csv::StringRecord::new();
+        let mut done = false;
         let rows = std::iter::from_fn(move || {
-            match records.read_record(&mut record) {
-                Ok(true) => {}
-                Ok(false) => return None,
-                Err(error) => return Some(Err(input.error(error))),
+            while !done {
+                let Some((input, records)) = &mut current else {
+                    let input = inputs.next()?;
+                    match input.records() {
+                        Ok(records) => current = Some((input, records)),
+                        Err(error) => {
+                            done = true;
+                            return Some(Err(error));
+                        }
+                    }
+                    continue;
+                };
+                match records.read_record(&mut record) {
+                    Ok(true) => return Some(Ok(CsvReader::row(input, &fields, &record))),
+                    Ok(false) => current = None,
+                    Err(error) => {
+                        done = true;
+                        return Some(Err(input.error(error)));
+                    }
+                }
             }
-            let line = record.position().map_or(0, |p| p.line());
-            let values = fields.iter().zip(&record).map(|(field, text)| {
-                value(&field.ty, text).unwrap_or_else(|problem| {
-                    let message = format!("{}:{line}: {}: {problem}", input.name, field.name);
-                    Value::Error(message.into())
-                })
-            });
-            Some(Ok(Value::Struct(values.collect())))
+            None
         });
         // Checked between batches: `from_rows` asks row by row.
         let mut count = 0usize;
@@ -291,7 +408,12 @@ impl Reader for CsvReader {
     }
 
     fn describe(&self, _request: &Request) -> String {
-        format!("csv {}", self.input.name)
+        let more = match self.inputs.len() {
+            0 | 1 => String::new(),
+            count => format!(" and {} more", count - 1),
+        };
+        let name = self.inputs.first().map_or("", |input| &input.name);
+        format!("csv {name}{more}")
     }
 }
 
