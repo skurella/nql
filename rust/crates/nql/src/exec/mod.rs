@@ -684,7 +684,7 @@ fn filter_row(elements: &Value, keeps: &Value) -> Value {
 
 /// The positions of the input struct's fields that a GroupByNode keeps in
 /// `value` rows: those its output's `value` type lists.
-fn group_kept_fields(input_type: &NqlType, output_type: &NqlType) -> Vec<usize> {
+pub(crate) fn group_kept_fields(input_type: &NqlType, output_type: &NqlType) -> Vec<usize> {
     let input_struct = struct_element(input_type);
     let output_struct = struct_element(output_type);
     let value_type = &output_struct.get_field("value").ty;
