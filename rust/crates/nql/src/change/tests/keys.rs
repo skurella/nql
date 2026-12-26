@@ -260,3 +260,14 @@ impl FromIndex for Value {
         }
     }
 }
+
+#[test]
+fn a_tuple_is_the_component_of_a_struct() {
+    let tuple =
+        |a: i64, b: i64| Key::tuple(&[Key::index(a as usize), Key::of_value(&Value::Int(b))]);
+    let fields = Value::Struct(vec![Value::Int(1), Value::Int(300)]);
+    assert_eq!(tuple(1, 300), Key::of_value(&fields));
+    assert_eq!(tuple(1, 300).len(), 1);
+    assert!(tuple(0, 9000) < tuple(1, 0));
+    assert!(tuple(1, 255) < tuple(1, 256));
+}

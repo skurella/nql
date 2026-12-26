@@ -5,6 +5,7 @@ mod infer;
 mod input;
 mod parse;
 mod read;
+mod value;
 mod write;
 
 use std::io::Read;
@@ -14,6 +15,7 @@ use nql::package::Result;
 use serde::Deserialize;
 
 pub use parse::raw;
+pub use value::Decoder;
 pub use write::{to_json, write_base64, write_string, Style};
 
 pub fn package() -> Json {

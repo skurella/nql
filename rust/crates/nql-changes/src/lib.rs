@@ -19,6 +19,7 @@
 
 mod decode;
 mod encode;
+mod encoder;
 mod message;
 mod raw;
 mod read;
@@ -27,6 +28,8 @@ mod replay;
 mod tests;
 mod types;
 mod write;
+
+pub use encoder::Encoder;
 
 use std::path::PathBuf;
 

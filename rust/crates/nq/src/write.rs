@@ -51,6 +51,10 @@ fn target(workspace: &Workspace, args: &Args, output: &str) -> Result<Target> {
                 .map_err(|_| no_writer(workspace, output))?,
         },
     };
+    // Followed, a result never ends: a topic shows each record as it is sent.
+    if args.follow && target.package == "kafka" {
+        target.options = target.options.with("atomic", false);
+    }
     for (name, value) in &args.output_options {
         target.options = option_value(target.options, name, value);
     }

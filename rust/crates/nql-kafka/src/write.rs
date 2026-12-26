@@ -1,0 +1,171 @@
+//! A query's result written to a topic: each row one record.
+
+use std::collections::BTreeMap;
+
+use nql::package::prelude::*;
+use nql::package::Result;
+use nql::types::element::Kind;
+use nql_json::{to_json, Style};
+use serde::Deserialize;
+
+use crate::client::Cluster;
+use crate::decode::Format;
+use crate::progress::Sender;
+use crate::{written, Fields, Place};
+
+#[derive(Deserialize)]
+pub(crate) struct WriteOptions {
+    #[serde(flatten)]
+    place: Place,
+    format: Option<Format>,
+    key: Option<Fields>,
+    partitions: Option<i32>,
+    atomic: Option<bool>,
+    #[serde(flatten)]
+    unknown: BTreeMap<String, serde_json::Value>,
+}
+
+/// Which fields of a row make its record's key, and their type.
+#[derive(Clone)]
+pub(crate) struct RecordKey {
+    places: Vec<usize>,
+    ty: NqlType,
+}
+
+impl RecordKey {
+    pub fn new(row: &NqlType, names: &[String]) -> Result<RecordKey> {
+        let Kind::Struct(record) = &row.kind else {
+            return Err(PackageError::new(
+                "options: 'key' is of rows that are structs",
+            ));
+        };
+        let mut places = Vec::new();
+        let mut fields = Vec::new();
+        for name in names {
+            let place = record.field_index(name).ok_or_else(|| {
+                PackageError::new(format!("options: the rows have no field '{name}'"))
+            })?;
+            places.push(place);
+            fields.push(field(name, record.fields[place].ty.clone()));
+        }
+        Ok(RecordKey {
+            places,
+            ty: NqlType::structure(fields, false),
+        })
+    }
+
+    /// The key of a row, a JSON object of the key's fields.
+    pub fn of(&self, row: &Value) -> Vec<u8> {
+        let Value::Struct(fields) = row else {
+            return to_json(&self.ty, row, Style::Compact).into_bytes();
+        };
+        let key = self.places.iter().map(|&at| fields[at].clone()).collect();
+        to_json(&self.ty, &Value::Struct(key), Style::Compact).into_bytes()
+    }
+}
+
+/// Whether the value is a list, and the type of a row: of the value itself
+/// where it is not.
+pub(crate) fn rows_of(ty: &NqlType) -> (bool, NqlType) {
+    match &ty.kind {
+        Kind::List(list) => (true, (*list.item).clone()),
+        _ => (false, ty.clone()),
+    }
+}
+
+pub(crate) struct TopicWriter {
+    cluster: Cluster,
+    topic: String,
+    key: Option<Vec<String>>,
+    partitions: i32,
+    atomic: bool,
+    open: Option<Open>,
+}
+
+struct Open {
+    sender: Sender,
+    row: NqlType,
+    key: Option<RecordKey>,
+    rows: u64,
+}
+
+impl TopicWriter {
+    pub fn new(options: WriteOptions) -> Result<TopicWriter> {
+        let fail = |message: String| PackageError::new(format!("options: {message}"));
+        if let Some(name) = options.unknown.keys().next() {
+            return Err(fail(format!(
+                "an unknown option '{name}' of a topic written"
+            )));
+        }
+        if written(options.format)? != Format::Json {
+            return Err(fail("a result is written to a topic as json".to_string()));
+        }
+        let (cluster, topic) = options.place.resolve()?;
+        Ok(TopicWriter {
+            cluster,
+            topic,
+            key: options.key.map(Fields::names),
+            partitions: options.partitions.unwrap_or(1),
+            atomic: options.atomic.unwrap_or(true),
+            open: None,
+        })
+    }
+
+    fn open(&mut self) -> &mut Open {
+        self.open.as_mut().expect("begin was called")
+    }
+}
+
+impl Writer for TopicWriter {
+    fn begin(&mut self, ty: &NqlType) -> Result<()> {
+        let (_, row) = rows_of(ty);
+        let key = self.key.as_ref();
+        let key = key.map(|names| RecordKey::new(&row, names)).transpose()?;
+        self.cluster
+            .ensure_topic(&self.topic, self.partitions, false)?;
+        let id = format!("nq-write.{}.{}", std::process::id(), unique());
+        let sender = Sender::new(&self.cluster, self.atomic.then_some(id.as_str()))?;
+        sender.begin()?;
+        self.open = Some(Open {
+            sender,
+            row,
+            key,
+            rows: 0,
+        });
+        Ok(())
+    }
+
+    fn write(&mut self, rows: Vec<Value>) -> Result<()> {
+        let topic = self.topic.clone();
+        let open = self.open();
+        for row in rows {
+            let value = to_json(&open.row, &row, Style::Compact);
+            let key = open.key.as_ref().map(|key| key.of(&row));
+            open.sender
+                .send(&topic, None, key.as_deref(), Some(value.as_bytes()))?;
+            open.rows += 1;
+        }
+        Ok(())
+    }
+
+    fn finish(&mut self) -> Result<Written> {
+        let to = format!("kafka://{}/{}", self.cluster.brokers, self.topic);
+        let open = self.open();
+        open.sender.commit()?;
+        let rows = open.rows;
+        self.open = None;
+        Ok(Written { rows, to: Some(to) })
+    }
+
+    fn abort(&mut self) {
+        if let Some(open) = self.open.take() {
+            open.sender.abort();
+        }
+    }
+}
+
+/// A number no other writer of this process has had.
+fn unique() -> u128 {
+    let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    time.map_or(0, |t| t.as_nanos())
+}

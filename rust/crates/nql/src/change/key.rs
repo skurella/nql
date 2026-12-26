@@ -93,6 +93,17 @@ impl Key {
         Key(out.into())
     }
 
+    /// One component that holds the components of `parts`, as a struct's: keys
+    /// of tuples order by their parts.
+    pub fn tuple(parts: &[Key]) -> Key {
+        let mut out = vec![STRUCT];
+        for part in parts {
+            out.extend_from_slice(&part.0);
+        }
+        out.push(END);
+        Key(out.into())
+    }
+
     /// This key's components, then `other`'s.
     pub fn join(&self, other: &Key) -> Key {
         Key([&*self.0, &*other.0].concat().into())

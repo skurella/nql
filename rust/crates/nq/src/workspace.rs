@@ -19,7 +19,7 @@ use crate::refs::Refs;
 
 /// A session with every package of this repository.
 pub fn session() -> Session {
-    Session::new()
+    let session = Session::new()
         .with(nql_json::package())
         .with(nql_csv::package())
         .with(nql_arrow::parquet())
@@ -27,7 +27,10 @@ pub fn session() -> Session {
         .with(nql_sqlite::package())
         .with(nql_postgres::package())
         .with(nql_git::package())
-        .with(nql_changes::package())
+        .with(nql_changes::package());
+    #[cfg(feature = "kafka")]
+    let session = session.with(nql_kafka::package());
+    session
 }
 
 /// A failed input, where the query looks like the file that was meant.
@@ -113,7 +116,7 @@ impl Workspace {
 
     fn open_target(&mut self, name: &str, target: Target) -> std::result::Result<(), Error> {
         let mut options = target.options;
-        if self.follow && target.package == "json" {
+        if self.follow && matches!(target.package.as_str(), "json" | "kafka") {
             options = options.with("follow", true);
         }
         let packages = inputs::manifests(&self.session);

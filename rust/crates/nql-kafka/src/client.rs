@@ -1,0 +1,128 @@
+//! Clients of one cluster.
+
+use std::time::Duration;
+
+use nql::package::{PackageError, Result};
+use rdkafka::admin::{AdminClient, AdminOptions, NewTopic, TopicReplication};
+use rdkafka::client::DefaultClientContext;
+use rdkafka::consumer::{BaseConsumer, Consumer};
+use rdkafka::error::{KafkaError, RDKafkaErrorCode};
+use rdkafka::ClientConfig;
+
+/// How long a broker is waited for.
+pub(crate) const TIMEOUT: Duration = Duration::from_secs(10);
+
+#[derive(Clone)]
+pub(crate) struct Cluster {
+    pub brokers: String,
+    config: Vec<(String, String)>,
+}
+
+impl Cluster {
+    pub fn new(brokers: String, config: Vec<(String, String)>) -> Cluster {
+        Cluster { brokers, config }
+    }
+
+    /// The options of a client: the given ones over `defaults`.
+    pub fn options(&self, defaults: &[(&str, &str)]) -> ClientConfig {
+        let mut options = ClientConfig::new();
+        options.set("bootstrap.servers", &self.brokers);
+        for (name, value) in defaults {
+            options.set(*name, *value);
+        }
+        for (name, value) in &self.config {
+            options.set(name, value);
+        }
+        options
+    }
+
+    pub fn failed(&self, error: impl std::fmt::Display) -> PackageError {
+        PackageError::new(format!("kafka {}: {error}", self.brokers))
+    }
+
+    /// A consumer that joins no group and reads what transactions committed.
+    pub fn consumer(&self) -> Result<BaseConsumer> {
+        self.consumer_at("read_committed", "100")
+    }
+
+    /// `wait` is how many milliseconds the broker holds a fetch that finds
+    /// nothing: a change of what is assigned waits for it to end.
+    pub fn consumer_at(&self, isolation: &str, wait: &str) -> Result<BaseConsumer> {
+        let mut options = self.options(&[
+            ("group.id", "nq"),
+            ("fetch.wait.max.ms", wait),
+            ("fetch.queue.backoff.ms", "10"),
+        ]);
+        options
+            .set("enable.auto.commit", "false")
+            .set("enable.auto.offset.store", "false")
+            .set("isolation.level", isolation)
+            .set("enable.partition.eof", "true")
+            .set("auto.offset.reset", "error")
+            .set("allow.auto.create.topics", "false");
+        options.create().map_err(|e| self.failed(e))
+    }
+
+    /// The numbers of the topic's partitions, in order.
+    pub fn partitions(&self, consumer: &BaseConsumer, topic: &str) -> Result<Vec<i32>> {
+        let metadata = consumer
+            .fetch_metadata(Some(topic), TIMEOUT)
+            .map_err(|e| self.failed(e))?;
+        let found = metadata.topics().iter().find(|t| t.name() == topic);
+        let mut partitions: Vec<i32> = found
+            .map(|t| t.partitions().iter().map(|p| p.id()).collect())
+            .unwrap_or_default();
+        if partitions.is_empty() {
+            return Err(self.failed(format!("there is no topic '{topic}'")));
+        }
+        partitions.sort_unstable();
+        Ok(partitions)
+    }
+
+    /// The first offset of a partition and the one after its last.
+    pub fn watermarks(
+        &self,
+        consumer: &BaseConsumer,
+        topic: &str,
+        partition: i32,
+    ) -> Result<(i64, i64)> {
+        consumer
+            .fetch_watermarks(topic, partition, TIMEOUT)
+            .map_err(|e| self.failed(format!("{topic}[{partition}]: {e}")))
+    }
+
+    /// Makes the topic where it is not there.
+    pub fn ensure_topic(&self, topic: &str, partitions: i32, compact: bool) -> Result<()> {
+        let admin: AdminClient<DefaultClientContext> =
+            self.options(&[]).create().map_err(|e| self.failed(e))?;
+        let mut new = NewTopic::new(topic, partitions, TopicReplication::Fixed(-1));
+        if compact {
+            new = new.set("cleanup.policy", "compact");
+        }
+        let options = AdminOptions::new().operation_timeout(Some(TIMEOUT));
+        let made = futures_executor::block_on(admin.create_topics([&new], &options))
+            .map_err(|e| self.failed(e))?;
+        match made.into_iter().next() {
+            Some(Err((_, code))) if code != RDKafkaErrorCode::TopicAlreadyExists => {
+                Err(self.failed(format!("making the topic '{topic}': {code}")))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Whether an error from a poll goes away by itself.
+pub(crate) fn passing(error: &KafkaError) -> bool {
+    matches!(
+        error.rdkafka_error_code(),
+        Some(
+            RDKafkaErrorCode::BrokerTransportFailure
+                | RDKafkaErrorCode::AllBrokersDown
+                | RDKafkaErrorCode::OperationTimedOut
+                | RDKafkaErrorCode::RequestTimedOut
+                | RDKafkaErrorCode::NotLeaderForPartition
+                | RDKafkaErrorCode::LeaderNotAvailable
+                | RDKafkaErrorCode::Resolve
+        )
+    )
+}

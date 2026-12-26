@@ -58,7 +58,7 @@ fn failed(target: &Target) -> impl Fn(io::Error) -> PackageError + '_ {
 
 /// The lines of the message `n` that sets the value, a large list in parts.
 /// `more`: parts of it are still to be written after these.
-fn set_lines(
+pub(crate) fn set_lines(
     n: u64,
     moved: Option<&Value>,
     ty: &NqlType,
