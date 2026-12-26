@@ -6,8 +6,8 @@
 //! stop in between left behind that length is cut off.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
-use std::path::PathBuf;
+use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
 
 use nql::change::bytes::{decode, encode};
 use nql::change::{Change, Entry, Held};
@@ -101,6 +101,22 @@ impl Lines {
     }
 }
 
+/// The lines of the file from byte `from` on, an unended one too.
+fn lines_from(path: &Path, from: u64) -> io::Result<u64> {
+    let mut file = File::open(path)?;
+    file.seek(SeekFrom::Start(from))?;
+    let mut chunk = [0; 1 << 16];
+    let (mut lines, mut last) = (0, b'\n');
+    loop {
+        let read = file.read(&mut chunk)?;
+        if read == 0 {
+            return Ok(lines + u64::from(last != b'\n'));
+        }
+        lines += chunk[..read].iter().filter(|b| **b == b'\n').count() as u64;
+        last = chunk[read - 1];
+    }
+}
+
 fn error_in(value: &Value) -> Option<&str> {
     match value {
         Value::Error(message) => Some(message),
@@ -131,6 +147,19 @@ impl Replica for Lines {
         let length = fs::metadata(&self.path).map(|m| m.len()).ok();
         if mark.ty != self.ty || length.is_none_or(|length| length < mark.length) {
             return Ok(None);
+        }
+        // What is there after that was not saved: it goes, and is said.
+        let cut = lines_from(&self.path, mark.length).map_err(self.failed())?;
+        if cut > 0 {
+            let s = if cut == 1 { "" } else { "s" };
+            // Standard error closed is no reason to stop.
+            let _ = writeln!(
+                io::stderr(),
+                "{}: cut off {cut} line{s} after the last saved position: a run that was stopped \
+                 wrote them and writes them again, or another program did, and only nq writes this \
+                 file",
+                self.name
+            );
         }
         let file = OpenOptions::new().append(true).open(&self.path);
         let file = file.map_err(self.failed())?;

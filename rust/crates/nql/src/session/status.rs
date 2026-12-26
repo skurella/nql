@@ -50,6 +50,22 @@ pub struct Status {
     pub error: Option<String>,
 }
 
+/// The types the sources had when the state of these entries was begun, by
+/// their names, as written in NQL. A source whose type is inferred from what it
+/// holds is read with this one from then on.
+pub fn saved_types(entries: &[Stored]) -> Vec<(String, String)> {
+    let meta = entries.iter().find(|(node, _, _)| node == VIEW);
+    let meta = meta.and_then(|(_, _, meta)| Meta::read(meta));
+    let facts = meta.map(|meta| meta.identity).unwrap_or_default();
+    facts
+        .into_iter()
+        .filter_map(|(fact, written)| {
+            let name = fact.strip_prefix("type of the source '")?;
+            Some((name.strip_suffix('\'')?.to_string(), written))
+        })
+        .collect()
+}
+
 impl Prepared {
     /// What the entries of a state of this query say; None: there is nothing in
     /// it. The sources are asked how far they are, and nothing is written.

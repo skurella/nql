@@ -5,16 +5,19 @@ use std::io::{self, IsTerminal};
 use std::time::{Duration, Instant};
 
 use nql::change::{apply, Held};
+use nql::package::{expand_environment, redact};
 use nql::package::{Options, Run};
 use nql::session::{Prepared, NOTHING_TO_FOLLOW};
 
 use crate::args::{Args, Format};
 use crate::config::Place;
 use crate::failure::{Failure, Result};
+use crate::inputs;
 use crate::inputs::Target;
-use crate::keep::{keep, Every, Keeper, Said, SetAside};
+use crate::keep::{keep, Every, Keeper, Life, Said, SetAside};
 use crate::layout::Paint;
 use crate::output;
+use crate::places;
 use crate::screen::{fit, Screen};
 use crate::state;
 use crate::workspace::Workspace;
@@ -40,6 +43,25 @@ fn place(workspace: &Workspace, args: &Args) -> Result<Option<Target>> {
     }
 }
 
+/// A result kept in a file that the query reads would replace what it reads.
+fn refuse_own_input(workspace: &Workspace, args: &Args, kept: &Target) -> Result<()> {
+    let Some(kept) = places::at(kept) else {
+        return Ok(());
+    };
+    for input in &args.inputs {
+        let location = expand_environment(&input.location)?;
+        let target = inputs::target(&workspace.session, None, &location, &input.options)?;
+        // A database read and a table written are two things.
+        if places::at(&target).as_ref() == Some(&kept) {
+            return Err(Failure::wrong(format!(
+                "{}: the query reads the place it is kept in",
+                redact(&location)
+            )));
+        }
+    }
+    Ok(())
+}
+
 pub fn follow(
     args: &Args,
     workspace: &Workspace,
@@ -51,6 +73,7 @@ pub fn follow(
         return Err(Failure::wrong(NOTHING_TO_FOLLOW));
     }
     if let Some(target) = place(workspace, args)? {
+        refuse_own_input(workspace, args, &target)?;
         let every = match &args.every {
             Some(text) => Some(Every::parse(text).ok_or_else(|| {
                 Failure::wrong(format!("--every takes a time, as 1s, or commit: '{text}'"))
@@ -73,7 +96,8 @@ pub fn follow(
             keeper.rebuild = args.rebuild;
             keeper.reader = Some("follow".to_string());
         }
-        return keep(prepared, keeper, run, false, None, args.final_rows);
+        let life = &mut Life::default();
+        return keep(prepared, keeper, run, false, None, args.final_rows, life);
     }
 
     if args.final_rows {

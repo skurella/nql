@@ -1,7 +1,7 @@
 //! The session a command runs in: the packages, the configuration and the
 //! inputs. A configured source is opened only when a query names it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Cursor, IsTerminal};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -12,6 +12,7 @@ use nql::plan::dynamic::is_dynamic;
 use nql::session::{Error, ErrorKind, Prepared, Session};
 use nql::syntax::parser::parse;
 use nql::types::element::Kind;
+use nql::types::syntax::type_syntax;
 
 use crate::args::{Args, Bound, Command, Config as ConfigChoice, InputArg};
 use crate::config::{Config, Place};
@@ -94,6 +95,8 @@ pub struct Workspace {
     stdin_free: bool,
     has_inputs: bool,
     follow: bool,
+    /// The types a view's state remembers of sources that infer theirs.
+    remembered: HashMap<String, String>,
     /// How long opening sources took.
     pub opening: Duration,
 }
@@ -121,6 +124,7 @@ impl Workspace {
             stdin_free: true,
             has_inputs: !args.inputs.is_empty(),
             follow: args.follow || args.command == Command::Run,
+            remembered: HashMap::new(),
             opening: Duration::ZERO,
         };
         if let Some(config) = &workspace.config {
@@ -302,6 +306,64 @@ impl Workspace {
         )
     }
 
+    /// Whether the configured source `name` infers the type of its rows from
+    /// what it holds.
+    fn infers(&self, name: &str) -> bool {
+        let entry = self.config.as_ref().and_then(|c| c.sources.get(name));
+        let Some(entry) = entry else {
+            return false;
+        };
+        let key = format!("sources.{name}");
+        let Ok(target) = self.place(&key, entry.line, &entry.value) else {
+            return false;
+        };
+        let options = &target.options;
+        match target.package.as_str() {
+            "csv" => options.get("type").is_none() && options.text("types") != Some("text"),
+            "json" => options.get("infer").is_some_and(|infer| *infer != false),
+            _ => false,
+        }
+    }
+
+    /// Whether any configured source infers its type.
+    pub fn any_infers(&self) -> bool {
+        let config = self.config.as_ref();
+        config.is_some_and(|c| c.sources.keys().any(|name| self.infers(name)))
+    }
+
+    /// Reads the sources that infer their types with these from now on, a
+    /// source's name and its type as `saved_types` gives them; the others are
+    /// inferred anew.
+    pub fn remember(&mut self, types: Vec<(String, String)>) {
+        let mut now = HashMap::new();
+        for (name, written) in types {
+            if !self.infers(&name) {
+                continue;
+            }
+            // The option is the type of one row.
+            let Ok(ty) = self.session.parse_type(&written) else {
+                continue;
+            };
+            let row = match &ty.kind {
+                Kind::List(list) => type_syntax(&list.item),
+                _ => written,
+            };
+            now.insert(name, row);
+        }
+        let changed = |name: &&String| self.remembered.get(*name) != now.get(*name);
+        let changed: Vec<String> = self
+            .remembered
+            .keys()
+            .chain(now.keys())
+            .filter(changed)
+            .cloned()
+            .collect();
+        for name in changed {
+            self.opened.remove(&name);
+        }
+        self.remembered = now;
+    }
+
     /// Opens the configured source `name`, once.
     fn open_configured(&mut self, name: &str) -> Result<()> {
         let Some(entry) = self.config.as_ref().and_then(|c| c.sources.get(name)) else {
@@ -311,7 +373,12 @@ impl Workspace {
             return Ok(());
         }
         let key = format!("sources.{name}");
-        let target = self.place(&key, entry.line, &entry.value)?;
+        let mut target = self.place(&key, entry.line, &entry.value)?;
+        if let Some(ty) = self.remembered.get(name) {
+            target.options.remove("infer");
+            target.options.remove("types");
+            target.options = target.options.with("type", ty.as_str());
+        }
         let line = entry.line;
         let start = Instant::now();
         let result = self.open_target(name, target);

@@ -32,14 +32,18 @@ impl Package for Csv {
             .option("header", "the first line names the columns (default true)")
             .option("delimiter", "one character; a comma, or a tab for .tsv")
             .option(
+                "type",
+                "reading: the type of each row, a struct of the columns, in place of inferring it",
+            )
+            .option(
                 "types",
                 "reading: 'infer' from the whole file (default) or 'text'",
             )
             .writes()
     }
 
-    fn open(&self, options: Options, _context: &Context) -> Result<Source> {
-        read::open(options.parse()?)
+    fn open(&self, options: Options, context: &Context) -> Result<Source> {
+        read::open(options.parse()?, context)
     }
 
     fn create(&self, options: Options) -> Result<Box<dyn Writer>> {

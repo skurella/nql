@@ -1,9 +1,11 @@
 //! A file that appears whole or not at all.
 
+use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 
 /// A temporary file next to a target, renamed to it on `commit` and removed
 /// when dropped before that. What is written goes to the `File` that `create`
@@ -70,6 +72,51 @@ fn temporary(target: &Path) -> io::Result<PathBuf> {
     Ok(target.with_file_name(name))
 }
 
+/// The targets this process has looked beside.
+static SWEPT: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+/// Removes the temporary files that writes of `target` by processes that are
+/// gone have left, once in a process: a stop leaves one as large as the file.
+/// Where the system does not list its processes under `/proc`, none is taken
+/// to be gone.
+fn remove_abandoned(target: &Path, temporary: &Path) {
+    if !SWEPT
+        .lock()
+        .expect("the targets")
+        .insert(target.to_path_buf())
+    {
+        return;
+    }
+    // `.name.PID-NUMBER.tmp`: all of the name up to the process.
+    let name = temporary.file_name().unwrap_or_default().to_string_lossy();
+    let own = format!("{}-", std::process::id());
+    let Some(start) = name.rfind(&own).map(|at| &name[..at]) else {
+        return;
+    };
+    let listed = |pid: u32| Path::new(&format!("/proc/{pid}")).exists();
+    if !listed(std::process::id()) {
+        return;
+    }
+    let directory = temporary.parent().filter(|p| !p.as_os_str().is_empty());
+    let entries = fs::read_dir(directory.unwrap_or(Path::new(".")));
+    for entry in entries.into_iter().flatten().flatten() {
+        let file = entry.file_name().to_string_lossy().into_owned();
+        let made = file
+            .strip_prefix(start)
+            .and_then(|rest| rest.strip_suffix(".tmp"))
+            .and_then(|rest| rest.split_once('-'));
+        let Some((pid, number)) = made else {
+            continue;
+        };
+        let (Ok(pid), Ok(_)) = (pid.parse::<u32>(), number.parse::<u64>()) else {
+            continue;
+        };
+        if !listed(pid) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
 impl AtomicFile {
     pub fn create(target: &Path) -> io::Result<(AtomicFile, File)> {
         let direct = |append| {
@@ -83,6 +130,7 @@ impl AtomicFile {
             Target::Open => return direct(true),
         };
         let temporary = temporary(&target)?;
+        remove_abandoned(&target, &temporary);
         let file = File::create_new(&temporary)?;
         let atomic = AtomicFile {
             rename: Some((temporary, target.clone())),
@@ -200,6 +248,22 @@ mod tests {
         put(Path::new("/dev/null"), "gone");
         let kind = std::fs::metadata("/dev/null").unwrap().file_type();
         assert!(kind.is_char_device());
+    }
+
+    #[test]
+    fn what_a_stopped_process_left_is_removed() {
+        let dir = dir("abandoned");
+        let target = dir.join("v.json");
+        // No process has so high a number; process 1 is there.
+        let gone = dir.join(".v.json.4294967294-0.tmp");
+        let live = dir.join(".v.json.1-0.tmp");
+        let other = dir.join(".w.json.4294967294-0.tmp");
+        for file in [&gone, &live, &other] {
+            std::fs::write(file, "half").unwrap();
+        }
+        put(&target, "whole");
+        assert_eq!(gone.exists(), !Path::new("/proc/self").exists());
+        assert!(live.exists() && other.exists());
     }
 
     #[test]
