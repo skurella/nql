@@ -8,9 +8,10 @@ mod maintaining;
 use std::sync::{Arc, Mutex};
 
 use maintaining::{fed, generated, run, Entry, Shared, Tally, World};
+use nql::maintain::{SourceChange, View};
 use nql::optimize::{lifted_out, matches};
 use nql::package::prelude::*;
-use nql::package::Names;
+use nql::package::{Names, RowChange, TableChange};
 use nql::plan::catalog::SchemaCatalog;
 use nql::plan::node::NodeKind;
 use nql::plan::slots::post_order;
@@ -585,4 +586,27 @@ fn fed_queries() {
         queries.extend(REVIEW.iter().map(|q| (world, q.to_string())));
     }
     check(&queries);
+}
+
+/// A log that says a row is there twice ends the view, naming the table.
+#[test]
+fn a_second_row_of_a_key_is_an_error() {
+    let world = fed_world(World::of(&shop()), &[("o", by_id())]);
+    let built = world.build("o.id").unwrap();
+    let mut view = View::new(&built.plan, built.root, &world.catalog).unwrap();
+    let source = view.sources().next().unwrap().id;
+    let row = Value::Struct(vec![
+        Value::Int(7),
+        Value::Int(1),
+        Value::Int(2),
+        Value::Text("open".into()),
+        Value::Float(0.0),
+    ]);
+    let twice = vec![RowChange::Insert(row.clone()), RowChange::Insert(row)];
+    let change = SourceChange::Table(TableChange::Rows(twice));
+    let error = view.step(vec![(source, change)]).unwrap_err();
+    assert_eq!(
+        error.0,
+        "source 'o': table 'o': a row of the key 7 is there"
+    );
 }

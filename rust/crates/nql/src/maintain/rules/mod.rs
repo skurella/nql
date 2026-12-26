@@ -301,13 +301,18 @@ fn zip<R: Rule + ?Sized>(
         })
         .collect();
     let mut items: Vec<_> = lists.iter().map(|list| list.values()).collect();
-    let elements = lists[0].iter().map(|(id, place, _)| {
+    let mut row = |_| {
         let row: Vec<&Held> = items
             .iter_mut()
             .map(|list| list.next().expect("lists that pair"))
             .collect();
-        (id, place, zip(rule, &row, levels - 1, look, when))
-    });
+        zip(rule, &row, levels - 1, look, when)
+    };
+    // Where the ids are the indexes, none are made.
+    if lists[0].is_indexed() {
+        return Held::List(Rows::from_items((0..lists[0].len()).map(row).collect()));
+    }
+    let elements = lists[0].iter().map(|(id, place, _)| (id, place, row(0)));
     Held::List(rows(elements.collect()))
 }
 
