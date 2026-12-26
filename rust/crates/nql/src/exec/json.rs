@@ -2,6 +2,7 @@
 
 use std::fmt::Write;
 
+use crate::types::domain::{natural_domain, text_form, Domain};
 use crate::types::element::Kind;
 use crate::types::ty::NqlType;
 use crate::types::value::{format_float, Value};
@@ -83,6 +84,53 @@ fn write_value(out: &mut String, value: &Value, ty: &NqlType, indent: usize) {
         }
         (Value::Text(text), _) => write_text(out, text),
         (Value::Type(t), _) => write_text(out, &t.to_string()),
+        // Inside a `dynamic` value, which describes itself.
+        (Value::List(items), _) => {
+            if items.is_empty() {
+                out.push_str("[]");
+                return;
+            }
+            out.push('[');
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                newline(out, indent + 1);
+                write_value(out, item, ty, indent + 1);
+            }
+            newline(out, indent);
+            out.push(']');
+        }
+        (Value::Object(object), _) => {
+            if object.is_empty() {
+                out.push_str("{}");
+                return;
+            }
+            let mut entries: Vec<(&str, &Value)> = object.iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(b.0));
+            out.push('{');
+            for (index, (name, entry)) in entries.into_iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                newline(out, indent + 1);
+                write_text(out, name);
+                out.push_str(": ");
+                write_value(out, entry, ty, indent + 1);
+            }
+            newline(out, indent);
+            out.push('}');
+        }
+        (Value::Decimal(d), _) => {
+            let _ = write!(out, "{d}");
+        }
+        (value @ (Value::Bytes(_) | Value::Date(_) | Value::Timestamp(_)), kind) => {
+            let domain = match kind {
+                Kind::Primitive(p) if *p.domain() != Domain::Dynamic => p.domain().clone(),
+                _ => natural_domain(value),
+            };
+            write_text(out, &text_form(value, &domain));
+        }
         (other, _) => panic!("cannot write {other:?} as JSON"),
     }
 }

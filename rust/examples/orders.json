@@ -1,0 +1,33 @@
+{
+  "store": "Corner Books",
+  "currency": "EUR",
+  "orders": [
+    {
+      "id": "A-1",
+      "customer": {"name": "Ann", "email": "ann@example.com"},
+      "items": [
+        {"sku": "B-001", "title": "Dune", "price": 9.5, "qty": 2},
+        {"sku": "B-002", "title": "Emma", "price": "7.25"}
+      ],
+      "coupon": "AUTUMN10"
+    },
+    {
+      "id": "A-2",
+      "customer": {"name": "Bob"},
+      "items": {"sku": "B-003", "title": "Ulysses", "price": 14, "qty": "1"}
+    },
+    {
+      "id": "A-3",
+      "customer": "guest",
+      "items": [
+        {"sku": "B-001", "title": "Dune", "price": 9.5, "qty": 1},
+        {"sku": "B-004", "title": "Beloved", "price": null, "qty": 1}
+      ]
+    },
+    {
+      "id": "A-4",
+      "customer": {"name": "Ann", "email": "ann@example.com"},
+      "items": []
+    }
+  ]
+}

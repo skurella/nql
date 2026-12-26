@@ -373,6 +373,15 @@ fn write_type_repr(out: &mut String, value: &TypeValue) {
         TypeKind::Primitive(p) => {
             let _ = write!(out, "PrimitiveType(name={})", py_repr_str(p.name()));
         }
+        TypeKind::Struct(fields) => {
+            out.push_str("StructKind(fields=(");
+            for (name, field) in fields {
+                let _ = write!(out, "({}, ", py_repr_str(name));
+                write_type_repr(out, field);
+                out.push_str("), ");
+            }
+            out.push_str("))");
+        }
         TypeKind::List(item) => {
             out.push_str("ListKind(item=");
             write_type_repr(out, item);
