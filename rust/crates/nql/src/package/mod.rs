@@ -245,7 +245,14 @@ pub trait Reader: Send + Sync {
     fn read(&self, keys: &[Key], request: &Request, run: &Run) -> Result<Batches>;
 
     /// Whether this reader can do `request` itself. The planner asks while it
-    /// builds the plan, starting with little and adding to what was accepted.
+    /// builds the plan, starting with little and adding to what was accepted:
+    /// the filter first, then the order, the limit or the aggregate, and last
+    /// the fields.
+    ///
+    /// `Exactly` means the result is the one NQL gives on the rows whole, in
+    /// memory: nulls, error values, order and text comparison included (see
+    /// [`Request`]). Where that depends on the data, as whether a column holds
+    /// error values, answer for what the data may hold.
     fn accept(&self, _request: &Request) -> Accept {
         Accept::No
     }
