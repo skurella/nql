@@ -46,6 +46,7 @@ Optional values and `dynamic` come first: NQL must feel good with semi-structure
 - Core review leftovers: a function's arguments as a struct (brief it when sort or prefix starts), group, the oracle, refactors, small language items, docs.
 - Orphaned #95 and #96. When #96 rebases, its smoke steps drop login handling (#165).
 - Test restructure backlog (#141): sort ERROR_QUERIES into families; standalone query tests into families; own-catalog tests into families; fold the overlap of test_parser and test_type_spans; rename test_annotator to mirror builder.py.
+- Docs out of date since #172 (reported by the Rust port, confirmed on 421bec8): invariants.md item 3 and execution.md "Values are row-major" say the scalar kernels walk their operands' lists; the `ScalarOp` docstring says an implementation takes one element and the executor applies it pointwise. Fix with the second docs pass or the next PR that touches the executor.
 
 ## Branches the owner deletes by hand
 single, aggregate-signature, type-walk, type-walk-single, type-helpers, nested-list-types, list-literal, split-types-module, projection-holds-one-value, projection-holds-one-value-notes (holds the decisions log); row-access* only on the owner's word.
