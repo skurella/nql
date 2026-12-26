@@ -141,6 +141,7 @@ fn rows_as_final(prepared: &Prepared, raw: bool, run: &Run) -> Result<()> {
         if let Some(change) = &moved.change {
             output::came(&mut out, prepared.ty(), change, raw)?;
         }
+        said.left_out(&moved, |text| format!("error: {text}"));
         if let Some(Some(error)) = said.news(&moved) {
             eprintln!("error: {error}");
         }

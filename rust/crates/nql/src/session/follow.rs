@@ -57,6 +57,8 @@ pub struct Moved {
     pub ended: bool,
     /// The result is an error: what was given before stands.
     pub error: Option<Error>,
+    /// Final rows that held an error, and so were not given: what each said.
+    pub left_out: Vec<String>,
     /// No row of a source with an event time comes before this any more: the
     /// least of the logs that say so, once all that say so have.
     pub watermark: Option<Timestamp>,
@@ -742,9 +744,13 @@ impl Following {
             });
         }
         let stepped = self.view.step(changes, self.passed())?;
+        let left_out = match &mut self.view {
+            Engine::Current(..) => Vec::new(),
+            Engine::Final(closing) => closing.take_errors(),
+        };
         let error = stepped.error.map(Error::from);
         let mut moved = self.moved(stepped.change, ended, caught_up, watermark, error);
-        moved.rows = stepped.rows;
+        (moved.rows, moved.left_out) = (stepped.rows, left_out);
         Ok(moved)
     }
 
@@ -760,6 +766,7 @@ impl Following {
         Moved {
             change,
             rows: Vec::new(),
+            left_out: Vec::new(),
             positions: Some(self.positions()),
             time: self.time.take(),
             caught_up,

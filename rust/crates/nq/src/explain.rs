@@ -109,8 +109,19 @@ fn final_rows(rows: &FinalRows, query: &str) -> Vec<(&'static str, String)> {
         time,
         window,
         ahead,
+        session,
         matched,
     } = waits;
+    if let Some(gap) = session {
+        let waited = format!(
+            "`{time}` of its session's last row of {source} by {}",
+            length(*gap)
+        );
+        return vec![
+            ("final", format!("when the watermarks pass {waited}")),
+            ("", "its rows go when it is given".to_string()),
+        ];
+    }
     let waited = match window {
         Some(window) => {
             let window = text(query, *window);
@@ -128,6 +139,8 @@ fn final_rows(rows: &FinalRows, query: &str) -> Vec<(&'static str, String)> {
             "with --final, what is kept for a row goes when it is given".to_string(),
         ),
     ];
+    // Each source once, kept as long as the match that looks back furthest.
+    let mut kept: Vec<(&str, &str, Option<i128>)> = Vec::new();
     for other in matched {
         let WaitsFor {
             source,
@@ -135,7 +148,21 @@ fn final_rows(rows: &FinalRows, query: &str) -> Vec<(&'static str, String)> {
             behind,
             ahead: other_ahead,
         } = other;
-        let kept = match behind {
+        let looks = format!(
+            "a row of {} looks at {source} before `{}`",
+            waits.source,
+            moved(time, *other_ahead)
+        );
+        if !lines.iter().any(|(_, line)| *line == looks) {
+            lines.push(("", looks));
+        }
+        match kept.iter_mut().find(|(name, ..)| name == source) {
+            Some((.., most)) => *most = most.zip(*behind).map(|(a, b)| a.max(b)),
+            None => kept.push((source, own, *behind)),
+        }
+    }
+    for (source, own, behind) in kept {
+        let line = match behind {
             Some(behind) => format!(
                 "a row of {source} until no row that looks at it is open: {} after its {own}",
                 length((behind + waits.ahead).max(0))
@@ -145,13 +172,7 @@ fn final_rows(rows: &FinalRows, query: &str) -> Vec<(&'static str, String)> {
                  may look at it"
             ),
         };
-        let looks = format!(
-            "a row of {} looks at {source} before `{}`",
-            waits.source,
-            moved(time, *other_ahead)
-        );
-        lines.push(("", looks));
-        lines.push(("kept", kept));
+        lines.push(("kept", line));
     }
     lines
 }

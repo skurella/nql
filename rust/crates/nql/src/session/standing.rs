@@ -44,6 +44,8 @@ pub struct Waits {
     pub window: Option<Option<Span>>,
     /// How long after that, in nanoseconds, a matched row can still come.
     pub ahead: i128,
+    /// Where the rows are sessions: the pause that ends one.
+    pub session: Option<i128>,
     pub matched: Vec<WaitsFor>,
 }
 
@@ -160,6 +162,7 @@ impl Prepared {
                     ahead: until.matched.iter().map(|m| m.ahead).max().unwrap_or(0),
                     matched: matched.collect(),
                     source: view.source_name(until.anchor).to_string(),
+                    session: until.sessions.map(|sessions| sessions.gap),
                     time: until.field,
                 })
             }

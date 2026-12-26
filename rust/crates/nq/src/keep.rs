@@ -164,7 +164,7 @@ fn counted(count: usize) -> String {
 
 /// Which errors of the result have been said.
 #[derive(Default)]
-pub struct Said(Option<String>);
+pub struct Said(Option<String>, bool);
 
 impl Said {
     /// What is new after a step: an error, or that there is none any more.
@@ -179,14 +179,22 @@ impl Said {
         Some(self.0.as_deref())
     }
 
-    /// Following ends: a result that is still an error failed.
+    /// The final rows a step left out for their errors, a line for each.
+    pub fn left_out(&mut self, moved: &Moved, line: impl Fn(&str) -> String) {
+        for error in &moved.left_out {
+            say(line(&format!("a row was left out: {error}")));
+            self.1 = true;
+        }
+    }
+
+    /// Following ends: a result that is still an error, or lacks rows, failed.
     pub fn outcome(&self) -> Result<()> {
-        match self.0 {
-            Some(_) => Err(Failure {
+        match (&self.0, self.1) {
+            (None, false) => Ok(()),
+            _ => Err(Failure {
                 code: RUNNING,
                 message: String::new(),
             }),
-            None => Ok(()),
         }
     }
 }
@@ -332,6 +340,7 @@ pub fn keep(
             }
         };
         started |= moved.positions.is_some();
+        said.left_out(&moved, line);
         match said.news(&moved) {
             Some(Some(error)) => {
                 say(line(error));

@@ -91,8 +91,6 @@ keeps    grows with the input  a running total
 final    when the watermarks pass `ts` of its row of logins
          with --final, what is kept for a row goes when it is given
          a row of logins looks at logins before `ts`
-kept     a row of logins until no row that looks at it is open: 10m after its ts
-         a row of logins looks at logins before `ts`
 kept     every row of logins: nothing bounds its ts from below, so a later row may look at it
 follows  logins as rows are appended; its rows are kept
 ```

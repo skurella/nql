@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use nql::change::{apply, Held, Key as Id};
+use nql::change::{apply, Change, Held, Key as Id};
 use nql::package::prelude::*;
 use nql::package::{Commit, Commits, Facts, Feed, Log, Names, Replicated, TableChange, Wanted};
 use nql::session::{Following, Keeping, Prepared, Session};
@@ -220,6 +220,8 @@ const QUERIES: &[&str] = &[
     "orders.{o: id, t: ts, paid: sort(payments[v = o and ts >= t and ts < add_seconds(t, 30)].id)}",
     "(orders.{o: id, t: ts, paid: payments[v = o and ts >= t and ts < add_seconds(t, 30)]})[count(paid) = 0].o",
     "orders.{o: id, t: ts, near: count(payments[v = o and ts > add_seconds(t, -20) and ts <= add_seconds(t, 20)])}",
+    r#"flatten(group(orders, by: {v}).(sessions(value, at: ts, gap: "20 seconds").{v, start, end, n: count(value), ids: sum(value.id)}))"#,
+    r#"(flatten(group(orders, by: {v}).(sessions(value, at: ts, gap: "10 seconds").{start, n: count(value)})))[n > 1]"#,
     r#"group(orders.{o: id, ts, t: ts, paid: payments[v = o and ts >= t and ts < add_seconds(t, 40)]}, by: {h: truncate(ts, "1 minute")}).{h, unpaid: count(value[count(paid) = 0])}"#,
 ];
 
@@ -262,6 +264,24 @@ fn logs(seed: u64, count: i64) -> Vec<Scripted> {
     let chunk = 1 + rng.below(9);
     let orders = sent(&mut rng, partitions, count, 6);
     let payments = sent(&mut rng, partitions, count, count as u64);
+    // Some rows come exactly at their partition's watermark, as the lateness
+    // of the random tests sets it: the last that are not late.
+    let lateness = (seed % 4) as i64 * 15;
+    let mut at_the_watermark = |rows: Vec<Sent>| {
+        let mut latest = vec![None::<i64>; partitions as usize];
+        rows.into_iter()
+            .map(|mut row| {
+                let latest = &mut latest[row.part as usize];
+                if let Some(latest) = latest.filter(|_| rng.below(4) == 0) {
+                    row.at = latest - lateness;
+                }
+                *latest = (*latest).max(Some(row.at));
+                row
+            })
+            .collect::<Vec<_>>()
+    };
+    let orders = at_the_watermark(orders);
+    let payments = at_the_watermark(payments);
     // Payments that pay orders, in their time.
     let payments = payments.iter().map(|p| {
         // One sent about when the payment was, or a little before.
@@ -364,6 +384,11 @@ fn a_result_no_row_of_which_is_ever_final_is_refused() {
             "a group by this never closes",
             "{v}",
         ),
+        (
+            r#"group(orders, by: {v}).{v, s: sessions(value, at: ts, gap: "20 seconds")}"#,
+            "flatten the sessions",
+            "sessions",
+        ),
         ("count(orders)", "one value", "count(orders)"),
         (
             "group(orders, by: {v}).(value[0])",
@@ -451,4 +476,65 @@ fn final_rows_saved_and_loaded_at_every_step_are_each_given_once() {
     }
     println!("{all} starts");
     assert!(all > 500);
+}
+
+#[test]
+fn an_open_window_keeps_totals_and_no_rows() {
+    let query = r#"group(orders, by: {h: truncate(ts, "1 hour")}).{h, n: count(value), s: sum(value.v), top: max(value.v)}"#;
+    let kept = |count: i64| {
+        let mut logs = logs(4, count);
+        for log in &mut logs {
+            // All within one hour.
+            let rows = log.rows.iter().map(|sent| Sent {
+                at: sent.at % 1000,
+                ..*sent
+            });
+            log.rows = Arc::new(rows.collect());
+        }
+        let session = session(&logs, 2000);
+        let prepared = session.prepare(query).unwrap();
+        let following = prepared.follow_final(Run::new()).unwrap();
+        let (given, most, _) = followed(following);
+        assert_eq!(sorted(given), sorted(prepared.run().unwrap()));
+        most
+    };
+    let (few, many) = (kept(100), kept(3000));
+    assert!(many < 40, "{few} entries, then {many}");
+}
+
+#[test]
+fn a_final_row_that_is_an_error_is_left_out_and_following_goes_on() {
+    let logs = logs(6, 200);
+    let session = session(&logs, 15);
+    // Windows with a row of `v` 0 divide by it.
+    let query =
+        r#"group(orders, by: {h: truncate(ts, "10 seconds")}).{h, s: sum(value.(10 // v))}"#;
+    let prepared = session.prepare(query).unwrap();
+    let whole = prepared.run().expect_err("an error somewhere");
+    let mut following = prepared.follow_final(Run::new()).unwrap();
+    let (mut given, mut left) = (0, 0);
+    loop {
+        let moved = following.next(Duration::from_millis(5)).expect("a step");
+        assert_eq!(moved.error, None, "{whole:?}");
+        given += match moved.change {
+            Some(Change::Set(Held::List(rows))) => rows.len(),
+            Some(Change::List(list)) => list.entries().len(),
+            Some(other) => panic!("final rows only come: {other:?}"),
+            None => 0,
+        };
+        left += moved.left_out.len();
+        if moved.ended {
+            break;
+        }
+    }
+    // The same windows, counted where no row can be an error.
+    let windows =
+        r#"group(orders, by: {h: truncate(ts, "10 seconds")}).{h, zero: any(value.v = 0)}"#;
+    let Value::List(rows) = session.prepare(windows).unwrap().run().unwrap() else {
+        panic!("rows");
+    };
+    let zero = |row: &Value| matches!(row, Value::Struct(f) if f[1] == Value::Bool(true));
+    let zeros = rows.iter().filter(|row| zero(row)).count();
+    assert!(zeros > 0);
+    assert_eq!((given, left), (rows.len() - zeros, zeros));
 }
