@@ -297,6 +297,18 @@ query asks what was meant; `=` would convert where nothing else does.
 
 Each plugs into an interface that exists; what was tried says how far that holds.
 
+| Goal | Built and tested | What it plugs into |
+| --- | --- | --- |
+| Pushdown to a database | fields, filters, order, limits (per key too), aggregates to SQLite and Postgres; every pushed form compared with evaluation in memory over generated requests | `accept` and `Request` |
+| Reading as a stream | JSON lines, Parquet, tables from a cursor; a final aggregate or `group` folds batch by batch; `it[:2]` stops reading; 200 MB of JSON lines in 7 MB of memory | `Batches` |
+| Following a source | `nq --follow` on a growing JSON lines file. Appends only: updates and deletes would need changes as rows, and aggregates that can take a value back | `Batches` that do not end |
+| Complex types | Postgres arrays, enums, composites, domains, `jsonb`; Parquet lists, structs, maps, dictionaries; the rest as text of an opaque type | `Domain`, records and lists |
+| Other clients | `nq serve`: psql, psycopg, HTTP | `Session` |
+| Another engine | DataFusion, below | `Reader`; later an engine that takes subplans |
+
+A join across sources, `commits.{sha, deploy: deploys[sha = it.sha]}`, is read by key or hashed: 10,000 by
+10,000 rows take 126 ms in memory and 43 ms by key from SQLite.
+
 ### Performance: DataFusion behind a `Reader`
 
 `probes/nql-datafusion` answers a `Request` with DataFusion 56, over the same Arrow batches as
