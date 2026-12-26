@@ -61,6 +61,9 @@ pub fn plan_graph(
             }
             NodeKind::Coalesce { .. } => ("coalesce", None),
             NodeKind::HasValue { .. } => ("has_value", None),
+            NodeKind::Apply { operation, .. } => (operation.name(), None),
+            NodeKind::Placeholder => ("placeholder", None),
+            NodeKind::Recurse { .. } => ("recurse", None),
         };
 
         // The node, then an edge from each of its slots.

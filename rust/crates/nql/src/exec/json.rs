@@ -2,7 +2,9 @@
 
 use std::fmt::Write;
 
+use crate::types::domain::Domain;
 use crate::types::element::Kind;
+use crate::types::time::format_date;
 use crate::types::ty::NqlType;
 use crate::types::value::{format_float, Value};
 
@@ -82,6 +84,17 @@ fn write_value(out: &mut String, value: &Value, ty: &NqlType, indent: usize) {
             }
         }
         (Value::Text(text), _) => write_text(out, text),
+        (Value::Date(days), _) => write_text(out, &format_date(*days)),
+        (Value::Timestamp(t), kind) => {
+            let zoned = matches!(
+                kind,
+                Kind::Primitive(p) if matches!(p.domain(), Domain::Timestamp { zoned: true, .. })
+            );
+            write_text(out, &t.format(zoned));
+        }
+        (Value::Decimal(d), _) => {
+            let _ = write!(out, "{d}");
+        }
         (Value::Type(t), _) => write_text(out, &t.to_string()),
         (other, _) => panic!("cannot write {other:?} as JSON"),
     }

@@ -51,24 +51,32 @@ use crate::plan::functions::{
     ScalarFunction,
 };
 use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::plan::ops::Operation;
 use crate::plan::scope::{
     bound_name, innermost_bound_frame, innermost_bound_name, resolve, BoundNameFrame, Context,
     Frame, InputFrame, OutputFrame, Resolution, Scope,
 };
+use crate::plan::slots::slots;
 use crate::plan::target::type_of_target;
 use crate::syntax::ast::{
     self, AstId, Binder, Bracket, Expression, Field, StructProjection, ValueProjection, IT,
 };
 use crate::syntax::pychar::py_repr_str;
 use crate::syntax::span::Span;
-use crate::types::cardinality::{same_cardinality, Alignment, Axis, Cardinality, Minted};
+use crate::types::alignments::with_fresh_first_lists;
+use crate::types::cardinality::{prefix, same_cardinality, Alignment, Axis, Cardinality, Minted};
+use crate::types::domain::Domain;
 use crate::types::element::{FieldDef, Kind, PrimitiveType};
 use crate::types::ty::{
     cardinality_of, common_type, effective_field_type, element_kind, element_of, is_optional_at,
     list_depth, optional_at, outermost_optional_depth, present_at, relative_field_type, same_kind,
-    struct_element, wrap, NqlType,
+    strip, struct_element, wrap, NqlType,
 };
 use crate::types::value::{LiteralForm, TypeKind, TypeValue, Value};
+
+fn is_int(p: &PrimitiveType) -> bool {
+    matches!(p.domain(), Domain::Integer { .. })
+}
 
 fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {
     NqlError::new(ErrorKind::Annotation, message, span)
@@ -76,6 +84,26 @@ fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {
 
 fn unsupported_error(message: impl Into<String>, span: Span) -> NqlError {
     NqlError::new(ErrorKind::Unsupported, message, span)
+}
+
+/// Whether the value of `node` depends on `of`, not counting the rows a lift
+/// takes from its donor.
+fn reads(plan: &Plan, node: NodeId, of: NodeId) -> bool {
+    let mut seen = HashSet::new();
+    let mut stack = vec![node];
+    while let Some(node) = stack.pop() {
+        if node == of {
+            return true;
+        }
+        if !seen.insert(node) {
+            continue;
+        }
+        match plan.kind(node) {
+            NodeKind::Lift { producer, .. } => stack.push(*producer),
+            kind => stack.extend(slots(kind).into_iter().map(|slot| slot.child)),
+        }
+    }
+    false
 }
 
 /// What a built query leaves for tooling and the executor: the plan, its
@@ -130,6 +158,10 @@ pub struct Builder<'a> {
     /// producer and field (`field_access`). An early optimization, for more
     /// concise unoptimized plans; correctness does not need it.
     field_accesses: HashMap<(NodeId, String), NodeId>,
+    /// Whether each bracket tried so far is an index, so that a bracket
+    /// built again inside a trial (`is_index`) is not tried again: nested
+    /// brackets would take exponential time.
+    indexes: HashMap<AstId, bool>,
 }
 
 impl<'a> Builder<'a> {
@@ -146,6 +178,7 @@ impl<'a> Builder<'a> {
             built: HashMap::new(),
             spans: Vec::new(),
             field_accesses: HashMap::new(),
+            indexes: HashMap::new(),
         }
     }
 
@@ -219,6 +252,16 @@ impl<'a> Builder<'a> {
                 self.visit_assert_present(assert_present, scope)?
             }
             Expression::Cast(cast) => self.visit_cast(cast, scope)?,
+            Expression::Slice(slice) => self.visit_slice(slice, scope)?,
+            Expression::Lambda(lambda) => {
+                return Err(annotation_error(
+                    format!(
+                        "'{} =>' takes the place of recurse's step only",
+                        lambda.binder.name
+                    ),
+                    lambda.binder.span,
+                ))
+            }
         };
         Ok(self.record(node, result))
     }
@@ -240,6 +283,7 @@ impl<'a> Builder<'a> {
     fn own_span(node: &Expression) -> Span {
         match node {
             Expression::Bracket(bracket) => bracket.suffix_span,
+            Expression::Slice(slice) => slice.suffix_span,
             Expression::StructProjection(projection) => projection.suffix_span,
             Expression::ValueProjection(projection) => projection.suffix_span,
             other => other.span(),
@@ -296,9 +340,123 @@ impl<'a> Builder<'a> {
             ));
         }
 
+        // An int that does not read the element is an index.
+        if self.is_index(node, operand, scope) {
+            return self.visit_index(node, operand, scope);
+        }
+
         // Build the predicate once per element.
         let predicate_context = Context::new(&self.plan, operand, context_depth + 1);
         self.filter(node, operand, scope, predicate_context)
+    }
+
+    /// Whether `[e]` is an index: `e`, built once per element as a filter's
+    /// predicate is, is an int that reads nothing of the element. The plan is
+    /// left as it was.
+    fn is_index(&mut self, node: &Bracket, operand: NodeId, scope: &Scope) -> bool {
+        if node.binder.is_some() {
+            return false;
+        }
+        if let Some(known) = self.indexes.get(&node.id) {
+            return *known;
+        }
+        let depth = scope.context().cardinality().len();
+        let nodes = self.plan.len();
+        let built = self.built.clone();
+        let spans = self.spans.clone();
+        let field_accesses = self.field_accesses.clone();
+
+        let context = Context::new(&self.plan, operand, depth + 1);
+        let element_scope = self.element_scope(operand, scope, context, None);
+        let is_index = match self.visit(&node.expr, &element_scope) {
+            Ok(value) => {
+                let ty = self.ty(value);
+                list_depth(ty) == depth + 1
+                    && element_kind(ty).as_primitive().is_some_and(is_int)
+                    && !reads(&self.plan, value, operand)
+            }
+            Err(_) => false,
+        };
+
+        self.plan.nodes.truncate(nodes);
+        self.built = built;
+        self.spans = spans;
+        self.field_accesses = field_accesses;
+        self.indexes.insert(node.id, is_index);
+        is_index
+    }
+
+    /// `operand[i]`: per row of the context `K`, the element of the list at
+    /// `i`, counting from the end where `i` is negative, or null past either
+    /// end. `i` is evaluated once per row of `K`.
+    fn visit_index(
+        &mut self,
+        node: &Bracket,
+        operand: NodeId,
+        scope: &Scope,
+    ) -> Result<NodeId, NqlError> {
+        let index = self.visit(&node.expr, scope)?;
+        let context: Cardinality = scope.context().cardinality().to_vec();
+        let depth = context.len();
+        let operand_type = self.ty(operand).clone();
+        // The element picked leaves the rows of its list, so its lists get
+        // fresh alignments, as `single`'s do.
+        let mut element = with_fresh_first_lists(strip(&operand_type, depth + 1), Minted::Picked);
+        element.optional = true;
+        Ok(self.add_node(
+            NodeKind::Apply {
+                operation: Operation::Index,
+                arguments: vec![operand, index],
+                depth,
+            },
+            wrap(element, &context),
+        ))
+    }
+
+    /// `operand[from:to]`: per row of the context `K`, the elements of the
+    /// list from `from` up to `to`, as Python's slice reads the bounds. The
+    /// list gets a fresh alignment, as a filtered one does.
+    fn visit_slice(&mut self, node: &ast::Slice, scope: &Scope) -> Result<NodeId, NqlError> {
+        let operand = self.visit(&node.operand, scope)?;
+        let depth = scope.context().cardinality().len();
+        if list_depth(self.ty(operand)) <= depth {
+            return Err(annotation_error(
+                "a slice requires a list, but what it follows is a single value",
+                node.operand.span(),
+            ));
+        }
+
+        // The bounds, one value per row of `K` each.
+        let mut arguments = vec![operand];
+        let mut optional_bound = false;
+        for bound in [&node.from, &node.to].into_iter().flatten() {
+            let value = self.visit(bound, scope)?;
+            let ty = self.ty(value);
+            if list_depth(ty) != depth || !element_kind(ty).as_primitive().is_some_and(is_int) {
+                return Err(annotation_error(
+                    "a slice bound must be an int",
+                    bound.span(),
+                ));
+            }
+            optional_bound |= element_of(ty).optional;
+            arguments.push(value);
+        }
+
+        let mut cardinality = cardinality_of(self.ty(operand));
+        let optional = cardinality[depth].optional || optional_bound;
+        cardinality[depth] = Axis::new(Alignment::minted(Minted::Rows), optional);
+        let element = element_of(self.ty(operand)).clone();
+        Ok(self.add_node(
+            NodeKind::Apply {
+                operation: Operation::Slice {
+                    from: node.from.is_some(),
+                    to: node.to.is_some(),
+                },
+                arguments,
+                depth,
+            },
+            wrap(element, &cardinality),
+        ))
     }
 
     /// The source of the dot whose body is being built in `scope`, which the
@@ -1306,7 +1464,8 @@ impl Call for BuilderCall<'_, '_> {
             input: struct_input,
             bound_name: bound_name(struct_.binder.as_ref()),
         }));
-        let depth = list_depth(self.builder.ty(to));
+        // Once per immediate element of `to`, one axis past `K`.
+        let depth = self.scope.context().cardinality().len() + 1;
         let context = Context::new(&self.builder.plan, to, depth);
         let argument_scope = self.scope.enter(&self.builder.plan, context, frames);
         let (node, spans) =
@@ -1315,7 +1474,7 @@ impl Call for BuilderCall<'_, '_> {
         assert!(
             same_cardinality(
                 &cardinality_of(self.builder.ty(node)),
-                &cardinality_of(self.builder.ty(to))
+                prefix(&cardinality_of(self.builder.ty(to)), depth)
             ),
             "a function argument's struct is not one per element of what it is applied to"
         );
@@ -1332,6 +1491,23 @@ impl Call for BuilderCall<'_, '_> {
                 .record_binder(struct_.binder.as_ref(), struct_input);
         }
         self.function_spans.insert(name.to_string(), spans);
+        Ok(node)
+    }
+
+    fn apply_expression(&mut self, name: &str, to: NodeId) -> Result<NodeId, NqlError> {
+        let given: &Expression = self.given[name];
+        let (binder, body) = match given {
+            Expression::Lambda(lambda) => (Some(&lambda.binder), &*lambda.body),
+            body => (None, body),
+        };
+        let depth = self.scope.context().cardinality().len() + 1;
+        let context = Context::new(&self.builder.plan, to, depth);
+        self.builder.record_binder(binder, to);
+        let scope = self.builder.element_scope(to, self.scope, context, binder);
+        let node = self.builder.visit(body, &scope)?;
+        if let Expression::Lambda(lambda) = given {
+            self.builder.built.insert(lambda.id, node);
+        }
         Ok(node)
     }
 

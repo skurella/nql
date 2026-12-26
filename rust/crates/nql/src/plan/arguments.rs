@@ -96,12 +96,19 @@ pub fn call_parameters(
     } else {
         "s"
     };
-    let counts: Vec<String> = counts.iter().map(usize::to_string).collect();
+    // A run of many counts, as `concat`'s, is written by its ends.
+    let lowest = *counts.first().expect("a function has parameters");
+    let highest = *counts.last().expect("a function has parameters");
+    let takes = if counts.len() > 3 && highest - lowest + 1 == counts.len() {
+        format!("{lowest} to {highest}")
+    } else {
+        let counts: Vec<String> = counts.iter().map(usize::to_string).collect();
+        counts.join(" or ")
+    };
     Err(annotation_error(
         format!(
-            "function {} takes {} {kind}{plural}, got {positional_count}",
+            "function {} takes {takes} {kind}{plural}, got {positional_count}",
             py_repr_str(function.name()),
-            counts.join(" or ")
         ),
         span,
     ))

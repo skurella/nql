@@ -129,6 +129,8 @@ BaseNoCast: Expression = {
     <l:@L> <e:PostfixNoCast> "?" <r:@R> => ctx.unary(Span::new(l, r), "?", e),
     <l:@L> <operand:Base> <lb:@L> "[" <binder:Binder?> <e:PipeExpr> "]" <r:@R> =>
         ctx.bracket(Span::new(l, r), operand, lb, binder, e),
+    <l:@L> <operand:Base> <lb:@L> "[" <from:PipeExpr?> ":" <to:PipeExpr?> "]" <r:@R> =>
+        ctx.slice(Span::new(l, r), operand, lb, from, to),
     Atom,
 };
 
@@ -152,6 +154,8 @@ Body: Expression = {
 BracketedStep: Expression = {
     <l:@L> <operand:BracketedStep> <lb:@L> "[" <binder:Binder?> <e:PipeExpr> "]" <r:@R> =>
         ctx.bracket(Span::new(l, r), operand, lb, binder, e),
+    <l:@L> <operand:BracketedStep> <lb:@L> "[" <from:PipeExpr?> ":" <to:PipeExpr?> "]" <r:@R> =>
+        ctx.slice(Span::new(l, r), operand, lb, from, to),
     Step,
 };
 
@@ -189,8 +193,13 @@ CallArgs: Vec<CallArg> = {
 };
 
 Positionals: Vec<CallArg> = {
-    <e:PipeExpr> => vec![CallArg::Positional(e)],
-    <mut a:Positionals> "," <e:PipeExpr> => { a.push(CallArg::Positional(e)); a },
+    <e:Positional> => vec![CallArg::Positional(e)],
+    <mut a:Positionals> "," <e:Positional> => { a.push(CallArg::Positional(e)); a },
+};
+
+Positional: Expression = {
+    PipeExpr,
+    <l:@L> <binder:Binder> <e:PipeExpr> <r:@R> => ctx.lambda(Span::new(l, r), binder, e),
 };
 
 NamedArgs: Vec<CallArg> = {
