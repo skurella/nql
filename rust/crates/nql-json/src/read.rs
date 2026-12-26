@@ -164,6 +164,13 @@ impl Reader for JsonReader {
         })))
     }
 
+    fn feed(&self) -> Option<Feed> {
+        match self.framing {
+            Framing::Lines => crate::feed::feed(&self.input, &self.row, self.fit),
+            _ => None,
+        }
+    }
+
     fn describe(&self, _request: &Request) -> String {
         let framing = match self.framing {
             Framing::Lines => "lines",

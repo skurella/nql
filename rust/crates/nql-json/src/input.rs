@@ -55,6 +55,14 @@ impl Input {
         }
     }
 
+    /// The file's path; None for a stream.
+    pub fn path(&self) -> Option<&Path> {
+        match &self.from {
+            From::File(path) => Some(path),
+            From::Stream(_) | From::Memory(_) => None,
+        }
+    }
+
     pub fn is_stream(&self) -> bool {
         matches!(self.from, From::Stream(_))
     }
@@ -522,7 +530,7 @@ fn utf8_error(name: &str, bytes: &[u8], line: u64, error: std::str::Utf8Error) -
 }
 
 /// Parses `bytes`, which start on `line`, `column` characters into it.
-fn whole_text<T>(
+pub(crate) fn whole_text<T>(
     name: &str,
     (line, column): (u64, u64),
     bytes: &[u8],
