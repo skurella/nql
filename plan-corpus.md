@@ -202,3 +202,28 @@ Replaces the sections above where they conflict:
 6. `sys.path` inserts happen inside the corpus-building function (web/python) and the script entry (PYTHON_DIR), not at import.
 7. Note for the "Standard types" row: `timestamp` is a default primitive on main (ISO text values); no catalog uses it yet.
 8. The moved row's "After" cell: "Workspace and CI; the catch-up that brings #173 (families and equivalence lists as objects)".
+
+
+## Revision 3 (2026-12-26, rechecked against `main` at 421bec8a; not reviewed yet)
+
+`main` changed how types are held (#170 "List types nest", #175 "Types are values"). An `NqlType` is now a
+`kind` (`PrimitiveType`, `StructType` or `ListType(alignment, item)`) and `optional`; element and cardinality
+are only a view computed from it. The `element` + `cardinality` type encoding above is replaced:
+
+- **A type** `T` nests as `NqlType` does. One key names the kind, beside `optional`:
+  - `{"primitive": "int", "optional": false}`
+  - `{"struct": [{"name": "f", "type": T}, ...], "optional": false}`
+  - `{"list": {"alignment": 0, "item": T}, "optional": false}`
+
+  Example, `xss` of the casts catalog (`list(list(int))`), which has two alignments:
+  `{"list": {"alignment": 7, "item": {"list": {"alignment": 8, "item": {"primitive": "int", "optional": false}},
+  "optional": false}}, "optional": false}` (the indexes are illustrative).
+- **Alignment indexes** are given in the order a walk of the catalog's entries meets them: a list before its item,
+  struct fields in order.
+- **Values:** no catalog holds a type as a value (`TypeValue`) or an `ErrorValue`. `json.dumps` raises on either, so
+  a later catalog that holds one fails at the catch-up, and its encoding is decided then. `main`'s
+  `nql.values.to_json_value` is not used: it writes a type as its text, which could not be told from a text value.
+- `conforms` is still in `tests/type_checked_executor.py`; `CORPUS`, `CATALOGS`, `Queries` and `Equivalences` are
+  unchanged. The rest of Revisions 1 and 2 stands.
+
+Before coding: review this revision once against `rust-port` after the catch-up has landed.
