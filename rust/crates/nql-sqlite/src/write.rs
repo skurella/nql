@@ -139,9 +139,6 @@ impl Writer for SqliteWriter {
         let shape = ResultShape::new(ty)?;
         let created = !self.path.exists();
         let connection = rusqlite::Connection::open(&self.path).map_err(|e| self.error(e))?;
-        connection
-            .busy_timeout(std::time::Duration::ZERO)
-            .map_err(|e| self.error(e))?;
         let table = quote(&self.table);
         let columns: Vec<String> = shape
             .columns
