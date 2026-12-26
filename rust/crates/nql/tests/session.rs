@@ -249,14 +249,20 @@ fn the_plan_shows_what_each_read_is_asked() {
         plan.contains("\"orders\" [orders by customer_id sum]"),
         "{plan}"
     );
-    // Without a request, a read prints as before.
+    // A reader that takes nothing is described as reading every row.
     let plan = shop(Mode::Nothing, &log)
-        .prepare("customers.orders.total")
+        .prepare("customers[id > 1].orders.total")
         .unwrap()
         .explain();
-    assert!(plan.contains("%0 = scan \"customers\" : "), "{plan}");
-    assert!(plan.contains("link %0 \"orders\" : "), "{plan}");
-    assert!(!plan.contains('['), "{plan}");
+    assert!(
+        plan.contains("%0 = scan \"customers\" [customers] : "),
+        "{plan}"
+    );
+    assert!(
+        plan.contains("\"orders\" [orders by customer_id] : "),
+        "{plan}"
+    );
+    assert!(plan.contains("filter "), "{plan}");
 }
 
 #[test]
@@ -396,6 +402,8 @@ fn packages_name_types_and_open_locations() {
     assert_eq!(result(&session, "x"), "7");
     session.bind("y", Source::value(primitive(&Pg::int4()), Int(3)));
     assert_eq!(result(&session, "y::(postgres.int4)"), "3");
+    // A package's type written in a step, once per row.
+    assert_eq!(result(&session, "[y, y].(it::(postgres.int4))"), "[3, 3]");
     assert_eq!(
         result(&session, "{t: postgres.int4}"),
         r#"{"t": "postgres.int4"}"#

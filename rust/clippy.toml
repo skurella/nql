@@ -1,0 +1,2 @@
+# The session's error carries its span, text and hints; it is made once per query.
+large-error-threshold = 256

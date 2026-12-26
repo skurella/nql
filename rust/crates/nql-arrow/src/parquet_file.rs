@@ -91,6 +91,7 @@ pub(crate) fn schema(path: &Path) -> Result<Schema> {
 pub(crate) fn batches(
     path: &Path,
     columns: &[String],
+    fields: &[FieldDef],
     filter: &[RowExpr],
     skip: &mut u64,
     take: u64,
@@ -115,7 +116,7 @@ pub(crate) fn batches(
             builder = builder.with_limit(take);
         }
     } else {
-        let groups = kept_groups(path, filter)?;
+        let groups = kept_groups(path, fields, filter)?;
         builder = builder.with_row_groups(groups);
     }
     let reader = builder.build().map_err(|e| failed(path, e))?;
@@ -320,12 +321,11 @@ fn may_match<'a>(
 }
 
 /// The row groups of a file that may hold a row every filter keeps.
-pub(crate) fn kept_groups(path: &Path, filter: &[RowExpr]) -> Result<Vec<usize>> {
+fn kept_groups(path: &Path, fields: &[FieldDef], filter: &[RowExpr]) -> Result<Vec<usize>> {
     let file = File::open(path).map_err(|e| failed(path, e))?;
     let options = ArrowReaderOptions::new().with_skip_arrow_metadata(true);
     let metadata = ArrowReaderMetadata::load(&file, options).map_err(|e| failed(path, e))?;
-    let fields = crate::types::fields_of(&schema(path)?);
-    let filter: Vec<&RowExpr> = filter.iter().filter(|f| can_skip(f, &fields)).collect();
+    let filter: Vec<&RowExpr> = filter.iter().filter(|f| can_skip(f, fields)).collect();
     let groups = 0..metadata.metadata().num_row_groups();
     let mut known = HashMap::new();
     Ok(groups

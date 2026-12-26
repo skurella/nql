@@ -1,0 +1,116 @@
+=== `//` takes floats
+query: rows.(weight // 2)
+type: float @ (A,)
+plan:
+  %0 = scan "rows" : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "weight" : float @ (A,)
+  %2 = literal 2 : int
+  %3 = lift %2 to %0 zip_depth 0 depth 1 : int @ (A,)
+  %4 = function // (%1, %3) : float @ (A,)
+  %5 = projection %4 over %0 depth 1 : float @ (A,)
+result:
+  [
+    0.0,
+    0.0
+  ]
+=== `//` takes floats
+query: rows.(mark // 2.0)
+type: float @ (A,)
+plan:
+  %0 = scan "rows" : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = literal 2.0 : float
+  %3 = lift %2 to %0 zip_depth 0 depth 1 : float @ (A,)
+  %4 = function // (%1, %3) : float @ (A,)
+  %5 = projection %4 over %0 depth 1 : float @ (A,)
+result:
+  [
+    3.0,
+    4.0
+  ]
+=== a text is cast to int
+query: rows.(code::?int)
+type: int? @ (A,)
+plan:
+  %0 = scan "rows" : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "code" : text @ (A,)
+  %2 = cast? %1 to int? : int? @ (A,)
+  %3 = projection %2 over %0 depth 1 : int? @ (A,)
+result:
+  [
+    12,
+    null
+  ]
+=== a text is cast to float
+query: "1.0"::float::int
+type: int
+plan:
+  %0 = literal "1.0" : text
+  %1 = cast %0 to float : float
+  %2 = cast %1 to int : int
+result:
+  1
+=== a text is cast to float
+query: "1.0"::float
+type: float
+plan:
+  %0 = literal "1.0" : text
+  %1 = cast %0 to float : float
+result:
+  1.0
+=== `//` takes floats
+query: 7 // 2.0
+type: float
+plan:
+  %0 = literal 7 : int
+  %1 = literal 2.0 : float
+  %2 = function // (%0, %1) : float
+result:
+  3.0
+=== `//` takes floats
+query: 7.0 // 2
+type: float
+plan:
+  %0 = literal 7.0 : float
+  %1 = literal 2 : int
+  %2 = function // (%0, %1) : float
+result:
+  3.0
+=== `//` takes floats
+query: 7 / 2 // 3
+type: float
+plan:
+  %0 = literal 7 : int
+  %1 = literal 2 : int
+  %2 = function / (%0, %1) : float
+  %3 = literal 3 : int
+  %4 = function // (%2, %3) : float
+result:
+  1.0
+=== texts are ordered
+query: "a" < "b"
+type: bool
+plan:
+  %0 = literal "a" : text
+  %1 = literal "b" : text
+  %2 = function < (%0, %1) : bool
+result:
+  true
+=== texts are ordered
+query: min(students.name)
+type: text?
+plan:
+  %0 = scan "students" : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = aggregate min %1 : text?
+result:
+  "Ada"
+=== texts are ordered
+query: max(students.name)
+type: text?
+plan:
+  %0 = scan "students" : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = aggregate max %1 : text?
+result:
+  "Katherine"

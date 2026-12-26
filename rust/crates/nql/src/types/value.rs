@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use super::decimal::Decimal;
 use super::element::PrimitiveType;
+use super::time::format_date;
 use super::time::Timestamp;
 
 /// A value. A struct holds its fields' values in the order of its type's
@@ -147,6 +148,9 @@ impl std::fmt::Display for TypeValue {
     }
 }
 
+/// An object with more keys than this finds them by hash.
+const SEARCHED_KEYS: usize = 16;
+
 /// Keys and their values, in order, each key once.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Object {
@@ -157,17 +161,31 @@ impl Object {
     /// The object of these pairs. A key written again takes the later value,
     /// in the place it first had.
     pub fn from_pairs<K: Into<Arc<str>>>(pairs: impl IntoIterator<Item = (K, Value)>) -> Object {
-        let mut places: HashMap<Arc<str>, usize> = HashMap::new();
-        let mut entries: Vec<(Arc<str>, Value)> = Vec::new();
+        let pairs = pairs.into_iter();
+        let mut entries: Vec<(Arc<str>, Value)> = Vec::with_capacity(pairs.size_hint().0);
+        // Where each key is, once there are too many to look through.
+        let mut places: Option<HashMap<Arc<str>, usize>> = None;
         for (key, value) in pairs {
             let key: Arc<str> = key.into();
-            match places.get(&key) {
-                Some(&place) => entries[place].1 = value,
-                None => {
-                    places.insert(key.clone(), entries.len());
-                    entries.push((key, value));
-                }
+            let place = match &places {
+                Some(places) => places.get(&key).copied(),
+                None => entries.iter().position(|(other, _)| *other == key),
+            };
+            if let Some(place) = place {
+                entries[place].1 = value;
+                continue;
             }
+            match &mut places {
+                Some(places) => {
+                    places.insert(key.clone(), entries.len());
+                }
+                None if entries.len() == SEARCHED_KEYS => {
+                    let all = entries.iter().map(|(key, _)| key.clone());
+                    places = Some(all.chain([key.clone()]).zip(0..).collect());
+                }
+                None => {}
+            }
+            entries.push((key, value));
         }
         Object { entries }
     }
@@ -292,7 +310,9 @@ fn json_text(text: &str) -> String {
 
 /// A literal as NQL source writes it, as `tooling/plan_graph.py`'s
 /// `_nql_literal`: `true`/`false`, double-quoted text, numbers as Python's
-/// `repr`, a type by its name. Panics on a value that is not a literal.
+/// `repr`, a type by its name; a decimal by its digits, and bytes, a date and a
+/// timestamp as the text that reads as them (a constant taken at such a type).
+/// Panics on a value that is not a literal.
 pub fn format_literal(value: &Value) -> String {
     match value {
         Value::Bool(true) => "true".to_string(),
@@ -301,6 +321,10 @@ pub fn format_literal(value: &Value) -> String {
         Value::Int(n) => n.to_string(),
         Value::Float(x) => format_float(*x),
         Value::Type(t) => t.to_string(),
+        Value::Decimal(d) => d.to_string(),
+        Value::Bytes(bytes) => json_text(&String::from_utf8_lossy(bytes)),
+        Value::Date(days) => json_text(&format_date(*days)),
+        Value::Timestamp(t) => json_text(&t.format(false)),
         other => panic!("not a literal: {other:?}"),
     }
 }
@@ -368,6 +392,26 @@ mod tests {
         assert_eq!(object.get("c"), None);
         assert_eq!((object.len(), object.is_empty()), (2, false));
         assert!(Object::default().is_empty());
+    }
+
+    #[test]
+    fn object_of_many_keys() {
+        // Around the number of keys that are searched, each key written twice.
+        for count in [0, 1, 15, 16, 17, 18, 100] {
+            let pairs = (0..count)
+                .chain(0..count)
+                .enumerate()
+                .map(|(at, key)| (key.to_string(), Value::Int(at as i64)));
+            let object = Object::from_pairs(pairs);
+            let found: Vec<_> = object
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.clone()))
+                .collect();
+            let wanted: Vec<_> = (0..count)
+                .map(|key| (key.to_string(), Value::Int((count + key) as i64)))
+                .collect();
+            assert_eq!(found, wanted, "{count}");
+        }
     }
 
     #[test]

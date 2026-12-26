@@ -1,0 +1,4 @@
+[
+  {"region": "north", "carrier": "rail", "days": 2},
+  {"region": "south", "carrier": null, "days": 5}
+]

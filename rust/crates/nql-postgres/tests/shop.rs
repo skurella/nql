@@ -19,7 +19,7 @@ fn shop() {
     let employees = table(&database, "employees");
     assert_eq!(links(&customers), ["orders"]);
     assert_eq!(links(&orders), ["customer", "order_items"]);
-    assert_eq!(links(&employees), ["manager", "employees"]);
+    assert_eq!(links(&employees), ["manager", "employees_by_manager"]);
     for name in [
         "customers",
         "products",
@@ -172,4 +172,86 @@ fn every_type() {
     assert_eq!(value(2, "arr"), Value::List(vec![]));
     assert_eq!(links(&every), Vec::<String>::new());
     assert_eq!(read(&table(&database, "seen")).unwrap().len(), 3);
+}
+
+#[test]
+fn rows_stream_from_a_cursor() {
+    let sql = "CREATE TABLE t (id int4 PRIMARY KEY);
+               INSERT INTO t SELECT generate_series(1, 10000);";
+    let Some(db) = TestDatabase::new("stream", sql) else {
+        return;
+    };
+    let t = table(&db.open(), "t");
+    let read = |run: &Run| {
+        t.reader
+            .read(&[Vec::new()], &Request::default(), run)
+            .unwrap()
+    };
+    let locks = || -> i64 {
+        db.client()
+            .query_one(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() \
+                 AND state = 'idle in transaction'",
+                &[],
+            )
+            .unwrap()
+            .get(0)
+    };
+
+    // Two cursors at once, over one snapshot, with a statement between.
+    let mut first = read(&Run::new());
+    assert_eq!(first.next().unwrap().unwrap().len(), 4096);
+    db.client()
+        .batch_execute("INSERT INTO t VALUES (10001)")
+        .unwrap();
+    let second = read(&Run::new()).collect_rows().unwrap();
+    assert_eq!(second.len(), 10_000);
+    assert_eq!(locks(), 1);
+    let rest: usize = first.map(|batch| batch.unwrap().len()).sum();
+    assert_eq!(rest, 10_000 - 4096);
+    assert_eq!(locks(), 0);
+
+    // Dropped halfway, and then cancelled.
+    let mut half = read(&Run::new());
+    half.next();
+    drop(half);
+    assert_eq!(locks(), 0);
+    let run = Run::new();
+    let mut cancelled = read(&run);
+    cancelled.next().unwrap().unwrap();
+    run.cancel();
+    assert_eq!(
+        cancelled.next().unwrap().unwrap_err(),
+        PackageError::cancelled()
+    );
+    assert!(cancelled.next().is_none());
+    drop(cancelled);
+    assert_eq!(locks(), 0);
+}
+
+/// The query reads the table that its result replaces.
+#[test]
+fn a_table_is_replaced_by_a_query_of_itself() {
+    let sql = "CREATE TABLE t (id int4 PRIMARY KEY);
+               INSERT INTO t SELECT generate_series(1, 10000);";
+    let Some(db) = TestDatabase::new("replace", sql) else {
+        return;
+    };
+    let mut session = nql::session::Session::new().with(nql_postgres::package());
+    session
+        .open_location(None, &db.url, Options::new())
+        .unwrap();
+    let prepared = session.prepare("t").unwrap();
+    let options = Options::at(&db.url)
+        .with("table", "t")
+        .with("mode", "replace");
+    let mut writer = nql_postgres::package().create(options).unwrap();
+    let written = prepared.write_to(writer.as_mut()).unwrap();
+    assert_eq!(written.rows, 10_000);
+    let count: i64 = db
+        .client()
+        .query_one("SELECT count(*) FROM t", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(count, 10_000);
 }

@@ -18,6 +18,7 @@ use nql::syntax::error_format::format_snippet;
 use nql::syntax::parser::parse;
 use nql::syntax::span::Span;
 use nql::tooling::{describe_schema, describe_type, plan_graph, typed_spans};
+use nql::types::domain::{text_form, Domain};
 use nql::types::element::Kind;
 use nql::types::ty::NqlType;
 use nql::types::value::Value;
@@ -276,6 +277,19 @@ fn value_data(value: &Value, ty: &NqlType) -> Data {
         (Value::Float(x), _) => Data::Float(*x),
         (Value::Text(text), _) => Data::Text(text.to_string()),
         (Value::Type(t), _) => Data::Text(t.to_string()),
+        // No JS value holds these: each is its text, bytes read as UTF-8.
+        (Value::Decimal(_) | Value::Date(_) | Value::Timestamp(_) | Value::Bytes(_), _) => {
+            let primitive = ty.kind.as_primitive();
+            // Inside a `dynamic` value the type says nothing: a timestamp is
+            // then written without a zone.
+            let zoned = primitive
+                .is_some_and(|p| matches!(p.domain(), Domain::Timestamp { zoned: true, .. }));
+            Data::Text(match value {
+                Value::Timestamp(timestamp) => timestamp.format(zoned),
+                Value::Date(_) => text_form(value, &Domain::Date),
+                _ => text_form(value, &Domain::Text { max_chars: None }),
+            })
+        }
         // Inside a `dynamic` value, which describes itself.
         (Value::List(items), _) => {
             Data::List(items.iter().map(|item| value_data(item, ty)).collect())

@@ -7,3 +7,8 @@ license.workspace = true
 [dependencies]
 nql = { path = "../nql" }
 nql-rust-derive = { path = "../nql-rust-derive" }
+
+# For the examples.
+[dev-dependencies]
+nql-csv = { path = "../nql-csv" }
+nql-json = { path = "../nql-json" }

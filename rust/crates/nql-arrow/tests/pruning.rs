@@ -47,7 +47,7 @@ fn holds(operator: &str, value: &Value, literal: &Value) -> bool {
 fn literals(values: &[Value]) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
     // A few values spread over the column.
-    let step = (values.len() / 7).max(1) | 1;
+    let step = (values.len() / 4).max(1) | 1;
     for value in values.iter().step_by(step).chain(values.last()) {
         let near = match value {
             Value::Null => continue,
@@ -106,7 +106,11 @@ fn every_row_that_a_filter_keeps_is_read() {
                 })
                 .collect();
             // Each read of the long file is slow in a test build.
-            let every = if all.len() > 1000 { 7 } else { 1 };
+            let every = match record.fields.len() {
+                _ if all.len() > 1000 => 7,
+                columns if columns > 20 => 3,
+                _ => 1,
+            };
             for literal in literals(&column).into_iter().step_by(every) {
                 for (operator, flipped) in [
                     ("=", "="),

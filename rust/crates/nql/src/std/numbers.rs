@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use crate::plan::functions::{Derived, Doc, ScalarFunction, ScalarKernel, Signature};
+use crate::plan::functions::{
+    derived_from, DeriveSignature, Doc, ScalarFunction, ScalarKernel, Signature,
+};
 use crate::types::decimal::Decimal;
 use crate::types::domain::Domain;
 use crate::types::element::PrimitiveType;
@@ -36,8 +38,10 @@ fn pow10(exponent: u32) -> Option<i128> {
 /// away from zero.
 fn round_decimal(d: Decimal, digits: i64) -> Result<Decimal, String> {
     let scale = i64::from(d.scale());
+    // Padded, so that `round(x, 2)` shows two digits in every row.
     if digits >= scale {
-        return Ok(d);
+        let padded = u32::try_from(digits).ok().and_then(|n| d.rescale(n));
+        return Ok(padded.unwrap_or(d));
     }
     let Some(unit) = u32::try_from(scale.saturating_sub(digits))
         .ok()
@@ -149,7 +153,7 @@ fn unary(p: &PrimitiveType, kernel: ScalarKernel) -> Option<Signature<ScalarKern
 fn declare(
     name: &str,
     signatures: Vec<Signature<ScalarKernel>>,
-    derived: Derived,
+    derived: DeriveSignature,
     summary: &'static str,
     example: &'static str,
 ) -> Arc<ScalarFunction> {
@@ -179,45 +183,47 @@ pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
         declare(
             "abs",
             standard(abs),
-            |t| match t {
+            |t| derived_from(match t {
                 [p] => unary(p, abs),
                 _ => None,
-            },
+            }),
             "The number without its sign.",
             "abs(-3)",
         ),
         declare(
             "floor",
             standard(floor),
-            |t| match t {
+            |t| derived_from(match t {
                 [p] => unary(p, floor),
                 _ => None,
-            },
+            }),
             "The largest whole number not above the number.",
             "floor(2.5)",
         ),
         declare(
             "ceil",
             standard(ceil),
-            |t| match t {
+            |t| derived_from(match t {
                 [p] => unary(p, ceil),
                 _ => None,
-            },
+            }),
             "The smallest whole number not below the number.",
             "ceil(2.5)",
         ),
         declare(
             "round",
             round_signatures,
-            |t| match t {
+            |t| derived_from(match t {
                 [p] => unary(p, round),
-                [p, digits] if is_int(digits) => Some(Signature::new(
-                    &[("number", p.clone()), ("digits", digits.clone())],
-                    result_type(p)?,
-                    round,
-                )),
+                [p, digits] if is_int(digits) => result_type(p).map(|result| {
+                    Signature::new(
+                        &[("number", (*p).clone()), ("digits", (*digits).clone())],
+                        result,
+                        round as ScalarKernel,
+                    )
+                }),
                 _ => None,
-            },
+            }),
             "The number rounded to `digits` after the point (none by default), halves away from zero.",
             "round(2.675, 2)",
         ),

@@ -395,7 +395,10 @@ impl Fold {
                 // An empty list's `any` and `all` is no element to fold.
                 all.extend(self.folded.take().filter(|v| *v != Value::Null));
                 all.extend(elements.iter().cloned());
-                let value = (signature.kernel)(&all).unwrap_or_else(|m| Value::Error(m.into()));
+                let value = signature
+                    .kernel
+                    .call(&all)
+                    .unwrap_or_else(|m| Value::Error(m.into()));
                 // An error among `any`'s or `all`'s elements gives way to a
                 // later element that decides.
                 match value {

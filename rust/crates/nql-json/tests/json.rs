@@ -27,6 +27,7 @@ fn ty(text: &str) -> nql::package::Result<NqlType> {
     let text_ = primitive(&PrimitiveType::new("text"));
     Ok(match text {
         "int" => int,
+        "dynamic?" => optional(primitive(&PrimitiveType::new("dynamic"))),
         "user" => record(
             "user",
             vec![
@@ -143,7 +144,7 @@ fn numbers_keep_their_kind() {
 fn several_values_are_a_stream() {
     let pretty = file("s.json", b"{\n \"a\": 1\n}\n{\n \"a\": 2\n}\n");
     let (ty, rows) = open(&pretty, Options::new());
-    assert_eq!((ty.as_str(), rows.len()), ("list(dynamic?)", 2));
+    assert_eq!((ty.as_str(), rows.len()), ("list(dynamic)", 2));
     let touching = file("s2", b"[1][2]{}\"a\"3 true");
     assert_eq!(open(&touching, Options::new()).1.len(), 6);
     let lines = file("l.ndjson", b"[1]\n");
@@ -161,6 +162,15 @@ fn several_values_are_a_stream() {
         message.ends_with(":4:1: expected the end, found '{'"),
         "{message}"
     );
+}
+
+#[test]
+fn a_null_line_is_an_error_value() {
+    let path = file("null.ndjson", b"1\nnull\n");
+    let (ty, rows) = open(&path, Options::new());
+    assert_eq!(ty, "list(dynamic)");
+    let message = format!("{path}:2: null, and dynamic is not optional");
+    assert_eq!(rows, [Value::Int(1), error(&message)]);
 }
 
 #[test]
@@ -604,7 +614,7 @@ fn example_files_read() {
     for (name, ty, rows) in [
         ("events.json", "list(dynamic)", 4),
         ("issues.json", "list(dynamic)", 5),
-        ("logs.jsonl", "list(dynamic?)", 7),
+        ("logs.jsonl", "list(dynamic)", 7),
         ("orders.json", "dynamic", 1),
         ("package.json", "dynamic", 1),
     ] {
@@ -676,7 +686,12 @@ fn round_trips_through_python() {
         );
         let outputs = [at("pretty.json"), at("compact.json"), at("out.ndjson")];
         for input in [&document, &lines] {
-            let source = package().open(Options::at(input), &context()).unwrap();
+            let mut options = Options::at(input);
+            if input == &lines {
+                // Some of the generated lines are `null`.
+                options = options.with("type", "dynamic?");
+            }
+            let source = package().open(options, &context()).unwrap();
             let rows = read(&source).unwrap();
             for output in &outputs {
                 let compact = output.ends_with("compact.json");

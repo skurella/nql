@@ -142,8 +142,10 @@ impl Builder<'_> {
             ));
         };
         let literal = self.type_literal(&primitive);
-        self.record(&node.source, literal);
-        self.record(&node.body, literal);
-        Ok(Some(literal))
+        // One per row of the context, as a type written by its bare name is.
+        let lifted = self.lift_to_context(literal, 0, scope.context(), node.span);
+        self.record(&node.source, lifted);
+        self.record(&node.body, lifted);
+        Ok(Some(lifted))
     }
 }

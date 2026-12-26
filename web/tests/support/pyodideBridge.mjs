@@ -6,8 +6,9 @@
  *
  * `loadPyodideBridge()` gives `{run(catalog, query), check(catalog, query),
  * schema(catalog)}`, the interface tests/support/wasmBridge.mjs gives too.
- * A catalog is named: `sample`, `university`, or the name of a family or
- * equivalence list of python/tests/queries.py (the catalog its tests run on).
+ * A catalog is named: `sample`, one of python/tests/catalogs.py's, or the name of
+ * a family or equivalence list of python/tests/queries.py (the catalog its
+ * tests run on).
  */
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -88,22 +89,22 @@ export async function loadPyodideBridge() {
   for (const file of ["__init__.py", "catalogs.py", "queries.py"]) {
     pyodide.FS.writeFile(`${corpusDir}/tests/${file}`, readFileSync(join(repoDir, "python/tests", file), "utf8"));
   }
-  // The bridge's functions read its global `catalog`. A family of
-  // python/tests/queries.py names its catalog; equivalences run on the
-  // university catalog, as the Python tests run them.
+  // The bridge's functions read its global `catalog`. Each family and
+  // equivalence list of python/tests/queries.py (its `CORPUS`) holds its own.
   pyodide.runPython(`
 sys.path.insert(0, "${corpusDir}")
 from tests import queries
-from tests.catalogs import build_university_catalog
+from tests.catalogs import CATALOGS
 
 sample_catalog = catalog
+corpus_catalogs = {entry.name: entry.catalog for entry in queries.CORPUS}
 
 def catalog_named(name):
     if name == "sample":
         return sample_catalog
-    if name == "university" or name.endswith("_EQUIVALENCES"):
-        return build_university_catalog()
-    return getattr(queries, name).catalog()
+    if name in corpus_catalogs:
+        return corpus_catalogs[name].build()
+    return CATALOGS[name].build()
 `);
   const use = (name) => {
     pyodide.globals.set("catalog_name", name);
@@ -140,6 +141,7 @@ from nql.exec.executor import Executor
 from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
+from nql.values import to_json_value
 from sample_catalog import make_catalog
 
 parser = Parser()
@@ -267,7 +269,7 @@ def run_nql(query):
 
     return {
         "ok": True,
-        "result": json.loads(json.dumps(result)),
+        "result": to_json_value(result),
         "plan": plan,
         "plan_graph": describe_plan(lqp_node, builder, formatter),
         "result_type": describe_result_type(result_type, formatter),

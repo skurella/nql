@@ -30,7 +30,9 @@ use crate::plan::builder::{Builder, Built};
 use crate::plan::catalog::SchemaCatalog;
 use crate::plan::format::{format_lqp_in, TypeFormatter};
 use crate::plan::functions::FunctionCatalog;
+use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::syntax::parser::parse;
+use crate::syntax::span::Span;
 use crate::types::element::{Kind, PrimitiveType};
 use crate::types::ty::NqlType;
 use crate::types::value::Value;
@@ -80,6 +82,11 @@ impl Session {
         &self.packages
     }
 
+    /// The functions a query can call.
+    pub fn functions(&self) -> &FunctionCatalog {
+        &self.functions
+    }
+
     fn catalog_mut(&mut self) -> &mut SchemaCatalog {
         Arc::make_mut(&mut self.catalog)
     }
@@ -104,21 +111,30 @@ impl Session {
         Ok(package.open(options, &Context::new(&parse_type))?)
     }
 
+    /// The source bound as `name`.
+    pub fn source(&self, name: &str) -> Option<Source> {
+        self.catalog.get_source(name).cloned()
+    }
+
     /// The package for `location`: by its scheme, then its extension, then
     /// what a package recognizes.
-    fn package_of(&self, location: &str) -> Result<String, Error> {
+    pub fn package_of(&self, location: &str) -> Result<String, Error> {
         let scheme = location.split_once(':').map(|(scheme, _)| scheme);
-        let extension = Path::new(location).extension().and_then(|e| e.to_str());
+        // An extension may have two parts, as `json.gz`.
+        let file = Path::new(location)
+            .file_name()
+            .and_then(|f| f.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         let manifests: Vec<_> = self.packages.iter().map(|p| p.manifest()).collect();
         let by_scheme = manifests
             .iter()
             .find(|m| scheme.is_some_and(|s| m.schemes.iter().any(|other| other == s)));
         let by_extension = || {
             manifests.iter().find(|m| {
-                extension.is_some_and(|e| {
-                    m.extensions
-                        .iter()
-                        .any(|other| other.eq_ignore_ascii_case(e))
+                m.extensions.iter().any(|extension| {
+                    let stem = file.strip_suffix(&extension.to_ascii_lowercase());
+                    stem.is_some_and(|stem| stem.ends_with('.'))
                 })
             })
         };
@@ -156,13 +172,13 @@ impl Session {
         Ok(())
     }
 
-    pub fn bind(&mut self, name: &str, source: Source) {
-        self.catalog_mut().register_source(name, source);
+    pub fn bind(&mut self, name: &str, source: impl Into<Source>) {
+        self.catalog_mut().register_source(name, source.into());
     }
 
     /// Makes `source` the input: `it`, and where it is one struct, its fields
     /// and links as names too.
-    pub fn bind_input(&mut self, source: Source) {
+    pub fn bind_input(&mut self, source: impl Into<Source>) {
         self.bind(INPUT, source);
         self.catalog_mut().set_input(INPUT);
     }
@@ -264,6 +280,16 @@ impl Prepared {
         self.built.plan.ty(self.built.root)
     }
 
+    /// Where the query wrote the field `path`, as `total` or `item.price`, of
+    /// its result's rows: the expression that gives it.
+    pub fn field_span(&self, path: &str) -> Option<Span> {
+        let mut node = self.built.root;
+        for name in path.split('.') {
+            node = field_of(&self.built.plan, node, name)?;
+        }
+        self.built.source_span(node)
+    }
+
     /// The plan, with what each read asks of its reader.
     pub fn explain(&self) -> String {
         format_lqp_in(
@@ -319,19 +345,39 @@ impl Prepared {
     /// Writes the result. The writer is told the type before anything runs,
     /// and aborted where the query or the writing fails.
     pub fn write_to(&self, writer: &mut dyn Writer) -> Result<Written, Error> {
+        self.write_in(writer, Run::new())
+    }
+
+    /// `write_to` as part of `run`, which may be cancelled.
+    pub fn write_in(&self, writer: &mut dyn Writer, run: Run) -> Result<Written, Error> {
         writer.begin(self.ty())?;
-        let written = self.write_batches(writer);
+        let written = self.write_batches(writer, run);
         if written.is_err() {
             writer.abort();
         }
         written
     }
 
-    fn write_batches(&self, writer: &mut dyn Writer) -> Result<Written, Error> {
-        for rows in self.batches() {
+    fn write_batches(&self, writer: &mut dyn Writer, run: Run) -> Result<Written, Error> {
+        for rows in self.batches_in(run) {
             writer.write(rows?)?;
         }
         Ok(writer.finish()?)
+    }
+}
+
+/// The node that gives the field `name` of the rows `node` gives, where the
+/// plan shows it.
+fn field_of(plan: &Plan, node: NodeId, name: &str) -> Option<NodeId> {
+    match plan.kind(node) {
+        NodeKind::Struct { fields } => {
+            let found = fields.iter().find(|(field, _)| field == name);
+            found.map(|(_, value)| *value)
+        }
+        NodeKind::Projection { value, .. } => field_of(plan, *value, name),
+        NodeKind::Filter { input, .. } => field_of(plan, *input, name),
+        NodeKind::Lift { producer, .. } => field_of(plan, *producer, name),
+        _ => None,
     }
 }
 

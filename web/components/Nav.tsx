@@ -14,6 +14,8 @@ const GH_ICON = (
 const NAV_LINKS = [
   { href: "/#vision",    label: "Vision" },
   { href: "/language",   label: "Language" },
+  { href: "/tutorials",  label: "Tutorials" },
+  { href: "/docs",       label: "Docs" },
   { href: "/playground", label: "Playground" },
   { href: "/#roadmap",   label: "Roadmap" },
 ];
@@ -27,7 +29,9 @@ export default function Nav() {
   }
 
   function navLinkClass(href: string) {
-    return "navLink" + (!href.startsWith("/#") && pathname === href ? " navLinkActive" : "");
+    // A Docs or Tutorials page marks its section.
+    const current = !href.startsWith("/#") && (pathname === href || pathname?.startsWith(`${href}/`));
+    return "navLink" + (current ? " navLinkActive" : "");
   }
 
   return (

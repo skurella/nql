@@ -100,10 +100,13 @@ fn modes_types_and_failures() {
             text("x\ty\nz"),
             Value::Float(f64::INFINITY),
             Value::Decimal("12.5".parse().unwrap()),
-            Value::Int(1),
+            Value::Bool(true),
             Value::Bytes([0, 255][..].into()),
-            text("2024-02-29"),
-            text("1970-01-02T00:00:00.5Z"),
+            Value::Date(19782),
+            Value::Timestamp(Timestamp {
+                secs: 86_400,
+                nanos: 500_000_000,
+            }),
             text("[\"a\\\"b\",\"é\"]"),
             text("[{\"n\":1}]"),
         ]

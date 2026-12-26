@@ -109,10 +109,15 @@ impl Walker<String> for FormatWalker<'_> {
     }
 }
 
-/// What a read does beyond giving every row whole, as its reader says it;
-/// nothing for an empty request.
-fn request_text(request: &Request, reader: Option<&Arc<dyn Reader>>, by: &[String]) -> String {
-    if request.is_empty() {
+/// What a read does, as its reader says it. Without `whole`, nothing for a
+/// read of every row whole.
+fn request_text(
+    request: &Request,
+    reader: Option<&Arc<dyn Reader>>,
+    by: &[String],
+    whole: bool,
+) -> String {
+    if request.is_empty() && !whole {
         return String::new();
     }
     let mut request = request.clone();
@@ -190,7 +195,8 @@ fn format_node(
             let reader = catalog
                 .and_then(|catalog| catalog.get_source(key))
                 .map(|source| &source.reader);
-            format!("scan \"{key}\"{}", request_text(request, reader, &[]))
+            let text = request_text(request, reader, &[], catalog.is_some());
+            format!("scan \"{key}\"{text}")
         }
         NodeKind::Link {
             producer,
@@ -200,7 +206,7 @@ fn format_node(
             "link {} \"{}\"{}",
             r(producer),
             link.name,
-            request_text(request, Some(&link.reader), &link.to)
+            request_text(request, Some(&link.reader), &link.to, catalog.is_some())
         ),
         NodeKind::Struct { fields } => {
             let fields: Vec<String> = fields

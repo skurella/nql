@@ -5,7 +5,9 @@
 
 use std::sync::Arc;
 
-use crate::plan::functions::{Derived, Doc, ScalarFunction, ScalarKernel, Signature};
+use crate::plan::functions::{
+    derived_from, DeriveSignature, Doc, ScalarFunction, ScalarKernel, Signature,
+};
 use crate::types::domain::Domain;
 use crate::types::element::PrimitiveType;
 use crate::types::time::{TimeUnit, Timestamp};
@@ -163,7 +165,7 @@ fn seconds_between(a: &[&Value]) -> Result<Value, String> {
 fn declare(
     name: &str,
     signatures: Vec<Signature<ScalarKernel>>,
-    derived: Derived,
+    derived: DeriveSignature,
     summary: &'static str,
     example: &'static str,
 ) -> ScalarFunction {
@@ -183,9 +185,13 @@ macro_rules! part {
                 int(),
                 $name as ScalarKernel,
             )],
-            |t| match t {
-                [a] if is_time(a) => Some(Signature::new(&[("time", a.clone())], int(), $name)),
-                _ => None,
+            |t| {
+                derived_from(match t {
+                    [a] if is_time(a) => {
+                        Some(Signature::new(&[("time", (*a).clone())], int(), $name))
+                    }
+                    _ => None,
+                })
             },
             $summary,
             $example,
@@ -203,13 +209,15 @@ macro_rules! shift {
                 timestamp(),
                 $name as ScalarKernel,
             )],
-            |t| match t {
-                [a, b] if $takes(a) && is_int(b) => Some(Signature::new(
-                    &[("time", a.clone()), ("count", b.clone())],
-                    a.clone(),
-                    $name,
-                )),
-                _ => None,
+            |t| {
+                derived_from(match t {
+                    [a, b] if $takes(a) && is_int(b) => Some(Signature::new(
+                        &[("time", (*a).clone()), ("count", (*b).clone())],
+                        (*a).clone(),
+                        $name,
+                    )),
+                    _ => None,
+                })
             },
             $summary,
             $example,
@@ -226,12 +234,12 @@ pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
                 date_type(),
                 date as ScalarKernel,
             )],
-            |t| match t {
+            |t| derived_from(match t {
                 [a] if is_time(a) => {
-                    Some(Signature::new(&[("time", a.clone())], date_type(), date))
+                    Some(Signature::new(&[("time", (*a).clone())], date_type(), date))
                 }
                 _ => None,
-            },
+            }),
             "The day a timestamp falls on.",
             "date(created)",
         ),
@@ -251,14 +259,14 @@ pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
                 timestamp(),
                 truncate as ScalarKernel,
             )],
-            |t| match t {
+            |t| derived_from(match t {
                 [a, b] if is_time(a) && is_text(b) => Some(Signature::new(
-                    &[("time", a.clone()), ("unit", b.clone())],
-                    a.clone(),
+                    &[("time", (*a).clone()), ("unit", (*b).clone())],
+                    (*a).clone(),
                     truncate,
                 )),
                 _ => None,
-            },
+            }),
             "The start of the year, quarter, month, week, day, hour, minute or second the time is in.",
             r#"truncate(created, "month")"#,
         ),
@@ -281,21 +289,24 @@ pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
                 int(),
                 seconds_between as ScalarKernel,
             )],
-            |t| match t {
+            |t| derived_from(match t {
                 [a, b] if is_time(a) && is_time(b) => Some(Signature::new(
-                    &[("from", a.clone()), ("to", b.clone())],
+                    &[("from", (*a).clone()), ("to", (*b).clone())],
                     int(),
                     seconds_between,
                 )),
                 _ => None,
-            },
+            }),
             "Whole seconds from the first time to the second.",
             "seconds_between(created, shipped)",
         ),
     ];
     for function in &mut functions {
-        if function.name == "truncate" {
-            function.check_literals = Some(check_unit);
+        match function.name.as_str() {
+            "truncate" => function.check_literals = Some(check_unit),
+            // Two times: `seconds_between(day, "2026-01-01")`.
+            "seconds_between" => function.alike = true,
+            _ => {}
         }
     }
     functions.into_iter().map(Arc::new).collect()

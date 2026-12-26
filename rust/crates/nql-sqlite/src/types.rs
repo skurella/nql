@@ -3,8 +3,8 @@
 use nql::package::prelude::*;
 
 /// A column's type. SQLite has five kinds of values and lets a column declare
-/// any name; dates and booleans are held as SQLite holds them, as ISO text
-/// and as 0 or 1, so that nothing is guessed about how a file encodes them.
+/// any name. A boolean is 0 or 1, and a date or datetime is ISO text; any
+/// other value in such a column is an error value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ColumnType {
     Integer,
@@ -61,13 +61,18 @@ impl ColumnType {
             ColumnType::Text => ("text", Domain::text(), Storage::Utf8),
             ColumnType::Blob => ("blob", Domain::bytes(), Storage::Bytes),
             ColumnType::Numeric => ("numeric", Domain::decimal(), Storage::Decimal { bytes: 16 }),
-            ColumnType::Date => ("date", Domain::text(), Storage::Utf8),
-            ColumnType::Datetime => ("datetime", Domain::text(), Storage::Utf8),
-            ColumnType::Boolean => (
-                "boolean",
-                Domain::Integer { min: 0, max: 1 },
-                Storage::Int { bytes: 1 },
+            ColumnType::Date => ("date", Domain::Date, Storage::Days),
+            // No zone: a `Z` or an offset in the text is taken to UTC.
+            ColumnType::Datetime => (
+                "datetime",
+                Domain::Timestamp {
+                    zoned: false,
+                    digits: 9,
+                },
+                Storage::Instant,
             ),
+            // The standard type, as Postgres's `bool` is.
+            ColumnType::Boolean => return PrimitiveType::bool(),
             ColumnType::Any => ("any", Domain::Dynamic, Storage::Dynamic),
         };
         PrimitiveType::of_package("sqlite", name, domain, storage)
@@ -75,5 +80,6 @@ impl ColumnType {
 }
 
 pub fn all() -> Vec<PrimitiveType> {
-    ColumnType::ALL.iter().map(|t| t.primitive()).collect()
+    let own = ColumnType::ALL.iter().map(|t| t.primitive());
+    own.filter(|t| t.package().is_some()).collect()
 }

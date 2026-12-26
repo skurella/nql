@@ -1137,3 +1137,579 @@ exports[`grid: {big: 9007199254740993} 1`] = `
   </table>
 </div>
 `;
+
+exports[`guide menu: docs 1`] = `
+<div class="gdSection">
+  <p class="gdSectionName">Samples</p>
+  <ul>
+    <li>
+      <a aria-current="page" href="/docs/elements">Every element</a>
+      <ul class="gdContents">
+        <li>
+          <a href="#lists">Lists</a>
+        </li>
+        <li>
+          <a href="#tables">Tables</a>
+        </li>
+        <li>
+          <a href="#notes">Notes</a>
+        </li>
+        <li>
+          <a href="#commands">Commands</a>
+        </li>
+        <li>
+          <a href="#code">Code</a>
+        </li>
+        <li class="gdSub">
+          <a href="#a-third-level-heading">A third-level heading</a>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</div>
+<div class="gdSection">
+  <p class="gdSectionName">More samples</p>
+  <ul>
+    <li>
+      <a href="/docs/second-page">A second page</a>
+    </li>
+  </ul>
+</div>
+`;
+
+exports[`guide page: docs/elements 1`] = `
+<article class="gdArticle">
+  <span class="eyebrow">
+    <a href="/docs">Docs</a>
+     · Samples
+  </span>
+  <h1 class="gdTitle">Every element</h1>
+  <p class="gdSummary">A sample page with each thing a guide page can hold.</p>
+  <details class="gdFold">
+    <summary>On this page</summary>
+    <nav aria-label="On this page">
+      <ul class="gdContents">
+        <li>
+          <a href="#lists">Lists</a>
+        </li>
+        <li>
+          <a href="#tables">Tables</a>
+        </li>
+        <li>
+          <a href="#notes">Notes</a>
+        </li>
+        <li>
+          <a href="#commands">Commands</a>
+        </li>
+        <li>
+          <a href="#code">Code</a>
+        </li>
+        <li class="gdSub">
+          <a href="#a-third-level-heading">A third-level heading</a>
+        </li>
+      </ul>
+    </nav>
+  </details>
+  <div class="gdBody">
+    <p>
+      A paragraph with 
+      <em>emphasis</em>
+      , 
+      <strong>strong text</strong>
+      , 
+      <code>inline code</code>
+       such as 
+      <code>customers.{name}</code>
+      , and a
+link to 
+      <a href="/docs/second-page">the second page</a>
+      , to 
+      <a href="/docs/second-page#a-second-heading">a heading on it</a>
+      ,
+to 
+      <a href="/tutorials/first-steps">a tutorial</a>
+      , to 
+      <a href="#tables">a heading here</a>
+      , to
+
+      <a href="https://github.com/skurella/nql/blob/main/rust/guide/README.md">a file of the repository</a>
+       and to
+
+      <a href="https://example.com/">an outside site</a>
+      .
+    </p>
+    <h2 id="lists" class="gdHeading">
+      Lists
+      <a class="gdAnchor" href="#lists" aria-label="Link to this section">#</a>
+    </h2>
+    <ul>
+      <li>A short item.</li>
+      <li>
+        An item with 
+        <code>code</code>
+        , and a nested list:
+        <ul>
+          <li>nested once;</li>
+          <li>nested twice.</li>
+        </ul>
+      </li>
+      <li>The last item.</li>
+    </ul>
+    <ol start="1">
+      <li>Install the tool.</li>
+      <li>Point it at a file.</li>
+    </ol>
+    <h2 id="tables" class="gdHeading">
+      Tables
+      <a class="gdAnchor" href="#tables" aria-label="Link to this section">#</a>
+    </h2>
+    <div class="gdTableScroll" role="region" aria-label="Table" tabindex="0">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col" style="text-align:left">Query</th>
+            <th scope="col" style="text-align:center">Gives</th>
+            <th scope="col" style="text-align:right">Rows</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td style="text-align:left">
+              <code>customers.name</code>
+            </td>
+            <td style="text-align:center">the names</td>
+            <td style="text-align:right">3</td>
+          </tr>
+          <tr>
+            <td style="text-align:left">
+              <code>count(customers)</code>
+            </td>
+            <td style="text-align:center">how many there are</td>
+            <td style="text-align:right">1</td>
+          </tr>
+          <tr>
+            <td style="text-align:left">
+              <code>sum(customers.orders.items.quantity)</code>
+            </td>
+            <td style="text-align:center">a total over every order of every customer</td>
+            <td style="text-align:right">1</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <h2 id="notes" class="gdHeading">
+      Notes
+      <a class="gdAnchor" href="#notes" aria-label="Link to this section">#</a>
+    </h2>
+    <blockquote class="gdNote">
+      <p>
+        A block quote is a note. It can hold 
+        <code>code</code>
+         and 
+        <a href="/docs/second-page">links</a>
+        .
+      </p>
+      <p>It can have a second paragraph.</p>
+    </blockquote>
+    <h2 id="commands" class="gdHeading">
+      Commands
+      <a class="gdAnchor" href="#commands" aria-label="Link to this section">#</a>
+    </h2>
+    <p>A command and what it prints. The copy button copies the command only.</p>
+    <div class="gdConsole codeBlock" role="group" aria-label="Terminal">
+      <div class="gdRun">
+        <div class="gdCommand">
+          <span class="gdPrompt" aria-hidden="true">$</span>
+          <pre tabindex="0">
+            <code>
+              <span class="nql-call">nq</span>
+               
+              <span class="nql-string">&#x27;</span>
+              <span class="nql-name">customers</span>
+              <span class="nql-punctuation">.</span>
+              <span class="nql-bracket">{</span>
+              <span class="nql-name">name</span>
+              <span class="nql-punctuation">,</span>
+               
+              <span class="nql-fieldDef">orders</span>
+              <span class="nql-punctuation">:</span>
+               
+              <span class="nql-call">count</span>
+              <span class="nql-bracket">(</span>
+              <span class="nql-name">orders</span>
+              <span class="nql-bracket">)}</span>
+              <span class="nql-string">&#x27;</span>
+               shop.json
+            </code>
+          </pre>
+          <button type="button" class="gdCopy" aria-label="Copy command">
+            <span aria-live="polite">Copy</span>
+          </button>
+        </div>
+        <pre class="gdOutput" tabindex="0" aria-label="Output">
+          <samp>[{&quot;name&quot;: &quot;Alice&quot;, &quot;orders&quot;: 2}, {&quot;name&quot;: &quot;Bob&quot;, &quot;orders&quot;: 1}, {&quot;name&quot;: &quot;Carol&quot;, &quot;orders&quot;: 0}]</samp>
+        </pre>
+      </div>
+      <div class="gdRun">
+        <div class="gdCommand">
+          <span class="gdPrompt" aria-hidden="true">$</span>
+          <pre tabindex="0">
+            <code>
+              <span class="nql-call">cat</span>
+               shop.json 
+              <span class="nql-punctuation">|</span>
+               
+              <span class="nql-call">nq</span>
+               
+              <span class="nql-fieldDef">-o</span>
+               table 
+              <span class="nql-string">&#x27;</span>
+              <span class="nql-name">it</span>
+              <span class="nql-punctuation">.</span>
+              <span class="nql-field">customers</span>
+              <span class="nql-punctuation">.</span>
+              <span class="nql-bracket">{</span>
+              <span class="nql-name">name</span>
+              <span class="nql-punctuation">,</span>
+               
+              <span class="nql-fieldDef">total</span>
+              <span class="nql-punctuation">:</span>
+               
+              <span class="nql-call">sum</span>
+              <span class="nql-bracket">(</span>
+              <span class="nql-name">orders</span>
+              <span class="nql-punctuation">.</span>
+              <span class="nql-field">items</span>
+              <span class="nql-punctuation">.</span>
+              <span class="nql-field">quantity</span>
+              <span class="nql-bracket">)}</span>
+              <span class="nql-string">&#x27;</span>
+            </code>
+          </pre>
+          <button type="button" class="gdCopy" aria-label="Copy command">
+            <span aria-live="polite">Copy</span>
+          </button>
+        </div>
+        <pre class="gdOutput" tabindex="0" aria-label="Output">
+          <samp>name    total
+Alice       6
+Bob         1
+Carol       0</samp>
+        </pre>
+      </div>
+    </div>
+    <p>Wide output scrolls inside its block, and a command may take several lines:</p>
+    <div class="gdConsole codeBlock" role="group" aria-label="Terminal">
+      <div class="gdRun">
+        <div class="gdCommand">
+          <span class="gdPrompt" aria-hidden="true">$</span>
+          <pre tabindex="0">
+            <code>
+              <span class="nql-call">nq</span>
+               
+              <span class="nql-string">&#x27;</span>
+              <span class="nql-call">flatten</span>
+              <span class="nql-bracket">(</span>
+              <span class="nql-name">customers</span>
+              <span class="nql-punctuation">.</span>
+              <span class="nql-field">orders</span>
+              <span class="nql-punctuation">.</span>
+              <span class="nql-field">items</span>
+              <span class="nql-bracket">)</span>
+              <span class="nql-punctuation">.</span>
+              <span class="nql-bracket">{</span>
+              
+    
+              <span class="nql-name">name</span>
+              <span class="nql-punctuation">,</span>
+              
+    
+              <span class="nql-name">quantity</span>
+              <span class="nql-punctuation">,</span>
+              
+    
+              <span class="nql-name">price</span>
+              
+  
+              <span class="nql-bracket">}</span>
+              <span class="nql-string">&#x27;</span>
+               shop.json
+            </code>
+          </pre>
+          <button type="button" class="gdCopy" aria-label="Copy command">
+            <span aria-live="polite">Copy</span>
+          </button>
+        </div>
+        <pre class="gdOutput" tabindex="0" aria-label="Output">
+          <samp>{&quot;name&quot;: &quot;Widget&quot;, &quot;quantity&quot;: 4, &quot;price&quot;: 2.5, &quot;note&quot;: &quot;a very long line of output that does not fit in the column at any width, so the block scrolls&quot;}
+...</samp>
+        </pre>
+      </div>
+    </div>
+    <h2 id="code" class="gdHeading">
+      Code
+      <a class="gdAnchor" href="#code" aria-label="Link to this section">#</a>
+    </h2>
+    <figure class="gdCode codeBlock">
+      <figcaption>
+        <span>NQL</span>
+        <a class="gdPlayground" href="/playground#nql=customers.%7Bname,+spent:+sum(orders.items.price)%7D">Open in playground →</a>
+      </figcaption>
+      <pre tabindex="0">
+        <code>
+          <span class="nql-name">customers</span>
+          <span class="nql-punctuation">.</span>
+          <span class="nql-bracket">{</span>
+          <span class="nql-name">name</span>
+          <span class="nql-punctuation">,</span>
+           
+          <span class="nql-fieldDef">spent</span>
+          <span class="nql-punctuation">:</span>
+           
+          <span class="nql-call">sum</span>
+          <span class="nql-bracket">(</span>
+          <span class="nql-name">orders</span>
+          <span class="nql-punctuation">.</span>
+          <span class="nql-field">items</span>
+          <span class="nql-punctuation">.</span>
+          <span class="nql-field">price</span>
+          <span class="nql-bracket">)}</span>
+        </code>
+      </pre>
+    </figure>
+    <figure class="gdCode codeBlock">
+      <figcaption>
+        <span>NQL</span>
+      </figcaption>
+      <pre tabindex="0">
+        <code>
+          <span class="nql-comment">-- shown only, with no link to the playground</span>
+          
+
+          <span class="nql-call">group</span>
+          <span class="nql-bracket">(</span>
+          <span class="nql-call">flatten</span>
+          <span class="nql-bracket">(</span>
+          <span class="nql-name">customers</span>
+          <span class="nql-punctuation">.</span>
+          <span class="nql-field">orders</span>
+          <span class="nql-bracket">)</span>
+          <span class="nql-punctuation">,</span>
+           
+          <span class="nql-fieldDef">by</span>
+          <span class="nql-punctuation">:</span>
+           
+          <span class="nql-bracket">{</span>
+          <span class="nql-name">status</span>
+          <span class="nql-bracket">}</span>
+          <span class="nql-punctuation">,</span>
+           
+          <span class="nql-fieldDef">into</span>
+          <span class="nql-punctuation">:</span>
+           
+          <span class="nql-bracket">{</span>
+          <span class="nql-fieldDef">n</span>
+          <span class="nql-punctuation">:</span>
+           
+          <span class="nql-call">count</span>
+          <span class="nql-bracket">(</span>
+          <span class="nql-name">it</span>
+          <span class="nql-bracket">)})</span>
+        </code>
+      </pre>
+    </figure>
+    <figure class="gdCode codeBlock">
+      <figcaption>
+        <span>Rust</span>
+      </figcaption>
+      <pre tabindex="0">
+        <code>
+          <span class="nql-keyword">use</span>
+           nql_rust::
+          <span class="nql-castType">Nql</span>
+          ;
+
+
+          <span class="nql-param">#[derive(Nql, Debug)]</span>
+          
+
+          <span class="nql-keyword">struct</span>
+           
+          <span class="nql-castType">Customer</span>
+           {
+    name: 
+          <span class="nql-castType">String</span>
+          , 
+          <span class="nql-comment">// the customer&#x27;s name</span>
+          
+    orders: 
+          <span class="nql-castType">u32</span>
+          ,
+}
+
+
+          <span class="nql-keyword">fn</span>
+           
+          <span class="nql-call">main</span>
+          () {
+    
+          <span class="nql-keyword">let</span>
+           total = 
+          <span class="nql-number">3</span>
+          .5_f64;
+    
+          <span class="nql-call">println!</span>
+          (
+          <span class="nql-string">&quot;{total}&quot;</span>
+          );
+}
+        </code>
+      </pre>
+    </figure>
+    <figure class="gdCode codeBlock">
+      <figcaption>
+        <span>YAML</span>
+      </figcaption>
+      <pre tabindex="0">
+        <code>
+          <span class="nql-comment"># nq.yaml</span>
+          
+
+          <span class="nql-fieldDef">sources</span>
+          :
+  
+          <span class="nql-fieldDef">shop</span>
+          : 
+          <span class="nql-string">&quot;data/shop.json&quot;</span>
+             
+          <span class="nql-comment"># a file</span>
+          
+  
+          <span class="nql-fieldDef">limit</span>
+          : 
+          <span class="nql-number">25</span>
+          
+  
+          <span class="nql-fieldDef">strict</span>
+          : 
+          <span class="nql-keyword">true</span>
+        </code>
+      </pre>
+    </figure>
+    <figure class="gdCode codeBlock">
+      <figcaption>
+        <span>JSON</span>
+      </figcaption>
+      <pre tabindex="0">
+        <code>
+          <span class="nql-punctuation">{</span>
+          <span class="nql-fieldDef">&quot;name&quot;</span>
+          <span class="nql-punctuation">:</span>
+           
+          <span class="nql-string">&quot;Alice&quot;</span>
+          <span class="nql-punctuation">,</span>
+           
+          <span class="nql-fieldDef">&quot;orders&quot;</span>
+          <span class="nql-punctuation">:</span>
+           
+          <span class="nql-punctuation">[{</span>
+          <span class="nql-fieldDef">&quot;id&quot;</span>
+          <span class="nql-punctuation">:</span>
+           
+          <span class="nql-number">1</span>
+          <span class="nql-punctuation">,</span>
+           
+          <span class="nql-fieldDef">&quot;paid&quot;</span>
+          <span class="nql-punctuation">:</span>
+           
+          <span class="nql-keyword">false</span>
+          <span class="nql-punctuation">,</span>
+           
+          <span class="nql-fieldDef">&quot;note&quot;</span>
+          <span class="nql-punctuation">:</span>
+           
+          <span class="nql-keyword">null</span>
+          <span class="nql-punctuation">}]}</span>
+        </code>
+      </pre>
+    </figure>
+    <figure class="gdCode codeBlock">
+      <figcaption>
+        <span>SQL</span>
+      </figcaption>
+      <pre tabindex="0">
+        <code>
+          <span class="nql-comment">-- the same question in SQL</span>
+          
+
+          <span class="nql-keyword">SELECT</span>
+           c.name, 
+          <span class="nql-call">COUNT</span>
+          (o.id) 
+          <span class="nql-keyword">AS</span>
+           orders
+
+          <span class="nql-keyword">FROM</span>
+           customers c 
+          <span class="nql-keyword">LEFT</span>
+           
+          <span class="nql-keyword">JOIN</span>
+           orders o 
+          <span class="nql-keyword">ON</span>
+           o.customer = c.id
+
+          <span class="nql-keyword">GROUP</span>
+           
+          <span class="nql-keyword">BY</span>
+           c.name;
+        </code>
+      </pre>
+    </figure>
+    <figure class="gdCode codeBlock">
+      <figcaption>
+        <span>Shell</span>
+      </figcaption>
+      <pre tabindex="0">
+        <code>
+          <span class="nql-call">cargo</span>
+           install 
+          <span class="nql-fieldDef">--path</span>
+           rust/crates/nql-cli 
+          <span class="nql-fieldDef">--locked</span>
+            
+          <span class="nql-comment"># builds nq</span>
+          
+
+          <span class="nql-call">export</span>
+           NQL_LOG=debug 
+          <span class="nql-punctuation">&amp;&amp;</span>
+           
+          <span class="nql-call">echo</span>
+           
+          <span class="nql-string">&quot;$NQL_LOG&quot;</span>
+        </code>
+      </pre>
+    </figure>
+    <figure class="gdCode codeBlock">
+      <figcaption>
+        <span>Text</span>
+      </figcaption>
+      <pre tabindex="0">
+        <code>plain text, without a language</code>
+      </pre>
+    </figure>
+    <hr/>
+    <h3 id="a-third-level-heading" class="gdHeading">
+      A third-level heading
+      <a class="gdAnchor" href="#a-third-level-heading" aria-label="Link to this section">#</a>
+    </h3>
+    <p>The end of the page.</p>
+  </div>
+  <nav class="gdSteps" aria-label="Previous and next pages">
+    <a class="gdNext" rel="next" href="/docs/second-page">
+      <span>Next →</span>
+      A second page
+    </a>
+  </nav>
+</article>
+`;

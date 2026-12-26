@@ -61,7 +61,10 @@ fn shop() {
     );
     assert_eq!(
         links(&employees.ty),
-        ["manager: [\"manager_id\"]", "employees: [\"id\"]"]
+        [
+            "manager: [\"manager_id\"]",
+            "employees_by_manager: [\"id\"]"
+        ]
     );
     for name in [
         "customers",
@@ -327,4 +330,91 @@ fn a_run_sees_one_snapshot() {
     writer.execute_batch("INSERT INTO t VALUES (1)").unwrap();
     assert_eq!(count(&run), 0);
     assert_eq!(count(&Run::new()), 1);
+}
+
+#[test]
+fn booleans_dates_and_datetimes() {
+    let path = file(
+        "times",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, b BOOLEAN, d DATE, at DATETIME);
+         INSERT INTO t VALUES (1, 1, '2024-02-29', '2024-02-29 13:00:00');
+         INSERT INTO t VALUES (2, 0, '2024-03-01', '2024-02-29T13:00:00.5Z');
+         INSERT INTO t VALUES (3, 2, 2460000.5, 1700000000);
+         INSERT INTO t VALUES (4, 'yes', 'soon', '2024-02-30 10:00:00');",
+    );
+    let database = open(&path);
+    let rows = read(&table(&database, "t")).unwrap();
+    let cell = |row: usize, column: usize| {
+        let Value::Struct(values) = &rows[row] else {
+            panic!("a struct")
+        };
+        values[column].clone()
+    };
+    assert_eq!(cell(0, 1), Value::Bool(true));
+    assert_eq!(cell(0, 2), Value::Date(19782));
+    assert!(matches!(cell(1, 3), Value::Timestamp(t) if t.nanos == 500_000_000));
+    let message = |row: usize, column: usize| match cell(row, column) {
+        Value::Error(message) => message.to_string(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(message(2, 1), "a bool column holds the integer 2");
+    assert_eq!(
+        message(2, 2),
+        "a sqlite.date column holds the real 2460000.5"
+    );
+    assert_eq!(
+        message(2, 3),
+        "a sqlite.datetime column holds the integer 1700000000"
+    );
+    assert_eq!(message(3, 2), "a sqlite.date column holds the text 'soon'");
+    assert!(message(3, 3).contains("'2024-02-30 10:00:00'"));
+}
+
+#[test]
+fn rows_stream_from_a_thread() {
+    let path = file(
+        "stream",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY);
+         WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+         INSERT INTO t SELECT i FROM n;",
+    );
+    let database = open(&path);
+    let t = table(&database, "t");
+    let read = |run: &Run| {
+        t.reader
+            .read(&[Vec::new()], &Request::default(), run)
+            .unwrap()
+    };
+    // Another read while one is halfway.
+    let mut first = read(&Run::new());
+    assert_eq!(first.next().unwrap().unwrap().len(), 4096);
+    assert_eq!(read(&Run::new()).collect_rows().unwrap().len(), 20_000);
+    let rest: usize = first.map(|batch| batch.unwrap().len()).sum();
+    assert_eq!(rest, 20_000 - 4096);
+
+    let mut half = read(&Run::new());
+    half.next();
+    drop(half);
+    let run = Run::new();
+    let mut cancelled = read(&run);
+    cancelled.next().unwrap().unwrap();
+    run.cancel();
+    assert_eq!(
+        cancelled.next().unwrap().unwrap_err(),
+        PackageError::cancelled()
+    );
+    assert!(cancelled.next().is_none());
+
+    // The file replaces its own table with a query of it.
+    let mut session = nql::session::Session::new().with(nql_sqlite::package());
+    let location = path.to_str().unwrap();
+    session
+        .open_location(None, location, Options::new())
+        .unwrap();
+    let options = Options::at(location)
+        .with("table", "t")
+        .with("mode", "replace");
+    let mut writer = nql_sqlite::package().create(options).unwrap();
+    let written = session.prepare("t").unwrap().write_to(writer.as_mut());
+    assert_eq!(written.unwrap().rows, 20_000);
 }

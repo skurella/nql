@@ -47,6 +47,25 @@ test("landing and language pages render", async ({ page }) => {
   }
 });
 
+// The pages come from rust/guide/; while a kind has none, only its index is visited.
+test("docs and tutorials pages render", async ({ page }) => {
+  for (const path of ["/docs", "/tutorials"]) {
+    const response = await page.goto(path);
+    expect(response?.ok(), path).toBe(true);
+    await expect(page.locator("main h1")).toBeVisible();
+    const first = page.locator("main a").first();
+    if ((await first.count()) === 0) continue;
+    const href = await first.getAttribute("href");
+    await first.click();
+    await expect(page).toHaveURL(new RegExp(`${href}$`));
+    await expect(page.locator("main article h1")).toBeVisible();
+    // Loaded by its own address too, as a shared link is.
+    expect((await page.reload())?.ok(), href!).toBe(true);
+    await expect(page.locator("main article h1")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+  }
+});
+
 test("playground runs queries", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto(playgroundHref('customers.{name: "Zoë"}'));

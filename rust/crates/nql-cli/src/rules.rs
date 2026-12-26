@@ -96,10 +96,45 @@ fn big_int_rule(sections: &[Section], source: &str) -> Option<Vec<Section>> {
     None
 }
 
+/// The queries whose outcome Rust changes on purpose, each with the sections
+/// it gives now, after a `===` line saying why: what Python refuses as not
+/// implemented and Rust does.
+const DEPARTURES: &str = include_str!("departures.txt");
+
+/// The sections of a description that a departure replaces.
+const OUTCOME: [&str; 6] = [
+    "type",
+    "plan",
+    "annotation error",
+    "unsupported",
+    "result",
+    "execution error",
+];
+
+/// Python's sections of a departed query, with those Rust gives in place of
+/// Python's; None for any other query.
+fn departure(sections: &[Section]) -> Option<Vec<Section>> {
+    let query = sections.iter().find(|s| s.name == "query")?;
+    let departed = DEPARTURES
+        .trim_end()
+        .split("=== ")
+        .skip(1)
+        .map(|entry| {
+            let (_why, text) = entry.split_once('\n').expect("a reason, then sections");
+            split_sections(text.trim_end_matches('\n'))
+        })
+        .find(|departed| departed[0].text == query.text)?;
+    let kept = sections
+        .iter()
+        .filter(|s| !OUTCOME.contains(&s.name.as_str()));
+    Some(kept.cloned().chain(departed.into_iter().skip(1)).collect())
+}
+
 /// Apply every rule to Python's sections of a query.
 pub fn apply_rules(sections: Vec<Section>, source: &str) -> Vec<Section> {
     let sections = big_int_rule(&sections, source).unwrap_or(sections);
-    sections
+    let departed = departure(&sections);
+    let rewritten = sections
         .into_iter()
         .map(|mut section| {
             if section.name == "ast" || section.name == "plan" {
@@ -110,7 +145,20 @@ pub fn apply_rules(sections: Vec<Section>, source: &str) -> Vec<Section> {
             }
             section
         })
-        .collect()
+        .collect();
+    // A departure's sections are Rust's own, so no other rule applies to them.
+    match departed {
+        None => rewritten,
+        Some(departed) => {
+            let replaced = departed
+                .iter()
+                .filter(|s| OUTCOME.contains(&s.name.as_str()));
+            let kept = rewritten
+                .into_iter()
+                .filter(|s| !OUTCOME.contains(&s.name.as_str()));
+            kept.chain(replaced.cloned()).collect()
+        }
+    }
 }
 
 #[cfg(test)]

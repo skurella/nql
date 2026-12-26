@@ -44,6 +44,8 @@ struct Open {
     client: Client,
     shape: ResultShape,
     copy: String,
+    /// What puts the new table in the old one's place.
+    swap: Option<String>,
 }
 
 impl PostgresWriter {
@@ -184,12 +186,24 @@ impl Writer for PostgresWriter {
             })
             .collect();
         let columns = columns.join(", ");
-        let setup = match self.mode {
-            Mode::Create => format!("CREATE TABLE {table} ({columns})"),
-            Mode::Append => format!("CREATE TABLE IF NOT EXISTS {table} ({columns})"),
+        // A replacement is written under another name and takes the table's at
+        // the end: dropping the table now would lock it against the query,
+        // which may read it.
+        let target = table;
+        let (table, swap) = match self.mode {
             Mode::Replace => {
-                format!("DROP TABLE IF EXISTS {table}; CREATE TABLE {table} ({columns})")
+                let new = format!("nq_new_{}", std::process::id());
+                let new = format!("{}.{}", quote(&self.schema), quote(&new));
+                let rename = quote(&self.table);
+                let swap =
+                    format!("DROP TABLE IF EXISTS {target}; ALTER TABLE {new} RENAME TO {rename}");
+                (new, Some(swap))
             }
+            _ => (target, None),
+        };
+        let setup = match self.mode {
+            Mode::Create | Mode::Replace => format!("CREATE TABLE {table} ({columns})"),
+            Mode::Append => format!("CREATE TABLE IF NOT EXISTS {table} ({columns})"),
         };
         client
             .batch_execute(&format!("BEGIN; {setup}"))
@@ -200,6 +214,7 @@ impl Writer for PostgresWriter {
             client,
             shape,
             copy,
+            swap,
         });
         Ok(())
     }
@@ -213,8 +228,12 @@ impl Writer for PostgresWriter {
 
     fn finish(&mut self) -> Result<Written> {
         let mut open = self.open.take().ok_or_else(|| self.error("not begun"))?;
+        let commit = match &open.swap {
+            Some(swap) => format!("{swap}; COMMIT"),
+            None => "COMMIT".to_string(),
+        };
         open.client
-            .batch_execute("COMMIT")
+            .batch_execute(&commit)
             .map_err(|e| self.error(message(e)))?;
         Ok(Written {
             rows: open.shape.written(),
