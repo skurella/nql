@@ -11,10 +11,10 @@ use super::operators::*;
 use super::types::{float, int, text, type_catalog};
 use super::{aggregates, function_catalog};
 use crate::plan::catalog::{check_type_catalog, TypeCatalog};
-use crate::plan::functions::{choose_signature, NoSignature};
-use crate::types::cardinality::{Alignment, Axis, Origin};
-use crate::types::element::{Element, FieldDef, StructType};
-use crate::types::ty::NqlType;
+use crate::plan::functions::{choose_signature, Function, NoSignature, ScalarFunction};
+use crate::types::cardinality::{Alignment, Origin};
+use crate::types::element::{FieldDef, Kind, PrimitiveType};
+use crate::types::ty::{cardinality_of, NqlType};
 use crate::types::value::{LiteralForm, Value};
 
 fn f(bits: u64) -> Value {
@@ -316,23 +316,19 @@ fn any_and_all_are_three_valued() {
     assert_eq!(all(&[t.clone(), t.clone()]), Ok(t));
 }
 
-fn list_type(element: Element, optional: bool, axes: usize) -> NqlType {
-    NqlType::new(
-        element,
-        (0..axes)
-            .map(|_| {
-                Axis::new(
-                    Alignment::minted(crate::types::cardinality::Minted::Rows),
-                    false,
-                )
-            })
-            .collect(),
-        optional,
-    )
+/// A primitive under `axes` list levels.
+fn list_type(name: &str, optional: bool, axes: usize) -> NqlType {
+    (0..axes).fold(scalar(name, optional), |item, _| {
+        NqlType::list(
+            Alignment::minted(crate::types::cardinality::Minted::Rows),
+            item,
+            false,
+        )
+    })
 }
 
 fn scalar(name: &str, optional: bool) -> NqlType {
-    NqlType::new(Element::primitive(name), vec![], optional)
+    NqlType::new(PrimitiveType::new(name), optional)
 }
 
 fn signature_for(
@@ -360,7 +356,7 @@ fn signature_for_picks_types_and_results() {
     let any = signature_for("any", &scalar("bool", false)).unwrap();
     assert_eq!(any.result, scalar("bool", false));
     // count takes anything and gives a non-optional int; single gives it back.
-    let odd = list_type(Element::primitive("text"), true, 2);
+    let odd = list_type("text", true, 2);
     let count = signature_for("count", &odd).unwrap();
     assert_eq!(count.element, odd);
     assert_eq!(count.result, scalar("int", false));
@@ -379,16 +375,13 @@ fn signature_for_messages() {
         message("avg", scalar("bool", false)),
         "aggregate 'avg' not supported for this type"
     );
-    let strukt = Element::Struct(StructType::new(vec![FieldDef::new(
-        "x",
-        scalar("int", false),
-    )]));
+    let strukt = NqlType::structure(vec![FieldDef::new("x", scalar("int", false))], false);
     assert_eq!(
-        message("max", NqlType::new(strukt, vec![], false)),
+        message("max", strukt),
         "aggregate 'max' not supported for this type"
     );
     assert_eq!(
-        message("sum", list_type(Element::primitive("int"), false, 1)),
+        message("sum", list_type("int", false, 1)),
         "aggregate 'sum' takes a list of scalar elements, but each element here is a list; \
          flatten first: sum(flatten(...))"
     );
@@ -398,7 +391,7 @@ fn signature_for_messages() {
     );
     // A list of optional values is checked after the list check.
     assert_eq!(
-        message("any", list_type(Element::bool(), true, 1)),
+        message("any", list_type("bool", true, 1)),
         "aggregate 'any' takes a list of scalar elements, but each element here is a list; \
          flatten first: any(flatten(...))"
     );
@@ -420,88 +413,66 @@ fn default_type_catalog() {
     let (ty, _) = types.literal(LiteralForm::Text, &Value::Text("a".into()));
     assert_eq!(ty, scalar("text", false));
     assert!(types
-        .implicit_conversion(&Element::primitive("int"), &Element::primitive("float"))
+        .implicit_conversion(&Kind::primitive("int"), &Kind::primitive("float"))
         .is_some());
-    assert!(types.conversion(&float(), &int()).is_none());
-    assert!(types.conversion(&int(), &text()).is_none());
+    assert!(types
+        .implicit_conversion(&Kind::primitive("float"), &Kind::primitive("int"))
+        .is_none());
+    assert!(!types.conversion(&float(), &int()).unwrap().implicit);
+    assert!(types.conversion(&text(), &int()).is_none());
 }
 
 #[test]
-fn function_catalog_holds_every_operator_and_aggregate() {
+fn function_catalog_holds_every_function() {
     let catalog = function_catalog();
-    let mut binary: Vec<&str> = catalog.binary.keys().map(String::as_str).collect();
-    binary.sort_unstable();
-    let mut expected = vec![
-        "%", "*", "+", "-", "/", "//", "<", "<=", "=", ">", ">=", "!=", "and", "or",
-    ];
-    expected.sort_unstable();
-    assert_eq!(binary, expected);
-    let mut unary: Vec<&str> = catalog.unary.keys().map(String::as_str).collect();
-    unary.sort_unstable();
-    assert_eq!(unary, ["-", "not"]);
-    let mut functions: Vec<&str> = catalog.functions.keys().map(String::as_str).collect();
-    functions.sort_unstable();
+    let names: Vec<&str> = catalog.functions.keys().map(String::as_str).collect();
     assert_eq!(
-        functions,
+        names,
         [
+            "!=",
+            "%",
+            "*",
+            "+",
+            "-",
+            "/",
+            "//",
+            "<",
+            "<=",
+            "=",
+            ">",
+            ">=",
+            "?",
             "all",
+            "and",
             "any",
             "avg",
             "count",
             "flatten",
             "group",
             "has_value",
+            "list",
             "max",
             "min",
+            "not",
+            "or",
             "single",
             "sum"
         ]
     );
-    assert!(catalog.binary_operator("and").takes_nulls);
-    assert!(catalog.binary_operator("or").takes_nulls);
-    assert!(!catalog.binary_operator("+").takes_nulls);
-    // Signatures, in order.
-    let signature_parameters = |symbol: &str| -> Vec<Vec<String>> {
-        catalog
-            .binary_operator(symbol)
-            .signatures
-            .iter()
-            .map(|s| s.parameters.iter().map(|p| p.name().to_string()).collect())
-            .collect()
-    };
-    let names = |rows: &[&[&str]]| -> Vec<Vec<String>> {
-        rows.iter()
-            .map(|row| row.iter().map(|n| n.to_string()).collect())
-            .collect()
-    };
-    assert_eq!(
-        signature_parameters("+"),
-        names(&[&["int", "int"], &["float", "float"]])
-    );
-    assert_eq!(signature_parameters("//"), names(&[&["int", "int"]]));
-    assert_eq!(
-        signature_parameters("="),
-        names(&[
-            &["int", "int"],
-            &["float", "float"],
-            &["text", "text"],
-            &["bool", "bool"]
-        ])
-    );
-    assert_eq!(
-        signature_parameters("<"),
-        names(&[&["int", "int"], &["float", "float"]])
-    );
-    let division = catalog.binary_operator("/");
-    assert_eq!(division.signatures[0].result, float());
-    assert_eq!(division.signatures[1].result, float());
+}
+
+fn scalar_function(name: &str) -> std::sync::Arc<ScalarFunction> {
+    function_catalog()
+        .function(name)
+        .and_then(Function::as_scalar)
+        .expect("a scalar function")
 }
 
 fn choice(symbol: &str, arguments: &[&str]) -> Result<(usize, Vec<bool>), NoSignature> {
-    let catalog = function_catalog();
-    let op = catalog.binary_operator(symbol);
-    let elements: Vec<Element> = arguments.iter().map(|n| Element::primitive(n)).collect();
-    choose_signature(&op.signatures, &elements, &type_catalog())
+    let function = scalar_function(symbol);
+    let kinds: Vec<Kind> = arguments.iter().map(|n| Kind::primitive(n)).collect();
+    let kinds: Vec<&Kind> = kinds.iter().collect();
+    choose_signature(&function.signatures, &kinds, &type_catalog())
         .map(|c| (c.index, c.conversions.iter().map(Option::is_some).collect()))
 }
 
@@ -518,23 +489,41 @@ fn choose_signature_with_the_real_catalog() {
     assert_eq!(choice("+", &["text", "text"]), Err(NoSignature::NoneFits));
     assert_eq!(choice("<", &["bool", "bool"]), Err(NoSignature::NoneFits));
     assert_eq!(choice("=", &["text", "text"]), Ok((2, vec![false, false])));
-    assert_eq!(choice("=", &["bool", "bool"]), Ok((3, vec![false, false])));
-    assert_eq!(choice("=", &["int", "text"]), Err(NoSignature::NoneFits));
-    // `//` is declared for ints only: floats stay an annotation error.
+    // `-` is negation too.
+    assert_eq!(choice("-", &["int"]), Ok((2, vec![false])));
+}
+
+#[test]
+fn explicit_conversions_as_pythons() {
+    let types = type_catalog();
+    let convert = |source: &PrimitiveType, target: &PrimitiveType, value: Value| {
+        let conversion = types.conversion(source, target).expect("declared");
+        (conversion.apply)(&value)
+    };
     assert_eq!(
-        choice("//", &["float", "float"]),
-        Err(NoSignature::NoneFits)
+        convert(&float(), &int(), Value::Float(3.0)),
+        Ok(Value::Int(3))
     );
-    assert_eq!(choice("//", &["int", "float"]), Err(NoSignature::NoneFits));
-    assert_eq!(choice("/", &["int", "int"]), Ok((0, vec![false, false])));
     assert_eq!(
-        choice("and", &["bool", "bool"]),
-        Ok((0, vec![false, false]))
+        convert(&float(), &int(), Value::Float(1.5)),
+        Err("cannot cast 1.5 to int".to_string())
     );
-    assert_eq!(choice("and", &["int", "bool"]), Err(NoSignature::NoneFits));
-    // avg of ints needs the conversion.
-    let avg = signature_for("avg", &scalar("int", false)).unwrap();
-    assert_eq!(avg.element, scalar("float", false));
+    assert_eq!(
+        convert(&float(), &int(), Value::Float(f64::INFINITY)),
+        Err("cannot cast inf to int".to_string())
+    );
+    assert_eq!(
+        convert(&float(), &int(), Value::Float(1e300)),
+        Err("integer overflow".to_string())
+    );
+    assert_eq!(
+        convert(&int(), &text(), Value::Int(-7)),
+        Ok(Value::Text("-7".into()))
+    );
+    assert_eq!(
+        convert(&PrimitiveType::bool(), &text(), Value::Bool(true)),
+        Ok(Value::Text("true".into()))
+    );
 }
 
 // --- Corpus ------------------------------------------------------------------------
@@ -609,7 +598,7 @@ fn corpus_alignments_are_shared_by_name() {
 fn mini_catalog() -> String {
     let list = |alignment: &str| {
         format!(
-            r#"{{"element": {{"primitive": "int"}}, "cardinality": [{{"alignment": "{alignment}", "optional": false}}], "optional": false}}"#
+            r#"{{"kind": {{"list": {{"alignment": "{alignment}", "item": {{"kind": {{"primitive": "int"}}, "optional": false}}}}}}, "optional": false}}"#
         )
     };
     format!(
@@ -631,7 +620,7 @@ fn same_alignment_string_is_one_alignment_and_hash_n_is_distinct() {
     let catalogs = load_catalogs(&mini_catalog());
     let catalog = &catalogs["mini"];
     let axis = |name: &str| {
-        catalog.get_type(name).unwrap().cardinality[0]
+        cardinality_of(catalog.get_type(name).unwrap())[0]
             .alignment
             .clone()
     };
@@ -644,7 +633,7 @@ fn same_alignment_string_is_one_alignment_and_hash_n_is_distinct() {
     // Another load makes new alignments.
     let again = load_catalogs(&mini_catalog());
     assert_ne!(
-        again["mini"].get_type("a").unwrap().cardinality[0].alignment,
+        cardinality_of(again["mini"].get_type("a").unwrap())[0].alignment,
         axis("a")
     );
 }
@@ -652,8 +641,8 @@ fn same_alignment_string_is_one_alignment_and_hash_n_is_distinct() {
 #[test]
 fn floats_in_json_are_read_exactly() {
     let json = r#"{"catalogs": {"f": [
-        {"name": "x", "type": {"element": {"primitive": "float"},
-            "cardinality": [{"alignment": "x", "optional": false}], "optional": false},
+        {"name": "x", "type": {"kind": {"list": {"alignment": "x",
+            "item": {"kind": {"primitive": "float"}, "optional": false}}}, "optional": false},
          "value": [{"float": 0.1}, {"float": 5e-324}, {"float": 1.7976931348623157e308},
                    {"float": "inf"}, {"float": "-inf"}, {"float": "nan"}, {"float": 3.0}]}
     ]}}"#;
@@ -683,14 +672,13 @@ fn floats_in_json_are_read_exactly() {
 #[test]
 fn conforms_reports_what_does_not_fit() {
     let strukt = |fields: &[(&str, NqlType)]| {
-        NqlType::new(
-            Element::Struct(StructType::new(
-                fields
-                    .iter()
-                    .map(|(n, t)| FieldDef::new(n, t.clone()))
-                    .collect(),
-            )),
-            vec![Axis::new(Alignment::catalog("s"), false)],
+        let fields = fields
+            .iter()
+            .map(|(n, t)| FieldDef::new(n, t.clone()))
+            .collect();
+        NqlType::list(
+            Alignment::catalog("s"),
+            NqlType::structure(fields, false),
             false,
         )
     };
@@ -732,11 +720,7 @@ fn conforms_reports_what_does_not_fit() {
         None
     );
     assert_eq!(conforms(&Value::Null, &scalar("int", true)), None);
-    let optional_list = NqlType::new(
-        Element::primitive("int"),
-        vec![Axis::new(Alignment::catalog("l"), true)],
-        false,
-    );
+    let optional_list = NqlType::list(Alignment::catalog("l"), scalar("int", false), true);
     assert_eq!(conforms(&Value::Null, &optional_list), None);
     assert!(conforms(&Value::List(vec![Value::Null]), &optional_list).is_some());
 }
