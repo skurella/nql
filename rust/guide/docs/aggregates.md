@@ -1,6 +1,6 @@
 ---
 title: Aggregates and group
-summary: count, sum and friends, flatten, group, and why nesting keeps counts right.
+summary: Count, sum and friends, flatten, group, and why nesting keeps counts right.
 order: 13
 section: The language
 ---
