@@ -3,12 +3,13 @@
 
 use serde_json::{Map, Value as Json};
 
+use crate::plan::dynamic::DynamicNode;
 use crate::plan::format::TypeFormatter;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::{post_order, slots, Slot};
 use crate::syntax::span::Span;
 use crate::tooling::schema_display::describe_type;
-use crate::types::syntax::type_syntax;
+use crate::types::syntax::{cast_target_syntax, type_syntax};
 use crate::types::ty::{cardinality_of, strip};
 use crate::types::value::format_literal;
 
@@ -61,6 +62,20 @@ pub fn plan_graph(
             }
             NodeKind::Coalesce { .. } => ("coalesce", None),
             NodeKind::HasValue { .. } => ("has_value", None),
+            NodeKind::StructType { .. } => ("struct_type", None),
+            NodeKind::Dynamic(dynamic) => match dynamic {
+                DynamicNode::Field { field_name, .. } => {
+                    ("dynamic_field", Some(field_name.clone()))
+                }
+                DynamicNode::Cast { depth, .. } => {
+                    let target = cast_target_syntax(strip(&node.output_type, *depth));
+                    ("cast", Some(target))
+                }
+                other => (other.name(), None),
+            },
+            NodeKind::Apply { operation, .. } => (operation.name(), None),
+            NodeKind::Placeholder => ("placeholder", None),
+            NodeKind::Recurse { .. } => ("recurse", None),
         };
 
         // The node, then an edge from each of its slots.
@@ -77,7 +92,8 @@ pub fn plan_graph(
                 entry.insert("zip_depth".to_string(), Json::from(*zip_depth));
                 entry.insert("depth".to_string(), Json::from(*depth));
             }
-            NodeKind::Cast { cast_if, depth, .. } => {
+            NodeKind::Cast { cast_if, depth, .. }
+            | NodeKind::Dynamic(DynamicNode::Cast { cast_if, depth, .. }) => {
                 entry.insert("cast_if".to_string(), Json::Bool(*cast_if));
                 entry.insert("depth".to_string(), Json::from(*depth));
             }

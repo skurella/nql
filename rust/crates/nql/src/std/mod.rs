@@ -6,7 +6,12 @@ pub mod conforms;
 pub mod corpus;
 pub mod derived;
 pub mod list_functions;
+pub mod numbers;
 pub mod operators;
+pub mod recurse;
+pub mod sort;
+pub mod text;
+pub mod time_functions;
 pub mod types;
 
 #[cfg(test)]
@@ -29,5 +34,26 @@ pub fn function_catalog() -> FunctionCatalog {
     catalog.insert(Arc::new(list_functions::GroupFunction::new()));
     catalog.insert(Arc::new(list_functions::FlattenFunction::new()));
     catalog.insert(Arc::new(list_functions::HasValueFunction::new()));
+    for function in crate::plan::dynamic::DynamicFunction::all() {
+        catalog.insert(function);
+    }
+    let scalar = text::scalar_functions()
+        .into_iter()
+        .chain(numbers::scalar_functions())
+        .chain(time_functions::scalar_functions());
+    for function in scalar {
+        catalog.insert(function);
+    }
+    catalog.insert(Arc::new(text::SplitFunction::new()));
+    catalog.insert(Arc::new(text::JoinFunction::new()));
+    catalog.insert(Arc::new(sort::SortFunction::new()));
+    for descending in [false, true] {
+        catalog.insert(Arc::new(sort::DirectionFunction::new(descending)));
+    }
+    catalog.insert(Arc::new(sort::DistinctFunction::new()));
+    for all in [false, true] {
+        catalog.insert(Arc::new(sort::UnionFunction::new(all)));
+    }
+    catalog.insert(Arc::new(recurse::RecurseFunction::new()));
     catalog
 }

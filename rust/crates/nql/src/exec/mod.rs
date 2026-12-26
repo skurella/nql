@@ -7,7 +7,10 @@
 //!
 //! The builder runs it too, on a cast's target, so it is part of the planner.
 
+mod dynamic;
 mod json;
+mod ops;
+mod recurse;
 
 #[cfg(test)]
 mod tests;
@@ -105,18 +108,38 @@ impl<'a> Executor<'a> {
                 self.reachable_past_known(plan, root)
             }
         };
+        // A node that depends on a placeholder is evaluated by the node that
+        // runs its body.
+        let bound = recurse::placeholders(plan, &reachable);
         for id in reachable {
-            let value = self.eval(plan, id, &values);
-            if self.checked {
-                self.check(plan, id, &value);
+            if bound.get(&id).is_some_and(|needed| !needed.is_empty()) {
+                continue;
             }
-            values[id.index()] = Some(value);
+            self.run(plan, id, &mut values, &bound);
         }
         let value = values[root.index()].take().expect("the root was evaluated");
         match first_error(&value) {
             Some(message) => Err(ExecutionError(message.to_string())),
             None => Ok(value),
         }
+    }
+
+    /// Evaluates node `id`, whose children have values, into `values`.
+    fn run(
+        &self,
+        plan: &Plan,
+        id: NodeId,
+        values: &mut [Option<Value>],
+        bound: &recurse::Placeholders,
+    ) {
+        let value = match plan.kind(id) {
+            NodeKind::Recurse { .. } => self.recurse(plan, id, values, bound),
+            _ => self.eval(plan, id, values),
+        };
+        if self.checked {
+            self.check(plan, id, &value);
+        }
+        values[id.index()] = Some(value);
     }
 
     #[cfg(feature = "std")]
@@ -299,6 +322,32 @@ impl<'a> Executor<'a> {
                     value => value.clone(),
                 },
             ),
+            NodeKind::Dynamic(node_) => dynamic::eval(plan, node_, &node.output_type, values),
+            NodeKind::StructType { names, .. } => {
+                let operands: Vec<&Value> = slots(&node.kind)
+                    .iter()
+                    .map(|slot| child(slot.child))
+                    .collect();
+                apply_per_row(output_depth, &operands, true, &mut |row| {
+                    dynamic::struct_type(names, row)
+                })
+            }
+            NodeKind::Apply {
+                operation,
+                arguments,
+                depth,
+            } => {
+                let arguments: Vec<&Value> = arguments.iter().map(|a| child(*a)).collect();
+                apply_per_row(*depth, &arguments, false, &mut |row| {
+                    ops::apply(operation, row)
+                })
+            }
+            NodeKind::Placeholder | NodeKind::Recurse { .. } => {
+                panic!(
+                    "{} is evaluated by the node that runs it",
+                    kind_name(&node.kind)
+                )
+            }
             NodeKind::HasValue { operand } => apply_per_row(
                 output_depth,
                 &[child(*operand)],
@@ -398,6 +447,11 @@ fn kind_name(kind: &NodeKind) -> &'static str {
         NodeKind::Cast { .. } => "CastNode",
         NodeKind::Coalesce { .. } => "CoalesceNode",
         NodeKind::HasValue { .. } => "HasValueNode",
+        NodeKind::Dynamic(_) => "DynamicNode",
+        NodeKind::StructType { .. } => "StructTypeNode",
+        NodeKind::Apply { .. } => "ApplyNode",
+        NodeKind::Placeholder => "PlaceholderNode",
+        NodeKind::Recurse { .. } => "RecurseNode",
     }
 }
 
@@ -419,6 +473,7 @@ pub fn first_error(value: &Value) -> Option<&Arc<str>> {
     match value {
         Value::Error(message) => Some(message),
         Value::Struct(items) | Value::List(items) => items.iter().find_map(first_error),
+        Value::Object(object) => object.iter().find_map(|(_, value)| first_error(value)),
         _ => None,
     }
 }

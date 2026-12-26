@@ -16,7 +16,7 @@ use serde_json::Value as Json;
 use crate::plan::catalog::SchemaCatalog;
 use crate::types::cardinality::Alignment;
 use crate::types::element::{FieldDef, Kind, PrimitiveType};
-use crate::types::time::Timestamp;
+use crate::types::time::{parse_date, Timestamp};
 use crate::types::ty::NqlType;
 use crate::types::value::Value;
 
@@ -152,6 +152,10 @@ fn read_scalar(json: &Json, primitive: &str) -> Value {
             let text = json.as_str().expect("a timestamp is a JSON string");
             let (timestamp, _) = Timestamp::parse(text).expect("a timestamp's text form");
             Value::Timestamp(timestamp)
+        }
+        "date" => {
+            let text = json.as_str().expect("a date is a JSON string");
+            Value::Date(parse_date(text).expect("a date's text form"))
         }
         other => panic!("no JSON form for primitive {other:?}"),
     }

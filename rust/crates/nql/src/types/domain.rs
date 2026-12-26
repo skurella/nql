@@ -458,7 +458,7 @@ const SHOWN: usize = 60;
 
 /// A value as a message shows it: a number or bool bare, a text as JSON
 /// text, cut after 60 characters.
-fn shown(value: &Value, domain: &Domain) -> String {
+pub(crate) fn shown(value: &Value, domain: &Domain) -> String {
     let (text, quoted) = match value {
         Value::Text(_) | Value::Bytes(_) | Value::Date(_) | Value::Timestamp(_) => {
             (text_form(value, domain), true)

@@ -38,6 +38,8 @@ pub enum Value {
 pub enum TypeKind {
     Primitive(PrimitiveType),
     List(Arc<TypeValue>),
+    /// `struct(name: T, …)`, the fields in the written order.
+    Struct(Vec<(Arc<str>, TypeValue)>),
 }
 
 /// A type as a value: its kind and whether a value of it may be null, as in
@@ -55,6 +57,14 @@ impl std::fmt::Display for TypeValue {
         match &self.kind {
             TypeKind::Primitive(p) => f.write_str(p.qualified_name())?,
             TypeKind::List(item) => write!(f, "list({item})")?,
+            TypeKind::Struct(fields) => {
+                f.write_str("struct(")?;
+                for (index, (name, field)) in fields.iter().enumerate() {
+                    let separator = if index > 0 { ", " } else { "" };
+                    write!(f, "{separator}{name}: {field}")?;
+                }
+                f.write_str(")")?;
+            }
         }
         if self.optional {
             f.write_str("?")?;

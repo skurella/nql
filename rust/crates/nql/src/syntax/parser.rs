@@ -337,6 +337,7 @@ impl Ctx {
                 Self::span_from(&mut dot.body, start);
             }
             Expression::Bracket(bracket) => Self::span_from(&mut bracket.operand, start),
+            Expression::Slice(slice) => Self::span_from(&mut slice.operand, start),
             _ => {}
         }
     }
@@ -369,6 +370,33 @@ impl Ctx {
             suffix_span,
             binder,
         ))
+    }
+
+    pub fn slice(
+        &self,
+        span: Span,
+        operand: Expression,
+        open_bracket: usize,
+        from: Option<Expression>,
+        to: Option<Expression>,
+    ) -> Expression {
+        let depth = Self::max_depth(
+            [Some(&operand), from.as_ref(), to.as_ref()]
+                .into_iter()
+                .flatten(),
+        );
+        if self.too_deep(span, depth) {
+            return self.placeholder(span);
+        }
+        let suffix_span = Span::new(open_bracket, span.end);
+        Expression::Slice(Slice::new(self.id(), span, operand, from, to, suffix_span))
+    }
+
+    pub fn lambda(&self, span: Span, binder: Binder, body: Expression) -> Expression {
+        if self.too_deep(span, body.depth()) {
+            return self.placeholder(span);
+        }
+        Expression::Lambda(Lambda::new(self.id(), span, binder, body))
     }
 
     pub fn struct_projection(&self, span: Span, struct_: Struct) -> Expression {

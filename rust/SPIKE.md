@@ -54,12 +54,14 @@ rust/
 - **Alignment** is an identity token: `Alignment { id: u64, origin: Origin }`,
   `Origin = Catalog(String) | Minted(Minted)`, equality and hashing by `id`
   only; ids from a process-wide `AtomicU64`. `Minted = Rows | Groups | Value | Literal | Picked`.
-- **Types.** `Axis { alignment, optional }`, `Cardinality = Vec<Axis>`,
-  `Element = Primitive(PrimitiveType(Arc<str>)) | Struct(StructType { fields: Vec<FieldDef { name, ty: NqlType }> })`,
-  `NqlType { element, cardinality, optional }`. Owned and cloned; no
-  interning. The functions of `types/type.py`, `cardinality.py`,
-  `alignments.py`, `walk.py` are ported one for one with the same names.
-- **Values.** `enum Value { Null, Bool(bool), Int(i64), Float(f64), Text(Arc<str>), Struct(Vec<Value>), List(Vec<Value>), Error(Arc<str>) }`.
+- **Types.** `NqlType { kind, optional }`,
+  `Kind = Primitive(PrimitiveType) | Struct(StructType) | List(ListType { alignment, item })`,
+  as `types/`. `PrimitiveType` is opaque behind methods; outside `types/`
+  a kind is read through helpers (`element_kind`, `as_struct`,
+  `is_primitive`). Owned and cloned; no interning. The functions of
+  `types/type.py`, `cardinality.py`, `alignments.py`, `walk.py` and
+  `syntax.py` are ported one for one with the same names.
+- **Values.** `enum Value { Null, Bool, Int(i64), Float(f64), Text, Struct(Vec<Value>), List(Vec<Value>), Type(Arc<TypeValue>), Error }`.
   A struct holds its fields' values in the order of its type's fields;
   field names come from the type. Ints are 64-bit; arithmetic out of range
   gives an error value. Everything shared is `Arc`, so catalogs and plans
@@ -69,68 +71,23 @@ rust/
   `conversion(source, target)`, `implicit_conversion(source, target)`.
   `Conversion { source, target, implicit, apply: fn(&Value) -> Result<Value, String> }`, `Clone`.
 - **Schema catalog** (core struct): ordered `(name, NqlType, Value)` entries.
-- **Function catalog** (core, `plan/functions.rs`), plain data where it can be:
-  - `Signature<K> { parameters: Vec<PrimitiveType>, result: PrimitiveType, kernel: K }`.
-  - `BinaryOp { name, takes_nulls: bool, signatures: Vec<Signature<BinaryKernel>> }`,
-    `UnaryOp { name, signatures: Vec<Signature<UnaryKernel>> }`, held as `Arc`.
-    `BinaryKernel = fn(&Value, &Value) -> Result<Value, String>`: it gets
-    present, non-error scalars, except for an op with `takes_nulls`
-    (`and`, `or`), whose kernel sees null and error operands and decides
-    (`builtins.py` `_logical`). An `Err` becomes an error value.
-  - A node holds `OpSignature<Op> { op: Arc<Op>, index: usize }`: the
-    operator and which of its signatures.
-  - ```rust
-    pub trait Aggregate: Send + Sync {
-        fn name(&self) -> &str;
-        fn takes_error_elements(&self) -> bool;
-        fn signature_for(self: Arc<Self>, element: &NqlType, types: &dyn TypeCatalog)
-            -> Result<AggregateSignature, String>;
-    }
-    pub struct AggregateSignature { pub declared_by: Arc<dyn Aggregate>, pub element: NqlType,
-        pub result: NqlType, pub kernel: fn(&[Value]) -> Result<Value, String> }
-    ```
-  - List functions, as `declarations.py`, with plan access on `Call`:
-    ```rust
-    pub enum Scoping { Value, Function }
-    pub enum Default { AllFields, ItAsValue }
-    pub struct Parameter { pub name: &'static str, pub scoping: Scoping, pub example: &'static str }
-    pub struct NamedParameter { pub parameter: Parameter, pub default: Default }
-    pub struct Argument { pub node: NodeId, pub span: Span }
-    pub trait ListFunction: Send + Sync {
-        fn name(&self) -> &str;
-        fn positional_parameters(&self) -> &[Parameter];
-        fn named_parameters(&self) -> &[NamedParameter] { &[] }
-        fn build(&self, call: &mut dyn Call) -> Result<NodeId, NqlError>;
-    }
-    pub trait Call {
-        fn span(&self) -> Span;
-        fn context(&self) -> Cardinality;
-        fn type_catalog(&self) -> &dyn TypeCatalog;
-        fn uses_default_argument(&self, name: &str) -> bool;
-        fn argument(&mut self, name: &str) -> Result<Argument, NqlError>;
-        fn cast(&mut self, operand: NodeId, conversion: &Conversion, span: Span) -> NodeId;
-        fn apply_argument(&mut self, name: &str, to: NodeId, it: Option<NodeId>) -> Result<NodeId, NqlError>;
-        fn set_span(&mut self, node: NodeId, span: Span);
-        fn function_span(&self, name: &str, field: &str) -> Span;
-        fn plan(&self) -> &Plan;
-        fn add(&mut self, kind: NodeKind, output_type: NqlType) -> NodeId;
-    }
-    ```
-  - `AggregateFunction(Arc<dyn Aggregate>)` in core implements
-    `ListFunction` with the body of Python's `AggregateFunction.build`;
-    `std` declares the aggregates (`ScalarAggregate`, `Count`, `Single`)
-    and registers each wrapped in it.
-  - `FunctionCatalog { functions: HashMap<String, Arc<dyn ListFunction>>, binary: HashMap<String, Arc<BinaryOp>>, unary: HashMap<String, Arc<UnaryOp>> }`;
-    `std::function_catalog()` assembles the standard one (C3, with
-    `group`/`flatten`/`has_value` added by C4).
-  - `choose_signature` as `signatures.py`.
+- **Function catalog** (core, `plan/functions.rs`): one table of
+  `Arc<dyn Function>` by name or operator symbol, as
+  `functions/catalog.py`. `ScalarFunction` (operators, `?`, `list`) has
+  signatures of `fn(&[&Value])` kernels; `AggregateFunction` wraps an
+  `Aggregate`; `group`, `flatten` and `has_value` are in `std`. A node
+  holds `ScalarSignature { function, index }` or `AggregateSignature`.
+  `Function::build` types a call through `Call`, as `declarations.py`.
 - **Plan.** `Plan { nodes: Vec<Node> }`, `NodeId(u32)`, `Node { kind: NodeKind, output_type: NqlType }`.
   `NodeKind` has one variant per Python node class, edges as `NodeId`.
   `plan.add(kind, output_type) -> NodeId` runs the checks of that class's
   `__post_init__` (panics on violation). Children are always added before
   parents, so id order is a topological order. Nodes built and then not
-  used (a step's donor, anything built before an error) stay in the
+  used (a cast's target, anything built before an error) stay in the
   vector, unreachable from the root.
+- **Cast targets** (`plan/target.rs`). The builder evaluates a target with
+  the executor, so `exec` is part of the planner and always compiled; the
+  `exec` feature remains for dependents that name it.
 - **Text forms.** `TypeFormatter` (alignment names A, B, … in first-seen
   order), `format_lqp(plan, root, &mut TypeFormatter)` (post-order from the
   root, `%N` is the position in that walk; iterative, not recursive),
@@ -144,23 +101,11 @@ rust/
   construct (struct, dot, bracket, binary, unary, pipe, list) and runs
   every stage on it in a debug build.
 - **Spans per node** (builder): a `Vec<Option<Span>>` indexed by `NodeId`.
-  The builder's `Call` ports `_visit_call` exactly: `_argument_inputs`
-  (the `to`/`it` given to `apply_argument`), the set of nodes that had a
-  span before the call, and `_CallSpanVisitor`, which walks from the
-  function's result giving the call's span to every node without one,
-  not entering nodes in that set. Recording a given argument's struct and
-  binder (`_built`), `function_spans` and the "must be a struct" error are
-  the builder's. `implicit_conversion` returns an owned `Conversion`;
-  anything a function reads through `call.plan()` is cloned before
-  `call.add`.
+  A function spans the nodes it builds, and its result shows the call's.
 - **Executor.** Evaluates the nodes reachable from the root in id order
-  into a `Vec<Option<Value>>`; each node's value is computed from its
-  children's. The per-node functions are `executor.py`'s. Operators apply
-  pointwise as `per_element` does: an error operand wins over a null one,
-  and a whole list that is null or an error against a list gives that
-  value; for a `takes_nulls` op (`_logical`) the executor zips lists, and
-  where only one side is a list gives the error, else null, without
-  calling the kernel.
+  into a `Vec<Option<Value>>`, not going into nodes whose values are given
+  (the stand-ins of a cast target). The per-node functions are
+  `executor.py`'s.
 - **`describe`** (`nql-cli`, also used by `nql-wasm`'s tests): Python's
   `describe` in `python/tests/planner/snapshot/__init__.py`, one function
   per stage in its own file (`describe/{ast,plan,result}.rs`), so chunks
@@ -629,6 +574,7 @@ departures counted by query. Each is in the decisions log.
 | Scan key | `scan 'students'` | `scan "students"` |
 | Int literal beyond 64 bits (2 corpus queries) | AST, plan, `execution error: operand or result too large for a float` | `parse error: integer literal out of range` |
 | Int arithmetic beyond 64 bits | a big int | `integer overflow` error value |
+| `float -> int` beyond 64 bits | a big int | `integer overflow` error value |
 | AST deeper than 256 (`1+1+…` of 257 terms) | a result up to ~1000 terms, then a crash | `parse error: expression nested too deeply` |
 | `//` of floats, `<` and `min`/`max` of texts, casts of text to numbers (11 corpus queries, `nql-cli/src/departures.txt`) | an annotation error: not implemented there | a result |
 

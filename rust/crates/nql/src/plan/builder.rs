@@ -39,6 +39,8 @@
 //! changed in place while sibling scopes are made around it, and
 //! `apply_argument` enters a scope inside a call.
 
+mod dynamic;
+
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -47,30 +49,38 @@ use crate::error::{ErrorKind, NqlError};
 use crate::plan::arguments::call_parameters;
 use crate::plan::catalog::{Conversion, SchemaCatalog, TypeCatalog};
 use crate::plan::derive::{common_primitive, constant_of, constant_rows, is_reference, retyped};
+use crate::plan::dynamic::{dynamic_type, is_dynamic};
 use crate::plan::functions::{
     Argument, Call, Default as ParameterDefault, Function, FunctionCatalog, Parameter, PassedBy,
     ScalarFunction,
 };
 use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::plan::ops::Operation;
 use crate::plan::scope::{
     bound_name, innermost_bound_frame, innermost_bound_name, resolve, BoundNameFrame, Context,
     Frame, InputFrame, OutputFrame, Resolution, Scope,
 };
+use crate::plan::slots::slots;
 use crate::plan::target::type_of_target;
 use crate::syntax::ast::{
     self, AstId, Binder, Bracket, Expression, Field, StructProjection, ValueProjection, IT,
 };
 use crate::syntax::pychar::py_repr_str;
 use crate::syntax::span::Span;
-use crate::types::cardinality::{same_cardinality, Alignment, Axis, Cardinality, Minted};
+use crate::types::alignments::with_fresh_first_lists;
+use crate::types::cardinality::{prefix, same_cardinality, Alignment, Axis, Cardinality, Minted};
 use crate::types::domain::Domain;
 use crate::types::element::{FieldDef, Kind, PrimitiveType};
 use crate::types::ty::{
     cardinality_of, common_type, effective_field_type, element_kind, element_of, is_optional_at,
     list_depth, optional_at, outermost_optional_depth, present_at, relative_field_type, same_kind,
-    struct_element, wrap, NqlType,
+    strip, struct_element, wrap, NqlType,
 };
 use crate::types::value::{LiteralForm, TypeKind, TypeValue, Value};
+
+fn is_int(p: &PrimitiveType) -> bool {
+    matches!(p.domain(), Domain::Integer { .. })
+}
 
 fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {
     NqlError::new(ErrorKind::Annotation, message, span)
@@ -78,6 +88,35 @@ fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {
 
 fn unsupported_error(message: impl Into<String>, span: Span) -> NqlError {
     NqlError::new(ErrorKind::Unsupported, message, span)
+}
+
+/// Whether a dot's body is only field steps.
+fn is_field_path(body: &Expression) -> bool {
+    match body {
+        Expression::FieldAccess(_) => true,
+        Expression::Dot(dot) => is_field_path(&dot.source) && is_field_path(&dot.body),
+        _ => false,
+    }
+}
+
+/// Whether the value of `node` depends on `of`, not counting the rows a lift
+/// takes from its donor.
+fn reads(plan: &Plan, node: NodeId, of: NodeId) -> bool {
+    let mut seen = HashSet::new();
+    let mut stack = vec![node];
+    while let Some(node) = stack.pop() {
+        if node == of {
+            return true;
+        }
+        if !seen.insert(node) {
+            continue;
+        }
+        match plan.kind(node) {
+            NodeKind::Lift { producer, .. } => stack.push(*producer),
+            kind => stack.extend(slots(kind).into_iter().map(|slot| slot.child)),
+        }
+    }
+    false
 }
 
 /// What a built query leaves for tooling and the executor: the plan, its
@@ -132,6 +171,12 @@ pub struct Builder<'a> {
     /// producer and field (`field_access`). An early optimization, for more
     /// concise unoptimized plans; correctness does not need it.
     field_accesses: HashMap<(NodeId, String), NodeId>,
+    /// The catalog entry the query reads as its document.
+    document: Option<String>,
+    /// Whether each bracket tried so far is an index, so that a bracket
+    /// built again inside a trial (`is_index`) is not tried again: nested
+    /// brackets would take exponential time.
+    indexes: HashMap<AstId, bool>,
 }
 
 impl<'a> Builder<'a> {
@@ -148,12 +193,42 @@ impl<'a> Builder<'a> {
             built: HashMap::new(),
             spans: Vec::new(),
             field_accesses: HashMap::new(),
+            document: None,
+            indexes: HashMap::new(),
         }
+    }
+
+    /// Binds the catalog entry `name` to `it` at the root of the query; where
+    /// it is one `dynamic` value, a name nothing else has is a field of it.
+    pub fn with_document(mut self, name: &str) -> Builder<'a> {
+        self.document = Some(name.to_string());
+        self
+    }
+
+    fn root_scope(&mut self) -> Scope {
+        let root = Scope::root();
+        let Some(name) = self.document.clone() else {
+            return root;
+        };
+        let output_type = self
+            .catalog
+            .get_type(&name)
+            .expect("the document is a catalog entry")
+            .clone();
+        let one_dynamic = list_depth(&output_type) == 0 && is_dynamic(&output_type);
+        let scan = self.add_node(NodeKind::Scan { key: name }, output_type);
+        let mut frames = Vec::new();
+        if one_dynamic {
+            frames.push(Frame::Input(InputFrame { input: scan }));
+        }
+        frames.push(Frame::BoundName(BoundNameFrame::it(scan)));
+        root.push(&self.plan, frames)
     }
 
     /// Builds the plan of `node`.
     pub fn build(mut self, node: &Expression) -> Result<Built, NqlError> {
-        let root = self.visit(node, &Scope::root())?;
+        let scope = self.root_scope();
+        let root = self.visit(node, &scope)?;
         Ok(Built {
             plan: self.plan,
             root,
@@ -221,6 +296,16 @@ impl<'a> Builder<'a> {
                 self.visit_assert_present(assert_present, scope)?
             }
             Expression::Cast(cast) => self.visit_cast(cast, scope)?,
+            Expression::Slice(slice) => self.visit_slice(slice, scope)?,
+            Expression::Lambda(lambda) => {
+                return Err(annotation_error(
+                    format!(
+                        "'{} =>' takes the place of recurse's step only",
+                        lambda.binder.name
+                    ),
+                    lambda.binder.span,
+                ))
+            }
         };
         Ok(self.record(node, result))
     }
@@ -242,6 +327,7 @@ impl<'a> Builder<'a> {
     fn own_span(node: &Expression) -> Span {
         match node {
             Expression::Bracket(bracket) => bracket.suffix_span,
+            Expression::Slice(slice) => slice.suffix_span,
             Expression::StructProjection(projection) => projection.suffix_span,
             Expression::ValueProjection(projection) => projection.suffix_span,
             other => other.span(),
@@ -273,6 +359,23 @@ impl<'a> Builder<'a> {
         let context_depth = scope.context().cardinality().len();
         let is_list = list_depth(self.ty(source)) > context_depth;
         let depth = context_depth + usize::from(is_list);
+        // A step on one dynamic value looks inside it; a path of fields does
+        // so by itself.
+        if self.is_one_dynamic(source, scope) && !is_field_path(&node.body) {
+            let elements = self.dynamic_elements(source, node.source.span());
+            let value = self.visit_dot_body(node, scope, elements, context_depth + 1)?;
+            return Ok(self.dynamic_collect(source, value, node.span));
+        }
+        self.visit_dot_body(node, scope, source, depth)
+    }
+
+    fn visit_dot_body(
+        &mut self,
+        node: &ast::Dot,
+        scope: &Scope,
+        source: NodeId,
+        depth: usize,
+    ) -> Result<NodeId, NqlError> {
         let body_context = Context::new(&self.plan, source, depth);
         let body_scope = scope.enter(
             &self.plan,
@@ -290,6 +393,14 @@ impl<'a> Builder<'a> {
         let operand = self.visit(&node.operand, scope)?;
         let context_depth = scope.context().cardinality().len();
 
+        // One dynamic value is filtered as the array it is, or as one element.
+        if self.is_one_dynamic(operand, scope) {
+            let elements = self.dynamic_elements(operand, node.operand.span());
+            let context = Context::new(&self.plan, elements, context_depth + 1);
+            let kept = self.filter(node, elements, scope, context)?;
+            return Ok(self.dynamic_collect(operand, kept, node.suffix_span));
+        }
+
         // The operand must be a list in each row of `K`.
         if list_depth(self.ty(operand)) <= context_depth {
             return Err(annotation_error(
@@ -298,9 +409,123 @@ impl<'a> Builder<'a> {
             ));
         }
 
+        // An int that does not read the element is an index.
+        if self.is_index(node, operand, scope) {
+            return self.visit_index(node, operand, scope);
+        }
+
         // Build the predicate once per element.
         let predicate_context = Context::new(&self.plan, operand, context_depth + 1);
         self.filter(node, operand, scope, predicate_context)
+    }
+
+    /// Whether `[e]` is an index: `e`, built once per element as a filter's
+    /// predicate is, is an int that reads nothing of the element. The plan is
+    /// left as it was.
+    fn is_index(&mut self, node: &Bracket, operand: NodeId, scope: &Scope) -> bool {
+        if node.binder.is_some() {
+            return false;
+        }
+        if let Some(known) = self.indexes.get(&node.id) {
+            return *known;
+        }
+        let depth = scope.context().cardinality().len();
+        let nodes = self.plan.len();
+        let built = self.built.clone();
+        let spans = self.spans.clone();
+        let field_accesses = self.field_accesses.clone();
+
+        let context = Context::new(&self.plan, operand, depth + 1);
+        let element_scope = self.element_scope(operand, scope, context, None);
+        let is_index = match self.visit(&node.expr, &element_scope) {
+            Ok(value) => {
+                let ty = self.ty(value);
+                list_depth(ty) == depth + 1
+                    && element_kind(ty).as_primitive().is_some_and(is_int)
+                    && !reads(&self.plan, value, operand)
+            }
+            Err(_) => false,
+        };
+
+        self.plan.nodes.truncate(nodes);
+        self.built = built;
+        self.spans = spans;
+        self.field_accesses = field_accesses;
+        self.indexes.insert(node.id, is_index);
+        is_index
+    }
+
+    /// `operand[i]`: per row of the context `K`, the element of the list at
+    /// `i`, counting from the end where `i` is negative, or null past either
+    /// end. `i` is evaluated once per row of `K`.
+    fn visit_index(
+        &mut self,
+        node: &Bracket,
+        operand: NodeId,
+        scope: &Scope,
+    ) -> Result<NodeId, NqlError> {
+        let index = self.visit(&node.expr, scope)?;
+        let context: Cardinality = scope.context().cardinality().to_vec();
+        let depth = context.len();
+        let operand_type = self.ty(operand).clone();
+        // The element picked leaves the rows of its list, so its lists get
+        // fresh alignments, as `single`'s do.
+        let mut element = with_fresh_first_lists(strip(&operand_type, depth + 1), Minted::Picked);
+        element.optional = true;
+        Ok(self.add_node(
+            NodeKind::Apply {
+                operation: Operation::Index,
+                arguments: vec![operand, index],
+                depth,
+            },
+            wrap(element, &context),
+        ))
+    }
+
+    /// `operand[from:to]`: per row of the context `K`, the elements of the
+    /// list from `from` up to `to`, as Python's slice reads the bounds. The
+    /// list gets a fresh alignment, as a filtered one does.
+    fn visit_slice(&mut self, node: &ast::Slice, scope: &Scope) -> Result<NodeId, NqlError> {
+        let operand = self.visit(&node.operand, scope)?;
+        let depth = scope.context().cardinality().len();
+        if list_depth(self.ty(operand)) <= depth {
+            return Err(annotation_error(
+                "a slice requires a list, but what it follows is a single value",
+                node.operand.span(),
+            ));
+        }
+
+        // The bounds, one value per row of `K` each.
+        let mut arguments = vec![operand];
+        let mut optional_bound = false;
+        for bound in [&node.from, &node.to].into_iter().flatten() {
+            let value = self.visit(bound, scope)?;
+            let ty = self.ty(value);
+            if list_depth(ty) != depth || !element_kind(ty).as_primitive().is_some_and(is_int) {
+                return Err(annotation_error(
+                    "a slice bound must be an int",
+                    bound.span(),
+                ));
+            }
+            optional_bound |= element_of(ty).optional;
+            arguments.push(value);
+        }
+
+        let mut cardinality = cardinality_of(self.ty(operand));
+        let optional = cardinality[depth].optional || optional_bound;
+        cardinality[depth] = Axis::new(Alignment::minted(Minted::Rows), optional);
+        let element = element_of(self.ty(operand)).clone();
+        Ok(self.add_node(
+            NodeKind::Apply {
+                operation: Operation::Slice {
+                    from: node.from.is_some(),
+                    to: node.to.is_some(),
+                },
+                arguments,
+                depth,
+            },
+            wrap(element, &cardinality),
+        ))
     }
 
     /// The source of the dot whose body is being built in `scope`, which the
@@ -320,6 +545,9 @@ impl<'a> Builder<'a> {
         node: &ast::FieldAccess,
         obj: NodeId,
     ) -> Result<NodeId, NqlError> {
+        if is_dynamic(self.ty(obj)) {
+            return Ok(self.field_access(obj, &node.name));
+        }
         let Some(obj_struct) = element_kind(self.ty(obj)).as_struct() else {
             return Err(annotation_error(
                 "cannot access field on non-struct type",
@@ -342,6 +570,11 @@ impl<'a> Builder<'a> {
         let key = (producer, field_name.to_string());
         if let Some(existing) = self.field_accesses.get(&key) {
             return *existing;
+        }
+        if is_dynamic(self.ty(producer)) {
+            let access = self.dynamic_field(producer, field_name);
+            self.field_accesses.insert(key, access);
+            return access;
         }
         let producer_type = self.ty(producer);
         let producer_struct = struct_element(producer_type);
@@ -423,6 +656,27 @@ impl<'a> Builder<'a> {
         let value_type = self.ty(value).clone();
         let fallback_type = self.ty(fallback).clone();
         let depth = scope.context().cardinality().len();
+
+        // Every type converts to `dynamic`: a fallback as one value per row of
+        // `K`, a value element by element.
+        let is_type = |ty: &NqlType| element_kind(ty).as_primitive().is_some_and(|p| p.is_type());
+        if is_dynamic(&value_type) && !is_dynamic(&fallback_type) && !is_type(&fallback_type) {
+            let optional = strip(&fallback_type, depth).optional;
+            fallback = self.dynamic_cast(
+                fallback,
+                dynamic_type(optional),
+                false,
+                depth,
+                node.fallback.span(),
+            );
+        }
+        if is_dynamic(&fallback_type) && !is_dynamic(&value_type) && !is_type(&value_type) {
+            let levels = list_depth(&value_type);
+            let element = dynamic_type(element_of(&value_type).optional);
+            value = self.dynamic_cast(value, element, false, levels, node.value.span());
+        }
+        let value_type = self.ty(value).clone();
+        let fallback_type = self.ty(fallback).clone();
 
         // The level resolved: the outermost optional one from `K` inward.
         let Some(resolved_depth) = outermost_optional_depth(&value_type, depth) else {
@@ -542,6 +796,10 @@ impl<'a> Builder<'a> {
             self.catalog,
             node.target.span(),
         )?;
+
+        if let Some(cast) = self.cast_dynamic_or_struct(node, operand, &target, scope)? {
+            return Ok(cast);
+        }
 
         // The target's levels: one per list level of the value, then the
         // element.
@@ -826,8 +1084,7 @@ impl<'a> Builder<'a> {
     /// The two sides of `??` at one element type, where they are two
     /// primitives that are not both the reference's with a declared
     /// conversion between them; None where the reference's rule applies. A
-    /// constant fallback takes the value's type; a `dynamic` value takes the
-    /// fallback as `dynamic`.
+    /// constant fallback takes the value's type.
     fn coalesce_common(
         &mut self,
         node: &ast::Coalesce,
@@ -858,12 +1115,7 @@ impl<'a> Builder<'a> {
         let fallback = self.retype_constant(fallback, a, span)?;
         let fallback_element = element_kind(self.ty(fallback)).clone();
         let b = fallback_element.as_primitive().expect("a primitive");
-        let common = if *a.domain() == Domain::Dynamic {
-            Some(a.clone())
-        } else {
-            common_primitive(&[a, b])
-        };
-        let Some(common) = common else {
+        let Some(common) = common_primitive(&[a, b]) else {
             if reference {
                 return Ok(None);
             }
@@ -1033,6 +1285,9 @@ impl<'a> Builder<'a> {
         if ["and", "or", "not"].contains(&node.name.as_str()) {
             return Err(unknown());
         }
+        if node.name == "struct" {
+            return self.visit_struct_type(node, scope);
+        }
         let function = self.functions.function(&node.name).ok_or_else(unknown)?;
         let positional: Vec<&Expression> = node.args.iter().collect();
         self.call(function, &positional, &node.named_args, scope, node.span)
@@ -1062,6 +1317,7 @@ impl<'a> Builder<'a> {
             given.insert(argument.name.clone(), &argument.expr);
         }
         let argument_ids: Vec<AstId> = given.values().map(|e| e.id()).collect();
+        let name = function.name().to_string();
 
         let mut call = BuilderCall {
             builder: self,
@@ -1071,7 +1327,12 @@ impl<'a> Builder<'a> {
             span,
             function_spans: HashMap::new(),
         };
-        let result = function.build(&mut call)?;
+        let result = match function.build(&mut call) {
+            Ok(result) => result,
+            Err(error) => {
+                return Err(self.dynamic_argument_error(&name, positional, error, span));
+            }
+        };
 
         // Every argument the call gives is built, so its errors are reported
         // and it has a type to show.
@@ -1111,6 +1372,9 @@ impl<'a> Builder<'a> {
                 "filter predicate has incompatible cardinality: it's a list for each element",
                 node.expr.span(),
             ));
+        }
+        if is_dynamic(predicate_type) {
+            return Err(self.dynamic_predicate_error(&node.expr));
         }
         if !element_kind(predicate_type).is_primitive(&PrimitiveType::bool()) {
             return Err(annotation_error(
@@ -1304,6 +1568,12 @@ impl<'a> Builder<'a> {
                         return Err(annotation_error("'*' has nothing to expand", star.span));
                     };
                     let bound_input = bound_frame.input;
+                    if is_dynamic(self.ty(bound_input)) {
+                        return Err(annotation_error(
+                            "'*' cannot expand a dynamic value: its fields are unknown; name them",
+                            star.span,
+                        ));
+                    }
                     let Kind::Struct(star_struct) = element_kind(self.ty(bound_input)).clone()
                     else {
                         return Err(annotation_error("'*' needs a struct to expand", star.span));
@@ -1504,7 +1774,8 @@ impl Call for BuilderCall<'_, '_> {
             input: struct_input,
             bound_name: bound_name(struct_.binder.as_ref()),
         }));
-        let depth = list_depth(self.builder.ty(to));
+        // Once per immediate element of `to`, one axis past `K`.
+        let depth = self.scope.context().cardinality().len() + 1;
         let context = Context::new(&self.builder.plan, to, depth);
         let argument_scope = self.scope.enter(&self.builder.plan, context, frames);
         let (node, spans) =
@@ -1513,7 +1784,7 @@ impl Call for BuilderCall<'_, '_> {
         assert!(
             same_cardinality(
                 &cardinality_of(self.builder.ty(node)),
-                &cardinality_of(self.builder.ty(to))
+                prefix(&cardinality_of(self.builder.ty(to)), depth)
             ),
             "a function argument's struct is not one per element of what it is applied to"
         );
@@ -1530,6 +1801,23 @@ impl Call for BuilderCall<'_, '_> {
                 .record_binder(struct_.binder.as_ref(), struct_input);
         }
         self.function_spans.insert(name.to_string(), spans);
+        Ok(node)
+    }
+
+    fn apply_expression(&mut self, name: &str, to: NodeId) -> Result<NodeId, NqlError> {
+        let given: &Expression = self.given[name];
+        let (binder, body) = match given {
+            Expression::Lambda(lambda) => (Some(&lambda.binder), &*lambda.body),
+            body => (None, body),
+        };
+        let depth = self.scope.context().cardinality().len() + 1;
+        let context = Context::new(&self.builder.plan, to, depth);
+        self.builder.record_binder(binder, to);
+        let scope = self.builder.element_scope(to, self.scope, context, binder);
+        let node = self.builder.visit(body, &scope)?;
+        if let Expression::Lambda(lambda) = given {
+            self.builder.built.insert(lambda.id, node);
+        }
         Ok(node)
     }
 

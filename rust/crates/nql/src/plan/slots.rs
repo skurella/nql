@@ -74,9 +74,47 @@ pub fn slots(kind: &NodeKind) -> Vec<Slot> {
         NodeKind::Coalesce { value, fallback } => {
             vec![slot("value", *value), slot("fallback", *fallback)]
         }
+        NodeKind::Dynamic(node) => node
+            .children()
+            .into_iter()
+            .map(|(attribute, child)| slot(attribute, child))
+            .collect(),
+        NodeKind::StructType {
+            names, arguments, ..
+        } => names
+            .iter()
+            .zip(arguments)
+            .map(|(name, child)| Slot {
+                attribute: "arguments",
+                role: name.clone(),
+                child: *child,
+            })
+            .collect(),
         NodeKind::Cast { operand, .. }
         | NodeKind::Aggregate { operand, .. }
         | NodeKind::HasValue { operand } => vec![slot("operand", *operand)],
+        NodeKind::Apply { arguments, .. } => arguments
+            .iter()
+            .enumerate()
+            .map(|(index, child)| Slot {
+                attribute: "arguments",
+                role: index.to_string(),
+                child: *child,
+            })
+            .collect(),
+        NodeKind::Placeholder => Vec::new(),
+        NodeKind::Recurse {
+            start,
+            step,
+            key,
+            max_depth,
+            ..
+        } => {
+            let mut slots = vec![slot("start", *start), slot("step", *step)];
+            slots.extend(key.map(|key| slot("key", key)));
+            slots.extend(max_depth.map(|max| slot("max_depth", max)));
+            slots
+        }
     }
 }
 

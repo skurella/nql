@@ -111,6 +111,21 @@ fn walk_expression(lines: &mut Vec<String>, node: &Expression, indent: usize) {
             write_binder(lines, &n.binder, indent);
             walk_expression(lines, &n.expr, indent + 2);
         }
+        Expression::Slice(n) => {
+            lines.push(format!("{prefix}slice {}", span(n.span)));
+            walk_expression(lines, &n.operand, indent + 2);
+            for (name, bound) in [("from", &n.from), ("to", &n.to)] {
+                if let Some(bound) = bound {
+                    lines.push(format!("{prefix}  {name}:"));
+                    walk_expression(lines, bound, indent + 4);
+                }
+            }
+        }
+        Expression::Lambda(n) => {
+            lines.push(format!("{prefix}lambda {}", span(n.span)));
+            write_binder(lines, &Some(n.binder.clone()), indent);
+            walk_expression(lines, &n.body, indent + 2);
+        }
         Expression::Call(n) => {
             lines.push(format!("{prefix}call \"{}\" {}", n.name, span(n.span)));
             for arg in &n.args {

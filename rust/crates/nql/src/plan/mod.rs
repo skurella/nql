@@ -5,6 +5,7 @@ pub mod arguments;
 pub mod builder;
 pub mod catalog;
 pub mod derive;
+pub mod dynamic;
 pub mod format;
 pub mod functions;
 pub mod node;
@@ -17,3 +18,5 @@ mod tests;
 
 #[cfg(all(test, feature = "std"))]
 mod builder_tests;
+pub mod direction;
+pub mod ops;

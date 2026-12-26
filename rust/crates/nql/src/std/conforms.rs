@@ -22,6 +22,7 @@ fn is_value_of(name: &str, value: &Value) -> bool {
         "float" => matches!(value, Value::Float(_)),
         "bool" => matches!(value, Value::Bool(_)),
         "text" => matches!(value, Value::Text(_)),
+        "dynamic" => !matches!(value, Value::Struct(_)),
         "type" => matches!(value, Value::Type(_)),
         other => panic!("no value class for primitive {other:?}"),
     }
@@ -67,7 +68,9 @@ fn check(value: &Value, ty: &NqlType, level: usize) -> Option<String> {
             // The reference's own types have one representation; any other has
             // the values its domain holds.
             let conforms = match primitive.qualified_name() {
-                name @ ("int" | "float" | "bool" | "text" | "type") => is_value_of(name, value),
+                name @ ("int" | "float" | "bool" | "text" | "type" | "dynamic") => {
+                    is_value_of(name, value)
+                }
                 _ => holds(primitive.domain(), value),
             };
             if conforms {
