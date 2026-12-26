@@ -68,7 +68,9 @@ TLS and SASL need a build with the `kafka-ssl` feature.
 
 A [view](views.md) to a topic writes rows that only come as one record each. A result that
 changes is an **upsert topic**: one key per row, whose last record is the row, and a tombstone
-once the row is gone. `key` names the fields of the record's key.
+once the row is gone. `key` names the fields of the record's key, a JSON object. Without it a
+result whose rows have their own names, as a group's, is keyed by them: one field's value as it
+is (`info`), several as a JSON object.
 
 ```yaml
 # nq.yaml

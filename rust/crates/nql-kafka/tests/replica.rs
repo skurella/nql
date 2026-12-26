@@ -115,7 +115,7 @@ fn expected(k: i64) -> BTreeMap<String, String> {
                 panic!("an id");
             };
             let json = nql_json::to_json(item, row, nql_json::Style::Compact);
-            (format!("{{\"id\":{id}}}"), json)
+            (id.to_string(), json)
         })
         .collect()
 }
@@ -339,5 +339,5 @@ fn ids_are_record_keys() {
     replica.begin(&unnamed).unwrap();
     replica.reset(&held, &at(0)).unwrap();
     let held = compacted(&brokers, &topic);
-    assert_eq!(held.keys().collect::<Vec<_>>(), ["\"a\"", "[\"b\",2]"]);
+    assert_eq!(held.keys().collect::<Vec<_>>(), ["[\"b\",2]", "a"]);
 }
