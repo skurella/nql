@@ -169,8 +169,8 @@ fn values_of_another_kind_are_errors_in_place() {
     let Value::Struct(bad) = &rows[1] else {
         panic!()
     };
-    for i in 1..=6 {
-        assert!(matches!(bad[i], Value::Error(_)), "{i}: {:?}", bad[i]);
+    for value in &bad[1..=6] {
+        assert!(matches!(value, Value::Error(_)), "{value:?}");
     }
     assert_eq!(bad[7], text("a"));
 

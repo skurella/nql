@@ -351,17 +351,25 @@ impl Query<'_> {
         };
 
         let mut conditions = Vec::new();
+        let mut wrong: Vec<String> = Vec::new();
         for condition in &request.filter {
             let sql = builder.expression(condition)?;
             if sql.kind != SqlKind::Bool {
                 return None;
             }
-            let mut condition = sql.equality?;
-            if !sql.wrong.is_empty() {
-                condition = format!("({condition} OR {})", sql.wrong.join(" OR "));
-            }
-            conditions.push(condition);
+            conditions.push(sql.equality?);
+            wrong.extend(sql.wrong);
         }
+        // A row with an error value in any condition is kept, even where
+        // another condition is false: the plan decides what that gives.
+        if !wrong.is_empty() {
+            let all = conditions.join(" AND ");
+            conditions = vec![format!("(({all}) OR {})", wrong.join(" OR "))];
+        }
+        // The order of the rows themselves, or which rows a limit takes. Where
+        // it is neither it is checked, and left out with its parameters.
+        let ordered = request.aggregate.is_none() || request.limit.is_some();
+        let bound = builder.parameters.len();
         let mut order = Vec::new();
         for (expression, direction) in &request.order {
             let sql = builder.expression(expression)?;
@@ -374,6 +382,10 @@ impl Query<'_> {
                 Direction::Descending => "DESC NULLS FIRST",
             };
             order.push(format!("{} {direction}", sql.order?));
+        }
+        if !ordered {
+            builder.parameters.truncate(bound);
+            order.clear();
         }
 
         // What is selected from the rows, and what of that the aggregates give.
@@ -437,16 +449,12 @@ impl Query<'_> {
         if !conditions.is_empty() {
             let _ = write!(rows, " WHERE {}", conditions.join(" AND "));
         }
-        if !windowed {
-            // The order of the rows themselves, or which rows a limit takes.
-            let matters = request.aggregate.is_none() || request.limit.is_some();
-            if !order.is_empty() && matters {
-                let mut by = order.clone();
-                if keyed {
-                    by.insert(0, "k.ord".to_string());
-                }
-                let _ = write!(rows, " ORDER BY {}", by.join(", "));
+        if !windowed && !order.is_empty() {
+            let mut by = order.clone();
+            if keyed {
+                by.insert(0, "k.ord".to_string());
             }
+            let _ = write!(rows, " ORDER BY {}", by.join(", "));
         }
         if let Some(limit) = request.limit {
             let count = |n: u64| Value::Int(i64::try_from(n).unwrap_or(i64::MAX));
