@@ -57,20 +57,24 @@ fn ty(text: &str) -> nql::package::Result<NqlType> {
     })
 }
 
+fn context() -> Context<'static> {
+    Context::new(&ty)
+}
+
 fn json() -> Json {
-    Json::with_type_parser(ty)
+    nql_json::package()
 }
 
 fn open(path: &str, options: Options) -> (String, Vec<Value>) {
     let source = json()
-        .open(options.with("location", path))
+        .open(options.with("location", path), &context())
         .unwrap_or_else(|e| panic!("{e}"));
     let rows = read(&source).unwrap_or_else(|e| panic!("{e}"));
     (type_syntax(&source.ty), rows)
 }
 
 fn failure(path: &str, options: Options) -> String {
-    match json().open(options.with("location", path)) {
+    match json().open(options.with("location", path), &context()) {
         Err(error) => error.0,
         Ok(source) => read(&source).expect_err("an error").0,
     }
@@ -254,7 +258,7 @@ null
 "#,
     );
     let source = json()
-        .open(Options::at(&path).with("type", "user"))
+        .open(Options::at(&path).with("type", "user"), &context())
         .unwrap();
     let rows = read(&source).unwrap();
     let at = |line: u32, rest: &str| error(&format!("{path}:{line}: {rest}"));
@@ -388,6 +392,7 @@ fn streams_are_read_once_and_documents_again() {
             "standard input",
             Cursor::new(text.as_bytes().to_vec()),
             options,
+            &context(),
         )
     };
     let source = stream("{\"a\":1}\n{\"a\":2}\n", Options::new()).unwrap();
@@ -430,15 +435,15 @@ fn gzip_in_and_out() {
 fn following_a_file() {
     let path = file("follow.ndjson", b"1\n2");
     let source = package()
-        .open(Options::at(&path).with("follow", true))
+        .open(Options::at(&path).with("follow", true), &context())
         .unwrap();
     let run = Run::new();
     let mut batches = source
         .reader
         .read(&[Vec::new()], &Default::default(), &run)
         .unwrap();
-    let mut next = || batches.next().map(|b| b.unwrap().into_rows());
-    assert_eq!(next(), Some(vec![Value::Int(1)]));
+    let mut next = || batches.next().map(|b| b.map(|b| b.into_rows()));
+    assert_eq!(next(), Some(Ok(vec![Value::Int(1)])));
     let mut append = std::fs::OpenOptions::new()
         .append(true)
         .open(&path)
@@ -448,7 +453,7 @@ fn following_a_file() {
         std::thread::sleep(std::time::Duration::from_millis(120));
         append.write_all(b"3\n4\n").unwrap();
     });
-    assert_eq!(next(), Some(vec![Value::Int(23), Value::Int(4)]));
+    assert_eq!(next(), Some(Ok(vec![Value::Int(23), Value::Int(4)])));
     writer.join().unwrap();
     let canceller = std::thread::spawn({
         let run = run.clone();
@@ -457,6 +462,7 @@ fn following_a_file() {
             run.cancel();
         }
     });
+    assert_eq!(next(), Some(Err(PackageError::cancelled())));
     assert_eq!(next(), None);
     canceller.join().unwrap();
 }
@@ -607,7 +613,7 @@ fn example_files_read() {
         assert_eq!((found.as_str(), values.len()), (ty, rows), "{name}");
         // What is inferred reads every row without an error.
         let source = package()
-            .open(Options::at(&path).with("infer", true))
+            .open(Options::at(&path).with("infer", true), &context())
             .unwrap();
         for row in read(&source).unwrap() {
             assert!(!format!("{row:?}").contains("Error"), "{name}: {row:?}");
@@ -670,7 +676,7 @@ fn round_trips_through_python() {
         );
         let outputs = [at("pretty.json"), at("compact.json"), at("out.ndjson")];
         for input in [&document, &lines] {
-            let source = package().open(Options::at(input)).unwrap();
+            let source = package().open(Options::at(input), &context()).unwrap();
             let rows = read(&source).unwrap();
             for output in &outputs {
                 let compact = output.ends_with("compact.json");

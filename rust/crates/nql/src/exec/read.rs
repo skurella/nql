@@ -3,18 +3,17 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::{apply_per_row, frozen, Executor, Frozen};
+use super::{apply_per_row, Executor};
 use crate::error::ExecutionError;
 use crate::package::{Accept, Aggregation, Key, LinkDef, PackageError, Reader, Request, Source};
 use crate::types::decimal::Decimal;
 use crate::types::domain::Domain;
 use crate::types::element::Kind;
-use crate::types::time::Timestamp;
 use crate::types::ty::{list_depth, struct_element, NqlType};
-use crate::types::value::{format_literal, Value};
+use crate::types::value::{format_literal, Value, ValueKey};
 
 /// The rows of a relational link's target, by the values of its `to` fields.
-type Index = HashMap<Vec<Frozen>, Vec<Value>>;
+type Index = HashMap<Vec<ValueKey>, Vec<Value>>;
 
 /// What one run has read whole, by the reader's address; the reader is kept, so
 /// that no other one takes its address.
@@ -117,7 +116,7 @@ impl Executor<'_> {
 
         // Each struct's key, replaced by its number among the distinct keys.
         let mut keys: Vec<Key> = Vec::new();
-        let mut numbers: HashMap<Vec<Frozen>, usize> = HashMap::new();
+        let mut numbers: HashMap<Vec<ValueKey>, usize> = HashMap::new();
         let numbered = apply_per_row(depth, &[producer], true, &mut |row| {
             let Value::Struct(fields) = row[0] else {
                 panic!("a link of {:?}", row[0]);
@@ -132,7 +131,7 @@ impl Executor<'_> {
                     false => Value::Null,
                 };
             }
-            let frozen_key = key.iter().map(key_form).collect();
+            let frozen_key = key.iter().map(ValueKey::matching).collect();
             let number = *numbers.entry(frozen_key).or_insert_with(|| {
                 keys.push(key);
                 keys.len() - 1
@@ -214,7 +213,7 @@ impl Executor<'_> {
         Ok(keys
             .iter()
             .map(|key| {
-                let form: Vec<Frozen> = key.iter().map(key_form).collect();
+                let form: Vec<ValueKey> = key.iter().map(ValueKey::matching).collect();
                 index.get(&form).cloned().unwrap_or_default()
             })
             .collect())
@@ -255,7 +254,7 @@ impl Executor<'_> {
             // A row with no value in a `to` field matches no key.
             let form = places.iter().map(|&place| match &fields[place] {
                 Value::Null | Value::Error(_) => None,
-                value => Some(key_form(value)),
+                value => Some(ValueKey::matching(value)),
             });
             if let Some(form) = form.collect::<Option<Vec<_>>>() {
                 index.entry(form).or_default().push(row);
@@ -264,24 +263,6 @@ impl Executor<'_> {
         let index = Arc::new(index);
         self.reads.borrow_mut().indexes.insert(key, index.clone());
         Ok(index)
-    }
-}
-
-/// A key value in the form that compares it with the values of another type
-/// that equal it: numbers by value, a date as its midnight.
-fn key_form(value: &Value) -> Frozen {
-    let number = match value {
-        Value::Int(n) => Some(Decimal::from_i128(i128::from(*n))),
-        Value::Decimal(d) => Some(*d),
-        Value::Float(x) => Decimal::from_f64(*x),
-        _ => None,
-    };
-    if let Some(number) = number {
-        return Frozen::Decimal(number.normalized());
-    }
-    match value {
-        Value::Date(days) => Frozen::Timestamp(Timestamp::from_date(*days)),
-        other => frozen(other),
     }
 }
 

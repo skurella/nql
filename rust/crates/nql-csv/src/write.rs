@@ -1,7 +1,4 @@
-use std::fs::File;
 use std::io::{self, Write};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use nql::package::prelude::*;
 use nql::package::{Result, Written};
@@ -14,7 +11,7 @@ use crate::{Layout, Place};
 pub(crate) fn create(place: Place) -> Result<Box<dyn Writer>> {
     Ok(Box::new(CsvWriter {
         layout: place.layout()?,
-        temporary: None,
+        file: None,
         out: None,
         columns: Columns::Value(Domain::Dynamic),
         rows: 0,
@@ -30,7 +27,8 @@ enum Columns {
 
 struct CsvWriter {
     layout: Layout,
-    temporary: Option<PathBuf>,
+    /// The file being written, until it is whole.
+    file: Option<AtomicFile>,
     out: Option<csv::Writer<Box<dyn Write>>>,
     columns: Columns,
     rows: u64,
@@ -100,16 +98,11 @@ impl CsvWriter {
     }
 
     fn open(&mut self) -> io::Result<Box<dyn Write>> {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
         let Some((path, _)) = &self.layout.file else {
             return Ok(Box::new(io::stdout()));
         };
-        let mut name = path.file_name().unwrap_or_default().to_os_string();
-        let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        name.push(format!(".{}-{number}.tmp", std::process::id()));
-        let temporary = path.with_file_name(name);
-        let file = File::create_new(&temporary)?;
-        self.temporary = Some(temporary);
+        let (atomic, file) = AtomicFile::create(path)?;
+        self.file = Some(atomic);
         Ok(Box::new(file))
     }
 
@@ -167,9 +160,8 @@ impl Writer for CsvWriter {
         out.flush().map_err(|e| self.failed(e))?;
         drop(out);
         let to = self.layout.file.as_ref().map(|(_, name)| name.clone());
-        if let (Some(temporary), Some((path, _))) = (&self.temporary, &self.layout.file) {
-            std::fs::rename(temporary, path).map_err(|e| self.failed(e))?;
-            self.temporary = None;
+        if let Some(file) = self.file.take() {
+            file.commit().map_err(|e| self.failed(e))?;
         }
         Ok(Written {
             rows: self.rows,
@@ -179,14 +171,6 @@ impl Writer for CsvWriter {
 
     fn abort(&mut self) {
         self.out = None;
-        if let Some(temporary) = self.temporary.take() {
-            let _ = std::fs::remove_file(temporary);
-        }
-    }
-}
-
-impl Drop for CsvWriter {
-    fn drop(&mut self) {
-        self.abort();
+        self.file = None;
     }
 }

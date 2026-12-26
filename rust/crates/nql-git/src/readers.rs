@@ -28,7 +28,7 @@ fn used(request: &Request, field: &str, value: impl FnOnce() -> Value) -> Value 
 
 fn cancelled(run: &Run) -> Result<()> {
     if run.is_cancelled() {
-        return Err(PackageError::new("git: cancelled"));
+        return Err(PackageError::cancelled());
     }
     Ok(())
 }

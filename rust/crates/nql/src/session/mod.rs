@@ -25,7 +25,7 @@ use types::{SessionTypes, TypeText};
 use crate::exec::stream::RowBatches;
 use crate::exec::Executor;
 use crate::optimize::push_down;
-use crate::package::{Options, Package, Run, Source, Writer, Written};
+use crate::package::{Context, Options, Package, PackageError, Run, Source, Writer, Written};
 use crate::plan::builder::{Builder, Built};
 use crate::plan::catalog::SchemaCatalog;
 use crate::plan::format::{format_lqp_in, TypeFormatter};
@@ -91,9 +91,17 @@ impl Session {
             .iter()
             .find(|p| p.manifest().name == package_name)
             .ok_or_else(|| session_error(format!("no package {package_name:?}")))?;
-        let source = package.open(options)?;
+        let source = self.open_source(package.as_ref(), options)?;
         self.bind(name, source);
         Ok(())
+    }
+
+    fn open_source(&self, package: &dyn Package, options: Options) -> Result<Source, Error> {
+        let parse_type = |text: &str| {
+            self.parse_type(text)
+                .map_err(|error| PackageError(error.message))
+        };
+        Ok(package.open(options, &Context::new(&parse_type))?)
     }
 
     /// The package for `location`: by its scheme, then its extension, then
@@ -140,7 +148,7 @@ impl Session {
             .expect("a package found by its location");
         let mut options = extra;
         options = options.with("location", location);
-        let source = package.open(options)?;
+        let source = self.open_source(package.as_ref(), options)?;
         match name {
             Some(name) => self.bind(name, source),
             None => self.bind_input(source),

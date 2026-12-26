@@ -234,8 +234,12 @@ impl Reader for Memory {
         if request.by.is_empty() {
             let mut next = 0;
             return Ok(Batches::new(std::iter::from_fn(move || {
-                if next == len || run.is_cancelled() {
+                if next == len {
                     return None;
+                }
+                if run.is_cancelled() {
+                    next = len;
+                    return Some(Err(PackageError::cancelled()));
                 }
                 let end = len.min(next + BATCH_ROWS);
                 let batch = (next..end).map(|i| get(i)).collect();

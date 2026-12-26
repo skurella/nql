@@ -252,10 +252,10 @@ fn rev_and_a_directory_inside() {
     assert_eq!(inside.flat("head").texts("summary"), ["caf\u{fffd}"]);
 
     let by_path = Options::new().with("path", dir.0.to_str().unwrap());
-    assert!(package().open(by_path).is_ok());
+    assert!(package().open(by_path, &Context::none()).is_ok());
     let scheme = Options::at(&format!("git:{}", dir.0.display()));
-    assert!(package().open(scheme).is_ok());
-    let error = |options: Options| package().open(options).unwrap_err().0;
+    assert!(package().open(scheme, &Context::none()).is_ok());
+    let error = |options: Options| package().open(options, &Context::none()).unwrap_err().0;
     assert!(error(Options::at("/")).starts_with("opening the git repository at /: git: "));
     assert!(error(Options::at(dir.0.to_str().unwrap()).with("rev", "nope")).contains("rev 'nope'"));
     assert!(error(Options::new()).contains("no 'location'"));

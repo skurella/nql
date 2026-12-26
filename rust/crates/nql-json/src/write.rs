@@ -4,7 +4,6 @@ use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use flate2::write::GzEncoder;
 use flate2::Compression;
@@ -222,7 +221,7 @@ pub(crate) fn create(options: Options) -> Result<Box<dyn Writer>> {
     };
     Ok(Box::new(JsonWriter {
         target,
-        temporary: None,
+        file: None,
         out: None,
         lines,
         style,
@@ -259,8 +258,8 @@ impl Out {
 struct JsonWriter {
     /// The path, and as it was written; None for standard output.
     target: Option<(PathBuf, String)>,
-    /// Where a file is written, until it is renamed.
-    temporary: Option<PathBuf>,
+    /// The file being written, until it is whole.
+    file: Option<AtomicFile>,
     out: Option<Out>,
     lines: bool,
     style: Style,
@@ -289,16 +288,12 @@ impl JsonWriter {
     }
 
     fn open(&mut self) -> io::Result<Out> {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
         let Some((path, _)) = &self.target else {
             return Ok(Out::Standard(io::stdout()));
         };
-        let mut name = path.file_name().unwrap_or_default().to_os_string();
-        let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        name.push(format!(".{}-{number}.tmp", std::process::id()));
-        let temporary = path.with_file_name(name);
-        let file = BufWriter::new(File::create_new(&temporary)?);
-        self.temporary = Some(temporary);
+        let (atomic, file) = AtomicFile::create(path)?;
+        let file = BufWriter::new(file);
+        self.file = Some(atomic);
         let gzip = path.extension().is_some_and(|e| e == "gz");
         Ok(if gzip {
             Out::Gzip(GzEncoder::new(file, Compression::default()))
@@ -368,9 +363,8 @@ impl Writer for JsonWriter {
         }
         let out = self.out.take().expect("begin was called");
         out.close().map_err(|e| self.failed(e))?;
-        if let (Some(temporary), Some((path, _))) = (&self.temporary, &self.target) {
-            std::fs::rename(temporary, path).map_err(|e| self.failed(e))?;
-            self.temporary = None;
+        if let Some(file) = self.file.take() {
+            file.commit().map_err(|e| self.failed(e))?;
         }
         Ok(Written {
             rows: self.rows,
@@ -380,14 +374,6 @@ impl Writer for JsonWriter {
 
     fn abort(&mut self) {
         self.out = None;
-        if let Some(temporary) = self.temporary.take() {
-            let _ = std::fs::remove_file(temporary);
-        }
-    }
-}
-
-impl Drop for JsonWriter {
-    fn drop(&mut self) {
-        self.abort();
+        self.file = None;
     }
 }

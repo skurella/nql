@@ -91,7 +91,7 @@ pub fn source(path: &Path, rev: Option<&str>) -> Source {
     if let Some(rev) = rev {
         options = options.with("rev", rev);
     }
-    package().open(options).unwrap()
+    package().open(options, &Context::none()).unwrap()
 }
 
 /// The `repository` struct.

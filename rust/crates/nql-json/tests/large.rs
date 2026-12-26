@@ -20,8 +20,11 @@ fn memory(line: &str) -> u64 {
 
 fn stream(path: &str, options: Options) -> u64 {
     let start = Instant::now();
-    let source = nql_json::Json::with_type_parser(|_| Ok(row_type()))
-        .open(options.with("location", path))
+    let source = nql_json::package()
+        .open(
+            options.with("location", path),
+            &Context::new(&|_| Ok(row_type())),
+        )
         .unwrap();
     let mut rows = 0;
     let batches = source
@@ -99,7 +102,9 @@ fn a_large_file_in_constant_memory() {
     println!("serde_json::Value, for comparison: {rate:.0} MB/s");
 
     // Writing.
-    let source = nql_json::package().open(Options::at(path_text)).unwrap();
+    let source = nql_json::package()
+        .open(Options::at(path_text), &Context::new(&|_| Ok(row_type())))
+        .unwrap();
     let out = path.with_extension("out.ndjson");
     let mut writer = nql_json::package()
         .create(Options::at(out.to_str().unwrap()))

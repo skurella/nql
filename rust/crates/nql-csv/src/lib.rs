@@ -31,7 +31,7 @@ impl Package for Csv {
             .writes()
     }
 
-    fn open(&self, options: Options) -> Result<Source> {
+    fn open(&self, options: Options, _context: &Context) -> Result<Source> {
         read::open(options.parse()?)
     }
 

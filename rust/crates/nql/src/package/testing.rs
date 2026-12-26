@@ -9,23 +9,58 @@ use crate::types::value::Value;
 
 /// All rows of `source`, each checked against its type.
 pub fn read(source: &Source) -> Result<Vec<Value>> {
+    read_with(source, &Request::default())
+}
+
+/// The rows of `source` as `request` asks, each checked against its type: a
+/// field the request leaves out may be null. The rows of aggregates are not
+/// checked.
+pub fn read_with(source: &Source, request: &Request) -> Result<Vec<Value>> {
     let rows = source
         .reader
-        .read(&[Vec::new()], &Request::default(), &Run::new())?
+        .read(&[Vec::new()], request, &Run::new())?
         .collect_rows()?;
     let row_type = match &source.ty.kind {
         Kind::List(list) => (*list.item).clone(),
         _ => source.ty.clone(),
     };
     for row in &rows {
-        check(&row_type, row);
+        check_row(&row_type, row, request);
     }
     Ok(rows)
+}
+
+fn check_row(ty: &NqlType, row: &Value, request: &Request) {
+    if request.aggregate.is_some() {
+        return;
+    }
+    let (Kind::Struct(record), Value::Struct(values)) = (&ty.kind, row) else {
+        return check(ty, row);
+    };
+    assert_eq!(values.len(), record.fields.len(), "values of {row:?}");
+    for (field, value) in record.fields.iter().zip(values) {
+        if *value == Value::Null && !request.uses(&field.name) {
+            continue;
+        }
+        if let Err(problem) = conforms(&field.ty, value) {
+            panic!(".{}{problem}", field.name);
+        }
+    }
 }
 
 /// The rows the link `name` gives for each of `rows`, which are of the struct
 /// under `ty`'s lists. Rows whose key holds a null have none.
 pub fn follow(ty: &NqlType, rows: &[Value], name: &str) -> Result<Vec<Vec<Value>>> {
+    follow_with(ty, rows, name, &Request::default())
+}
+
+/// `follow`, asking `request` of the link's reader; its `by` is set here.
+pub fn follow_with(
+    ty: &NqlType,
+    rows: &[Value],
+    name: &str,
+    request: &Request,
+) -> Result<Vec<Vec<Value>>> {
     let record = struct_element(ty);
     let link = record
         .link(name)
@@ -51,15 +86,13 @@ pub fn follow(ty: &NqlType, rows: &[Value], name: &str) -> Result<Vec<Vec<Value>
         });
         key_of_row.push(Some(place));
     }
-    let request = Request {
-        by: link.to.clone(),
-        ..Request::default()
-    };
+    let mut request = request.clone();
+    request.by = link.to.clone();
     let mut found = vec![Vec::new(); keys.len()];
     if !keys.is_empty() {
         for batch in link.reader.read(&keys, &request, &Run::new())? {
             for (key, row) in batch?.into_keyed() {
-                check(element(&link.ty), &row);
+                check_row(element(&link.ty), &row, &request);
                 found[key].push(row);
             }
         }

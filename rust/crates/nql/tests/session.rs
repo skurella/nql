@@ -379,7 +379,7 @@ impl Package for Pg {
         vec![Pg::int4()]
     }
 
-    fn open(&self, options: Options) -> Result<Source> {
+    fn open(&self, options: Options, _context: &Context) -> Result<Source> {
         match options.text("location") {
             Some("postgres://x") => Ok(Source::value(int(), Int(7))),
             other => Err(PackageError::new(format!("no database at {other:?}"))),
@@ -555,4 +555,110 @@ fn a_streamable_plan_holds_one_batch_at_a_time() {
     // A plan that needs the whole input does not stream.
     let prepared = session.prepare("numbers.{n, all: count(numbers)}").unwrap();
     assert!(!prepared.batches().streams() || prepared.batches().count() > 0);
+}
+
+#[test]
+fn the_fields_asked_for_include_the_keys_of_the_links_read() {
+    let log = Log::default();
+    let session = shop(Mode::Honest, &log);
+    // `customer_id` is not named, and the link is on it.
+    let plan = session
+        .prepare("orders[id < 12].customer.name")
+        .unwrap()
+        .explain();
+    assert!(plan.contains("fields customer_id]"), "{plan}");
+    let plan = session
+        .prepare("group(orders, by: {total}, into: {who: customer.name})")
+        .unwrap()
+        .explain();
+    assert!(plan.contains("fields customer_id, total]"), "{plan}");
+}
+
+#[test]
+fn a_package_tests_reads_with_a_request() {
+    use nql::package::testing::{follow_with, read_with};
+
+    let log = Log::default();
+    let customer = record("customer", vec![field("id", int()), field("name", text())]);
+    let order = record(
+        "order",
+        vec![field("id", int()), field("customer_id", int())],
+    );
+    let ty = list(customer.ty());
+    let rows = vec![row(vec![Int(1), t("Ann")])];
+    let customers = Source::new(ty.clone(), Rows::new("c", &ty, rows, Mode::Honest, &log));
+    order.relate(
+        "customer",
+        customer.ty(),
+        &customers,
+        &[("customer_id", "id")],
+    );
+    let request = Request {
+        fields: Some(vec!["id".to_string()]),
+        ..Request::default()
+    };
+    assert_eq!(
+        read_with(&customers, &request).unwrap(),
+        [row(vec![Int(1), Null])]
+    );
+    let followed = follow_with(
+        &list(order.ty()),
+        &[row(vec![Int(10), Int(1)])],
+        "customer",
+        &request,
+    )
+    .unwrap();
+    assert_eq!(followed, [[row(vec![Int(1), Null])]]);
+}
+
+#[test]
+fn keys_match_by_value_across_types() {
+    use nql::types::decimal::Decimal;
+    use nql::types::value::ValueKey;
+
+    let one = [
+        Int(1),
+        Value::Float(1.0),
+        Value::Decimal(Decimal::from_i128(1)),
+    ];
+    assert!(one
+        .iter()
+        .all(|v| ValueKey::matching(v) == ValueKey::matching(&one[0])));
+    assert_ne!(ValueKey::exact(&one[0]), ValueKey::exact(&one[1]));
+    assert_eq!(
+        ValueKey::exact(&Value::Float(0.0)),
+        ValueKey::exact(&Value::Float(-0.0))
+    );
+}
+
+#[test]
+fn an_atomic_file_appears_whole_or_not_at_all() {
+    use std::io::Write;
+
+    let target = std::env::temp_dir().join(format!("nql-atomic-{}", std::process::id()));
+    let (atomic, mut file) = AtomicFile::create(&target).unwrap();
+    file.write_all(b"half").unwrap();
+    drop(atomic);
+    assert!(!target.exists());
+    let (atomic, mut file) = AtomicFile::create(&target).unwrap();
+    file.write_all(b"whole").unwrap();
+    drop(file);
+    atomic.commit().unwrap();
+    assert_eq!(std::fs::read(&target).unwrap(), b"whole");
+    std::fs::remove_file(target).unwrap();
+}
+
+#[test]
+fn a_cancelled_run_fails() {
+    let session = shop(Mode::Honest, &Log::default());
+    let prepared = session.prepare("orders.id").unwrap();
+    let run = Run::new();
+    run.cancel();
+    assert_eq!(
+        prepared.run_in(run.clone()).unwrap_err().message,
+        "cancelled"
+    );
+    let mut batches = prepared.batches_in(run);
+    assert!(batches.next().unwrap().is_err());
+    assert!(batches.next().is_none());
 }

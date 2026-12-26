@@ -24,12 +24,10 @@ use crate::package::Run;
 use crate::plan::catalog::{Conversion, SchemaCatalog};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::{post_order, slots};
-use crate::types::decimal::Decimal;
 use crate::types::element::Kind;
 use crate::types::syntax::type_syntax;
-use crate::types::time::Timestamp;
 use crate::types::ty::{cardinality_of, list_depth, strip, struct_element, NqlType};
-use crate::types::value::{TypeValue, Value};
+use crate::types::value::{Value, ValueKey};
 
 pub use json::format_result_json;
 
@@ -588,54 +586,6 @@ fn group_kept_fields(input_type: &NqlType, output_type: &NqlType) -> Vec<usize> 
         .collect()
 }
 
-/// A hashable form of a key value, equal exactly when the values are equal:
-/// structs compare field by field, lists element by element in order, `0.0`
-/// and `-0.0` are equal, and every NaN equals every NaN (decision 10).
-#[derive(PartialEq, Eq, Hash)]
-enum Frozen {
-    Null,
-    Bool(bool),
-    Int(i64),
-    Float(u64),
-    Decimal(Decimal),
-    Text(Arc<str>),
-    Bytes(Arc<[u8]>),
-    Date(i32),
-    Timestamp(Timestamp),
-    Type(Arc<TypeValue>),
-    Struct(Vec<Frozen>),
-    List(Vec<Frozen>),
-    Object(Vec<(Arc<str>, Frozen)>),
-}
-
-fn frozen(value: &Value) -> Frozen {
-    match value {
-        Value::Null => Frozen::Null,
-        Value::Bool(b) => Frozen::Bool(*b),
-        Value::Int(n) => Frozen::Int(*n),
-        Value::Float(x) if x.is_nan() => Frozen::Float(f64::NAN.to_bits()),
-        Value::Float(x) if *x == 0.0 => Frozen::Float(0.0f64.to_bits()),
-        Value::Float(x) => Frozen::Float(x.to_bits()),
-        Value::Decimal(d) => Frozen::Decimal(*d),
-        Value::Text(text) => Frozen::Text(text.clone()),
-        Value::Bytes(bytes) => Frozen::Bytes(bytes.clone()),
-        Value::Date(days) => Frozen::Date(*days),
-        Value::Timestamp(t) => Frozen::Timestamp(*t),
-        Value::Object(object) => {
-            let mut entries: Vec<(Arc<str>, Frozen)> = object
-                .iter()
-                .map(|(key, value)| (Arc::from(key), frozen(value)))
-                .collect();
-            entries.sort_by(|a, b| a.0.cmp(&b.0));
-            Frozen::Object(entries)
-        }
-        Value::Type(t) => Frozen::Type(t.clone()),
-        Value::Struct(fields) => Frozen::Struct(fields.iter().map(frozen).collect()),
-        Value::List(items) => Frozen::List(items.iter().map(frozen).collect()),
-        Value::Error(_) => panic!("an error value in a group key"),
-    }
-}
-
 /// Groups the rows by their keys, in order of first occurrence, each group
 /// `{key, value}`; the key shown is the first one seen. A `row_keys` that
 /// holds an error value makes the groups that error; a row that is an error
@@ -655,7 +605,7 @@ fn group_rows(rows: &Value, row_keys: &Value, kept: &[usize]) -> Value {
         row_keys.len(),
         "group lists of different lengths"
     );
-    let mut index_of: HashMap<Frozen, usize> = HashMap::new();
+    let mut index_of: HashMap<ValueKey, usize> = HashMap::new();
     let mut groups: Vec<(&Value, Vec<Value>)> = Vec::new();
     for (row, row_key) in rows.iter().zip(row_keys) {
         assert!(
@@ -669,7 +619,7 @@ fn group_rows(rows: &Value, row_keys: &Value, kept: &[usize]) -> Value {
             }
             other => panic!("a group row is {other:?}"),
         };
-        let index = *index_of.entry(frozen(row_key)).or_insert_with(|| {
+        let index = *index_of.entry(ValueKey::exact(row_key)).or_insert_with(|| {
             groups.push((row_key, Vec::new()));
             groups.len() - 1
         });
