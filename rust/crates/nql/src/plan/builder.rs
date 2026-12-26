@@ -58,8 +58,8 @@ use crate::plan::functions::{
 use crate::plan::node::{link_read_type, NodeId, NodeKind, Plan};
 use crate::plan::ops::Operation;
 use crate::plan::scope::{
-    bound_name, innermost_bound_frame, innermost_bound_name, resolve, BoundNameFrame, Context,
-    Frame, InputFrame, OutputFrame, Resolution, Scope,
+    bound_name, innermost_bound_frame, innermost_bound_name, resolve, visible_names,
+    BoundNameFrame, Context, Frame, InputFrame, OutputFrame, Resolution, Scope,
 };
 use crate::plan::slots::slots;
 use crate::plan::target::type_of_target;
@@ -72,6 +72,7 @@ use crate::types::alignments::with_fresh_first_lists;
 use crate::types::cardinality::{prefix, same_cardinality, Alignment, Axis, Cardinality, Minted};
 use crate::types::domain::Domain;
 use crate::types::element::{FieldDef, Kind, PrimitiveType};
+use crate::types::syntax::type_syntax;
 use crate::types::ty::{
     cardinality_of, common_type, effective_field_type, element_kind, element_of, is_optional_at,
     list_depth, optional_at, outermost_optional_depth, present_at, relative_field_type, same_kind,
@@ -533,16 +534,29 @@ impl<'a> Builder<'a> {
             return Ok(self.field_access(obj, &node.name));
         }
         let Some(obj_struct) = element_kind(self.ty(obj)).as_struct() else {
-            return Err(annotation_error(
-                "cannot access field on non-struct type",
-                node.span,
-            ));
+            let note = format!(
+                "'.{}' is read from a {}",
+                node.name,
+                type_syntax(self.ty(obj))
+            );
+            return Err(
+                annotation_error("cannot access field on non-struct type", node.span)
+                    .with_note(note),
+            );
         };
         if !obj_struct.has_field(&node.name) && obj_struct.link(&node.name).is_none() {
+            let links = obj_struct.links.iter().flat_map(|links| links.all());
+            let names = obj_struct
+                .fields
+                .iter()
+                .map(|field| field.name.clone())
+                .chain(links.map(|link| link.name.clone()))
+                .collect();
             return Err(annotation_error(
                 format!("no field {}", py_repr_str(&node.name)),
                 node.span,
-            ));
+            )
+            .with_names(names));
         }
         Ok(self.field_access(obj, &node.name))
     }
@@ -984,7 +998,8 @@ impl<'a> Builder<'a> {
             return Err(annotation_error(
                 format!("name {} not in scope", py_repr_str(&node.name)),
                 node.span,
-            ));
+            )
+            .with_names(visible_names(&self.plan, self.catalog, scope)));
         };
         // The value where it is stored, lifted to the current context.
         let stored = match resolution {

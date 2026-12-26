@@ -15,6 +15,10 @@ pub struct NqlError {
     pub kind: ErrorKind,
     pub message: String,
     pub span: Span,
+    /// Where a name was not found, those that are there.
+    pub names: Vec<String>,
+    /// A fact that goes with the message, such as the types it is about.
+    pub note: Option<String>,
 }
 
 impl NqlError {
@@ -23,7 +27,19 @@ impl NqlError {
             kind,
             message: message.into(),
             span,
+            names: Vec::new(),
+            note: None,
         }
+    }
+
+    pub fn with_names(mut self, names: Vec<String>) -> NqlError {
+        self.names = names;
+        self
+    }
+
+    pub fn with_note(mut self, note: String) -> NqlError {
+        self.note = Some(note);
+        self
     }
 }
 

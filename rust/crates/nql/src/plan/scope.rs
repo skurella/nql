@@ -328,6 +328,36 @@ pub fn resolve(
     dynamic_field(plan, scope, name)
 }
 
+/// The names that resolve in `scope`, those of the query first, then the
+/// catalog's: what an error about a missing name lists. Type names are left out.
+pub fn visible_names(plan: &Plan, catalog: &SchemaCatalog, scope: &Scope) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    let mut add = |name: &str| {
+        if !names.iter().any(|other| other == name) {
+            names.push(name.to_string());
+        }
+    };
+    for (_, frame) in scope.records() {
+        match frame {
+            Frame::Output(output) => output.entries().iter().for_each(|(name, _)| add(name)),
+            Frame::Input(input) => {
+                if let Kind::Struct(record) = element_kind(plan.ty(input.input)) {
+                    record.fields.iter().for_each(|field| add(&field.name));
+                    for link in record.links.iter().flat_map(|links| links.all()) {
+                        add(&link.name);
+                    }
+                }
+            }
+            Frame::BoundName(bound) => add(&bound.bound_name),
+            Frame::Catalog => {
+                catalog.names().iter().for_each(|name| add(name));
+                catalog.query_names().iter().for_each(|name| add(name));
+            }
+        }
+    }
+    names
+}
+
 /// A name nothing else has is a field of the innermost dynamic element: the
 /// element of an input frame that is `dynamic`.
 fn dynamic_field(plan: &Plan, scope: &Scope, name: &str) -> Option<(Resolution, usize)> {

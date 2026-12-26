@@ -18,6 +18,7 @@ use crate::types::alignments::with_fresh_first_lists;
 use crate::types::cardinality::{prefix, same_cardinality, Cardinality, Minted};
 use crate::types::domain::Domain;
 use crate::types::element::{Kind, PrimitiveType};
+use crate::types::syntax::type_syntax;
 use crate::types::ty::{
     cardinality_of, element_kind, element_of, is_optional_at, list_depth, strip, wrap, NqlType,
 };
@@ -490,6 +491,15 @@ fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {
     NqlError::new(ErrorKind::Annotation, message, span)
 }
 
+/// The types a call gives, for an error that refuses them.
+fn given(call: &dyn Call, arguments: &[Argument]) -> String {
+    let types: Vec<String> = arguments
+        .iter()
+        .map(|argument| type_syntax(element_of(call.plan().ty(argument.node))))
+        .collect();
+    format!("the argument types are {}", types.join(" and "))
+}
+
 // --- Scalar functions ------------------------------------------------------------
 
 /// What is wrong with the arguments a call writes as literals, such as a
@@ -622,10 +632,9 @@ impl ScalarFunction {
                 }
                 Err(NoSignature::NoneFits) if derive.is_some() => {}
                 Err(NoSignature::NoneFits) => {
-                    return Err(annotation_error(
-                        format!("{what} not supported for {these}"),
-                        call.span(),
-                    ));
+                    let error =
+                        annotation_error(format!("{what} not supported for {these}"), call.span());
+                    return Err(error.with_note(given(call, arguments)));
                 }
                 Err(NoSignature::Tie) => {
                     return Err(annotation_error(
@@ -660,7 +669,8 @@ impl ScalarFunction {
             Err(_) if reference => Err(annotation_error(
                 format!("{what} not supported for {these}"),
                 call.span(),
-            )),
+            )
+            .with_note(given(call, arguments))),
             Err(why) => {
                 let names: Vec<&str> = types.iter().map(|t| t.qualified_name()).collect();
                 let names = names.join(" and ");
@@ -998,7 +1008,15 @@ impl Function for AggregateFunction {
             .signature_for(&element, call.type_catalog())
         {
             Ok(signature) => signature,
-            Err(message) => return Err(annotation_error(message, call.span())),
+            Err(message) => {
+                let of = match element_kind(&element) {
+                    Kind::Struct(_) => "structs, so a field is named first".to_string(),
+                    Kind::Primitive(p) => format!("of type {}", p.qualified_name()),
+                    Kind::List(_) => "lists".to_string(),
+                };
+                let note = format!("the elements are {of}");
+                return Err(annotation_error(message, call.span()).with_note(note));
+            }
         };
         if element_kind(&signature.element) != element_kind(&element) {
             let conversion = call

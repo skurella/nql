@@ -1,0 +1,213 @@
+//! `nq`: query anything with NQL.
+
+mod args;
+mod catalog;
+mod config;
+mod failure;
+mod inputs;
+mod layout;
+mod output;
+mod refs;
+mod repl;
+mod report;
+mod schema;
+mod shape;
+mod table;
+mod workspace;
+mod write;
+
+use std::io::{IsTerminal, Write};
+use std::process::ExitCode;
+use std::sync::{Mutex, Once};
+use std::time::{Duration, Instant};
+
+use nql::package::Run;
+use nql::session::Prepared;
+use nql::types::element::Kind;
+
+use crate::args::{Args, Color, Command, Format, USAGE};
+use crate::failure::{Failure, Result};
+use crate::layout::Paint;
+use crate::workspace::Workspace;
+
+/// The run that Ctrl-C cancels, so that what is half done is cleared away.
+static INTERRUPTIBLE: Mutex<Option<Run>> = Mutex::new(None);
+
+/// Colours only on a terminal, unless asked.
+fn paint(color: Color, terminal: bool) -> Paint {
+    Paint(match color {
+        Color::Always => true,
+        Color::Never => false,
+        Color::Auto => terminal && std::env::var_os("NO_COLOR").is_none(),
+    })
+}
+
+/// On Ctrl-C, cancels `run`; a second one, or one with nothing running, ends
+/// the program.
+fn interrupt(run: &Run) {
+    static HANDLER: Once = Once::new();
+    *INTERRUPTIBLE.lock().expect("the run") = Some(run.clone());
+    HANDLER.call_once(|| {
+        // Where it cannot be set, Ctrl-C ends the program as ever.
+        let _ = ctrlc::set_handler(|| match &*INTERRUPTIBLE.lock().expect("the run") {
+            Some(run) if !run.is_cancelled() => run.cancel(),
+            _ => std::process::exit(130),
+        });
+    });
+}
+
+/// Nothing is running that Ctrl-C would cancel.
+fn uninterrupted() {
+    *INTERRUPTIBLE.lock().expect("the run") = None;
+}
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    // Queries are planned and run by recursion.
+    let outcome = std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(move || {
+            let args = args::parse(arguments);
+            let color = args.as_ref().map_or(Color::Auto, |a| a.color);
+            args.and_then(run).map_err(|failure| (failure, color))
+        })
+        .expect("a thread")
+        .join();
+    let Ok(outcome) = outcome else {
+        // The panic is already printed.
+        return ExitCode::from(failure::RUNNING);
+    };
+    match outcome {
+        Ok(()) => ExitCode::SUCCESS,
+        Err((failure, color)) => {
+            if !failure.message.is_empty() {
+                let paint = paint(color, std::io::stderr().is_terminal());
+                eprintln!("{} {}", paint.paint("31;1", "error:"), failure.message);
+            }
+            ExitCode::from(failure.code)
+        }
+    }
+}
+
+/// Writes `text` to standard output.
+fn emit(text: &str) -> Result<()> {
+    let mut out = std::io::stdout().lock();
+    out.write_all(text.as_bytes())?;
+    out.flush()?;
+    Ok(())
+}
+
+fn run(mut args: Args) -> Result<()> {
+    let color = paint(args.color, std::io::stdout().is_terminal());
+    match args.command {
+        Command::Help => return emit(USAGE),
+        Command::Version => return emit(&format!("nq {}\n", env!("CARGO_PKG_VERSION"))),
+        Command::Packages => {
+            let session = workspace::session();
+            let text = catalog::packages(&session, args.query.as_deref(), color)?;
+            return emit(&text);
+        }
+        Command::Functions => {
+            let session = workspace::session();
+            let text = catalog::functions(&session, args.query.as_deref(), color)?;
+            return emit(&text);
+        }
+        Command::Schema => return schema(&args, color),
+        Command::Repl => return repl::run(args),
+        Command::Query | Command::Explain => {}
+    }
+    if let Some(file) = &args.file {
+        let query = std::fs::read_to_string(file)
+            .map_err(|error| Failure::source(format!("{file}: {error}")))?;
+        args.query = Some(query.trim_end().to_string());
+    }
+    let Some(query) = args.query.clone() else {
+        return Err(Failure::wrong(
+            "no query: nq QUERY [INPUT…] (nq --help says more)",
+        ));
+    };
+
+    let start = Instant::now();
+    let mut workspace = Workspace::new(&args)?;
+    let prepared = workspace.prepare(&query)?;
+    let planned = start.elapsed();
+
+    if args.command == Command::Explain {
+        return emit(&prepared.explain());
+    }
+    if args.show_type {
+        return emit(&schema::type_text(prepared.ty(), color));
+    }
+    let outcome = execute(&args, &workspace, &prepared, color);
+    if args.time {
+        let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+        eprintln!(
+            "time: open {:.1} ms, plan {:.1} ms, run {:.1} ms",
+            ms(workspace.opening),
+            ms(planned.saturating_sub(workspace.opening)),
+            ms(start.elapsed() - planned),
+        );
+    }
+    outcome
+}
+
+fn schema(args: &Args, color: Paint) -> Result<()> {
+    // `nq schema .` names inputs only.
+    let mut workspace = Workspace::new(args)?;
+    let failures = workspace.open_all();
+    let text = schema::describe(&workspace.session, color)?;
+    if text.is_empty() && failures.is_empty() {
+        return Err(Failure::wrong(
+            "nothing to show: name an input, as nq schema . , or write an nq.yaml",
+        ));
+    }
+    emit(&text)?;
+    match failures.into_iter().reduce(|mut all, next| {
+        all.message.push_str("\nerror: ");
+        all.message.push_str(&next.message);
+        all
+    }) {
+        Some(failure) => Err(failure),
+        None => Ok(()),
+    }
+}
+
+fn execute(args: &Args, workspace: &Workspace, prepared: &Prepared, color: Paint) -> Result<()> {
+    let run = Run::new();
+    if args.follow {
+        if args.output.is_some() {
+            return Err(Failure::wrong(
+                "--follow writes to standard output; -o does not",
+            ));
+        }
+        if !matches!(prepared.ty().kind, Kind::List(_)) || !prepared.batches().streams() {
+            return Err(Failure::wrong(
+                "--follow gives rows as lines are added, so the query must take them one by one: \
+                 filters and projections, not group, sort or a total",
+            ));
+        }
+    }
+    if args.follow || args.output.is_some() {
+        interrupt(&run);
+    }
+    if let Some(output) = &args.output {
+        let written = write::write(workspace, prepared, args, output, &run)?;
+        if let Some(to) = written.to {
+            let rows = if written.rows == 1 { "row" } else { "rows" };
+            eprintln!("wrote {} {rows} to {to}", written.rows);
+        }
+        return Ok(());
+    }
+    let format = args.format.unwrap_or(match args.follow {
+        true => Format::Ndjson,
+        false => Format::Json,
+    });
+    if args.follow && !matches!(format, Format::Ndjson | Format::Raw | Format::Json) {
+        return Err(Failure::wrong("--follow writes ndjson, json or raw"));
+    }
+    match output::print(&workspace.session, prepared, format, color, &run) {
+        // Ctrl-C is how following ends.
+        Err(_) if args.follow && run.is_cancelled() => Ok(()),
+        other => other,
+    }
+}
