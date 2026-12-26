@@ -79,7 +79,14 @@ impl Table {
             let (removed, added) = match change {
                 RowChange::Insert(row) => (None, Some(row)),
                 RowChange::Delete(row) => (Some(row), None),
-                RowChange::Update { before, after } => {
+                RowChange::Update {
+                    before,
+                    after,
+                    unchanged,
+                } => {
+                    if !unchanged.is_empty() {
+                        return Err(PackageError::new("an update without all fields"));
+                    }
                     let before = match (before, &self.names) {
                         (Some(before), _) => before,
                         (None, Names::Fields(_)) => after.clone(),
@@ -131,7 +138,13 @@ impl Table {
                     let at = at.ok_or_else(|| PackageError(format!("no field '{field}'")))?;
                     Ok(&values[at])
                 });
-                Ok(Key::of(&key.collect::<Result<Vec<_>>>()?))
+                let key: Vec<Key> = key
+                    .map(|value| value.map(Key::of_value))
+                    .collect::<Result<_>>()?;
+                Ok(match key.as_slice() {
+                    [one] => one.clone(),
+                    several => Key::tuple(several),
+                })
             }
             Names::Whole => {
                 let whole = Key::of_value(row);
@@ -142,7 +155,7 @@ impl Table {
                 if number < 0 {
                     return Err(PackageError::new("a row that is not there is removed"));
                 }
-                Ok(whole.join(&Key::of_value(&Value::Int(number))))
+                Ok(Key::tuple(&[whole, Key::of_value(&Value::Int(number))]))
             }
             Names::Given => Err(PackageError::new(
                 "changes of rows of a source whose log names them",
