@@ -1114,7 +1114,7 @@ impl<'a> Builder<'a> {
                 }
                 let (a, b) = (first.equality?, second.equality?);
                 let sql = format!("coalesce({a}, {b})");
-                Some(Sql::computed(sql, SqlKind::Bool, second.nullable, wrong))
+                Some(computed(sql, SqlKind::Bool, second.nullable))
             }
             ("and" | "or", Some(second)) => {
                 if first.kind != SqlKind::Bool || second.kind != SqlKind::Bool {
