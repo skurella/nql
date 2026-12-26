@@ -10,7 +10,7 @@ the split of the work.
 ### A user
 
 ```sh
-nq 'it[level = "error"].{ts, msg}' app.ndjson            # one input: its fields are in scope
+nq 'it[level::text = "error"].{ts, msg}' app.ndjson       # one input is `it`; JSON is dynamic
 nq 'commits[:5].{sha, summary, files: count(changes)}' . # a git repository
 nq 'customers.{name, spent: sum(orders.total)}' postgres://localhost/shop
 nq 'group(it, by: {region}, into: {n: count(it)})' sales.parquet -o by_region.parquet
@@ -170,9 +170,14 @@ The std conversions the Python reference declares keep their behaviour (`int` to
 `float` is implicit although it rounds; `float` to `int` and so on).
 `TypeCatalog::conversion` looks at declared conversions first, then the domains.
 
-Two types with the same domain (`rust.i64`, `postgres.int8`, `int`) convert both
-ways implicitly. The common type of several is, in order: the one that holds
-the others; of equals, a standard type, else the leftmost.
+Every integer also converts to a float implicitly, as `int` does today. Two types
+with the same domain (`rust.i64`, `postgres.int8`, `int`) convert both ways.
+Arithmetic, `??` and list literals need one type for several: the first of the
+operands' types, and of the types those widen to, that holds all of them; of
+equals, a standard type. Two integers or decimals compare by value, whatever
+their types. `dynamic` is never chosen as the common type except by `??`.
+A constant (a literal, `-` of one, or arithmetic on constants) takes the other
+side's type when that holds it, exactly: `price * (1 - 0.1)`.
 
 ### Values
 
@@ -199,13 +204,16 @@ pub struct FieldDef { pub name: String, pub ty: NqlType, pub link: Option<Arc<Li
 pub struct Link { pub on: Vec<String>, pub reader: Arc<dyn Reader> }
 ```
 
-- A named struct type (`git.commit`) may mention itself. Two named types are the
-  same when their names are; their fields are not compared.
+- A struct type may mention itself, through a link only. The name is for display:
+  types are compared by their stored fields, and nothing but a link's read enters
+  a link, so every walk over a type ends. A common type keeps a link when all
+  sides have the same one.
 - A struct *value* holds the stored fields only. `stored_fields()` gives them with
   their positions; everything that pairs values with fields uses it.
 - Reading a link builds `NodeKind::Link { producer, field, request }`, with the
-  type a `FieldAccess` would have. Its output's lists have the alignments of the
-  link's type, as a stored field's do.
+  type a `FieldAccess` would have, one node per producer and field. The lists it
+  adds get fresh alignments: two reads of `parents`, of two different commits,
+  are not the same rows.
 - `*`, `group`'s default key, and output: stored fields. An operation that drops a
   field a link needs (`group`'s `value`) drops the link.
 - Executing a `Link`: collect the key of every present row across all list
@@ -213,12 +221,13 @@ pub struct Link { pub on: Vec<String>, pub reader: Arc<dyn Reader> }
 
 ## 5. The package API
 
-In `nql::package` (feature `exec`):
+In `nql::package`:
 
 ```rust
 pub trait Package: Send + Sync {
     fn manifest(&self) -> Manifest;                      // name, summary, schemes, extensions, option docs
-    fn types(&self) -> Vec<PrimitiveType> { vec![] }     // names a query can use
+    fn types(&self) -> Vec<PrimitiveType> { vec![] }     // `postgres.int4` in a query
+    fn type_named(&self, text: &str) -> Option<PrimitiveType>   // `numeric(10,2)`, for nq.yaml
     fn functions(&self) -> Vec<Function> { vec![] }
     /// An instance: a file, a connection. Reads what it needs for the type.
     fn open(&self, options: Options) -> Result<Source, PackageError>;
@@ -226,38 +235,54 @@ pub trait Package: Send + Sync {
     fn create(&self, options: Options) -> Result<Box<dyn Writer>, PackageError> { not supported }
 }
 
-/// A typed value that is read when a query needs it.
+/// A typed value that is read when a query needs it. `list(T)`: any number of
+/// rows; any other type: one row, the value itself.
 pub struct Source { pub ty: NqlType, pub reader: Arc<dyn Reader> }
 
 pub trait Reader: Send + Sync {
-    /// One value per key, of the source's or link's type, `request` applied.
-    fn read(&self, keys: &[Key], request: &Request) -> Result<Vec<Value>, PackageError>;
-    /// What of `offer` this reader does itself (default: nothing).
-    fn accept(&self, offer: &Offer) -> Accepted { Accepted::none() }
-    /// The rows in batches, for a reader that can stream one keyless list.
-    fn stream(&self, request: &Request) -> Option<Result<Batches, PackageError>> { None }
+    /// The rows of every key, in batches; each row says which key it is of.
+    fn read(&self, keys: &[Key], request: &Request, run: &Run) -> Result<Batches, PackageError>;
+    /// Whether this reader does `request` itself: exactly, or giving at
+    /// least the rows asked for (the plan then keeps its own filter), or not.
+    fn accept(&self, request: &Request) -> Accept { Accept::No }
     /// One line for the plan: the SQL, the file.
     fn describe(&self, request: &Request) -> String;
 }
-pub type Key = Vec<Value>;
 
-/// What a read does beyond giving every row whole.
+/// What a read does beyond giving every row whole, in this order, per key.
 pub struct Request {
+    pub by: Vec<String>,                 // the fields a key holds the values of
+    pub filter: Vec<RowExpr>,            // all must hold
+    pub order: Vec<(RowExpr, Direction)>,
+    pub limit: Option<Limit>,            // skip, take
+    pub aggregate: Option<Vec<(Arc<str>, RowExpr)>>,  // one row of aggregates per key
     pub fields: Option<Vec<String>>,     // the stored fields used; others may be null
-    pub filter: Vec<Predicate>,          // all must hold
-    pub order: Vec<(Predicate, Direction)>,
-    pub limit: Option<u64>,
-    pub aggregate: Option<Aggregation>,  // the read gives aggregates, not rows
 }
-/// An expression over one row, in NQL's own function names.
-pub enum Predicate { Field(String, PrimitiveType), Literal(Value, PrimitiveType), Call(Arc<str>, Vec<Predicate>, PrimitiveType) }
+/// An expression over one row, made from the plan, in NQL's own function names.
+pub enum RowExpr { Field(String), Literal(Value), Call(Arc<str>, Vec<RowExpr>) }   // each with its type
 
 pub trait Writer {
     fn begin(&mut self, ty: &NqlType) -> Result<(), PackageError>;
-    fn write(&mut self, rows: Vec<Value>) -> Result<(), PackageError>;   // called per batch
-    fn finish(&mut self) -> Result<Written, PackageError>;               // rows, where
+    fn write(&mut self, rows: Vec<Value>) -> Result<(), PackageError>;
+    fn finish(&mut self) -> Result<Written, PackageError>;
+    fn abort(&mut self);                 // the query failed: leave nothing half-written
 }
 ```
+
+The author always yields rows. The session assembles them: a list for a
+`list(T)`, one row for a to-one link (none: null, or an error where the type is
+not optional). `Run` is one run of a query: whether it was cancelled, and a
+place for a reader's snapshot, so two reads of one database in one query see
+the same state.
+
+A link is either
+
+- **relational**: a target source and pairs of fields, `on: {customer_id: id}`.
+  The reader is asked for rows `by: [id]`; where it does not accept that, the
+  session reads it once and pairs the rows itself, so *any* two sources can be
+  linked; or
+- **computed**: a reader of its own, given the values of the `on` fields as keys
+  (git's `parents`).
 
 `Options` is a map (from YAML, a location such as `postgres://…`, or the command
 line) that `parse::<T>()` reads into the package's own serde struct, reporting
@@ -268,9 +293,18 @@ catalogs: `with(package)`, `open(name, package, options)`, `bind(name, source)`,
 `prepare(query) -> Prepared` (the type, the plan, `explain()`), and
 `Prepared::run()`, `Prepared::write_to(&mut dyn Writer)`.
 
-Type names: every package type is `postgres.numeric`, in a cast
-`x::(postgres.numeric)`; its bare name works too when it is not a standard type's
-and only one loaded package has it (`x::numeric`, `x::u64`).
+**Type names.** A package's type is `postgres.numeric`, in a cast
+`x::(postgres.numeric)`. Bare names are the configuration's to give:
+`types: {money: "postgres.numeric(10,2)"}`.
+
+### A push that cannot change a result
+
+`accept` is offered only what the plan proves equal: functions on a list of
+(function, domains) that cannot fail on any row and that mean the same in the
+source. An SQL source leaves out text ordering (collations), division, and
+arithmetic that may overflow; an aggregate over no rows is filled in by the
+session. Every pushed form is tested against the in-memory executor on the same
+data.
 
 ## 6. How the nice-to-haves fit
 
@@ -278,8 +312,8 @@ and only one loaded package has it (`x::numeric`, `x::u64`).
 | --- | --- | --- |
 | Pushdown to Postgres | `accept` + `Request` per read; a whole subplan as a `Reader` over the plan for more | filter, fields, order, limit, `count`/`sum`, compiled to SQL by `nql-sql` for SQLite and Postgres |
 | DataFusion or Arrow | A plan node subset is an engine's `Reader`; `Storage` gives the column layout | the Parquet package reads Arrow batches and prunes columns |
-| Streaming reads | `Reader::stream`; a plan is run batch by batch where the first axis is only ever used pointwise, and through aggregates that declare `merge` | NDJSON larger than memory limits; `count`/`sum` over it |
-| Incremental maintenance | the same analysis on a delta: pointwise nodes map deltas, `merge` folds them | `nq --follow` on a growing NDJSON file |
+| Streaming reads | `Batches`, an iterator; a plan is run batch by batch where the first axis is only ever used pointwise, and through aggregates that declare `merge` | NDJSON larger than memory limits; `count`/`sum` over it |
+| Incremental maintenance | the same analysis on a delta: pointwise nodes map deltas, `merge` folds them. Appends only; updates and deletes also need `retract` | `nq --follow` on a growing NDJSON file |
 | Complex types | `Domain`, named structs and lists: no "unsupported column" fallback but `Opaque` | Postgres arrays, enums, jsonb; Parquet lists, structs, maps |
 
 ## 7. Crates

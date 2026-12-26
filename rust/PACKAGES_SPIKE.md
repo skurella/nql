@@ -53,13 +53,37 @@ conformance holds; the recommendation stays with (b).
 
 **D9. Naming package types in a query.** `x::postgres.numeric` parses as
 `(x::postgres).numeric` (`casts.md`). Options: change the grammar; bare names;
-parentheses. Chosen: bare names where they are unique, `x::(postgres.numeric)`
-always. No grammar change.
+parentheses. Chosen: `x::(postgres.numeric)`, and names the configuration gives
+(`types: {money: "postgres.numeric(10,2)"}`). Bare package names were dropped in
+review: Postgres has types called `name`, `date` and `path`, which would capture
+fields of a dynamic value, and loading a second package would break a query.
 
-**D10. What one unnamed input binds.** `nq 'QUERY' FILE` runs `FILE | QUERY`: the
-input is `it`, and its fields are in scope. Several inputs, or named ones, are
-names. It is an existing rule (`|`), not a new one.
+**D10. What one unnamed input binds.** `it`; and when the input is one struct (a
+database, a repository, a JSON object), its fields as names. A list binds only
+`it` (and the file's name): were its fields names too,
+`group(it, by: {region}).{region, t: sum(amount)}` would silently give the grand
+total in every group.
 
 **D11. `bang-is-a-cast` f8174dd left out.** It conflicts with `explicit-casts`,
 which was built on the commit before it, and only polishes wording and an
 internal helper.
+
+**D12. A filter's condition stays `bool`.** `customers[country = "DE"]` over a
+nullable column is an annotation error today, by a deliberate rule
+(`filter.md`). In a database most columns are nullable, so this is met in almost
+every first query. Kept, as the spike should not bend a core rule; **the
+strongest language question the spike raises**.
+
+**D13. JSON without a schema is `dynamic`,** as decided for semi-structured
+data; `infer: true` reads the file first and gives it a type, with `dynamic`
+where rows disagree.
+
+**D14. Types with links are compared by their stored fields,** not their names:
+two databases may both have a `customers` with different columns.
+
+**D15. A reader yields rows, each with the index of its key,** not a value per
+key. It is what SQL and files give, it streams, and the session builds the lists.
+
+**D16. `group` and links.** A field the key carries is dropped from `value`
+(`group.md`); a link that needs it goes too. `by: {customer}` groups by a link's
+row.
