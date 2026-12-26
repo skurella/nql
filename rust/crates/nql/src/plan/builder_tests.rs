@@ -11,8 +11,8 @@ use crate::stdlib::types::{int, text, type_catalog};
 use crate::syntax::ast::MAX_DEPTH;
 use crate::syntax::parser::parse;
 use crate::types::cardinality::{Alignment, Axis};
-use crate::types::element::{Element, FieldDef, StructType};
-use crate::types::ty::NqlType;
+use crate::types::element::FieldDef;
+use crate::types::ty::{list_depth, wrap, NqlType};
 use crate::types::value::Value;
 
 /// `xs: {a: int, b: text} @ (X,)`, `n: int`, and `groups: {k: int, ys:
@@ -20,10 +20,9 @@ use crate::types::value::Value;
 fn catalog() -> SchemaCatalog {
     let scalar = |p| NqlType::primitive(&p, false);
     let table = |fields: Vec<FieldDef>, path: &str| {
-        NqlType::new(
-            Element::Struct(StructType::new(fields)),
-            vec![Axis::new(Alignment::catalog(path), false)],
-            false,
+        wrap(
+            NqlType::structure(fields, false),
+            &[Axis::new(Alignment::catalog(path), false)],
         )
     };
     let mut catalog = SchemaCatalog::new();
@@ -76,7 +75,7 @@ fn error_of(source: &str) -> (ErrorKind, String) {
 fn a_projection_reads_each_field_once() {
     let text = plan_of("xs.{a, c: a + 1}");
     assert_eq!(text.matches("field_access").count(), 1, "{text}");
-    assert!(text.contains("binary_expr + "), "{text}");
+    assert!(text.contains("function + "), "{text}");
 }
 
 #[test]
@@ -101,7 +100,7 @@ fn an_int_operand_converts_to_float() {
 fn a_filter_mints_rows() {
     let (built, text) = build("xs[a > 1].b").unwrap();
     assert!(text.contains("filter"), "{text}");
-    assert_eq!(built.plan.ty(built.root).cardinality.len(), 1);
+    assert_eq!(list_depth(built.plan.ty(built.root)), 1);
 }
 
 #[test]
@@ -144,12 +143,12 @@ fn errors_come_in_the_pythons_order_and_words() {
         (
             "1 + \"a\"",
             ErrorKind::Annotation,
-            "operator '+' not supported for these types",
+            "function '+' not supported for these types",
         ),
         (
             "xs.(a) + xs.(a)",
             ErrorKind::Annotation,
-            "operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)",
+            "function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)",
         ),
         (
             "flatten(xs)",
@@ -255,14 +254,14 @@ fn the_ast_node_of_each_given_argument_has_a_type() {
     let by = &call.named_args[0].expr;
     assert!(matches!(
         built.plan.kind(built.lqp_of(by.id())),
-        NodeKind::Projection { .. }
+        NodeKind::Struct { .. }
     ));
 }
 
 // --- The depth limit, through the builder ------------------------------------
 
 /// Parses and builds the longest query `make` gives that the parser accepts,
-/// on this (test) thread, whatever its stack, and returns the depth reached.
+/// on this thread, and returns the depth reached.
 fn build_at_the_limit(make: impl Fn(usize) -> String) -> u32 {
     let mut best = None;
     for n in 1..=MAX_DEPTH as usize + 2 {
@@ -286,8 +285,19 @@ fn build_at_the_limit(make: impl Fn(usize) -> String) -> u32 {
     depth
 }
 
+/// On a stack of the size `nql-wasm` links with: a debug build needs more than
+/// the 2 MB of a test thread.
 #[test]
 fn a_query_at_the_depth_limit_builds_for_each_recursive_construct() {
+    std::thread::Builder::new()
+        .stack_size(8 << 20)
+        .spawn(build_each_construct_at_the_limit)
+        .expect("spawn")
+        .join()
+        .expect("each construct builds");
+}
+
+fn build_each_construct_at_the_limit() {
     type Make = Box<dyn Fn(usize) -> String>;
     let constructs: Vec<(&str, Make)> = vec![
         (
@@ -308,7 +318,11 @@ fn a_query_at_the_depth_limit_builds_for_each_recursive_construct() {
             Box::new(|n| format!("{}xs{}", "flatten(".repeat(n), ")".repeat(n))),
         ),
         ("coalesce", Box::new(|n| format!("1{}", " ?? 1".repeat(n)))),
-        ("assert", Box::new(|n| format!("1{}", "!".repeat(n)))),
+        ("cast", Box::new(|n| format!("1{}", "::int".repeat(n)))),
+        (
+            "optional type",
+            Box::new(|n| format!("int{}", " ?".repeat(n))),
+        ),
         (
             "projection",
             Box::new(|n| format!("xs{}", ".{a}".repeat(n))),
