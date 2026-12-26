@@ -1,6 +1,7 @@
 //! The LQP: nodes in a vector, and the checks each node makes on
 //! construction (docs/implementation/lqp.md). Port of `planner/lqp/__init__.py`.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::package::{LinkDef, Request};
@@ -14,6 +15,7 @@ use crate::types::cardinality::{
     has_alignment, prefix, same_alignment, same_axis, same_cardinality, same_cardinality_with,
     suffix, Axis, Minted,
 };
+use crate::types::decimal::Decimal;
 use crate::types::element::{Kind, StructType};
 use crate::types::ty::{
     cardinality_of, common_type, effective_field_type, element_kind, element_of, is_optional_at,
@@ -177,6 +179,9 @@ pub enum NodeKind {
 #[derive(Clone, Debug, Default)]
 pub struct Plan {
     pub nodes: Vec<Node>,
+    /// For a float literal, its value as written (`ast::Literal::exact`): a
+    /// constant taken at a decimal type keeps every digit.
+    pub(crate) written: HashMap<NodeId, Decimal>,
 }
 
 impl Plan {
@@ -195,6 +200,7 @@ impl Plan {
     /// Drops the nodes added after the first `len`.
     pub(crate) fn truncate(&mut self, len: usize) {
         self.nodes.truncate(len);
+        self.written.retain(|node, _| node.index() < len);
     }
 
     pub fn node(&self, id: NodeId) -> &Node {

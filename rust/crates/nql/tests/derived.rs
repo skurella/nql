@@ -341,7 +341,7 @@ fn arithmetic() {
         ("price * 0.125", "pg.numeric = 1.56250"),
         ("quantity + 1", "pg.int8 = 4"),
         ("quantity + 100000000000", "pg.int8 = 100000000003"),
-        ("quantity * 2.0", "pg.int8 = 6"),
+        ("quantity * 2.0", "float = 6.0"),
         ("quantity * 2.5", "float = 7.5"),
         ("quantity + plain", "int = 5"),
         ("plain + quantity", "int = 5"),

@@ -2,6 +2,7 @@
 //! being asked, the one type several have, and constants, which take the type
 //! of what they meet.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::plan::node::{NodeId, NodeKind, Plan};
@@ -66,10 +67,14 @@ pub fn common_primitive(types: &[&PrimitiveType]) -> Option<PrimitiveType> {
 
 /// The value of an expression that reads nothing: a literal, `-` of a
 /// constant, or `+ - *` of constants. Numbers are computed exactly, a float
-/// literal taken as its shortest decimal.
+/// literal taken as written.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Constant {
-    Number(Decimal),
+    /// `point`: one of the literals it is made of is written with a point.
+    Number {
+        value: Decimal,
+        point: bool,
+    },
     Text(Arc<str>),
     Bool(bool),
 }
@@ -77,43 +82,78 @@ pub enum Constant {
 /// The constant `node` is, seen through its lift and implicit casts, if it is
 /// one of the reference's types.
 pub fn constant_of(plan: &Plan, node: NodeId) -> Option<Constant> {
+    constant(plan, node, &mut HashMap::new())
+}
+
+/// `constant_of`, each node looked at once: names may share subexpressions.
+fn constant(
+    plan: &Plan,
+    node: NodeId,
+    seen: &mut HashMap<NodeId, Option<Constant>>,
+) -> Option<Constant> {
+    if let Some(known) = seen.get(&node) {
+        return known.clone();
+    }
+    let found = look(plan, node, seen);
+    seen.insert(node, found.clone());
+    found
+}
+
+fn look(
+    plan: &Plan,
+    node: NodeId,
+    seen: &mut HashMap<NodeId, Option<Constant>>,
+) -> Option<Constant> {
     let primitive = element_kind(plan.ty(node)).as_primitive()?;
     if !is_reference(primitive) {
         return None;
     }
+    let number = |value, point| Constant::Number { value, point };
     match plan.kind(node) {
         NodeKind::Literal { value } => match value {
-            Value::Int(n) => Some(Constant::Number(Decimal::from(*n))),
-            Value::Float(x) => Decimal::from_f64(*x).map(Constant::Number),
+            Value::Int(n) => Some(number(Decimal::from(*n), false)),
+            Value::Float(x) => {
+                let written = plan.written.get(&node).copied();
+                written
+                    .or_else(|| Decimal::from_f64(*x))
+                    .map(|value| number(value, true))
+            }
             Value::Text(text) => Some(Constant::Text(text.clone())),
             Value::Bool(b) => Some(Constant::Bool(*b)),
             _ => None,
         },
-        NodeKind::Lift { producer, .. } => constant_of(plan, *producer),
+        NodeKind::Lift { producer, .. } => constant(plan, *producer, seen),
         NodeKind::Cast {
             operand,
             conversion: Some(conversion),
             ..
-        } if conversion.implicit => constant_of(plan, *operand),
+        } if conversion.implicit => constant(plan, *operand, seen),
         NodeKind::Function {
             signature,
             arguments,
         } => {
-            let numbers: Option<Vec<Decimal>> = arguments
-                .iter()
-                .map(|argument| match constant_of(plan, *argument)? {
-                    Constant::Number(n) => Some(n),
-                    Constant::Text(_) | Constant::Bool(_) => None,
-                })
-                .collect();
-            let result = match (signature.function.name.as_str(), numbers?.as_slice()) {
+            let mut point = false;
+            let mut numbers = Vec::with_capacity(arguments.len());
+            for argument in arguments {
+                match constant(plan, *argument, seen)? {
+                    Constant::Number {
+                        value,
+                        point: written,
+                    } => {
+                        numbers.push(value);
+                        point |= written;
+                    }
+                    Constant::Text(_) | Constant::Bool(_) => return None,
+                }
+            }
+            let result = match (signature.function.name.as_str(), numbers.as_slice()) {
                 ("-", [a]) => a.checked_neg(),
                 ("+", [a, b]) => a.checked_add(b),
                 ("-", [a, b]) => a.checked_sub(b),
                 ("*", [a, b]) => a.checked_mul(b),
                 _ => None,
             };
-            result.map(Constant::Number)
+            result.map(|value| number(value, point))
         }
         _ => None,
     }
@@ -147,8 +187,12 @@ pub fn retyped(
             continue;
         }
         let value = match constant {
-            Constant::Number(n) => {
-                let number = Value::Decimal(*n);
+            // A literal written with a point is never an integer.
+            Constant::Number { point: true, .. } if matches!(domain, Domain::Integer { .. }) => {
+                None
+            }
+            Constant::Number { value, .. } => {
+                let number = Value::Decimal(*value);
                 holds(domain, &number)
                     .then(|| convert(&number, &Domain::decimal(), domain, target.qualified_name()))
                     .and_then(Result::ok)

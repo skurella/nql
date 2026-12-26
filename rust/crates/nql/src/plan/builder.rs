@@ -49,7 +49,9 @@ use crate::error::{ErrorKind, NqlError};
 use crate::package::{LinkDef, Request};
 use crate::plan::arguments::call_parameters;
 use crate::plan::catalog::{Conversion, SchemaCatalog, TypeCatalog};
-use crate::plan::derive::{common_primitive, constant_of, constant_rows, is_reference, retyped};
+use crate::plan::derive::{
+    common_primitive, constant_of, constant_rows, is_reference, retyped, Constant,
+};
 use crate::plan::dynamic::{dynamic_type, is_dynamic};
 use crate::plan::functions::{
     Argument, Call, Default as ParameterDefault, Function, FunctionCatalog, Parameter, PassedBy,
@@ -336,6 +338,9 @@ impl<'a> Builder<'a> {
             }
         };
         let literal = self.add_node(NodeKind::Literal { value }, output_type);
+        if let Some(exact) = node.exact {
+            self.plan.written.insert(literal, exact);
+        }
         self.set_default_span(literal, node.span);
         self.lift_to_context(literal, 0, scope.context(), node.span)
     }
@@ -861,6 +866,14 @@ impl<'a> Builder<'a> {
             return Ok(cast);
         }
 
+        // A float literal cast to a decimal is read as written, not by way of
+        // the float nearest to it.
+        if let Some(constant) = self.exact_constant(operand, &target) {
+            let rows = constant_rows(&self.plan, operand);
+            let (ty, value) = constant;
+            return Ok(self.constant(value, ty, rows, node.span));
+        }
+
         // The target's levels: one per list level of the value, then the
         // element.
         let depth = scope.context().cardinality().len();
@@ -1082,6 +1095,28 @@ impl<'a> Builder<'a> {
         }
         let input = context.input.expect("a context with axes has an input");
         self.lift(stored, input, zip_depth, context.depth, span)
+    }
+
+    /// `operand`, a float literal or arithmetic on one, at the decimal type
+    /// `target` names, when that holds it.
+    fn exact_constant(
+        &self,
+        operand: NodeId,
+        target: &TypeValue,
+    ) -> Option<(PrimitiveType, Value)> {
+        let TypeKind::Primitive(target_element) = &target.kind else {
+            return None;
+        };
+        let decimal = matches!(target_element.domain(), Domain::Decimal { .. });
+        if !decimal || target.optional {
+            return None;
+        }
+        let constant = constant_of(&self.plan, operand)?;
+        if !matches!(constant, Constant::Number { point: true, .. }) {
+            return None;
+        }
+        let found = retyped(&constant, target_element).ok().flatten()?;
+        (found.0 == *target_element).then_some(found)
     }
 
     /// A constant taken at the type `ty`: its literal `value` there, in the

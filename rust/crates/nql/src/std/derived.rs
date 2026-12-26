@@ -140,6 +140,7 @@ fn numbers<'t>(
 fn arithmetic(
     types: &[&PrimitiveType],
     exactly: fn(&Decimal, &Decimal) -> Option<Decimal>,
+    rounding: fn(&Decimal, &Decimal) -> Option<Decimal>,
     floating: fn(f64, f64) -> f64,
     by_zero: Option<&'static str>,
 ) -> Derived {
@@ -156,23 +157,44 @@ fn arithmetic(
         if is_float(&ty) {
             return Ok(inexact(floating(to_float(a), to_float(b)), &ty));
         }
-        exact(exactly(&to_decimal(a), &to_decimal(b)), &ty)
+        // A decimal result may be rounded; an integer's may not.
+        let decimals = matches!(ty.domain(), Domain::Decimal { .. });
+        let apply = if decimals { rounding } else { exactly };
+        exact(apply(&to_decimal(a), &to_decimal(b)), &ty)
     });
     binary(types, result, kernel)
 }
 
 pub fn add(types: &[&PrimitiveType]) -> Derived {
-    arithmetic(types, Decimal::checked_add, |a, b| a + b, None)
+    arithmetic(
+        types,
+        Decimal::checked_add,
+        Decimal::rounded_add,
+        |a, b| a + b,
+        None,
+    )
 }
 
 pub fn mul(types: &[&PrimitiveType]) -> Derived {
-    arithmetic(types, Decimal::checked_mul, |a, b| a * b, None)
+    arithmetic(
+        types,
+        Decimal::checked_mul,
+        Decimal::rounded_mul,
+        |a, b| a * b,
+        None,
+    )
 }
 
 /// Subtraction, and negation with one operand.
 pub fn sub(types: &[&PrimitiveType]) -> Derived {
     let [a] = types else {
-        return arithmetic(types, Decimal::checked_sub, |a, b| a - b, None);
+        return arithmetic(
+            types,
+            Decimal::checked_sub,
+            Decimal::rounded_sub,
+            |a, b| a - b,
+            None,
+        );
     };
     if !is_number(a) {
         return Err(Underived::NotTaken);
@@ -192,6 +214,7 @@ pub fn floor_div(types: &[&PrimitiveType]) -> Derived {
     arithmetic(
         types,
         Decimal::checked_floor_div,
+        Decimal::checked_floor_div,
         |a, b| ((a - float_mod(a, b)) / b).round(),
         Some(DIVISION_BY_ZERO),
     )
@@ -200,6 +223,7 @@ pub fn floor_div(types: &[&PrimitiveType]) -> Derived {
 pub fn modulo(types: &[&PrimitiveType]) -> Derived {
     arithmetic(
         types,
+        Decimal::checked_modulo,
         Decimal::checked_modulo,
         float_mod,
         Some(MODULO_BY_ZERO),
@@ -344,7 +368,7 @@ fn float_total(values: &[Value]) -> f64 {
 fn exact_total(values: &[Value]) -> Option<Decimal> {
     values
         .iter()
-        .try_fold(Decimal::ZERO, |total, v| total.checked_add(&to_decimal(v)))
+        .try_fold(Decimal::ZERO, |total, v| total.rounded_add(&to_decimal(v)))
 }
 
 /// The sum of numbers, in the type the element widens to.
