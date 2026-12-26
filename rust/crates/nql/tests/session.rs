@@ -396,6 +396,8 @@ fn packages_name_types_and_open_locations() {
     assert_eq!(result(&session, "x"), "7");
     session.bind("y", Source::value(primitive(&Pg::int4()), Int(3)));
     assert_eq!(result(&session, "y::(postgres.int4)"), "3");
+    // A package's type written in a step, once per row.
+    assert_eq!(result(&session, "[y, y].(it::(postgres.int4))"), "[3, 3]");
     assert_eq!(
         result(&session, "{t: postgres.int4}"),
         r#"{"t": "postgres.int4"}"#
