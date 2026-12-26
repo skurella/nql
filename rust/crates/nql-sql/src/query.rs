@@ -144,6 +144,20 @@ pub(crate) fn compile<'a>(
     Some(query)
 }
 
+/// How a column of the primary key is ordered: as NQL orders its values, a
+/// text by code point whatever the database's collation, and by the column
+/// itself where the database's own order is that, so that its index serves.
+fn key_order(column: &Column) -> &str {
+    let own = match column.ty.kind.as_primitive().map(|p| p.domain()) {
+        Some(Domain::OneOf(_)) => true,
+        _ => matches!(&column.sql.kind, SqlKind::Opaque(name) if name == "uuid"),
+    };
+    match &column.sql.order {
+        Some(order) if !own => order,
+        _ => "{}",
+    }
+}
+
 impl Query<'_> {
     pub(crate) fn accept(&self) -> Accept {
         self.accept
@@ -392,6 +406,13 @@ impl Query<'_> {
         if !ordered {
             builder.parameters.truncate(bound);
             order.clear();
+        } else {
+            // Rows otherwise equal come in the order of the primary key, which
+            // is also their order where none is asked for.
+            for name in &self.table.primary_key {
+                let column = self.table.column(name)?;
+                order.push(builder.operand(column, key_order(column)));
+            }
         }
 
         // What is selected from the rows, and what of that the aggregates give.

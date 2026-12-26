@@ -288,3 +288,37 @@ fn the_reads_of_a_run_see_one_snapshot() {
         .batch_execute("SET lock_timeout = '2s'; DROP TABLE t")
         .unwrap();
 }
+
+#[test]
+fn rows_come_in_the_order_of_the_primary_key_as_nql_orders_it() {
+    let Some(db) = TestDatabase::new(
+        "key_order",
+        "CREATE TYPE size AS ENUM ('small', 'large');
+         CREATE TABLE t (word text COLLATE \"en-x-icu\", size size, PRIMARY KEY (word, size));
+         INSERT INTO t VALUES ('b', 'small'), ('a', 'large'), ('a', 'small'), ('B', 'small'),
+           ('ä', 'small'), ('Z', 'small');",
+    ) else {
+        return;
+    };
+    let rows = read(&table(&db.open(), "t")).unwrap();
+    let found: Vec<String> = rows
+        .iter()
+        .map(|row| match row {
+            Value::Struct(values) => format!("{:?} {:?}", values[0], values[1]),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    let wanted = [
+        ("B", "small"),
+        ("Z", "small"),
+        ("a", "small"),
+        ("a", "large"),
+        ("b", "small"),
+        ("ä", "small"),
+    ]
+    .map(|(word, size)| {
+        let text = |s: &str| Value::Text(s.into());
+        format!("{:?} {:?}", text(word), text(size))
+    });
+    assert_eq!(found, wanted);
+}
