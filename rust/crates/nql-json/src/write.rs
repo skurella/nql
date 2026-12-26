@@ -233,7 +233,7 @@ pub(crate) fn create(options: Options) -> Result<Box<dyn Writer>> {
 enum Out {
     Standard(io::Stdout),
     File(BufWriter<File>),
-    Gzip(GzEncoder<BufWriter<File>>),
+    Gzip(Box<GzEncoder<BufWriter<File>>>),
 }
 
 impl Out {
@@ -296,7 +296,7 @@ impl JsonWriter {
         self.file = Some(atomic);
         let gzip = path.extension().is_some_and(|e| e == "gz");
         Ok(if gzip {
-            Out::Gzip(GzEncoder::new(file, Compression::default()))
+            Out::Gzip(Box::new(GzEncoder::new(file, Compression::default())))
         } else {
             Out::File(file)
         })
