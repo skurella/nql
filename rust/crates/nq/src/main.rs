@@ -137,7 +137,7 @@ fn run(mut args: Args) -> Result<()> {
 
     if args.command == Command::Explain {
         return emit(&match args.full {
-            true => prepared.explain_reads(),
+            true => prepared.explain(),
             false => explain::explain(&prepared, &query, color),
         });
     }
