@@ -46,7 +46,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::error::{ErrorKind, NqlError};
-use crate::package::{LinkDef, Request};
+use crate::package::{LinkDef, Links, Request};
 use crate::plan::arguments::call_parameters;
 use crate::plan::catalog::{Conversion, SchemaCatalog, TypeCatalog};
 use crate::plan::derive::{
@@ -94,6 +94,36 @@ fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {
 
 fn unsupported_error(message: impl Into<String>, span: Span) -> NqlError {
     NqlError::new(ErrorKind::Unsupported, message, span)
+}
+
+/// The links of the records that `*`s expanded whose key fields all came
+/// through their `*`: the record's own where that is one record with all of
+/// them, so that it stays the same record to `??` and the like.
+fn kept_links(stars: &[(Arc<Links>, HashSet<String>)]) -> Option<Arc<Links>> {
+    let mut kept = Vec::new();
+    for (links, through) in stars {
+        let all = links.all();
+        let read = |link: &Arc<LinkDef>| link.on.iter().all(|on| through.contains(on));
+        let usable: Vec<_> = all.iter().filter(|link| read(link)).cloned().collect();
+        if stars.len() == 1 && usable.len() == all.len() {
+            return Some(links.clone());
+        }
+        kept.extend(usable);
+    }
+    (!kept.is_empty()).then(|| Arc::new(Links::of(kept)))
+}
+
+/// Whether `name` is a field written earlier in a struct around.
+fn is_sibling(plan: &Plan, scope: &Scope, name: &str) -> bool {
+    for (_, frame) in scope.records() {
+        match frame {
+            Frame::Output(output) if output.lookup(name).is_some() => return true,
+            Frame::Input(input) if input.lookup(plan, name).is_some() => return false,
+            Frame::BoundName(bound) if bound.lookup(name).is_some() => return false,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Whether a dot's body is only field steps.
@@ -370,6 +400,34 @@ impl<'a> Builder<'a> {
             return Ok(self.dynamic_collect(source, value, node.span));
         }
         self.visit_dot_body(node, scope, source, depth)
+            .map_err(|error| self.read_of_sibling(node, scope, source, error))
+    }
+
+    /// `error`, saying where a step reads a field of one written before it
+    /// in the struct, which hides whatever else has its name, what that is.
+    fn read_of_sibling(
+        &self,
+        node: &ast::Dot,
+        scope: &Scope,
+        source: NodeId,
+        error: NqlError,
+    ) -> NqlError {
+        let (Expression::NameRef(name), Expression::FieldAccess(field)) =
+            (&*node.source, &*node.body)
+        else {
+            return error;
+        };
+        if error.span != field.span || !is_sibling(&self.plan, scope, &name.name) {
+            return error;
+        }
+        let depth = scope.context().cardinality().len();
+        let message = format!(
+            "'{}' is {} here, the field written before it; it has no field '{}'",
+            name.name,
+            type_syntax(strip(self.ty(source), depth)),
+            field.name
+        );
+        annotation_error(message, field.span)
     }
 
     fn visit_dot_body(
@@ -1439,7 +1497,7 @@ impl<'a> Builder<'a> {
         let result = match function.build(&mut call) {
             Ok(result) => result,
             Err(error) => {
-                return Err(self.dynamic_argument_error(&name, positional, error, span));
+                return Err(self.dynamic_argument_error(&name, positional, named, error, span));
             }
         };
 
@@ -1478,7 +1536,7 @@ impl<'a> Builder<'a> {
         // per row of them, not a list per row.
         if list_depth(predicate_type) != depth {
             return Err(annotation_error(
-                "filter predicate has incompatible cardinality: it's a list for each element",
+                "a filter's condition is one bool per element, but this is a list of them",
                 node.expr.span(),
             ));
         }
@@ -1662,6 +1720,8 @@ impl<'a> Builder<'a> {
         let mut out_fields: Vec<FieldDef> = Vec::new();
         let mut seen: HashSet<String> = HashSet::new();
         let mut spans: HashMap<String, Span> = HashMap::new();
+        // Each `*` of a record, with the fields that came through it.
+        let mut stars: Vec<(Arc<Links>, HashSet<String>)> = Vec::new();
 
         for field in fields {
             match field {
@@ -1681,10 +1741,12 @@ impl<'a> Builder<'a> {
                     else {
                         return Err(annotation_error("'*' needs a struct to expand", star.span));
                     };
+                    let mut through = HashSet::new();
                     for field_def in &star_struct.fields {
                         if seen.contains(&field_def.name) {
                             continue;
                         }
+                        through.insert(field_def.name.clone());
                         let access = self.field_access(bound_input, &field_def.name);
                         self.set_default_span(access, star.span);
                         self.add_field(
@@ -1697,6 +1759,9 @@ impl<'a> Builder<'a> {
                             access,
                             star.span,
                         );
+                    }
+                    if let Some(links) = &star_struct.links {
+                        stars.push((links.clone(), through));
                     }
                 }
                 Field::Named(named) => {
@@ -1721,7 +1786,12 @@ impl<'a> Builder<'a> {
             }
         }
 
-        let struct_type = NqlType::structure(out_fields, false);
+        // A struct that expands a record reads its links still, those whose
+        // key came through the `*`; a field of a link's name comes first.
+        let mut struct_type = NqlType::structure(out_fields, false);
+        if let Kind::Struct(made) = &mut struct_type.kind {
+            made.links = kept_links(&stars);
+        }
         let entries = output_frame.entries();
 
         // A struct without fields has nothing to give its rows.

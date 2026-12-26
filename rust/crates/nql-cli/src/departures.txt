@@ -348,3 +348,38 @@ plan:
   %4 = projection %1 over %3 depth 0 : int
 result:
   2
+=== a list as a condition says so plainly
+query: marks[has_value(marks)]
+annotation error:
+  a filter's condition is one bool per element, but this is a list of them
+
+  1 | marks[has_value(marks)]
+    |       ^^^^^^^^^^^^^^^^
+=== a list as a condition says so plainly
+query: (students.cohort)[students.cohort >= 2024]
+annotation error:
+  a filter's condition is one bool per element, but this is a list of them
+
+  1 | (students.cohort)[students.cohort >= 2024]
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+=== a list as a condition says so plainly
+query: courses.lectures[courses.staff_name = "Mead"]
+annotation error:
+  a filter's condition is one bool per element, but this is a list of them
+
+  1 | courses.lectures[courses.staff_name = "Mead"]
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+=== a list as a condition says so plainly
+query: students[results.grade > 90]
+annotation error:
+  a filter's condition is one bool per element, but this is a list of them
+
+  1 | students[results.grade > 90]
+    |          ^^^^^^^^^^^^^^^^^^
+=== a list as a condition says so plainly
+query: (degrees.years)[year > 1]
+annotation error:
+  a filter's condition is one bool per element, but this is a list of them
+
+  1 | (degrees.years)[year > 1]
+    |                 ^^^^^^^^
