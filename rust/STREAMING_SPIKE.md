@@ -50,6 +50,10 @@ sources and gives the same for the same input.
 
 **S12. Changes on the wire are numbered,** and apply only to the one before. Positions alone show neither a gap nor time passing.
 
+**S13. The state is written before the output, with the output in it.** Options: replaying the logs up to where the output got
+(needs logs that can stop at an exact position); a two-phase commit, as Flink; storing the last change with the state.
+Chosen: the last. Output waits for the state, at most `every:`.
+
 ## Recommended language changes
 
 | Change | Before | The spike | Why | What is lost |

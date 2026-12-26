@@ -1,0 +1,3834 @@
+diff --git a/rust/Cargo.lock b/rust/Cargo.lock
+index 94d6901..b433538 100644
+--- a/rust/Cargo.lock
++++ b/rust/Cargo.lock
+@@ -601,6 +601,17 @@ version = "0.3.34"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
+ 
++[[package]]
++name = "futures-executor"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "031b47cf1a3c6cc8bc2fc76cd437f521619387907d469316e7c0bc278f1f5432"
++dependencies = [
++ "futures-core",
++ "futures-task",
++ "futures-util",
++]
++
+ [[package]]
+ name = "futures-sink"
+ version = "0.3.34"
+@@ -1058,6 +1069,7 @@ dependencies = [
+  "nql-csv",
+  "nql-git",
+  "nql-json",
++ "nql-kafka",
+  "nql-postgres",
+  "nql-serve",
+  "nql-sqlite",
+@@ -1147,6 +1159,19 @@ dependencies = [
+  "serde_json",
+ ]
+ 
++[[package]]
++name = "nql-kafka"
++version = "0.1.0"
++dependencies = [
++ "futures-executor",
++ "nql",
++ "nql-changes",
++ "nql-json",
++ "rdkafka",
++ "serde",
++ "serde_json",
++]
++
+ [[package]]
+ name = "nql-postgres"
+ version = "0.1.0"
+@@ -1263,6 +1288,28 @@ dependencies = [
+  "libm",
+ ]
+ 
++[[package]]
++name = "num_enum"
++version = "0.7.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5d0bca838442ec211fa11de3a8b0e0e8f3a4522575b5c4c06ed722e005036f26"
++dependencies = [
++ "num_enum_derive",
++ "rustversion",
++]
++
++[[package]]
++name = "num_enum_derive"
++version = "0.7.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "680998035259dcfcafe653688bf2aa6d3e2dc05e98be6ab46afb089dc84f1df8"
++dependencies = [
++ "proc-macro-crate",
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
+ [[package]]
+ name = "objc2"
+ version = "0.6.5"
+@@ -1302,6 +1349,18 @@ version = "1.21.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+ 
++[[package]]
++name = "openssl-sys"
++version = "0.9.119"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "22848cd05d6e4ca75458b03a9723dfec6c9d8827032e53a0d1dc32f2a6e06608"
++dependencies = [
++ "cc",
++ "libc",
++ "pkg-config",
++ "vcpkg",
++]
++
+ [[package]]
+ name = "parking_lot"
+ version = "0.12.5"
+@@ -1466,6 +1525,15 @@ version = "0.1.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
+ 
++[[package]]
++name = "proc-macro-crate"
++version = "3.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e67ba7e9b2b56446f1d419b1d807906278ffa1a658a8a5d8a39dcb1f5a78614f"
++dependencies = [
++ "toml_edit",
++]
++
+ [[package]]
+ name = "proc-macro2"
+ version = "1.0.107"
+@@ -1532,6 +1600,37 @@ dependencies = [
+  "rand_core 0.9.5",
+ ]
+ 
++[[package]]
++name = "rdkafka"
++version = "0.40.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "41efe6cce81066ae2e5ece4b64e8eee0602ef0f757506a04c0731c17d9dbd04f"
++dependencies = [
++ "futures-channel",
++ "futures-util",
++ "libc",
++ "log",
++ "rdkafka-sys",
++ "serde",
++ "serde_derive",
++ "serde_json",
++ "slab",
++]
++
++[[package]]
++name = "rdkafka-sys"
++version = "4.11.1+2.16.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "88df612f0d688c1fe3a7926af3a5efbf53b9dc9f95843bb9acdeda0e9a868616"
++dependencies = [
++ "libc",
++ "libz-sys",
++ "num_enum",
++ "openssl-sys",
++ "pkg-config",
++ "zstd-sys",
++]
++
+ [[package]]
+ name = "redox_syscall"
+ version = "0.5.18"
+@@ -1949,6 +2048,36 @@ dependencies = [
+  "tokio",
+ ]
+ 
++[[package]]
++name = "toml_datetime"
++version = "1.1.3+spec-1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "173f25c883cd2176a2d8212155638c0a60d484a9d84546d270866f40f56b6e49"
++dependencies = [
++ "serde_core",
++]
++
++[[package]]
++name = "toml_edit"
++version = "0.25.22+spec-1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6b9e2f174230a9e221833335599d494f42b5888d57ba05bad4ea1eea52708a79"
++dependencies = [
++ "indexmap",
++ "toml_datetime",
++ "toml_parser",
++ "winnow",
++]
++
++[[package]]
++name = "toml_parser"
++version = "1.1.7+spec-1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a"
++dependencies = [
++ "winnow",
++]
++
+ [[package]]
+ name = "twox-hash"
+ version = "2.1.5"
+@@ -2233,6 +2362,15 @@ dependencies = [
+  "windows-link 0.2.1",
+ ]
+ 
++[[package]]
++name = "winnow"
++version = "1.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
++dependencies = [
++ "memchr",
++]
++
+ [[package]]
+ name = "wit-bindgen"
+ version = "0.57.1"
+diff --git a/rust/crates/nq/Cargo.toml b/rust/crates/nq/Cargo.toml
+index dd46c86..c824354 100644
+--- a/rust/crates/nq/Cargo.toml
++++ b/rust/crates/nq/Cargo.toml
+@@ -4,6 +4,13 @@ version = "0.1.0"
+ edition.workspace = true
+ license.workspace = true
+ 
++[features]
++default = ["kafka"]
++# The kafka package; librdkafka is built from source.
++kafka = ["dep:nql-kafka"]
++# TLS and SASL to brokers, with the system's OpenSSL.
++kafka-ssl = ["kafka", "nql-kafka/ssl"]
++
+ [dependencies]
+ ctrlc = "3"
+ indexmap = { version = "2.15.0", features = ["serde"] }
+@@ -13,6 +20,7 @@ nql-changes = { path = "../nql-changes" }
+ nql-csv = { path = "../nql-csv" }
+ nql-git = { path = "../nql-git" }
+ nql-json = { path = "../nql-json" }
++nql-kafka = { path = "../nql-kafka", optional = true }
+ nql-postgres = { path = "../nql-postgres" }
+ nql-serve = { version = "0.1.0", path = "../nql-serve" }
+ nql-sqlite = { path = "../nql-sqlite" }
+diff --git a/rust/crates/nq/src/workspace.rs b/rust/crates/nq/src/workspace.rs
+index fc04826..f7a63ea 100644
+--- a/rust/crates/nq/src/workspace.rs
++++ b/rust/crates/nq/src/workspace.rs
+@@ -19,7 +19,7 @@ use crate::refs::Refs;
+ 
+ /// A session with every package of this repository.
+ pub fn session() -> Session {
+-    Session::new()
++    let session = Session::new()
+         .with(nql_json::package())
+         .with(nql_csv::package())
+         .with(nql_arrow::parquet())
+@@ -27,7 +27,10 @@ pub fn session() -> Session {
+         .with(nql_sqlite::package())
+         .with(nql_postgres::package())
+         .with(nql_git::package())
+-        .with(nql_changes::package())
++        .with(nql_changes::package());
++    #[cfg(feature = "kafka")]
++    let session = session.with(nql_kafka::package());
++    session
+ }
+ 
+ /// A failed input, where the query looks like the file that was meant.
+@@ -113,7 +116,7 @@ impl Workspace {
+ 
+     fn open_target(&mut self, name: &str, target: Target) -> std::result::Result<(), Error> {
+         let mut options = target.options;
+-        if self.follow && target.package == "json" {
++        if self.follow && matches!(target.package.as_str(), "json" | "kafka") {
+             options = options.with("follow", true);
+         }
+         let packages = inputs::manifests(&self.session);
+diff --git a/rust/crates/nq/src/write.rs b/rust/crates/nq/src/write.rs
+index 390a724..e3addd6 100644
+--- a/rust/crates/nq/src/write.rs
++++ b/rust/crates/nq/src/write.rs
+@@ -51,6 +51,10 @@ fn target(workspace: &Workspace, args: &Args, output: &str) -> Result<Target> {
+                 .map_err(|_| no_writer(workspace, output))?,
+         },
+     };
++    // Followed, a result never ends: a topic shows each record as it is sent.
++    if args.follow && target.package == "kafka" {
++        target.options = target.options.with("atomic", false);
++    }
+     for (name, value) in &args.output_options {
+         target.options = option_value(target.options, name, value);
+     }
+diff --git a/rust/crates/nql-changes/src/encoder.rs b/rust/crates/nql-changes/src/encoder.rs
+new file mode 100644
+index 0000000..9c4a805
+--- /dev/null
++++ b/rust/crates/nql-changes/src/encoder.rs
+@@ -0,0 +1,69 @@
++//! The lines of one stream, for a package that carries them itself.
++
++use nql::change::{Change, Held};
++use nql::package::prelude::*;
++use nql::package::Result;
++
++use crate::message::{header, message, moved, no_positions, stream_id};
++use crate::write::set_lines;
++use crate::{encode, types};
++
++/// Writes the header and the messages of a stream, numbered; each line ends
++/// with a new line.
++pub struct Encoder {
++    ty: NqlType,
++    next: u64,
++    at: Value,
++}
++
++impl Encoder {
++    /// A stream of values of `ty`; with `from`, one that goes on at that
++    /// message number from those positions, its header written before.
++    pub fn new(ty: &NqlType, from: Option<(u64, Value)>) -> Encoder {
++        let (next, at) = from.unwrap_or_else(|| (0, no_positions()));
++        Encoder {
++            ty: ty.clone(),
++            next,
++            at,
++        }
++    }
++
++    /// The number of the next message.
++    pub fn next_number(&self) -> u64 {
++        self.next
++    }
++
++    pub fn header(&self) -> String {
++        header(&stream_id(), &types::write(&self.ty))
++    }
++
++    /// The message that sets the value, a large list in parts.
++    pub fn set(&mut self, value: &Held, at: &Positions) -> Result<Vec<String>> {
++        let moved = moved(&self.at, at);
++        let mut lines = Vec::new();
++        set_lines(self.next, moved.as_ref(), &self.ty, value, false, |line| {
++            lines.push(line);
++            Ok(())
++        })?;
++        self.next += 1;
++        self.at = at.clone();
++        Ok(lines)
++    }
++
++    /// The message of a change; None where nothing changed and nothing moved.
++    pub fn change(&mut self, change: Option<&Change>, at: &Positions) -> Option<String> {
++        let moved = moved(&self.at, at);
++        if change.is_none() && moved.is_none() {
++            return None;
++        }
++        let line = message(self.next, moved.as_ref(), |out| {
++            if let Some(change) = change {
++                out.push_str(",\"change\":");
++                encode::change(out, &self.ty, change);
++            }
++        });
++        self.next += 1;
++        self.at = at.clone();
++        Some(line)
++    }
++}
+diff --git a/rust/crates/nql-changes/src/lib.rs b/rust/crates/nql-changes/src/lib.rs
+index 9d9af68..e6fcc06 100644
+--- a/rust/crates/nql-changes/src/lib.rs
++++ b/rust/crates/nql-changes/src/lib.rs
+@@ -19,6 +19,7 @@
+ 
+ mod decode;
+ mod encode;
++mod encoder;
+ mod message;
+ mod raw;
+ mod read;
+@@ -28,6 +29,8 @@ mod tests;
+ mod types;
+ mod write;
+ 
++pub use encoder::Encoder;
++
+ use std::path::PathBuf;
+ 
+ use nql::package::prelude::*;
+diff --git a/rust/crates/nql-changes/src/write.rs b/rust/crates/nql-changes/src/write.rs
+index e74bc89..24c65d0 100644
+--- a/rust/crates/nql-changes/src/write.rs
++++ b/rust/crates/nql-changes/src/write.rs
+@@ -58,7 +58,7 @@ fn failed(target: &Target) -> impl Fn(io::Error) -> PackageError + '_ {
+ 
+ /// The lines of the message `n` that sets the value, a large list in parts.
+ /// `more`: parts of it are still to be written after these.
+-fn set_lines(
++pub(crate) fn set_lines(
+     n: u64,
+     moved: Option<&Value>,
+     ty: &NqlType,
+diff --git a/rust/crates/nql-json/src/lib.rs b/rust/crates/nql-json/src/lib.rs
+index 4074087..63897be 100644
+--- a/rust/crates/nql-json/src/lib.rs
++++ b/rust/crates/nql-json/src/lib.rs
+@@ -5,6 +5,7 @@ mod infer;
+ mod input;
+ mod parse;
+ mod read;
++mod value;
+ mod write;
+ 
+ use std::io::Read;
+@@ -14,6 +15,7 @@ use nql::package::Result;
+ use serde::Deserialize;
+ 
+ pub use parse::raw;
++pub use value::Decoder;
+ pub use write::{to_json, write_base64, write_string, Style};
+ 
+ pub fn package() -> Json {
+diff --git a/rust/crates/nql-json/src/value.rs b/rust/crates/nql-json/src/value.rs
+new file mode 100644
+index 0000000..831d0f2
+--- /dev/null
++++ b/rust/crates/nql-json/src/value.rs
+@@ -0,0 +1,30 @@
++//! One value of JSON text at hand, such as a message.
++
++use nql::types::ty::NqlType;
++use nql::types::value::Value;
++
++use crate::input::{whole_text, Next};
++use crate::parse::{Fit, Keys};
++
++/// Reads values of JSON; object keys are shared between them.
++#[derive(Default)]
++pub struct Decoder {
++    keys: Keys,
++}
++
++impl Decoder {
++    /// The value of `ty` that `bytes`, one JSON value, holds: what does not fit
++    /// the type is an error value in its place. An error: not JSON, as `name`
++    /// says where.
++    pub fn decode(&mut self, bytes: &[u8], ty: &NqlType, name: &str) -> Result<Value, String> {
++        let fit = Fit { strict: false };
++        let found = whole_text(name, (1, 0), bytes, &mut self.keys, |parser| {
++            parser.typed(ty, fit)
++        });
++        match found {
++            Ok(Next::Row(value)) => Ok(value),
++            Ok(_) => Err(format!("{name}: no value")),
++            Err(error) => Err(error.0),
++        }
++    }
++}
+diff --git a/rust/crates/nql-kafka/Cargo.toml b/rust/crates/nql-kafka/Cargo.toml
+new file mode 100644
+index 0000000..b0cd044
+--- /dev/null
++++ b/rust/crates/nql-kafka/Cargo.toml
+@@ -0,0 +1,21 @@
++[package]
++name = "nql-kafka"
++version = "0.1.0"
++edition.workspace = true
++license.workspace = true
++
++[features]
++# TLS and SASL, with the system's OpenSSL.
++ssl = ["rdkafka/ssl"]
++
++[dependencies]
++futures-executor = "0.3"
++nql = { path = "../nql" }
++nql-changes = { path = "../nql-changes" }
++nql-json = { path = "../nql-json" }
++rdkafka = { version = "0.40", default-features = false, features = ["libz", "zstd"] }
++serde = { version = "1", features = ["derive"] }
++serde_json = "1"
++
++[dev-dependencies]
++nql = { path = "../nql", features = ["testing"] }
+diff --git a/rust/crates/nql-kafka/src/client.rs b/rust/crates/nql-kafka/src/client.rs
+new file mode 100644
+index 0000000..9150785
+--- /dev/null
++++ b/rust/crates/nql-kafka/src/client.rs
+@@ -0,0 +1,128 @@
++//! Clients of one cluster.
++
++use std::time::Duration;
++
++use nql::package::{PackageError, Result};
++use rdkafka::admin::{AdminClient, AdminOptions, NewTopic, TopicReplication};
++use rdkafka::client::DefaultClientContext;
++use rdkafka::consumer::{BaseConsumer, Consumer};
++use rdkafka::error::{KafkaError, RDKafkaErrorCode};
++use rdkafka::ClientConfig;
++
++/// How long a broker is waited for.
++pub(crate) const TIMEOUT: Duration = Duration::from_secs(10);
++
++#[derive(Clone)]
++pub(crate) struct Cluster {
++    pub brokers: String,
++    config: Vec<(String, String)>,
++}
++
++impl Cluster {
++    pub fn new(brokers: String, config: Vec<(String, String)>) -> Cluster {
++        Cluster { brokers, config }
++    }
++
++    /// The options of a client: the given ones over `defaults`.
++    pub fn options(&self, defaults: &[(&str, &str)]) -> ClientConfig {
++        let mut options = ClientConfig::new();
++        options.set("bootstrap.servers", &self.brokers);
++        for (name, value) in defaults {
++            options.set(*name, *value);
++        }
++        for (name, value) in &self.config {
++            options.set(name, value);
++        }
++        options
++    }
++
++    pub fn failed(&self, error: impl std::fmt::Display) -> PackageError {
++        PackageError::new(format!("kafka {}: {error}", self.brokers))
++    }
++
++    /// A consumer that joins no group and reads what transactions committed.
++    pub fn consumer(&self) -> Result<BaseConsumer> {
++        self.consumer_at("read_committed", "100")
++    }
++
++    /// `wait` is how many milliseconds the broker holds a fetch that finds
++    /// nothing: a change of what is assigned waits for it to end.
++    pub fn consumer_at(&self, isolation: &str, wait: &str) -> Result<BaseConsumer> {
++        let mut options = self.options(&[
++            ("group.id", "nq"),
++            ("fetch.wait.max.ms", wait),
++            ("fetch.queue.backoff.ms", "10"),
++        ]);
++        options
++            .set("enable.auto.commit", "false")
++            .set("enable.auto.offset.store", "false")
++            .set("isolation.level", isolation)
++            .set("enable.partition.eof", "true")
++            .set("auto.offset.reset", "error")
++            .set("allow.auto.create.topics", "false");
++        options.create().map_err(|e| self.failed(e))
++    }
++
++    /// The numbers of the topic's partitions, in order.
++    pub fn partitions(&self, consumer: &BaseConsumer, topic: &str) -> Result<Vec<i32>> {
++        let metadata = consumer
++            .fetch_metadata(Some(topic), TIMEOUT)
++            .map_err(|e| self.failed(e))?;
++        let found = metadata.topics().iter().find(|t| t.name() == topic);
++        let mut partitions: Vec<i32> = found
++            .map(|t| t.partitions().iter().map(|p| p.id()).collect())
++            .unwrap_or_default();
++        if partitions.is_empty() {
++            return Err(self.failed(format!("there is no topic '{topic}'")));
++        }
++        partitions.sort_unstable();
++        Ok(partitions)
++    }
++
++    /// The first offset of a partition and the one after its last.
++    pub fn watermarks(
++        &self,
++        consumer: &BaseConsumer,
++        topic: &str,
++        partition: i32,
++    ) -> Result<(i64, i64)> {
++        consumer
++            .fetch_watermarks(topic, partition, TIMEOUT)
++            .map_err(|e| self.failed(format!("{topic}[{partition}]: {e}")))
++    }
++
++    /// Makes the topic where it is not there.
++    pub fn ensure_topic(&self, topic: &str, partitions: i32, compact: bool) -> Result<()> {
++        let admin: AdminClient<DefaultClientContext> =
++            self.options(&[]).create().map_err(|e| self.failed(e))?;
++        let mut new = NewTopic::new(topic, partitions, TopicReplication::Fixed(-1));
++        if compact {
++            new = new.set("cleanup.policy", "compact");
++        }
++        let options = AdminOptions::new().operation_timeout(Some(TIMEOUT));
++        let made = futures_executor::block_on(admin.create_topics([&new], &options))
++            .map_err(|e| self.failed(e))?;
++        match made.into_iter().next() {
++            Some(Err((_, code))) if code != RDKafkaErrorCode::TopicAlreadyExists => {
++                Err(self.failed(format!("making the topic '{topic}': {code}")))
++            }
++            _ => Ok(()),
++        }
++    }
++}
++
++/// Whether an error from a poll goes away by itself.
++pub(crate) fn passing(error: &KafkaError) -> bool {
++    matches!(
++        error.rdkafka_error_code(),
++        Some(
++            RDKafkaErrorCode::BrokerTransportFailure
++                | RDKafkaErrorCode::AllBrokersDown
++                | RDKafkaErrorCode::OperationTimedOut
++                | RDKafkaErrorCode::RequestTimedOut
++                | RDKafkaErrorCode::NotLeaderForPartition
++                | RDKafkaErrorCode::LeaderNotAvailable
++                | RDKafkaErrorCode::Resolve
++        )
++    )
++}
+diff --git a/rust/crates/nql-kafka/src/debezium.rs b/rust/crates/nql-kafka/src/debezium.rs
+new file mode 100644
+index 0000000..13854f5
+--- /dev/null
++++ b/rust/crates/nql-kafka/src/debezium.rs
+@@ -0,0 +1,190 @@
++//! Debezium's change events: read as changes of a table's rows, and written.
++
++use nql::package::prelude::*;
++use nql::package::{Result, RowChange};
++use nql::types::element::Kind;
++use nql_json::Decoder;
++use rdkafka::message::Message;
++
++/// What Debezium puts where an unchanged value was not sent.
++const UNAVAILABLE: &str = "__debezium_unavailable_value";
++
++/// What one event does to the table.
++pub(crate) enum Event {
++    Row(RowChange),
++    Clear,
++    /// A tombstone, or an event that changes no rows.
++    Nothing,
++}
++
++/// How events are read: a row's type and the fields that name a row.
++#[derive(Clone)]
++pub(crate) struct Envelopes {
++    pub key: Vec<String>,
++    /// The places of the key's fields in a row.
++    pub places: Vec<usize>,
++    width: usize,
++    envelope: NqlType,
++    /// The record key: the key's fields, bare or in `payload`.
++    record_key: NqlType,
++}
++
++/// `fields`, bare or in the `payload` of a message that carries its schema.
++fn wrapped(fields: Vec<FieldDef>) -> NqlType {
++    let inner = optional(NqlType::structure(fields.clone(), false));
++    let mut all = vec![field("payload", inner)];
++    all.extend(fields);
++    NqlType::structure(all, false)
++}
++
++/// The values of a wrapped struct, those of its `payload` where it has one.
++fn unwrap(value: Value) -> Vec<Value> {
++    let Value::Struct(mut fields) = value else {
++        unreachable!("parsed as a struct");
++    };
++    match fields.remove(0) {
++        Value::Struct(payload) => payload,
++        _ => fields,
++    }
++}
++
++impl Envelopes {
++    pub fn new(row: &NqlType, key: Vec<String>) -> Result<Envelopes> {
++        let Kind::Struct(record) = &row.kind else {
++            return Err(PackageError::new(
++                "options: 'debezium' needs a 'type' that is a struct",
++            ));
++        };
++        let mut places = Vec::new();
++        let mut key_fields = Vec::new();
++        for name in &key {
++            let place = record.field_index(name).ok_or_else(|| {
++                PackageError::new(format!("options: the type has no field '{name}'"))
++            })?;
++            places.push(place);
++            let ty = optional(record.fields[place].ty.clone());
++            key_fields.push(field(name, ty));
++        }
++        let envelope = wrapped(vec![
++            field("before", optional(row.clone())),
++            field("after", optional(row.clone())),
++            field("op", optional(primitive(&PrimitiveType::new("text")))),
++        ]);
++        Ok(Envelopes {
++            width: record.fields.len(),
++            record_key: wrapped(key_fields),
++            key,
++            places,
++            envelope,
++        })
++    }
++
++    pub fn event(&self, decoder: &mut Decoder, record: &impl Message) -> Result<Event> {
++        let at = format!(
++            "{}[{}]@{}",
++            record.topic(),
++            record.partition(),
++            record.offset()
++        );
++        let Some(bytes) = record.payload() else {
++            return Ok(Event::Nothing);
++        };
++        let value = decoder
++            .decode(bytes, &self.envelope, &at)
++            .map_err(PackageError::new)?;
++        if let Value::Error(message) = value {
++            return Err(PackageError::new(format!("{at}: {message}")));
++        }
++        let mut fields = unwrap(value).into_iter();
++        let (before, after, op) = (fields.next(), fields.next(), fields.next());
++        let row = |value: Option<Value>| value.filter(|v| matches!(v, Value::Struct(_)));
++        let (before, after) = (row(before), row(after));
++        let Some(Value::Text(op)) = op else {
++            return Err(PackageError::new(format!("{at}: not a change event")));
++        };
++        let missing = || PackageError::new(format!("{at}: a '{op}' event without its row"));
++        Ok(match &*op {
++            "c" | "r" => Event::Row(RowChange::Insert(after.ok_or_else(missing)?)),
++            "u" => {
++                let after = complete(after.ok_or_else(missing)?, before.as_ref());
++                Event::Row(RowChange::Update { before, after })
++            }
++            "d" => {
++                let old = match before {
++                    Some(before) => before,
++                    None => self.named(decoder, record, &at)?,
++                };
++                Event::Row(RowChange::Delete(old))
++            }
++            "t" => Event::Clear,
++            "m" => Event::Nothing,
++            other => return Err(PackageError::new(format!("{at}: an unknown op '{other}'"))),
++        })
++    }
++
++    /// A row of nothing but the fields the record's key names.
++    fn named(&self, decoder: &mut Decoder, record: &impl Message, at: &str) -> Result<Value> {
++        let missing =
++            || PackageError::new(format!("{at}: a delete that does not say of which row"));
++        let bytes = record.key().ok_or_else(missing)?;
++        let value = decoder
++            .decode(bytes, &self.record_key, at)
++            .map_err(PackageError::new)?;
++        if !matches!(value, Value::Struct(_)) {
++            return Err(missing());
++        }
++        let mut row = vec![Value::Null; self.width];
++        for (&place, value) in self.places.iter().zip(unwrap(value)) {
++            row[place] = value;
++        }
++        Ok(Value::Struct(row))
++    }
++}
++
++/// `after` with what was not sent taken from `before`.
++fn complete(after: Value, before: Option<&Value>) -> Value {
++    let Value::Struct(mut fields) = after else {
++        return after;
++    };
++    for (place, value) in fields.iter_mut().enumerate() {
++        if !matches!(value, Value::Text(text) if &**text == UNAVAILABLE) {
++            continue;
++        }
++        *value = match before {
++            Some(Value::Struct(old)) if old[place] != *value => old[place].clone(),
++            _ => Value::Error("not sent by the source".into()),
++        };
++    }
++    Value::Struct(fields)
++}
++
++/// The names of the fields of a record key that is a JSON object.
++pub(crate) fn key_names(bytes: &[u8]) -> Option<Vec<String>> {
++    let dynamic = primitive(&PrimitiveType::new("dynamic"));
++    let value = Decoder::default().decode(bytes, &dynamic, "key").ok()?;
++    let Value::Object(object) = value else {
++        return None;
++    };
++    let object = match object.get("payload") {
++        Some(Value::Object(payload)) if object.get("schema").is_some() => payload,
++        _ => &object,
++    };
++    Some(object.iter().map(|(name, _)| name.to_string()).collect())
++}
++
++/// An event, from rows already written as JSON.
++pub(crate) fn envelope(
++    before: Option<&str>,
++    after: Option<&str>,
++    op: char,
++    source: &str,
++    millis: u128,
++) -> String {
++    let (before, after) = (before.unwrap_or("null"), after.unwrap_or("null"));
++    let mut name = String::new();
++    nql_json::write_string(&mut name, source);
++    format!(
++        "{{\"before\":{before},\"after\":{after},\"op\":\"{op}\",\
++         \"source\":{{\"name\":{name}}},\"ts_ms\":{millis}}}"
++    )
++}
+diff --git a/rust/crates/nql-kafka/src/decode.rs b/rust/crates/nql-kafka/src/decode.rs
+new file mode 100644
+index 0000000..43495d5
+--- /dev/null
++++ b/rust/crates/nql-kafka/src/decode.rs
+@@ -0,0 +1,119 @@
++//! A record made into a row.
++
++use nql::package::prelude::*;
++use nql::types::time::Timestamp;
++use nql_json::Decoder;
++use rdkafka::message::{Headers, Message};
++use serde::Deserialize;
++
++#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
++#[serde(rename_all = "lowercase")]
++pub(crate) enum Format {
++    Json,
++    Text,
++    Debezium,
++    Changes,
++}
++
++/// How the records of a topic are read.
++#[derive(Clone)]
++pub(crate) struct Decode {
++    pub topic: String,
++    pub format: Format,
++    /// The type of a record's value.
++    pub value: NqlType,
++    /// With `record`, the type of the key.
++    pub record: Option<NqlType>,
++}
++
++fn named(name: &str) -> NqlType {
++    primitive(&PrimitiveType::new(name))
++}
++
++impl Decode {
++    pub fn row_type(&self) -> NqlType {
++        let Some(key) = &self.record else {
++            return self.value.clone();
++        };
++        let header = vec![
++            field("name", named("text")),
++            field("value", optional(named("text"))),
++        ];
++        NqlType::structure(
++            vec![
++                field("key", optional(key.clone())),
++                field("value", optional(self.value.clone())),
++                field("partition", named("int")),
++                field("offset", named("int")),
++                field("time", optional(named("timestamp"))),
++                field("headers", list(NqlType::structure(header, false))),
++            ],
++            false,
++        )
++    }
++
++    /// The row of a record: what does not parse is an error value in its place.
++    pub fn row(&self, decoder: &mut Decoder, record: &impl Message) -> Value {
++        let at = format!("{}[{}]@{}", self.topic, record.partition(), record.offset());
++        let Some(key) = &self.record else {
++            return match record.payload() {
++                Some(bytes) => self.parse(decoder, bytes, &self.value, &at),
++                None if self.value.optional => Value::Null,
++                None => Value::Error(format!("{at}: a tombstone").into()),
++            };
++        };
++        let key = match record.key() {
++            None => Value::Null,
++            Some(bytes) => self.parse_key(decoder, bytes, key, &at),
++        };
++        let value = match record.payload() {
++            None => Value::Null,
++            Some(bytes) => self.parse(decoder, bytes, &self.value, &at),
++        };
++        let time = record.timestamp().to_millis().map(Timestamp::from_millis);
++        let headers = record.headers().into_iter().flat_map(|headers| {
++            headers.iter().map(|header| {
++                let value = match header.value {
++                    None => Value::Null,
++                    Some(bytes) => text(bytes, &at),
++                };
++                Value::Struct(vec![Value::Text(header.key.into()), value])
++            })
++        });
++        Value::Struct(vec![
++            key,
++            value,
++            Value::Int(i64::from(record.partition())),
++            Value::Int(record.offset()),
++            time.map_or(Value::Null, Value::Timestamp),
++            Value::List(headers.collect()),
++        ])
++    }
++
++    fn parse(&self, decoder: &mut Decoder, bytes: &[u8], ty: &NqlType, at: &str) -> Value {
++        match self.format {
++            Format::Text => text(bytes, at),
++            _ => decoder
++                .decode(bytes, ty, at)
++                .unwrap_or_else(|message| Value::Error(message.into())),
++        }
++    }
++
++    /// A key of type text is the bytes themselves; any other type is JSON.
++    fn parse_key(&self, decoder: &mut Decoder, bytes: &[u8], ty: &NqlType, at: &str) -> Value {
++        let is_text = ty.kind.as_primitive().is_some_and(|p| p.name() == "text");
++        if is_text {
++            return text(bytes, at);
++        }
++        decoder
++            .decode(bytes, ty, at)
++            .unwrap_or_else(|message| Value::Error(message.into()))
++    }
++}
++
++fn text(bytes: &[u8], at: &str) -> Value {
++    match std::str::from_utf8(bytes) {
++        Ok(text) => Value::Text(text.into()),
++        Err(_) => Value::Error(format!("{at}: not UTF-8").into()),
++    }
++}
+diff --git a/rust/crates/nql-kafka/src/feed.rs b/rust/crates/nql-kafka/src/feed.rs
+new file mode 100644
+index 0000000..7eb9583
+--- /dev/null
++++ b/rust/crates/nql-kafka/src/feed.rs
+@@ -0,0 +1,194 @@
++//! A topic as a log: what is in it as changes, then what is appended.
++
++use std::sync::Arc;
++use std::time::Duration;
++
++use nql::package::prelude::*;
++use nql::package::{Result, BATCH_ROWS};
++use nql::types::value::Object;
++use nql_json::Decoder;
++use rdkafka::consumer::BaseConsumer;
++use rdkafka::message::{Message, OwnedMessage};
++
++use crate::client::Cluster;
++use crate::debezium::{Envelopes, Event};
++use crate::decode::Decode;
++use crate::tail::Tail;
++use crate::From;
++
++#[derive(Clone)]
++pub(crate) struct TopicLog {
++    pub cluster: Cluster,
++    pub decode: Decode,
++    pub from: From,
++    /// With `format: debezium`.
++    pub events: Option<Envelopes>,
++}
++
++impl TopicLog {
++    pub fn feed(&self, partitions: usize) -> Feed {
++        Feed {
++            table: self.decode.topic.clone(),
++            names: match &self.events {
++                Some(events) => Names::Fields(events.key.clone()),
++                None => Names::Given,
++            },
++            // Rows of several partitions come anywhere: their places are by
++            // partition first, so only one partition's are each after the last.
++            grows: self.events.is_none() && partitions == 1,
++            log: Arc::new(self.clone()),
++        }
++    }
++
++    /// Where each partition is read from, and its end as it is now.
++    pub fn offsets(
++        &self,
++        consumer: &BaseConsumer,
++        from: Option<&Value>,
++    ) -> Result<Vec<(i32, i64, i64)>> {
++        let topic = &self.decode.topic;
++        let partitions = self.cluster.partitions(consumer, topic)?;
++        let stored = match from {
++            None => None,
++            Some(Value::Object(object)) => Some(object),
++            Some(_) => return Err(self.cluster.failed("not a position of a topic")),
++        };
++        if let Some(object) = stored {
++            let known = |name: &str| partitions.iter().any(|p| p.to_string() == name);
++            if let Some((name, _)) = object.iter().find(|(name, _)| !known(name)) {
++                return Err(self
++                    .cluster
++                    .failed(format!("{topic}: there is no partition {name} any more")));
++            }
++        }
++        let mut offsets = Vec::new();
++        for id in partitions {
++            let (low, high) = self.cluster.watermarks(consumer, topic, id)?;
++            let at = match stored.map(|object| object.get(&id.to_string())) {
++                None if self.from == From::Latest => high,
++                // A partition that is new since the position.
++                None | Some(None) => low,
++                Some(Some(Value::Int(at))) if *at < low => {
++                    return Err(self.cluster.failed(format!(
++                        "{topic}[{id}]: offset {at} has been deleted; the partition starts at {low}"
++                    )))
++                }
++                Some(Some(Value::Int(at))) if *at > high => {
++                    return Err(self.cluster.failed(format!(
++                        "{topic}[{id}]: offset {at} is past the end, {high}: \
++                         the topic is not the one that was read"
++                    )))
++                }
++                Some(Some(Value::Int(at))) => *at,
++                Some(Some(_)) => return Err(self.cluster.failed("not a position of a topic")),
++            };
++            offsets.push((id, at, high));
++        }
++        Ok(offsets)
++    }
++
++    pub fn follow(&self, from: Option<&Value>, run: &Run) -> Result<TopicCommits> {
++        let consumer = self.cluster.consumer()?;
++        let starts: Vec<(i32, i64)> = self
++            .offsets(&consumer, from)?
++            .into_iter()
++            .map(|(id, at, _)| (id, at))
++            .collect();
++        let tail = Tail::new(
++            self.cluster.clone(),
++            &self.decode.topic,
++            consumer,
++            &starts,
++            run.clone(),
++        )?;
++        Ok(TopicCommits {
++            log: self.clone(),
++            decoder: Decoder::default(),
++            tail,
++        })
++    }
++}
++
++impl Log for TopicLog {
++    fn open(&self, tables: &[Wanted], from: Option<&Value>, run: &Run) -> Result<Box<dyn Commits>> {
++        if tables.len() != 1 {
++            return Err(PackageError::new("a topic is one table"));
++        }
++        Ok(Box::new(self.follow(from, run)?))
++    }
++
++    fn describe(&self) -> String {
++        format!(
++            "the topic {} of {}",
++            self.decode.topic, self.cluster.brokers
++        )
++    }
++}
++
++pub(crate) struct TopicCommits {
++    log: TopicLog,
++    decoder: Decoder,
++    tail: Tail,
++}
++
++impl TopicCommits {
++    fn position(&self) -> Value {
++        let offsets = self
++            .tail
++            .offsets()
++            .map(|(id, at)| (id.to_string(), Value::Int(at)));
++        Value::Object(Arc::new(Object::from_pairs(offsets)))
++    }
++
++    fn changes(
++        &mut self,
++        part: i32,
++        records: &[OwnedMessage],
++    ) -> Result<Vec<(usize, TableChange)>> {
++        let Some(events) = &self.log.events else {
++            let rows = records.iter().map(|record| {
++                let id = Id::tuple(&[
++                    Id::of_value(&Value::Int(i64::from(part))),
++                    Id::of_value(&Value::Int(record.offset())),
++                ]);
++                (id, self.log.decode.row(&mut self.decoder, record))
++            });
++            let rows = rows.collect();
++            let part = i64::from(part);
++            return Ok(vec![(0, TableChange::Append { part, rows })]);
++        };
++        let mut changes = Vec::new();
++        let mut rows = Vec::new();
++        for record in records {
++            match events.event(&mut self.decoder, record)? {
++                Event::Row(change) => rows.push(change),
++                Event::Clear => {
++                    if !rows.is_empty() {
++                        changes.push((0, TableChange::Rows(std::mem::take(&mut rows))));
++                    }
++                    changes.push((0, TableChange::Clear));
++                }
++                Event::Nothing => {}
++            }
++        }
++        if !rows.is_empty() {
++            changes.push((0, TableChange::Rows(rows)));
++        }
++        Ok(changes)
++    }
++}
++
++impl Commits for TopicCommits {
++    fn next(&mut self, wait: Duration) -> Result<Commit> {
++        let changes = match self.tail.take(wait, BATCH_ROWS)? {
++            None => Vec::new(),
++            Some((part, records)) => self.changes(part, &records)?,
++        };
++        Ok(Commit {
++            changes,
++            position: Some(self.position()),
++            caught_up: self.tail.caught_up(),
++            ended: false,
++        })
++    }
++}
+diff --git a/rust/crates/nql-kafka/src/lib.rs b/rust/crates/nql-kafka/src/lib.rs
+new file mode 100644
+index 0000000..cee3ae4
+--- /dev/null
++++ b/rust/crates/nql-kafka/src/lib.rs
+@@ -0,0 +1,169 @@
++//! Kafka topics: sources that are read and followed, and places results go.
++//!
++//! A location is `kafka://BROKER[,BROKER]/TOPIC`. A topic read as `json` or
++//! `text` is a list of its records' values in the order partition, offset; read
++//! as `debezium` it is the table the change events give. Positions are the next
++//! offset of each partition: no consumer group is joined.
++
++mod client;
++mod debezium;
++mod decode;
++mod feed;
++mod progress;
++mod read;
++mod replica;
++mod tail;
++mod upsert;
++mod write;
++
++use std::collections::BTreeMap;
++
++use nql::package::prelude::*;
++use nql::package::Result;
++use serde::Deserialize;
++use serde_json::Value as Json;
++
++use client::Cluster;
++use decode::Format;
++
++pub fn package() -> Kafka {
++    Kafka
++}
++
++#[derive(Clone, Copy, Debug, Default)]
++pub struct Kafka;
++
++/// The options that say which topic.
++#[derive(Deserialize, Default)]
++pub(crate) struct Place {
++    location: Option<String>,
++    brokers: Option<String>,
++    topic: Option<String>,
++    #[serde(default)]
++    config: BTreeMap<String, Json>,
++}
++
++#[derive(Deserialize, Clone, Copy, Default, PartialEq)]
++#[serde(rename_all = "lowercase")]
++pub(crate) enum From {
++    #[default]
++    Beginning,
++    Latest,
++}
++
++/// One field or several: `id`, `"a,b"` or `[a, b]`.
++#[derive(Deserialize)]
++#[serde(untagged)]
++pub(crate) enum Fields {
++    One(String),
++    Many(Vec<String>),
++}
++
++impl Fields {
++    pub fn names(self) -> Vec<String> {
++        match self {
++            Fields::One(text) => text.split(',').map(|f| f.trim().to_string()).collect(),
++            Fields::Many(names) => names,
++        }
++    }
++}
++
++impl Place {
++    /// The cluster and the topic, from a location or from `brokers` and `topic`.
++    fn resolve(self) -> Result<(Cluster, String)> {
++        let fail = |message: &str| PackageError::new(format!("options: {message}"));
++        let (mut brokers, mut topic) = (self.brokers, self.topic);
++        if let Some(location) = &self.location {
++            let rest = location.strip_prefix("kafka://").unwrap_or(location);
++            let (hosts, name) = rest.split_once('/').unwrap_or((rest, ""));
++            if brokers.is_some() && !hosts.is_empty() {
++                return Err(fail("both 'location' and 'brokers' given"));
++            }
++            if topic.is_some() && !name.is_empty() {
++                return Err(fail("both 'location' and 'topic' given"));
++            }
++            brokers = brokers.or((!hosts.is_empty()).then(|| hosts.to_string()));
++            topic = topic.or((!name.is_empty()).then(|| name.to_string()));
++        }
++        let brokers = brokers.ok_or_else(|| fail("no 'brokers'"))?;
++        let topic = topic.ok_or_else(|| fail("no 'topic'"))?;
++        let legal = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
++        if !topic.chars().all(legal) {
++            return Err(fail(&format!("'{topic}' is no topic's name")));
++        }
++        let config = self.config.into_iter().map(|(name, value)| {
++            let text = match value {
++                Json::String(text) => text,
++                other => other.to_string(),
++            };
++            (name, text)
++        });
++        Ok((Cluster::new(brokers, config.collect()), topic))
++    }
++}
++
++impl Package for Kafka {
++    fn manifest(&self) -> Manifest {
++        Manifest::new("kafka", "Kafka topics")
++            .schemes(&["kafka"])
++            .option(
++                "location",
++                "kafka://broker[,broker]/topic, in place of the next two",
++            )
++            .option("brokers", "host:port, several with commas")
++            .option("topic", "the topic")
++            .option(
++                "config",
++                "more client options by name, as security.protocol",
++            )
++            .option(
++                "format",
++                "json (default), text or debezium; writing also changes",
++            )
++            .option(
++                "type",
++                "reading: the type of each value, written in NQL; else dynamic",
++            )
++            .option("from", "reading: beginning (default) or latest")
++            .option(
++                "record",
++                "reading: true makes rows of key, value, partition, offset, time, headers",
++            )
++            .option(
++                "key_type",
++                "reading with record: the key's type, as JSON; else text",
++            )
++            .option("follow", "reading: wait for new records")
++            .option(
++                "key",
++                "the fields that make a record's key; reading debezium, that name a row",
++            )
++            .option("name", "keeping: what names the replica; default nq.TOPIC")
++            .option("partitions", "writing: of a topic that is made; default 1")
++            .option(
++                "atomic",
++                "writing: false sends each record as it comes, not all in one transaction",
++            )
++            .writes()
++    }
++
++    fn open(&self, options: Options, context: &Context) -> Result<Source> {
++        read::open(options.parse()?, context)
++    }
++
++    fn create(&self, options: Options) -> Result<Box<dyn Writer>> {
++        Ok(Box::new(write::TopicWriter::new(options.parse()?)?))
++    }
++
++    fn keep(&self, options: Options) -> Result<Box<dyn Replica>> {
++        Ok(Box::new(replica::TopicReplica::new(options.parse()?)?))
++    }
++}
++
++/// The format written, `json` where none is.
++pub(crate) fn written(format: Option<Format>) -> Result<Format> {
++    match format.unwrap_or(Format::Json) {
++        Format::Text => Err(PackageError::new("options: 'text' is only read")),
++        format => Ok(format),
++    }
++}
+diff --git a/rust/crates/nql-kafka/src/progress.rs b/rust/crates/nql-kafka/src/progress.rs
+new file mode 100644
+index 0000000..85b925a
+--- /dev/null
++++ b/rust/crates/nql-kafka/src/progress.rs
+@@ -0,0 +1,229 @@
++//! Producing records, with transactions, and reading back what a topic holds.
++
++use std::collections::HashMap;
++use std::sync::{Arc, Mutex};
++use std::time::{Duration, Instant};
++
++use nql::package::{PackageError, Result};
++use rdkafka::consumer::{BaseConsumer, Consumer};
++use rdkafka::error::{KafkaError, RDKafkaErrorCode};
++use rdkafka::message::Message;
++use rdkafka::producer::{BaseProducer, BaseRecord, DeliveryResult, Producer, ProducerContext};
++use rdkafka::{ClientContext, Offset, TopicPartitionList};
++
++use crate::client::{passing, Cluster, TIMEOUT};
++
++/// How long a transaction may take to end.
++const END: Duration = Duration::from_secs(60);
++/// How long an open transaction of another writer is waited for.
++const SETTLE: Duration = Duration::from_secs(90);
++
++/// The first record the broker did not take.
++#[derive(Default, Clone)]
++struct Report(Arc<Mutex<Option<KafkaError>>>);
++
++impl ClientContext for Report {}
++
++impl ProducerContext for Report {
++    type DeliveryOpaque = ();
++
++    fn delivery(&self, result: &DeliveryResult<'_>, _opaque: ()) {
++        if let Err((error, _)) = result {
++            let mut first = self.0.lock().expect("the report");
++            first.get_or_insert_with(|| error.clone());
++        }
++    }
++}
++
++pub(crate) struct Sender {
++    cluster: Cluster,
++    producer: BaseProducer<Report>,
++    report: Report,
++    transactions: bool,
++}
++
++impl Sender {
++    /// With `transaction`, its records are seen only once committed, and no
++    /// other producer of this id can commit after it starts.
++    pub fn new(cluster: &Cluster, transaction: Option<&str>) -> Result<Sender> {
++        // A transaction that starts as the last one ends is asked for again
++        // after the backoff.
++        let mut options = cluster.options(&[("linger.ms", "5"), ("retry.backoff.ms", "5")]);
++        // Keys go to the partitions Java clients would put them in.
++        options
++            .set("partitioner", "murmur2_random")
++            .set("enable.idempotence", "true");
++        if let Some(id) = transaction {
++            options.set("transactional.id", id);
++        }
++        let report = Report::default();
++        let producer: BaseProducer<Report> = options
++            .create_with_context(report.clone())
++            .map_err(|e| cluster.failed(e))?;
++        let sender = Sender {
++            cluster: cluster.clone(),
++            producer,
++            report,
++            transactions: transaction.is_some(),
++        };
++        if sender.transactions {
++            sender
++                .producer
++                .init_transactions(END)
++                .map_err(|e| sender.failed(e))?;
++        }
++        Ok(sender)
++    }
++
++    fn failed(&self, error: KafkaError) -> PackageError {
++        // A fatal error is why whatever failed after it did.
++        let fatal = self.producer.client().fatal_error().map(|(code, _)| code);
++        match fatal.or_else(|| error.rdkafka_error_code()) {
++            Some(
++                RDKafkaErrorCode::Fenced
++                | RDKafkaErrorCode::ProducerFenced
++                | RDKafkaErrorCode::InvalidProducerEpoch,
++            ) => self
++                .cluster
++                .failed("another writer has taken the replica over"),
++            _ => self.cluster.failed(error),
++        }
++    }
++
++    pub fn begin(&self) -> Result<()> {
++        if !self.transactions {
++            return Ok(());
++        }
++        self.report.0.lock().expect("the report").take();
++        self.producer
++            .begin_transaction()
++            .map_err(|e| self.failed(e))
++    }
++
++    /// Serves delivery reports until every record is answered for. The
++    /// client's own flush waits a tenth of a second for each round of them.
++    fn drain(&self) {
++        let started = Instant::now();
++        while self.producer.in_flight_count() > 0 && started.elapsed() < END {
++            self.producer.poll(Duration::from_millis(1));
++        }
++    }
++
++    /// Sends what was written since `begin`, all of it or none.
++    pub fn commit(&self) -> Result<()> {
++        self.drain();
++        let done = match self.transactions {
++            true => self.producer.commit_transaction(END),
++            false => self.producer.flush(END),
++        };
++        done.map_err(|e| self.failed(e))?;
++        self.delivered()
++    }
++
++    pub fn abort(&self) {
++        if self.transactions {
++            // An abort wants the queue served first.
++            self.drain();
++            // Where this fails, the broker ends the transaction in time.
++            let _ = self.producer.abort_transaction(END);
++        }
++    }
++
++    fn delivered(&self) -> Result<()> {
++        match self.report.0.lock().expect("the report").clone() {
++            Some(error) => Err(self.failed(error)),
++            None => Ok(()),
++        }
++    }
++
++    /// Queues a record; no value is a tombstone.
++    pub fn send(
++        &self,
++        topic: &str,
++        partition: Option<i32>,
++        key: Option<&[u8]>,
++        value: Option<&[u8]>,
++    ) -> Result<()> {
++        let mut record: BaseRecord<'_, [u8], [u8]> = BaseRecord::to(topic);
++        (record.partition, record.key, record.payload) = (partition, key, value);
++        loop {
++            match self.producer.send(record) {
++                Ok(()) => break,
++                Err((KafkaError::MessageProduction(RDKafkaErrorCode::QueueFull), back)) => {
++                    record = back;
++                    self.producer.poll(Duration::from_millis(10));
++                }
++                Err((error, _)) => return Err(self.failed(error)),
++            }
++        }
++        self.producer.poll(Duration::ZERO);
++        self.delivered()
++    }
++}
++
++/// The latest value of each key of a topic, as compaction would leave it, of
++/// what was committed before now.
++pub(crate) fn contents(cluster: &Cluster, topic: &str) -> Result<HashMap<Vec<u8>, Vec<u8>>> {
++    let consumer = cluster.consumer()?;
++    let partitions = cluster.partitions(&consumer, topic)?;
++    let mut list = TopicPartitionList::new();
++    for &id in &partitions {
++        list.add_partition_offset(topic, id, Offset::Beginning)
++            .map_err(|e| cluster.failed(e))?;
++    }
++    settle(cluster, &consumer, topic, &partitions)?;
++    consumer.assign(&list).map_err(|e| cluster.failed(e))?;
++
++    let mut found = HashMap::new();
++    let mut ended = std::collections::HashSet::new();
++    let mut heard = Instant::now();
++    while ended.len() < partitions.len() {
++        match consumer.poll(Duration::from_millis(100)) {
++            None => {
++                if heard.elapsed() >= TIMEOUT {
++                    return Err(cluster.failed(format!("{topic}: the broker stopped answering")));
++                }
++                continue;
++            }
++            Some(Ok(record)) => {
++                ended.remove(&record.partition());
++                let Some(key) = record.key() else {
++                    continue;
++                };
++                match record.payload() {
++                    Some(value) => found.insert(key.to_vec(), value.to_vec()),
++                    None => found.remove(key),
++                };
++            }
++            Some(Err(KafkaError::PartitionEOF(id))) => {
++                ended.insert(id);
++            }
++            Some(Err(error)) if passing(&error) => {}
++            Some(Err(error)) => return Err(cluster.failed(error)),
++        }
++        heard = Instant::now();
++    }
++    Ok(found)
++}
++
++/// Waits until no open transaction hides records that are in the topic now: a
++/// read of committed records ends at the first one that is not.
++fn settle(
++    cluster: &Cluster,
++    committed: &BaseConsumer,
++    topic: &str,
++    partitions: &[i32],
++) -> Result<()> {
++    let any = cluster.consumer_at("read_uncommitted", "100")?;
++    let started = Instant::now();
++    for &id in partitions {
++        let (_, end) = cluster.watermarks(&any, topic, id)?;
++        while cluster.watermarks(committed, topic, id)?.1 < end {
++            if started.elapsed() >= SETTLE {
++                return Err(cluster.failed(format!("{topic}: a transaction stays open")));
++            }
++            std::thread::sleep(Duration::from_millis(20));
++        }
++    }
++    Ok(())
++}
+diff --git a/rust/crates/nql-kafka/src/read.rs b/rust/crates/nql-kafka/src/read.rs
+new file mode 100644
+index 0000000..4f20304
+--- /dev/null
++++ b/rust/crates/nql-kafka/src/read.rs
+@@ -0,0 +1,388 @@
++//! Opening a topic and reading it once.
++
++use std::collections::{BTreeMap, VecDeque};
++use std::time::Duration;
++
++use nql::package::prelude::*;
++use nql::package::{Result, RowChange, BATCH_ROWS};
++use nql_json::Decoder;
++use rdkafka::consumer::{BaseConsumer, Consumer};
++use rdkafka::error::KafkaError;
++use rdkafka::message::{Message, OwnedMessage};
++use rdkafka::{Offset, TopicPartitionList};
++use serde::Deserialize;
++
++use crate::client::{passing, Cluster, TIMEOUT};
++use crate::debezium::{key_names, Envelopes, Event};
++use crate::decode::{Decode, Format};
++use crate::feed::TopicLog;
++use crate::{Fields, From, Place};
++
++/// How long a wait goes on before the run is asked whether it is cancelled.
++const SLICE: Duration = Duration::from_millis(20);
++
++#[derive(Deserialize)]
++pub(crate) struct ReadOptions {
++    #[serde(flatten)]
++    place: Place,
++    format: Option<Format>,
++    #[serde(rename = "type")]
++    ty: Option<String>,
++    #[serde(default)]
++    from: From,
++    #[serde(default)]
++    record: bool,
++    key_type: Option<String>,
++    #[serde(default)]
++    follow: bool,
++    key: Option<Fields>,
++    #[serde(flatten)]
++    unknown: BTreeMap<String, serde_json::Value>,
++}
++
++pub(crate) fn open(options: ReadOptions, context: &Context) -> Result<Source> {
++    let fail = |message: &str| PackageError::new(format!("options: {message}"));
++    if let Some(name) = options.unknown.keys().next() {
++        return Err(fail(&format!("an unknown option '{name}' of a topic read")));
++    }
++    let (cluster, topic) = options.place.resolve()?;
++    let format = options.format.unwrap_or(Format::Json);
++    let ty = |text: &str| (context.parse_type)(text);
++    let dynamic = primitive(&PrimitiveType::new("dynamic"));
++    let text = primitive(&PrimitiveType::new("text"));
++    let value = match (format, &options.ty) {
++        (Format::Changes, _) => {
++            return Err(fail(
++                "'changes' is only written; read the topic as text into changes:-",
++            ))
++        }
++        (Format::Text, None) => text.clone(),
++        (Format::Text, Some(written)) => {
++            let given = ty(written)?;
++            let is_text = given
++                .kind
++                .as_primitive()
++                .is_some_and(|p| p.name() == "text");
++            if !is_text {
++                return Err(fail("'text' values are of type text or text?"));
++            }
++            given
++        }
++        (_, None) => dynamic,
++        (_, Some(written)) => ty(written)?,
++    };
++    if options.key_type.is_some() && !options.record {
++        return Err(fail("'key_type' is for 'record: true'"));
++    }
++    let record = match options.record {
++        false => None,
++        true => Some(match &options.key_type {
++            Some(written) => ty(written)?,
++            None => text,
++        }),
++    };
++
++    // The topic is there, and how many partitions it has.
++    let consumer = cluster.consumer()?;
++    let partitions = cluster.partitions(&consumer, &topic)?;
++
++    let events = match format {
++        Format::Debezium => {
++            if options.record || options.from == From::Latest {
++                return Err(fail(
++                    "'debezium' reads a whole table: no 'record' or 'from'",
++                ));
++            }
++            let key = match options.key {
++                Some(key) => key.names(),
++                None => first_key(&cluster, &consumer, &topic, &partitions)?,
++            };
++            Some(Envelopes::new(&value, key)?)
++        }
++        _ if options.key.is_some() => return Err(fail("reading, 'key' is for 'format: debezium'")),
++        _ => None,
++    };
++    let decode = Decode {
++        topic,
++        format,
++        value,
++        record,
++    };
++    let ty = list(decode.row_type());
++    let reader = TopicReader {
++        log: TopicLog {
++            cluster,
++            decode,
++            from: options.from,
++            events,
++        },
++        partitions: partitions.len(),
++        follow: options.follow,
++    };
++    Ok(Source::new(ty, reader))
++}
++
++/// The fields of the key of a first record, to name a table's rows by.
++fn first_key(
++    cluster: &Cluster,
++    consumer: &BaseConsumer,
++    topic: &str,
++    partitions: &[i32],
++) -> Result<Vec<String>> {
++    let missing = || {
++        PackageError::new(format!(
++            "options: give 'key', the fields that name a row of {topic}"
++        ))
++    };
++    for &partition in partitions {
++        let (low, high) = cluster.watermarks(consumer, topic, partition)?;
++        if low >= high {
++            continue;
++        }
++        let run = Run::new();
++        let mut part = PartRead::new(cluster, consumer, topic, partition, low, high, &run)?;
++        let records = part.records(1)?;
++        let Some(key) = records.first().and_then(|r| r.key()) else {
++            continue;
++        };
++        return key_names(key).ok_or_else(missing);
++    }
++    Err(missing())
++}
++
++/// The records of one partition between two offsets.
++struct PartRead<'a> {
++    cluster: &'a Cluster,
++    consumer: &'a BaseConsumer,
++    end: i64,
++    done: bool,
++    run: &'a Run,
++}
++
++impl<'a> PartRead<'a> {
++    fn new(
++        cluster: &'a Cluster,
++        consumer: &'a BaseConsumer,
++        topic: &str,
++        partition: i32,
++        start: i64,
++        end: i64,
++        run: &'a Run,
++    ) -> Result<PartRead<'a>> {
++        assign(cluster, consumer, topic, partition, start)?;
++        Ok(PartRead {
++            cluster,
++            consumer,
++            end,
++            done: start >= end,
++            run,
++        })
++    }
++
++    /// Up to `max` more records; none once the end is reached.
++    fn records(&mut self, max: usize) -> Result<Vec<OwnedMessage>> {
++        let mut records = Vec::new();
++        while !self.done && records.len() < max {
++            if self.run.is_cancelled() {
++                return Err(PackageError::cancelled());
++            }
++            match self.consumer.poll(SLICE) {
++                None => {}
++                Some(Ok(record)) if record.offset() >= self.end => self.done = true,
++                Some(Ok(record)) => {
++                    self.done = record.offset() + 1 >= self.end;
++                    records.push(record.detach());
++                }
++                // What is left of the range holds no records.
++                Some(Err(KafkaError::PartitionEOF(_))) => self.done = true,
++                Some(Err(error)) if passing(&error) => {}
++                Some(Err(error)) => return Err(self.cluster.failed(error)),
++            }
++        }
++        Ok(records)
++    }
++}
++
++fn assign(
++    cluster: &Cluster,
++    consumer: &BaseConsumer,
++    topic: &str,
++    partition: i32,
++    start: i64,
++) -> Result<()> {
++    let mut list = TopicPartitionList::new();
++    list.add_partition_offset(topic, partition, Offset::Offset(start))
++        .map_err(|e| cluster.failed(e))?;
++    consumer.assign(&list).map_err(|e| cluster.failed(e))
++}
++
++/// The records of every partition in turn, as far as the topic went when the
++/// read began.
++struct Scan {
++    cluster: Cluster,
++    topic: String,
++    consumer: BaseConsumer,
++    /// The partitions still to read: number, first offset, end.
++    left: VecDeque<(i32, i64, i64)>,
++    reading: Option<(i64, bool)>,
++    run: Run,
++}
++
++impl Scan {
++    fn new(log: &TopicLog, run: &Run) -> Result<Scan> {
++        let consumer = log.cluster.consumer_at("read_committed", "10")?;
++        // A broker answers for metadata before the first fetch.
++        consumer
++            .fetch_metadata(Some(&log.decode.topic), TIMEOUT)
++            .map_err(|e| log.cluster.failed(e))?;
++        let left = log.offsets(&consumer, None)?.into();
++        Ok(Scan {
++            cluster: log.cluster.clone(),
++            topic: log.decode.topic.clone(),
++            consumer,
++            left,
++            reading: None,
++            run: run.clone(),
++        })
++    }
++
++    /// The next records; none at the end.
++    fn records(&mut self) -> Result<Vec<OwnedMessage>> {
++        loop {
++            let (end, done) = match self.reading {
++                Some(reading) => reading,
++                None => {
++                    let Some((partition, start, end)) = self.left.pop_front() else {
++                        return Ok(Vec::new());
++                    };
++                    assign(&self.cluster, &self.consumer, &self.topic, partition, start)?;
++                    (end, start >= end)
++                }
++            };
++            let mut part = PartRead {
++                cluster: &self.cluster,
++                consumer: &self.consumer,
++                end,
++                done,
++                run: &self.run,
++            };
++            let records = part.records(BATCH_ROWS)?;
++            self.reading = (!part.done).then_some((end, false));
++            if !records.is_empty() {
++                return Ok(records);
++            }
++        }
++    }
++}
++
++struct TopicReader {
++    log: TopicLog,
++    partitions: usize,
++    follow: bool,
++}
++
++impl Reader for TopicReader {
++    fn read(&self, _keys: &[Key], _request: &Request, run: &Run) -> Result<Batches> {
++        if let Some(events) = &self.log.events {
++            if self.follow {
++                return Err(PackageError::new(
++                    "a table of change events is not followed by a read",
++                ));
++            }
++            return Ok(Batches::of_rows(table(&self.log, events, run)?));
++        }
++        let mut decoder = Decoder::default();
++        let decode = self.log.decode.clone();
++        if self.follow {
++            let mut commits = self.log.follow(None, run)?;
++            let forever = std::iter::from_fn(move || loop {
++                match commits.next(Duration::from_millis(200)) {
++                    Err(error) => return Some(Err(error)),
++                    Ok(commit) => {
++                        let rows: Vec<Value> = commit
++                            .changes
++                            .into_iter()
++                            .flat_map(|(_, change)| match change {
++                                TableChange::Append { rows, .. } => rows,
++                                _ => Vec::new(),
++                            })
++                            .map(|(_, row)| row)
++                            .collect();
++                        if !rows.is_empty() {
++                            return Some(Ok(Batch::of_rows(rows)));
++                        }
++                    }
++                }
++            });
++            return Ok(Batches::new(forever));
++        }
++        let mut scan = Scan::new(&self.log, run)?;
++        let mut failed = false;
++        Ok(Batches::new(std::iter::from_fn(move || {
++            if failed {
++                return None;
++            }
++            match scan.records() {
++                Ok(records) if records.is_empty() => None,
++                Ok(records) => {
++                    let rows = records.iter().map(|r| decode.row(&mut decoder, r));
++                    Some(Ok(Batch::of_rows(rows.collect())))
++                }
++                Err(error) => {
++                    failed = true;
++                    Some(Err(error))
++                }
++            }
++        })))
++    }
++
++    fn feed(&self) -> Option<Feed> {
++        Some(self.log.feed(self.partitions))
++    }
++
++    fn describe(&self, _request: &Request) -> String {
++        let follow = if self.follow { ", followed" } else { "" };
++        format!(
++            "kafka {}/{}{follow}",
++            self.log.cluster.brokers, self.log.decode.topic
++        )
++    }
++}
++
++/// The table the change events give, its rows in the order of their keys.
++fn table(log: &TopicLog, events: &Envelopes, run: &Run) -> Result<Vec<Value>> {
++    let key_of = |row: &Value| {
++        let Value::Struct(fields) = row else {
++            unreachable!("an event's row is a struct");
++        };
++        let values: Vec<&Value> = events.places.iter().map(|&at| &fields[at]).collect();
++        Id::of(&values)
++    };
++    let mut rows = BTreeMap::new();
++    let mut decoder = Decoder::default();
++    let mut scan = Scan::new(log, run)?;
++    loop {
++        let records = scan.records()?;
++        if records.is_empty() {
++            return Ok(rows.into_values().collect());
++        }
++        for record in &records {
++            match events.event(&mut decoder, record)? {
++                Event::Row(RowChange::Insert(row)) => {
++                    rows.insert(key_of(&row), row);
++                }
++                Event::Row(RowChange::Update { before, after }) => {
++                    if let Some(before) = before {
++                        rows.remove(&key_of(&before));
++                    }
++                    rows.insert(key_of(&after), after);
++                }
++                Event::Row(RowChange::Delete(row)) => {
++                    rows.remove(&key_of(&row));
++                }
++                Event::Clear => rows.clear(),
++                Event::Nothing => {}
++            }
++        }
++    }
++}
+diff --git a/rust/crates/nql-kafka/src/replica.rs b/rust/crates/nql-kafka/src/replica.rs
+new file mode 100644
+index 0000000..fdf63b4
+--- /dev/null
++++ b/rust/crates/nql-kafka/src/replica.rs
+@@ -0,0 +1,362 @@
++//! A value kept current in a topic, exactly once.
++//!
++//! Each change and the positions it brings the value up to are one transaction:
++//! the records, and the positions under the replica's name in the compacted
++//! topic `nq-positions`. The name is also the transactional id, so starting a
++//! replica stops an older one of the name from committing.
++//!
++//! Rows that only come are records of their own. A value that changes is an
++//! upsert topic: one key per row, its latest value, a tombstone once the row is
++//! gone. Since a change names only what changed, the rows are held in memory.
++
++use std::collections::{BTreeMap, HashMap};
++use std::sync::Arc;
++use std::time::{SystemTime, UNIX_EPOCH};
++
++use nql::change::{Change, Entry, Held, Key as Id};
++use nql::package::prelude::*;
++use nql::package::Result;
++use nql::types::syntax::type_syntax;
++use nql::types::value::Object;
++use nql_changes::Encoder;
++use nql_json::{to_json, Decoder, Style};
++use serde::Deserialize;
++
++use crate::client::Cluster;
++use crate::debezium::envelope;
++use crate::decode::Format;
++use crate::progress::{contents, Sender};
++use crate::write::{rows_of, RecordKey};
++use crate::{written, Fields, Place};
++
++/// Where replicas keep their positions.
++const POSITIONS: &str = "nq-positions";
++
++#[derive(Deserialize)]
++pub(crate) struct KeepOptions {
++    #[serde(flatten)]
++    place: Place,
++    format: Option<Format>,
++    key: Option<Fields>,
++    name: Option<String>,
++    partitions: Option<i32>,
++    #[serde(flatten)]
++    unknown: BTreeMap<String, serde_json::Value>,
++}
++
++pub(crate) struct TopicReplica {
++    pub cluster: Cluster,
++    pub topic: String,
++    pub format: Format,
++    key: Option<Vec<String>>,
++    pub name: String,
++    partitions: i32,
++    open: Option<Open>,
++    pub records: u64,
++}
++
++pub(crate) struct Open {
++    pub sender: Sender,
++    ty: NqlType,
++    pub list: bool,
++    pub row: NqlType,
++    pub key: Option<RecordKey>,
++    pub mode: Mode,
++    /// The positions last committed.
++    at: Value,
++}
++
++pub(crate) enum Mode {
++    /// Rows only come.
++    Append,
++    Upsert(Upsert),
++    Changes(Encoder),
++}
++
++/// The rows as the topic holds them.
++#[derive(Default)]
++pub(crate) struct Upsert {
++    pub value: Option<Held>,
++    /// Which row has each record key.
++    pub taken: HashMap<Vec<u8>, Id>,
++}
++
++pub(crate) fn dynamic() -> NqlType {
++    primitive(&PrimitiveType::new("dynamic"))
++}
++
++fn object(entries: Vec<(&str, Value)>) -> Value {
++    let entries = entries.into_iter().map(|(k, v)| (Arc::<str>::from(k), v));
++    Value::Object(Arc::new(Object::from_pairs(entries)))
++}
++
++fn now() -> u128 {
++    let time = SystemTime::now().duration_since(UNIX_EPOCH);
++    time.map_or(0, |t| t.as_millis())
++}
++
++impl TopicReplica {
++    pub fn new(options: KeepOptions) -> Result<TopicReplica> {
++        if let Some(name) = options.unknown.keys().next() {
++            return Err(PackageError::new(format!(
++                "options: an unknown option '{name}' of a topic kept current"
++            )));
++        }
++        let format = written(options.format)?;
++        let (cluster, topic) = options.place.resolve()?;
++        Ok(TopicReplica {
++            name: options.name.unwrap_or_else(|| format!("nq.{topic}")),
++            key: options.key.map(Fields::names),
++            partitions: options.partitions.unwrap_or(1),
++            cluster,
++            topic,
++            format,
++            open: None,
++            records: 0,
++        })
++    }
++
++    pub(crate) fn open(&mut self) -> &mut Open {
++        self.open.as_mut().expect("begin was called")
++    }
++
++    /// The record key of a row of a list that changes.
++    pub(crate) fn key_of(open: &Open, id: &Id, row: &Value) -> Vec<u8> {
++        if let Some(key) = &open.key {
++            return key.of(row);
++        }
++        let mut parts = id.decode();
++        let key = match parts.len() {
++            1 => parts.remove(0),
++            _ => Value::List(parts),
++        };
++        to_json(&dynamic(), &key, Style::Compact).into_bytes()
++    }
++
++    /// Writes the record of a row, or its removal.
++    pub(crate) fn record(
++        &mut self,
++        key: Option<&[u8]>,
++        before: Option<&Value>,
++        after: Option<&Value>,
++        snapshot: bool,
++    ) -> Result<()> {
++        let (topic, name, debezium) = (
++            self.topic.clone(),
++            self.name.clone(),
++            self.format == Format::Debezium,
++        );
++        let open = self.open();
++        let json = |row: &Value| to_json(&open.row, row, Style::Compact);
++        let (before, after) = (before.map(json), after.map(json));
++        let value = match debezium {
++            false => after.clone(),
++            true => {
++                let op = match (&before, &after) {
++                    (_, None) => 'd',
++                    _ if snapshot => 'r',
++                    (None, _) => 'c',
++                    _ => 'u',
++                };
++                let (before, after) = (before.as_deref(), after.as_deref());
++                Some(envelope(before, after, op, &name, now()))
++            }
++        };
++        let value = value.as_deref().map(str::as_bytes);
++        open.sender.send(&topic, None, key, value)?;
++        // A removed row's event is followed by a tombstone, for compaction.
++        if debezium && after.is_none() && key.is_some() {
++            open.sender.send(&topic, None, key, None)?;
++        }
++        self.records += 1;
++        Ok(())
++    }
++
++    /// Writes the positions and ends the transaction begun.
++    fn commit(&mut self, at: &Positions) -> Result<()> {
++        let (topic, name) = (self.topic.clone(), self.name.clone());
++        let open = self.open();
++        let mut stored = vec![
++            ("topic", Value::Text(topic.into())),
++            ("type", Value::Text(type_syntax(&open.ty).into())),
++            ("at", at.clone()),
++        ];
++        if let Mode::Changes(encoder) = &open.mode {
++            stored.push(("next", Value::Int(encoder.next_number() as i64)));
++        }
++        let stored = to_json(&dynamic(), &object(stored), Style::Compact);
++        let (key, value) = (Some(name.as_bytes()), Some(stored.as_bytes()));
++        open.sender.send(POSITIONS, None, key, value)?;
++        open.sender.commit()?;
++        open.at = at.clone();
++        Ok(())
++    }
++
++    /// Runs `write` and commits it with the positions, all or nothing.
++    fn transaction(
++        &mut self,
++        at: &Positions,
++        write: impl FnOnce(&mut TopicReplica) -> Result<()>,
++    ) -> Result<()> {
++        self.open().sender.begin()?;
++        let done = write(self).and_then(|()| self.commit(at));
++        if done.is_err() {
++            self.open().sender.abort();
++        }
++        done
++    }
++
++    /// Writes the lines of a log of changes, one a record, in order.
++    fn lines(&mut self, lines: Vec<String>) -> Result<()> {
++        let topic = self.topic.clone();
++        for line in lines {
++            let line = line.trim_end().as_bytes();
++            self.open().sender.send(&topic, Some(0), None, Some(line))?;
++            self.records += 1;
++        }
++        Ok(())
++    }
++
++    /// Writes the rows a change brings, where rows only come.
++    fn append(&mut self, change: &Change) -> Result<()> {
++        let refused = || PackageError::new("kafka: rows that only come have changed");
++        let Change::List(list) = change else {
++            return Err(refused());
++        };
++        for (_, entry) in list.entries() {
++            let Entry::Insert { value, .. } = entry else {
++                return Err(refused());
++            };
++            let row = value.to_value();
++            let key = self.open().key.as_ref().map(|key| key.of(&row));
++            self.record(key.as_deref(), None, Some(&row), false)?;
++        }
++        Ok(())
++    }
++}
++
++impl Replica for TopicReplica {
++    fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>> {
++        let (list, row) = rows_of(&shape.ty);
++        let changes = self.format == Format::Changes;
++        let append = shape.grows && list && !changes;
++
++        // What makes a record's key: the option, else what names a row.
++        let names = self.key.clone().or_else(|| shape.key.clone());
++        let names = names.filter(|_| list && !changes);
++        let names = names.filter(|_| !append || self.key.is_some());
++        let key = names.map(|n| RecordKey::new(&row, &n)).transpose()?;
++
++        // Stops an older replica of this name before reading what it wrote.
++        let sender = Sender::new(&self.cluster, Some(&self.name))?;
++        let upsert = !append && !changes;
++        self.cluster
++            .ensure_topic(&self.topic, self.partitions, upsert)?;
++        self.cluster.ensure_topic(POSITIONS, 1, true)?;
++        let stored = contents(&self.cluster, POSITIONS)?.remove(self.name.as_bytes());
++        let stored = stored.map(|bytes| {
++            let stored = Decoder::default().decode(&bytes, &dynamic(), POSITIONS);
++            match stored {
++                Ok(Value::Object(stored)) => Ok(stored),
++                _ => Err(self.cluster.failed("positions that cannot be read")),
++            }
++        });
++        let stored = stored.transpose()?;
++
++        let mut at = None;
++        let mut next = None;
++        if let Some(stored) = &stored {
++            let is = |name: &str, text: &str| matches!(stored.get(name), Some(Value::Text(t)) if &**t == text);
++            if !is("topic", &self.topic) || !is("type", &type_syntax(&shape.ty)) {
++                return Err(self.cluster.failed(format!(
++                    "the replica '{}' has positions of another topic or type; \
++                     give another 'name'",
++                    self.name
++                )));
++            }
++            at = stored.get("at").cloned();
++            next = stored.get("next").cloned();
++        }
++
++        let mode = if changes {
++            let from = match (next, &at) {
++                (Some(Value::Int(n)), Some(at)) => Some((n as u64, at.clone())),
++                _ => None,
++            };
++            let header = from.is_none();
++            let encoder = Encoder::new(&shape.ty, from);
++            if header {
++                sender.begin()?;
++                let line = encoder.header();
++                let line = line.trim_end().as_bytes();
++                sender.send(&self.topic, Some(0), None, Some(line))?;
++                sender.commit()?;
++            }
++            Mode::Changes(encoder)
++        } else if append {
++            Mode::Append
++        } else {
++            Mode::Upsert(Upsert::default())
++        };
++        self.open = Some(Open {
++            sender,
++            ty: shape.ty.clone(),
++            list,
++            row,
++            key,
++            mode,
++            at: at.clone().unwrap_or_else(|| object(Vec::new())),
++        });
++        Ok(at)
++    }
++
++    fn resume(&mut self, value: &Held, _at: &Positions) -> Result<()> {
++        if let Mode::Upsert(_) = self.open().mode {
++            self.index(value)?;
++        }
++        Ok(())
++    }
++
++    fn reset(&mut self, value: &Held, at: &Positions) -> Result<()> {
++        self.transaction(at, |replica| match &mut replica.open().mode {
++            Mode::Changes(encoder) => {
++                let lines = encoder.set(value, at)?;
++                replica.lines(lines)
++            }
++            Mode::Upsert(_) => replica.replace(value),
++            Mode::Append => {
++                let Held::List(rows) = value else {
++                    return Err(PackageError::new("kafka: rows that only come are a list"));
++                };
++                for row in rows.values() {
++                    let row = row.to_value();
++                    let key = replica.open().key.as_ref().map(|key| key.of(&row));
++                    replica.record(key.as_deref(), None, Some(&row), true)?;
++                }
++                Ok(())
++            }
++        })
++    }
++
++    fn apply(&mut self, change: Option<&Change>, at: &Positions) -> Result<()> {
++        if change.is_none() && *at == self.open().at {
++            return Ok(());
++        }
++        self.transaction(at, |replica| match &mut replica.open().mode {
++            Mode::Changes(encoder) => {
++                let lines = encoder.change(change, at).into_iter().collect();
++                replica.lines(lines)
++            }
++            Mode::Upsert(_) => change.map_or(Ok(()), |change| replica.upsert(change)),
++            Mode::Append => change.map_or(Ok(()), |change| replica.append(change)),
++        })
++    }
++
++    fn finish(&mut self) -> Result<Written> {
++        self.open = None;
++        Ok(Written {
++            rows: self.records,
++            to: Some(format!("kafka://{}/{}", self.cluster.brokers, self.topic)),
++        })
++    }
++}
+diff --git a/rust/crates/nql-kafka/src/tail.rs b/rust/crates/nql-kafka/src/tail.rs
+new file mode 100644
+index 0000000..6f3946c
+--- /dev/null
++++ b/rust/crates/nql-kafka/src/tail.rs
+@@ -0,0 +1,246 @@
++//! The records of a topic's partitions as they come, the partition that is
++//! furthest behind first, so that none runs far ahead while catching up.
++
++use std::collections::VecDeque;
++use std::time::{Duration, Instant};
++
++use nql::package::{PackageError, Result, Run};
++use rdkafka::consumer::{BaseConsumer, Consumer};
++use rdkafka::error::KafkaError;
++use rdkafka::message::{Message, OwnedMessage};
++use rdkafka::{Offset, TopicPartitionList};
++
++use crate::client::{passing, Cluster};
++
++/// A partition with this many records at hand is not fetched for a while.
++const HIGH: usize = 40_000;
++const LOW: usize = 20_000;
++/// How many records are taken in before the next are handed out.
++const ROUND: usize = 10_000;
++/// How far in record time one partition may run ahead of another.
++const SLACK_MS: i64 = 1_000;
++/// A partition that gives nothing this long no longer holds the others back.
++const STALL: Duration = Duration::from_secs(5);
++/// How often new partitions are looked for.
++const REFRESH: Duration = Duration::from_secs(2);
++/// How long a wait goes on before the run is asked whether it is cancelled.
++const SLICE: Duration = Duration::from_millis(20);
++
++struct Part {
++    id: i32,
++    /// The offset to go on from: after the last record taken.
++    next: i64,
++    /// Nothing more was there when last looked.
++    end: bool,
++    records: VecDeque<OwnedMessage>,
++    /// The time of the last record taken.
++    time: i64,
++    paused: bool,
++    /// Since when it is waited for.
++    waited: Option<Instant>,
++}
++
++impl Part {
++    fn new(id: i32, next: i64) -> Part {
++        Part {
++            id,
++            next,
++            end: false,
++            records: VecDeque::new(),
++            time: i64::MIN,
++            paused: false,
++            waited: None,
++        }
++    }
++}
++
++pub(crate) struct Tail {
++    cluster: Cluster,
++    topic: String,
++    consumer: BaseConsumer,
++    parts: Vec<Part>,
++    refreshed: Instant,
++    run: Run,
++}
++
++fn time_of(record: &OwnedMessage) -> i64 {
++    record.timestamp().to_millis().unwrap_or(0)
++}
++
++impl Tail {
++    /// Reads each partition of `starts` from its offset.
++    pub fn new(
++        cluster: Cluster,
++        topic: &str,
++        consumer: BaseConsumer,
++        starts: &[(i32, i64)],
++        run: Run,
++    ) -> Result<Tail> {
++        let tail = Tail {
++            parts: starts.iter().map(|&(id, at)| Part::new(id, at)).collect(),
++            topic: topic.to_string(),
++            refreshed: Instant::now(),
++            cluster,
++            consumer,
++            run,
++        };
++        let list = tail.list(starts)?;
++        tail.consumer
++            .assign(&list)
++            .map_err(|e| tail.cluster.failed(e))?;
++        Ok(tail)
++    }
++
++    fn list(&self, starts: &[(i32, i64)]) -> Result<TopicPartitionList> {
++        let mut list = TopicPartitionList::new();
++        for &(id, at) in starts {
++            list.add_partition_offset(&self.topic, id, Offset::Offset(at))
++                .map_err(|e| self.cluster.failed(e))?;
++        }
++        Ok(list)
++    }
++
++    /// The next offset of each partition.
++    pub fn offsets(&self) -> impl Iterator<Item = (i32, i64)> + '_ {
++        self.parts.iter().map(|p| (p.id, p.next))
++    }
++
++    /// Whether all that was there has been taken.
++    pub fn caught_up(&self) -> bool {
++        self.parts.iter().all(|p| p.end && p.records.is_empty())
++    }
++
++    /// Up to `max` records of one partition; none where none came within `wait`.
++    pub fn take(&mut self, wait: Duration, max: usize) -> Result<Option<(i32, Vec<OwnedMessage>)>> {
++        let until = Instant::now() + wait;
++        let mut pause = Duration::ZERO;
++        loop {
++            if self.run.is_cancelled() {
++                return Err(PackageError::cancelled());
++            }
++            self.refresh()?;
++            self.fetch(pause)?;
++            if let Some(found) = self.behind() {
++                return Ok(Some(self.hand_out(found, max)?));
++            }
++            let left = until.saturating_duration_since(Instant::now());
++            if left.is_zero() {
++                return Ok(None);
++            }
++            pause = left.min(SLICE);
++        }
++    }
++
++    /// Takes in what the consumer has, waiting up to `wait` for the first.
++    fn fetch(&mut self, mut wait: Duration) -> Result<()> {
++        for _ in 0..ROUND {
++            let Some(polled) = self.consumer.poll(wait) else {
++                break;
++            };
++            wait = Duration::ZERO;
++            match polled {
++                Ok(record) => {
++                    let record = record.detach();
++                    let id = record.partition();
++                    let part = self.parts.iter_mut().find(|p| p.id == id);
++                    let part = part.expect("an assigned partition");
++                    part.end = false;
++                    part.records.push_back(record);
++                    if part.records.len() >= HIGH && !part.paused {
++                        part.paused = true;
++                        let list = self.list(&[(id, 0)])?;
++                        self.consumer
++                            .pause(&list)
++                            .map_err(|e| self.cluster.failed(e))?;
++                    }
++                }
++                Err(KafkaError::PartitionEOF(id)) => {
++                    if let Some(part) = self.parts.iter_mut().find(|p| p.id == id) {
++                        part.end = true;
++                    }
++                }
++                Err(error) if passing(&error) => {}
++                Err(error) => return Err(self.cluster.failed(format!("{}: {error}", self.topic))),
++            }
++        }
++        Ok(())
++    }
++
++    /// The partition whose first record at hand is oldest, unless one that may
++    /// hold an older one is still to be heard from.
++    fn behind(&mut self) -> Option<usize> {
++        let heads = self.parts.iter().enumerate();
++        let (found, time) = heads
++            .filter_map(|(at, p)| Some((at, time_of(p.records.front()?))))
++            .min_by_key(|(_, time)| *time)?;
++        let mut held = false;
++        for part in &mut self.parts {
++            let behind = part.records.is_empty() && !part.end;
++            if !behind || part.time.saturating_add(SLACK_MS) >= time {
++                part.waited = None;
++                continue;
++            }
++            let since = *part.waited.get_or_insert_with(Instant::now);
++            held |= since.elapsed() < STALL;
++        }
++        (!held).then_some(found)
++    }
++
++    /// The records of one partition up to where it runs ahead of the others.
++    fn hand_out(&mut self, at: usize, max: usize) -> Result<(i32, Vec<OwnedMessage>)> {
++        let others = self.parts.iter().enumerate().filter(|(i, _)| *i != at);
++        let limit = others
++            .filter_map(|(_, p)| Some(time_of(p.records.front()?)))
++            .min()
++            .map_or(i64::MAX, |time| time.saturating_add(SLACK_MS));
++        let part = &mut self.parts[at];
++        let mut records = Vec::new();
++        while records.len() < max {
++            let Some(head) = part.records.front() else {
++                break;
++            };
++            if time_of(head) > limit && !records.is_empty() {
++                break;
++            }
++            let record = part.records.pop_front().expect("a first record");
++            (part.next, part.time) = (record.offset() + 1, time_of(&record));
++            records.push(record);
++        }
++        let (id, resume) = (part.id, part.paused && part.records.len() < LOW);
++        if resume {
++            part.paused = false;
++            let list = self.list(&[(id, 0)])?;
++            self.consumer
++                .resume(&list)
++                .map_err(|e| self.cluster.failed(e))?;
++        }
++        Ok((id, records))
++    }
++
++    /// Takes up partitions the topic has got, from their start.
++    fn refresh(&mut self) -> Result<()> {
++        if self.refreshed.elapsed() < REFRESH {
++            return Ok(());
++        }
++        self.refreshed = Instant::now();
++        // A broker that is away for a moment is asked again later.
++        let Ok(found) = self.cluster.partitions(&self.consumer, &self.topic) else {
++            return Ok(());
++        };
++        let new: Vec<(i32, i64)> = found
++            .into_iter()
++            .filter(|id| self.parts.iter().all(|p| p.id != *id))
++            .map(|id| (id, 0))
++            .collect();
++        if new.is_empty() {
++            return Ok(());
++        }
++        let list = self.list(&new)?;
++        self.consumer
++            .incremental_assign(&list)
++            .map_err(|e| self.cluster.failed(e))?;
++        self.parts
++            .extend(new.iter().map(|&(id, at)| Part::new(id, at)));
++        Ok(())
++    }
++}
+diff --git a/rust/crates/nql-kafka/src/upsert.rs b/rust/crates/nql-kafka/src/upsert.rs
+new file mode 100644
+index 0000000..055bc1b
+--- /dev/null
++++ b/rust/crates/nql-kafka/src/upsert.rs
+@@ -0,0 +1,150 @@
++//! The rows an upsert topic holds: which record each is, and what a change
++//! writes.
++
++use std::collections::{HashMap, HashSet};
++
++use nql::change::{apply, Change, Entry, Held, Key as Id};
++use nql::package::prelude::*;
++use nql::package::Result;
++use nql_json::{to_json, Style};
++
++use crate::decode::Format;
++use crate::progress::contents;
++use crate::replica::{dynamic, Mode, TopicReplica};
++
++impl TopicReplica {
++    /// Takes `key` for the row `id`; an error where another row has it.
++    fn take(taken: &mut HashMap<Vec<u8>, Id>, key: &[u8], id: &Id) -> Result<()> {
++        match taken.insert(key.to_vec(), id.clone()) {
++            Some(other) if other != *id => Err(PackageError::new(format!(
++                "two rows have the record key {}",
++                String::from_utf8_lossy(key)
++            ))),
++            _ => Ok(()),
++        }
++    }
++
++    /// The rows of `value` by record key, and the value noted as held.
++    pub(crate) fn index(&mut self, value: &Held) -> Result<Vec<(Vec<u8>, Value)>> {
++        let open = self.open();
++        let rows: Vec<(Vec<u8>, Id, Value)> = match value {
++            Held::List(rows) if open.list => rows
++                .iter()
++                .map(|(id, _, row)| {
++                    let row = row.to_value();
++                    (Self::key_of(open, &id, &row), id, row)
++                })
++                .collect(),
++            // A value that is no list is one record, under the replica's name.
++            one => {
++                let key = to_json(
++                    &dynamic(),
++                    &Value::Text(self.name.as_str().into()),
++                    Style::Compact,
++                );
++                vec![(key.into_bytes(), Id::empty(), one.to_value())]
++            }
++        };
++        let mut taken = HashMap::new();
++        for (key, id, _) in &rows {
++            Self::take(&mut taken, key, id)?;
++        }
++        let Mode::Upsert(upsert) = &mut self.open().mode else {
++            unreachable!("only an upsert topic is indexed");
++        };
++        upsert.value = Some(value.clone());
++        upsert.taken = taken;
++        Ok(rows.into_iter().map(|(key, _, row)| (key, row)).collect())
++    }
++
++    /// Makes an upsert topic hold `value`: the records that differ, and a
++    /// tombstone for each key that is gone.
++    pub(crate) fn replace(&mut self, value: &Held) -> Result<()> {
++        let mut old = contents(&self.cluster, &self.topic)?;
++        for (key, row) in self.index(value)? {
++            let held = old.remove(&key);
++            let same = self.format == Format::Json && {
++                let row = to_json(&self.open().row, &row, Style::Compact);
++                held.as_deref() == Some(row.as_bytes())
++            };
++            if !same {
++                self.record(Some(&key), None, Some(&row), true)?;
++            }
++        }
++        let topic = self.topic.clone();
++        for key in old.into_keys() {
++            self.open().sender.send(&topic, None, Some(&key), None)?;
++            self.records += 1;
++        }
++        Ok(())
++    }
++
++    /// Writes the records of a change of the held rows.
++    pub(crate) fn upsert(&mut self, change: &Change) -> Result<()> {
++        let open = self.open();
++        let Mode::Upsert(upsert) = &mut open.mode else {
++            unreachable!("asked in this mode");
++        };
++        let old = upsert.value.take().ok_or_else(|| {
++            PackageError::new("kafka: the rows are not held: 'resume' was not called")
++        })?;
++        let new = apply(&old, change).map_err(|e| PackageError::new(e.to_string()))?;
++        let entries = match change {
++            Change::List(list) if open.list => list.entries(),
++            // The whole value was set, or is not a list.
++            _ => return self.replace(&new),
++        };
++        let (Held::List(before), Held::List(after)) = (&old, &new) else {
++            unreachable!("a list change of a list");
++        };
++
++        let mut gone = Vec::new();
++        let mut put = Vec::new();
++        for (id, entry) in entries {
++            let was = before.get(id).map(|row| {
++                let row = row.to_value();
++                (Self::key_of(self.open(), id, &row), row)
++            });
++            let is = match entry {
++                Entry::Remove => None,
++                // Moved only: a topic has no order.
++                Entry::Update { change: None, .. } => continue,
++                _ => after.get(id).map(|row| {
++                    let row = row.to_value();
++                    (Self::key_of(self.open(), id, &row), row)
++                }),
++            };
++            if let Some((old_key, row)) = &was {
++                if is.as_ref().is_none_or(|(key, _)| key != old_key) {
++                    gone.push((old_key.clone(), row.clone()));
++                }
++            }
++            if let Some((key, row)) = is {
++                let was = was.filter(|(old_key, _)| *old_key == key);
++                put.push((id.clone(), key, was.map(|(_, row)| row), row));
++            }
++        }
++
++        let Mode::Upsert(upsert) = &mut self.open().mode else {
++            unreachable!("as above");
++        };
++        for (key, _) in &gone {
++            upsert.taken.remove(key);
++        }
++        for (id, key, _, _) in &put {
++            Self::take(&mut upsert.taken, key, id)?;
++        }
++        upsert.value = Some(new);
++        // A key that another row takes over is not removed.
++        let kept: HashSet<&[u8]> = put.iter().map(|(_, key, _, _)| key.as_slice()).collect();
++        for (key, row) in &gone {
++            if !kept.contains(key.as_slice()) {
++                self.record(Some(key), Some(row), None, false)?;
++            }
++        }
++        for (_, key, was, row) in &put {
++            self.record(Some(key), was.as_ref(), Some(row), false)?;
++        }
++        Ok(())
++    }
++}
+diff --git a/rust/crates/nql-kafka/src/write.rs b/rust/crates/nql-kafka/src/write.rs
+new file mode 100644
+index 0000000..65bfc9d
+--- /dev/null
++++ b/rust/crates/nql-kafka/src/write.rs
+@@ -0,0 +1,171 @@
++//! A query's result written to a topic: each row one record.
++
++use std::collections::BTreeMap;
++
++use nql::package::prelude::*;
++use nql::package::Result;
++use nql::types::element::Kind;
++use nql_json::{to_json, Style};
++use serde::Deserialize;
++
++use crate::client::Cluster;
++use crate::decode::Format;
++use crate::progress::Sender;
++use crate::{written, Fields, Place};
++
++#[derive(Deserialize)]
++pub(crate) struct WriteOptions {
++    #[serde(flatten)]
++    place: Place,
++    format: Option<Format>,
++    key: Option<Fields>,
++    partitions: Option<i32>,
++    atomic: Option<bool>,
++    #[serde(flatten)]
++    unknown: BTreeMap<String, serde_json::Value>,
++}
++
++/// Which fields of a row make its record's key, and their type.
++#[derive(Clone)]
++pub(crate) struct RecordKey {
++    places: Vec<usize>,
++    ty: NqlType,
++}
++
++impl RecordKey {
++    pub fn new(row: &NqlType, names: &[String]) -> Result<RecordKey> {
++        let Kind::Struct(record) = &row.kind else {
++            return Err(PackageError::new(
++                "options: 'key' is of rows that are structs",
++            ));
++        };
++        let mut places = Vec::new();
++        let mut fields = Vec::new();
++        for name in names {
++            let place = record.field_index(name).ok_or_else(|| {
++                PackageError::new(format!("options: the rows have no field '{name}'"))
++            })?;
++            places.push(place);
++            fields.push(field(name, record.fields[place].ty.clone()));
++        }
++        Ok(RecordKey {
++            places,
++            ty: NqlType::structure(fields, false),
++        })
++    }
++
++    /// The key of a row, a JSON object of the key's fields.
++    pub fn of(&self, row: &Value) -> Vec<u8> {
++        let Value::Struct(fields) = row else {
++            return to_json(&self.ty, row, Style::Compact).into_bytes();
++        };
++        let key = self.places.iter().map(|&at| fields[at].clone()).collect();
++        to_json(&self.ty, &Value::Struct(key), Style::Compact).into_bytes()
++    }
++}
++
++/// Whether the value is a list, and the type of a row: of the value itself
++/// where it is not.
++pub(crate) fn rows_of(ty: &NqlType) -> (bool, NqlType) {
++    match &ty.kind {
++        Kind::List(list) => (true, (*list.item).clone()),
++        _ => (false, ty.clone()),
++    }
++}
++
++pub(crate) struct TopicWriter {
++    cluster: Cluster,
++    topic: String,
++    key: Option<Vec<String>>,
++    partitions: i32,
++    atomic: bool,
++    open: Option<Open>,
++}
++
++struct Open {
++    sender: Sender,
++    row: NqlType,
++    key: Option<RecordKey>,
++    rows: u64,
++}
++
++impl TopicWriter {
++    pub fn new(options: WriteOptions) -> Result<TopicWriter> {
++        let fail = |message: String| PackageError::new(format!("options: {message}"));
++        if let Some(name) = options.unknown.keys().next() {
++            return Err(fail(format!(
++                "an unknown option '{name}' of a topic written"
++            )));
++        }
++        if written(options.format)? != Format::Json {
++            return Err(fail("a result is written to a topic as json".to_string()));
++        }
++        let (cluster, topic) = options.place.resolve()?;
++        Ok(TopicWriter {
++            cluster,
++            topic,
++            key: options.key.map(Fields::names),
++            partitions: options.partitions.unwrap_or(1),
++            atomic: options.atomic.unwrap_or(true),
++            open: None,
++        })
++    }
++
++    fn open(&mut self) -> &mut Open {
++        self.open.as_mut().expect("begin was called")
++    }
++}
++
++impl Writer for TopicWriter {
++    fn begin(&mut self, ty: &NqlType) -> Result<()> {
++        let (_, row) = rows_of(ty);
++        let key = self.key.as_ref();
++        let key = key.map(|names| RecordKey::new(&row, names)).transpose()?;
++        self.cluster
++            .ensure_topic(&self.topic, self.partitions, false)?;
++        let id = format!("nq-write.{}.{}", std::process::id(), unique());
++        let sender = Sender::new(&self.cluster, self.atomic.then_some(id.as_str()))?;
++        sender.begin()?;
++        self.open = Some(Open {
++            sender,
++            row,
++            key,
++            rows: 0,
++        });
++        Ok(())
++    }
++
++    fn write(&mut self, rows: Vec<Value>) -> Result<()> {
++        let topic = self.topic.clone();
++        let open = self.open();
++        for row in rows {
++            let value = to_json(&open.row, &row, Style::Compact);
++            let key = open.key.as_ref().map(|key| key.of(&row));
++            open.sender
++                .send(&topic, None, key.as_deref(), Some(value.as_bytes()))?;
++            open.rows += 1;
++        }
++        Ok(())
++    }
++
++    fn finish(&mut self) -> Result<Written> {
++        let to = format!("kafka://{}/{}", self.cluster.brokers, self.topic);
++        let open = self.open();
++        open.sender.commit()?;
++        let rows = open.rows;
++        self.open = None;
++        Ok(Written { rows, to: Some(to) })
++    }
++
++    fn abort(&mut self) {
++        if let Some(open) = self.open.take() {
++            open.sender.abort();
++        }
++    }
++}
++
++/// A number no other writer of this process has had.
++fn unique() -> u128 {
++    let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
++    time.map_or(0, |t| t.as_nanos())
++}
+diff --git a/rust/crates/nql-kafka/tests/common/mod.rs b/rust/crates/nql-kafka/tests/common/mod.rs
+new file mode 100644
+index 0000000..5763ce4
+--- /dev/null
++++ b/rust/crates/nql-kafka/tests/common/mod.rs
+@@ -0,0 +1,174 @@
++//! A broker to test against: set `NQL_TEST_KAFKA=localhost:9092`
++//! (`tools/streaming/kafka.sh start`); without it the tests pass unrun.
++
++#![allow(dead_code)]
++
++use std::collections::BTreeMap;
++use std::time::{Duration, SystemTime, UNIX_EPOCH};
++
++use nql::package::prelude::*;
++use nql::session::Session;
++use rdkafka::admin::{AdminClient, AdminOptions, NewPartitions, NewTopic, TopicReplication};
++use rdkafka::client::DefaultClientContext;
++use rdkafka::producer::{BaseProducer, BaseRecord, Producer};
++use rdkafka::{ClientConfig, Offset, TopicPartitionList};
++
++pub fn brokers() -> Option<String> {
++    let brokers = std::env::var("NQL_TEST_KAFKA").ok();
++    if brokers.is_none() {
++        eprintln!("NQL_TEST_KAFKA is not set: not run");
++    }
++    brokers
++}
++
++/// A name no earlier run has used.
++pub fn unique(name: &str) -> String {
++    let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
++    format!("{name}-{}", time.as_nanos())
++}
++
++fn admin(brokers: &str) -> AdminClient<DefaultClientContext> {
++    ClientConfig::new()
++        .set("bootstrap.servers", brokers)
++        .create()
++        .unwrap()
++}
++
++pub fn create(brokers: &str, name: &str, partitions: i32) -> String {
++    let topic = unique(name);
++    let new = NewTopic::new(&topic, partitions, TopicReplication::Fixed(1));
++    let admin = admin(brokers);
++    let made = admin.create_topics([&new], &AdminOptions::new());
++    futures_executor::block_on(made).unwrap()[0]
++        .as_ref()
++        .unwrap();
++    topic
++}
++
++pub fn add_partitions(brokers: &str, topic: &str, total: usize) {
++    let new = NewPartitions::new(topic, total);
++    let admin = admin(brokers);
++    let made = admin.create_partitions([&new], &AdminOptions::new());
++    futures_executor::block_on(made).unwrap()[0]
++        .as_ref()
++        .unwrap();
++}
++
++/// Deletes the records of a partition before `offset`, as retention does.
++pub fn delete_records(brokers: &str, topic: &str, partition: i32, offset: i64) {
++    let mut list = TopicPartitionList::new();
++    list.add_partition_offset(topic, partition, Offset::Offset(offset))
++        .unwrap();
++    let admin = admin(brokers);
++    let done = admin.delete_records(&list, &AdminOptions::new());
++    futures_executor::block_on(done).unwrap();
++}
++
++pub struct Sent<'a> {
++    pub partition: i32,
++    pub key: Option<&'a str>,
++    pub value: Option<&'a str>,
++    pub time: i64,
++}
++
++pub fn sent(partition: i32, value: &str) -> Sent<'_> {
++    Sent {
++        partition,
++        key: None,
++        value: Some(value),
++        time: 1_700_000_000_000,
++    }
++}
++
++pub fn producer(brokers: &str, transaction: Option<&str>) -> BaseProducer {
++    let mut config = ClientConfig::new();
++    config.set("bootstrap.servers", brokers);
++    if let Some(id) = transaction {
++        config.set("transactional.id", id);
++    }
++    let producer: BaseProducer = config.create().unwrap();
++    if transaction.is_some() {
++        producer.init_transactions(Duration::from_secs(30)).unwrap();
++    }
++    producer
++}
++
++pub fn send(producer: &BaseProducer, topic: &str, record: &Sent) {
++    let mut out: BaseRecord<str, str> = BaseRecord::to(topic)
++        .partition(record.partition)
++        .timestamp(record.time);
++    (out.key, out.payload) = (record.key, record.value);
++    loop {
++        match producer.send(out) {
++            Ok(()) => return,
++            Err((_, back)) => {
++                out = back;
++                producer.poll(Duration::from_millis(10));
++            }
++        }
++    }
++}
++
++pub fn produce<'a>(brokers: &str, topic: &str, records: impl IntoIterator<Item = Sent<'a>>) {
++    let producer = producer(brokers, None);
++    for record in records {
++        send(&producer, topic, &record);
++        producer.poll(Duration::ZERO);
++    }
++    producer.flush(Duration::from_secs(30)).unwrap();
++}
++
++/// Opens a source of the kafka package, its types written in NQL.
++pub fn open(options: Options) -> nql::package::Result<Source> {
++    let session = Session::new();
++    let parse = |text: &str| {
++        session
++            .parse_type(text)
++            .map_err(|e| PackageError::new(e.message))
++    };
++    nql_kafka::package().open(options, &Context::new(&parse))
++}
++
++pub fn source(brokers: &str, topic: &str, options: Options) -> Source {
++    open(options.with("location", format!("kafka://{brokers}/{topic}"))).unwrap()
++}
++
++pub const NOW: Duration = Duration::from_millis(100);
++
++pub fn follow(source: &Source, from: Option<&Value>) -> Box<dyn Commits> {
++    let feed = source.reader.feed().unwrap();
++    let wanted = [Wanted {
++        table: feed.table.clone(),
++        fields: None,
++    }];
++    feed.log.open(&wanted, from, &Run::new()).unwrap()
++}
++
++/// Appended rows by id until caught up and `count` rows have come, each once;
++/// the last position.
++pub fn appended(commits: &mut dyn Commits, rows: &mut BTreeMap<Id, Value>, count: usize) -> Value {
++    let started = std::time::Instant::now();
++    loop {
++        let commit = commits.next(NOW).unwrap();
++        for (_, change) in commit.changes {
++            let TableChange::Append { rows: new, .. } = change else {
++                panic!("not an append: {change:?}");
++            };
++            for (id, row) in new {
++                assert!(rows.insert(id, row).is_none(), "a row came twice");
++            }
++        }
++        if commit.caught_up && rows.len() >= count {
++            return commit.position.unwrap();
++        }
++        assert!(
++            started.elapsed() < Duration::from_secs(60),
++            "{}",
++            rows.len()
++        );
++    }
++}
++
++pub fn read(source: &Source) -> Vec<Value> {
++    nql::package::testing::read(source).unwrap()
++}
+diff --git a/rust/crates/nql-kafka/tests/debezium.rs b/rust/crates/nql-kafka/tests/debezium.rs
+new file mode 100644
+index 0000000..af929c5
+--- /dev/null
++++ b/rust/crates/nql-kafka/tests/debezium.rs
+@@ -0,0 +1,118 @@
++mod common;
++
++use common::*;
++use nql::package::prelude::*;
++use nql::package::RowChange;
++
++const ROW: &str = "struct(id: int, name: text, note: text?)";
++
++fn row(id: i64, name: &str, note: Option<&str>) -> Value {
++    let note = note.map_or(Value::Null, |n| Value::Text(n.into()));
++    Value::Struct(vec![Value::Int(id), Value::Text(name.into()), note])
++}
++
++fn json(id: i64, name: &str, note: &str) -> String {
++    format!("{{\"id\":{id},\"name\":\"{name}\",\"note\":{note}}}")
++}
++
++#[test]
++fn events_are_a_table() {
++    let Some(brokers) = brokers() else { return };
++    let topic = create(&brokers, "cdc", 1);
++    let long = "n".repeat(5000);
++    let unavailable = "\"__debezium_unavailable_value\"";
++    let events: Vec<(i64, Option<String>)> = vec![
++        (
++            1,
++            event("null", &json(1, "ann", &format!("\"{long}\"")), "r"),
++        ),
++        (2, event("null", &json(2, "bob", "null"), "c")),
++        // The note was not sent: it is as before.
++        (
++            1,
++            event(
++                &json(1, "ann", "\"old\""),
++                &json(1, "anne", unavailable),
++                "u",
++            ),
++        ),
++        // No old row, as under a table's default replica identity.
++        (2, event("null", &json(2, "bo", "\"x\""), "u")),
++        (3, event("null", &json(3, "cy", "null"), "c")),
++        // A delete says which row by the record's key; then its tombstone.
++        (2, event("null", "null", "d")),
++        (2, None),
++        // A change of key: the old one goes, the new one comes.
++        (3, event(&json(3, "cy", "null"), "null", "d")),
++        (3, None),
++        (4, event("null", &json(4, "cy", "null"), "c")),
++    ];
++    let keys: Vec<String> = events
++        .iter()
++        .map(|(id, _)| format!("{{\"id\":{id}}}"))
++        .collect();
++    let records = events.iter().zip(&keys).map(|((_, value), key)| Sent {
++        key: Some(key),
++        value: value.as_deref(),
++        ..sent(0, "")
++    });
++    produce(&brokers, &topic, records);
++
++    let source = || {
++        let options = Options::new().with("format", "debezium").with("type", ROW);
++        source(&brokers, &topic, options)
++    };
++    assert_eq!(
++        read(&source()),
++        [row(1, "anne", Some("old")), row(4, "cy", None)]
++    );
++
++    let feed = source().reader.feed().unwrap();
++    assert_eq!(feed.names, Names::Fields(vec!["id".to_string()]));
++    assert!(!feed.grows);
++    let mut commits = follow(&source(), None);
++    let mut changes = Vec::new();
++    loop {
++        let commit = commits.next(NOW).unwrap();
++        for (_, change) in commit.changes {
++            match change {
++                TableChange::Rows(rows) => changes.extend(rows),
++                other => panic!("{other:?}"),
++            }
++        }
++        if commit.caught_up {
++            break;
++        }
++    }
++    let kinds: String = changes
++        .iter()
++        .map(|change| match change {
++            RowChange::Insert(_) => 'i',
++            RowChange::Update {
++                before: Some(_), ..
++            } => 'u',
++            RowChange::Update { before: None, .. } => 'U',
++            RowChange::Delete(_) => 'd',
++        })
++        .collect();
++    assert_eq!(kinds, "iiuUiddi");
++    let RowChange::Delete(gone) = &changes[5] else {
++        panic!("{changes:?}");
++    };
++    let Value::Struct(gone) = gone else {
++        panic!("{gone:?}");
++    };
++    assert_eq!(gone[0], Value::Int(2));
++}
++
++/// An event, as the JSON converter writes it with its schema.
++fn event(before: &str, after: &str, op: &str) -> Option<String> {
++    let payload = format!(
++        "{{\"before\":{before},\"after\":{after},\"op\":\"{op}\",\"ts_ms\":1,\
++         \"source\":{{\"table\":\"t\"}}}}"
++    );
++    Some(match op {
++        "c" => format!("{{\"schema\":{{\"type\":\"struct\"}},\"payload\":{payload}}}"),
++        _ => payload,
++    })
++}
+diff --git a/rust/crates/nql-kafka/tests/replica.rs b/rust/crates/nql-kafka/tests/replica.rs
+new file mode 100644
+index 0000000..6239f67
+--- /dev/null
++++ b/rust/crates/nql-kafka/tests/replica.rs
+@@ -0,0 +1,301 @@
++mod common;
++
++use std::collections::BTreeMap;
++use std::io::BufRead;
++use std::sync::Arc;
++use std::time::{Duration, Instant};
++
++use common::*;
++use nql::change::{diff, Held, Rows};
++use nql::package::prelude::*;
++use nql::session::Session;
++use nql::types::value::Object;
++
++const ROW: &str = "struct(id: int, name: text, tags: list(int))";
++
++fn list_type() -> NqlType {
++    Session::new().parse_type(&format!("list({ROW})")).unwrap()
++}
++
++fn row(id: i64, k: i64) -> Value {
++    let name = format!("n{}-{}", id, (id + k / 3) % 4);
++    let tags = (0..(id + k / 2) % 3).map(Value::Int).collect();
++    Value::Struct(vec![
++        Value::Int(id),
++        Value::Text(name.into()),
++        Value::List(tags),
++    ])
++}
++
++/// The value after `k` steps: rows come, go and change.
++fn value(k: i64) -> Held {
++    let ty = list_type();
++    let item = nql::types::ty::element_of(&ty);
++    let ids = (0..40).filter(|id| (id * 7 + k) % 5 != 0);
++    Held::List(Rows::from_keyed(ids.map(|id| {
++        let key = Id::of_value(&Value::Int(id));
++        (key.clone(), key, Held::new(row(id, k), item))
++    })))
++}
++
++fn at(k: i64) -> Positions {
++    Value::Object(Arc::new(Object::from_pairs([("src", Value::Int(k))])))
++}
++
++fn step_of(positions: &Positions) -> i64 {
++    match positions {
++        Value::Object(object) => match object.get("src") {
++            Some(Value::Int(k)) => *k,
++            other => panic!("{other:?}"),
++        },
++        other => panic!("{other:?}"),
++    }
++}
++
++fn shape() -> Shape {
++    Shape {
++        ty: list_type(),
++        key: Some(vec!["id".to_string()]),
++        grows: false,
++    }
++}
++
++fn keep(brokers: &str, topic: &str, format: &str) -> Box<dyn Replica> {
++    let options = Options::at(&format!("kafka://{brokers}/{topic}"))
++        .with("format", format)
++        .with("name", format!("nq.{topic}"));
++    nql_kafka::package().keep(options).unwrap()
++}
++
++fn advance(replica: &mut dyn Replica, k: i64) {
++    let change = diff(&value(k), &value(k + 1));
++    replica.apply(change.as_ref(), &at(k + 1)).unwrap();
++}
++
++/// What compaction would leave of a topic of one partition.
++fn compacted(brokers: &str, topic: &str) -> BTreeMap<String, String> {
++    let options = Options::new().with("format", "text").with("record", true);
++    let mut held = BTreeMap::new();
++    for record in read(&source(brokers, topic, options)) {
++        let Value::Struct(fields) = record else {
++            panic!("not a record");
++        };
++        let Value::Text(key) = &fields[0] else {
++            panic!("no key");
++        };
++        match &fields[1] {
++            Value::Text(value) => held.insert(key.to_string(), value.to_string()),
++            _ => held.remove(&**key),
++        };
++    }
++    held
++}
++
++fn expected(k: i64) -> BTreeMap<String, String> {
++    let ty = list_type();
++    let item = nql::types::ty::element_of(&ty);
++    let Value::List(rows) = value(k).to_value() else {
++        panic!("a list");
++    };
++    rows.iter()
++        .map(|row| {
++            let Value::Struct(fields) = row else {
++                panic!("a row");
++            };
++            let Value::Int(id) = fields[0] else {
++                panic!("an id");
++            };
++            let json = nql_json::to_json(item, row, nql_json::Style::Compact);
++            (format!("{{\"id\":{id}}}"), json)
++        })
++        .collect()
++}
++
++#[test]
++fn upserts_tombstones_restarts_and_fencing() {
++    let Some(brokers) = brokers() else { return };
++    let topic = unique("kept");
++    let mut first = keep(&brokers, &topic, "json");
++    assert_eq!(first.begin(&shape()).unwrap(), None);
++    first.reset(&value(0), &at(0)).unwrap();
++    assert_eq!(compacted(&brokers, &topic), expected(0));
++    let started = Instant::now();
++    for k in 0..30 {
++        advance(&mut *first, k);
++    }
++    eprintln!("30 changes in {:?}", started.elapsed());
++    assert_eq!(compacted(&brokers, &topic), expected(30));
++
++    // A second writer of the name takes over, and the first cannot commit.
++    let mut second = keep(&brokers, &topic, "json");
++    let positions = second.begin(&shape()).unwrap().unwrap();
++    assert_eq!(step_of(&positions), 30);
++    let change = diff(&value(30), &value(31));
++    let error = first.apply(change.as_ref(), &at(31)).unwrap_err();
++    assert!(error.0.contains("another writer"), "{error}");
++    assert_eq!(compacted(&brokers, &topic), expected(30));
++    second.resume(&value(30), &positions).unwrap();
++    advance(&mut *second, 30);
++    assert_eq!(compacted(&brokers, &topic), expected(31));
++
++    // Without positions to go on from, the whole value is made to hold.
++    second.reset(&value(77), &at(77)).unwrap();
++    assert_eq!(compacted(&brokers, &topic), expected(77));
++    second.finish().unwrap();
++
++    let events = unique("events");
++    let mut debezium = keep(&brokers, &events, "debezium");
++    debezium.begin(&shape()).unwrap();
++    debezium.reset(&value(0), &at(0)).unwrap();
++    for k in 0..12 {
++        advance(&mut *debezium, k);
++    }
++    let options = Options::new().with("format", "debezium").with("type", ROW);
++    let read_back = read(&source(&brokers, &events, options));
++    assert_eq!(Value::List(read_back), value(12).to_value());
++}
++
++/// Run by the test below in a process of its own, which is then killed.
++#[test]
++fn writes_until_killed() {
++    let (Some(brokers), Ok(topic)) = (brokers(), std::env::var("NQL_TEST_KAFKA_CHILD")) else {
++        return;
++    };
++    let mut replica = keep(&brokers, &topic, "json");
++    replica.begin(&shape()).unwrap();
++    replica.reset(&value(0), &at(0)).unwrap();
++    eprintln!("writing");
++    for k in 0..=i64::MAX {
++        advance(&mut *replica, k);
++    }
++}
++
++#[test]
++fn a_killed_replica_goes_on() {
++    let Some(brokers) = brokers() else { return };
++    for wait in [0, 130, 700] {
++        let topic = unique("killed");
++        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
++            .args(["writes_until_killed", "--exact", "--nocapture"])
++            .env("NQL_TEST_KAFKA_CHILD", &topic)
++            .stdout(std::process::Stdio::null())
++            .stderr(std::process::Stdio::piped())
++            .spawn()
++            .unwrap();
++        let lines = std::io::BufReader::new(child.stderr.take().unwrap()).lines();
++        assert!(lines
++            .map_while(std::result::Result::ok)
++            .any(|line| line == "writing"));
++        std::thread::sleep(Duration::from_millis(wait));
++        child.kill().unwrap();
++        child.wait().unwrap();
++
++        let mut replica = keep(&brokers, &topic, "json");
++        let k = step_of(&replica.begin(&shape()).unwrap().expect("positions"));
++        eprintln!("killed {wait} ms after its first commit, at step {k}");
++        // Records and positions agree.
++        assert_eq!(compacted(&brokers, &topic), expected(k));
++        replica.resume(&value(k), &at(k)).unwrap();
++        for k in k..k + 10 {
++            advance(&mut *replica, k);
++        }
++        assert_eq!(compacted(&brokers, &topic), expected(k + 10));
++    }
++}
++
++#[test]
++fn rows_that_only_come_and_logs_of_changes() {
++    let Some(brokers) = brokers() else { return };
++    let ty = list_type();
++    let item = nql::types::ty::element_of(&ty);
++    let rows = |count: i64| {
++        Held::List(Rows::from_keyed((0..count).map(|id| {
++            let key = Id::of_value(&Value::Int(id));
++            (key.clone(), key, Held::new(row(id, 0), item))
++        })))
++    };
++    let topic = unique("appended");
++    let only_come = Shape {
++        ty: ty.clone(),
++        key: None,
++        grows: true,
++    };
++    let mut replica = keep(&brokers, &topic, "json");
++    assert_eq!(replica.begin(&only_come).unwrap(), None);
++    replica.reset(&rows(2), &at(2)).unwrap();
++    let change = diff(&rows(2), &rows(5));
++    replica.apply(change.as_ref(), &at(5)).unwrap();
++    let written = read(&source(&brokers, &topic, Options::new().with("type", ROW)));
++    assert_eq!(Value::List(written), rows(5).to_value());
++    let mut again = keep(&brokers, &topic, "json");
++    assert_eq!(step_of(&again.begin(&only_come).unwrap().unwrap()), 5);
++    let change = diff(&rows(5), &rows(6));
++    again.apply(change.as_ref(), &at(6)).unwrap();
++    let written = read(&source(&brokers, &topic, Options::new()));
++    assert_eq!(written.len(), 6);
++
++    // The lines of a log of changes, in a topic.
++    let log = unique("log");
++    let mut replica = keep(&brokers, &log, "changes");
++    replica.begin(&shape()).unwrap();
++    replica.reset(&value(0), &at(0)).unwrap();
++    advance(&mut *replica, 0);
++    replica.finish().unwrap();
++    let mut replica = keep(&brokers, &log, "changes");
++    assert_eq!(step_of(&replica.begin(&shape()).unwrap().unwrap()), 1);
++    advance(&mut *replica, 1);
++    let options = Options::new().with("format", "text");
++    let lines: String = read(&source(&brokers, &log, options))
++        .iter()
++        .map(|line| match line {
++            Value::Text(line) => format!("{line}\n"),
++            other => panic!("{other:?}"),
++        })
++        .collect();
++    let file = std::env::temp_dir().join(unique("changes"));
++    std::fs::write(&file, lines).unwrap();
++    let session = Session::new();
++    let parse = |text: &str| {
++        session
++            .parse_type(text)
++            .map_err(|e| PackageError::new(e.message))
++    };
++    let options = Options::at(file.to_str().unwrap());
++    let replayed = nql_changes::package()
++        .open(options, &Context::new(&parse))
++        .unwrap();
++    let replayed = replayed
++        .reader
++        .read(&[Vec::new()], &Default::default(), &Run::new());
++    assert_eq!(
++        Value::List(replayed.unwrap().collect_rows().unwrap()),
++        value(2).to_value()
++    );
++    std::fs::remove_file(file).unwrap();
++}
++
++#[test]
++fn a_result_is_written_whole_or_not_at_all() {
++    let Some(brokers) = brokers() else { return };
++    let topic = unique("result");
++    let ty = list_type();
++    let writer = |key: &str| {
++        let options = Options::at(&format!("kafka://{brokers}/{topic}")).with("key", key);
++        nql_kafka::package().create(options).unwrap()
++    };
++    let rows: Vec<Value> = (0..3).map(|id| row(id, 0)).collect();
++    let mut failed = writer("id");
++    failed.begin(&ty).unwrap();
++    failed.write(rows.clone()).unwrap();
++    failed.abort();
++    assert!(writer("nothing").begin(&ty).is_err());
++    let mut done = writer("id");
++    done.begin(&ty).unwrap();
++    done.write(rows).unwrap();
++    assert_eq!(done.finish().unwrap().rows, 3);
++    let held = compacted(&brokers, &topic);
++    assert_eq!(
++        held.keys().collect::<Vec<_>>(),
++        ["{\"id\":0}", "{\"id\":1}", "{\"id\":2}"]
++    );
++}
+diff --git a/rust/crates/nql-kafka/tests/source.rs b/rust/crates/nql-kafka/tests/source.rs
+new file mode 100644
+index 0000000..3414d37
+--- /dev/null
++++ b/rust/crates/nql-kafka/tests/source.rs
+@@ -0,0 +1,264 @@
++mod common;
++
++use std::collections::BTreeMap;
++use std::time::{Duration, Instant};
++
++use common::*;
++use nql::package::prelude::*;
++use rdkafka::producer::Producer;
++
++const ROW: &str = "struct(n: int, text: text)";
++
++fn row(n: i64) -> String {
++    // Records of different sizes, some long.
++    let text = "x".repeat((n % 7) as usize * if n % 101 == 0 { 200 } else { 3 });
++    format!("{{\"n\": {n}, \"text\": \"{text}\"}}")
++}
++
++fn number(row: &Value) -> i64 {
++    match row {
++        Value::Struct(fields) => match fields[0] {
++            Value::Int(n) => n,
++            ref other => panic!("{other:?}"),
++        },
++        other => panic!("{other:?}"),
++    }
++}
++
++/// 100k records, uneven over three partitions.
++#[test]
++fn reads_follows_and_resumes() {
++    let Some(brokers) = brokers() else { return };
++    let topic = create(&brokers, "many", 3);
++    let values: Vec<String> = (0..100_000).map(row).collect();
++    let started = Instant::now();
++    produce(
++        &brokers,
++        &topic,
++        values.iter().enumerate().map(|(n, value)| Sent {
++            time: 1_700_000_000_000 + n as i64,
++            ..sent([0, 0, 0, 1, 1, 2][n % 6], value)
++        }),
++    );
++    eprintln!("produced 100000 in {:?}", started.elapsed());
++
++    let typed = || source(&brokers, &topic, Options::new().with("type", ROW));
++    let started = Instant::now();
++    let rows = read(&typed());
++    eprintln!("read {} in {:?}", rows.len(), started.elapsed());
++    assert_eq!(rows.len(), 100_000);
++    // Partition by partition, each in order.
++    let partition = |n: i64| [0, 0, 0, 1, 1, 2][n as usize % 6];
++    let order: Vec<(i32, i64)> = rows
++        .iter()
++        .map(|r| (partition(number(r)), number(r)))
++        .collect();
++    assert!(order.windows(2).all(|pair| pair[0] < pair[1]));
++
++    let started = Instant::now();
++    let mut followed = BTreeMap::new();
++    let mut commits = follow(&typed(), None);
++    let end = appended(&mut *commits, &mut followed, 100_000);
++    eprintln!("followed {} in {:?}", followed.len(), started.elapsed());
++    // In the order of their ids, the rows are those of a read.
++    assert_eq!(followed.values().cloned().collect::<Vec<_>>(), rows);
++
++    // Stopped after some commits and resumed, again and again.
++    let mut resumed = BTreeMap::new();
++    let mut position = None;
++    let mut commits_taken = 1;
++    while resumed.len() < 100_000 {
++        let mut commits = follow(&typed(), position.as_ref());
++        for _ in 0..commits_taken {
++            let commit = commits.next(NOW).unwrap();
++            for (_, change) in commit.changes {
++                let TableChange::Append { rows, .. } = change else {
++                    panic!("not an append");
++                };
++                for (id, row) in rows {
++                    assert!(resumed.insert(id, row).is_none(), "a row came twice");
++                }
++            }
++            position = commit.position;
++        }
++        commits_taken += 2;
++    }
++    assert_eq!(resumed, followed);
++
++    // What is appended is followed.
++    let more = row(100_000);
++    produce(&brokers, &topic, [sent(2, &more)]);
++    appended(&mut *commits, &mut followed, 100_001);
++    let mut commits = follow(&typed(), Some(&end));
++    let mut after = BTreeMap::new();
++    appended(&mut *commits, &mut after, 1);
++    assert_eq!(number(after.values().next().unwrap()), 100_000);
++}
++
++#[test]
++fn the_partition_furthest_behind_comes_first() {
++    let Some(brokers) = brokers() else { return };
++    let topic = create(&brokers, "behind", 2);
++    let value = row(1);
++    let at = |partition: i32, minute: i64| Sent {
++        time: 1_700_000_000_000 + minute * 60_000,
++        ..sent(partition, &value)
++    };
++    // Partition 1 is ahead of partition 0 by hours.
++    let records = (0..30_000).map(|n| at(n % 2, i64::from(n / 2) + i64::from(n % 2) * 600));
++    produce(&brokers, &topic, records);
++    let source = source(&brokers, &topic, Options::new().with("type", ROW));
++    let mut commits = follow(&source, None);
++    let mut taken = [0i64, 0];
++    while taken.iter().sum::<i64>() < 30_000 {
++        for (_, change) in commits.next(NOW).unwrap().changes {
++            let TableChange::Append { part, rows } = change else {
++                panic!("not an append");
++            };
++            taken[part as usize] += rows.len() as i64;
++        }
++        // Minute m of partition 1 is minute m + 600 of partition 0.
++        let minutes = [taken[0], taken[1] + 600];
++        if taken[0] < 15_000 {
++            assert!(minutes[1] <= minutes[0].max(600) + 1, "{taken:?}");
++        }
++    }
++}
++
++#[test]
++fn transactions_new_partitions_and_retention() {
++    let Some(brokers) = brokers() else { return };
++    let topic = create(&brokers, "txn", 2);
++    let source = || source(&brokers, &topic, Options::new().with("type", ROW));
++    let values: Vec<String> = (0..10).map(row).collect();
++    let writer = producer(&brokers, Some(&unique("writer")));
++    let wait = Duration::from_secs(30);
++    let write = |from: usize, commit: bool| {
++        writer.begin_transaction().unwrap();
++        for (n, value) in values.iter().enumerate().skip(from).take(2) {
++            send(&writer, &topic, &sent((n % 2) as i32, value));
++        }
++        writer.flush(wait).unwrap();
++        match commit {
++            true => writer.commit_transaction(wait).unwrap(),
++            false => writer.abort_transaction(wait).unwrap(),
++        }
++    };
++    write(0, true);
++    write(2, false);
++    write(4, true);
++
++    let numbers = |rows: &BTreeMap<Id, Value>| {
++        let mut numbers: Vec<i64> = rows.values().map(number).collect();
++        numbers.sort_unstable();
++        numbers
++    };
++    assert_eq!(read(&source()).len(), 4);
++    let mut rows = BTreeMap::new();
++    let mut commits = follow(&source(), None);
++    let position = appended(&mut *commits, &mut rows, 4);
++    assert_eq!(numbers(&rows), [0, 1, 4, 5]);
++
++    // From a position before an aborted and an open transaction.
++    write(2, false);
++    writer.begin_transaction().unwrap();
++    send(&writer, &topic, &sent(0, &values[6]));
++    writer.flush(wait).unwrap();
++    assert_eq!(read(&source()).len(), 4);
++    let mut after = BTreeMap::new();
++    let mut resumed = follow(&source(), Some(&position));
++    for _ in 0..5 {
++        assert!(resumed.next(NOW).unwrap().changes.is_empty());
++    }
++    writer.commit_transaction(wait).unwrap();
++    appended(&mut *resumed, &mut after, 1);
++    assert_eq!(numbers(&after), [6]);
++    appended(&mut *commits, &mut rows, 5);
++
++    add_partitions(&brokers, &topic, 3);
++    produce(&brokers, &topic, [sent(2, &values[7])]);
++    appended(&mut *commits, &mut rows, 6);
++    assert_eq!(numbers(&rows), [0, 1, 4, 5, 6, 7]);
++
++    delete_records(&brokers, &topic, 0, 3);
++    let feed = source().reader.feed().unwrap();
++    let wanted = [Wanted {
++        table: feed.table.clone(),
++        fields: None,
++    }];
++    let zero = Value::Object(std::sync::Arc::new(nql::types::value::Object::from_pairs(
++        [("0", Value::Int(1))],
++    )));
++    let error = feed
++        .log
++        .open(&wanted, Some(&zero), &Run::new())
++        .err()
++        .unwrap();
++    assert!(error.0.contains("offset 1 has been deleted"), "{error}");
++}
++
++#[test]
++fn values_keys_tombstones_and_bad_json() {
++    let Some(brokers) = brokers() else { return };
++    let topic = create(&brokers, "values", 1);
++    let good = row(3);
++    produce(
++        &brokers,
++        &topic,
++        [
++            Sent {
++                key: Some("a"),
++                ..sent(0, &good)
++            },
++            sent(0, "{oops"),
++            sent(0, "{\"n\": \"three\", \"text\": \"\"}"),
++            Sent {
++                key: Some("a"),
++                value: None,
++                ..sent(0, "")
++            },
++        ],
++    );
++    let typed = |ty: &str| source(&brokers, &topic, Options::new().with("type", ty));
++    let error = |value: &Value| match value {
++        Value::Error(message) => message.to_string(),
++        other => panic!("{other:?}"),
++    };
++    let rows = read(&typed(ROW));
++    assert_eq!(number(&rows[0]), 3);
++    assert!(error(&rows[1]).contains("@1:1:2"), "{rows:?}");
++    let Value::Struct(fields) = &rows[2] else {
++        panic!("{rows:?}");
++    };
++    error(&fields[0]);
++    assert!(error(&rows[3]).contains("tombstone"));
++    assert_eq!(read(&typed(&format!("{ROW}?")))[3], Value::Null);
++
++    let text = source(&brokers, &topic, Options::new().with("format", "text"));
++    assert_eq!(read(&text)[1], Value::Text("{oops".into()));
++
++    let records = source(
++        &brokers,
++        &topic,
++        Options::new().with("record", true).with("type", ROW),
++    );
++    let rows = read(&records);
++    let Value::Struct(first) = &rows[0] else {
++        panic!("{rows:?}");
++    };
++    assert_eq!(first[0], Value::Text("a".into()));
++    assert_eq!(number(&first[1]), 3);
++    assert_eq!(first[2..4], [Value::Int(0), Value::Int(0)]);
++    let Value::Struct(last) = &rows[3] else {
++        panic!("{rows:?}");
++    };
++    assert_eq!(last[1], Value::Null);
++
++    // One partition: rows only come, each after the last.
++    assert!(typed(ROW).reader.feed().unwrap().grows);
++    let latest = source(&brokers, &topic, Options::new().with("from", "latest"));
++    assert_eq!(read(&latest), []);
++
++    let missing = open(Options::at(&format!("kafka://{brokers}/no-such-topic")));
++    assert!(missing.err().unwrap().0.contains("no topic"));
++}
+diff --git a/rust/crates/nql/src/change/key.rs b/rust/crates/nql/src/change/key.rs
+index af66f96..64d3461 100644
+--- a/rust/crates/nql/src/change/key.rs
++++ b/rust/crates/nql/src/change/key.rs
+@@ -93,6 +93,17 @@ impl Key {
+         Key(out.into())
+     }
+ 
++    /// One component that holds the components of `parts`, as a struct's: keys
++    /// of tuples order by their parts.
++    pub fn tuple(parts: &[Key]) -> Key {
++        let mut out = vec![STRUCT];
++        for part in parts {
++            out.extend_from_slice(&part.0);
++        }
++        out.push(END);
++        Key(out.into())
++    }
++
+     /// This key's components, then `other`'s.
+     pub fn join(&self, other: &Key) -> Key {
+         Key([&*self.0, &*other.0].concat().into())
+diff --git a/rust/crates/nql/src/change/tests/keys.rs b/rust/crates/nql/src/change/tests/keys.rs
+index 1d5c5cb..3413bf1 100644
+--- a/rust/crates/nql/src/change/tests/keys.rs
++++ b/rust/crates/nql/src/change/tests/keys.rs
+@@ -260,3 +260,14 @@ impl FromIndex for Value {
+         }
+     }
+ }
++
++#[test]
++fn a_tuple_is_the_component_of_a_struct() {
++    let tuple =
++        |a: i64, b: i64| Key::tuple(&[Key::index(a as usize), Key::of_value(&Value::Int(b))]);
++    let fields = Value::Struct(vec![Value::Int(1), Value::Int(300)]);
++    assert_eq!(tuple(1, 300), Key::of_value(&fields));
++    assert_eq!(tuple(1, 300).len(), 1);
++    assert!(tuple(0, 9000) < tuple(1, 0));
++    assert!(tuple(1, 255) < tuple(1, 256));
++}
+diff --git a/rust/crates/nql/src/package/replica.rs b/rust/crates/nql/src/package/replica.rs
+index 968055a..fdf590d 100644
+--- a/rust/crates/nql/src/package/replica.rs
++++ b/rust/crates/nql/src/package/replica.rs
+@@ -22,14 +22,21 @@ pub struct Shape {
+     pub grows: bool,
+ }
+ 
+-/// Where a value that changes is kept. `begin`, then `reset` and `apply`, then
+-/// `finish`.
++/// Where a value that changes is kept. `begin`, then `resume` or `reset`, then
++/// `apply`, then `finish`.
+ pub trait Replica: Send {
+     /// What it already holds, by the positions of its last commit; None:
+     /// nothing to go on from. An error where it cannot take a value of this
+     /// shape, or its changes, before anything runs.
+     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>>;
+ 
++    /// The value as the replica holds it at the positions `begin` gave: called
++    /// before `apply` where `begin` gave positions, once the logs are read up to
++    /// there. For a replica that needs the whole rows to apply a change.
++    fn resume(&mut self, _value: &Held, _at: &Positions) -> Result<()> {
++        Ok(())
++    }
++
+     /// The whole value anew.
+     fn reset(&mut self, value: &Held, at: &Positions) -> Result<()>;
+ 
