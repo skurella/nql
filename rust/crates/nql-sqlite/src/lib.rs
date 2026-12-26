@@ -1,6 +1,7 @@
 //! SQLite files as sources and as places to write to, over `rusqlite`.
 
 mod read;
+mod replica;
 mod types;
 mod write;
 
@@ -48,6 +49,11 @@ impl Package for Sqlite {
             .option("path", "the file")
             .option("table", "writing: the table")
             .option("mode", "writing: create (the default), append or replace")
+            .option("key", "keeping: the columns of a unique index")
+            .option(
+                "replace",
+                "keeping: drop a table that is not nq's or has other columns",
+            )
             .writes()
     }
 
@@ -62,5 +68,9 @@ impl Package for Sqlite {
 
     fn create(&self, options: Options) -> Result<Box<dyn Writer>> {
         write::create(options)
+    }
+
+    fn keep(&self, options: Options) -> Result<Box<dyn Replica>> {
+        replica::keep(options)
     }
 }

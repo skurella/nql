@@ -76,7 +76,7 @@ impl Table {
                 taken(self, row);
                 self.rows.push(row.clone());
             }
-            RowChange::Update { before, after } => {
+            RowChange::Update { before, after, .. } => {
                 let old = before.as_ref().unwrap_or(after);
                 let at = self.find(old).unwrap_or_else(|| missing(old));
                 let row = self.rows.remove(at);
@@ -311,6 +311,7 @@ impl Commits for TableCommits {
             return Ok(Commit {
                 changes,
                 position: Some(position(self.next)),
+                time: None,
                 caught_up,
                 ended: caught_up && state.closed && waited,
             });
@@ -370,6 +371,7 @@ mod tests {
                 RowChange::Update {
                     before: None,
                     after: row(1, "y"),
+                    unchanged: Vec::new(),
                 },
             ),
             ("b", RowChange::Insert(row(2, "z"))),

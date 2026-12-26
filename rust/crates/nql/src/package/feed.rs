@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use super::{Result, Run};
 use crate::change::{Change, Key as Id};
+use crate::types::time::Timestamp;
 use crate::types::value::Value;
 
 /// How the rows of one reader change.
@@ -78,6 +79,8 @@ pub struct Commit {
     /// Where to go on from: an opaque value, plain JSON-like, as a `dynamic`
     /// one. None in the middle of the first rows, from where one cannot go on.
     pub position: Option<Value>,
+    /// When the source committed it, where it says.
+    pub time: Option<Timestamp>,
     /// Whether nothing more was there.
     pub caught_up: bool,
     /// Whether no more will ever come: a pipe that closed.
@@ -103,9 +106,14 @@ pub enum TableChange {
 pub enum RowChange {
     Insert(Value),
     Update {
-        /// The row before, where the log has it.
+        /// The row before, where the log has it. Where `unchanged` has fields
+        /// and the row's name changed, at least the fields that named it.
         before: Option<Value>,
         after: Value,
+        /// The places of the fields the log did not send because they are as
+        /// they were; they are null in `after`. Whoever keeps the row keeps
+        /// their values.
+        unchanged: Vec<usize>,
     },
     /// The row, or at least the fields that name it, the others null.
     Delete(Value),

@@ -425,3 +425,16 @@ fn rows_stream_from_a_thread() {
     let written = session.prepare("t").unwrap().write_to(writer.as_mut());
     assert_eq!(written.unwrap().rows, 20_000);
 }
+
+#[test]
+fn rows_come_in_the_order_of_the_primary_key_by_code_point() {
+    let path = file(
+        "key_order",
+        "CREATE TABLE t (word text COLLATE NOCASE PRIMARY KEY);
+         INSERT INTO t VALUES ('b'), ('a'), ('B2'), ('ä'), ('Z');",
+    );
+    let rows = read(&table(&open(&path), "t")).unwrap();
+    let wanted = ["B2", "Z", "a", "b", "ä"].map(|w| row(vec![text(w)]));
+    assert_eq!(rows, wanted);
+    std::fs::remove_file(&path).unwrap();
+}

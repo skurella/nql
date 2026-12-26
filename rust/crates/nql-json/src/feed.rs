@@ -167,6 +167,7 @@ impl Commits for LineCommits {
             return Ok(Commit {
                 changes,
                 position: Some(Value::Int(offset)),
+                time: None,
                 caught_up,
                 ended,
             });
