@@ -260,11 +260,11 @@ fn a_failing_view_leaves_the_others() {
     assert!(said.contains("bad: name 'nosuch' not in scope"), "{said}");
     assert!(dir.join("good.json").is_file(), "{said}");
 
-    let config = "views: {v: {to: x.json, final: true}}\n";
+    let config = "views: {v: {to: x.json, often: true}}\n";
     fs::write(dir.join("nq.yaml"), config).expect("nq.yaml");
     let (status, said) = Nq::start(&dir, &["run"], Stdio::null()).end();
     assert_eq!(status.code(), Some(1), "{said}");
-    assert!(said.contains("final"), "{said}");
+    assert!(said.contains("often"), "{said}");
 }
 
 #[test]

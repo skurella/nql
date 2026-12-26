@@ -153,8 +153,9 @@ $ nq 'it.levels.{level, n}' out/log.db
 ```
 
 The view is `{to: {package: sqlite, path: out/log.db, table: levels, key: [level]}}` in the
-examples' `live.yaml`. `key` names unique columns; without it `nq` adds a column `nq_id` that
-tells rows apart. `nq` writes only into a table it made, unless `replace: true`.
+examples' `live.yaml`. `key` names unique columns. The table's primary key is what names a row of
+the result, here the group's `level`; a result whose rows have no such names gets a column
+`nq_id`. `nq` writes only into a table it made, unless `replace: true`.
 
 ## Not supported
 

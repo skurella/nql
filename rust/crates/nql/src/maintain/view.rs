@@ -4,7 +4,11 @@ use std::collections::BTreeSet;
 
 use super::analysis::{motions, needs, source_motion, Moves};
 use super::bulk::{Bulk, Computed};
+#[cfg(feature = "std")]
+use super::closing::Closing;
 use super::errors::Errors;
+#[cfg(feature = "std")]
+use super::finality::Until;
 use super::lookup::{way, Look};
 use super::motion::Motion;
 use super::rules::{rule_for, At, Grouped, Reads, Rules, Updated, Was};
@@ -15,7 +19,7 @@ use super::walk::{Touched, Walk};
 use crate::change::{diff, Change, Entry, Held, ListChange, Rows, Step};
 use crate::error::ExecutionError;
 use crate::exec::recurse::placeholders;
-use crate::optimize::{lifted_out, links_as_matches, matches};
+use crate::optimize::{lifted_out, links_as_matches, matches, Rewritten};
 use crate::package::TableChange;
 use crate::plan::catalog::SchemaCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
@@ -41,21 +45,27 @@ fn read_by_rules(order: &[NodeId], root: NodeId, rules: &Rules) -> Vec<NodeId> {
     order.iter().copied().filter(|n| read.contains(n)).collect()
 }
 
-/// The plan a view runs: the rewrites, in one place.
-fn rewritten(plan: &Plan, root: NodeId, rewrites: bool) -> (Plan, NodeId) {
+/// The plan a view runs: the rewrites, in one place. With it, for each of its
+/// nodes the node of the plan given that it stands for.
+fn rewritten(plan: &Plan, root: NodeId, rewrites: bool) -> (Plan, NodeId, Vec<NodeId>) {
     let (mut plan, mut root) = (plan.clone(), root);
+    let mut from: Vec<NodeId> = (0..plan.len()).map(|id| NodeId(id as u32)).collect();
+    let mut apply = |next: Rewritten, plan: &mut Plan, root: &mut NodeId| {
+        from = next.from.iter().map(|node| from[node.index()]).collect();
+        (*plan, *root) = (next.plan, next.root);
+    };
     if rewrites {
-        let out = lifted_out(&plan, root);
-        (plan, root) = (out.plan, out.root);
+        let next = lifted_out(&plan, root);
+        apply(next, &mut plan, &mut root);
     }
     // A relational link is kept as a match of its target's rows.
-    let linked = links_as_matches(&plan, root);
-    (plan, root) = (linked.plan, linked.root);
+    let next = links_as_matches(&plan, root);
+    apply(next, &mut plan, &mut root);
     if rewrites {
-        let matched = matches(&plan, root);
-        (plan, root) = (matched.plan, matched.root);
+        let next = matches(&plan, root);
+        apply(next, &mut plan, &mut root);
     }
-    (plan, root)
+    (plan, root, from)
 }
 
 /// What a view is asked for.
@@ -130,6 +140,8 @@ fn lists_change(came: &[Grouped]) -> Option<Change> {
 /// A query kept current.
 pub struct View {
     pub(super) plan: Plan,
+    /// The node of the plan given that each node of `plan` stands for.
+    pub(super) from: Vec<NodeId>,
     pub(super) root: NodeId,
     pub(super) catalog: SchemaCatalog,
     /// The nodes that have rules, in id order.
@@ -141,6 +153,8 @@ pub struct View {
     /// What can happen to each node's value.
     pub(super) motions: Vec<Motion>,
     pub(super) options: ViewOptions,
+    /// A node whose change is kept beside the root's.
+    watched: Option<NodeId>,
     pub(super) reads: Reads,
     /// How rows that only come are taken without a walk, where they can be.
     bulk: Option<Bulk>,
@@ -169,8 +183,33 @@ impl View {
         catalog: &SchemaCatalog,
         options: ViewOptions,
     ) -> Result<View, ExecutionError> {
-        let (plan, root) = rewritten(plan, root, true);
-        View::of(plan, root, catalog, options)
+        let (plan, root, from) = rewritten(plan, root, true);
+        View::of((plan, root, from), catalog, options, None, &[])
+    }
+
+    /// The view that gives final rows, as `until`, which a view of the same
+    /// plan found, says they are.
+    #[cfg(feature = "std")]
+    pub fn closing(
+        plan: &Plan,
+        root: NodeId,
+        catalog: &SchemaCatalog,
+        until: Until,
+    ) -> Result<Closing, ExecutionError> {
+        let (plan, root, from) = rewritten(plan, root, true);
+        let options = ViewOptions {
+            whole: false,
+            moves: None,
+            every_node: false,
+        };
+        // Rows also leave, when nothing needs them.
+        let mut leaving = vec![until.anchor];
+        leaving.extend(until.matched.iter().map(|m| m.source));
+        let watched = until.groups.map(|(group, ..)| group);
+        let mut view = View::of((plan, root, from), catalog, options, watched, &leaving)?;
+        // Final rows are walked.
+        view.without_bulk();
+        Ok(Closing::new(view, until))
     }
 
     /// `new` without those two rewrites, for tests: only the links are read as
@@ -182,15 +221,16 @@ impl View {
         catalog: &SchemaCatalog,
         options: ViewOptions,
     ) -> Result<View, ExecutionError> {
-        let (plan, root) = rewritten(plan, root, false);
-        View::of(plan, root, catalog, options)
+        let (plan, root, from) = rewritten(plan, root, false);
+        View::of((plan, root, from), catalog, options, None, &[])
     }
 
     fn of(
-        plan: Plan,
-        root: NodeId,
+        (plan, root, from): (Plan, NodeId, Vec<NodeId>),
         catalog: &SchemaCatalog,
         options: ViewOptions,
+        watched: Option<NodeId>,
+        leaving: &[SourceId],
     ) -> Result<View, ExecutionError> {
         let mut reachable = post_order(&plan, root);
         reachable.sort_unstable();
@@ -270,6 +310,9 @@ impl View {
         for source in &mut sources {
             source.motion = source_motion(&source.ty, source.reader(), options.moves);
         }
+        for id in leaving {
+            sources[id.0].motion.let_go();
+        }
         let moving: Vec<Motion> = sources.iter().map(|s| s.motion.clone()).collect();
         let motions = motions(&plan, &order, &rules, &reads, &moving);
         let needed = needs(
@@ -299,6 +342,8 @@ impl View {
             bulk,
             as_rows: false,
             came: Vec::new(),
+            from,
+            watched,
             motions,
             options,
             reads,
@@ -657,7 +702,8 @@ impl View {
                 // whole.
                 rule.prepare(&look, None);
                 walk.keep(&mut Vec::new());
-                (node == self.root).then(|| Change::Set(look.get(node, &[], When::After)))
+                let given = node == self.root || self.watched == Some(node);
+                given.then(|| Change::Set(look.get(node, &[], When::After)))
             } else {
                 let (inputs, outer) = (changes_of(rule.inputs()), changes_of(outer));
                 rule.prepare(&look, Some(&inputs));
@@ -670,8 +716,13 @@ impl View {
         drop(look);
         let root = made[self.root.index()].clone();
         if !self.options.every_node {
+            let root = made[self.root.index()].take();
+            let watched = self.watched.and_then(|node| made[node.index()].take());
             made = vec![None; self.plan.len()];
-            made[self.root.index()] = root.clone();
+            made[self.root.index()] = root;
+            if let Some(node) = self.watched {
+                made[node.index()] = watched;
+            }
         }
         self.changes = made;
         self.steps += 1;

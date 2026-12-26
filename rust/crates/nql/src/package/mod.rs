@@ -40,7 +40,7 @@ pub use facts::{Aside, Clock, Counts, Facts};
 pub use feed::{Commit, Commits, Feed, Log, Names, RowChange, TableChange, Wanted};
 pub use function::{function, FunctionBuilder};
 pub use lines::{Lines, Unpack};
-pub use options::{expand_environment, redact, Options};
+pub use options::{expand_environment, one_or_many, redact, Options};
 pub use record::{field, list, optional, primitive, record, LinkDef, Links, Record};
 pub use replica::{Positions, Replica, Rewritten, Shape};
 pub use request::{Accept, Aggregation, Direction, Limit, Part, Request, RowExpr};
@@ -333,6 +333,12 @@ pub trait Reader: Send + Sync {
     /// lateness can be judged by. A table's rows do not.
     fn arrives(&self) -> bool {
         self.feed().is_none_or(|feed| feed.grows)
+    }
+
+    /// The field that says when a row happened, and whether rows later than
+    /// a lateness are set aside, so that a watermark passes.
+    fn event_time(&self) -> Option<(&str, bool)> {
+        None
     }
 
     /// What was set aside of its rows, where the source has facts that do.

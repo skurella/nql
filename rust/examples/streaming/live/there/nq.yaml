@@ -1,0 +1,14 @@
+# Follows the topic of changes: holds the same value, and keeps from it a table
+# of the customers who spent much and a file of alerts.
+sources:
+  live:
+    package: kafka
+    location: kafka://${KAFKA:-localhost:9092}/${CHANGES:-nq_live_changes}
+    format: changes
+
+state: .nq/state
+
+views:
+  whole: {query: live, to: whole.ndjson}
+  big: {query: 'live[spent > 500].{id, name, spent}', to: "sqlite:there.db?table=big"}
+  alerts: {query: 'live[spent > 1500].{id, name, spent}', to: alerts.ndjson}

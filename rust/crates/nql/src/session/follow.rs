@@ -14,7 +14,11 @@ use std::time::{Duration, Instant};
 
 use super::{session_error, Error, ErrorKind, Prepared};
 use crate::change::{Change, Held};
-use crate::maintain::{SourceChange, SourceId, View, ViewOptions, Why};
+use crate::error::ExecutionError;
+use crate::maintain::{
+    self, Closing, Finality, Passed, SourceChange, SourceId, StepResult, Stored, View, ViewOptions,
+    Why,
+};
 use crate::package::{
     Commit, Commits, Feed, PackageError, Positions, Run, Shape, TableChange, Wanted,
 };
@@ -82,9 +86,79 @@ struct Followed {
     first: Vec<SourceChange>,
 }
 
+/// What keeps a followed query's result.
+pub(super) enum Engine {
+    /// The result as it is now. Where rows are asked for once, they are so as
+    /// they come.
+    Current(Box<View>, bool),
+    /// Each row once, when it is final.
+    Final(Box<Closing>),
+}
+
+impl Engine {
+    pub fn view(&self) -> &View {
+        match self {
+            Engine::Current(view, _) => view,
+            Engine::Final(closing) => closing.view(),
+        }
+    }
+
+    fn step(
+        &mut self,
+        changes: Vec<(SourceId, SourceChange)>,
+        passed: Passed,
+    ) -> Result<StepResult, ExecutionError> {
+        match self {
+            Engine::Current(view, _) => view.step(changes),
+            Engine::Final(closing) => Ok(StepResult {
+                change: closing.step(changes, passed)?,
+                error: None,
+                rows: Vec::new(),
+            }),
+        }
+    }
+
+    pub fn give_rows(&mut self) {
+        if let Engine::Current(view, _) = self {
+            view.give_rows();
+        }
+    }
+
+    pub fn load(&mut self, entries: Vec<Stored>) -> Result<(), ExecutionError> {
+        match self {
+            Engine::Current(view, _) => view.load(entries),
+            Engine::Final(closing) => closing.load(entries),
+        }
+    }
+
+    pub fn note_changes(&mut self) {
+        match self {
+            Engine::Current(view, _) => view.note_changes(),
+            Engine::Final(closing) => closing.note_changes(),
+        }
+    }
+
+    pub fn changes(&mut self) -> Vec<maintain::Entry> {
+        match self {
+            Engine::Current(view, _) => view.changes(),
+            Engine::Final(closing) => closing.changes(),
+        }
+    }
+
+    /// Whether the result holds an error.
+    pub fn is_error(&self) -> bool {
+        self.view().is_error() && matches!(self, Engine::Current(..))
+    }
+
+    /// The whole value of a view that keeps it.
+    pub fn value(&self) -> Held {
+        self.view().value()
+    }
+}
+
 /// A query followed: its view and the logs it is fed from.
 pub struct Following {
-    view: View,
+    view: Engine,
     shape: Shape,
     sources: Vec<Followed>,
     logs: Vec<Heard>,
@@ -104,6 +178,8 @@ pub struct Following {
     time: Option<Timestamp>,
     /// What the logs gave to be kept, by their names, not yet taken.
     remembered: Vec<(String, Value, Option<Value>)>,
+    /// Whether what the logs give to be kept is kept.
+    keeps: bool,
 }
 
 /// What a view that was loaded goes on from.
@@ -168,6 +244,9 @@ fn read_log(
         }
     }
 }
+
+/// Why a query over inputs that stay as they are is not followed.
+pub const NOTHING_TO_FOLLOW: &str = "nothing this query reads can change: there is nothing to follow (files of JSON lines or CSV, pipes, change logs, Kafka topics, Postgres and the clock can be followed)";
 
 impl Prepared {
     /// Whether the rows of the result only come, each once and in order, so
@@ -234,6 +313,15 @@ impl Prepared {
         self.following(run, false, true)
     }
 
+    /// `follow`, but each row of the result is given once, when nothing that
+    /// can still come would change it, and nothing is then kept for it. The
+    /// rows are in the order they became final. Refused, before anything is
+    /// read, where no row ever would be.
+    pub fn follow_final(&self, run: Run) -> Result<Following, Error> {
+        let engine = self.engine(false, true)?;
+        self.follow_view(engine, run, None, true, None, false)
+    }
+
     fn following(&self, run: Run, whole: bool, at_once: bool) -> Result<Following, Error> {
         // Where rows are taken as columns and do not add up in the view, the
         // whole value can be asked for at the end of the first rows.
@@ -242,15 +330,37 @@ impl Prepared {
         if !whole && !eager {
             view = self.view(false)?;
         }
-        let mut following = self.follow_view(view, run, None, at_once, None, false)?;
+        let engine = Engine::Current(Box::new(view), false);
+        let mut following = self.follow_view(engine, run, None, at_once, None, false)?;
         following.eager = eager && !whole && following.logs.iter().all(|log| log.grows);
         Ok(following)
     }
 
-    /// Follows `view`, which is of this query and, with `resume`, loaded.
+    /// What keeps the result current: with `final_rows`, what gives each row
+    /// once, and otherwise the view, holding the `whole` value where asked.
+    pub(super) fn engine(&self, whole: bool, final_rows: bool) -> Result<Engine, Error> {
+        let view = self.view(whole && !final_rows)?;
+        if !final_rows {
+            return Ok(Engine::Current(Box::new(view), false));
+        }
+        match view.finality() {
+            Finality::Arrival => Ok(Engine::Current(Box::new(view), true)),
+            Finality::Watermark(until) => {
+                let (plan, root) = &self.as_built;
+                let closing = View::closing(plan, *root, &self.catalog, until)?;
+                Ok(Engine::Final(Box::new(closing)))
+            }
+            Finality::Never(never) => {
+                let span = self.as_built_spans.get(never.node.index());
+                Err(self.never_final(never.why, span.copied().flatten()))
+            }
+        }
+    }
+
+    /// Follows `engine`, which is of this query and, with `resume`, loaded.
     pub(super) fn follow_view(
         &self,
-        view: View,
+        view: Engine,
         run: Run,
         mut resume: Option<Resume>,
         at_once: bool,
@@ -260,7 +370,7 @@ impl Prepared {
         // The sources that change, by their log.
         let mut sources = Vec::new();
         let mut logs: Vec<(String, Feed, Vec<usize>, Vec<Wanted>)> = Vec::new();
-        for source in view.sources() {
+        for source in view.view().sources() {
             let Some(feed) = source.feed.cloned() else {
                 continue;
             };
@@ -289,19 +399,29 @@ impl Prepared {
                     tables.push(at);
                     all.push(wanted);
                 }
-                None => logs.push((source.name.to_string(), feed, vec![at], vec![wanted])),
+                // Positions are kept by the log's name, so each has its own.
+                None => {
+                    let mut name = source.name.to_string();
+                    let mut number = 1;
+                    while logs.iter().any(|log| log.0 == name) {
+                        number += 1;
+                        name = format!("{}#{number}", source.name);
+                    }
+                    logs.push((name, feed, vec![at], vec![wanted]));
+                }
             }
         }
         if logs.is_empty() {
-            return Err(session_error(
-                "nothing this query reads can change: there is nothing to follow",
-            ));
+            return Err(session_error(NOTHING_TO_FOLLOW));
         }
 
         // Where every log only grows and so does the result, no log's first
-        // rows need be waited for.
+        // rows need be waited for; final rows are of what has come so far.
         let grows = logs.iter().all(|(_, feed, ..)| feed.grows || feed.appends);
-        let streams = at_once && grows && view.rows_only_come();
+        let streams = match &view {
+            Engine::Current(view, always) => *always || at_once && grows && view.rows_only_come(),
+            Engine::Final(_) => true,
+        };
 
         // A thread for each log.
         let (send, commits) = sync_channel(WAITING);
@@ -315,7 +435,13 @@ impl Prepared {
                         _ => None,
                     };
                     let missing = || format!("the state has no position of {name} to go on from");
-                    Some(found.ok_or_else(|| session_error(missing()))?.clone())
+                    // Final rows are saved before every log has been heard:
+                    // nothing was taken from one without a position.
+                    let unread = matches!(view, Engine::Final(_));
+                    match found {
+                        None if unread => None,
+                        _ => Some(found.ok_or_else(|| session_error(missing()))?.clone()),
+                    }
                 }
                 None => None,
             };
@@ -323,14 +449,12 @@ impl Prepared {
             let grows = feed.grows || feed.appends;
             let own = reader.and_then(|(reader, keeps)| feed.log.for_reader(reader, keeps));
             let log = own.unwrap_or(feed.log);
-            // Only a reader that keeps a state can be given entries to keep.
-            let opened = match reader_keeps {
-                true => {
-                    let kept = resume.as_mut().and_then(|r| r.remembered.remove(&name));
-                    log.open_keeping(&wanted, position.as_ref(), kept.unwrap_or_default(), &run)?
-                }
-                false => log.open(&wanted, position.as_ref(), &run)?,
-            };
+            // What a restart needs beside the position is given entry by entry,
+            // and kept by a reader with a state. Without one nothing goes on
+            // from a position, which so need not hold it.
+            let kept = resume.as_mut().and_then(|r| r.remembered.remove(&name));
+            let kept = kept.unwrap_or_default();
+            let opened = log.open_keeping(&wanted, position.as_ref(), kept, &run)?;
             let (stored, asked) = channel();
             let (send, stop) = (send.clone(), stop.clone());
             thread::Builder::new()
@@ -352,8 +476,13 @@ impl Prepared {
 
         let shape = Shape {
             ty: self.ty().clone(),
-            key: None,
-            grows: matches!(self.ty().kind, Kind::List(_)) && view.rows_only_come(),
+            key: self.row_key(),
+            grows: match &view {
+                Engine::Current(view, always) => {
+                    *always || matches!(self.ty().kind, Kind::List(_)) && view.rows_only_come()
+                }
+                Engine::Final(_) => true,
+            },
         };
         Ok(Following {
             view,
@@ -369,6 +498,7 @@ impl Prepared {
             resumed: resume.is_some(),
             time: None,
             remembered: Vec::new(),
+            keeps: reader_keeps,
         })
     }
 }
@@ -383,7 +513,7 @@ impl Following {
         std::mem::take(&mut self.remembered)
     }
 
-    pub(super) fn view_mut(&mut self) -> &mut View {
+    pub(super) fn view_mut(&mut self) -> &mut Engine {
         &mut self.view
     }
 
@@ -409,7 +539,10 @@ impl Following {
 
     /// Whether an error in the result would never go again.
     pub fn errors_stay(&self) -> bool {
-        self.view.errors_stay()
+        match &self.view {
+            Engine::Current(view, _) => view.errors_stay(),
+            Engine::Final(_) => true,
+        }
     }
 
     /// Asks for the rows that come, where the result's rows only come: they
@@ -455,7 +588,7 @@ impl Following {
                     taken += 1;
                     let (commit, watermark, remembered) = commit?;
                     let name = &self.logs[log].name;
-                    let remembered = remembered.into_iter();
+                    let remembered = remembered.into_iter().filter(|_| self.keeps);
                     self.remembered
                         .extend(remembered.map(|(key, value)| (name.clone(), key, value)));
                     rows += commit.changes.iter().map(|(_, c)| count(c)).sum::<usize>();
@@ -513,6 +646,39 @@ impl Following {
         Ok(())
     }
 
+    /// How far the watermarks of the logs have come together.
+    fn passed(&self) -> Passed {
+        let mut open = self.logs.iter().filter(|log| !log.ended).peekable();
+        if open.peek().is_none() {
+            return Passed::Everything;
+        }
+        let least = open.try_fold(None, |least: Option<Timestamp>, log| {
+            let own = log.watermark?;
+            Some(Some(least.map_or(own, |least| least.min(own))))
+        });
+        match least.flatten() {
+            Some(time) => Passed::Time(time),
+            None => Passed::Nothing,
+        }
+    }
+
+    /// Rows that came after the final rows they belong to were given, and
+    /// were left out of them.
+    pub fn left_out(&self) -> u64 {
+        match &self.view {
+            Engine::Current(..) => 0,
+            Engine::Final(closing) => closing.late(),
+        }
+    }
+
+    /// What the view keeps, as entries.
+    pub fn kept(&self) -> usize {
+        match &self.view {
+            Engine::Current(view, _) => view.kept().iter().map(|(_, n, _)| n).sum(),
+            Engine::Final(closing) => closing.kept(),
+        }
+    }
+
     fn step(
         &mut self,
         mut changes: Vec<(SourceId, SourceChange)>,
@@ -532,7 +698,7 @@ impl Following {
             all.append(&mut changes);
             let stepped = match all.is_empty() {
                 true => None,
-                false => Some(self.view.step(all)?),
+                false => Some(self.view.step(all, self.passed())?),
             };
             let error = stepped.and_then(|stepped| stepped.error);
             if !self.logs.iter().all(|log| log.started) || error.is_some() {
@@ -575,7 +741,7 @@ impl Following {
                 ..Moved::default()
             });
         }
-        let stepped = self.view.step(changes)?;
+        let stepped = self.view.step(changes, self.passed())?;
         let error = stepped.error.map(Error::from);
         let mut moved = self.moved(stepped.change, ended, caught_up, watermark, error);
         moved.rows = stepped.rows;

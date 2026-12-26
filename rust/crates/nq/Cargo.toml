@@ -33,6 +33,7 @@ terminal_size = "0.4"
 unicode-width = "0.2"
 
 [dev-dependencies]
+futures-executor = "0.3"
 postgres = "0.19"
 rdkafka = { version = "0.40", default-features = false, features = ["libz", "zstd"] }
 rusqlite = { version = "0.32", features = ["bundled"] }

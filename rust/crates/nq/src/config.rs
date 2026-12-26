@@ -70,6 +70,9 @@ pub struct View {
     /// state the least time between two commits; `commit`: each commit of a
     /// source is passed on by itself.
     pub every: Option<String>,
+    /// Each row once, when it can no longer change.
+    #[serde(default, rename = "final")]
+    pub final_rows: bool,
     /// Where a restart goes on from, in place of the file's `state:`.
     pub state: Option<Place>,
 }

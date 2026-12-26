@@ -215,7 +215,7 @@ fn model(rows: &[Sent], partitions: i64, given: Given) -> (Vec<Sent>, Counts) {
                 continue;
             }
             greatest = greatest.max(Some(sent.at));
-            if given.unique && !ids.insert(sent.id) {
+            if given.unique && !ids.insert((sent.part, sent.id)) {
                 counts.copies += 1;
                 continue;
             }
@@ -627,12 +627,14 @@ fn a_followed_query_sees_the_clock_move_on() {
     let prepared = session.prepare(query).unwrap();
     let mut following = prepared.follow(Run::new()).unwrap();
     let mut counts = Vec::new();
+    let mut result = Held::Value(Value::Null);
     let until = std::time::Instant::now() + Duration::from_secs(10);
     while counts.last() != Some(&Value::Int(0)) {
         assert!(std::time::Instant::now() < until, "{counts:?}");
         let moved = following.next(Duration::from_millis(5)).unwrap();
-        if moved.change.is_some() {
-            counts.push(following.value().unwrap().to_value());
+        if let Some(change) = &moved.change {
+            result = apply(&result, change).unwrap();
+            counts.push(result.to_value());
         }
     }
     assert!(counts.len() >= 3, "{counts:?}");

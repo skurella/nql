@@ -3,7 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, Deserializer};
+use serde::Deserialize;
 use serde_json::Value as Json;
 
 use super::{PackageError, Result};
@@ -52,6 +53,26 @@ impl FromIterator<(String, Json)> for Options {
     fn from_iter<I: IntoIterator<Item = (String, Json)>>(options: I) -> Options {
         Options(options.into_iter().collect())
     }
+}
+
+/// Reads an option that takes a list of names, also written as one text:
+/// `key=id` in a location, or `a,b`. For `#[serde(deserialize_with)]`.
+pub fn one_or_many<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Written {
+        One(String),
+        Many(Vec<String>),
+    }
+    Ok(match Written::deserialize(deserializer)? {
+        Written::One(text) => text
+            .split(',')
+            .map(|name| name.trim().to_string())
+            .collect(),
+        Written::Many(names) => names,
+    })
 }
 
 /// `text` with each `${NAME}` replaced by that environment variable, and

@@ -1,6 +1,8 @@
 //! `nq run`: the views of `nq.yaml` kept current, each on a thread of its own.
 
 use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::Path;
 use std::thread;
 
 use nql::package::{expand_environment, Run};
@@ -22,6 +24,7 @@ struct Job {
     keeper: Keeper,
     /// The file or table it is kept in, where it is one.
     at: Option<String>,
+    final_rows: bool,
 }
 
 /// The place of `to`: a sink of that name, or a place as it is written.
@@ -101,22 +104,29 @@ fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
     let (every, each_commit) = Every::split(every);
     let state = state_of(config, name);
     let query = query_of(config, name)?;
+    let final_rows = config.views[name].value.final_rows;
     let prepared = workspace.prepare(&query)?;
+    // Refused before anything runs.
+    if final_rows {
+        prepared.check_final()?;
+    }
 
     let target = target(workspace, &key, line, &to)?;
     let at = kept_at(&target);
     let package = write::package(workspace, &target)?;
-    let rows = prepared.rows_only_come();
-    let mut keeper = Keeper::new(package, target.options, every, rows).map_err(|mut failure| {
-        failure.message = format!("to: {}", failure.message);
-        failure
-    })?;
+    let rows = final_rows || prepared.rows_only_come();
+    let mut keeper =
+        Keeper::new(package, target.options.clone(), every, rows).map_err(|mut failure| {
+            failure.message = format!("to: {}", failure.message);
+            failure
+        })?;
     if let Some((place, key, line)) = state {
         if prepared.can_change() {
             keeper.state = Some(state::open(workspace, &place, &key, line, name)?);
             keeper.facts = state::source_facts(workspace, &query);
         }
     }
+    make_directory(name, &target)?;
     (keeper.rebuild, keeper.each_commit) = (rebuild, each_commit);
     keeper.reader = Some(name.to_string());
     Ok(Job {
@@ -124,19 +134,42 @@ fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
         prepared,
         keeper,
         at,
+        final_rows,
     })
+}
+
+/// The file a place is in, where it is one.
+fn file_of(target: &Target) -> Option<&str> {
+    let options = &target.options;
+    let file = options.text("location").or_else(|| options.text("path"));
+    let file = file.or_else(|| options.text("url"))?;
+    let other = matches!(file, "" | "-" | "changes:" | "changes:-") || target.package == "kafka";
+    (!other).then_some(file)
+}
+
+/// Makes the directory a view's file is to be in, saying so.
+fn make_directory(view: &str, target: &Target) -> Result<()> {
+    let Some(file) = file_of(target).filter(|file| !file.contains("://")) else {
+        return Ok(());
+    };
+    let parent = Path::new(file).parent();
+    let Some(directory) = parent.filter(|d| !d.as_os_str().is_empty()) else {
+        return Ok(());
+    };
+    if directory.exists() {
+        return Ok(());
+    }
+    let failed = |e| Failure::wrong(format!("to: {}: {e}", directory.display()));
+    fs::create_dir_all(directory).map_err(failed)?;
+    eprintln!("{view}: made the directory {}", directory.display());
+    Ok(())
 }
 
 /// What two views cannot both be kept in: a file, or a table of one. Standard
 /// output takes several, and a topic says itself what it takes.
 fn kept_at(target: &Target) -> Option<String> {
-    let options = &target.options;
-    let file = options.text("location").or_else(|| options.text("path"));
-    let file = file.or_else(|| options.text("url"))?;
-    if matches!(file, "" | "-" | "changes:" | "changes:-") || target.package == "kafka" {
-        return None;
-    }
-    Some(match options.text("table") {
+    let file = file_of(target)?;
+    Some(match target.options.text("table") {
         Some(table) => format!("the table {table} of {file}"),
         None => file.to_string(),
     })
@@ -225,8 +258,9 @@ pub fn run(args: &Args) -> Result<()> {
                     prepared,
                     keeper,
                     at: _,
+                    final_rows,
                 } = job;
-                let kept = keep(&prepared, keeper, &cancel, once, Some(&name));
+                let kept = keep(&prepared, keeper, &cancel, once, Some(&name), final_rows);
                 kept.map_or_else(|failure| report(&name, &failure), |()| 0)
             });
             threads.push((name, spawned));

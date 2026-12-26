@@ -1,0 +1,34 @@
+# Postgres and a stream together, kept current; its changes go to a topic.
+sources:
+  shop:
+    package: postgres
+    location: ${SHOP:-postgres://nql@localhost:54329/nq_live}
+    slot: ${SLOT:-nq_live}
+  clicks:
+    package: kafka
+    location: kafka://${KAFKA:-localhost:9092}/${CLICKS:-nq_live_clicks}
+    type: "struct(id: int, user: int, page: text, at: timestamp)"
+    event_time: at
+    lateness: 1m
+    unique: id
+
+links:
+  shop.customers.clicks: {to: clicks, on: {id: user}}
+
+queries:
+  live: |
+    shop.customers.{id, name,
+      spent: sum(orders.total),
+      orders: orders.{id, total, status},
+      visits: count(clicks),
+      last_pages: sort(clicks, by: desc(at))[:3].page}
+
+state: .nq/state
+
+views:
+  live:
+    to:
+      package: kafka
+      location: kafka://${KAFKA:-localhost:9092}/${CHANGES:-nq_live_changes}
+      format: changes
+      name: ${NAME:-nq_live}

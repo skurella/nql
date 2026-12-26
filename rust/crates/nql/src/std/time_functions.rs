@@ -85,7 +85,7 @@ fn length_of(value: &Value) -> Result<Length, String> {
 }
 
 /// The length of a window a text names.
-fn window_of(value: &Value) -> Result<Length, String> {
+pub(crate) fn window_of(value: &Value) -> Result<Length, String> {
     let length = length_of(value)?;
     match length {
         Length::Seconds(n) | Length::Months(n) if n > 0 => Ok(length),

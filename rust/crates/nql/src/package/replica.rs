@@ -17,7 +17,8 @@ pub type Positions = Value;
 #[derive(Clone, Debug)]
 pub struct Shape {
     pub ty: NqlType,
-    /// Of a list: the fields of a row that name it, where some do.
+    /// Of a list: the fields of a row whose values, in this order, make up
+    /// its id, where the query carries them all.
     pub key: Option<Vec<String>>,
     /// Rows only come and never change.
     pub grows: bool,
@@ -32,6 +33,10 @@ pub trait Replica: Send {
     fn claims(&self) -> Vec<String> {
         Vec::new()
     }
+
+    /// Before `begin`: the value is started over, so a place this made itself
+    /// that no longer fits it may be made anew.
+    fn rebuild(&mut self) {}
 
     /// What it already holds, by the positions of its last commit; None:
     /// nothing to go on from. An error where it cannot take a value of this

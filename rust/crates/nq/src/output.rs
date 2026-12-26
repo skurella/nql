@@ -229,6 +229,33 @@ fn ndjson(prepared: &Prepared, from: From, out: &mut dyn Write) -> Result<()> {
     })
 }
 
+/// Writes the rows that `change` brings to a list of `ty`, a line each.
+pub fn came(out: &mut dyn Write, ty: &NqlType, change: &Change, raw: bool) -> Result<()> {
+    let result = rows(ty);
+    let mut line = |row: &Held| -> Result<()> {
+        let row = row.to_value();
+        let text = match raw {
+            true => raw_value(result.ty, &row),
+            false => to_json(result.ty, &row, Style::Compact),
+        };
+        writeln!(out, "{text}")?;
+        Ok(())
+    };
+    match change {
+        Change::Set(Held::List(all)) => all.values().try_for_each(&mut line)?,
+        Change::List(list) => {
+            for (_, entry) in list.entries() {
+                if let Entry::Insert { value, .. } = entry {
+                    line(value)?;
+                }
+            }
+        }
+        other => unreachable!("final rows only come: {other:?}"),
+    }
+    out.flush()?;
+    Ok(())
+}
+
 /// A text as it is; anything else as JSON.
 fn raw_value(ty: &NqlType, value: &Value) -> String {
     match value {

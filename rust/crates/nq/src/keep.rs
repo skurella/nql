@@ -239,6 +239,7 @@ pub fn keep(
     run: &Run,
     once: bool,
     view: Option<&str>,
+    final_rows: bool,
 ) -> Result<()> {
     let line = |text: &str| match view {
         Some(view) => format!("{view}: {text}"),
@@ -276,11 +277,16 @@ pub fn keep(
         reader,
     } = keeper;
 
+    if rebuild {
+        replica.rebuild();
+    }
+
     // A query that reads nothing that changes is written once.
     if !prepared.can_change() {
         let value = Held::new(prepared.run_in(run.clone())?, prepared.ty());
         let shape = Shape {
             ty: prepared.ty().clone(),
+            // A value read once names its rows by nothing of theirs.
             key: None,
             grows: false,
         };
@@ -297,6 +303,7 @@ pub fn keep(
 
     let mut keeping = Keeping::new(replica);
     keeping.each_commit = each_commit;
+    keeping.final_rows = final_rows;
     keeping.reader = reader;
     let mut lock = None;
     if let Some(state) = state {

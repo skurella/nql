@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use nql::change::{apply, Held};
 use nql::package::{Options, Run};
-use nql::session::Prepared;
+use nql::session::{Prepared, NOTHING_TO_FOLLOW};
 
 use crate::args::{Args, Format};
 use crate::config::Place;
@@ -48,9 +48,7 @@ pub fn follow(
     run: &Run,
 ) -> Result<()> {
     if !prepared.can_change() {
-        return Err(Failure::wrong(
-            "nothing this query reads can change: there is nothing to follow",
-        ));
+        return Err(Failure::wrong(NOTHING_TO_FOLLOW));
     }
     if let Some(target) = place(workspace, args)? {
         let every = match &args.every {
@@ -61,7 +59,7 @@ pub fn follow(
         };
         let (every, each_commit) = Every::split(every);
         let package = write::package(workspace, &target)?;
-        let rows = prepared.rows_only_come();
+        let rows = args.final_rows || prepared.rows_only_come();
         let mut keeper = Keeper::new(package, target.options, every, rows)?;
         keeper.each_commit = each_commit;
         if let Some(place) = &args.state {
@@ -75,7 +73,21 @@ pub fn follow(
             keeper.rebuild = args.rebuild;
             keeper.reader = Some("follow".to_string());
         }
-        return keep(prepared, keeper, run, false, None);
+        return keep(prepared, keeper, run, false, None, args.final_rows);
+    }
+
+    if args.final_rows {
+        match args.format {
+            None | Some(Format::Ndjson | Format::Json) => {
+                return rows_as_final(prepared, false, run)
+            }
+            Some(Format::Raw) => return rows_as_final(prepared, true, run),
+            Some(_) => {
+                return Err(Failure::wrong(
+                    "--final writes its rows as NDJSON or raw, or with -t changes or -o PLACE",
+                ))
+            }
+        }
     }
 
     // Rows that only come are passed on, and nothing is held.
@@ -113,6 +125,40 @@ pub fn follow(
              table, -t changes writes its changes, -o PLACE keeps a place current"
         }
     }))
+}
+
+/// Each row on standard output as it becomes final.
+fn rows_as_final(prepared: &Prepared, raw: bool, run: &Run) -> Result<()> {
+    let mut following = prepared.follow_final(run.clone())?;
+    let mut out = io::stdout().lock();
+    let mut said = Said::default();
+    let failure = loop {
+        let moved = match following.next(FRAME) {
+            Ok(moved) => moved,
+            Err(_) if run.is_cancelled() => break None,
+            Err(error) => break Some(error),
+        };
+        if let Some(change) = &moved.change {
+            output::came(&mut out, prepared.ty(), change, raw)?;
+        }
+        if let Some(Some(error)) = said.news(&moved) {
+            eprintln!("error: {error}");
+        }
+        if moved.ended {
+            break None;
+        }
+    };
+    SetAside::default().say(prepared.set_aside());
+    let late = following.left_out();
+    if late > 0 {
+        eprintln!(
+            "note: {late} rows came after the rows they belong to were given, and are not in them"
+        );
+    }
+    match failure {
+        Some(error) => Err(error.into()),
+        None => said.outcome(),
+    }
 }
 
 /// The result as a table on the terminal, drawn again as it changes, and once
