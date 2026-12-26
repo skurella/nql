@@ -239,6 +239,10 @@ impl SqliteStore {
         if let Some(connection) = self.connection.take() {
             return Ok(connection);
         }
+        // As a file that is written makes the directory it is in.
+        if let Some(directory) = self.path.parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::create_dir_all(directory).map_err(|e| self.error(e))?;
+        }
         let connection = Connection::open(&self.path).map_err(|e| self.error(e))?;
         connection
             .busy_timeout(Duration::from_secs(10))
