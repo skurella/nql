@@ -1,5 +1,6 @@
 //! What a read is asked to do beyond giving every row whole.
 
+use crate::syntax::names::quoted;
 use std::fmt;
 use std::sync::Arc;
 
@@ -196,7 +197,7 @@ impl RowExpr {
 impl fmt::Display for RowExpr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RowExpr::Field(name, _) => f.write_str(name),
+            RowExpr::Field(name, _) => f.write_str(&quoted(name)),
             RowExpr::Literal(value, _) => f.write_str(&crate::types::value::format_literal(value)),
             RowExpr::Call(name, arguments, _) => match arguments.as_slice() {
                 [left, right] if !name.starts_with(char::is_alphabetic) => {

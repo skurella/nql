@@ -1,6 +1,7 @@
 //! What there is to query, as text: each root name with its fields, then each
 //! record once.
 
+use nql::syntax::names::quoted;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
@@ -39,6 +40,7 @@ impl Records {
         if let Some(label) = self.labels.get(&key) {
             return Some(label.clone());
         }
+        let name = quoted(name);
         let count = self.taken.entry(name.to_string()).or_insert(0);
         *count += 1;
         let label = match count {
@@ -53,7 +55,7 @@ impl Records {
     /// An unnamed struct written out; a long one is named and shown once
     /// below, after the name it was found under.
     fn anonymous(&mut self, record: &StructType) -> String {
-        let hint = self.hint.clone();
+        let hint = quoted(&self.hint).into_owned();
         let fields: Vec<String> = self
             .members(record)
             .into_iter()
@@ -84,7 +86,7 @@ impl Records {
             .iter()
             .map(|field| {
                 (
-                    field.name.clone(),
+                    quoted(&field.name).into_owned(),
                     false,
                     self.hinted(&field.name, &field.ty),
                 )
@@ -92,7 +94,11 @@ impl Records {
             .collect();
         for link in record.links.iter().flat_map(|links| links.all()) {
             if record.link(&link.name).is_some() {
-                members.push((link.name.clone(), true, self.hinted(&link.name, &link.ty)));
+                members.push((
+                    quoted(&link.name).into_owned(),
+                    true,
+                    self.hinted(&link.name, &link.ty),
+                ));
             }
         }
         members
@@ -167,11 +173,12 @@ fn sampled(shape: &Shape, rows: usize, paint: Paint) -> String {
     let width = element
         .fields
         .iter()
-        .map(|f| f.0.width())
+        .map(|f| quoted(&f.0).width())
         .max()
         .unwrap_or(0);
     let mut out = format!("{}\n", paint.dim(&note));
     for (name, field) in &element.fields {
+        let name = quoted(name);
         let pad = " ".repeat(width - name.width());
         let mut ty = field.describe();
         if ty.width() > 90 {
@@ -217,6 +224,12 @@ fn roots(session: &Session) -> Vec<Root> {
     roots
 }
 
+/// `names` as a query writes them.
+fn written(names: &[String]) -> String {
+    let quoted: Vec<_> = names.iter().map(|name| quoted(name)).collect();
+    quoted.join(", ")
+}
+
 /// What the session has: the roots named in `only`, or where that is empty all.
 pub fn describe(session: &Session, only: &[String], paint: Paint) -> Result<String> {
     let mut records = Records::default();
@@ -226,7 +239,7 @@ pub fn describe(session: &Session, only: &[String], paint: Paint) -> Result<Stri
         if !out.is_empty() {
             out.push('\n');
         }
-        let names = paint.bold(&root.names.join(", "));
+        let names = paint.bold(&written(&root.names));
         match &root.ty {
             // One struct shows its members.
             Ok(ty) if !ty.optional && ty.kind.as_struct().is_some() => {
