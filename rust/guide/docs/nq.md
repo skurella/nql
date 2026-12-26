@@ -50,15 +50,20 @@ it, shop
 | An input is | such as |
 | --- | --- |
 | a file | `sales.csv`, `app.ndjson`, `shop.db` |
-| files by a glob | `'logs/*.ndjson'`, `'data/*.csv'`, `'parts/*.parquet'`, read as one list |
+| files by a glob, or a directory of them | `'logs/*.ndjson'`, `json:logs`, `csv:data`, `parquet:parts` |
 | standard input | `-` |
-| a directory | a git repository (`.`), `fs:DIR` for its files, `parquet:DIR` |
+| a directory | a git repository (`.`), or `fs:DIR` for its files |
 | a database's URL | `postgres://localhost/shop`, `sqlite:FILE` |
 
-Quote a glob, so that `nq` and not the shell expands it.
+Quote a glob, so that `nq` and not the shell expands it. All the files it
+matches are one input, unless a file has that very name.
 
-```console no-run
+```console
+$ mkdir logs && cp app.ndjson logs/a.ndjson && cp app.ndjson logs/b.ndjson
 $ nq 'count(it)' 'logs/*.ndjson'
+84
+$ nq 'count(it)' json:logs
+84
 ```
 
 There is no reading over `http`. Download first and pipe it in:
@@ -118,8 +123,6 @@ $ cat sales.csv | nq 'count(it)' csv:-
 
 `nq` finds the package from the URL scheme, the extension or what is in a
 directory. `package:location` says it: `json:notes.txt`, `git:.`, `fs:project`.
-A quoted glob (`'logs/*.ndjson'`)
-is one input of all the files it matches, unless a file has that very name.
 Options of the package go after the location, or with `-O`:
 
 ```console
