@@ -35,7 +35,36 @@ fn plain(schema: &Value, value: &Value) -> Value {
         Some(Value::Text(name)) => &**name,
         _ => "",
     };
-    encoded(name, schema, value).unwrap_or_else(|| fields(schema, value))
+    encoded(name, schema, value).unwrap_or_else(|| inside(schema, value))
+}
+
+/// The elements of an array and the values of a map, by the schema of each,
+/// and the fields of a struct.
+fn inside(schema: &Object, value: &Value) -> Value {
+    match (schema.get("items"), schema.get("values"), value) {
+        (Some(items), _, Value::List(found)) => {
+            Value::List(found.iter().map(|one| plain(items, one)).collect())
+        }
+        (_, Some(values), Value::Object(object)) => {
+            let entries = object
+                .iter()
+                .map(|(key, one)| (Arc::<str>::from(key), plain(values, one)));
+            Value::Object(Arc::new(Object::from_pairs(entries)))
+        }
+        // A map whose keys are no texts is a list of pairs.
+        (_, Some(values), Value::List(pairs)) => {
+            let pair = |pair: &Value| match pair {
+                Value::List(pair) if pair.len() == 2 => {
+                    let key = schema.get("keys").map(|keys| plain(keys, &pair[0]));
+                    let key = key.unwrap_or_else(|| pair[0].clone());
+                    Value::List(vec![key, plain(values, &pair[1])])
+                }
+                other => other.clone(),
+            };
+            Value::List(pairs.iter().map(pair).collect())
+        }
+        _ => fields(schema, value),
+    }
 }
 
 /// The fields of a struct, each by its own schema.
@@ -70,7 +99,27 @@ fn encoded(name: &str, schema: &Object, value: &Value) -> Option<Value> {
         let time = Timestamp::new(n.div_euclid(per_second), u32::try_from(nanos).ok()?)?;
         Some(Value::Text(time.format(false).into()))
     };
+    // A time of day, from a count of `per_second` since midnight.
+    let clock = |per_second: i64| {
+        let Value::Int(n) = value else {
+            return None;
+        };
+        let seconds = n.div_euclid(per_second);
+        let (hour, minute, second) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+        let mut text = format!("{hour:02}:{minute:02}:{second:02}");
+        let fraction = n.rem_euclid(per_second);
+        if fraction != 0 {
+            let digits = per_second.ilog10() as usize;
+            let fraction = format!("{fraction:0digits$}");
+            text.push('.');
+            text.push_str(fraction.trim_end_matches('0'));
+        }
+        Some(Value::Text(text.into()))
+    };
     match name {
+        "io.debezium.time.Time" | "org.apache.kafka.connect.data.Time" => clock(1_000),
+        "io.debezium.time.MicroTime" => clock(1_000_000),
+        "io.debezium.time.NanoTime" => clock(1_000_000_000),
         "io.debezium.time.Date" | "org.apache.kafka.connect.data.Date" => match value {
             Value::Int(days) => Some(Value::Text(format_date(i32::try_from(*days).ok()?).into())),
             _ => None,

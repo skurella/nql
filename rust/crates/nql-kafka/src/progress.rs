@@ -65,7 +65,7 @@ impl Sender {
         let report = Report::default();
         let producer: BaseProducer<Report> = options
             .create_with_context(report.clone())
-            .map_err(|e| cluster.failed(e))?;
+            .map_err(|e| cluster.unmade(e))?;
         let sender = Sender {
             cluster: cluster.clone(),
             producer,

@@ -98,6 +98,6 @@ $ nq 'it.{key, value}' 'kafka://localhost:9092/levels?record=true' -t ndjson
 ```
 
 Each change and the positions of the sources are one transaction, so a reader that reads only
-committed records sees every change once. The positions are in the topic `nq-positions`. A
+committed records sees every change once. Each view's positions are in a topic of its own, `nq-positions.` and the view's name. A
 second replica of the same `name` (by default `nq.` and the topic) stops the first. `format:
 debezium` writes change events, and `format: changes` the lines of a [log](change-logs.md).

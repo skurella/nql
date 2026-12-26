@@ -1,5 +1,9 @@
 //! The records of a topic's partitions as they come, the partition that is
 //! furthest behind first, so that none runs far ahead while catching up.
+//!
+//! It says it has caught up only while the broker answers: a broker that is
+//! away is not a topic with nothing new. It also asks which topic it reads, as
+//! one of the same name may be made in its place.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -11,6 +15,8 @@ use rdkafka::message::{Message, OwnedMessage};
 use rdkafka::{Offset, TopicPartitionList};
 
 use crate::client::{passing, Cluster};
+use crate::feed::made_again;
+use crate::identity::{self, Answer};
 
 /// A partition with this many records at hand is not fetched for a while.
 const HIGH: usize = 40_000;
@@ -25,10 +31,14 @@ const STALL: Duration = Duration::from_secs(5);
 const REFRESH: Duration = Duration::from_secs(2);
 /// How long a wait goes on before the run is asked whether it is cancelled.
 const SLICE: Duration = Duration::from_millis(20);
+/// How often the broker is asked for the topic, and how long for.
+const BEAT: Duration = Duration::from_secs(1);
+const ANSWER: Duration = Duration::from_millis(500);
 
 struct Part {
     id: i32,
-    /// The offset to go on from: after the last record taken.
+    /// The offset to go on from: after the last record taken, and after what
+    /// follows it that is no record, as the marker of a transaction.
     next: i64,
     /// Nothing more was there when last looked.
     end: bool,
@@ -57,9 +67,17 @@ impl Part {
 pub(crate) struct Tail {
     cluster: Cluster,
     topic: String,
+    /// The id of the topic read, where the broker gives ids.
+    topic_id: Option<String>,
     consumer: BaseConsumer,
     parts: Vec<Part>,
     refreshed: Instant,
+    /// When the broker was last asked for the topic.
+    asked: Instant,
+    /// The broker has not answered: nothing is known of what is there.
+    away: bool,
+    /// Records have come since the topic was last found to be the one read.
+    unsure: bool,
     run: Run,
 }
 
@@ -72,6 +90,7 @@ impl Tail {
     pub fn new(
         cluster: Cluster,
         topic: &str,
+        topic_id: Option<String>,
         consumer: BaseConsumer,
         starts: &[(i32, i64)],
         run: Run,
@@ -79,7 +98,11 @@ impl Tail {
         let tail = Tail {
             parts: starts.iter().map(|&(id, at)| Part::new(id, at)).collect(),
             topic: topic.to_string(),
+            topic_id,
             refreshed: Instant::now(),
+            asked: Instant::now(),
+            away: false,
+            unsure: false,
             cluster,
             consumer,
             run,
@@ -100,6 +123,10 @@ impl Tail {
         Ok(list)
     }
 
+    pub fn topic_id(&self) -> Option<&str> {
+        self.topic_id.as_deref()
+    }
+
     /// The next offset of each partition.
     pub fn offsets(&self) -> impl Iterator<Item = (i32, i64)> + '_ {
         self.parts.iter().map(|p| (p.id, p.next))
@@ -107,7 +134,7 @@ impl Tail {
 
     /// Whether all that was there has been taken.
     pub fn caught_up(&self) -> bool {
-        self.parts.iter().all(|p| p.end && p.records.is_empty())
+        !self.away && self.parts.iter().all(|p| p.end && p.records.is_empty())
     }
 
     /// Up to `max` records of one partition; none where none came within `wait`.
@@ -120,14 +147,89 @@ impl Tail {
             }
             self.refresh()?;
             self.fetch(pause)?;
+            if self.asked.elapsed() >= BEAT {
+                self.verify()?;
+            }
             if let Some(found) = self.behind() {
-                return Ok(Some(self.hand_out(found, max)?));
+                // What has come since the topic was last asked for may be of
+                // another of its name.
+                if self.unsure && !self.away {
+                    self.verify()?;
+                }
+                if !self.unsure {
+                    let records = self.hand_out(found, max)?;
+                    self.pass_markers();
+                    return Ok(Some(records));
+                }
             }
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() {
+                self.pass_markers();
                 return Ok(None);
             }
             pause = left.min(SLICE);
+        }
+    }
+
+    /// Asks the broker for the topic: an error where it is another one now.
+    fn verify(&mut self) -> Result<()> {
+        self.asked = Instant::now();
+        match identity::ask(&self.consumer, &self.topic, ANSWER) {
+            Answer::Is(id) => {
+                if self.topic_id.is_some() && id != self.topic_id {
+                    return Err(self.cluster.failed(made_again(&self.topic)));
+                }
+                self.unsure = false;
+                if self.away {
+                    self.look_for_ends();
+                }
+            }
+            Answer::Gone => {
+                return Err(self
+                    .cluster
+                    .failed(format!("{}: the topic was deleted", self.topic)))
+            }
+            Answer::Nothing => self.lose(),
+        }
+        Ok(())
+    }
+
+    fn lose(&mut self) {
+        self.away = true;
+        for part in &mut self.parts {
+            part.end = false;
+        }
+    }
+
+    /// Once the broker answers again: whether there is more than was taken, as
+    /// the end of a partition is not said twice.
+    fn look_for_ends(&mut self) {
+        for part in &mut self.parts {
+            let found = self.consumer.fetch_watermarks(&self.topic, part.id, ANSWER);
+            let Ok((_, high)) = found else {
+                return;
+            };
+            part.end = part.next >= high && part.records.is_empty();
+        }
+        self.away = false;
+    }
+
+    /// Moves a partition whose records have all been taken past what follows
+    /// them and is no record: the position is then after it, where retention
+    /// may leave the partition's start.
+    fn pass_markers(&mut self) {
+        let done = |p: &Part| p.end && p.records.is_empty();
+        if !self.parts.iter().any(done) {
+            return;
+        }
+        let Ok(positions) = self.consumer.position() else {
+            return;
+        };
+        for part in self.parts.iter_mut().filter(|p| done(p)) {
+            let found = positions.find_partition(&self.topic, part.id);
+            if let Some(Offset::Offset(at)) = found.map(|p| p.offset()) {
+                part.next = part.next.max(at);
+            }
         }
     }
 
@@ -146,6 +248,7 @@ impl Tail {
                     let part = part.expect("an assigned partition");
                     part.end = false;
                     part.records.push_back(record);
+                    self.unsure = true;
                     if part.records.len() >= HIGH && !part.paused {
                         part.paused = true;
                         let list = self.list(&[(id, 0)])?;
@@ -159,8 +262,12 @@ impl Tail {
                         part.end = true;
                     }
                 }
-                Err(error) if passing(&error) => {}
-                Err(error) => return Err(self.cluster.failed(format!("{}: {error}", self.topic))),
+                Err(error) if passing(&error) => self.lose(),
+                Err(error) => {
+                    // Why, where the topic is not the one read.
+                    self.verify()?;
+                    return Err(self.cluster.failed(format!("{}: {error}", self.topic)));
+                }
             }
         }
         Ok(())
@@ -219,12 +326,15 @@ impl Tail {
 
     /// Takes up partitions the topic has got, from their start.
     fn refresh(&mut self) -> Result<()> {
-        if self.refreshed.elapsed() < REFRESH {
+        if self.away || self.refreshed.elapsed() < REFRESH {
             return Ok(());
         }
         self.refreshed = Instant::now();
         // A broker that is away for a moment is asked again later.
-        let Ok(found) = self.cluster.partitions(&self.consumer, &self.topic) else {
+        let found = self
+            .cluster
+            .partitions_within(&self.consumer, &self.topic, ANSWER);
+        let Ok(found) = found else {
             return Ok(());
         };
         let new: Vec<(i32, i64)> = found

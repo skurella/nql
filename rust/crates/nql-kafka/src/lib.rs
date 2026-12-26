@@ -10,14 +10,13 @@ mod connect;
 mod debezium;
 mod decode;
 mod feed;
+mod identity;
 mod progress;
 mod read;
 mod replica;
 mod tail;
 mod upsert;
 mod write;
-
-use std::collections::BTreeMap;
 
 use nql::package::prelude::*;
 use nql::package::Result;
@@ -40,8 +39,10 @@ pub(crate) struct Place {
     location: Option<String>,
     brokers: Option<String>,
     topic: Option<String>,
+    /// Checked by hand: what `serde` says of a value that does not fit
+    /// repeats it, and a password may be in it.
     #[serde(default)]
-    config: BTreeMap<String, Json>,
+    config: Json,
 }
 
 #[derive(Deserialize, Clone, Copy, Default, PartialEq)]
@@ -74,6 +75,15 @@ impl Place {
     fn resolve(self) -> Result<(Cluster, String)> {
         let fail = |message: &str| PackageError::new(format!("options: {message}"));
         let (mut brokers, mut topic) = (self.brokers, self.topic);
+        // A user and a password would be repeated by every message.
+        let has_user = |text: &Option<String>| text.as_ref().is_some_and(|t| t.contains('@'));
+        let location = has_user(&self.location);
+        if location || has_user(&brokers) {
+            return Err(fail(
+                "brokers take no user or password: give them in 'config', as sasl.username and \
+                 sasl.password",
+            ));
+        }
         if let Some(location) = &self.location {
             let rest = location.strip_prefix("kafka://").unwrap_or(location);
             let (hosts, name) = rest.split_once('/').unwrap_or((rest, ""));
@@ -92,7 +102,12 @@ impl Place {
         if !topic.chars().all(legal) {
             return Err(fail(&format!("'{topic}' is no topic's name")));
         }
-        let config = self.config.into_iter().map(|(name, value)| {
+        let config = match self.config {
+            Json::Null => Default::default(),
+            Json::Object(config) => config,
+            _ => return Err(fail("'config' is a map of client options by name")),
+        };
+        let config = config.into_iter().map(|(name, value)| {
             let text = match value {
                 Json::String(text) => text,
                 other => other.to_string(),
