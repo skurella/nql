@@ -1,6 +1,6 @@
 ---
 title: Sorting
-summary: sort by one key or several, ascending or descending, and set operations.
+summary: Sort by one key or several, ascending or descending, and set operations.
 order: 14
 section: The language
 ---

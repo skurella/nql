@@ -61,21 +61,6 @@ export default function LanguagePage() {
             </p>
             <div className="ovList">
 
-              <FeatureBlock name="Ordering and slicing">
-                <p className="prose">
-                  <code>sort(x, by: key)</code> produces an <code>ordered_table</code>&mdash;a
-                  first-class type that statically gates order-dependent operations like slicing.
-                  Wrap a key in <code>desc()</code> to sort in descending order.
-                </p>
-              </FeatureBlock>
-
-              <FeatureBlock name="Union">
-                <p className="prose">
-                  <code>union(a, b)</code> combines tables, keeping duplicates. Pass{" "}
-                  <code>unique: true</code> to drop them.
-                </p>
-              </FeatureBlock>
-
               <FeatureBlock name="Prefix and running totals">
                 <p className="prose">
                   <code>prefix(x, of: v, into: {"{"}&hellip;{"}"})</code> collects <code>v</code> from
@@ -85,28 +70,10 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Recursive traversal">
+              <FeatureBlock name="Casts between structs">
                 <p className="prose">
-                  <code>recurse(start, step)</code> applies a step function repeatedly from a
-                  starting node, always producing an <code>ordered_table</code>. Supports BFS/DFS,
-                  depth annotation, and cycle detection.
-                </p>
-              </FeatureBlock>
-
-              <FeatureBlock name="Naming values">
-                <p className="prose">
-                  <code>x | name =&gt; body</code>{" "}names a value for the body, making it
-                  referenceable inside nested scopes.
-                </p>
-              </FeatureBlock>
-
-              <FeatureBlock name="Casts">
-                <p className="prose">
-                  <code>x::T</code> and <code>x::?T</code> already convert a whole value between{" "}
-                  <code>int</code> and <code>float</code>, and to <code>text</code> from{" "}
-                  <code>int</code> and <code>bool</code>. A <code>?</code> the target leaves out fails the value where it is null. Still
-                  planned: conversions from <code>text</code> and from <code>float</code> to{" "}
-                  <code>text</code>, and struct targets.
+                  A <code>dynamic</code> value casts to a <code>struct</code> type. A value that
+                  already has one struct type does not yet cast to another.
                 </p>
               </FeatureBlock>
 
@@ -121,6 +88,7 @@ export default function LanguagePage() {
           <div className="footerLinks">
             <a href="https://github.com/skurella/nql" target="_blank" rel="noopener noreferrer">GitHub</a>
             <a href="/language">Language</a>
+            <a href="/docs">Docs</a>
             <a href="/playground">Playground</a>
           </div>
         </div>
