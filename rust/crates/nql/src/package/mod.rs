@@ -16,11 +16,14 @@ mod batch;
 pub mod clock;
 mod facts;
 mod feed;
+pub mod files;
+mod function;
 mod lines;
 mod options;
 mod record;
 mod replica;
 mod request;
+mod state;
 pub mod testing;
 
 use std::any::Any;
@@ -35,23 +38,28 @@ pub use atomic::AtomicFile;
 pub use batch::{Batch, Batches, BATCH_ROWS};
 pub use facts::{Aside, Clock, Counts, Facts};
 pub use feed::{Commit, Commits, Feed, Log, Names, RowChange, TableChange, Wanted};
+pub use function::{function, FunctionBuilder};
 pub use lines::{Lines, Unpack};
 pub use options::{expand_environment, redact, Options};
 pub use record::{field, list, optional, primitive, record, LinkDef, Links, Record};
 pub use replica::{Positions, Replica, Rewritten, Shape};
-pub use request::{Accept, Aggregation, Direction, Limit, Request, RowExpr};
+pub use request::{Accept, Aggregation, Direction, Limit, Part, Request, RowExpr};
+pub use state::{state_shape, Replicated, StateStore};
 
+pub use crate::plan::functions::ScalarFunction;
 use crate::types::element::PrimitiveType;
 use crate::types::ty::NqlType;
 use crate::types::value::Value;
 
 /// What a package author needs in scope.
 pub mod prelude {
+    pub use super::ScalarFunction;
     pub use super::{
         field, list, optional, primitive, record, Accept, AtomicFile, Batch, Batches, Change,
         Commit, Commits, Context, Direction, Feed, Held, Id, Key, Limit, Log, Manifest, Names,
-        OptionDoc, Options, Package, PackageError, Positions, Reader, Record, Replica, Request,
-        Result, RowChange, RowExpr, Run, Shape, Source, TableChange, Wanted, Writer, Written,
+        OptionDoc, Options, Package, PackageError, Part, Positions, Reader, Record, Replica,
+        Request, Result, RowChange, RowExpr, Run, Shape, Source, TableChange, Wanted, Writer,
+        Written,
     };
     pub use crate::types::domain::{Domain, Storage};
     pub use crate::types::element::{FieldDef, Kind, PrimitiveType, StructType};
@@ -187,6 +195,19 @@ pub trait Package: Send + Sync {
         Vec::new()
     }
 
+    /// For a package whose sources bring types of their own, such as a
+    /// database's enums: what to say of where those are known, after "no type
+    /// 'x' in package 'p'".
+    fn source_types(&self) -> Option<&str> {
+        None
+    }
+
+    /// The functions a query can call besides the standard ones, declared with
+    /// [`function`]. A name that is taken is refused.
+    fn functions(&self) -> Vec<ScalarFunction> {
+        Vec::new()
+    }
+
     /// The type written `text`, for types that take parameters:
     /// `numeric(10,2)`. A configuration names them.
     fn type_named(&self, text: &str) -> Option<PrimitiveType> {
@@ -244,7 +265,14 @@ impl Source {
 
     /// A value that is already in memory.
     pub fn value(ty: NqlType, value: Value) -> Source {
-        Source::new(ty, Constant(value))
+        Source::new(ty, Constant { value, from: None })
+    }
+
+    /// A value already in memory that was read from `from`, a file's path,
+    /// which the plan says.
+    pub fn loaded(ty: NqlType, value: Value, from: impl Into<String>) -> Source {
+        let from = Some(from.into());
+        Source::new(ty, Constant { value, from })
     }
 }
 
@@ -280,6 +308,8 @@ pub trait Reader: Send + Sync {
     }
 
     /// What a read does, in one line of the plan: the SQL, the file's path.
+    /// The plan already says which source or link it is, before this, so it
+    /// need not be repeated.
     fn describe(&self, request: &Request) -> String;
 
     /// Where the changes of its rows come from; None: they are read once.
@@ -387,6 +417,13 @@ pub trait Writer {
     /// Some of the rows of a list, or once with the one value of any other type.
     fn write(&mut self, rows: Vec<Value>) -> Result<()>;
 
+    /// The result is a list that is null, not an empty one: called once,
+    /// instead of `write`. Gives whether what is written says so; a format
+    /// with no null writes no rows, as of an empty list.
+    fn null(&mut self) -> Result<bool> {
+        Ok(false)
+    }
+
     /// Called once the query's rows are all read and its run has ended, so a
     /// writer into the database that was read can change what was read here.
     fn finish(&mut self) -> Result<Written>;
@@ -411,18 +448,24 @@ pub fn path_of(text: &str) -> PathBuf {
     }
 }
 
-struct Constant(Value);
+struct Constant {
+    value: Value,
+    from: Option<String>,
+}
 
 impl Reader for Constant {
     fn read(&self, _keys: &[Key], _request: &Request, _run: &Run) -> Result<Batches> {
-        Ok(Batches::of_value(self.0.clone()))
+        Ok(Batches::of_value(self.value.clone()))
     }
 
     fn describe(&self, _request: &Request) -> String {
-        "a value in memory".to_string()
+        match &self.from {
+            Some(from) => from.clone(),
+            None => "a value in memory".to_string(),
+        }
     }
 
     fn constant(&self) -> Option<&Value> {
-        Some(&self.0)
+        Some(&self.value)
     }
 }

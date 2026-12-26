@@ -1,0 +1,4 @@
+# What `nq run` writes.
+*/out.ndjson
+*/late_orders.ndjson
+*/daily.ndjson

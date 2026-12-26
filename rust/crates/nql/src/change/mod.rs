@@ -12,6 +12,7 @@
 //! objects, which no change records.
 
 mod apply;
+pub mod bytes;
 mod compose;
 mod decode;
 mod diff;

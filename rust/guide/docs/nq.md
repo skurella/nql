@@ -47,6 +47,31 @@ it, shop
 
 ## Inputs
 
+| An input is | such as |
+| --- | --- |
+| a file | `sales.csv`, `app.ndjson`, `shop.db` |
+| files by a glob, or a directory of them | `'logs/*.ndjson'`, `json:logs`, `csv:data`, `parquet:parts` |
+| standard input | `-` |
+| a directory | a git repository (`.`), or `fs:DIR` for its files |
+| a database's URL | `postgres://localhost/shop`, `sqlite:FILE` |
+
+Quote a glob, so that `nq` and not the shell expands it. All the files it
+matches are one input, unless a file has that very name.
+
+```console
+$ mkdir logs && cp app.ndjson logs/a.ndjson && cp app.ndjson logs/b.ndjson
+$ nq 'count(it)' 'logs/*.ndjson'
+84
+$ nq 'count(it)' json:logs
+84
+```
+
+There is no reading over `http`. Download first and pipe it in:
+
+```console no-run
+$ curl -s https://example.com/issues.json | nq --no-config 'count(it)'
+```
+
 One unnamed input is `it`. Where it is one object, as a repository or a
 database, its fields are names too.
 
@@ -86,8 +111,8 @@ $ nq 'orders.id' orders.json
 ["A-1", "A-2", "A-3", "A-4"]
 ```
 
-`-` is standard input. With no input, what you pipe in is `it`; it is read only where the
-query names what nothing else has, and beside an `nq.yaml` only where it says `it`:
+`-` is standard input. Without an `nq.yaml`, piped input is `it` and its fields are names.
+With one, write `it`, or pass `-`:
 
 ```console
 $ echo '{"name": "Ada"}' | nq --no-config 'name'
@@ -274,6 +299,9 @@ of a file that ends closes everything; stopping does not, and neither does
 `nq run --once`. A query no row of which would ever be final is refused before
 anything is read, with the expression to blame; `nq explain --follow` says when a
 row is final and what is kept until then.
+
+With a `state:` (or `--state`), a restart gives no row a second time and loses
+none. The place must then be one that holds positions, as a file of lines.
 
 ## What a source is asked
 

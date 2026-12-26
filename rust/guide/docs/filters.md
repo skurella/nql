@@ -95,9 +95,17 @@ null
 ```
 
 `[0]` is the first element and `[-1]` the last. Out of range is null, not an error, so the
-type of `xs[0]` is optional. An integer in the brackets means an index; anything else that
-is a `bool` means a filter. An index and a slice also work on an array in
+type of `xs[0]` is optional. An integer that does not read the element is an index; a `bool`
+is a filter. An index and a slice also work on an array in
 [data without a schema](dynamic.md).
+
+A bracket applies to what is before it, so `customers.name[0]` would index each name, which
+is not a list. Write `customers[0].name` or `(customers.name)[0]`.
+
+```console
+$ nq '(customers.name)[0]' shop.db
+"Ada Byron"
+```
 
 ## Slice
 

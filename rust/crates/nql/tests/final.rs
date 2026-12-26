@@ -2,16 +2,22 @@
 //! gives as final is a row of the query run on the whole log, each once, none
 //! missing when the logs end, and what is kept does not grow with the logs.
 
+#[path = "restarting/faults.rs"]
+#[allow(dead_code)]
+mod faults;
+
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 use nql::change::{apply, Held, Key as Id};
 use nql::package::prelude::*;
-use nql::package::{Commit, Commits, Facts, Feed, Log, Names, TableChange, Wanted};
-use nql::session::{Following, Session};
+use nql::package::{Commit, Commits, Facts, Feed, Log, Names, Replicated, TableChange, Wanted};
+use nql::session::{Following, Keeping, Prepared, Session};
 use nql::types::element::PrimitiveType;
 use nql::types::time::Timestamp;
+
+use faults::{Faults, Memory};
 
 struct Rng(u64);
 
@@ -119,13 +125,15 @@ impl Commits for Reading {
 }
 
 impl Log for Scripted {
-    fn open(&self, _: &[Wanted], _: Option<&Value>, _: &Run) -> Result<Box<dyn Commits>> {
-        if self.pace.0[self.pace.1].load(Ordering::Relaxed) == usize::MAX {
-            self.pace.0[self.pace.1].store(0, Ordering::Relaxed);
-        }
+    fn open(&self, _: &[Wanted], from: Option<&Value>, _: &Run) -> Result<Box<dyn Commits>> {
+        let at = match from {
+            Some(Value::Int(at)) => *at as usize,
+            _ => 0,
+        };
+        self.pace.0[self.pace.1].store(at, Ordering::Relaxed);
         Ok(Box::new(Reading {
             log: self.clone(),
-            at: 0,
+            at,
             rng: Rng(self.rows.len() as u64 * 7 + self.chunk),
             declared: false,
         }))
@@ -397,4 +405,50 @@ fn the_first_of_rows_that_come_in_order_is_final_at_once() {
     let following = prepared.follow_final(Run::new()).unwrap();
     let (given, ..) = followed(following);
     assert_eq!(sorted(given), sorted(prepared.run().unwrap()));
+}
+
+/// The rows of the place after following with a state, stopped after every
+/// step it saves and started again, and how often that was.
+fn restarted(prepared: &Prepared, query: &str) -> (Value, usize) {
+    let (place, state, faults) = (Memory::default(), Memory::default(), Faults::default());
+    for starts in 1.. {
+        assert!(starts < 2000, "{query}: it does not end");
+        let read = state.clone();
+        let store = Replicated::new(state.replica(&faults), move || Ok(read.rows()));
+        let mut keeping = Keeping::new(place.replica(&faults));
+        keeping.state = Some(Box::new(store));
+        keeping.final_rows = true;
+        let mut kept = prepared.keep(Run::new(), keeping).expect(query);
+        loop {
+            let moved = kept.next(Duration::from_millis(5)).expect(query);
+            assert_eq!(moved.error, None, "{query}");
+            if moved.ended {
+                kept.finish().expect(query);
+                return (Value::List(place.rows()), starts);
+            }
+            // A step was made, and saved: the next one is another process's.
+            if moved.positions.is_some() {
+                break;
+            }
+        }
+    }
+    unreachable!()
+}
+
+#[test]
+fn final_rows_saved_and_loaded_at_every_step_are_each_given_once() {
+    let mut all = 0;
+    for seed in 1..10 {
+        let logs = logs(seed, 10 + (seed as i64 * 13) % 90);
+        let session = session(&logs, (seed % 4) as i64 * 15);
+        for query in QUERIES {
+            let prepared = session.prepare(query).expect(query);
+            let expected = sorted(prepared.run().expect(query));
+            let (given, starts) = restarted(&prepared, query);
+            assert_eq!(sorted(given), expected, "seed {seed} {query}");
+            all += starts;
+        }
+    }
+    println!("{all} starts");
+    assert!(all > 500);
 }

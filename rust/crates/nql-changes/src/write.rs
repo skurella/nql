@@ -64,7 +64,7 @@ fn failed(target: &Target) -> impl Fn(io::Error) -> PackageError + '_ {
 
 /// The lines of the message `n` that sets the value, a large list in parts.
 /// `more`: parts of it are still to be written after these.
-fn set_lines(
+pub(crate) fn set_lines(
     n: u64,
     moved: Option<&Value>,
     time: Option<Timestamp>,
@@ -519,6 +519,11 @@ impl LogReplica {
 }
 
 impl Replica for LogReplica {
+    fn holds_positions(&self, _ty: &NqlType) -> bool {
+        // A pipe or a device holds no log to go on from.
+        matches!(&self.target, Target::File(path, _) if !path.exists() || path.is_file())
+    }
+
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>> {
         let ty = types::write(&shape.ty);
         self.ty = Some(shape.ty.clone());

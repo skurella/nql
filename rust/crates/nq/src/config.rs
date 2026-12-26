@@ -1,5 +1,6 @@
 //! `nq.yaml`: named sources, types, links, queries and sinks.
 
+use nql::syntax::names::quoted;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -10,7 +11,6 @@ use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_saphyr::Spanned;
 
-use crate::args::is_name;
 use crate::failure::{Failure, Result};
 
 pub const FILE: &str = "nq.yaml";
@@ -66,11 +66,15 @@ pub struct View {
     pub query: Option<String>,
     /// A location, options, or the name of a sink.
     pub to: Place,
-    /// How often a file that is written whole is written again.
+    /// How often a file that is written whole is written again, and with a
+    /// state the least time between two commits; `commit`: each commit of a
+    /// source is passed on by itself.
     pub every: Option<String>,
     /// Each row once, when it can no longer change.
     #[serde(default, rename = "final")]
     pub final_rows: bool,
+    /// Where a restart goes on from, in place of the file's `state:`.
+    pub state: Option<Place>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -88,6 +92,8 @@ struct File {
     sinks: Option<IndexMap<String, Spanned<Place>>>,
     #[serde(default)]
     views: Option<IndexMap<String, Spanned<View>>>,
+    #[serde(default)]
+    state: Option<Spanned<Place>>,
 }
 
 /// One entry, with the line it is on.
@@ -109,6 +115,8 @@ pub struct Config {
     pub queries: IndexMap<String, Entry<String>>,
     pub sinks: IndexMap<String, Entry<Place>>,
     pub views: IndexMap<String, Entry<View>>,
+    /// Where the views' state is kept.
+    pub state: Option<Entry<Place>>,
 }
 
 fn entries<T>(map: Option<IndexMap<String, Spanned<T>>>) -> IndexMap<String, Entry<T>> {
@@ -175,6 +183,10 @@ impl Config {
             queries: entries(file.queries),
             sinks: entries(file.sinks),
             views: entries(file.views),
+            state: file.state.map(|spanned| Entry {
+                line: spanned.referenced.line(),
+                value: spanned.value,
+            }),
         })
     }
 
@@ -182,9 +194,9 @@ impl Config {
     /// `standard` says whether a name is a type's already.
     pub fn check(&self, standard: impl Fn(&str) -> bool) -> Result<()> {
         let named = |section: &str, name: &str, line: u64, written: &str| {
-            let text = written.replace("{}", name);
+            let text = written.replace("{}", &quoted(name));
             match parse(&text) {
-                Ok(_) if is_name(name) && name != "it" => Ok(()),
+                Ok(_) if !name.is_empty() && name != "it" => Ok(()),
                 _ => Err(self.fail(
                     line,
                     &format!("{section}.{name}"),

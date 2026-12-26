@@ -75,9 +75,13 @@ impl Error {
 
     /// The message, and the text with its places underlined.
     pub fn report(&self) -> String {
+        let mut report = self.message.clone();
+        if let Some(note) = &self.note {
+            report = format!("{report}\n{note}");
+        }
         match self.snippet() {
-            Some(snippet) => format!("{}\n\n{snippet}", self.message),
-            None => self.message.clone(),
+            Some(snippet) => format!("{report}\n\n{snippet}"),
+            None => report,
         }
     }
 }

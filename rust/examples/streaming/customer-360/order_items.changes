@@ -1,0 +1,5 @@
+{"nql":1,"stream":"order_items","type":"list(struct(order_id: int, sku: text, qty: int, price: decimal))"}
+{"n":0,"at":{"order_items":0},"set":[{"order_id":10,"sku":"A","qty":2,"price":9.50},{"order_id":10,"sku":"B","qty":1,"price":20.00},{"order_id":11,"sku":"A","qty":1,"price":9.50},{"order_id":12,"sku":"C","qty":5,"price":1.20},{"order_id":13,"sku":"B","qty":3,"price":20.00},{"order_id":13,"sku":"C","qty":1,"price":1.20},{"order_id":13,"sku":"D","qty":7,"price":0.10}]}
+{"n":1,"at":{"order_items":1},"change":{"each":[[0,{"in":{"qty":{"set":3}}}]]}}
+{"n":2,"at":{"order_items":2},"change":{"each":[[7,{"add":{"order_id":15,"sku":"A","qty":1,"price":9.50}}]]}}
+{"n":3,"at":{"order_items":3},"change":{"each":[[3,{"del":true}]]}}

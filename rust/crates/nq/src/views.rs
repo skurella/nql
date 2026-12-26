@@ -1,5 +1,6 @@
 //! `nq run`: the views of `nq.yaml` kept current, each on a thread of its own.
 
+use std::collections::HashMap;
 use std::thread;
 
 use nql::package::{expand_environment, Run};
@@ -9,7 +10,8 @@ use crate::args::Args;
 use crate::config::Place;
 use crate::failure::{Failure, Result};
 use crate::inputs::Target;
-use crate::keep::{duration, keep, Keeper, EVERY};
+use crate::keep::{keep, Every, Keeper};
+use crate::state;
 use crate::workspace::Workspace;
 use crate::write;
 
@@ -36,15 +38,24 @@ fn target(workspace: &Workspace, key: &str, line: u64, to: &Place) -> Result<Tar
     workspace.place(key, line, to)
 }
 
-fn job(workspace: &mut Workspace, name: &str) -> Result<Job> {
+fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
     let config = workspace.config.as_ref().expect("views are configured");
     let entry = &config.views[name];
     let (line, key) = (entry.line, format!("views.{name}"));
     let to = entry.value.to.clone();
     let every = match &entry.value.every {
-        Some(text) => duration(text)
-            .ok_or_else(|| config.fail(line, &key, format!("every: a time as 1s, not '{text}'")))?,
-        None => EVERY,
+        Some(text) => Some(Every::parse(text).ok_or_else(|| {
+            let message = format!("every: a time as 1s, or commit, not '{text}'");
+            config.fail(line, &key, message)
+        })?),
+        None => None,
+    };
+    let (every, each_commit) = Every::split(every);
+    // Its own `state:`, or the file's.
+    let state = match (&entry.value.state, &config.state) {
+        (Some(place), _) => Some((place.clone(), format!("{key}.state"), line)),
+        (None, Some(all)) => Some((all.value.clone(), "state".to_string(), all.line)),
+        (None, None) => None,
     };
 
     // The query: one of `queries`, or written here.
@@ -66,16 +77,37 @@ fn job(workspace: &mut Workspace, name: &str) -> Result<Job> {
 
     let target = target(workspace, &key, line, &to)?;
     let package = write::package(workspace, &target)?;
-    let keeper = Keeper::new(package, target.options, every).map_err(|mut failure| {
+    let rows = final_rows || prepared.rows_only_come();
+    let mut keeper = Keeper::new(package, target.options, every, rows).map_err(|mut failure| {
         failure.message = format!("to: {}", failure.message);
         failure
     })?;
+    if let Some((place, key, line)) = state {
+        if prepared.can_change() {
+            keeper.state = Some(state::open(workspace, &place, &key, line, name)?);
+            keeper.facts = state::source_facts(workspace, &query);
+        }
+    }
+    (keeper.rebuild, keeper.each_commit) = (rebuild, each_commit);
     Ok(Job {
         name: name.to_string(),
         prepared,
         keeper,
         final_rows,
     })
+}
+
+/// Notes what the view's place takes; an error where an earlier view took it.
+fn claim(job: Job, claimed: &mut HashMap<String, String>) -> Result<Job> {
+    for claim in job.keeper.claims() {
+        if let Some(other) = claimed.insert(claim.clone(), job.name.clone()) {
+            return Err(Failure::wrong(format!(
+                "views '{other}' and '{}' both take {claim}",
+                job.name
+            )));
+        }
+    }
+    Ok(job)
 }
 
 /// Says why a view failed; its exit code.
@@ -110,8 +142,9 @@ pub fn run(args: &Args) -> Result<()> {
     // Every view is prepared first; one that cannot be does not stop the rest.
     let mut jobs = Vec::new();
     let mut codes = Vec::new();
+    let mut claimed = HashMap::new();
     for name in &names {
-        match job(&mut workspace, name) {
+        match job(&mut workspace, name, args.rebuild).and_then(|job| claim(job, &mut claimed)) {
             Ok(job) => jobs.push(job),
             Err(failure) => codes.push(report(name, &failure)),
         }

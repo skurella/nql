@@ -41,3 +41,33 @@ fn a_join_reads_by_key() {
         .all(|row| matches!(row, Value::Struct(v) if v[1] == Value::List(vec![v[0].clone()]))));
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn a_link_compares_keys_of_other_types_as_the_filter_does() {
+    let path = std::env::temp_dir().join(format!("nql-keys-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE a (f REAL, n NUMERIC);
+             CREATE TABLE b (id INTEGER PRIMARY KEY, day DATE);
+             INSERT INTO a VALUES (1.0, 1), (2.5, 2.5), (2.0, 2);
+             INSERT INTO b VALUES (1, '1970-01-01'), (2, '1970-01-02');",
+        )
+        .unwrap();
+    let mut session = Session::new().with(nql_sqlite::package());
+    session
+        .open_location(Some("db"), path.to_str().unwrap(), Options::new())
+        .unwrap();
+    for (name, key) in [("by_float", "f"), ("by_numeric", "n")] {
+        session
+            .relate("db.a", name, "db.b", &[(key, "id")])
+            .unwrap();
+        let link = format!("db.a.({name}.id)");
+        let filter = format!("db.a.(x => db.b[id = x.{key}].id)");
+        let run = |query: &str| session.prepare(query).unwrap().run().unwrap();
+        assert_eq!(run(&link), run(&filter), "{name}");
+        assert!(format!("{:?}", run(&link)).contains("Int(1)"), "{name}");
+    }
+    std::fs::remove_file(path).unwrap();
+}

@@ -87,7 +87,8 @@ change
 
 | Field | |
 | --- | --- |
-| `head`, `branch`, `path` | the current commit and branch |
+| `head` | the checked-out commit, whatever `rev` says; for the rev's commit use `commits[0]` |
+| `branch`, `path` | the checked-out branch, and the repository's directory |
 | `commits` | history from `rev`, latest first, as `git log` |
 | `branches`, `tags` | refs; `commit` follows them |
 | `files` | the files of `rev` |

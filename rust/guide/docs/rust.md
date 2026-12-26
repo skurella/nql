@@ -53,8 +53,8 @@ files and results.
 none either: use a [link](packages.md#keys-and-links).
 
 An integer keeps its own type, so arithmetic is done in `rust.i64` or
-`rust.u64`, and a `count` is an `int`. See [Types](types.md) for what converts
-to what.
+`rust.u64`, and a `count` is an `int`. See [Conversions](conversions.md) for what
+converts to what.
 
 ## Enums
 
@@ -102,6 +102,34 @@ could lose something is an error that says the cast to write.
 `Error` prints with the query and a mark under the place. `kind()` says whether
 the query was wrong (`Parse`, `Annotation`) or failed while running
 (`Execution`, `Package`).
+
+## Conversions into Rust
+
+Reading a result follows the [conversion rules](conversions.md). A decimal does not fit a `u64`,
+so you write the cast, and it is checked for each value:
+
+```rust
+use nql_rust::{rows, session, Decimal, Nql, SessionExt};
+
+#[derive(Nql)]
+struct Order {
+    total: Decimal,
+}
+
+fn main() -> Result<(), nql_rust::Error> {
+    let mut nql = session();
+    let total = |t: &str| Order { total: t.parse().unwrap() };
+    nql.bind("orders", rows(&[total("12"), total("2.5")]));
+
+    assert!(nql.query::<u64>("orders.total").is_err());
+    let whole = "orders[total > 10].total::list(rust.u64)";
+    assert_eq!(nql.query::<u64>(whole)?, [12]);
+
+    // `2.5` is not a `u64`: the query fails when it gets there.
+    assert!(nql.query::<u64>("orders.total::list(rust.u64)").is_err());
+    Ok(())
+}
+```
 
 ## Without structs
 

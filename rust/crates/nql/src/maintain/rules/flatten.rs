@@ -3,10 +3,10 @@
 //! place that of its places. While an inner list is an error, the value is the
 //! first such, by place.
 
-use super::{entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
+use super::{entry, extend, rows, way, At, Forward, Keeping, Look, Rule, Updated, When};
 use crate::change::{diff, Change, Entry, Held, Key, Step};
 use crate::maintain::motion::{erring, per_row, ListMotion, Motion};
-use crate::maintain::tables::{path_key, Kept, Table};
+use crate::maintain::tables::{path_key, Kept, Saved, Table};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::ty::list_depth;
 use crate::types::value::Value;
@@ -169,6 +169,10 @@ impl Flatten {
 }
 
 impl Rule for Flatten {
+    fn keeping(&self) -> Option<(&'static str, Keeping)> {
+        None
+    }
+
     /// The inner lists' elements as one list: an element comes between those
     /// there are where an inner list gains one.
     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
@@ -220,6 +224,10 @@ impl Rule for Flatten {
 
     fn keeps(&self) -> bool {
         true
+    }
+
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        vec![("errors", Saved::Values(&self.errors))]
     }
 
     fn begin(&self) {

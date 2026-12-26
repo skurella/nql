@@ -133,10 +133,11 @@ $ nq 'count(it)' out/report.parquet
 4
 ```
 
-Parquet keeps the types, nested ones included. CSV would refuse a list in a cell.
+Parquet keeps the types, nested ones included. CSV writes a nested value as JSON text
+and keeps no types.
 
-With piped input, name standard input with `-`. In a directory with an `nq.yaml` it is not
-`it` by itself:
+Without an `nq.yaml`, piped input is `it` and its fields are names. With one, write `it`,
+or pass `-`:
 
 ```console
 $ echo '{"tag": "v1.0.0"}' | nq 'repo.tags[name = tag::text].commit.summary' -

@@ -11,6 +11,7 @@ use super::finality::Until;
 use super::lookup::{way, Look};
 use super::motion::Motion;
 use super::rules::{rule_for, Reads, Rules};
+use super::save::Told;
 use super::sources::{self, SourceChange, SourceId, SourceInfo, SourceState, Sources};
 use super::tables::{Size, When};
 use super::walk::{Touched, Walk};
@@ -105,9 +106,11 @@ pub struct View {
     watched: Option<NodeId>,
     pub(super) reads: Reads,
     pub(super) steps: u64,
-    errors: Errors,
+    pub(super) errors: Errors,
     /// The result's change since the last one given, while it is an error.
-    pending: Option<Change>,
+    pub(super) pending: Option<Change>,
+    /// What of those was last saved.
+    pub(super) told: Told,
     /// A read that failed, which ends the view.
     failed: Option<ExecutionError>,
 }
@@ -288,6 +291,7 @@ impl View {
             steps: 0,
             errors: Errors::default(),
             pending: None,
+            told: Told::default(),
             failed: None,
         })
     }
@@ -312,6 +316,18 @@ impl View {
             self.failed = Some(error.clone());
         }
         result
+    }
+
+    /// Whether the result is a list whose rows only come, each after those
+    /// there are, and never change.
+    pub fn rows_only_come(&self) -> bool {
+        let motion = &self.motions[self.root.index()];
+        motion.only_come() && !motion.rows().anywhere
+    }
+
+    /// Whether an error in the result would never go again.
+    pub fn errors_stay(&self) -> bool {
+        self.motions[self.root.index()].only_come()
     }
 
     /// Each source's name, whether it changes, and whether its rows are kept.

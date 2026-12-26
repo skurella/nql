@@ -26,10 +26,24 @@ pub struct Shape {
 /// Where a value that changes is kept. `begin`, then `reset` and `apply`, then
 /// `finish`.
 pub trait Replica: Send {
+    /// What it takes for itself, each as a message would name it: two replicas
+    /// that claim the same would undo or stop each other, and are not kept at
+    /// once.
+    fn claims(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// What it already holds, by the positions of its last commit; None:
     /// nothing to go on from. An error where it cannot take a value of this
     /// shape, or its changes, before anything runs.
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>>;
+
+    /// Whether a later run finds what it holds of a value of this type by its
+    /// positions. One that does not is given the whole value again, which
+    /// whoever follows then has to keep.
+    fn holds_positions(&self, _ty: &NqlType) -> bool {
+        true
+    }
 
     /// When the source committed what the next `reset` or `apply` brings; None
     /// where it does not say. For a replica that records it.
@@ -115,6 +129,10 @@ impl Rewritten {
 }
 
 impl Replica for Rewritten {
+    fn holds_positions(&self, _ty: &NqlType) -> bool {
+        false
+    }
+
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>> {
         // A writer refuses a type it cannot write here, and leaves no file.
         let mut writer = (self.create)()?;

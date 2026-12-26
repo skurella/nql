@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import FadeObserver from "@/components/FadeObserver";
 import Nav from "@/components/Nav";
 import NqlCode from "@/components/NqlCode";
@@ -278,6 +280,24 @@ export default function LandingPage({ turnstileSiteKey }: { turnstileSiteKey: st
 
         <div className="rule" />
 
+        {/* ── Command line ────────────────────────────────────────── */}
+        <section id="nq" className="section">
+          <div className="wrap" style={{ maxWidth: "44rem" }}>
+            <span className="eyebrow">Command line</span>
+            <h2 className="sectionTitle">The same queries on your own data.</h2>
+            <p className="lead">
+              <code>nq</code> runs NQL on JSON, CSV, Parquet, SQLite, Postgres and git repositories.
+              The <Link className="textLink" href="/docs">docs</Link> start with how to build it, and
+              the <Link className="textLink" href="/tutorials">tutorials</Link> walk through real tasks.
+            </p>
+            <div className="codeBlock">
+              <pre className="wrapPre"><span className="sc">$ </span>nq <span className="nql-string">&apos;</span><NqlCode code="customers.{name, orders: count(orders)}" /><span className="nql-string">&apos;</span> shop.db</pre>
+            </div>
+          </div>
+        </section>
+
+        <div className="rule" />
+
         {/* ── Internals ───────────────────────────────────────────── */}
         <section id="design" className="section">
           <div className="wrap">
@@ -339,10 +359,11 @@ export default function LandingPage({ turnstileSiteKey }: { turnstileSiteKey: st
                 { dot: "dotDone",   name: "Table primitives",      desc: "Scan, filter, project, list literals; nested tables; cross-scope access",     status: "statusDone",   label: "Done"    },
                 { dot: "dotDone",   name: "Aggregates & grouping", desc: <><code>count</code>, <code>single</code>, <code>sum</code>, <code>avg</code>, <code>min</code>, <code>max</code>, <code>any</code>, <code>all</code>, <code>group</code>, <code>flatten</code></>,                                             status: "statusDone",   label: "Done"    },
                 { dot: "dotDone",   name: "Optional values",       desc: <><code>T?</code>, propagation, <code>??</code>, <code>!</code>, <code>has_value</code></>,                                     status: "statusDone",   label: "Done"    },
-                { dot: "dotDone",   name: "Explicit casts",        desc: <><code>x::T</code> and <code>x::?T</code> between numbers, and to <code>text</code> from <code>int</code> and <code>bool</code></>,                                  status: "statusDone",   label: "Done"    },
-                { dot: "dotSoon",   name: "Semi-structured data",  desc: <><code>dyn</code> type, casts from <code>text</code>, lazy annotation</>,                                                                             status: "statusSoon",   label: "Next"    },
-                { dot: "dotFuture", name: "Recursion",             desc: "Graph traversal",                                                                                                                     status: "statusFuture", label: "Planned" },
-                { dot: "dotFuture", name: "Ordering & slicing",    desc: <><code>sort</code>, slice notation <code>[:n]</code>, <code>ordered_table</code> type</>,                                        status: "statusFuture", label: "Planned" },
+                { dot: "dotDone",   name: "Explicit casts",        desc: <><code>x::T</code> and <code>x::?T</code> between numbers, text, booleans, dates and <code>dynamic</code> values</>,               status: "statusDone",   label: "Done"    },
+                { dot: "dotDone",   name: "Semi-structured data",  desc: <><code>dynamic</code> values: steps, casts to <code>struct</code> types, <code>entries</code></>,                                   status: "statusDone",   label: "Done"    },
+                { dot: "dotDone",   name: "Recursion",             desc: <><code>recurse</code> over trees and graphs</>,                                                                                      status: "statusDone",   label: "Done"    },
+                { dot: "dotDone",   name: "Ordering & slicing",    desc: <><code>sort</code>, indexing and slices, <code>distinct</code>, <code>union</code></>,                                              status: "statusDone",   label: "Done"    },
+                { dot: "dotDone",   name: "Text and time",         desc: "Functions on text, numbers, dates and timestamps",                                                                                    status: "statusDone",   label: "Done"    },
                 { dot: "dotFuture", name: "Optimizer passes",      desc: "Constant folding, projection elimination, predicate pushdown",                                                                        status: "statusFuture", label: "Planned" },
                 { dot: "dotFuture", name: "SQL backend",           desc: "Lower sections of the NQL LQP to SQL",                                                                                               status: "statusFuture", label: "Planned" },
               ].map(({ dot, name, desc, status, label }) => (
@@ -389,6 +410,7 @@ export default function LandingPage({ turnstileSiteKey }: { turnstileSiteKey: st
           <div className="footerLinks">
             <a href="https://github.com/skurella/nql" target="_blank" rel="noopener noreferrer">GitHub</a>
             <a href="/language">Language</a>
+            <a href="/docs">Docs</a>
             <a href="/playground">Playground</a>
           </div>
         </div>

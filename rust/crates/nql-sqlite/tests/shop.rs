@@ -432,3 +432,94 @@ fn rows_come_in_the_order_of_the_primary_key_by_code_point() {
     assert_eq!(rows, wanted);
     std::fs::remove_file(&path).unwrap();
 }
+
+/// Whether anyone holds the file, asked without waiting.
+fn locked(path: &std::path::Path) -> bool {
+    let connection = rusqlite::Connection::open(path).unwrap();
+    connection.busy_timeout(std::time::Duration::ZERO).unwrap();
+    connection
+        .execute_batch("BEGIN EXCLUSIVE; ROLLBACK")
+        .is_err()
+}
+
+/// A read holds the file from a thread of its own, which is done with it when
+/// the batches are dropped, cancelled or at their end.
+#[test]
+fn a_read_that_is_over_has_let_go_of_the_file() {
+    let path = file(
+        "release",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, k INTEGER);
+         WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i + 1 FROM n WHERE i < 400000)
+         INSERT INTO t SELECT i, i <= 5000 FROM n;",
+    );
+    let database = open(&path);
+    let t = table(&database, "t");
+    // Few rows of many pass: after the first batch the thread reads on for
+    // long with nothing to send.
+    let k = ColumnTypes::of(&t).field("k");
+    let one = RowExpr::Literal(Value::Int(1), k.ty().clone());
+    let few = Request {
+        filter: vec![RowExpr::Call(
+            "=".into(),
+            vec![k, one],
+            PrimitiveType::bool(),
+        )],
+        ..Request::default()
+    };
+    let (mut dropped, mut cancelled, mut ended) = (0, 0, 0);
+    for request in [&few, &Request::default()] {
+        for _ in 0..10 {
+            let read = |run: &Run| t.reader.read(&[Vec::new()], request, run).unwrap();
+            let mut half = read(&Run::new());
+            half.next().unwrap().unwrap();
+            drop(half);
+            dropped += usize::from(locked(&path));
+
+            let run = Run::new();
+            let mut stopped = read(&run);
+            stopped.next().unwrap().unwrap();
+            run.cancel();
+            assert!(stopped.next().unwrap().is_err());
+            cancelled += usize::from(locked(&path));
+        }
+        let mut whole = t.reader.read(&[Vec::new()], request, &Run::new()).unwrap();
+        for batch in whole.by_ref() {
+            batch.unwrap();
+        }
+        ended += usize::from(locked(&path));
+    }
+    assert_eq!(
+        (dropped, cancelled, ended),
+        (0, 0, 0),
+        "times the file was still locked, of 20, 20 and 2"
+    );
+}
+
+/// Runs that share a database keep each their own snapshot.
+#[test]
+fn another_run_leaves_a_run_its_snapshot() {
+    let path = file(
+        "runs",
+        "PRAGMA journal_mode = wal; CREATE TABLE t (id INTEGER PRIMARY KEY);",
+    );
+    let database = open(&path);
+    let t = table(&database, "t");
+    let count = |run: &Run| {
+        let read = t.reader.read(&[Vec::new()], &Request::default(), run);
+        read.unwrap().collect_rows().unwrap().len()
+    };
+    let writer = rusqlite::Connection::open(&path).unwrap();
+    let insert = || {
+        writer
+            .execute_batch("INSERT INTO t DEFAULT VALUES")
+            .unwrap()
+    };
+    let (first, second) = (Run::new(), Run::new());
+    assert_eq!(count(&first), 0);
+    insert();
+    assert_eq!(count(&second), 1);
+    insert();
+    assert_eq!((count(&first), count(&second)), (0, 1));
+    first.end();
+    assert_eq!((count(&first), count(&second)), (2, 1));
+}

@@ -314,7 +314,7 @@ fn declared_types() {
         "s\", ty: NqlType { kind: Primitive(sqlite.text)",
         "e\", ty: NqlType { kind: Primitive(sqlite.text)",
         "v\", ty: NqlType { kind: Primitive(sqlite.text)",
-        "n\", ty: NqlType { kind: Primitive(sqlite.numeric(10,2))",
+        "n\", ty: NqlType { kind: Primitive(sqlite.`numeric(10,2)`)",
         "d\", ty: NqlType { kind: Primitive(sqlite.numeric)",
         "m\", ty: NqlType { kind: Primitive(sqlite.any)",
         "g\", ty: NqlType { kind: Primitive(sqlite.any)",
@@ -585,4 +585,50 @@ fn aggregates_skip_nulls() {
             _ => assert!(matches!(found, Value::Error(_)), "{found:?}"),
         }
     }
+}
+
+/// A datetime with an offset compares otherwise in SQL, which `??` over the
+/// comparison must not forget.
+#[test]
+fn a_coalesced_datetime_comparison_keeps_its_rows() {
+    let path = file(
+        "coalesce",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, ts TIMESTAMP);
+         INSERT INTO t VALUES (1, '2024-01-01 01:30:00+01:00'), (4, NULL);",
+    );
+    both(
+        &path,
+        &[
+            (r#"t[(ts = "2024-01-01T00:30:00") ?? false].id"#, "[1]"),
+            (
+                r#"t[not ((ts != "2024-01-01T00:30:00") ?? true)].id"#,
+                "[1]",
+            ),
+            (r#"any(t.((ts = "2024-01-01T00:30:00") ?? false))"#, "true"),
+            (r#"count(t[(ts < "2024-01-01T01:00:00") ?? true])"#, "2"),
+        ],
+    );
+}
+
+/// Of a null and an error `and` is the error; of two filters the first drops
+/// the row before the second sees it.
+#[test]
+fn a_null_beside_an_error_in_one_filter() {
+    let path = file(
+        "nullerror",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, a INTEGER, day DATE);
+         INSERT INTO t VALUES (1, NULL, 'bad'), (2, 1, '2024-01-01'), (3, 2, '2026-01-01');",
+    );
+    let error = "error: t.day: 'bad' is not a date";
+    both(
+        &path,
+        &[
+            (r#"t[a = 1 and day < "2025-01-01"].id"#, error),
+            (r#"t[day < "2025-01-01" and a = 1].id"#, error),
+            (r#"count(t[a = 1 and day < "2025-01-01"])"#, error),
+            (r#"t[a = 1][day < "2025-01-01"].id"#, "[2]"),
+            (r#"count(t[a = 1][day < "2025-01-01"])"#, "1"),
+            (r#"t[id > 1 and a = 1].id"#, "[2]"),
+        ],
+    );
 }

@@ -49,9 +49,6 @@ $ nq 'customers.{shout: upper(email)}' shop.db --type
 list({shout: text?})
 ```
 
-This differs from SQL in one place that matters: the type tells you where null can be, so it
-cannot surprise you three steps later.
-
 ## has_value, ?? and !
 
 ```console
@@ -83,30 +80,26 @@ tighter than `=` and looser than `+`.
 ```console
 $ nq 'customers.{name, email: email!}' shop.db
 error: 'sqlite.text' is not optional, but found null
+in row [3]
+
+1 | customers.{name, email: email!}
+  |                         ^^^^^^
 ```
 
-Use `!` after a filter that already removed the nulls:
+Use `!` after a filter that already removed the nulls. A filter does not change the type, so
+`email` is still `text?` after `[has_value(email)]`, and `!` makes it `text`:
 
 ```console
-$ nq 'customers[has_value(email)].{name, domain: split(email!, "@")[1]}' shop.db -t table
-name          domain
-────────────  ───────────
-Ada Byron     example.com
-Bruno Keller  example.com
-Chiara Rossi  example.com
-Élise Martin  example.com
-Farid Haddad  example.com
+$ nq 'customers[has_value(email)].{email: email!}' shop.db --type
+list({email: text})
 ```
-
-A filter does not change the type: after `[has_value(email)]`, `email` is still `text?`.
 
 ## Null is skipped
 
-One rule covers most of it: null is skipped, by steps, filters and aggregates. `count`
-counts it, and arithmetic on it gives null.
+A step, operator or function gives null for null. A filter drops the element. Aggregates
+leave it out, except `count`.
 
-A step on a missing value is skipped, as above. A filter drops an element whose condition
-is null:
+For a filter:
 
 ```console
 $ nq 'customers[email = "bruno@example.com"].name' shop.db
@@ -146,6 +139,10 @@ $ nq 'count([1, 2].(it // (it - 1)))'
 2
 $ nq '[1, 2].(it // (it - 1))'
 error: division by zero
+in row [0]
+
+1 | [1, 2].(it // (it - 1))
+  |         ^^^^^^^^^^^^^^
 ```
 
 The first never reads `a`, and `count` does not read its elements. The third needs both.

@@ -13,7 +13,22 @@ use crate::{InferOption, ReadOptions};
 /// How often a followed file is looked at.
 const POLL: Duration = Duration::from_millis(50);
 
-pub(crate) fn open(context: &Context, mut input: Input, options: ReadOptions) -> Result<Source> {
+/// One input and how it holds its rows.
+#[derive(Clone)]
+struct FilePart {
+    input: Input,
+    framing: Framing,
+}
+
+/// A source of `inputs`, in order. Where they are `many`, as a glob names them,
+/// the source is one list: of each file's lines, of the elements of an array
+/// document, and of any other document.
+pub(crate) fn open(
+    context: &Context,
+    inputs: Vec<Input>,
+    many: bool,
+    options: ReadOptions,
+) -> Result<Source> {
     let infer = match options.infer {
         None | Some(InferOption::All(false)) => None,
         Some(InferOption::All(true)) => Some(u64::MAX),
@@ -22,6 +37,52 @@ pub(crate) fn open(context: &Context, mut input: Input, options: ReadOptions) ->
     if options.ty.is_some() && infer.is_some() {
         return Err(PackageError::new("options: both 'type' and 'infer' given"));
     }
+    if many && options.follow {
+        return Err(PackageError::new("options: 'follow' reads one file"));
+    }
+    let parts = inputs
+        .into_iter()
+        .map(|input| part(input, &options))
+        .collect::<Result<Vec<_>>>()?;
+    // A stream's end is the writer closing it, so there is nothing to wait for.
+    let follow = options.follow && !parts.iter().any(|p| p.input.is_stream());
+    // Where the source is one document and not a list of rows.
+    let one = !many && parts[0].framing == Framing::One;
+
+    let (row, fit) = match (&options.ty, infer) {
+        (Some(text), _) => ((context.parse_type)(text)?, Fit { strict: false }),
+        (None, Some(rows)) => (inferred(&parts, rows, follow)?, Fit { strict: true }),
+        (None, None) => {
+            let dynamic = primitive(&PrimitiveType::new("dynamic"));
+            if let [part] = parts.as_slice() {
+                if !many && matches!(part.framing, Framing::Array | Framing::One) {
+                    return loaded(part, dynamic);
+                }
+            }
+            // Of lines nothing is read, so a null one is not known of: it is an
+            // error value. A type `dynamic?` reads it as null. Documents are
+            // read to know whether one holds a null.
+            let mut row = dynamic;
+            for part in &parts {
+                if matches!(part.framing, Framing::Array | Framing::One) && holds_null(part)? {
+                    row = optional(row);
+                    break;
+                }
+            }
+            (row, Fit { strict: false })
+        }
+    };
+    let ty = if one { row.clone() } else { list(row.clone()) };
+    let reader = JsonReader {
+        parts,
+        row,
+        fit,
+        follow,
+    };
+    Ok(Source::new(ty, reader))
+}
+
+fn part(mut input: Input, options: &ReadOptions) -> Result<FilePart> {
     let extension = input.extension();
     let by_extension = matches!(extension.as_deref(), Some("ndjson" | "jsonl"));
     let framing = match options.lines {
@@ -33,8 +94,6 @@ pub(crate) fn open(context: &Context, mut input: Input, options: ReadOptions) ->
         None if by_extension || options.follow => Framing::Lines,
         None => detect(&input, extension.as_deref())?,
     };
-    // A stream's end is the writer closing it, so there is nothing to wait for.
-    let follow = options.follow && !input.is_stream();
     // A document is read more than once; a stream of rows only once.
     if input.is_stream() && matches!(framing, Framing::Array | Framing::One) {
         input = input.into_memory()?;
@@ -43,93 +102,71 @@ pub(crate) fn open(context: &Context, mut input: Input, options: ReadOptions) ->
     if !input.is_stream() {
         input.peek()?;
     }
-
-    let mut loaded = None;
-    let (row, fit) = match (&options.ty, infer) {
-        (Some(text), _) => ((context.parse_type)(text)?, Fit { strict: false }),
-        (None, Some(rows)) => (
-            inferred(&input, framing, rows, follow)?,
-            Fit { strict: true },
-        ),
-        (None, None) => {
-            let dynamic = primitive(&PrimitiveType::new("dynamic"));
-            let row = match framing {
-                // Nothing is read, so a null line is not known of: it is an
-                // error value. A type `dynamic?` reads it as null.
-                Framing::Lines | Framing::Values => dynamic,
-                // A document is read to know whether it holds a null.
-                Framing::Array | Framing::One => {
-                    let mut values = all(&input, framing)?;
-                    let null = values.contains(&Value::Null);
-                    loaded = Some(match framing {
-                        Framing::One => values.pop().expect("a document"),
-                        _ => Value::List(values),
-                    });
-                    if null {
-                        optional(dynamic)
-                    } else {
-                        dynamic
-                    }
-                }
-            };
-            (row, Fit { strict: false })
-        }
-    };
-    let ty = match framing {
-        Framing::One => row.clone(),
-        _ => list(row.clone()),
-    };
-    if let Some(value) = loaded {
-        return Ok(Source::value(ty, value));
-    }
-    let reader = JsonReader {
-        input,
-        framing,
-        row,
-        fit,
-        follow,
-    };
-    Ok(Source::new(ty, reader))
+    Ok(FilePart { input, framing })
 }
 
-/// Every row of a document, as dynamic values.
-fn all(input: &Input, framing: Framing) -> Result<Vec<Value>> {
-    let mut rows = Rows::new(input, input.read()?, framing);
+/// The one document of a source, read whole, to know whether it holds a null.
+fn loaded(part: &FilePart, dynamic: NqlType) -> Result<Source> {
+    let mut rows = Rows::new(&part.input, part.input.read()?, part.framing);
     let mut values = Vec::new();
     while let Next::Row(value) = rows.next(|parser| parser.value())? {
         values.push(value);
     }
-    Ok(values)
+    let row = if values.contains(&Value::Null) {
+        optional(dynamic)
+    } else {
+        dynamic
+    };
+    let (ty, value, how) = match part.framing {
+        Framing::One => (row, values.pop().expect("a document"), "document"),
+        _ => (list(row), Value::List(values), "array"),
+    };
+    let described = format!("json {} ({how})", part.input.name);
+    Ok(Source::loaded(ty, value, described))
 }
 
-fn inferred(input: &Input, framing: Framing, count: u64, follow: bool) -> Result<NqlType> {
-    let mut rows = Rows::new(input, input.peek()?, framing);
-    rows.follow = follow;
+fn holds_null(part: &FilePart) -> Result<bool> {
+    let mut rows = Rows::new(&part.input, part.input.read()?, part.framing);
+    while let Next::Row(value) = rows.next(|parser| parser.value())? {
+        if value == Value::Null {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn inferred(parts: &[FilePart], mut count: u64, follow: bool) -> Result<NqlType> {
     let mut shape = Shape::default();
-    for _ in 0..count {
-        match rows.next(|parser| parser.value())? {
-            Next::Row(value) => shape.add(&value),
-            Next::End | Next::Wait => break,
+    for part in parts {
+        let mut rows = Rows::new(&part.input, part.input.peek()?, part.framing);
+        rows.follow = follow;
+        while count > 0 {
+            match rows.next(|parser| parser.value())? {
+                Next::Row(value) => shape.add(&value),
+                Next::End | Next::Wait => break,
+            }
+            count -= 1;
         }
     }
     Ok(shape.ty())
 }
 
 struct JsonReader {
-    input: Input,
-    framing: Framing,
+    parts: Vec<FilePart>,
     row: NqlType,
     fit: Fit,
     follow: bool,
 }
 
 impl Reader for JsonReader {
-    fn read(&self, _keys: &[Key], _request: &Request, run: &Run) -> Result<Batches> {
-        let mut rows = Rows::new(&self.input, self.input.read()?, self.framing);
-        rows.follow = self.follow;
+    fn read(&self, _keys: &[Key], request: &Request, run: &Run) -> Result<Batches> {
         let (row, fit, run) = (self.row.clone(), self.fit, run.clone());
+        let follow = self.follow;
         // Rows of a pipe are passed on as they come, not held for a whole batch.
-        let live = self.input.is_stream();
+        let live = self.parts.iter().any(|p| p.input.is_stream());
+        // The files are opened one after the other.
+        let mut parts = self.parts.clone().into_iter();
+        let mut current: Option<Rows> = None;
         let mut failed = None;
         let mut done = false;
         Ok(Batches::new(std::iter::from_fn(move || {
@@ -141,6 +178,24 @@ impl Reader for JsonReader {
                     batch.clear();
                     break;
                 }
+                let Some(rows) = &mut current else {
+                    let Some(part) = parts.next() else {
+                        done = true;
+                        break;
+                    };
+                    match part.input.read() {
+                        Ok(bytes) => {
+                            let mut rows = Rows::new(&part.input, bytes, part.framing);
+                            rows.follow = follow;
+                            current = Some(rows);
+                        }
+                        Err(error) => {
+                            failed = Some(error);
+                            done = true;
+                        }
+                    }
+                    continue;
+                };
                 match rows.next(|parser| parser.typed(&row, fit)) {
                     Ok(Next::Row(value)) => {
                         batch.push(value);
@@ -148,7 +203,7 @@ impl Reader for JsonReader {
                             break;
                         }
                     }
-                    Ok(Next::End) => done = true,
+                    Ok(Next::End) => current = None,
                     Ok(Next::Wait) if batch.is_empty() => std::thread::sleep(POLL),
                     Ok(Next::Wait) => break,
                     Err(error) => {
@@ -161,24 +216,43 @@ impl Reader for JsonReader {
                 return failed.take().map(Err);
             }
             Some(Ok(Batch::of_rows(batch)))
-        })))
+        }))
+        .limited(request.limit))
+    }
+    /// A limit, which ends the reading; rows keep the fields not used.
+    fn accept(&self, request: &Request) -> Accept {
+        match request.asks_only(&[Part::Limit, Part::Fields]) {
+            true => Accept::Exactly,
+            false => Accept::No,
+        }
     }
 
+    /// What follows a file of lines; not several files.
     fn feed(&self) -> Option<Feed> {
-        match self.framing {
-            Framing::Lines => crate::feed::feed(&self.input, &self.row, self.fit),
+        match self.parts.as_slice() {
+            [part] if matches!(part.framing, Framing::Lines) => {
+                crate::feed::feed(&part.input, &self.row, self.fit)
+            }
             _ => None,
         }
     }
 
-    fn describe(&self, _request: &Request) -> String {
-        let framing = match self.framing {
+    fn describe(&self, request: &Request) -> String {
+        let first = &self.parts[0];
+        let framing = match first.framing {
             Framing::Lines => "lines",
             Framing::Values => "values",
             Framing::Array => "array",
             Framing::One => "document",
         };
         let follow = if self.follow { ", followed" } else { "" };
-        format!("json {} ({framing}{follow})", self.input.name)
+        let limit = request.limit.and_then(|limit| limit.take);
+        let limit = limit.map_or_else(String::new, |take| format!(", at most {take}"));
+        let more = match self.parts.len() - 1 {
+            0 => String::new(),
+            more => format!(" and {more} more"),
+        };
+        let name = &first.input.name;
+        format!("json {name}{more} ({framing}{follow}){limit}")
     }
 }

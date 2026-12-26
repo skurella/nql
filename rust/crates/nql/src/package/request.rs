@@ -1,5 +1,6 @@
 //! What a read is asked to do beyond giving every row whole.
 
+use crate::syntax::names::quoted;
 use std::fmt;
 use std::sync::Arc;
 
@@ -53,12 +54,48 @@ impl Request {
         *self == Request::default()
     }
 
+    /// Whether it asks for nothing but `parts`: what a reader's `accept`
+    /// takes it by.
+    pub fn asks_only(&self, parts: &[Part]) -> bool {
+        let asked = [
+            (Part::By, !self.by.is_empty()),
+            (Part::Filter, !self.filter.is_empty()),
+            (Part::Order, !self.order.is_empty()),
+            (Part::Limit, self.limit.is_some()),
+            (Part::Aggregate, self.aggregate.is_some()),
+            (Part::Fields, self.fields.is_some()),
+        ];
+        asked
+            .iter()
+            .all(|(part, present)| !present || parts.contains(part))
+    }
+
+    /// The rows of one key that the limit takes: all of them without one.
+    pub fn limited<I: IntoIterator>(&self, rows: I) -> impl Iterator<Item = I::Item> {
+        let limit = self.limit.unwrap_or(Limit {
+            skip: 0,
+            take: None,
+        });
+        limit.apply(rows)
+    }
+
     /// Whether the plan uses the field `name`.
     pub fn uses(&self, name: &str) -> bool {
         self.fields
             .as_ref()
             .is_none_or(|fields| fields.iter().any(|f| f == name))
     }
+}
+
+/// A part of a `Request`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    By,
+    Filter,
+    Order,
+    Limit,
+    Aggregate,
+    Fields,
 }
 
 /// How much of a request a reader does itself: one verdict for the whole
@@ -92,14 +129,24 @@ pub struct Limit {
     pub take: Option<u64>,
 }
 
+impl Limit {
+    /// The rows of one key that it takes.
+    pub fn apply<I: IntoIterator>(self, rows: I) -> impl Iterator<Item = I::Item> {
+        let count = |n: u64| usize::try_from(n).unwrap_or(usize::MAX);
+        let take = self.take.map_or(usize::MAX, count);
+        rows.into_iter().skip(count(self.skip)).take(take)
+    }
+}
+
 /// `sum(total)`: the function's name, and what it folds, None for `count`.
 ///
 /// `count` counts rows, those with a null or an error value in the operand
-/// included. Every other aggregate leaves nulls out, and is not offered an
-/// operand that may be null. A sum of integers is exact, and an error
-/// value where `ty` does not hold it. A sum of decimals adds one at a time and
-/// rounds what does not fit 38 digits, so accept one only where every sum fits;
-/// a sum of floats also adds one at a time; `min` and `max` follow the order of values that `order` does, the
+/// included. Every other aggregate leaves nulls out, as SQL does: of no rows,
+/// or of nulls alone, it gives `empty` (where SQL gives a null `sum`, 0). A
+/// sum of integers is exact, and an error value where `ty` does not hold it. A
+/// sum of decimals adds one at a time and rounds what does not fit 38 digits,
+/// so accept one only where every sum fits; a sum of floats also adds one at a
+/// time; `min` and `max` follow the order of values that `order` does, the
 /// first of equals.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Aggregation {
@@ -120,7 +167,8 @@ pub struct Aggregation {
 /// - numbers of different types compare by value; a NaN is neither before,
 ///   after nor equal to anything (`!=` is true of it);
 /// - text compares by code point; `starts_with` and `contains` too;
-/// - `and` and `or` are only of operands that are not null.
+/// - but `and` and `or` take a null as unknown, as SQL does: `false and null`
+///   is false and `true or null` is true.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RowExpr {
     Field(String, PrimitiveType),
@@ -149,7 +197,7 @@ impl RowExpr {
 impl fmt::Display for RowExpr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RowExpr::Field(name, _) => f.write_str(name),
+            RowExpr::Field(name, _) => f.write_str(&quoted(name)),
             RowExpr::Literal(value, _) => f.write_str(&crate::types::value::format_literal(value)),
             RowExpr::Call(name, arguments, _) => match arguments.as_slice() {
                 [left, right] if !name.starts_with(char::is_alphabetic) => {

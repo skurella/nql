@@ -214,3 +214,42 @@ fn a_name_that_is_not_there_lists_those_that_are() {
         "{err}"
     );
 }
+
+#[test]
+fn any_text_in_backticks_is_a_name() {
+    let rows = "{\"order id\": 1, \"2x\": \"a\", \"and\": true, \"a`b\": {\"+1\": 2}}\n";
+    let config =
+        "sources:\n  my orders: o.ndjson\nqueries:\n  big-ones: \"`my orders`.{`order id`}\"\n";
+    let directory = Directory::new("backticks", &[("o.ndjson", rows), ("nq.yaml", config)]);
+    let out = |query: &str| {
+        let (code, out, err) = directory.nq(&[query, "o.ndjson", "-t", "ndjson"], "");
+        assert_eq!(code, 0, "{query}: {err}");
+        out
+    };
+    assert_eq!(
+        out("it.{`order id`, `and`, n: `a``b`.`+1`, `2x`}"),
+        "{\"order id\":1,\"and\":true,\"n\":2,\"2x\":\"a\"}\n"
+    );
+    assert_eq!(out("{`order id`: 1}"), "{\"order id\":1}\n");
+    assert_eq!(out("it.(`an o` => `an o`.`order id`)"), "1\n");
+    assert_eq!(out("`big-ones`"), "{\"order id\":1}\n");
+
+    let err = |query: &str| {
+        let (code, _, err) = directory.nq(&[query, "o.ndjson"], "");
+        assert_ne!(code, 0, "{query}");
+        err
+    };
+    assert!(err("it.``").contains("a name cannot be empty"));
+    assert!(err("it.`a").contains("unexpected character '`'"));
+    // A keyword in backticks is a name.
+    assert!(err("`and`").contains("name 'and' not in scope"));
+    let cast = err("it.`2x` + 1");
+    assert!(cast.contains("cast it, e.g. it.`2x`::float"), "{cast}");
+
+    let (_, schema, _) = directory.nq(&["schema", "o.ndjson"], "");
+    for written in ["`order id`", "`2x`", "`and`", "`a``b`", "{`+1`}"] {
+        assert!(schema.contains(written), "{written} in {schema}");
+    }
+    let (_, ty, err) = directory.nq(&["it.{`order id`}", "o.ndjson?infer=true", "--type"], "");
+    assert_eq!(ty, "list({`order id`: int})\n", "{err}");
+}

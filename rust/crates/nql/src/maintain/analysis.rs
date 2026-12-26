@@ -46,9 +46,9 @@ pub(super) fn source_motion(
         Some(Moves::Anything) => return Motion::anything(ty),
         Some(only_come) => {
             let grows = only_come == Moves::Grows;
-            return match &ty.kind {
-                Kind::List(list) => rows(grows, !grows, false, Motion::still(&list.item)),
-                _ => Motion::still(ty),
+            return match item {
+                Some(item) => rows(grows, !grows, false, Motion::still(item)),
+                None => Motion::still(ty),
             };
         }
         None => reader.feed(),

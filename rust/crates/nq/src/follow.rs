@@ -9,12 +9,14 @@ use nql::package::{Options, Run};
 use nql::session::Prepared;
 
 use crate::args::{Args, Format};
+use crate::config::Place;
 use crate::failure::{Failure, Result};
 use crate::inputs::Target;
-use crate::keep::{duration, keep, Keeper, Said, SetAside, EVERY};
+use crate::keep::{keep, Every, Keeper, Said, SetAside};
 use crate::layout::Paint;
 use crate::output;
 use crate::screen::{fit, Screen};
+use crate::state;
 use crate::workspace::Workspace;
 use crate::write;
 
@@ -52,12 +54,26 @@ pub fn follow(
     }
     if let Some(target) = place(workspace, args)? {
         let every = match &args.every {
-            Some(text) => duration(text)
-                .ok_or_else(|| Failure::wrong(format!("--every takes a time, as 1s: '{text}'")))?,
-            None => EVERY,
+            Some(text) => Some(Every::parse(text).ok_or_else(|| {
+                Failure::wrong(format!("--every takes a time, as 1s, or commit: '{text}'"))
+            })?),
+            None => None,
         };
+        let (every, each_commit) = Every::split(every);
         let package = write::package(workspace, &target)?;
-        let keeper = Keeper::new(package, target.options, every)?;
+        let rows = args.final_rows || prepared.rows_only_come();
+        let mut keeper = Keeper::new(package, target.options, every, rows)?;
+        keeper.each_commit = each_commit;
+        if let Some(place) = &args.state {
+            // From the command line, so from here and not from `nq.yaml`.
+            let place = match std::path::absolute(place) {
+                Ok(path) if !place.contains("://") => path.display().to_string(),
+                _ => place.clone(),
+            };
+            let place = Place::Location(place);
+            keeper.state = Some(state::open(workspace, &place, "--state", 0, "follow")?);
+            keeper.rebuild = args.rebuild;
+        }
         return keep(prepared, keeper, run, false, None, args.final_rows);
     }
 
@@ -80,9 +96,10 @@ pub fn follow(
         args.format,
         None | Some(Format::Ndjson | Format::Raw | Format::Json)
     );
-    if rows && !workspace.other_feeds && prepared.rows_only_come() {
+    if rows && prepared.rows_only_come() {
         let format = args.format.unwrap_or(Format::Ndjson);
-        let printed = output::print(&workspace.session, prepared, format, paint, run);
+        let mut following = prepared.follow_changes(run.clone())?;
+        let printed = output::print_followed(prepared, &mut following, format, paint);
         SetAside::default().say(prepared.set_aside());
         return match printed {
             // Ctrl-C is how following ends.
@@ -148,7 +165,7 @@ fn rows_as_final(prepared: &Prepared, raw: bool, run: &Run) -> Result<()> {
 /// The result as a table on the terminal, drawn again as it changes, and once
 /// more whole at the end.
 fn redraw(prepared: &Prepared, paint: Paint, run: &Run) -> Result<()> {
-    let mut following = prepared.follow(run.clone())?;
+    let mut following = prepared.follow_replica(run.clone())?;
     let mut screen = Screen::new(io::stdout());
     let mut said = Said::default();
     let mut shown: Option<Held> = None;

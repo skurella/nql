@@ -61,6 +61,11 @@ impl Accumulator {
         })
     }
 
+    /// The aggregate it is of.
+    pub fn signature(&self) -> &AggregateSignature {
+        &self.signature
+    }
+
     pub fn add(&mut self, element: &Value) {
         self.change(element, 1);
     }

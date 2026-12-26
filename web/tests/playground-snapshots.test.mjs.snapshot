@@ -53328,6 +53328,20 @@ hover
   161-177 struct@(A, B, D){carrier: text, cost: float}
   161-167 struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
 
+query "customers[country = \\"DE\\"].{\\n  name,\\n  orders[created::date > \\"2024-01-01\\"].{\\n    created::date,\\n    status,\\n    total: sum(items.(price * quantity))\\n  }\\n}"
+error annotation at 54-58: "name 'date' not in scope"
+  1 | customers[country = "DE"].{
+  2 |   name,
+  3 |   orders[created::date > "2024-01-01"].{
+    |                   ^^^^
+  4 |     created::date,
+  5 |     status,
+  6 |     total: sum(items.(price * quantity))
+  7 |   }
+  8 | }
+check error: the run's error
+hover (none)
+
 `;
 
 exports[`site: tourExamples.json 1`] = `
@@ -54893,6 +54907,90 @@ hover
   8-17 struct@(B){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
   42-52 type
   47-51 type
+
+query "{a: \\"12\\"::int, b: \\"2.5\\"::float, c: \\"yes\\"::?bool}"
+error annotation at 4-13: "no conversion from text to int"
+  1 | {a: "12"::int, b: "2.5"::float, c: "yes"::?bool}
+    |     ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{id: 1, tags: [\\"new\\"]}::dynamic::struct(id: int, tags: list(text), note: text?)"
+error annotation at 24-31: "name 'dynamic' not in scope"
+  1 | {id: 1, tags: ["new"]}::dynamic::struct(id: int, tags: list(text), note: text?)
+    |                         ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "sort(flatten(customers.orders.items), by: desc(price))[:3].{name, price}"
+error parse at 55-56: "unexpected token ':' at line 1, column 56"
+  1 | sort(flatten(customers.orders.items), by: desc(price))[:3].{name, price}
+    |                                                        ^
+check error: the run's error
+hover (none)
+
+query "customers.{\\n  name,\\n  latest: sort(orders, by: desc(created))[:1].{created, status}\\n}"
+error parse at 62-63: "unexpected token ':' at line 3, column 43"
+  1 | customers.{
+  2 |   name,
+  3 |   latest: sort(orders, by: desc(created))[:1].{created, status}
+    |                                           ^
+  4 | }
+check error: the run's error
+hover (none)
+
+query "customers.{name, first: orders[0].created, last: orders[-1].created}"
+error annotation at 31-32: "filter predicate must be bool"
+  1 | customers.{name, first: orders[0].created, last: orders[-1].created}
+    |                                ^
+check error: the run's error
+hover (none)
+
+query "distinct(flatten(customers.orders).status)"
+error annotation at 0-42: "unknown function 'distinct'"
+  1 | distinct(flatten(customers.orders).status)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "customers.{\\n  name,\\n  domain: split(email, \\"@\\")[1],\\n  ref: concat(upper(slice(name, 0, 3)), \\"-\\", id::text)\\n}"
+error annotation at 30-47: "unknown function 'split'"
+  1 | customers.{
+  2 |   name,
+  3 |   domain: split(email, "@")[1],
+    |           ^^^^^^^^^^^^^^^^^
+  4 |   ref: concat(upper(slice(name, 0, 3)), "-", id::text)
+  5 | }
+check error: the run's error
+hover (none)
+
+query "flatten(customers.orders)[created::date >= \\"2024-02-01\\"].{created, status}"
+error annotation at 35-39: "name 'date' not in scope"
+  1 | flatten(customers.orders)[created::date >= "2024-02-01"].{created, status}
+    |                                    ^^^^
+check error: the run's error
+hover (none)
+
+query "group(flatten(customers.orders), by: {month: truncate(created::timestamp, \\"month\\")}, into: {orders: count(it)})"
+error annotation at 45-82: "unknown function 'truncate'"
+  1 | group(flatten(customers.orders), by: {month: truncate(created::timestamp, "month")}, into: {orders: count(it)})
+    |                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "recurse(1, n => [n * 2, n * 3], max_depth: 2)"
+error parse at 14-15: "unexpected token '>' at line 1, column 15"
+  1 | recurse(1, n => [n * 2, n * 3], max_depth: 2)
+    |               ^
+check error: the run's error
+hover (none)
+
+query "recurse(customers[name = \\"Alice\\"], c => customers[country = c.country]).name"
+error parse at 38-39: "unexpected token '>' at line 1, column 39"
+  1 | recurse(customers[name = "Alice"], c => customers[country = c.country]).name
+    |                                       ^
+check error: the run's error
+hover (none)
 
 query "customers.{\\n  name,  -- one row per customer\\n  -- Each total sums its own path.\\n  order_count:    count(orders),\\n  items_total:    sum(\\n    flatten(orders.items).(price * quantity)\\n  ),\\n  shipping_total: sum(\\n    flatten(orders.shipments).cost\\n  )\\n}"
 plan

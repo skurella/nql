@@ -13,7 +13,7 @@ use super::{
 use crate::change::{diff, Change, Entry, Held, Key, Step};
 use crate::exec::first_error;
 use crate::maintain::motion::{erring, per_row, Inside, ListMotion, Motion};
-use crate::maintain::tables::{path_key, Kept, Table};
+use crate::maintain::tables::{path_key, Kept, Saved, Table};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::ty::{strip, NqlType};
 use crate::types::value::Value;
@@ -237,6 +237,15 @@ impl Rule for Distinct {
 
     fn keeps(&self) -> bool {
         true
+    }
+
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        vec![
+            ("occurrences", Saved::Keys(&self.occurrences)),
+            ("order", Saved::Keys(&self.order)),
+            ("errors", self.errors.saved()),
+            ("firsts", Saved::Helds(&self.firsts)),
+        ]
     }
 
     fn begin(&self) {
@@ -485,6 +494,10 @@ impl Rule for UnionAll {
 
     fn keeps(&self) -> bool {
         true
+    }
+
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        vec![("order", Saved::Keys(&self.order))]
     }
 
     fn begin(&self) {

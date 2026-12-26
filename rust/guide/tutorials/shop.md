@@ -207,8 +207,8 @@ the query uses are selected, and the customers are read in one query for all the
 one per order. The other lines are work done in `nq`; here the filter is checked again.
 `--full` prints the whole plan.
 
-Not every step is sent to the database. A sort and `[:3]`, for one, run in `nq` after the
-rows are read. Read `explain` when a table is large.
+Not every step is sent to the database. A `group`, an `avg` and most sorts run in `nq`,
+and so does a `[:3]` after them. Read `explain` when a table is large.
 
 ## Write the result back
 

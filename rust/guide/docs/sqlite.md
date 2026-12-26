@@ -93,23 +93,28 @@ anything.
 | Declared | NQL |
 | --- | --- |
 | contains `INT` | `sqlite.integer` |
-| contains `CHAR`, `CLOB`, `TEXT` | `sqlite.text` |
+| contains `CHAR`, `CLOB`, `TEXT`; `STRING`, `UUID`, `ENUM` | `sqlite.text` |
 | contains `BLOB` | `sqlite.blob` |
 | contains `REAL`, `FLOA`, `DOUB` | `sqlite.real` |
+| `NUMERIC`, `DECIMAL`, `NUMBER` | `sqlite.numeric`, a decimal; `numeric(10,2)` keeps its scale |
 | `BOOLEAN`, `BOOL` | `bool` |
 | `DATE` | `sqlite.date` |
 | `DATETIME`, `TIMESTAMP` | `sqlite.datetime`, no time zone |
-| `ANY`, or none | `sqlite.any`, which is `dynamic` |
-| anything else, `NUMERIC`, `JSON` | `sqlite.numeric`, a decimal |
+| `TIME` | `sqlite.time`, text |
+| `JSON`, `JSONB` | `dynamic` |
+| anything else, or none | `sqlite.any`, which is `dynamic` |
 
 A value that does not fit its column, such as text in an `INTEGER` column, is an
-error value. It fails a query only if the result needs it. A column declared
-`JSON` is numeric by these rules, so read it from a `TEXT` column.
+error value. It fails a query only if the result needs it.
 
 ## What the database does
 
-NQL asks for only the columns you use, one query per step for all rows, and
-pushes filters, sorts, slices and aggregates where SQL means the same as NQL.
+NQL asks for only the columns you use, one query per step for all rows. Pushed:
+comparisons, `contains`, `starts_with`, slices, `count`, `sum` of integers, `min`,
+`max`, and a sort by integer columns. After a filter on text, a decimal or a
+time, NQL filters the rows again, so the `count` or slice that follows runs in
+`nq`. `avg`, `group`, a filter through a link and other functions run in `nq`;
+`nq explain` shows which.
 
 ```console
 $ nq explain 'orders[status = "paid"].id' shop.db
@@ -119,9 +124,6 @@ $ nq explain 'customers.{name, n: count(orders)}' shop.db
 read  customers: SELECT t."id" AS c0, t."name" AS c1 FROM "customers" AS t ORDER BY t."id", t._rowid_
 read  orders of customers: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT nq_key, count(*) FROM (SELECT k.ord AS nq_key FROM k JOIN "orders" AS t ON t."customer_id" = k.k0) AS q GROUP BY nq_key
 ```
-
-Where SQL and NQL would differ (text in a column of numbers, overflow,
-collations), NQL does the work itself or reads the rows again to filter them.
 
 ## Writing
 
@@ -139,4 +141,4 @@ See [Output](output.md#databases). Nested values are written as JSON text.
 
 - Only reading and creating tables. No updates or deletes.
 - No query parameters of your own: pass values with `--arg`.
-- Attached databases and virtual tables are not listed as extras.
+- Attached databases are not listed. A virtual table is listed as a table.

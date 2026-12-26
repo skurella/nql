@@ -33,8 +33,11 @@ options:
       --type                print the result's type, without running
       --follow              keep the result current as the inputs change (Ctrl-C ends)
       --final               follow: each row once, when it can no longer change
-      --every TIME          follow -o: how often a file is written again (1s)
+      --every TIME          follow -o: how often a file is written again (1s);
+                            commit: each commit of a source by itself
       --once                run: end when every source has caught up
+      --state PLACE         follow -o: go on from there after a restart
+      --rebuild             run: forget the views' states and start them over
       --time                say where the time went
       --config FILE         use this nq.yaml
       --no-config           use no nq.yaml
@@ -138,6 +141,10 @@ pub struct Args {
     pub final_rows: bool,
     pub every: Option<String>,
     pub once: bool,
+    /// `run`: forget the views' states and write their places anew.
+    pub rebuild: bool,
+    /// `--follow`: where its state is kept.
+    pub state: Option<String>,
     /// The views `run` keeps; none: all.
     pub views: Vec<String>,
     pub time: bool,
@@ -192,6 +199,8 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
         final_rows: false,
         every: None,
         once: false,
+        rebuild: false,
+        state: None,
         views: Vec::new(),
         time: false,
         config: Config::Discover,
@@ -284,6 +293,8 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
             "--final" => args.final_rows = true,
             "--every" => args.every = Some(value()?),
             "--once" => args.once = true,
+            "--rebuild" => args.rebuild = true,
+            "--state" => args.state = Some(value()?),
             "--time" => args.time = true,
             "-h" | "--help" => args.command = Command::Help,
             "-V" | "--version" => args.command = Command::Version,
@@ -346,8 +357,17 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
     if args.once && args.command != Command::Run {
         return Err(Failure::wrong("--once is an option of nq run"));
     }
-    if args.every.is_some() && !(args.follow && args.output.is_some()) {
-        return Err(Failure::wrong("--every goes with --follow and -o"));
+    if args.rebuild && args.command != Command::Run && args.state.is_none() {
+        return Err(Failure::wrong("--rebuild is an option of nq run"));
+    }
+    if args.state.is_some() && !(args.follow && args.output.is_some()) {
+        return Err(Failure::wrong("--state goes with --follow and -o"));
+    }
+    let placed = args.output.is_some() || args.format == Some(Format::Changes);
+    if args.every.is_some() && !(args.follow && placed) {
+        return Err(Failure::wrong(
+            "--every goes with --follow and -o or -t changes",
+        ));
     }
     for (index, text) in positional.into_iter().enumerate().skip(first) {
         let mut input = input(text);

@@ -798,6 +798,7 @@ fn key_value(kind: &SqlKind, value: &Value, dialect: Dialect) -> Option<Value> {
         (SqlKind::Int { .. }, Value::Int(_)) => value.clone(),
         (SqlKind::Int { .. }, Value::Decimal(d)) => Value::Int(i64::try_from(d.to_i128()?).ok()?),
         (SqlKind::Int { .. }, Value::Bool(b)) => Value::Int(i64::from(*b)),
+        (SqlKind::Float, Value::Int(_) | Value::Float(_)) => value.clone(),
         (SqlKind::Decimal { .. }, Value::Int(_) | Value::Decimal(_)) => value.clone(),
         // Postgres fails on a key that is not a uuid; only its canonical text
         // equals one.
@@ -1113,7 +1114,7 @@ impl<'a> Builder<'a> {
                 }
                 let (a, b) = (first.equality?, second.equality?);
                 let sql = format!("coalesce({a}, {b})");
-                Some(Sql::computed(sql, SqlKind::Bool, second.nullable, wrong))
+                Some(computed(sql, SqlKind::Bool, second.nullable))
             }
             ("and" | "or", Some(second)) => {
                 if first.kind != SqlKind::Bool || second.kind != SqlKind::Bool {

@@ -42,8 +42,8 @@ serde = { version = "1.0.230", features = ["derive"] }
 ```
 
 ```rust ignore
-use nql::package::path_of;
 use nql::package::prelude::*;
+use nql::package::{function, path_of};
 use nql::types::time::Timestamp;
 use serde::Deserialize;
 ```
@@ -110,7 +110,44 @@ A **record** is a struct type with a name. It has stored fields, then links.
     );
 ```
 
+The names `string`, `int` and `time` are standard types:
+
+```rust ignore
+    let std = |name| primitive(&PrimitiveType::new(name));
+    let (string, int, time) = (std("text"), std("int"), std("timestamp"));
+```
+
+A line of a file is a struct with no name:
+
+```rust ignore
+    let line = vec![field("number", int), field("text", string.clone())];
+    let line = NqlType::structure(line, false);
+```
+
 A link names its type, the stored fields that are its **key**, and a reader.
+Ours is one struct for all four links, which says which one it is:
+
+```rust ignore
+enum What {
+    Entries,
+    Parent,
+    Text,
+    Lines,
+}
+
+struct FsLink {
+    root: Arc<PathBuf>,
+    what: What,
+}
+```
+
+```rust ignore
+    let reader = |what| FsLink {
+        root: root.clone(),
+        what,
+    };
+```
+
 Ours are all keyed by `path`. Because the record exists before its links, a link
 can lead back to it: `entries` is a list of files, and so `recurse` works.
 
@@ -130,7 +167,15 @@ The type says how many rows a key gives. `list(T)` is any number, `T?` is none o
 one, `T` is exactly one.
 
 `kind` has a type of our own: one of four texts. NQL then catches a typo before
-it reads anything.
+it reads anything. A query, or `nq.yaml`, can name the type as `fs.kind` only if
+the package lists it:
+
+```rust ignore
+    fn types(&self) -> Vec<PrimitiveType> {
+        vec![kind_type()]
+    }
+```
+
 
 ```rust ignore
 fn kind_type() -> PrimitiveType {
@@ -204,7 +249,7 @@ query gives the same result each time:
 
 ```rust ignore
                 names.sort();
-                let paths = window(names, request).map(|name| match path {
+                let paths = request.limited(names).map(|name| match path {
                     "." => name,
                     _ => format!("{path}/{name}"),
                 });
@@ -225,15 +270,12 @@ do part of it, to read less. NQL asks with `accept`. The answer is `Exactly`
 again) or `No`.
 
 We take a limit, and the fields used (which every `Exactly` answer covers). A
-filter or an order we leave to NQL.
+filter or an order we leave to NQL. `asks_only` says that the request holds
+nothing else.
 
 ```rust ignore
     fn accept(&self, request: &Request) -> Accept {
-        let only = request.by.is_empty()
-            && request.filter.is_empty()
-            && request.order.is_empty()
-            && request.aggregate.is_none();
-        match only {
+        match request.asks_only(&[Part::Limit, Part::Fields]) {
             true => Accept::Exactly,
             false => Accept::No,
         }
@@ -241,14 +283,8 @@ filter or an order we leave to NQL.
 ```
 
 The limit is **per key**: `entries[:2]` of ten directories is up to twenty rows.
-
-```rust ignore
-fn window<T>(items: Vec<T>, request: &Request) -> impl Iterator<Item = T> {
-    let (skip, take) = request.limit.map_or((0, None), |l| (l.skip, l.take));
-    let take = take.map_or(usize::MAX, |n| n as usize);
-    items.into_iter().skip(skip as usize).take(take)
-}
-```
+`request.limited` takes of one key's rows what the limit says, as we saw above
+for the names.
 
 `describe` is what `nq explain` shows of a read. It is how you see that the limit
 and the fields arrived:
@@ -257,6 +293,32 @@ and the fields arrived:
 $ nq explain 'entries[:2].name' fs:project
 read  entries of file: /examples/project, at most 2 each, names only
 ```
+
+## A function
+
+A query matches names with the standard text functions. A pattern such as
+`*.rs` is easier, so the package adds `glob`. `functions` declares it: its name,
+parameters, result and kernel.
+
+```rust ignore
+        let parameters = [("path", text()), ("pattern", text())];
+        let glob = function("glob", &parameters, PrimitiveType::bool())
+            .doc(
+                "Whether a path matches a pattern of `*`, `**` and `?`.",
+                r#"glob("src/lib.rs", "*.rs")"#,
+            )
+            .kernel(|args| match args {
+                [Value::Text(path), Value::Text(pattern)] => {
+                    Ok(Value::Bool(matches(path, pattern)))
+                }
+                _ => Err("glob takes two texts".to_string()),
+            });
+        vec![glob]
+```
+
+The kernel gets one value per parameter, never a null: a null argument gives null
+without a call. An `Err` is an error value in the result. A query then says
+`entries[glob(path, "*.md")].name`.
 
 ## Test it
 

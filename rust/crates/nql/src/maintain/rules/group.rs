@@ -14,7 +14,7 @@ use super::{
 use crate::change::{diff, Change, Entry, Held, Key, ListChange, Step};
 use crate::exec::{first_error, group_kept_fields};
 use crate::maintain::motion::{erring, per_row, Inside, ListMotion, Motion};
-use crate::maintain::tables::{path_key, Kept, Table};
+use crate::maintain::tables::{path_key, Kept, Saved, Table};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::element::Kind;
 use crate::types::ty::{list_depth, struct_element, NqlType};
@@ -305,6 +305,15 @@ impl Rule for Group {
 
     fn keeps(&self) -> bool {
         true
+    }
+
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        vec![
+            ("members", Saved::Keys(&self.members)),
+            ("order", Saved::Keys(&self.order)),
+            ("errors", self.errors.saved()),
+            ("keys", Saved::Helds(&self.keys)),
+        ]
     }
 
     fn begin(&self) {

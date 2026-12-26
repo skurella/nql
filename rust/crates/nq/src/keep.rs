@@ -5,19 +5,44 @@ use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
-use nql::change::{Change, Entry, Held};
+use nql::change::Held;
 use nql::package::{
     Counts, Options, Package, PackageError, Replica, Rewritten, Run, Shape, Written,
 };
-use nql::session::{Moved, Prepared};
+use nql::session::{Keeping, Moved, Prepared};
 use nql::types::value::{Object, Value};
 
 use crate::failure::{Failure, Result, RUNNING};
+use crate::state::State;
 
 /// How long a step is waited for, and so how late a file held back is written.
 const WAIT: Duration = Duration::from_millis(100);
 /// How often a file is written again where `every` does not say.
 pub const EVERY: Duration = Duration::from_secs(1);
+
+/// What `every` says: a time, or `commit`.
+pub enum Every {
+    Time(Duration),
+    Commit,
+}
+
+impl Every {
+    pub fn parse(text: &str) -> Option<Every> {
+        match text {
+            "commit" => Some(Every::Commit),
+            time => duration(time).map(Every::Time),
+        }
+    }
+
+    /// The time, where it says one, and whether it says `commit`.
+    pub fn split(every: Option<Every>) -> (Option<Duration>, bool) {
+        match every {
+            Some(Every::Time(time)) => (Some(time), false),
+            Some(Every::Commit) => (None, true),
+            None => (None, false),
+        }
+    }
+}
 
 /// `500ms`, `1s`, `5m`, `2h`.
 pub fn duration(text: &str) -> Option<Duration> {
@@ -39,84 +64,85 @@ pub struct Keeper {
     replica: Box<dyn Replica>,
     /// What one of the rows its `finish` counts is.
     unit: &'static str,
-    /// A value has been given.
-    given: bool,
+    /// How often a file written whole is written again, and with a state the
+    /// least time between two commits.
+    every: Option<Duration>,
+    /// Where a restart goes on from.
+    pub state: Option<State>,
+    /// Forget the state and start over.
+    pub rebuild: bool,
+    /// `every: commit`: each commit of a source is passed on by itself.
+    pub each_commit: bool,
+    /// What the sources are, for the state.
+    pub facts: Vec<(String, String)>,
 }
 
 /// A replica's failure; a closed pipe is the normal end.
-fn failed(error: PackageError) -> Failure {
-    let mut failure = Failure::from(error);
+fn quiet(mut failure: Failure) -> Failure {
     if failure.message.contains("Broken pipe") {
         (failure.code, failure.message) = (0, String::new());
     }
     failure
 }
 
+fn failed(error: PackageError) -> Failure {
+    quiet(Failure::from(error))
+}
+
 impl Keeper {
     /// The replica of `package`; where it only writes, a file written again
-    /// whole, at most `every` so often.
-    pub fn new(package: Arc<dyn Package>, options: Options, every: Duration) -> Result<Keeper> {
+    /// whole, at most `every` so often. A file of lines is appended to only
+    /// where `rows` only come.
+    pub fn new(
+        package: Arc<dyn Package>,
+        options: Options,
+        every: Option<Duration>,
+        rows: bool,
+    ) -> Result<Keeper> {
         let manifest = package.manifest();
-        let unit = match manifest.name.as_str() {
+        let name = manifest.name.as_str();
+        let unit = match name {
             "changes" => "message",
             _ => "row",
         };
-        let none = format!(
-            "package '{}' does not keep values current",
-            manifest.name.as_str()
-        );
+        let none = format!("package '{name}' does not keep values current");
         let replica = match package.keep(options.clone()) {
-            Ok(replica) => replica,
-            Err(error) if error.0 == none => {
+            // A result that changes is a file written whole.
+            Ok(_) if name == "json" && !rows => None,
+            Ok(replica) => Some(replica),
+            Err(error) if error.0 == none => None,
+            Err(error) => return Err(failed(error)),
+        };
+        let replica = match replica {
+            Some(replica) => replica,
+            None => {
                 // Its options are checked now.
                 package.create(options.clone())?.abort();
                 let create = move || package.create(options.clone());
-                Box::new(Rewritten::new(create, every))
+                Box::new(Rewritten::new(create, every.unwrap_or(EVERY)))
             }
-            Err(error) => return Err(failed(error)),
         };
         Ok(Keeper {
             replica,
             unit,
-            given: false,
+            every,
+            state: None,
+            rebuild: false,
+            each_commit: false,
+            facts: Vec::new(),
         })
     }
 
-    fn begin(&mut self, shape: &Shape) -> Result<()> {
-        // What it holds already is replaced: nothing is saved to go on from.
-        self.replica.begin(shape).map_err(failed)?;
-        Ok(())
+    /// What the place takes for itself.
+    pub fn claims(&self) -> Vec<String> {
+        self.replica.claims()
     }
 
-    /// Passes on a step; whether the replica is now at its positions.
-    fn take(&mut self, moved: &Moved) -> Result<bool> {
-        let at = moved.positions.as_ref().filter(|_| moved.error.is_none());
-        if let Some(at) = at {
-            self.replica.at_time(moved.time);
-            match &moved.change {
-                Some(Change::Set(value)) if !self.given => {
-                    self.replica.reset(value, at).map_err(failed)?;
-                    self.given = true;
-                }
-                change if self.given => {
-                    self.replica.apply(change.as_ref(), at).map_err(failed)?;
-                }
-                _ => {}
-            }
-        }
-        self.replica.idle().map_err(failed)?;
-        Ok(at.is_some() && self.given)
-    }
-
-    /// Writes what is held back; the line that says what was written.
-    fn finish(mut self) -> Result<Option<String>> {
-        if !self.given {
-            return Ok(None);
-        }
-        let Written { rows, to } = self.replica.finish().map_err(failed)?;
-        let unit = self.unit;
+    /// The line that says what was written.
+    fn said(unit: &str, written: Written) -> Option<String> {
+        let Written { rows, to } = written;
         let s = if rows == 1 { "" } else { "s" };
-        Ok(to.map(|to| format!("wrote {rows} {unit}{s} to {to}")))
+        to.map(|to| format!("wrote {rows} {unit}{s} to {to}"))
     }
 }
 
@@ -206,7 +232,7 @@ impl SetAside {
 /// starts its lines, and says when it is up to date.
 pub fn keep(
     prepared: &Prepared,
-    mut keeper: Keeper,
+    keeper: Keeper,
     run: &Run,
     once: bool,
     view: Option<&str>,
@@ -216,14 +242,13 @@ pub fn keep(
         Some(view) => format!("{view}: {text}"),
         None => format!("error: {text}"),
     };
-    let done = |keeper: Keeper| -> Result<()> {
-        if let Some(written) = keeper.finish()? {
+    let wrote = |written: Option<Written>, unit: &str| {
+        if let Some(written) = written.and_then(|w| Keeper::said(unit, w)) {
             say(match view {
                 Some(view) => format!("{view}: {written}"),
                 None => written,
             });
         }
-        Ok(())
     };
     let up_to_date = |rows: Option<usize>| {
         let Some(view) = view else {
@@ -238,43 +263,62 @@ pub fn keep(
         });
     };
 
+    let Keeper {
+        mut replica,
+        unit,
+        every,
+        state,
+        rebuild,
+        each_commit,
+        facts,
+    } = keeper;
+
     // A query that reads nothing that changes is written once.
     if !prepared.can_change() {
         let value = Held::new(prepared.run_in(run.clone())?, prepared.ty());
-        keeper.begin(&Shape {
+        let shape = Shape {
             ty: prepared.ty().clone(),
             key: None,
             grows: false,
-        })?;
-        keeper.take(&Moved {
-            change: Some(Change::Set(value.clone())),
-            positions: Some(Value::Object(Arc::new(Object::from_pairs::<&str>([])))),
-            ..Moved::default()
-        })?;
+        };
+        replica.begin(&shape).map_err(failed)?;
+        let at = Value::Object(Arc::new(Object::from_pairs::<&str>([])));
+        replica.reset(&value, &at).map_err(failed)?;
         up_to_date(match value {
             Held::List(rows) => Some(rows.len()),
             _ => None,
         });
-        return done(keeper);
+        wrote(Some(replica.finish().map_err(failed)?), unit);
+        return Ok(());
     }
 
-    let mut following = match final_rows {
-        true => prepared.follow_final(run.clone())?,
-        false => prepared.follow(run.clone())?,
-    };
-    keeper.begin(following.shape())?;
+    let mut keeping = Keeping::new(replica);
+    keeping.each_commit = each_commit;
+    keeping.final_rows = final_rows;
+    let mut lock = None;
+    if let Some(state) = state {
+        (keeping.state, lock) = (Some(state.store), state.lock);
+        (keeping.every, keeping.rebuild) = (every.unwrap_or_default(), rebuild);
+        keeping.options = facts;
+    }
+    let mut kept = prepared.keep(run.clone(), keeping).map_err(|error| {
+        let mut failure = quiet(Failure::from(error));
+        let started_over = ["belongs to another view", "not where the state left it"];
+        if started_over.iter().any(|why| failure.message.contains(why)) {
+            failure.message.push_str("\n--rebuild starts it over");
+        }
+        failure
+    })?;
     let mut said = Said::default();
     let (mut started, mut told) = (false, false);
     let mut aside = SetAside::default();
-    // The rows of a result that is a list, counted from its changes.
-    let mut rows = None;
     loop {
-        let moved = match following.next(WAIT) {
+        let moved = match kept.next(WAIT) {
             Ok(moved) => moved,
             Err(_) if run.is_cancelled() => break,
             Err(error) => {
-                done(keeper)?;
-                return Err(error.into());
+                wrote(kept.finish()?, unit);
+                return Err(quiet(error.into()));
             }
         };
         started |= moved.positions.is_some();
@@ -290,14 +334,8 @@ pub fn keep(
         if moved.caught_up {
             aside.say(prepared.set_aside());
         }
-        if let Some(change) = &moved.change {
-            rows = count(rows, change);
-        }
-        if keeper.take(&moved)? {
-            following.stored();
-        }
         if started && moved.caught_up && !told && said.0.is_none() {
-            up_to_date(rows);
+            up_to_date(kept.rows());
             told = true;
         }
         if moved.ended || (once && started && moved.caught_up) {
@@ -305,23 +343,7 @@ pub fn keep(
         }
     }
     aside.say(prepared.set_aside());
-    done(keeper)?;
+    wrote(kept.finish().map_err(|error| quiet(error.into()))?, unit);
+    drop(lock);
     said.outcome()
-}
-
-/// How many rows a list of `rows` has after `change`; None for no list.
-fn count(rows: Option<usize>, change: &Change) -> Option<usize> {
-    match change {
-        Change::Set(Held::List(all)) => Some(all.len()),
-        Change::List(list) => {
-            let entries = list.entries().iter();
-            let count = entries.fold(rows?, |count, (_, entry)| match entry {
-                Entry::Insert { .. } => count + 1,
-                Entry::Remove => count - 1,
-                Entry::Update { .. } => count,
-            });
-            Some(count)
-        }
-        _ => None,
-    }
 }

@@ -6,6 +6,8 @@
 //! that cannot be read, a query nested too deeply) is recorded, not raised:
 //! the first in post-order is raised only once the parse succeeds.
 
+use crate::syntax::names;
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
@@ -134,11 +136,22 @@ impl Ctx {
         ))
     }
 
+    /// The name `written` stands for.
+    fn name<'n>(&self, written: &'n str, span: Span) -> Cow<'n, str> {
+        let name = names::unquoted(written);
+        if name.is_empty() {
+            self.record(parse_error("a name cannot be empty", span));
+        }
+        name
+    }
+
     pub fn name_ref(&self, span: Span, name: &str) -> Expression {
+        let name = self.name(name, span);
         Expression::NameRef(NameRef::new(self.id(), span, name.to_string()))
     }
 
     pub fn binder(&self, span: Span, name: &str) -> Binder {
+        let name = self.name(name, span);
         Binder::new(self.id(), span, name.to_string())
     }
 
@@ -147,6 +160,7 @@ impl Ctx {
     }
 
     pub fn field_access(&self, span: Span, name: &str) -> Expression {
+        let name = self.name(name, span);
         Expression::FieldAccess(FieldAccess::new(self.id(), span, name.to_string()))
     }
 
@@ -162,7 +176,8 @@ impl Ctx {
     }
 
     pub fn named_field(&self, span: Span, name: &str, name_span: Span, expr: Expression) -> Field {
-        self.reject_it(name, name_span, "a field");
+        let name = self.name(name, name_span);
+        self.reject_it(&name, name_span, "a field");
         let expr = if self.too_deep(span, expr.depth()) {
             self.placeholder(span)
         } else {
@@ -220,7 +235,8 @@ impl Ctx {
         name_span: Span,
         expr: Expression,
     ) -> NamedArgument {
-        self.reject_it(name, name_span, "an argument");
+        let name = self.name(name, name_span);
+        self.reject_it(&name, name_span, "an argument");
         let expr = if self.too_deep(span, expr.depth()) {
             self.placeholder(span)
         } else {
@@ -230,7 +246,8 @@ impl Ctx {
     }
 
     pub fn call(&self, span: Span, name: &str, name_span: Span, args: Vec<CallArg>) -> Expression {
-        self.reject_it(name, name_span, "a function");
+        let name = self.name(name, name_span);
+        self.reject_it(&name, name_span, "a function");
         let mut positional = Vec::new();
         let mut named = Vec::new();
         for arg in args {
