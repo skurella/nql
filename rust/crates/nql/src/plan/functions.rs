@@ -466,6 +466,12 @@ pub trait Call {
         it: Option<NodeId>,
     ) -> Result<NodeId, NqlError>;
 
+    /// Whether the call writes a struct literal for `name`.
+    fn argument_is_struct(&self, name: &str) -> bool {
+        let _ = name;
+        false
+    }
+
     /// The expression the call gives for `name`, which may start with a
     /// binder, built once per immediate element of `to` with the element's
     /// fields in scope by name and the binder, or `it`, naming the element,

@@ -1907,6 +1907,10 @@ impl Call for BuilderCall<'_, '_> {
         Ok(node)
     }
 
+    fn argument_is_struct(&self, name: &str) -> bool {
+        matches!(self.given[name], Expression::Struct(_))
+    }
+
     fn apply_expression(&mut self, name: &str, to: NodeId) -> Result<NodeId, NqlError> {
         let given: &Expression = self.given[name];
         let (binder, body) = match given {
