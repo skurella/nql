@@ -148,7 +148,8 @@ pub struct View {
     pub(super) order: Vec<NodeId>,
     pub(super) rules: Rules,
     pub(super) sources: Vec<SourceState>,
-    /// Each node's change in the last step; after the first, only the root's.
+    /// Each node's change in the last step, where every node is checked;
+    /// otherwise only the watched node's.
     pub(super) changes: Vec<Option<Change>>,
     /// What can happen to each node's value.
     pub(super) motions: Vec<Motion>,
@@ -679,16 +680,18 @@ impl View {
         &mut self,
         failed: Option<ExecutionError>,
         change: Option<Change>,
-        mut made: Vec<Option<Change>>,
+        made: Vec<Option<Change>>,
     ) -> Result<Option<Change>, ExecutionError> {
         if let Some(error) = failed {
             return Err(error);
         }
         self.changes = vec![None; self.plan.len()];
         for &node in &self.watched {
-            self.changes[node.index()] = made[node.index()].take();
+            self.changes[node.index()] = made[node.index()].clone();
         }
-        self.changes[self.root.index()] = change.clone();
+        if self.options.every_node || self.watched.contains(&self.root) {
+            self.changes[self.root.index()] = change.clone();
+        }
         self.steps += 1;
         self.drop_unasked();
         Ok(change)
@@ -765,17 +768,24 @@ impl View {
             return Err(error);
         }
         drop(look);
-        let root = made[self.root.index()].clone();
-        if !self.options.every_node {
-            let asked = self.watched.iter().chain([&self.root]);
-            let asked: Vec<(NodeId, Option<Change>)> = asked
-                .map(|&node| (node, made[node.index()].take()))
+        // The result's change is the caller's alone, so that it is freed when
+        // they are done with it and not in the next step.
+        let root = match self.options.every_node {
+            true => made[self.root.index()].clone(),
+            false => {
+                let watched: Vec<(NodeId, Option<Change>)> = (self
+                    .watched
+                    .iter()
+                    .map(|&node| (node, made[node.index()].clone())))
                 .collect();
-            made = vec![None; self.plan.len()];
-            for (node, change) in asked {
-                made[node.index()] = change;
+                let root = made[self.root.index()].take();
+                made = vec![None; self.plan.len()];
+                for (node, change) in watched {
+                    made[node.index()] = change;
+                }
+                root
             }
-        }
+        };
         self.changes = made;
         self.steps += 1;
         self.drop_unasked();
@@ -822,6 +832,10 @@ impl View {
             self.rules.get(node).end();
         }
         for state in &mut self.sources {
+            // The step's change is freed now, not when the next one comes.
+            if !self.options.every_node {
+                state.change = None;
+            }
             // A null stays a null: only a list has rows to drop.
             if state.drops && matches!(state.value, Held::List(_)) {
                 state.value = Held::List(Rows::from_keyed([]));
