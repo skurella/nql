@@ -2,6 +2,8 @@
 
 use std::path::Path;
 
+use nql::package::files;
+
 use crate::args::{self, Args, Command, InputArg};
 use crate::failure::Result;
 use crate::inputs;
@@ -19,13 +21,17 @@ pub fn location(args: &Args, query: &str) -> Result<Option<Lone>> {
     if args.command != Command::Query || !args.inputs.is_empty() || args.file.is_some() {
         return Ok(None);
     }
-    let base = query.split('?').next().unwrap_or(query);
+    let base = inputs::split_query(query).map_or(query, |(base, _)| base);
     let session = workspace::session();
     let manifests = inputs::manifests(&session);
     let prefixed = manifests
         .iter()
         .any(|m| query.starts_with(&format!("{}:", m.name)));
-    let there = Path::new(query).exists() || Path::new(base).exists();
+    // A glob of files that a package's name says how to read is there too.
+    let glob = files::is_glob(base)
+        && session.package_of(base).is_ok()
+        && files::find(base, "such", &[]).is_ok();
+    let there = Path::new(query).exists() || Path::new(base).exists() || glob;
     let url = query.contains("://");
     if !there && !url && !prefixed {
         return Ok(None);

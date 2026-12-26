@@ -1143,6 +1143,7 @@ dependencies = [
 name = "nql"
 version = "0.1.0"
 dependencies = [
+ "glob",
  "lalrpop",
  "lalrpop-util",
  "regex",
@@ -1160,7 +1161,6 @@ dependencies = [
  "arrow-cast",
  "arrow-ipc",
  "arrow-schema",
- "glob",
  "nql",
  "parquet",
  "serde",
@@ -1182,6 +1182,7 @@ name = "nql-csv"
 version = "0.1.0"
 dependencies = [
  "csv",
+ "flate2",
  "nql",
  "nql-json",
  "serde",

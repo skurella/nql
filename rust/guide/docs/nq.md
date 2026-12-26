@@ -118,6 +118,8 @@ $ cat sales.csv | nq 'count(it)' csv:-
 
 `nq` finds the package from the URL scheme, the extension or what is in a
 directory. `package:location` says it: `json:notes.txt`, `git:.`, `fs:project`.
+A quoted glob (`'logs/*.ndjson'`)
+is one input of all the files it matches, unless a file has that very name.
 Options of the package go after the location, or with `-O`:
 
 ```console

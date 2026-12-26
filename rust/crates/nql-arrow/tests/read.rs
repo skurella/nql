@@ -92,7 +92,7 @@ fn files_that_cannot_be_read_say_why() {
     };
     assert!(error("/nowhere/a.parquet").contains("/nowhere/a.parquet"));
     assert!(error(&fixture("types.feather")).contains("types.feather"));
-    assert!(error(&fixture("parts/*.csv")).contains("no parquet files"));
+    assert!(error(&fixture("parts/*.csv")).contains("no file matches"));
     let dir = scratch("differing");
     std::fs::copy(fixture("parts/part-0.parquet"), dir.join("a.parquet")).unwrap();
     std::fs::copy(fixture("snappy.parquet"), dir.join("b.parquet")).unwrap();
