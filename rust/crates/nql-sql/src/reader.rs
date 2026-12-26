@@ -21,9 +21,9 @@ pub trait Connection: Send + Sync {
 /// The database as a struct named `name`, with a link for each table and view,
 /// and on each table's record the links of its foreign keys.
 ///
-/// The links work as long as the source does: they refer to the connection
-/// without owning it, as records that link to each other would otherwise keep
-/// it open for ever.
+/// The database's links own the connection. The links of foreign keys only
+/// refer to it, as records that link to each other would otherwise keep it open
+/// for ever: they work while the database's type or a table's reader is held.
 pub fn database(name: &str, schema: Schema, connection: impl Connection + 'static) -> Source {
     let connection: Arc<dyn Connection> = Arc::new(connection);
     let records: Vec<Record> = schema
@@ -38,19 +38,14 @@ pub fn database(name: &str, schema: Schema, connection: impl Connection + 'stati
             record(&table.name, fields)
         })
         .collect();
-    let tables: Vec<Source> = schema
-        .tables
-        .iter()
-        .zip(&records)
-        .map(|(table, record)| {
-            let reader = TableReader {
-                table: table.clone(),
-                connection: Arc::downgrade(&connection),
-                dialect: connection.dialect(),
-            };
-            Source::new(list(record.ty()), reader)
-        })
-        .collect();
+    let source = |index: usize, held: Held| {
+        let reader = TableReader {
+            table: schema.tables[index].clone(),
+            connection: held,
+            dialect: connection.dialect(),
+        };
+        Source::new(list(records[index].ty()), reader)
+    };
     for link in link_names(&schema) {
         let (from, index) = link.foreign_key;
         let key = &schema.tables[from].foreign_keys[index];
@@ -61,6 +56,7 @@ pub fn database(name: &str, schema: Schema, connection: impl Connection + 'stati
             .expect("a table of the schema");
         let columns = key.columns.iter().map(String::as_str);
         let referenced = key.referenced.iter().map(String::as_str);
+        let weak = || Held::Referred(Arc::downgrade(&connection));
         if link.to_one {
             let nullable = key.columns.iter().any(|c| {
                 let column = schema.tables[from].column(c).expect("a column");
@@ -71,30 +67,23 @@ pub fn database(name: &str, schema: Schema, connection: impl Connection + 'stati
                 ty = optional(ty);
             }
             let on: Vec<(&str, &str)> = columns.zip(referenced).collect();
-            records[from].relate(&link.name, ty, &tables[to], &on);
+            records[from].relate(&link.name, ty, &source(to, weak()), &on);
         } else {
-            let ty = tables[from].ty.clone();
+            let target = source(from, weak());
             let on: Vec<(&str, &str)> = referenced.zip(columns).collect();
-            records[to].relate(&link.name, ty, &tables[from], &on);
+            records[to].relate(&link.name, target.ty.clone(), &target, &on);
         }
     }
     let root = record(name, Vec::new());
-    for (table, source) in schema.tables.iter().zip(&tables) {
-        root.relate(&table.name, source.ty.clone(), source, &[]);
+    for (index, table) in schema.tables.iter().enumerate() {
+        let target = source(index, Held::Owned(connection.clone()));
+        root.relate(&table.name, target.ty.clone(), &target, &[]);
     }
-    Source::new(
-        root.ty(),
-        DatabaseReader {
-            _connection: connection,
-        },
-    )
+    Source::new(root.ty(), DatabaseReader)
 }
 
-/// The database itself: one struct with no stored fields. It owns the
-/// connection.
-struct DatabaseReader {
-    _connection: Arc<dyn Connection>,
-}
+/// The database itself: one struct with no stored fields.
+struct DatabaseReader;
 
 impl Reader for DatabaseReader {
     fn read(&self, _keys: &[Key], _request: &Request, _run: &Run) -> Result<Batches> {
@@ -106,18 +95,25 @@ impl Reader for DatabaseReader {
     }
 }
 
+enum Held {
+    Owned(Arc<dyn Connection>),
+    Referred(Weak<dyn Connection>),
+}
+
 struct TableReader {
     table: Table,
-    connection: Weak<dyn Connection>,
+    connection: Held,
     dialect: Dialect,
 }
 
 impl Reader for TableReader {
     fn read(&self, keys: &[Key], request: &Request, run: &Run) -> Result<Batches> {
         let doing = || format!("reading table '{}'", self.table.name);
-        let connection = self
-            .connection
-            .upgrade()
+        let connection = match &self.connection {
+            Held::Owned(connection) => Some(connection.clone()),
+            Held::Referred(connection) => connection.upgrade(),
+        };
+        let connection = connection
             .ok_or_else(|| PackageError::new("the database is closed").while_(doing()))?;
         let query = compile(&self.table, request, self.dialect).ok_or_else(|| {
             PackageError::new("the request is not one the reader accepts").while_(doing())

@@ -61,6 +61,7 @@ pub fn table(database: &Source, name: &str) -> Source {
     }
 }
 
+#[allow(dead_code)] // not every test follows links
 pub fn links(source: &Source) -> Vec<String> {
     let links = struct_element(&source.ty).links.as_ref().unwrap().all();
     links.iter().map(|l| l.name.clone()).collect()
