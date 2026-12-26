@@ -69,7 +69,7 @@ $ psql -h localhost -p 5433 -c '\dt'
 
 ## psycopg
 
-```python
+```text
 import psycopg
 
 with psycopg.connect("host=localhost port=5433 dbname=nql", autocommit=True) as conn:
