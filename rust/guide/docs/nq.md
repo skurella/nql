@@ -291,7 +291,8 @@ nq 'group(it, by: {minute: truncate(ts, "minute")}).{minute, n: count(value)}' \
 ```
 
 A row is final when the watermarks pass the end of what it covers: the window a
-group's key names (`truncate(ts, …)`, `date(ts)`, `windows(ts, …)` flattened), or
+group's key names (`truncate(ts, …)`, `date(ts)`, `windows(ts, …)` flattened), a
+session's last time plus its gap (`flatten` of `sessions(…)` per group), or
 the latest time a matched row can have, where its event time is bounded against
 the row's (`ts < add_seconds(t, 3600)`). Without a lower bound (`ts >= t`) the
 matched rows are kept for ever, though the result is final. The end of a pipe or

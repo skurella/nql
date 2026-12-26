@@ -19,6 +19,8 @@ pub struct Standing {
     pub again: Vec<Span>,
     pub sources: Vec<Source>,
     pub final_rows: FinalRows,
+    /// Whether a source of it says when its rows happened.
+    pub timed: bool,
 }
 
 /// When the rows of a followed query's result are final.
@@ -43,6 +45,8 @@ pub struct Waits {
     pub window: Option<Option<Span>>,
     /// How long after that, in nanoseconds, a matched row can still come.
     pub ahead: i128,
+    /// Where the rows are sessions: the pause that ends one.
+    pub session: Option<i128>,
     pub matched: Vec<WaitsFor>,
 }
 
@@ -117,6 +121,7 @@ impl Prepared {
             }
         }
         let feeds: Vec<_> = view.sources().map(|source| source.feed.cloned()).collect();
+        let timed = view.sources().any(|s| s.reader.event_time().is_some());
         let sources = explained.sources.into_iter().zip(feeds);
         let sources = sources.map(|((name, changes, keeps_rows), feed)| Source {
             name,
@@ -126,6 +131,7 @@ impl Prepared {
         });
         Ok(Standing {
             final_rows: self.final_rows()?,
+            timed,
             gives: explained.gives,
             keeps,
             again: explained.again.into_iter().filter_map(span).collect(),
@@ -155,6 +161,7 @@ impl Prepared {
                     ahead: until.matched.iter().map(|m| m.ahead).max().unwrap_or(0),
                     matched: matched.collect(),
                     source: view.source_name(until.anchor).to_string(),
+                    session: until.sessions.map(|sessions| sessions.gap),
                     time: until.field,
                 })
             }

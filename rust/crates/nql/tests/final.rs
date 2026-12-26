@@ -220,6 +220,8 @@ const QUERIES: &[&str] = &[
     "orders.{o: id, t: ts, paid: sort(payments[v = o and ts >= t and ts < add_seconds(t, 30)].id)}",
     "(orders.{o: id, t: ts, paid: payments[v = o and ts >= t and ts < add_seconds(t, 30)]})[count(paid) = 0].o",
     "orders.{o: id, t: ts, near: count(payments[v = o and ts > add_seconds(t, -20) and ts <= add_seconds(t, 20)])}",
+    r#"flatten(group(orders, by: {v}).(sessions(value, at: ts, gap: "20 seconds").{v, start, end, n: count(value), ids: sum(value.id)}))"#,
+    r#"(flatten(group(orders, by: {v}).(sessions(value, at: ts, gap: "10 seconds").{start, n: count(value)})))[n > 1]"#,
     r#"group(orders.{o: id, ts, t: ts, paid: payments[v = o and ts >= t and ts < add_seconds(t, 40)]}, by: {h: truncate(ts, "1 minute")}).{h, unpaid: count(value[count(paid) = 0])}"#,
 ];
 
@@ -363,6 +365,11 @@ fn a_result_no_row_of_which_is_ever_final_is_refused() {
             "group(orders, by: {v}).{v, n: count(value)}",
             "a group by this never closes",
             "{v}",
+        ),
+        (
+            r#"group(orders, by: {v}).{v, s: sessions(value, at: ts, gap: "20 seconds")}"#,
+            "flatten the sessions",
+            "sessions",
         ),
         ("count(orders)", "one value", "count(orders)"),
         (

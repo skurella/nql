@@ -55,6 +55,19 @@ pub struct Until {
     /// key is the window, and how far that is from the event time.
     pub groups: Option<(NodeId, usize, Span, i128)>,
     pub matched: Vec<Matched>,
+    /// Where the result's rows are sessions.
+    pub sessions: Option<Sessions>,
+}
+
+/// The sessions of each group's rows, whose groups stay open.
+#[derive(Clone, Copy, Debug)]
+pub struct Sessions {
+    /// The node of the sessions of each group.
+    pub node: NodeId,
+    /// The times of each group's rows, which the sessions are of.
+    pub times: NodeId,
+    /// The pause, in nanoseconds, that ends one.
+    pub gap: i128,
 }
 
 impl Until {
@@ -599,6 +612,171 @@ impl Analysis<'_> {
         groups && !members.contains(&root) && !holds.contains(&root)
     }
 
+    /// The group whose members `node` is, if it is.
+    fn group_of(&self, node: NodeId) -> Option<NodeId> {
+        let NodeKind::FieldAccess {
+            producer,
+            field_name,
+        } = self.plan.kind(node)
+        else {
+            return None;
+        };
+        match self.plan.kind(*producer) {
+            NodeKind::GroupBy { .. } if field_name == "value" => Some(*producer),
+            _ => self.group_of(self.field_node(*producer, field_name)?),
+        }
+    }
+
+    /// When a result of the sessions of groups is final; None for a result
+    /// without sessions.
+    fn sessions(&self) -> Option<Result<Finality, Never>> {
+        let order = &self.view.order;
+        let (node, gap, members, times) = order.iter().find_map(|&node| {
+            let NodeKind::Apply {
+                operation: Operation::Sessions { gap },
+                arguments,
+                ..
+            } = self.plan.kind(node)
+            else {
+                return None;
+            };
+            let found = (node, *gap, arguments[0], arguments[1]);
+            self.changes(node).then_some(found)
+        })?;
+        Some(self.sessions_at(node, i128::from(gap) * SECOND, members, times))
+    }
+
+    fn sessions_at(
+        &self,
+        node: NodeId,
+        gap: i128,
+        members: NodeId,
+        times: NodeId,
+    ) -> Result<Finality, Never> {
+        let refuse = |node: NodeId, why: &str| {
+            let why = why.to_string();
+            Err(Never { why, node })
+        };
+        let group = self.group_of(members);
+        let input = group.and_then(|group| match self.plan.kind(group) {
+            NodeKind::GroupBy { input, .. } => Some(*input),
+            _ => None,
+        });
+        let anchor = input.and_then(|input| self.view.reads.sources.get(&input).copied());
+        let (Some(group), Some(anchor)) = (group, anchor) else {
+            return refuse(
+                node,
+                "sessions are final where they are of a group of a source's rows",
+            );
+        };
+        if self
+            .view
+            .sources
+            .iter()
+            .enumerate()
+            .any(|(at, s)| at != anchor.0 && s.motion.changes())
+        {
+            return refuse(
+                node,
+                "sessions beside another source that changes are not final here",
+            );
+        }
+        let time = self.plain(times);
+        if !time.is_some_and(|t| t.source == anchor && t.offset == 0) {
+            return refuse(
+                node,
+                "sessions are final where 'at:' is the source's event time",
+            );
+        }
+        self.scanned(input.expect("a group's input"), anchor)?;
+        self.only_sessions_read(group, node)?;
+
+        // The rows are the sessions, one after another.
+        let mut at = self.view.root;
+        loop {
+            match self.plan.kind(at) {
+                NodeKind::Flatten { .. } => break,
+                NodeKind::Filter { input, .. } | NodeKind::Projection { input, .. } => at = *input,
+                _ => {
+                    return refuse(
+                        self.view.root,
+                        "a row of this is of a group, which never closes: flatten the sessions",
+                    )
+                }
+            }
+        }
+        let (field, _) = self.event_time(anchor).expect("an event time");
+        Ok(Finality::Watermark(Until {
+            anchor,
+            field: field.to_string(),
+            groups: None,
+            matched: Vec::new(),
+            sessions: Some(Sessions { node, times, gap }),
+        }))
+    }
+
+    /// Refuses a query that reads a group's members other than as sessions:
+    /// the group stays open, so that what reads it all is never final.
+    fn only_sessions_read(&self, group: NodeId, sessions: NodeId) -> Result<(), Never> {
+        let mut members = BTreeSet::new();
+        let mut holds = BTreeSet::from([group]);
+        let refuse = |node: NodeId| {
+            let why = "this reads all of a group's rows, or all the rows, which never all come: \
+                       read them through the sessions"
+                .to_string();
+            Err(Never { why, node })
+        };
+        for &node in &self.view.order {
+            let kind = self.plan.kind(node);
+            let children: Vec<NodeId> = slots(kind).iter().map(|slot| slot.child).collect();
+            let held = |c: &NodeId| members.contains(c) || holds.contains(c);
+            match kind {
+                _ if node == group || node == sessions => {}
+                NodeKind::FieldAccess {
+                    producer,
+                    field_name,
+                } => {
+                    let value = field_name == "value" && *producer == group;
+                    let field = self.field_node(*producer, field_name);
+                    let of_field = field.is_some_and(|f| members.contains(&f));
+                    if value || of_field || members.contains(producer) {
+                        members.insert(node);
+                    }
+                }
+                NodeKind::Struct { .. } => {
+                    if children.iter().any(held) {
+                        holds.insert(node);
+                    }
+                }
+                // A donor gives only its rows.
+                NodeKind::Lift { producer, .. } if !held(producer) => {}
+                NodeKind::Projection { value, .. } if !held(value) => {}
+                NodeKind::Aggregate { .. } if self.plan.context_depth(node) == 0 => {
+                    return refuse(node);
+                }
+                NodeKind::Apply {
+                    operation:
+                        Operation::Sort { .. }
+                        | Operation::Slice { .. }
+                        | Operation::Distinct
+                        | Operation::Union { .. },
+                    depth: 0,
+                    ..
+                } => return refuse(node),
+                _ => {
+                    if children.iter().any(held) {
+                        return refuse(node);
+                    }
+                }
+            }
+        }
+        let root = self.view.root;
+        match members.contains(&root) || holds.contains(&root) {
+            true => refuse(root),
+            false => Ok(()),
+        }
+    }
+
     fn finality(&self) -> Result<Finality, Never> {
         let root = self.view.root;
         let list = matches!(self.plan.ty(root).kind, Kind::List(_));
@@ -611,6 +789,9 @@ impl Analysis<'_> {
         let come = motion.only_come() && !motion.rows().anywhere;
         if still || come || self.first_of_groups() {
             return Ok(Finality::Arrival);
+        }
+        if let Some(found) = self.sessions() {
+            return found;
         }
         let axes = self.axes()?;
         let (anchor, groups) = match axes[root.index()] {
@@ -637,6 +818,7 @@ impl Analysis<'_> {
             });
         let (field, _) = self.event_time(anchor).expect("an event time");
         Ok(Finality::Watermark(Until {
+            sessions: None,
             anchor,
             field: field.to_string(),
             groups,

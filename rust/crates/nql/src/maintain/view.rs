@@ -102,8 +102,8 @@ pub struct View {
     /// What can happen to each node's value.
     pub(super) motions: Vec<Motion>,
     pub(super) options: ViewOptions,
-    /// A node whose change is kept beside the root's.
-    watched: Option<NodeId>,
+    /// Nodes whose changes are kept beside the root's.
+    watched: Vec<NodeId>,
     pub(super) reads: Reads,
     pub(super) steps: u64,
     pub(super) errors: Errors,
@@ -127,7 +127,7 @@ impl View {
         options: ViewOptions,
     ) -> Result<View, ExecutionError> {
         let (plan, root, from) = rewritten(plan, root, true);
-        View::of((plan, root, from), catalog, options, None, &[])
+        View::of((plan, root, from), catalog, options, &[], &[])
     }
 
     /// The view that gives final rows, as `until`, which a view of the same
@@ -154,8 +154,11 @@ impl View {
             leaving.push(until.anchor);
             leaving.extend(until.matched.iter().map(|m| m.source));
         }
-        let watched = until.groups.map(|(group, ..)| group);
-        let view = View::of((plan, root, from), catalog, options, watched, &leaving)?;
+        let watched: Vec<NodeId> = match (until.sessions, until.groups) {
+            (Some(sessions), _) => vec![sessions.node, sessions.times],
+            (None, groups) => groups.iter().map(|(group, ..)| *group).collect(),
+        };
+        let view = View::of((plan, root, from), catalog, options, &watched, &leaving)?;
         Ok(Closing::new(view, until))
     }
 
@@ -169,14 +172,14 @@ impl View {
         options: ViewOptions,
     ) -> Result<View, ExecutionError> {
         let (plan, root, from) = rewritten(plan, root, false);
-        View::of((plan, root, from), catalog, options, None, &[])
+        View::of((plan, root, from), catalog, options, &[], &[])
     }
 
     fn of(
         (plan, root, from): (Plan, NodeId, Vec<NodeId>),
         catalog: &SchemaCatalog,
         options: ViewOptions,
-        watched: Option<NodeId>,
+        watched: &[NodeId],
         leaving: &[SourceId],
     ) -> Result<View, ExecutionError> {
         let mut reachable = post_order(&plan, root);
@@ -283,7 +286,7 @@ impl View {
 
         Ok(View {
             from,
-            watched,
+            watched: watched.to_vec(),
             motions,
             options,
             reads,
@@ -450,7 +453,7 @@ impl View {
                 // whole.
                 rule.prepare(&look, None);
                 walk.keep(&mut Vec::new());
-                let given = node == self.root || self.watched == Some(node);
+                let given = node == self.root || self.watched.contains(&node);
                 given.then(|| Change::Set(look.get(node, &[], When::After)))
             } else {
                 let (inputs, outer) = (changes_of(rule.inputs()), changes_of(outer));
@@ -463,12 +466,13 @@ impl View {
         }
         drop(look);
         if !self.options.every_node {
-            let root = made[self.root.index()].take();
-            let watched = self.watched.and_then(|node| made[node.index()].take());
+            let asked = self.watched.iter().chain([&self.root]);
+            let asked: Vec<(NodeId, Option<Change>)> = asked
+                .map(|&node| (node, made[node.index()].take()))
+                .collect();
             made = vec![None; self.plan.len()];
-            made[self.root.index()] = root;
-            if let Some(node) = self.watched {
-                made[node.index()] = watched;
+            for (node, change) in asked {
+                made[node.index()] = change;
             }
         }
         self.changes = made;
