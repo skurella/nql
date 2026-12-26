@@ -132,7 +132,7 @@ impl Executor<'_> {
     /// each distinct key once. A struct that is null gives null; one that is
     /// an error value, or has one in its key, that error; a null in the key
     /// gives null to a to-one link and no rows to a list.
-    pub(super) fn link(
+    pub(crate) fn link(
         &self,
         producer_type: &NqlType,
         producer: &Value,
@@ -296,7 +296,7 @@ impl Executor<'_> {
 }
 
 /// `no 'customer' for customer_id = 7`.
-pub(super) fn missing(link: &LinkDef, key: &[Value]) -> String {
+pub(crate) fn missing(link: &LinkDef, key: &[Value]) -> String {
     let fields: Vec<String> = link
         .on
         .iter()
