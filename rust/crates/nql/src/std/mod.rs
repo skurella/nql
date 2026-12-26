@@ -4,6 +4,7 @@
 pub mod aggregates;
 pub mod conforms;
 pub mod corpus;
+pub mod derived;
 pub mod list_functions;
 pub mod operators;
 pub mod types;

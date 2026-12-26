@@ -252,16 +252,16 @@ impl<'a> Executor<'a> {
                 signature,
                 arguments,
             } => {
-                let kernel = signature.signature().kernel;
+                let kernel = &signature.signature().kernel;
                 let skip = !signature.function.takes_null_and_error_elements;
                 let operands: Vec<&Value> = arguments.iter().map(|a| child(*a)).collect();
                 apply_per_row(output_depth, &operands, skip, &mut |row| {
-                    attempt(kernel(row))
+                    attempt(kernel.call(row))
                 })
             }
             NodeKind::Aggregate { signature, operand } => {
                 let takes_error_elements = signature.declared_by.takes_error_elements();
-                let kernel = signature.kernel;
+                let kernel = &signature.kernel;
                 apply_per_row(
                     plan.context_depth(id),
                     &[child(*operand)],
@@ -273,7 +273,7 @@ impl<'a> Executor<'a> {
                                     return error.clone();
                                 }
                             }
-                            attempt(kernel(elements))
+                            attempt(kernel.call(elements))
                         }
                         other => panic!("aggregate of {other:?}"),
                     },
@@ -371,9 +371,8 @@ fn cast_whole(
     };
 
     // Each element converted; a failure anywhere fails the whole value.
-    let apply = conversion.apply;
     let converted = apply_per_row(cardinality_of(target).len(), &[whole], true, &mut |row| {
-        attempt(apply(row[0]))
+        attempt(conversion.apply(row[0]))
     });
     match first_error(&converted) {
         Some(_) if cast_if => Value::Null,

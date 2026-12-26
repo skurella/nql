@@ -146,7 +146,7 @@ fn int_to_float_rounds_to_nearest_even() {
     let conversion = types.conversion(&int(), &float()).unwrap();
     assert!(conversion.implicit);
     for (n, expected) in data::INT_TO_FLOAT {
-        let actual = (conversion.apply)(&Value::Int(*n)).unwrap();
+        let actual = conversion.apply(&Value::Int(*n)).unwrap();
         assert!(same_float(&actual, *expected), "float({n})");
     }
 }
@@ -404,7 +404,19 @@ fn default_type_catalog() {
     let types = type_catalog();
     check_type_catalog(&types);
     let names: Vec<&str> = types.primitives().iter().map(|p| p.name()).collect();
-    assert_eq!(names, ["int", "float", "text", "timestamp"]);
+    assert_eq!(
+        names,
+        [
+            "int",
+            "float",
+            "text",
+            "timestamp",
+            "bytes",
+            "decimal",
+            "date",
+            "dynamic"
+        ]
+    );
     let (ty, value) = types.literal(LiteralForm::Int, &Value::Int(3));
     assert_eq!(ty, scalar("int", false));
     assert_eq!(value, Value::Int(3));
@@ -419,7 +431,8 @@ fn default_type_catalog() {
         .implicit_conversion(&Kind::primitive("float"), &Kind::primitive("int"))
         .is_none());
     assert!(!types.conversion(&float(), &int()).unwrap().implicit);
-    assert!(types.conversion(&text(), &int()).is_none());
+    // Not declared: it follows from the domains, and only a cast may use it.
+    assert!(!types.conversion(&text(), &int()).unwrap().implicit);
 }
 
 #[test]
@@ -498,7 +511,7 @@ fn explicit_conversions_as_pythons() {
     let types = type_catalog();
     let convert = |source: &PrimitiveType, target: &PrimitiveType, value: Value| {
         let conversion = types.conversion(source, target).expect("declared");
-        (conversion.apply)(&value)
+        conversion.apply(&value)
     };
     assert_eq!(
         convert(&float(), &int(), Value::Float(3.0)),

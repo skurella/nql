@@ -1,5 +1,6 @@
 //! The default type catalog (`python/nql/types/default_catalog.py`): `int`,
-//! `float`, `text` and `timestamp`, with `int -> float` declared implicit, and
+//! `float`, `text` and `timestamp`, and besides `bytes`, `decimal`, `date` and
+//! `dynamic`, with `int -> float` declared implicit, and
 //! the explicit conversions `float -> int`, `int -> text` and `bool -> text`.
 
 use crate::plan::catalog::{check_type_catalog, Conversion, TypeCatalog};
@@ -77,7 +78,16 @@ pub struct DefaultTypeCatalog {
 impl DefaultTypeCatalog {
     pub fn new() -> DefaultTypeCatalog {
         let catalog = DefaultTypeCatalog {
-            primitives: vec![int(), float(), text(), timestamp()],
+            primitives: vec![
+                int(),
+                float(),
+                text(),
+                timestamp(),
+                PrimitiveType::new("bytes"),
+                PrimitiveType::new("decimal"),
+                PrimitiveType::new("date"),
+                PrimitiveType::new("dynamic"),
+            ],
             // Declared implicit although it loses precision above 2^53.
             conversions: vec![
                 Conversion::new(int(), float(), true, int_to_float),

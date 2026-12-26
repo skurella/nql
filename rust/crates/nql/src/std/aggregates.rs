@@ -6,14 +6,16 @@
 use std::sync::Arc;
 
 use crate::plan::catalog::TypeCatalog;
+use crate::plan::derive::is_reference;
 use crate::plan::functions::{
-    check_signatures, choose_signature, Aggregate, AggregateKernel, AggregateSignature,
+    check_signatures, choose_signature, Aggregate, AggregateKernel, AggregateSignature, Fold,
     NoSignature, Signature,
 };
 use crate::types::element::PrimitiveType;
 use crate::types::ty::{element_kind, element_of, list_depth, NqlType};
 use crate::types::value::Value;
 
+use super::derived::{self, DeriveFold};
 use super::types::{float, int};
 
 type KernelResult = Result<Value, String>;
@@ -30,6 +32,9 @@ pub struct ScalarAggregate {
     pub signatures: Vec<Signature<AggregateKernel>>,
     pub optional_result: bool,
     pub takes_error_elements: bool,
+    /// For element types that are not the reference's, or that no signature
+    /// takes.
+    pub derived: Option<DeriveFold>,
 }
 
 impl ScalarAggregate {
@@ -45,7 +50,13 @@ impl ScalarAggregate {
             signatures,
             optional_result,
             takes_error_elements,
+            derived: None,
         }
+    }
+
+    pub fn with_derived(mut self, derive: DeriveFold) -> ScalarAggregate {
+        self.derived = Some(derive);
+        self
     }
 }
 
@@ -64,21 +75,44 @@ impl Aggregate for ScalarAggregate {
         types: &dyn TypeCatalog,
     ) -> Result<AggregateSignature, String> {
         // The declared signature for the element type, with the fewest
-        // implicit conversions.
-        let declared = match choose_signature(&self.signatures, &[element_kind(element)], types) {
-            Ok(choice) => &self.signatures[choice.index],
-            Err(NoSignature::NoneFits) => {
-                return Err(format!(
-                    "aggregate '{}' not supported for this type",
-                    self.name
-                ));
+        // implicit conversions, or else the derived one.
+        let primitive = element_kind(element).as_primitive();
+        let reference = primitive.is_some_and(is_reference);
+        let derive = self.derived.filter(|_| primitive.is_some());
+        let mut declared = None;
+        if reference || derive.is_none() {
+            match choose_signature(&self.signatures, &[element_kind(element)], types) {
+                Ok(choice) => declared = Some(&self.signatures[choice.index]),
+                Err(NoSignature::NoneFits) => {}
+                Err(NoSignature::Tie) => {
+                    return Err(format!(
+                        "aggregate '{}' is ambiguous for this type: several signatures need the \
+                         same number of conversions",
+                        self.name
+                    ));
+                }
             }
-            Err(NoSignature::Tie) => {
-                return Err(format!(
-                    "aggregate '{}' is ambiguous for this type: several signatures need the \
-                     same number of conversions",
-                    self.name
-                ));
+        }
+        let (parameter, result, kernel) = match declared {
+            Some(declared) => {
+                let kernel = declared.kernel;
+                (
+                    declared.parameter_types()[0].clone(),
+                    declared.result.clone(),
+                    Fold::new(kernel),
+                )
+            }
+            None => {
+                let derived = primitive.and_then(|p| {
+                    let (result, fold) = derive.and_then(|derive| derive(p))?;
+                    Some((p.clone(), result, fold))
+                });
+                derived.ok_or_else(|| match primitive {
+                    Some(p) if !reference => {
+                        format!("aggregate '{}' takes no {}", self.name, p.qualified_name())
+                    }
+                    _ => format!("aggregate '{}' not supported for this type", self.name),
+                })?
             }
         };
         // Each element is a scalar that is not optional.
@@ -95,10 +129,8 @@ impl Aggregate for ScalarAggregate {
                 self.name
             ));
         }
-        let parameter = declared.parameter_types()[0];
-        let element = NqlType::primitive(parameter, false);
-        let result = NqlType::primitive(&declared.result, self.optional_result);
-        let kernel = declared.kernel;
+        let element = NqlType::primitive(&parameter, false);
+        let result = NqlType::primitive(&result, self.optional_result);
         Ok(AggregateSignature {
             declared_by: self,
             element,
@@ -135,7 +167,7 @@ impl Aggregate for Count {
     ) -> Result<AggregateSignature, String> {
         Ok(AggregateSignature {
             result: NqlType::primitive(&self.result, false),
-            kernel: self.kernel,
+            kernel: Fold::new(self.kernel),
             element: element.clone(),
             declared_by: self,
         })
@@ -166,7 +198,7 @@ impl Aggregate for Single {
         _types: &dyn TypeCatalog,
     ) -> Result<AggregateSignature, String> {
         Ok(AggregateSignature {
-            kernel: self.kernel,
+            kernel: Fold::new(self.kernel),
             element: element.clone(),
             result: element.clone(),
             declared_by: self,
@@ -327,42 +359,40 @@ pub fn aggregates() -> Vec<Arc<dyn Aggregate>> {
             kernel: single,
             takes_error_elements: true,
         }),
-        Arc::new(ScalarAggregate::new(
-            "sum",
-            same_numeric(sum_int, sum_float),
-            false,
-            false,
-        )),
-        Arc::new(ScalarAggregate::new(
-            "min",
-            same_numeric(min_int, min_float),
-            true,
-            false,
-        )),
-        Arc::new(ScalarAggregate::new(
-            "max",
-            same_numeric(max_int, max_float),
-            true,
-            false,
-        )),
+        Arc::new(
+            ScalarAggregate::new("sum", same_numeric(sum_int, sum_float), false, false)
+                .with_derived(derived::sum),
+        ),
+        Arc::new(
+            ScalarAggregate::new("min", same_numeric(min_int, min_float), true, false)
+                .with_derived(derived::min),
+        ),
+        Arc::new(
+            ScalarAggregate::new("max", same_numeric(max_int, max_float), true, false)
+                .with_derived(derived::max),
+        ),
         // A list of ints gets an implicit cast to float.
-        Arc::new(ScalarAggregate::new(
-            "avg",
-            vec![signature(float(), float(), avg)],
-            true,
-            false,
-        )),
-        Arc::new(ScalarAggregate::new(
-            "any",
-            vec![signature(bool_primitive(), bool_primitive(), any)],
-            false,
-            true,
-        )),
-        Arc::new(ScalarAggregate::new(
-            "all",
-            vec![signature(bool_primitive(), bool_primitive(), all)],
-            false,
-            true,
-        )),
+        Arc::new(
+            ScalarAggregate::new("avg", vec![signature(float(), float(), avg)], true, false)
+                .with_derived(derived::avg),
+        ),
+        Arc::new(
+            ScalarAggregate::new(
+                "any",
+                vec![signature(bool_primitive(), bool_primitive(), any)],
+                false,
+                true,
+            )
+            .with_derived(derived::any),
+        ),
+        Arc::new(
+            ScalarAggregate::new(
+                "all",
+                vec![signature(bool_primitive(), bool_primitive(), all)],
+                false,
+                true,
+            )
+            .with_derived(derived::all),
+        ),
     ]
 }

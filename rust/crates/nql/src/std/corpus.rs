@@ -16,6 +16,7 @@ use serde_json::Value as Json;
 use crate::plan::catalog::SchemaCatalog;
 use crate::types::cardinality::Alignment;
 use crate::types::element::{FieldDef, Kind, PrimitiveType};
+use crate::types::time::Timestamp;
 use crate::types::ty::NqlType;
 use crate::types::value::Value;
 
@@ -146,7 +147,12 @@ fn read_scalar(json: &Json, primitive: &str) -> Value {
             })
         }
         "bool" => Value::Bool(json.as_bool().expect("a bool is a JSON boolean")),
-        "text" | "timestamp" => Value::Text(json.as_str().expect("a text is a JSON string").into()),
+        "text" => Value::Text(json.as_str().expect("a text is a JSON string").into()),
+        "timestamp" => {
+            let text = json.as_str().expect("a timestamp is a JSON string");
+            let (timestamp, _) = Timestamp::parse(text).expect("a timestamp's text form");
+            Value::Timestamp(timestamp)
+        }
         other => panic!("no JSON form for primitive {other:?}"),
     }
 }

@@ -3,6 +3,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::plan::derive::implicitly;
+use crate::types::domain::{convert, relation, Relation};
 use crate::types::element::{Kind, PrimitiveType, RESERVED_NAMES};
 use crate::types::ty::NqlType;
 use crate::types::value::{LiteralForm, Value};
@@ -14,12 +16,14 @@ pub type ConversionKernel = fn(&Value) -> Result<Value, String>;
 /// The declaration that a value of `source` can become a value of `target`.
 /// `implicit` says whether the LQP builder may insert it as an implicit cast;
 /// otherwise only an explicit cast uses it.
+/// `declared` is its implementation; None where it follows from the two
+/// domains (`types::domain::convert`).
 #[derive(Clone, Debug)]
 pub struct Conversion {
     pub source: PrimitiveType,
     pub target: PrimitiveType,
     pub implicit: bool,
-    pub apply: ConversionKernel,
+    pub declared: Option<ConversionKernel>,
 }
 
 impl Conversion {
@@ -38,7 +42,37 @@ impl Conversion {
             source,
             target,
             implicit,
-            apply,
+            declared: Some(apply),
+        }
+    }
+
+    /// The conversion that follows from the domains, or None where there is
+    /// none.
+    pub fn derived(source: &PrimitiveType, target: &PrimitiveType) -> Option<Conversion> {
+        if source == target {
+            return None;
+        }
+        if relation(source.domain(), target.domain()) == Relation::Never {
+            return None;
+        }
+        Some(Conversion {
+            source: source.clone(),
+            target: target.clone(),
+            implicit: implicitly(source, target),
+            declared: None,
+        })
+    }
+
+    /// Converts one value that is present and not an error value.
+    pub fn apply(&self, value: &Value) -> Result<Value, String> {
+        match self.declared {
+            Some(apply) => apply(value),
+            None => convert(
+                value,
+                self.source.domain(),
+                self.target.domain(),
+                self.target.qualified_name(),
+            ),
         }
     }
 }
@@ -57,15 +91,17 @@ pub trait TypeCatalog: Send + Sync {
     /// read.
     fn literal(&self, form: LiteralForm, value: &Value) -> (NqlType, Value);
 
-    /// The conversion declared from `source` to `target`, implicit or not.
+    /// The conversion from `source` to `target`, implicit or not: the declared
+    /// one, else the one that follows from their domains.
     fn conversion(&self, source: &PrimitiveType, target: &PrimitiveType) -> Option<Conversion> {
         self.conversions()
             .iter()
             .find(|c| &c.source == source && &c.target == target)
             .cloned()
+            .or_else(|| Conversion::derived(source, target))
     }
 
-    /// The conversion declared implicit from `source` to `target`: None also
+    /// The implicit conversion from `source` to `target`: None also
     /// where either is a struct, since conversions are between primitives.
     fn implicit_conversion(&self, source: &Kind, target: &Kind) -> Option<Conversion> {
         let (Some(source), Some(target)) = (source.as_primitive(), target.as_primitive()) else {
