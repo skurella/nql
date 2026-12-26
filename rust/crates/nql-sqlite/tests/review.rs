@@ -88,3 +88,156 @@ fn rows_are_in_primary_key_order() {
         ],
     );
 }
+
+/// Valid numbers far from 1 are not errors in a pushed aggregate.
+#[test]
+fn large_and_tiny_numerics() {
+    let path = file(
+        "numeric",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, n NUMERIC NOT NULL);
+         INSERT INTO t VALUES (1, 1e20), (2, 1e-30), (3, 5), (4, 9007199254740993);",
+    );
+    both(
+        &path,
+        &[
+            ("max(t.n)", "100000000000000000000"),
+            ("min(t.n)", "0.000000000000000000000000000001"),
+        ],
+    );
+}
+
+/// Datetimes in any of their forms, compared as times.
+#[test]
+fn least_datetimes() {
+    let path = file(
+        "datetimes",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, at DATETIME NOT NULL);
+         INSERT INTO t VALUES (1, '2024-01-05 10:00:00'), (2, '2024-01-05T09:00:00'),
+           (3, '2024-01-05 12:00:00+05:00'), (4, '2024-01-05'), (5, '2024-01-04T23:00:00.5Z');",
+    );
+    both(
+        &path,
+        &[
+            ("min(t.at)", r#""2024-01-04T23:00:00.5""#),
+            ("max(t.at)", r#""2024-01-05T10:00:00""#),
+            (r#"t[at < "2024-01-05 08:00:00"].id"#, "[3,4,5]"),
+        ],
+    );
+}
+
+/// A text that is not UTF-8 is an error value, which a pushed filter or
+/// aggregate must not pass over, in a STRICT table too.
+#[test]
+fn texts_that_are_not_utf8() {
+    let path = file(
+        "utf8",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, s TEXT NOT NULL) STRICT;
+         INSERT INTO t VALUES (1, 'a'), (2, CAST(x'ff' AS TEXT));
+         CREATE TABLE u (id INTEGER PRIMARY KEY, s TEXT NOT NULL, x);
+         INSERT INTO u VALUES (1, 'a', 1), (2, CAST(x'ff' AS TEXT), CAST(x'ff' AS TEXT));",
+    );
+    let error = "error: a text that is not UTF-8 is not a text";
+    let (pushed, whole) = (session(&path, true), session(&path, false));
+    for query in [
+        r#"t[s != "a"].id"#,
+        r#"t[s = "a"].id"#,
+        r#"count(t[s != "a"])"#,
+        r#"u[s = "a"].id"#,
+        "count(u[has_value(x)])",
+        "min(t.s)",
+        "max(u.s)",
+    ] {
+        let expected = json(&whole, query);
+        let found = json(&pushed, query);
+        assert!(expected.starts_with("error"), "{query}: {expected}");
+        assert!(found.starts_with("error"), "{query}: {found} {error}");
+    }
+}
+
+/// What a column's guard keeps in SQL is what its decoder reads as an error:
+/// the guard says so of nothing else, for a filter nothing passes.
+#[test]
+fn guards_are_of_the_error_values() {
+    use nql::package::testing::read;
+    let values = [
+        "NULL",
+        "0",
+        "1",
+        "2",
+        "9223372036854775807",
+        "0.5",
+        "1e20",
+        "1e-30",
+        "1e-50",
+        "1e39",
+        "1e300",
+        "9e999",
+        "''",
+        "'a'",
+        "'12'",
+        "'2024-01-05'",
+        "'2024-02-30'",
+        "'2024-01-05 10:00:00'",
+        "'2024-01-05T10:00:00.5Z'",
+        "'10:30'",
+        "'{\"a\":1}'",
+        "'null'",
+        "CAST(x'ff' AS TEXT)",
+        "x'00'",
+    ];
+    let types = [
+        "INTEGER", "REAL", "TEXT", "BLOB", "NUMERIC", "BOOLEAN", "DATE", "DATETIME",
+    ];
+    let mut wrong = Vec::new();
+    for declared in types {
+        for (i, stored) in values.iter().enumerate() {
+            let sql = format!(
+                "CREATE TABLE t (id INTEGER PRIMARY KEY, c {declared});
+                 INSERT INTO t VALUES (1, {stored});"
+            );
+            let path = file(&format!("guard-{declared}-{i}"), &sql);
+            let database = nql_sqlite::package()
+                .open(Options::at(path.to_str().unwrap()), &Context::none())
+                .unwrap();
+            let link = database.ty.kind.as_struct().unwrap().link("t").unwrap();
+            let t = Source {
+                ty: link.ty.clone(),
+                reader: link.reader.clone(),
+            };
+            let Value::Struct(row) = read(&t).unwrap().remove(0) else {
+                panic!("a row")
+            };
+            let is_error = matches!(row[1], Value::Error(_));
+            let record = nql::types::ty::struct_element(&t.ty);
+            let ty = record.fields[1].ty.kind.as_primitive().unwrap().clone();
+            let has = RowExpr::Call(
+                "has_value".into(),
+                vec![RowExpr::Field("c".to_string(), ty)],
+                PrimitiveType::bool(),
+            );
+            let not = RowExpr::Call("not".into(), vec![has], PrimitiveType::bool());
+            let request = Request {
+                filter: vec![not],
+                ..Request::default()
+            };
+            assert_eq!(t.reader.accept(&request), Accept::AtLeast);
+            let kept = !nql::package::testing::read_with(&t, &request)
+                .unwrap()
+                .is_empty();
+            let null = row[1] == Value::Null;
+            // Datetimes written otherwise are kept too: they compare otherwise.
+            let superset = declared == "DATETIME";
+            let right = match superset {
+                true => kept || !(is_error || null),
+                false => kept == (is_error || null),
+            };
+            if !right {
+                wrong.push(format!(
+                    "{declared} {stored}: error {is_error}, kept {kept}"
+                ));
+            }
+            std::fs::remove_file(&path).unwrap();
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

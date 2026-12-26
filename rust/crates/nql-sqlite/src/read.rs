@@ -16,6 +16,7 @@ use nql_sql::{
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use rusqlite::{params_from_iter, OpenFlags};
 
+use crate::functions::{error, extreme, register};
 use crate::types::ColumnType;
 
 pub fn open(path: &Path) -> Result<Source> {
@@ -232,6 +233,7 @@ fn column(ty: ColumnType, typed: bool, view: bool, utf8: bool) -> SqlColumn {
         T::Any => {
             let mut sql = SqlColumn::read_only();
             sql.null_test = true;
+            sql.wrong = Some(wrong(ty));
             return sql;
         }
     };
@@ -255,48 +257,37 @@ fn column(ty: ColumnType, typed: bool, view: bool, utf8: bool) -> SqlColumn {
         sql.equality = Some(operand.to_string());
         sql.order = Some(operand.to_string());
     }
-    // Datetimes written otherwise (a fraction, `Z`) are read, but compare as
-    // texts otherwise than as times: they are found as wrong values are.
-    sql.wrong_is_exact = ty != T::Datetime;
     // A float key is not equal to itself as NQL has it; a date's affinity
     // would match keys that its values do not equal.
     if view || matches!(ty, T::Real | T::Date | T::Datetime) {
         sql.key = None;
     }
-    if typed {
-        sql.wrong_is_exact = true;
-    } else {
-        sql.wrong = Some(wrong(ty).to_string());
+    // A STRICT table still holds a text that is not UTF-8.
+    if !typed || ty == T::Text {
+        sql.wrong = Some(wrong(ty));
     }
+    sql.differs = differs(ty).map(str::to_string);
+    sql.extreme = extreme(ty).map(str::to_string);
     sql
 }
 
-/// True of the stored values that `value` reads as errors, and maybe more.
-fn wrong(ty: ColumnType) -> &'static str {
-    use ColumnType as T;
+/// True of the stored values that `value` reads as errors.
+fn wrong(ty: ColumnType) -> String {
+    format!("{}({{}})", error(ty))
+}
+
+/// True of values that `value` reads and SQL compares otherwise.
+fn differs(ty: ColumnType) -> Option<&'static str> {
     match ty {
-        T::Integer => "typeof({}) NOT IN ('integer', 'null')",
-        T::Boolean => "typeof({}) NOT IN ('integer', 'null') OR {} NOT IN (0, 1)",
-        T::Real => "typeof({}) NOT IN ('real', 'integer', 'null')",
-        // Also the reals that compare otherwise than their decimals do.
-        T::Numeric => {
-            "typeof({}) IN ('text', 'blob') OR {} >= 9007199254740992 \
-             OR {} <= -9007199254740992 OR ({} <> 0 AND {} < 1e-20 AND {} > -1e-20)"
-        }
-        T::Blob => "typeof({}) NOT IN ('blob', 'null')",
-        T::Text => "typeof({}) NOT IN ('text', 'null')",
-        // `date` and `datetime` give back only what they were given in their
-        // own form, of a day that there is.
-        T::Date => "typeof({}) NOT IN ('text', 'null') OR date({}) IS NOT {}",
-        T::Datetime => {
-            "typeof({}) NOT IN ('text', 'null') OR datetime({}) IS NOT replace({}, 'T', ' ')"
-        }
-        T::Any => "0",
+        // A fraction, `Z` or an offset, or a date alone: not the form whose
+        // texts are in time order.
+        ColumnType::Datetime => Some("datetime({}) IS NOT replace({}, 'T', ' ')"),
+        _ => None,
     }
 }
 
 /// A stored value as its column's type holds it.
-fn value(value: ValueRef<'_>, ty: &PrimitiveType) -> Value {
+pub(crate) fn value(value: ValueRef<'_>, ty: &PrimitiveType) -> Value {
     let held = match (ty.domain(), value) {
         (_, ValueRef::Null) => Some(Value::Null),
         (Domain::Bool, ValueRef::Integer(n @ (0 | 1))) => Some(Value::Bool(n == 1)),
@@ -491,7 +482,9 @@ fn step(
 fn read_only(path: &Path) -> rusqlite::Result<rusqlite::Connection> {
     // Read-only: a missing file is an error, and nothing is ever changed.
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    rusqlite::Connection::open_with_flags(path, flags)
+    let connection = rusqlite::Connection::open_with_flags(path, flags)?;
+    register(&connection)?;
+    Ok(connection)
 }
 
 fn parameter(value: &Value) -> SqlValue {

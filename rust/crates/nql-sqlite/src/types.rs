@@ -32,6 +32,21 @@ impl ColumnType {
         ColumnType::Any,
     ];
 
+    /// What the type is called, without its package.
+    pub fn key(self) -> &'static str {
+        match self {
+            ColumnType::Integer => "integer",
+            ColumnType::Real => "real",
+            ColumnType::Text => "text",
+            ColumnType::Blob => "blob",
+            ColumnType::Numeric => "numeric",
+            ColumnType::Date => "date",
+            ColumnType::Datetime => "datetime",
+            ColumnType::Boolean => "boolean",
+            ColumnType::Any => "any",
+        }
+    }
+
     /// By the whole declared name where it is a common one, else by SQLite's
     /// affinity rules.
     pub fn of_declared(declared: &str) -> ColumnType {

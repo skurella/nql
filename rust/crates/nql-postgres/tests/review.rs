@@ -4,7 +4,7 @@ mod support;
 
 use nql::package::prelude::*;
 use nql::session::Session;
-use support::TestDatabase;
+use support::{table, TestDatabase};
 
 fn session(db: &TestDatabase, pushes_down: bool) -> Session {
     let mut session = Session::new().with(nql_postgres::package());
@@ -71,4 +71,95 @@ fn rows_are_in_primary_key_order() {
             ("sort(t, by: {g})[0].name", r#""c""#),
         ],
     );
+}
+
+/// What a column's guard keeps in SQL is what its decoder reads as an error.
+#[test]
+fn guards_are_of_the_error_values() {
+    use nql::package::testing::{read, read_with};
+    let nines = "9".repeat(38);
+    let numerics = [
+        "NULL".to_string(),
+        "0".to_string(),
+        "'NaN'".to_string(),
+        "'Infinity'".to_string(),
+        "'-Infinity'".to_string(),
+        nines.clone(),
+        format!("-{nines}"),
+        "1e38".to_string(),
+        "1e-38".to_string(),
+        "1e-39".to_string(),
+        format!("0.{}", "0".repeat(38)),
+        format!("1.{}", "0".repeat(37)),
+        format!("1.{}", "0".repeat(38)),
+        format!("10.{}", "0".repeat(37)),
+    ];
+    let numerics: Vec<&str> = numerics.iter().map(String::as_str).collect();
+    let cases: [(&str, &[&str]); 5] = [
+        ("numeric", &numerics),
+        ("numeric(10,2)", &["NULL", "1", "'NaN'"]),
+        (
+            "date",
+            &[
+                "NULL",
+                "'2024-01-01'",
+                "'infinity'",
+                "'-infinity'",
+                "'5874897-12-31'",
+            ],
+        ),
+        (
+            "timestamp",
+            &["NULL", "'2024-01-01'", "'infinity'", "'-infinity'"],
+        ),
+        (
+            "timestamptz",
+            &["NULL", "'2024-01-01'", "'infinity'", "'-infinity'"],
+        ),
+    ];
+    let mut sql = String::new();
+    let mut tables = Vec::new();
+    for (ty, values) in cases {
+        for value in values {
+            let name = format!("t{}", tables.len());
+            sql.push_str(&format!(
+                "CREATE TABLE {name} (id int PRIMARY KEY, c {ty});
+                 INSERT INTO {name} VALUES (1, {value});\n"
+            ));
+            tables.push((name, ty, value.to_string()));
+        }
+    }
+    let Some(db) = TestDatabase::new("guards", &sql) else {
+        return;
+    };
+    let database = db.open();
+    let mut wrong = Vec::new();
+    for (name, ty, value) in tables {
+        let t = table(&database, &name);
+        let Value::Struct(row) = read(&t).unwrap().remove(0) else {
+            panic!("a row")
+        };
+        let is_error = matches!(row[1], Value::Error(_));
+        let record = nql::types::ty::struct_element(&t.ty);
+        let column = record.fields[1].ty.kind.as_primitive().unwrap().clone();
+        let has = RowExpr::Call(
+            "has_value".into(),
+            vec![RowExpr::Field("c".to_string(), column)],
+            PrimitiveType::bool(),
+        );
+        let request = Request {
+            filter: vec![RowExpr::Call(
+                "not".into(),
+                vec![has],
+                PrimitiveType::bool(),
+            )],
+            ..Request::default()
+        };
+        assert_eq!(t.reader.accept(&request), Accept::AtLeast);
+        let kept = !read_with(&t, &request).unwrap().is_empty();
+        if kept != (is_error || row[1] == Value::Null) {
+            wrong.push(format!("{ty} {value}: error {is_error}, kept {kept}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

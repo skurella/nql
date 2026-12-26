@@ -60,6 +60,11 @@ struct Sql {
     /// Conditions of which one is true where a stored value it reads is an
     /// error value.
     wrong: Vec<String>,
+    /// Conditions of which one is true where a stored value it reads compares
+    /// otherwise in SQL.
+    differs: Vec<String>,
+    /// The suffix of the `min` and `max` that compare as NQL does.
+    extreme: Option<String>,
 }
 
 impl Sql {
@@ -72,6 +77,8 @@ impl Sql {
             null_test: true,
             literal: None,
             wrong,
+            differs: Vec::new(),
+            extreme: None,
         }
     }
 }
@@ -129,7 +136,8 @@ pub(crate) fn compile<'a>(
         let mut builder = Builder::new(table, dialect);
         let mut found = false;
         for condition in &request.filter {
-            found |= !builder.expression(condition)?.wrong.is_empty();
+            let sql = builder.expression(condition)?;
+            found |= !sql.wrong.is_empty() || !sql.differs.is_empty();
         }
         found
     };
@@ -372,6 +380,7 @@ impl Query<'_> {
             }
             conditions.push(sql.equality?);
             wrong.extend(sql.wrong);
+            wrong.extend(sql.differs);
         }
         // A row with an error value in any condition is kept, even where
         // another condition is false: the plan decides what that gives.
@@ -386,7 +395,8 @@ impl Query<'_> {
         for (expression, direction) in &request.order {
             let sql = builder.expression(expression)?;
             let nan = sql.kind == SqlKind::Float && self.dialect == Dialect::Postgres;
-            if nan || !sql.wrong.is_empty() || sql.literal.is_some() {
+            let unsure = !sql.wrong.is_empty() || !sql.differs.is_empty();
+            if nan || unsure || sql.literal.is_some() {
                 return None;
             }
             let direction = match direction {
@@ -545,13 +555,6 @@ impl Query<'_> {
             return Some(());
         };
         let sql = builder.expression(operand)?;
-        let flagged = |name: &str| {
-            let column = self.table.column(name);
-            column.is_some_and(|c| c.sql.wrong_is_exact)
-        };
-        if !operand.fields().into_iter().all(flagged) {
-            return None;
-        }
         // SQL leaves nulls out, which NQL has no rule for: the operand must
         // be present, by its type or by the filter.
         let present = !sql.nullable
@@ -594,11 +597,24 @@ impl Query<'_> {
                     SqlKind::Bool | SqlKind::Bytes | SqlKind::Other => true,
                     _ => false,
                 };
-                if unordered {
+                // Values that compare otherwise need the database's own of
+                // NQL's `min`.
+                if unordered || (!sql.differs.is_empty() && sql.extreme.is_none()) {
                     return None;
                 }
-                folds.push(format!("{name}({column})"));
-                columns.push(optional_type(aggregate));
+                folds.push(match &sql.extreme {
+                    Some(suffix) => format!("nql_{name}_{suffix}({column})"),
+                    None => format!("{name}({column})"),
+                });
+                // Read as the column it is taken from.
+                let of = match operand {
+                    RowExpr::Field(field, _) => self.table.column(field),
+                    _ => None,
+                };
+                columns.push(match of {
+                    Some(of) => optional(of.ty.clone()),
+                    None => optional_type(aggregate),
+                });
             }
             "avg" => {
                 // Exact in floats only while the sum stays below 2^53.
@@ -624,6 +640,14 @@ impl Query<'_> {
             _ => return None,
         }
         let value = match name {
+            // Its own function reads the values as they are stored.
+            "min" | "max" if sql.extreme.is_some() => match operand {
+                RowExpr::Field(field, _) => {
+                    let column = self.table.column(field)?;
+                    builder.operand(column, "{}")
+                }
+                _ => return None,
+            },
             "min" | "max" => sql.order?,
             _ => sql.equality?,
         };
@@ -641,6 +665,10 @@ impl Query<'_> {
         }
         Some(())
     }
+}
+
+fn optional(ty: NqlType) -> NqlType {
+    nql::package::optional(ty)
 }
 
 fn optional_type(aggregate: &Aggregation) -> NqlType {
@@ -859,6 +887,8 @@ impl<'a> Builder<'a> {
                     null_test: sql.null_test,
                     literal: None,
                     wrong: at(&sql.wrong).into_iter().collect(),
+                    differs: at(&sql.differs).into_iter().collect(),
+                    extreme: sql.extreme.clone(),
                 })
             }
             RowExpr::Literal(value, ty) => self.literal(value, ty),
@@ -954,19 +984,27 @@ impl<'a> Builder<'a> {
             null_test: true,
             literal: Some(value),
             wrong: Vec::new(),
+            differs: Vec::new(),
+            extreme: None,
         })
     }
 
     fn call(&mut self, name: &str, arguments: Vec<Sql>, ty: &PrimitiveType) -> Option<Sql> {
         let nullable = arguments.iter().any(|a| a.nullable);
         let wrong: Vec<String> = arguments.iter().flat_map(|a| a.wrong.clone()).collect();
+        let differs: Vec<String> = arguments.iter().flat_map(|a| a.differs.clone()).collect();
+        let computed = |sql: String, kind: SqlKind, nullable: bool| {
+            let mut sql = Sql::computed(sql, kind, nullable, wrong.clone());
+            sql.differs = differs.clone();
+            sql
+        };
         let mut arguments = arguments.into_iter();
         let first = arguments.next()?;
         let second = arguments.next();
         if arguments.next().is_some() {
             return None;
         }
-        let bool_of = |sql| Some(Sql::computed(sql, SqlKind::Bool, nullable, wrong.clone()));
+        let bool_of = |sql| Some(computed(sql, SqlKind::Bool, nullable));
         match (name, second) {
             ("not", None) if first.kind == SqlKind::Bool => {
                 bool_of(format!("(NOT {})", first.equality?))
@@ -974,7 +1012,7 @@ impl<'a> Builder<'a> {
             ("has_value", None) if first.null_test => {
                 let operand = first.equality.or(first.order)?;
                 let sql = format!("({operand} IS NOT NULL)");
-                Some(Sql::computed(sql, SqlKind::Bool, false, wrong))
+                Some(computed(sql, SqlKind::Bool, false))
             }
             ("and" | "or", Some(second)) => {
                 if first.kind != SqlKind::Bool || second.kind != SqlKind::Bool {
@@ -1012,7 +1050,7 @@ impl<'a> Builder<'a> {
                     Dialect::Sqlite => format!("({a} {name} {b})"),
                     Dialect::Postgres => format!("({a}::int8 {name} {b}::int8)"),
                 };
-                Some(Sql::computed(sql, kind, nullable, wrong))
+                Some(computed(sql, kind, nullable))
             }
             // Division has error values; `lower` and `upper` differ on Unicode.
             _ => None,

@@ -91,12 +91,15 @@ pub struct SqlColumn {
     pub key: Option<(String, String)>,
     /// Whether `is not null` says what `has_value` does.
     pub null_test: bool,
-    /// True where the stored value is read as an error value; None where no
-    /// stored value is.
+    /// True of the stored values that are read as error values, and of no
+    /// others; None where no stored value is.
     pub wrong: Option<String>,
-    /// Whether `wrong` is true of nothing else: an aggregate, which says that
-    /// there was an error value, needs it.
-    pub wrong_is_exact: bool,
+    /// True of values that are read but compare otherwise in SQL than in NQL:
+    /// a filter keeps them for the plan, and nothing is ordered by the column.
+    pub differs: Option<String>,
+    /// The suffix of the database's `min` and `max` functions that compare as
+    /// NQL does, `nql_min_…`; None where its own do.
+    pub extreme: Option<String>,
 }
 
 impl SqlColumn {
@@ -110,7 +113,8 @@ impl SqlColumn {
             key: None,
             null_test: false,
             wrong: None,
-            wrong_is_exact: true,
+            differs: None,
+            extreme: None,
         }
     }
 
@@ -124,7 +128,8 @@ impl SqlColumn {
             key: Some(("{}".to_string(), key.to_string())),
             null_test: true,
             wrong: None,
-            wrong_is_exact: true,
+            differs: None,
+            extreme: None,
         }
     }
 }
