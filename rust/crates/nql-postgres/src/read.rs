@@ -15,10 +15,18 @@ use postgres::types::ToSql;
 use postgres::Client;
 
 use crate::decode::{decode, Raw};
+use crate::log::PgLog;
 use crate::message;
 use crate::types;
 
-pub fn open(url: &str, schema: &str) -> Result<Source> {
+/// How to follow the tables: the source's options.
+#[derive(Default)]
+pub struct Following {
+    pub slot: Option<String>,
+    pub publication: Option<String>,
+}
+
+pub fn open(url: &str, schema: &str, following: Following) -> Result<Source> {
     let mut client = crate::connect(url)?;
     let doing = format!("reading the schema '{schema}'");
     let tables =
@@ -27,9 +35,16 @@ pub fn open(url: &str, schema: &str) -> Result<Source> {
         .query_one("SELECT current_database()::text", &[])
         .map_err(|e| PackageError(message(e)).while_(&doing))?
         .get::<_, String>(0);
+    let log = PgLog {
+        url: url.to_string(),
+        tables: tables.clone(),
+        slot: following.slot,
+        publication: following.publication,
+    };
     let database = Postgres {
         url: url.to_string(),
         idle: Arc::new(Mutex::new(vec![client])),
+        log: Arc::new(log),
     };
     Ok(nql_sql::database(&name, Schema { tables }, database))
 }
@@ -38,6 +53,8 @@ struct Postgres {
     url: String,
     /// The connections no run is reading with.
     idle: Arc<Mutex<Vec<Client>>>,
+    /// The one log of all tables.
+    log: Arc<PgLog>,
 }
 
 impl Postgres {
@@ -107,7 +124,7 @@ impl Drop for Session {
 }
 
 /// The first `width` columns of the rows of `sql`.
-fn query(
+pub(crate) fn query(
     client: &mut Client,
     sql: &str,
     parameters: &[Parameter],
@@ -148,6 +165,19 @@ fn query(
 impl Connection for Postgres {
     fn dialect(&self) -> Dialect {
         Dialect::Postgres
+    }
+
+    fn feed(&self, table: &Table) -> Option<Feed> {
+        let names = match table.primary_key.is_empty() {
+            true => Names::Whole,
+            false => Names::Fields(table.primary_key.clone()),
+        };
+        Some(Feed {
+            log: self.log.clone(),
+            table: table.name.clone(),
+            names,
+            grows: false,
+        })
     }
 
     fn fetch(&self, statement: &Statement, run: &Run) -> Result<Vec<Vec<Value>>> {

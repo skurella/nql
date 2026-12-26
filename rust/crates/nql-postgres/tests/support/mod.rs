@@ -66,3 +66,20 @@ pub fn links(source: &Source) -> Vec<String> {
     let links = struct_element(&source.ty).links.as_ref().unwrap().all();
     links.iter().map(|l| l.name.clone()).collect()
 }
+
+#[allow(dead_code)] // not every test follows
+pub mod follow;
+#[allow(dead_code)] // not every test writes
+pub mod writers;
+
+#[allow(dead_code)] // not every test names a slot
+pub fn open_with(db: &TestDatabase, options: &[(&str, &str)]) -> Source {
+    let options = options
+        .iter()
+        .fold(Options::at(&db.url), |o, (name, value)| {
+            o.with(name, *value)
+        });
+    nql_postgres::package()
+        .open(options, &Context::none())
+        .unwrap()
+}

@@ -20,6 +20,11 @@ pub trait Connection: Send + Sync {
     /// the database can give one. Stops when the run is cancelled.
     fn fetch(&self, statement: &Statement, run: &Run) -> Result<Vec<Vec<Value>>>;
 
+    /// Where the changes of `table`'s rows come from; None: they are read once.
+    fn feed(&self, _table: &Table) -> Option<Feed> {
+        None
+    }
+
     /// The rows of `fetch` in chunks of at most `BATCH_ROWS`, where the
     /// database can give them without holding them all. Other statements are
     /// run while these are read.
@@ -177,6 +182,14 @@ impl Reader for TableReader {
 
     fn accept(&self, request: &Request) -> Accept {
         compile(&self.table, request, self.dialect).map_or(Accept::No, |query| query.accept())
+    }
+
+    fn feed(&self) -> Option<Feed> {
+        let connection = match &self.connection {
+            Held::Owned(connection) => connection.clone(),
+            Held::Referred(connection) => connection.upgrade()?,
+        };
+        connection.feed(&self.table)
     }
 
     fn describe(&self, request: &Request) -> String {

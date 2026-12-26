@@ -2,7 +2,9 @@
 //! `postgres` crate. Connections are not encrypted.
 
 mod decode;
+mod log;
 mod read;
+mod replica;
 mod types;
 mod write;
 
@@ -22,6 +24,8 @@ struct OpenOptions {
     location: Option<String>,
     url: Option<String>,
     schema: Option<String>,
+    slot: Option<String>,
+    publication: Option<String>,
 }
 
 fn url(location: Option<String>, url: Option<String>) -> Result<String> {
@@ -55,8 +59,18 @@ impl Package for Postgres {
             .option("location", "postgres://user@host:port/database")
             .option("url", "the same, or `host=… user=… dbname=…`")
             .option("schema", "the schema (public)")
+            .option(
+                "slot",
+                "following: a permanent replication slot, to restart from",
+            )
+            .option("publication", "following: the publication (nql)")
             .option("table", "writing: the table")
             .option("mode", "writing: create (the default), append or replace")
+            .option("key", "keeping: the columns of a unique index")
+            .option(
+                "replace",
+                "keeping: drop a table that is not nq's or has other columns",
+            )
             .writes()
     }
 
@@ -72,10 +86,18 @@ impl Package for Postgres {
         let options: OpenOptions = options.parse()?;
         let url = url(options.location, options.url)?;
         let schema = options.schema.as_deref().unwrap_or("public");
-        read::open(&url, schema)
+        let following = read::Following {
+            slot: options.slot,
+            publication: options.publication,
+        };
+        read::open(&url, schema, following)
     }
 
     fn create(&self, options: Options) -> Result<Box<dyn Writer>> {
         write::create(options)
+    }
+
+    fn keep(&self, options: Options) -> Result<Box<dyn Replica>> {
+        replica::keep(options)
     }
 }
