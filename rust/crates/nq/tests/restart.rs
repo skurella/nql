@@ -46,11 +46,15 @@ fn directory(name: &str) -> PathBuf {
 
 /// The sources and the views: each query into a table, a file of lines and a
 /// log of changes.
-fn configure(directory: &Path, state: &str) {
-    let mut text = String::from(
+fn configure(directory: &Path, state: &str, facts: bool) {
+    let facts = match facts {
+        true => ", event_time: at, lateness: 5s, unique: id",
+        false => "",
+    };
+    let mut text = format!(
         "sources:
-  orders: {package: json, location: orders.ndjson, type: \"struct(id: int, customer: int, total: int)\"}
-  customers: {package: json, location: customers.ndjson, type: \"struct(id: int, name: text)\"}
+  orders: {{package: json, location: orders.ndjson, type: \"struct(id: int, customer: int, total: int, at: timestamp)\"{facts}}}
+  customers: {{package: json, location: customers.ndjson, type: \"struct(id: int, name: text)\"}}
 ",
     );
     text.push_str(&format!("state: {state}\nviews:\n"));
@@ -83,9 +87,23 @@ fn grow(directory: &Path, rng: &mut Rng, next: &mut u64) {
     let mut orders = String::new();
     for _ in 0..rng.below(20) {
         *next += 1;
+        // Now and then a row that came before comes again, and another comes
+        // long after its time.
+        if rng.below(8) == 0 {
+            let before = fs::read_to_string(directory.join("orders.ndjson")).expect("orders");
+            let before: Vec<&str> = before.lines().collect();
+            if !before.is_empty() {
+                let again = before[rng.below(before.len() as u64) as usize];
+                orders.push_str(&format!("{again}\n"));
+            }
+        }
         let (customer, total) = (rng.below(8), rng.below(50));
+        let late = if rng.below(10) == 0 { 100 } else { 0 };
+        let second = *next - (*next).min(late);
+        let (minute, second) = (second / 60 % 60, second % 60);
         orders.push_str(&format!(
-            "{{\"id\":{next},\"customer\":{customer},\"total\":{total}}}\n"
+            "{{\"id\":{next},\"customer\":{customer},\"total\":{total},\
+             \"at\":\"2026-01-01T00:{minute:02}:{second:02}Z\"}}\n"
         ));
     }
     append(directory, "orders.ndjson", &orders);
@@ -198,9 +216,9 @@ fn lines_of(stderr: ChildStderr) -> Receiver<String> {
 }
 
 /// Kills `nq run` `kills` times at random moments while the sources grow.
-fn killed(name: &str, state: &str, seed: u64, kills: u32) {
+fn killed(name: &str, state: &str, seed: u64, kills: u32, facts: bool) {
     let directory = directory(name);
-    configure(&directory, state);
+    configure(&directory, state, facts);
     let mut rng = Rng(seed);
     let mut next = 0;
     append(&directory, "orders.ndjson", "");
@@ -229,6 +247,7 @@ fn killed(name: &str, state: &str, seed: u64, kills: u32) {
         while heard.len() < up as usize {
             match said.recv_timeout(Duration::from_secs(30)) {
                 Ok(line) if line.ends_with("up to date") => heard.push(line),
+                Ok(line) if line.contains("set aside") => {}
                 Ok(line) => panic!("nq said: {line}"),
                 Err(error) => panic!("after {heard:?}: {error}"),
             }
@@ -252,13 +271,31 @@ fn killed(name: &str, state: &str, seed: u64, kills: u32) {
 #[test]
 fn killed_with_a_directory_of_state() {
     for seed in [3, 4] {
-        killed(&format!("directory{seed}"), ".nq/state", seed, 25);
+        killed(&format!("directory{seed}"), ".nq/state", seed, 25, false);
     }
+}
+
+/// Copies and late rows stay set aside over restarts: the ids seen are kept in
+/// the state.
+#[test]
+fn killed_over_a_source_with_facts() {
+    killed("facts", ".nq/state", 9, 25, true);
+    let state = Path::new(env!("CARGO_TARGET_TMPDIR")).join("restart/facts/.nq/state");
+    let query = "count(it.state[node = \"memory.orders\"])";
+    let found = state.join("plain_table.db").display().to_string();
+    let count = rows(&state, &[query, &found]);
+    assert!(count[0].trim() != "0", "{count:?}");
 }
 
 #[test]
 fn killed_with_the_state_in_a_database() {
-    killed("database", "{package: sqlite, path: state.db}", 5, 25);
+    killed(
+        "database",
+        "{package: sqlite, path: state.db}",
+        5,
+        25,
+        false,
+    );
 }
 
 const FINAL: [(&str, &str); 2] = [
@@ -380,7 +417,7 @@ views:
 #[test]
 fn a_second_process_and_another_query_are_refused() {
     let directory = directory("refused");
-    configure(&directory, ".nq/state");
+    configure(&directory, ".nq/state", false);
     append(
         &directory,
         "customers.ndjson",
@@ -389,7 +426,7 @@ fn a_second_process_and_another_query_are_refused() {
     append(
         &directory,
         "orders.ndjson",
-        "{\"id\":1,\"customer\":1,\"total\":30}\n",
+        "{\"id\":1,\"customer\":1,\"total\":30,\"at\":\"2026-01-01T00:00:00Z\"}\n",
     );
     let mut first = Command::new(NQ)
         .args(["run", "plain_table"])
@@ -496,4 +533,36 @@ fn follow_with_a_state_goes_on() {
             }
         }
     }
+}
+
+/// `nq status` reads the states: before anything ran, and while sources have
+/// more than the views have read.
+#[test]
+fn status_says_where_the_views_are() {
+    let directory = directory("status");
+    configure(&directory, ".nq/state", false);
+    append(
+        &directory,
+        "customers.ndjson",
+        "{\"id\":1,\"name\":\"ann\"}\n",
+    );
+    append(&directory, "orders.ndjson", "");
+    let status = |view: &str| {
+        let output = nq(&directory, &["status", view]);
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).expect("text")
+    };
+    assert_eq!(status("grouped_table"), "grouped_table: no state yet\n");
+    assert!(nq(&directory, &["run", "--once"]).status.success());
+    let line = "{\"id\":1,\"customer\":1,\"total\":30,\"at\":\"2026-01-01T00:00:00Z\"}\n";
+    append(&directory, "orders.ndjson", line);
+    let said = status("grouped_table");
+    let behind = format!("source orders: at 0, {} bytes behind", line.len());
+    assert!(said.contains(&behind), "{said}");
+    assert!(said.contains("positions and what the view is"), "{said}");
+    assert!(nq(&directory, &["run", "--once"]).status.success());
+    let said = status("grouped_table");
+    assert!(said.contains(", 1 row\n"), "{said}");
+    assert!(said.contains(", 0 bytes behind"), "{said}");
+    assert!(said.contains("`group(orders, by: {customer})`"), "{said}");
 }

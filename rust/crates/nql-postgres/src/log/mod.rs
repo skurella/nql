@@ -14,6 +14,8 @@ mod snapshot;
 mod table;
 mod text;
 
+use std::sync::Arc;
+
 use nql::package::prelude::*;
 
 use crate::message;
@@ -26,6 +28,38 @@ pub struct PgLog {
     /// The permanent slot the source names.
     pub slot: Option<String>,
     pub publication: Option<String>,
+    /// The name the database was opened as.
+    pub source: String,
+}
+
+/// The longest name Postgres keeps.
+const NAME: usize = 63;
+
+/// The slot of `reader`, a view, of a source: `base`, the slot the source
+/// names or `nq_` and the source's name, and the view's name. Of nq's own
+/// names, so that it is made anew where a run did not get as far as a position.
+fn reader_slot(base: &str, reader: &str) -> String {
+    let own = match base.starts_with("nq_") {
+        true => base.to_string(),
+        false => format!("nq_{base}"),
+    };
+    let whole = format!("{own}_{reader}");
+    let mut name: String = whole
+        .chars()
+        .map(|c| match c.to_ascii_lowercase() {
+            c @ ('a'..='z' | '0'..='9' | '_') => c,
+            _ => '_',
+        })
+        .collect();
+    // One that had to be changed is told apart by a hash of what it was.
+    if name != whole || name.len() > NAME {
+        let hash = whole.bytes().fold(0x811c_9dc5_u32, |hash, byte| {
+            (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+        });
+        name.truncate(NAME - 9);
+        name = format!("{name}_{hash:08x}");
+    }
+    name
 }
 
 impl Log for PgLog {
@@ -86,6 +120,60 @@ impl Log for PgLog {
         Ok(Box::new(commits::PgCommits::new(
             client, described, stream, snapshot, run,
         )))
+    }
+
+    fn for_reader(&self, reader: &str, keeps: bool) -> Option<Arc<dyn Log>> {
+        // A reader that does not go on needs no slot that stays.
+        let slot = keeps.then(|| {
+            let base = self.slot.clone();
+            let base = base.unwrap_or_else(|| format!("nq_{}", self.source));
+            reader_slot(&base, reader)
+        });
+        Some(Arc::new(PgLog {
+            url: self.url.clone(),
+            tables: self.tables.clone(),
+            slot,
+            publication: self.publication.clone(),
+            source: self.source.clone(),
+        }))
+    }
+
+    fn holds(&self) -> Option<String> {
+        self.slot.clone()
+    }
+
+    fn left(&self) -> Result<Vec<(String, String)>> {
+        let mut client = crate::connect(&self.url)?;
+        let found = client
+            .query(
+                "SELECT slot_name::text FROM pg_replication_slots \
+                 WHERE slot_name LIKE 'nq\\_%' AND NOT temporary AND NOT active \
+                 AND database = current_database() ORDER BY slot_name",
+                &[],
+            )
+            .map_err(|e| PackageError(message(e)))?;
+        Ok(found
+            .into_iter()
+            .map(|row| {
+                let name: String = row.get(0);
+                let drop = format!("SELECT pg_drop_replication_slot('{name}')");
+                (name, drop)
+            })
+            .collect())
+    }
+
+    fn behind(&self, _tables: &[Wanted], from: &Value) -> Result<Option<String>> {
+        let at = position::format_lsn(Position::parse(from)?.lsn);
+        let mut client = crate::connect(&self.url)?;
+        let bytes: i64 = client
+            .query_one(
+                "SELECT greatest(pg_wal_lsn_diff(pg_current_wal_lsn(), $1::text::pg_lsn), \
+                 0)::bigint",
+                &[&at],
+            )
+            .map_err(|e| PackageError(message(e)))?
+            .get(0);
+        Ok(Some(format!("{bytes} bytes of the server's WAL")))
     }
 
     fn describe(&self) -> String {

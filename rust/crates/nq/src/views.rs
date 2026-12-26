@@ -1,13 +1,13 @@
 //! `nq run`: the views of `nq.yaml` kept current, each on a thread of its own.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::thread;
 
 use nql::package::{expand_environment, Run};
 use nql::session::Prepared;
 
 use crate::args::Args;
-use crate::config::Place;
+use crate::config::{Config, Place};
 use crate::failure::{Failure, Result};
 use crate::inputs::Target;
 use crate::keep::{keep, Every, Keeper};
@@ -38,6 +38,53 @@ fn target(workspace: &Workspace, key: &str, line: u64, to: &Place) -> Result<Tar
     workspace.place(key, line, to)
 }
 
+/// Where a view's state is: its own `state:`, or the file's; with the key and
+/// line that say so.
+pub fn state_of(config: &Config, name: &str) -> Option<(Place, String, u64)> {
+    let entry = &config.views[name];
+    let key = format!("views.{name}.state");
+    match (&entry.value.state, &config.state) {
+        (Some(place), _) => Some((place.clone(), key, entry.line)),
+        (None, Some(all)) => Some((all.value.clone(), "state".to_string(), all.line)),
+        (None, None) => None,
+    }
+}
+
+/// A view's query: one of `queries`, or written with the view.
+pub fn query_of(config: &Config, name: &str) -> Result<String> {
+    let entry = &config.views[name];
+    let written = entry.value.query.as_deref().unwrap_or(name);
+    match config.queries.get(written) {
+        Some(named) => Ok(named.value.clone()),
+        None if entry.value.query.is_some() => Ok(written.to_string()),
+        None => {
+            let message = "no query of this name, and no 'query:'";
+            Err(config.fail(entry.line, &format!("views.{name}"), message))
+        }
+    }
+}
+
+/// The views a command is about: those named, or all there are.
+pub fn named(workspace: &Workspace, names: &[String]) -> Result<Vec<String>> {
+    let views = workspace.config.as_ref().map(|config| &config.views);
+    let Some(views) = views.filter(|views| !views.is_empty()) else {
+        return Err(Failure::wrong(
+            "no views: nq run keeps those of the views: section of nq.yaml",
+        ));
+    };
+    let all: Vec<String> = views.keys().cloned().collect();
+    if let Some(unknown) = names.iter().find(|name| !all.contains(name)) {
+        return Err(Failure::wrong(format!(
+            "no view '{unknown}'; the views are {}",
+            all.join(", ")
+        )));
+    }
+    Ok(match names.is_empty() {
+        true => all,
+        false => names.to_vec(),
+    })
+}
+
 fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
     let config = workspace.config.as_ref().expect("views are configured");
     let entry = &config.views[name];
@@ -51,24 +98,9 @@ fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
         None => None,
     };
     let (every, each_commit) = Every::split(every);
-    // Its own `state:`, or the file's.
-    let state = match (&entry.value.state, &config.state) {
-        (Some(place), _) => Some((place.clone(), format!("{key}.state"), line)),
-        (None, Some(all)) => Some((all.value.clone(), "state".to_string(), all.line)),
-        (None, None) => None,
-    };
-
-    // The query: one of `queries`, or written here.
-    let written = entry.value.query.as_deref().unwrap_or(name);
-    let query = match config.queries.get(written) {
-        Some(named) => named.value.clone(),
-        None if entry.value.query.is_some() => written.to_string(),
-        None => {
-            let message = "no query of this name, and no 'query:'";
-            return Err(config.fail(line, &key, message));
-        }
-    };
-    let final_rows = entry.value.final_rows;
+    let state = state_of(config, name);
+    let query = query_of(config, name)?;
+    let final_rows = config.views[name].value.final_rows;
     let prepared = workspace.prepare(&query)?;
     // Refused before anything runs.
     if final_rows {
@@ -89,6 +121,7 @@ fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
         }
     }
     (keeper.rebuild, keeper.each_commit) = (rebuild, each_commit);
+    keeper.reader = Some(name.to_string());
     Ok(Job {
         name: name.to_string(),
         prepared,
@@ -110,6 +143,30 @@ fn claim(job: Job, claimed: &mut HashMap<String, String>) -> Result<Job> {
     Ok(job)
 }
 
+/// What a server still keeps for readers that no view of `nq.yaml` is: a view
+/// that was removed or renamed. `views` are all there are.
+fn left_behind(views: &[String], jobs: &[Job]) -> Vec<String> {
+    let logs: Vec<_> = jobs.iter().flat_map(|job| job.prepared.logs()).collect();
+    let used: HashSet<String> = logs
+        .iter()
+        .flat_map(|log| views.iter().filter_map(|view| log.for_reader(view, true)))
+        .filter_map(|log| log.holds())
+        .collect();
+    let mut said = HashSet::new();
+    let mut lines = Vec::new();
+    for log in &logs {
+        // A server that cannot be asked fails the views themselves.
+        for (name, drop) in log.left().unwrap_or_default() {
+            if !used.contains(&name) && said.insert(name.clone()) {
+                lines.push(format!(
+                    "no view reads the slot '{name}', which keeps the server's changes: {drop}"
+                ));
+            }
+        }
+    }
+    lines
+}
+
 /// Says why a view failed; its exit code.
 fn report(name: &str, failure: &Failure) -> u8 {
     if !failure.message.is_empty() {
@@ -120,24 +177,8 @@ fn report(name: &str, failure: &Failure) -> u8 {
 
 pub fn run(args: &Args) -> Result<()> {
     let mut workspace = Workspace::new(args)?;
-    let views = workspace.config.as_ref().map(|config| &config.views);
-    let Some(views) = views.filter(|views| !views.is_empty()) else {
-        return Err(Failure::wrong(
-            "no views: nq run keeps those of the views: section of nq.yaml",
-        ));
-    };
-    let all: Vec<String> = views.keys().cloned().collect();
-    if let Some(unknown) = args.views.iter().find(|name| !all.contains(name)) {
-        return Err(Failure::wrong(format!(
-            "no view '{unknown}'; the views are {}",
-            all.join(", ")
-        )));
-    }
-    let names = if args.views.is_empty() {
-        all
-    } else {
-        args.views.clone()
-    };
+    let names = named(&workspace, &args.views)?;
+    let all_views = named(&workspace, &[])?;
 
     // Every view is prepared first; one that cannot be does not stop the rest.
     let mut jobs = Vec::new();
@@ -148,6 +189,10 @@ pub fn run(args: &Args) -> Result<()> {
             Ok(job) => jobs.push(job),
             Err(failure) => codes.push(report(name, &failure)),
         }
+    }
+
+    for line in left_behind(&all_views, &jobs) {
+        eprintln!("{line}");
     }
 
     let cancel = Run::new();

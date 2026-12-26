@@ -73,6 +73,7 @@ pub fn follow(
             let place = Place::Location(place);
             keeper.state = Some(state::open(workspace, &place, "--state", 0, "follow")?);
             keeper.rebuild = args.rebuild;
+            keeper.reader = Some("follow".to_string());
         }
         return keep(prepared, keeper, run, false, None, args.final_rows);
     }

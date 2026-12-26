@@ -14,6 +14,7 @@
 //! is refused. A place that holds no positions is written anew from the whole
 //! value, which only then is kept.
 
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -23,12 +24,16 @@ use super::{session_error, Error, Prepared};
 use crate::change::bytes::{decode, encode, Reader, Writer};
 use crate::change::{Change, Entry, Held, Key};
 use crate::maintain;
-use crate::package::{Positions, Replica, Run, StateStore, Written};
+use crate::package::{Positions, Replica, Run, Shape, StateStore, Written};
+use crate::types::element::Kind;
 use crate::types::time::Timestamp;
 use crate::types::value::{Object, Value};
 
+/// What the node of an entry that a log gave to be kept starts with; the log's
+/// name follows.
+pub(super) const MEMORY: &str = "memory.";
 /// The node of the state's entry that is about the whole view.
-const VIEW: &str = "view";
+pub(super) const VIEW: &str = "view";
 /// The key of a place's position that no source has: it tells one commit from
 /// every other.
 const COMMIT: &str = "#";
@@ -45,6 +50,9 @@ pub struct Keeping {
     pub each_commit: bool,
     /// Forget what the state holds, and write the place anew.
     pub rebuild: bool,
+    /// The name the view reads its sources as, where a server keeps something
+    /// for each reader.
+    pub reader: Option<String>,
     /// What the sources are beyond their types, as the caller knows them; empty:
     /// as their readers say.
     pub options: Vec<(String, String)>,
@@ -61,6 +69,7 @@ impl Keeping {
             every: Duration::ZERO,
             each_commit: false,
             rebuild: false,
+            reader: None,
             options: Vec::new(),
             final_rows: false,
         }
@@ -78,16 +87,18 @@ struct Given {
 
 /// The state's entry about the whole view.
 #[derive(Clone, Default)]
-struct Meta {
-    identity: Identity,
+pub(super) struct Meta {
+    pub(super) identity: Identity,
     /// Where every log is, as the view holds it.
-    positions: Option<Positions>,
+    pub(super) positions: Option<Positions>,
     given: Given,
     /// Names the state, and counts what the place was given.
     name: String,
     count: u64,
     /// The rows of a result that is a list.
-    rows: Option<usize>,
+    pub(super) rows: Option<usize>,
+    /// When the state was last written.
+    pub(super) written: Option<Timestamp>,
 }
 
 fn some(w: &mut Writer, value: Option<&Value>) {
@@ -132,10 +143,11 @@ impl Meta {
             w.bytes(self.name.as_bytes());
             w.number(self.count);
             w.number(self.rows.map_or(0, |rows| rows as u64 + 1));
+            some(w, self.written.map(Value::Timestamp).as_ref());
         })
     }
 
-    fn read(bytes: &[u8]) -> Option<Meta> {
+    pub(super) fn read(bytes: &[u8]) -> Option<Meta> {
         decode(bytes, |r| {
             let count = r.number()?;
             let identity = (0..count).map(|_| Some((text(r)?, text(r)?)));
@@ -158,6 +170,10 @@ impl Meta {
                 name: text(r)?,
                 count: r.number()?,
                 rows: usize::try_from(r.number()?).ok()?.checked_sub(1),
+                written: match option(r)? {
+                    Some(Value::Timestamp(written)) => Some(written),
+                    _ => None,
+                },
             })
         })
     }
@@ -193,6 +209,14 @@ fn count(rows: Option<usize>, change: &Change) -> Option<usize> {
             })
         }
         _ => None,
+    }
+}
+
+fn now() -> Timestamp {
+    let since = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
+    Timestamp {
+        secs: i64::try_from(since.as_secs()).unwrap_or(i64::MAX),
+        nanos: since.subsec_nanos(),
     }
 }
 
@@ -246,6 +270,7 @@ impl Prepared {
             mut every,
             each_commit,
             rebuild,
+            reader,
             options,
             final_rows,
         } = keeping;
@@ -254,7 +279,13 @@ impl Prepared {
         }
         // The whole value is kept only for a place that is written anew from
         // it after a restart.
-        let positioned = place.holds_positions(self.ty());
+        let list = matches!(self.ty().kind, Kind::List(_));
+        let shape = Shape {
+            ty: self.ty().clone(),
+            key: None,
+            grows: final_rows || list && self.view(false)?.rows_only_come(),
+        };
+        let positioned = place.holds_positions(&shape);
         if final_rows && state.is_some() && !positioned {
             return Err(session_error(
                 "final rows go on after a restart only into a place that holds positions, \
@@ -262,8 +293,10 @@ impl Prepared {
             ));
         }
         let mut view = self.engine(state.is_some() && !positioned, final_rows)?;
+        let keeps = state.is_some();
+        let reader = reader.as_deref().map(|reader| (reader, keeps));
         let Some(mut store) = state else {
-            let mut following = self.follow_view(view, run, None, final_rows)?;
+            let mut following = self.follow_view(view, run, None, final_rows, reader, false)?;
             if each_commit {
                 following.every_commit();
             }
@@ -325,15 +358,33 @@ impl Prepared {
                 None
             }
         };
+        let mut remembered: HashMap<String, Vec<(Value, Value)>> = HashMap::new();
         if meta.is_some() {
-            view.load(entries)?;
+            let mut of_view = Vec::new();
+            for (node, key, value) in entries {
+                let Some(log) = node.strip_prefix(MEMORY) else {
+                    of_view.push((node, key, value));
+                    continue;
+                };
+                let key = decode(&key, Reader::value);
+                let value = decode(&value, Reader::value);
+                let (Some(key), Some(value)) = (key, value) else {
+                    return Err(session_error("the state is damaged: an id of a source"));
+                };
+                remembered
+                    .entry(log.to_string())
+                    .or_default()
+                    .push((key, value));
+            }
+            view.load(of_view)?;
         }
         view.note_changes();
 
         let resume = meta.as_ref().map(|meta| Resume {
             positions: meta.positions.clone().unwrap_or(Value::Null),
+            remembered,
         });
-        let mut following = self.follow_view(view, run, resume, final_rows)?;
+        let mut following = self.follow_view(view, run, resume, final_rows, reader, true)?;
         if each_commit {
             following.every_commit();
         }
@@ -502,8 +553,20 @@ impl Kept {
         }
         meta.positions = Some(positions);
         meta.rows = self.rows;
+        meta.written = Some(now());
 
         let mut entries = view.changes();
+        // What the logs gave to be kept, the last of each key.
+        let remembered = self.following.take_remembered().into_iter();
+        let remembered: BTreeMap<(String, Vec<u8>), Option<Vec<u8>>> = remembered
+            .map(|(log, key, value)| {
+                let value = value.map(|value| encode(|w| w.value(&value)));
+                let key = encode(|w| w.value(&key));
+                ((format!("{MEMORY}{log}"), key), value)
+            })
+            .collect();
+        let remembered = remembered.into_iter();
+        entries.extend(remembered.map(|((node, key), value)| maintain::Entry { node, key, value }));
         let written = meta.write();
         if written != saved.written {
             entries.push(maintain::Entry {

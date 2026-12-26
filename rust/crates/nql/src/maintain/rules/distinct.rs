@@ -14,6 +14,7 @@ use crate::change::{diff, Change, Entry, Held, Key, Step};
 use crate::exec::first_error;
 use crate::maintain::motion::{erring, per_row, Inside, ListMotion, Motion};
 use crate::maintain::tables::{path_key, Kept, Saved, Table};
+use crate::maintain::why::Behind;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::ty::{strip, NqlType};
 use crate::types::value::Value;
@@ -225,6 +226,32 @@ impl Rule for Distinct {
 
     fn inputs(&self) -> &[NodeId] {
         &self.inputs
+    }
+
+    /// The elements themselves say which there are.
+    fn chooses(&self) -> Vec<NodeId> {
+        self.inputs.to_vec()
+    }
+
+    /// An element is its first occurrence.
+    fn behind(&self, at: At, rest: &[Step], look: &Look) -> Vec<Behind> {
+        let row = way(at.row);
+        let Some((Step::Id(element), _)) = rest.split_first() else {
+            let inputs = self.inputs.iter();
+            return inputs
+                .map(|&input| Behind::Value(input, row.clone()))
+                .collect();
+        };
+        let mut occurrences = self.inputs.iter().flat_map(|&input| {
+            let ids = look.ids(input, &row, When::After).into_iter();
+            ids.map(move |(id, _)| (input, id))
+        });
+        let first = occurrences.find_map(|(input, id)| {
+            let path = extend(&row, &[Step::Id(id)]);
+            let value = look.get(input, &path, When::After).to_value();
+            (identity(&value) == *element).then_some(Behind::Value(input, path))
+        });
+        first.into_iter().collect()
     }
 
     fn rows_of(&self) -> &[usize] {

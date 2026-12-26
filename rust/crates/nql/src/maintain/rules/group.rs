@@ -15,6 +15,7 @@ use crate::change::{diff, Change, Entry, Held, Key, ListChange, Step};
 use crate::exec::{first_error, group_kept_fields};
 use crate::maintain::motion::{erring, per_row, Inside, ListMotion, Motion};
 use crate::maintain::tables::{path_key, Kept, Saved, Table};
+use crate::maintain::why::Behind;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::element::Kind;
 use crate::types::ty::{list_depth, struct_element, NqlType};
@@ -293,6 +294,33 @@ impl Rule for Group {
 
     fn inputs(&self) -> &[NodeId] {
         &self.inputs
+    }
+
+    fn chooses(&self) -> Vec<NodeId> {
+        vec![self.inputs[1]]
+    }
+
+    /// A group is there by its members, and its key is its first member's.
+    fn behind(&self, at: At, rest: &[Step], _look: &Look) -> Vec<Behind> {
+        let row = way(at.row);
+        let Some((Step::Id(group), rest)) = rest.split_first() else {
+            return vec![Behind::Value(self.inputs[0], row)];
+        };
+        let members = self.member_ids(at, group, When::After);
+        let of = |id: &Key| extend(&row, &[Step::Id(id.clone())]);
+        match rest {
+            [Step::Field(KEY), inside @ ..] => {
+                // A key with a list has ids of its own, so it is named whole.
+                let inside = if self.key_has_list { &[] } else { inside };
+                let first = members.first().map(|(id, _)| of(id));
+                let key = first.map(|id| Behind::Value(self.inputs[1], extend(&id, inside)));
+                key.into_iter().collect()
+            }
+            _ => members
+                .iter()
+                .map(|(id, _)| Behind::There(self.inputs[0], of(id)))
+                .collect(),
+        }
     }
 
     fn rows_of(&self) -> &[usize] {

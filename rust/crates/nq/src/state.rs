@@ -8,6 +8,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::fs::{self, File};
 use std::path::Path;
 
+use nql::maintain::Stored;
 use nql::package::{Context, Options, PackageError, Replicated, Request, Run, StateStore};
 use nql::syntax::parser::parse;
 use nql::types::value::Value;
@@ -32,6 +33,41 @@ fn database(location: &str) -> bool {
     location.contains("://") || matches!(extension, Some("db" | "sqlite" | "sqlite3"))
 }
 
+/// What is stored of a view's state.
+pub struct Held {
+    pub entries: Vec<Stored>,
+    /// The size of its file, in a directory.
+    pub file: Option<u64>,
+}
+
+/// Reads the state of `view` in `place` beside whoever keeps it; None: there is
+/// none yet.
+pub fn read(
+    workspace: &Workspace,
+    place: &Place,
+    key: &str,
+    line: u64,
+    view: &str,
+) -> Result<Option<Held>> {
+    let mut file = None;
+    if let Place::Location(location) = place {
+        let resolved = match &workspace.config {
+            Some(config) => config.resolve(location),
+            None => location.clone(),
+        };
+        if !database(location) {
+            let path = Path::new(&resolved).join(format!("{view}.db"));
+            let Ok(found) = fs::metadata(&path) else {
+                return Ok(None);
+            };
+            file = Some(found.len());
+        }
+    }
+    let mut store = store(workspace, place, key, line, view, false)?.store;
+    let entries = store.load()?;
+    Ok((!entries.is_empty()).then_some(Held { entries, file }))
+}
+
 /// The state of `view` in `place`; `key` and `line` say where that was written.
 pub fn open(
     workspace: &Workspace,
@@ -40,13 +76,25 @@ pub fn open(
     line: u64,
     view: &str,
 ) -> Result<State> {
+    store(workspace, place, key, line, view, true)
+}
+
+/// `open`; with `keep`, for the one process that keeps the view.
+fn store(
+    workspace: &Workspace,
+    place: &Place,
+    key: &str,
+    line: u64,
+    view: &str,
+    keep: bool,
+) -> Result<State> {
     let target = match place {
         Place::Location(location) if !database(location) => {
             let directory = match &workspace.config {
                 Some(config) => config.resolve(location),
                 None => location.clone(),
             };
-            return in_directory(workspace, Path::new(&directory), view);
+            return in_directory(workspace, Path::new(&directory), view, keep);
         }
         Place::Location(_) | Place::Options(_) if workspace.config.is_some() => {
             workspace.place(key, line, place)?
@@ -59,12 +107,25 @@ pub fn open(
     in_database(workspace, target, view)
 }
 
-fn in_directory(workspace: &Workspace, directory: &Path, view: &str) -> Result<State> {
+fn in_directory(workspace: &Workspace, directory: &Path, view: &str, keep: bool) -> Result<State> {
     if view.contains(['/', '\\']) || view.starts_with('.') {
         return Err(Failure::wrong(format!(
             "'{view}' cannot name a file of a state"
         )));
     }
+    let lock = keep.then(|| locked(directory, view)).transpose()?;
+    let location = directory.join(format!("{view}.db")).display().to_string();
+    let target = Target {
+        package: "sqlite".to_string(),
+        options: Options::at(&location).with("table", "state"),
+    };
+    let mut state = in_database(workspace, target, view)?;
+    state.lock = lock;
+    Ok(state)
+}
+
+/// The lock file of `view`, held: a second process is refused by it.
+fn locked(directory: &Path, view: &str) -> Result<File> {
     let failed = |e: std::io::Error| Failure::source(format!("{}: {e}", directory.display()));
     fs::create_dir_all(directory).map_err(failed)?;
     let lock = File::create(directory.join(format!("{view}.lock"))).map_err(failed)?;
@@ -77,14 +138,7 @@ fn in_directory(workspace: &Workspace, directory: &Path, view: &str) -> Result<S
             fs::TryLockError::Error(error) => format!("{}: {error}", directory.display()),
         }));
     }
-    let location = directory.join(format!("{view}.db")).display().to_string();
-    let target = Target {
-        package: "sqlite".to_string(),
-        options: Options::at(&location).with("table", "state"),
-    };
-    let mut state = in_database(workspace, target, view)?;
-    state.lock = Some(lock);
-    Ok(state)
+    Ok(lock)
 }
 
 fn in_database(workspace: &Workspace, mut target: Target, view: &str) -> Result<State> {

@@ -97,6 +97,7 @@ use super::motion::{per_row, Motion};
 use super::sources::SourceId;
 use super::tables::{Kept, Saved, When};
 use super::walk::entry;
+use super::why::Behind;
 use crate::change::{diff, Change, Entry, Held, Key, Rows, Step};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::Operation;
@@ -142,6 +143,29 @@ pub(crate) trait Rule {
     /// The nodes it reads. Each has the axes of `K`; the first gives the ids
     /// above the rows.
     fn inputs(&self) -> &[NodeId];
+
+    /// The source whose value the node is, for a node that reads one.
+    fn source(&self) -> Option<SourceId> {
+        None
+    }
+
+    /// The nodes whose values say which elements its value has, and in what
+    /// order: what `why` names as having chosen them.
+    fn chooses(&self) -> Vec<NodeId> {
+        Vec::new()
+    }
+
+    /// What the value at `rest` inside a row's value, which is not forwarded,
+    /// is made of, for `why`: by default what it is computed from by default,
+    /// each input at the row. A rule that answers from a table says what is
+    /// behind the answer.
+    fn behind(&self, at: At, _rest: &[Step], _look: &Look) -> Vec<Behind> {
+        let row = way(at.row);
+        let inputs = self.inputs().iter();
+        inputs
+            .map(|&input| Behind::Value(input, row.clone()))
+            .collect()
+    }
 
     /// The sources it reads besides: a change of one touches every row.
     fn sources(&self) -> &[SourceId] {

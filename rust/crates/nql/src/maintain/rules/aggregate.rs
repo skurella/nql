@@ -8,6 +8,7 @@ use super::{extend, idle, way, At, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
 use crate::maintain::motion::{per_row, Motion};
 use crate::maintain::tables::{path_key, Kept, Saved, Table};
+use crate::maintain::why::Behind;
 use crate::plan::functions::AggregateSignature;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::stdlib::accumulator::Accumulator;
@@ -138,6 +139,17 @@ impl Rule for Accumulated {
 
     fn rows_of(&self) -> &[usize] {
         &[0]
+    }
+
+    /// The elements of the list; a count's only by being there.
+    fn behind(&self, at: At, _rest: &[Step], look: &Look) -> Vec<Behind> {
+        let row = way(at.row);
+        if !self.counts {
+            return vec![Behind::Value(self.inputs[0], row)];
+        }
+        let ids = look.ids(self.inputs[0], &row, When::After).into_iter();
+        ids.map(|(id, _)| Behind::There(self.inputs[0], extend(&row, &[Step::Id(id)])))
+            .collect()
     }
 
     fn skips_absent(&self) -> bool {
@@ -315,6 +327,25 @@ impl Rule for Extreme {
 
     fn rows_of(&self) -> &[usize] {
         &[0]
+    }
+
+    /// The other elements chose it.
+    fn chooses(&self) -> Vec<NodeId> {
+        self.inputs.to_vec()
+    }
+
+    /// The element that is the value: the first of them.
+    fn behind(&self, at: At, _rest: &[Step], look: &Look) -> Vec<Behind> {
+        let row = way(at.row);
+        let value = self.value(at, look, When::After).to_value();
+        let ids = look.ids(self.inputs[0], &row, When::After).into_iter();
+        let mut elements = ids.map(|(id, _)| extend(&row, &[Step::Id(id)]));
+        let picked = elements
+            .find(|element| look.get(self.inputs[0], element, When::After).to_value() == value);
+        picked
+            .map(|element| Behind::Value(self.inputs[0], element))
+            .into_iter()
+            .collect()
     }
 
     fn skips_absent(&self) -> bool {

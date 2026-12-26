@@ -5,6 +5,7 @@
 //! own, so that none waits for another. [`Following::next`] takes what has
 //! come as one step of the view; a commit is never split over two.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::sync::Arc;
@@ -15,7 +16,7 @@ use super::{session_error, Error, ErrorKind, Prepared};
 use crate::change::{Change, Held};
 use crate::error::ExecutionError;
 use crate::maintain::{
-    self, Closing, Finality, Passed, SourceChange, SourceId, Stored, View, ViewOptions,
+    self, Closing, Finality, Passed, SourceChange, SourceId, Stored, View, ViewOptions, Why,
 };
 use crate::package::{
     Commit, Commits, Feed, PackageError, Positions, Run, Shape, TableChange, Wanted,
@@ -156,16 +157,23 @@ pub struct Following {
     resumed: bool,
     /// The latest of the commits heard since the last step.
     time: Option<Timestamp>,
+    /// What the logs gave to be kept, by their names, not yet taken.
+    remembered: Vec<(String, Value, Option<Value>)>,
 }
 
 /// What a view that was loaded goes on from.
 pub(super) struct Resume {
     /// Each log's saved position, by its name.
     pub positions: Value,
+    /// What each log gave to be kept.
+    pub remembered: HashMap<String, Vec<(Value, Value)>>,
 }
 
 /// A commit and the log's watermark after it.
-type Read = crate::package::Result<(Commit, Option<Timestamp>)>;
+type Read = crate::package::Result<(Commit, Option<Timestamp>, Remembered)>;
+
+/// What a log gives to be kept beside its position: entries that differ.
+pub(super) type Remembered = Vec<(Value, Option<Value>)>;
 
 /// Reads one log until it ends, fails or nobody listens.
 fn read_log(
@@ -184,11 +192,15 @@ fn read_log(
             }
         }
         let commit = commits.next(SLICE);
-        let commit = commit.map(|commit| (commit, commits.watermark()));
+        let commit = commit.map(|commit| {
+            let watermark = commits.watermark();
+            (commit, watermark, commits.remembered())
+        });
         let (news, over) = match &commit {
-            Ok((commit, watermark)) => {
+            Ok((commit, watermark, remembered)) => {
                 let state = (commit.position.clone(), commit.caught_up, *watermark);
-                let news = !commit.changes.is_empty() || last.as_ref() != Some(&state);
+                let news = !commit.changes.is_empty() || !remembered.is_empty();
+                let news = news || last.as_ref() != Some(&state);
                 last = Some(state);
                 (news || commit.ended, commit.ended)
             }
@@ -213,13 +225,30 @@ impl Prepared {
 
     /// The view of the query as its sources' readers say they change.
     pub(super) fn view(&self, whole: bool) -> Result<View, Error> {
-        let (plan, root) = &self.as_built;
-        let options = ViewOptions {
+        self.view_with(ViewOptions {
             whole,
             moves: None,
             every_node: false,
-        };
+        })
+    }
+
+    fn view_with(&self, options: ViewOptions) -> Result<View, Error> {
+        let (plan, root) = &self.as_built;
         Ok(View::new(plan, *root, &self.catalog, options)?)
+    }
+
+    /// Why the value at `path` of the result is what it is: see
+    /// [`View::path`] for what a path is. The sources are read whole.
+    pub fn why(&self, path: &str) -> Result<Why, Error> {
+        // A view that keeps every source's rows, to read them again.
+        let mut view = self.view_with(ViewOptions {
+            whole: true,
+            moves: None,
+            every_node: true,
+        })?;
+        view.step(Vec::new())?;
+        let path = view.path(path)?;
+        Ok(view.why(&path))
     }
 
     /// Whether anything the query reads can change.
@@ -261,12 +290,12 @@ impl Prepared {
     /// read, where no row ever would be.
     pub fn follow_final(&self, run: Run) -> Result<Following, Error> {
         let engine = self.engine(false, true)?;
-        self.follow_view(engine, run, None, true)
+        self.follow_view(engine, run, None, true, None, false)
     }
 
     fn following(&self, run: Run, whole: bool, at_once: bool) -> Result<Following, Error> {
         let engine = self.engine(whole, false)?;
-        self.follow_view(engine, run, None, at_once)
+        self.follow_view(engine, run, None, at_once, None, false)
     }
 
     /// What keeps the result current: with `final_rows`, what gives each row
@@ -295,8 +324,10 @@ impl Prepared {
         &self,
         view: Engine,
         run: Run,
-        resume: Option<Resume>,
+        mut resume: Option<Resume>,
         at_once: bool,
+        reader: Option<(&str, bool)>,
+        reader_keeps: bool,
     ) -> Result<Following, Error> {
         // The sources that change, by their log.
         let mut sources = Vec::new();
@@ -353,7 +384,7 @@ impl Prepared {
         let mut heard = Vec::new();
         for (index, (name, feed, tables, wanted)) in logs.into_iter().enumerate() {
             let from = match &resume {
-                Some(Resume { positions }) => {
+                Some(Resume { positions, .. }) => {
                     let found = match positions {
                         Value::Object(positions) => positions.get(&name),
                         _ => None,
@@ -364,13 +395,22 @@ impl Prepared {
                     let unread = matches!(view, Engine::Final(_));
                     match found {
                         None if unread => None,
-                        _ => Some(found.ok_or_else(|| session_error(missing()))?),
+                        _ => Some(found.ok_or_else(|| session_error(missing()))?.clone()),
                     }
                 }
                 None => None,
             };
-            let opened = feed.log.open(&wanted, from, &run)?;
-            let (resumed, position) = (from.is_some(), from.cloned());
+            let (resumed, position) = (from.is_some(), from);
+            let own = reader.and_then(|(reader, keeps)| feed.log.for_reader(reader, keeps));
+            let log = own.unwrap_or(feed.log);
+            // Only a reader that keeps a state can be given entries to keep.
+            let opened = match reader_keeps {
+                true => {
+                    let kept = resume.as_mut().and_then(|r| r.remembered.remove(&name));
+                    log.open_keeping(&wanted, position.as_ref(), kept.unwrap_or_default(), &run)?
+                }
+                false => log.open(&wanted, position.as_ref(), &run)?,
+            };
             let (stored, asked) = channel();
             let (send, stop) = (send.clone(), stop.clone());
             thread::Builder::new()
@@ -411,6 +451,7 @@ impl Prepared {
             each_commit: false,
             resumed: resume.is_some(),
             time: None,
+            remembered: Vec::new(),
         })
     }
 }
@@ -419,6 +460,10 @@ impl Following {
     /// What a replica of the result is told.
     pub fn shape(&self) -> &Shape {
         &self.shape
+    }
+
+    pub(super) fn take_remembered(&mut self) -> Vec<(String, Value, Option<Value>)> {
+        std::mem::take(&mut self.remembered)
     }
 
     pub(super) fn view_mut(&mut self) -> &mut Engine {
@@ -488,7 +533,11 @@ impl Following {
             match next {
                 Ok((log, commit)) => {
                     taken += 1;
-                    let (commit, watermark) = commit?;
+                    let (commit, watermark, remembered) = commit?;
+                    let name = &self.logs[log].name;
+                    let remembered = remembered.into_iter();
+                    self.remembered
+                        .extend(remembered.map(|(key, value)| (name.clone(), key, value)));
                     self.logs[log].watermark = watermark.or(self.logs[log].watermark);
                     // The first rows are gathered whole: only what comes after
                     // them is taken a commit at a time.

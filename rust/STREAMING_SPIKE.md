@@ -57,6 +57,30 @@ sources and gives the same for the same input.
 (needs logs that can stop at an exact position); a two-phase commit, as Flink; storing the last change with the state.
 Chosen: the last. Output waits for the state, at most `every:`.
 
+**S14. A window is a group key; whether rows are final is configuration.** Options: window syntax (Flink, ksqlDB); a function that
+opens windows; ordinary keys whose functions are declared monotone. Chosen: the last. `truncate(ts, "5 minutes")` closes by itself
+because the planner knows it never goes back. `final: true` on a view, or `--final`, gives each row once; without it the same query
+gives a result that changes. A query that can never give a final row is refused before it runs, underlining why.
+
+**S15. `sessions(xs, at:, gap:)` is the one function the seven problems needed.** It gives a list of `{start, end, value}`, as `group`
+gives keys and `value`. Everything else was `group`, filters, `sort` and slices.
+
+**S16. Rows that only come are given in the order they arrive** where a source has several partitions, and final rows in the
+order they become final. The query's own order holds for a result that is kept.
+
+**S17. Commits that wait are gathered into one step,** up to 64, so that catching up is fast; `every: commit` gives one message for
+each, for a log that must show every state.
+
+**S18. A kept table names its rows by a hidden column,** `nq_id`, so a result without a key of its own can be kept too. `key:` adds a
+unique index where the result has one.
+
+**S19. State is an SQLite file per view** by default. Against a change log of the same state: 4.4 s against 18 s to load a million
+entries, no compaction to run; 67 ms a commit where the log takes 6.5 ms without `fsync`. Any package that keeps a keyed list
+can take its place.
+
+**S20. Lineage is what a lookup reads.** `nq why` traces the value at a path down the plan to source rows (*made of*) and names the
+fields that chose them (*chosen by*). Options were provenance carried by every row (cost for all, used by few) and none.
+
 ## Changes in queries
 
 The owner asked whether queries should be able to obtain and apply changes. Each need below was written both ways. `changes(x)` is

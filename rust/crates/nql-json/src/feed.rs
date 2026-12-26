@@ -92,6 +92,29 @@ impl Log for LineLog {
         }))
     }
 
+    fn behind(&self, _tables: &[Wanted], from: &Value) -> Result<Option<String>> {
+        let (Some(path), Value::Object(from)) = (self.input.path(), from) else {
+            return Ok(None);
+        };
+        let Some(&Value::Int(at)) = from.get("byte") else {
+            return Ok(None);
+        };
+        let length = std::fs::metadata(path)
+            .map_err(|e| PackageError::new(format!("{}: {e}", self.input.name)))?
+            .len();
+        Ok(Some(match length.checked_sub(at as u64) {
+            Some(bytes) => format!("{bytes} bytes"),
+            None => "the file is shorter than what was read".to_string(),
+        }))
+    }
+
+    fn shown(&self, from: &Value) -> Value {
+        match from {
+            Value::Object(from) => from.get("byte").cloned().unwrap_or(Value::Null),
+            other => other.clone(),
+        }
+    }
+
     fn describe(&self) -> String {
         format!("the lines of {}", self.input.name)
     }
