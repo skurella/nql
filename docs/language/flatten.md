@@ -2,7 +2,7 @@
 type: language
 title: "Flatten"
 summary: "`flatten(x)` concatenates every list level of `x` beneath the enclosing context into one list."
-status: partial
+status: implemented
 ---
 
 # Flatten
@@ -40,7 +40,3 @@ order.{
 ```
 
 This is the `group` equivalent of a SQL window function — annotate rows with group-level values without collapsing them.
-
-## Not implemented yet
-
-- `flatten` of an optional list.

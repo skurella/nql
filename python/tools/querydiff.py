@@ -7,9 +7,10 @@ behaviour change every difference is accounted for (AGENTS.md: "A semantic
 change reports a before/after comparison").
 
 The queries are the test corpus (every short string literal under
-`tests/`, run on the university catalog, and the families of `tests/queries.py`
-whose catalog is the optional or the casts one, each run on its catalog as
-the tests run them) plus queries generated at random, with a fixed seed:
+`tests/`, run on the university catalog, and the families and equivalence
+lists of `tests/queries.py` whose catalog is the optional or the casts one,
+each run on its catalog as the tests run them) plus queries generated at
+random, with a fixed seed:
 
 - over the university catalog's schema: projections, value projections,
   filters, pipes, `group` with `by:` and `into:`, `single`, struct literals,
@@ -17,7 +18,10 @@ the tests run them) plus queries generated at random, with a fixed seed:
 - over the casts catalog: arithmetic, comparisons, `??`, `!` and aggregates
   mixing ints, floats and optional ints, at top level and inside
   projections, filters, `group` keys and `into:`, pipes, struct literals
-  and binders, with literals that include ints above 2^53.
+  and binders, with literals that include ints above 2^53;
+- over the optional catalog's schema, half as many as over the university
+  catalog's: the same constructs, and `??`, `!` and `has_value`, on optional
+  values, optional lists and lists with optional elements.
 
 Each generator tracks types, so most queries are well typed and reach deep
 code; a few are deliberately wrong, to exercise errors.
@@ -86,28 +90,24 @@ type Query = tuple[Catalog, str]
 
 def family_queries(casts: bool) -> list[Query]:
     """The queries the tests run on the optional catalog and, with `casts`,
-    on the casts catalog: every family of `tests/queries.py` whose catalog
+    on the casts catalog: every entry of `tests.queries.CORPUS` whose catalog
     is one of them, each on its own catalog."""
     from tests import queries
-    from tests.catalogs import (
-        build_casts_catalog,
-        build_optional_catalog,
-        build_university_catalog,
-    )
 
     # The university catalog's queries come from the corpus.
-    names: dict[Callable[[], Any], Catalog | None] = {
-        build_university_catalog: None,
-        build_optional_catalog: "optional",
-        build_casts_catalog: "casts" if casts else None,
-    }
     found: set[Query] = set()
-    for family in queries.FAMILIES:
-        assert family.catalog in names, (
-            f"querydiff does not know the catalog of {family.queries[0]!r}"
-        )
-        if (name := names[family.catalog]) is not None:
-            found.update(on_catalog(name, family.queries))
+    for entry in queries.CORPUS:
+        match entry.catalog.name:
+            case "university":
+                pass
+            case "casts" if not casts:
+                pass
+            case "optional" | "casts" as name:
+                found.update(on_catalog(name, entry.queries))
+            case name:
+                raise AssertionError(
+                    f"querydiff does not know the catalog {name!r} of {entry.name!r}"
+                )
     return sorted(found)
 
 
@@ -136,15 +136,18 @@ BINDER_NAMES = ["c", "l", "r", "x", "g", "title", "week", "name", "grade", "valu
 FIELD_NAMES = ["a", "b", "x", "c", "n", "title", "value", "week", "name"]
 
 
-def catalog_types() -> dict[str, Type]:
-    """The university catalog's entries, as generator types."""
+def catalog_types(catalog_name: Catalog) -> dict[str, Type]:
+    """A catalog's entries, as generator types. The generator does not
+    know which values are optional: on the optional catalog it writes
+    `??`, `!` and `has_value` on any scalar, and the builder rejects the
+    ones on a present value."""
     from nql.types import default_catalog, walk
     from nql.types.element import PrimitiveType, StructType
-    from nql.types.type import NqlType
+    from nql.types.type import NqlType, cardinality_of, element_kind
 
     def convert(nql_type: NqlType) -> Type:
         def leave(here: NqlType, fields: dict[str, Type]) -> Type:
-            match here.element:
+            match element_kind(here):
                 case default_catalog.INT:
                     converted: Type = ANY_INT
                 case default_catalog.TEXT:
@@ -153,13 +156,13 @@ def catalog_types() -> dict[str, Type]:
                     converted = Scalar("other")
                 case StructType():
                     converted = Struct(tuple(fields.items()))
-            for _ in here.cardinality:
+            for _ in cardinality_of(here):
                 converted = List(converted)
             return converted
 
         return walk.type(nql_type, leave)
 
-    catalog = build_catalog("university")
+    catalog = build_catalog(catalog_name)
     return {name: convert(catalog.get_type(name)) for name in catalog.names()}
 
 
@@ -184,7 +187,7 @@ def strip(t: Type, depth: int) -> Type:
     return t
 
 
-def wrap(depth: int, t: Type) -> Type:
+def wrap(t: Type, depth: int) -> Type:
     """A step's result, with `t` per element at `depth`."""
     for _ in range(depth):
         t = List(t)
@@ -233,9 +236,11 @@ class Generator:
     """Random queries over a schema. `env` maps each name in scope to its
     type; `it`, when bound, is in it too."""
 
-    def __init__(self, schema: dict[str, Type], seed: int) -> None:
+    def __init__(self, schema: dict[str, Type], seed: int, *, optional_operators: bool) -> None:
         self.schema = schema
         self.random = random.Random(seed)
+        # Whether to write `??`, `!` and `has_value`.
+        self.optional_operators = optional_operators
 
     def query(self) -> str:
         return self.expression(dict(self.schema), self.random.choice([2, 3, 3, 4, 4, 5]))[0]
@@ -296,6 +301,21 @@ class Generator:
         inner.pop("it", None)
         inner[binder] = piped
         return f"{binder} => ", binder, inner
+
+    def optional_operator(self, env: dict[str, Type], kind: int) -> tuple[str, Type]:
+        """`x ?? fallback`, `x!` or `has_value(x)` over a scalar `x`, or a
+        list of them."""
+        found = self.path(env, lambda t: isinstance(element_of(t), Scalar))
+        if not found:
+            return "1", ANY_INT
+        source, t, _ = found
+        if kind == 11:
+            element = element_of(t)
+            fallback = '"none"' if element == Scalar("text") else "0"
+            return f"({source} ?? {fallback})", t
+        if kind == 12:
+            return f"{source}!", t
+        return f"has_value({source})", Scalar("other")
 
     def scalar(self, env: dict[str, Type], depth: int) -> str:
         kind = self.random.randrange(8)
@@ -362,7 +382,10 @@ class Generator:
         return ", ".join(out)
 
     def expression(self, env: dict[str, Type], depth: int) -> tuple[str, Type]:
-        kind = self.random.randrange(11)
+        kind = self.random.randrange(14 if self.optional_operators else 11)
+        # `??`, `!` and `has_value` on a scalar or a path to one.
+        if kind >= 11 and depth > 0:
+            return self.optional_operator(env, kind)
         # A name or a field path.
         if depth <= 0 or kind == 0:
             found = self.path(env, lambda t: True)
@@ -407,12 +430,12 @@ class Generator:
         if kind == 2:
             binder, inner = self.bind(env, element)
             struct = f"{{{binder}{self.fields(inner, depth - 1, element_fields(element))}}}"
-            return f"{source}.{struct}", wrap(step_depth, Struct(()))
+            return f"{source}.{struct}", wrap(Struct(()), step_depth)
         # A value projection.
         if kind == 3:
             binder, inner = self.bind(env, element)
             text, value_type = self.expression(inner, depth - 1)
-            return f"{source}.({binder}{text})", wrap(step_depth, value_type)
+            return f"{source}.({binder}{text})", wrap(value_type, step_depth)
         # A filter: of the list the source's last step gives per element,
         # or of the source as a whole.
         if kind == 4 and (filtered := self.filter(env, source, t, step_depth, depth)):
@@ -497,7 +520,7 @@ class Generator:
         if kind == 0:
             binder, inner = self.bind(env, element)
             text, value_type = self.expression(inner, depth - 1)
-            result = wrap(step_depth, value_type)
+            result = wrap(value_type, step_depth)
             return f"{source}.({binder}{text})", result, next_depth(result, step_depth)
         if kind == 1:
             filtered = self.filter(env, source, t, step_depth, depth)
@@ -509,7 +532,7 @@ class Generator:
             binder, inner = self.bind(env, element)
             text, value_type = self.expression(inner, depth - 1)
             # The projection gives one struct per element; `.m` reads its field.
-            result = wrap(step_depth, value_type)
+            result = wrap(value_type, step_depth)
             return f"{source}.{{{binder}m: {text}}}.m", result, next_depth(result, step_depth)
         fields = fields_of(t)
         if not fields:
@@ -553,9 +576,9 @@ class Generator:
         return f"group({source}, by: {{{by}}}, into: {{{binder}{into_fields}}})", List(Struct(()))
 
 
-def generated_queries(count: int, seed: int) -> list[str]:
-    generator = Generator(catalog_types(), seed)
-    return distinct(generator.query, count, "university")
+def generated_queries(count: int, seed: int, catalog: Catalog) -> list[str]:
+    generator = Generator(catalog_types(catalog), seed, optional_operators=catalog == "optional")
+    return distinct(generator.query, count, catalog)
 
 
 def distinct(make: Callable[[], str], count: int, catalog: Catalog) -> list[str]:
@@ -762,8 +785,9 @@ def check_imports(queries: list[Query]) -> None:
     """Fail clearly when the revision being run lacks a module this script
     reads (it needs the `nql/planner/lqp` package, #102 or later, for the
     optional catalog's queries `tests/optional_catalog.py`, #122, and for
-    the casts catalog's queries `build_casts_catalog`). A base without the
-    casts catalog is found only when its own run starts."""
+    the casts catalog's queries `CATALOGS` with a casts entry, or
+    `build_casts_catalog` before it). A base without the casts catalog is
+    found only when its own run starts."""
     modules = [
         "nql.planner.lqp.builder",
         "nql.planner.lqp.format",
@@ -782,17 +806,27 @@ def check_imports(queries: list[Query]) -> None:
         sys.exit(f"querydiff: this revision lacks a module it reads: {error}")
     on_casts = any(catalog == "casts" for catalog, _ in queries)
     if on_casts and not (
-        has_catalogs and hasattr(importlib.import_module("tests.catalogs"), "build_casts_catalog")
+        has_catalogs and has_casts_catalog(importlib.import_module("tests.catalogs"))
     ):
         sys.exit(
             "querydiff: this revision has no casts catalog; leave out its queries with --no-casts"
         )
 
 
+def has_casts_catalog(catalogs: Any) -> bool:
+    """Whether the revision's `tests.catalogs` has the casts catalog."""
+    if hasattr(catalogs, "CATALOGS"):
+        return "casts" in catalogs.CATALOGS
+    return hasattr(catalogs, "build_casts_catalog")
+
+
 def build_catalog(catalog: Catalog) -> Any:
-    """The catalog a query runs on, from the revision being run."""
+    """The catalog a query runs on, from the revision being run: through
+    `CATALOGS` where it has one, else by the builders of older bases."""
     if importlib.util.find_spec("tests.catalogs") is not None:
         catalogs: Any = importlib.import_module("tests.catalogs")
+        if hasattr(catalogs, "CATALOGS"):
+            return catalogs.CATALOGS[catalog].build()
         match catalog:
             case "university":
                 return catalogs.build_university_catalog()
@@ -851,9 +885,15 @@ def outcome(catalog: Catalog, query: str) -> list[Any]:
     graph = json.dumps(
         lqp_graph(root, source_span=builder.source_span), default=repr, sort_keys=True
     )
-    # Execute; a run-time error is part of an `ok` outcome.
+    # Execute, checking each node's value against its type where the
+    # revision has the tests' checking executor; a run-time error is part
+    # of an `ok` outcome.
+    executor = Executor
+    if importlib.util.find_spec("tests.type_checked_executor") is not None:
+        checked: Any = importlib.import_module("tests.type_checked_executor")
+        executor = checked.TypeCheckedExecutor
     try:
-        value = repr(Executor(schema).execute(root))
+        value = repr(executor(schema).execute(root))
     except ExecutionError as error:
         value = f"run-time error: {error}"
     except NqlError as error:
@@ -956,8 +996,15 @@ def print_report(report: dict[str, Any]) -> None:
 
 
 def all_queries(generated: int, numeric: int, seed: int, casts: bool) -> list[Query]:
-    on_university = sorted(set(corpus_queries()) | set(generated_queries(generated, seed)))
+    """The corpus and `generated` generated queries on the university
+    catalog, the families on the optional and casts catalogs, half as many
+    generated queries on the optional catalog and, with `casts`, `numeric`
+    on the casts catalog."""
+    on_university = sorted(
+        set(corpus_queries()) | set(generated_queries(generated, seed, "university"))
+    )
     queries = on_catalog("university", on_university) + family_queries(casts)
+    queries += on_catalog("optional", generated_queries(generated // 2, seed, "optional"))
     if casts:
         queries += on_catalog("casts", numeric_queries(numeric, seed))
     return list(dict.fromkeys(queries))

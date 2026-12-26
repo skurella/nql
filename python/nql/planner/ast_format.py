@@ -60,6 +60,10 @@ def format_ast(root: ast.Expression) -> str:
             case ast.AssertPresent(operand=operand):
                 lines.append(f"{prefix}assert_present {span(node)}")
                 walk(operand, indent + 2)
+            case ast.Cast(operand=operand, target=target, cast_if=cast_if):
+                lines.append(f"{prefix}{'cast_if' if cast_if else 'cast'} {span(node)}")
+                walk(operand, indent + 2)
+                walk(target, indent + 2)
             case ast.Bracket(operand=operand, expr=expr, binder=binder):
                 lines.append(f"{prefix}bracket {span(node)}")
                 walk(operand, indent + 2)

@@ -82,12 +82,22 @@ PARSE_ERROR_QUERIES = [
     "-- only a comment",
     "sum(  -- unfinished",
     "{x: 1}\n-- a comment\n{x}",
-    # `!` is postfix, and `??` needs two sides.
+    # `!` and `?` are postfix, and `??` needs two sides: the lexer takes
+    # the longest match, so `int??` is `int ??`.
     "!five",
     "r5!{f}",
     "five!(1)",
+    "?int",
     "five ?? ?? 0",
     "five ? ? 0",
+    "int??",
+    "int???",
+    # A cast's target follows `::` with no space before `?`.
+    "x:: ?int",
+    "x::",
+    "x::::int",
+    # A target is an atom: `-1` is not one.
+    "x::-1",
 ]
 
 # --- Literals ----------------------------------------------------------------
@@ -296,9 +306,66 @@ def test_parse_boolean_expression(ast_matches_snapshot: Callable[[str], bool], s
         "five!=5",
         "five!!=5",
         "five ! = 5",
+        # `?` binds like `!`, and `int? ?? x` needs the space between `?` and
+        # `??`.
+        "int?",
+        "rows.mark?",
+        "-int?",
+        "f(x)?",
+        "x?.a",
+        "x?!",
+        "int ? ?",
+        "int? ?? x",
     ],
 )
 def test_parse_optional_operators(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
+    assert ast_matches_snapshot(source)
+
+
+# --- Casts ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "x::int",
+        "x::?int",
+        # The target is an atom followed by any number of `?`.
+        "x::int?",
+        "x::?int?",
+        "x::int? ?",
+        "x::list(int)",
+        "x::list(int?)?",
+        "x::(int?)",
+        # `::` takes everything before it, like `!`.
+        "-x::int",
+        "mark::float + 1",
+        "-1::text",
+        '"1.0"::float::int',
+        "x::int!",
+        "x!::int",
+        # The lexer takes `??` first, so a coalesce follows a cast.
+        "x::int?? 0",
+        "x::int??0",
+        "x::y.z",
+        "x.a::int",
+        "x.(a)::int",
+        # In a field, an argument and a bracket.
+        "{a::int}",
+        "f(a::int)",
+        "f(by: a::int)",
+        "x[a::int > 1]",
+        "t.{a::int, b::?text}",
+        # What follows a target: a step, a bracket; and other targets.
+        "x::int[a]",
+        "x::{a: int}",
+        "x::[int]",
+        "x::1",
+        "x::it",
+        "not x::bool",
+    ],
+)
+def test_parse_casts(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
     assert ast_matches_snapshot(source)
 
 
@@ -578,8 +645,8 @@ def test_parse_function_name_as_name(
 # --- `it` --------------------------------------------------------------------
 
 
-# `it` is a reserved word: it cannot name a field or a function, so a field
-# without `name:` cannot take the name `it`.
+# `it` is a reserved word: it cannot name a field, an argument or a function,
+# so a field without `name:` cannot take the name `it`.
 @pytest.mark.parametrize(
     "source",
     [
@@ -588,6 +655,10 @@ def test_parse_function_name_as_name(
         "t.{it}",
         "t.{a: 1, it: 2}",
         "it(1)",
+        "f(it: 1)",
+        "f(x, it: 1)",
+        "group(rows, it: {name})",
+        "count(xs, it: 1)",
         "group(t, by: {it})",
         "t.{a.it}",
         "t.{it.{x}}",

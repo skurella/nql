@@ -2,7 +2,7 @@
 type: language
 title: "Field access"
 summary: "`x.f` reads field `f` of a struct, or of each element of a list of structs; `a.b.c` is a path of such steps."
-status: partial
+status: implemented
 ---
 
 # Field access
@@ -43,7 +43,3 @@ address.city             -- text?  (null if address is null)
 
 [Optional values](optional-values.md#steps-on-an-optional-value) has
 the rules.
-
-## Not implemented yet
-
-- Field access on an optional value.

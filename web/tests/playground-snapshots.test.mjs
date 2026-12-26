@@ -3,8 +3,9 @@
  * python/tests/queries.py: the text plan, the plan graph with its source spans,
  * the result and its type, the hover types and errors, as the playground's own
  * bridge (`compilerBridge`) returns them. Also the schema panel of each catalog.
- * Site queries run on the sample catalog; each family of python/tests/queries.py
- * on the catalog it names in python/tests/catalogs.py, as the Python tests run them.
+ * Site queries run on the sample catalog; each family and equivalence list of
+ * python/tests/queries.py (its `CORPUS`) on the catalog it holds, as the Python
+ * tests run them. A corpus test is named by its entry's `name`.
  *
  * A change to what a query plans, returns or types shows up as a diff of
  * tests/playground-snapshots.test.mjs.snapshot. After an intended change,
@@ -42,33 +43,21 @@ for (const file of ["__init__.py", "catalogs.py", "queries.py"]) {
   pyodide.FS.writeFile(`${corpusDir}/tests/${file}`, readFileSync(join(repoDir, "python/tests", file), "utf8"));
 }
 
-// The bridge's functions read its global `catalog`; each test picks one. A
-// family of python/tests/queries.py names its catalog; equivalences run on
-// the university catalog, as the Python tests run them.
+// The bridge's functions read its global `catalog`; each test picks one by
+// name: "sample", or one of python/tests/catalogs.py's `CATALOGS`.
 pyodide.runPython(`
 sys.path.insert(0, "${corpusDir}")
 from tests import queries
-from tests.catalogs import build_university_catalog
+from tests.catalogs import CATALOGS
 
-catalogs = {"sample": catalog, "university": build_university_catalog()}
-for name, value in vars(queries).items():
-    if isinstance(value, queries.Queries):
-        catalogs[name] = value.catalog()
-    elif name.endswith("_EQUIVALENCES"):
-        catalogs[name] = build_university_catalog()
+catalogs = {"sample": catalog, **{name: entry.build() for name, entry in CATALOGS.items()}}
 `);
 
-// Every family and equivalence list; an equivalence list's pairs contribute each query once.
+// Every family and equivalence list of the corpus, in definition order: its
+// name, the name of its catalog and its queries (an equivalence list's pairs
+// contribute each query once).
 const corpusEntries = toJs(pyodide.runPython(`
-def queries_of(value):
-    if isinstance(value, queries.Queries):
-        return value.queries
-    found = []
-    for pair in value:
-        found.extend(query for query in pair if query not in found)
-    return found
-
-[[name, queries_of(value)] for name, value in vars(queries).items() if name in catalogs]
+[[entry.name, entry.catalog.name, entry.queries] for entry in queries.CORPUS]
 `));
 
 // The site's queries all run; these show how each kind of error does not on the sample catalog.
@@ -92,9 +81,9 @@ snapshots.test("errors", (t) => {
 });
 
 snapshots.describe("python/tests/queries.py", () => {
-  for (const [name, queries] of corpusEntries) {
+  for (const [name, catalogName, queries] of corpusEntries) {
     snapshots.test(name, (t) => {
-      useCatalog(name);
+      useCatalog(catalogName);
       snapshot(t, queries.map(describeQuery));
     });
   }

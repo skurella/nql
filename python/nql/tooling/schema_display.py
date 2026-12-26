@@ -6,7 +6,7 @@ from nql.catalog import SchemaCatalog
 from nql.planner.lqp.format import TypeFormatter
 from nql.types import walk
 from nql.types.element import PrimitiveType, StructType
-from nql.types.type import NqlType
+from nql.types.type import NqlType, cardinality_of, element_kind, element_of
 
 
 class SchemaDisplayAxis(TypedDict):
@@ -45,27 +45,27 @@ def describe_schema(catalog: SchemaCatalog) -> list[SchemaDisplayNode]:
 
 def describe_type(name: str, nql_type: NqlType, type_formatter: TypeFormatter) -> SchemaDisplayNode:
     """`nql_type` as a tree, naming alignments with `type_formatter` so names
-    agree with other output from the same formatter. A field's type is
-    relative to its struct, so every axis of its cardinality is one level of
-    list over its parent."""
+    agree with other output from the same formatter. A field's type does
+    not include its struct's list levels, so every axis of its cardinality
+    is one level of list over its parent."""
 
     # Names the alignments outermost first, before the fields'.
     def enter(here: NqlType) -> None:
-        type_formatter.alignment_names(here.cardinality)
+        type_formatter.alignment_names(cardinality_of(here))
 
     def leave(here: NqlType, fields: dict[str, SchemaDisplayType]) -> SchemaDisplayType:
-        names = type_formatter.alignment_names(here.cardinality)
+        names = type_formatter.alignment_names(cardinality_of(here))
         axes: list[SchemaDisplayAxis] = [
             {"alignment": alignment, "optional": axis.optional}
-            for alignment, axis in zip(names, here.cardinality, strict=True)
+            for alignment, axis in zip(names, cardinality_of(here), strict=True)
         ]
-        match here.element:
+        match element_kind(here):
             case PrimitiveType(name=type_name):
-                return {"type": type_name, "optional": here.optional, "axes": axes}
+                return {"type": type_name, "optional": element_of(here).optional, "axes": axes}
             case StructType():
                 return {
                     "type": "struct",
-                    "optional": here.optional,
+                    "optional": element_of(here).optional,
                     "axes": axes,
                     "fields": [{"name": name, **described} for name, described in fields.items()],
                 }

@@ -12,17 +12,10 @@ from nql.planner.parser import Parser
 from nql.types.cardinality import Axis
 from nql.types.catalog import Conversion
 from nql.types.default_catalog import FLOAT, INT, TEXT, TYPE_CATALOG, DefaultTypeCatalog
-from nql.types.type import NqlType
+from nql.types.type import NqlType, wrap
 from nql.values import ErrorValue, Value
 from tests.catalogs import build_casts_catalog, table_alignment
-
-
-class _RawExecutor(Executor):
-    """Gives a node's value with its error values, without raising."""
-
-    def raw_value(self, node: lqp.LQPNode) -> Value:
-        return self._value(node)
-
+from tests.exec.test_executor.raw_executor import RawExecutor
 
 _A = Axis(table_alignment(), optional=False)
 _B = Axis(table_alignment(), optional=False)
@@ -32,17 +25,17 @@ def _cast_ints(axes: tuple[Axis, ...], value: Value, *, optional: bool = False) 
     """`value`, of type `int` at `axes`, cast to float by the default type
     catalog."""
     catalog = SchemaCatalog()
-    catalog.register("xs", NqlType(INT, axes, optional=optional), value)
+    catalog.register("xs", wrap(NqlType(INT, optional=optional), axes), value)
     operand = lqp.ScanNode(output_type=catalog.get_type("xs"), key="xs")
     conversion = TYPE_CATALOG.conversion(INT, FLOAT)
     assert conversion is not None
     cast = lqp.CastNode(
-        output_type=NqlType(FLOAT, axes, optional=optional),
+        output_type=wrap(NqlType(FLOAT, optional=optional), axes),
         operand=operand,
         conversion=conversion,
         cast_if=False,
     )
-    return _RawExecutor(catalog).raw_value(cast)
+    return RawExecutor(catalog).raw_value(cast)
 
 
 def test_a_cast_converts_every_element_of_nested_lists_of_any_size() -> None:

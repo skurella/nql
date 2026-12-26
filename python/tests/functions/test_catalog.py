@@ -1,5 +1,5 @@
 from nql.exec.executor import Executor
-from nql.functions.builtins import BINARY_OPS, LIST_FUNCTIONS, UNARY_OPS
+from nql.functions import default_catalog
 from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import ScalarAggregateFunction
 from nql.functions.signatures import Signature
@@ -8,6 +8,7 @@ from nql.planner.parser import Parser
 from nql.types.default_catalog import INT
 from nql.values import Value
 from tests.catalogs import build_university_catalog
+from tests.functions.signature_lookup import positional
 
 
 def _apply_product(values: list[Value]) -> Value:
@@ -23,11 +24,13 @@ def test_a_function_from_the_builders_catalog_is_typed_built_and_run() -> None:
     passed to the builder is all a query needs."""
     product = ScalarAggregateFunction(
         "product",
-        signatures=(Signature((INT,), INT, _apply_product),),
+        signatures=(Signature(positional(operand=INT), INT, _apply_product),),
         optional_result=False,
         takes_error_elements=False,
     )
-    functions = FunctionCatalog({**LIST_FUNCTIONS, "product": product}, BINARY_OPS, UNARY_OPS)
+    functions = FunctionCatalog(
+        {**default_catalog.SCALAR_FUNCTIONS, **default_catalog.LIST_FUNCTIONS, "product": product}
+    )
     catalog = build_university_catalog()
     query = Parser().parse("courses.{title, p: product(lectures.week)}")
 

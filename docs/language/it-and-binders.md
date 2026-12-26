@@ -44,7 +44,7 @@ lets the element's fields resolve by name.
   outer name: `courses.(c => lectures.{t: c.title})` reads each
   course's title, paired with its lectures. A name introduced nearer (an
   inner binder, a field of the inner element, a sibling) shadows it.
-- `it` is a reserved word — it cannot name a field or a function.
+- `it` is a reserved word — it cannot name a field, an argument or a function.
   `it =>` is the same as no binder. `it` names nothing where the nearest
   construct that binds a name has a binder with another name: in
   `courses.(c => it.title)` it is an annotation error, while an inner

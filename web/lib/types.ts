@@ -77,7 +77,7 @@ export type RunResponse = RunSuccess | RunError;
 /** A catalog entry or field, as described by `nql.tooling.schema_display`. */
 export interface SchemaDisplayNode {
   name: string;
-  /** `"struct"`, the one kind with `fields`, or a primitive's name from the type catalog. */
+  /** `"struct"`, the one kind with `fields`, or a primitive's name. */
   type: string;
   /** Whether the element may be null. */
   optional: boolean;

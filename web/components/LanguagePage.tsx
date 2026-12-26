@@ -69,12 +69,6 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Optional values">
-                <p className="prose">
-                  A projection or filter of a null value gives null.
-                </p>
-              </FeatureBlock>
-
               <FeatureBlock name="Union">
                 <p className="prose">
                   <code>union(a, b)</code> combines tables, keeping duplicates. Pass{" "}
