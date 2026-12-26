@@ -73,6 +73,9 @@ struct Reading {
 
 impl Commits for Reading {
     fn next(&mut self, _wait: Duration) -> Result<Commit> {
+        // Slowly enough that steps are small and rows come after others are
+        // given.
+        std::thread::sleep(Duration::from_micros(200));
         let rows = &self.log.rows;
         let mut changes = Vec::new();
         if !self.declared {
