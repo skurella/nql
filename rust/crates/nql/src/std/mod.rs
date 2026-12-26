@@ -1,6 +1,7 @@
 //! The standard type catalog, scalar functions, list functions and JSON
 //! catalogs.
 
+pub mod accumulator;
 pub mod aggregates;
 pub mod conforms;
 pub mod corpus;
