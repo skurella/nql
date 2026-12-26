@@ -1083,3 +1083,39 @@ fn an_execution_error_says_where_it_was_made() {
         }
     }
 }
+
+/// Rows come to the reader's session two at a time, so what is found at the
+/// end was made in a batch that is gone.
+#[test]
+fn an_error_kept_by_a_group_or_a_top_says_where_it_was_made() {
+    let pair = record("pair", vec![field("k", int()), field("g", int())]);
+    let ty = list(pair.ty());
+    let rows: Vec<Value> = (0..12).map(|i| row(vec![Int(i), Int(i % 3)])).collect();
+    let log = Log::default();
+    let mut session = Session::new();
+    let reader = Rows::new("t", &ty, rows, Mode::Nothing, &log);
+    session.bind("t", Source::new(ty.clone(), reader));
+    for (query, spanned) in [
+        (
+            "group(t.{g, z: 1 // (k - 5)}, by: {g}, into: {n: sum(z)})",
+            "1 // (k - 5)",
+        ),
+        (
+            "group(t.{g, z: 1 // (k - 5)}, by: {g}, into: {n: max(z)})",
+            "1 // (k - 5)",
+        ),
+        ("sort(t.{g, z: 10 // (k - 5)}, by: z)[:2]", "10 // (k - 5)"),
+        ("sort(t.{k, z: 10 // (k - 5)}, by: k)[:8]", "10 // (k - 5)"),
+        ("max(t.(10 // (k - 5)))", "10 // (k - 5)"),
+    ] {
+        let prepared = session.prepare(query).unwrap();
+        assert!(prepared.streams(), "{query}");
+        let whole = prepared.run().unwrap_err();
+        let batched = prepared.batches().find_map(|b| b.err()).unwrap();
+        for error in [whole, batched] {
+            let span = error.span.unwrap_or_else(|| panic!("{query}: {error}"));
+            assert_eq!(&query[span.start..span.end], spanned, "{query}: {error}");
+            assert_eq!(error.note.as_deref(), Some("in row [5]"), "{query}");
+        }
+    }
+}

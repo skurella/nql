@@ -153,6 +153,14 @@ impl<'a> Executor<'a> {
         self.origin.get()
     }
 
+    fn take_origin(&self) -> Option<origin::Origin> {
+        self.origin.take()
+    }
+
+    fn set_origin(&self, origin: origin::Origin) {
+        self.origin.set(Some(origin));
+    }
+
     /// Whether the run that failed did so because a reader did.
     pub(crate) fn unreadable(&self) -> bool {
         self.unreadable.get()
