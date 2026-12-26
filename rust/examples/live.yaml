@@ -1,0 +1,11 @@
+# nq.yaml for the pages on keeping results current: `nq run --config live.yaml`.
+# `live.ndjson` is made by the page or by you: head -6 app.ndjson > live.ndjson
+sources:
+  log: {path: live.ndjson, type: "struct(ts: timestamp, level: text, msg: text)"}
+queries:
+  errors: 'log[level = "error"].{ts, msg}'
+  levels: 'group(log, by: {level}).{level, n: count(value)}'
+views:
+  errors: {to: out/errors.ndjson}
+  levels: {to: {package: sqlite, path: out/log.db, table: levels, key: [level]}}
+state: out/state
