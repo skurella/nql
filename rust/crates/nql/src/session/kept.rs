@@ -14,6 +14,7 @@
 //! is refused. A place that holds no positions is written anew from the whole
 //! value, which only then is kept.
 
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -27,6 +28,9 @@ use crate::package::{Positions, Replica, Run, StateStore, Written};
 use crate::types::time::Timestamp;
 use crate::types::value::{Object, Value};
 
+/// What the node of an entry that a log gave to be kept starts with; the log's
+/// name follows.
+const MEMORY: &str = "memory.";
 /// The node of the state's entry that is about the whole view.
 const VIEW: &str = "view";
 /// The key of a place's position that no source has: it tells one commit from
@@ -259,7 +263,7 @@ impl Prepared {
         let keeps = state.is_some();
         let reader = reader.as_deref().map(|reader| (reader, keeps));
         let Some(mut store) = state else {
-            let mut following = self.follow_view(view, run, None, false, reader)?;
+            let mut following = self.follow_view(view, run, None, false, reader, false)?;
             if each_commit {
                 following.every_commit();
             }
@@ -315,15 +319,33 @@ impl Prepared {
                 None
             }
         };
+        let mut remembered: HashMap<String, Vec<(Value, Value)>> = HashMap::new();
         if meta.is_some() {
-            view.load(entries)?;
+            let mut of_view = Vec::new();
+            for (node, key, value) in entries {
+                let Some(log) = node.strip_prefix(MEMORY) else {
+                    of_view.push((node, key, value));
+                    continue;
+                };
+                let key = decode(&key, Reader::value);
+                let value = decode(&value, Reader::value);
+                let (Some(key), Some(value)) = (key, value) else {
+                    return Err(session_error("the state is damaged: an id of a source"));
+                };
+                remembered
+                    .entry(log.to_string())
+                    .or_default()
+                    .push((key, value));
+            }
+            view.load(of_view)?;
         }
         view.note_changes();
 
         let resume = meta.as_ref().map(|meta| Resume {
             positions: meta.positions.clone().unwrap_or(Value::Null),
+            remembered,
         });
-        let mut following = self.follow_view(view, run, resume, false, reader)?;
+        let mut following = self.follow_view(view, run, resume, false, reader, true)?;
         if each_commit {
             following.every_commit();
         }
@@ -494,6 +516,17 @@ impl Kept {
         meta.rows = self.rows;
 
         let mut entries = view.changes();
+        // What the logs gave to be kept, the last of each key.
+        let remembered = self.following.take_remembered().into_iter();
+        let remembered: BTreeMap<(String, Vec<u8>), Option<Vec<u8>>> = remembered
+            .map(|(log, key, value)| {
+                let value = value.map(|value| encode(|w| w.value(&value)));
+                let key = encode(|w| w.value(&key));
+                ((format!("{MEMORY}{log}"), key), value)
+            })
+            .collect();
+        let remembered = remembered.into_iter();
+        entries.extend(remembered.map(|((node, key), value)| maintain::Entry { node, key, value }));
         let written = meta.write();
         if written != saved.written {
             entries.push(maintain::Entry {

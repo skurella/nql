@@ -56,6 +56,19 @@ pub trait Log: Send + Sync {
     /// it. Fails, saying so, where the log no longer goes back that far.
     fn open(&self, tables: &[Wanted], from: Option<&Value>, run: &Run) -> Result<Box<dyn Commits>>;
 
+    /// `open` for a reader that keeps a state: what a restart needs beside the
+    /// position may be given entry by entry ([`Commits::remembered`]) instead
+    /// of in it. `kept` is what was given so before `from`.
+    fn open_keeping(
+        &self,
+        tables: &[Wanted],
+        from: Option<&Value>,
+        _kept: Vec<(Value, Value)>,
+        run: &Run,
+    ) -> Result<Box<dyn Commits>> {
+        self.open(tables, from, run)
+    }
+
     /// One line for `explain`.
     fn describe(&self) -> String;
 
@@ -90,6 +103,13 @@ pub trait Commits: Send {
     /// was opened for: none where nothing says so.
     fn watermark(&self) -> Option<Timestamp> {
         None
+    }
+
+    /// Of a log opened by [`Log::open_keeping`]: the entries to keep beside the
+    /// position that differ since this was last asked, up to the last commit;
+    /// None: the entry is gone.
+    fn remembered(&mut self) -> Vec<(Value, Option<Value>)> {
+        Vec::new()
     }
 
     /// Everything up to `position` is stored by whoever needs it: the log may
