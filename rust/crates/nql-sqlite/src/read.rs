@@ -616,10 +616,22 @@ fn step(
     Ok(())
 }
 
+/// A connection that changes nothing. A missing file is an error. Where the
+/// file may be written it is opened so, as only then can it be read after a
+/// writer that was killed: its journal has to be rolled back.
 fn read_only(path: &Path) -> rusqlite::Result<rusqlite::Connection> {
-    // Read-only: a missing file is an error, and nothing is ever changed.
-    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let connection = rusqlite::Connection::open_with_flags(path, flags)?;
+    let open = |access: OpenFlags| {
+        let flags = access | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        rusqlite::Connection::open_with_flags(path, flags)
+    };
+    let writable = open(OpenFlags::SQLITE_OPEN_READ_WRITE).and_then(|connection| {
+        connection.execute_batch("PRAGMA query_only = ON")?;
+        Ok(connection)
+    });
+    let connection = match writable {
+        Ok(connection) => connection,
+        Err(_) => open(OpenFlags::SQLITE_OPEN_READ_ONLY)?,
+    };
     register(&connection)?;
     Ok(connection)
 }

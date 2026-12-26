@@ -94,7 +94,15 @@ fn going_on_from_far_behind_the_slot_reads_on() {
 fn a_followed_query_keeps_a_large_value_an_update_left() {
     let Some(db) = TestDatabase::new("fr_toast", "CREATE TABLE t (id int PRIMARY KEY, n int, big text);
         ALTER TABLE t ALTER big SET STORAGE EXTERNAL; INSERT INTO t VALUES (1, 1, repeat('x', 5000));") else { return };
-    followed_query(&db, "d.t.{id, n}", &["UPDATE t SET n = 2"]);
+    followed_query(
+        &db,
+        "d.t.{id, n}",
+        &[
+            "UPDATE t SET n = 2",
+            "UPDATE t SET id = 7",
+            "BEGIN; UPDATE t SET n = 3; UPDATE t SET id = 8; UPDATE t SET n = 4; COMMIT",
+        ],
+    );
 }
 
 #[test]
@@ -325,4 +333,42 @@ fn an_idle_position_moves_past_the_changes_of_other_tables() {
     db.client()
         .execute("SELECT pg_drop_replication_slot($1)", &[&slot])
         .unwrap();
+}
+
+#[test]
+fn a_key_written_anew_is_followed() {
+    let Some(db) = TestDatabase::new(
+        "fr_anew",
+        "CREATE TABLE t (id numeric PRIMARY KEY, n int); INSERT INTO t VALUES (1.0, 1), (2, 2)",
+    ) else {
+        return;
+    };
+    followed_query(
+        &db,
+        "d.t.{id, n}",
+        &[
+            "UPDATE t SET id = 1.00 WHERE n = 1",
+            "UPDATE t SET n = 3 WHERE n = 1",
+            "DELETE FROM t WHERE n = 3",
+        ],
+    );
+}
+
+#[test]
+fn a_key_that_is_an_error_value_is_followed() {
+    let Some(db) = TestDatabase::new(
+        "fr_errkey",
+        "CREATE TABLE t (d date PRIMARY KEY, n int); INSERT INTO t VALUES ('infinity', 1)",
+    ) else {
+        return;
+    };
+    followed_query(
+        &db,
+        "d.t.{n}",
+        &[
+            "INSERT INTO t VALUES ('-infinity', 2)",
+            "UPDATE t SET n = 3 WHERE n = 1",
+            "DELETE FROM t WHERE n = 3",
+        ],
+    );
 }

@@ -411,3 +411,28 @@ impl Commits for PgCommits {
         self.stream.confirm(&mut self.client, lsn)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_idle_position_moves_to_a_place_between_records() {
+        let from = Position {
+            lsn: 100,
+            window: None,
+        };
+        let mut stream = Stream::new(String::new(), true, String::new(), from);
+        let far = 100 + 2 * IDLE_BYTES;
+        // Flushed to within a record that ends at `far`.
+        stream.skip_idle(far - 10, far);
+        assert_eq!(stream.position.lsn, 100);
+        // The log goes on; the position moves to where it was to go on then.
+        stream.skip_idle(far + 10, far + 20);
+        assert_eq!(stream.position.lsn, far);
+        // Not before a read has come to the end.
+        stream.more = true;
+        stream.skip_idle(2 * far, 2 * far);
+        assert_eq!(stream.position.lsn, far);
+    }
+}

@@ -128,7 +128,30 @@ impl PostgresStore {
         ))?;
         let expected = shape_of(&mut transaction, "pg_temp.nq_shape")?;
         let held = shape_of(&mut transaction, &target)?;
+        // The unique constraint of the key, which is the one checked at the
+        // commit.
+        let keys = transaction.query(
+            "SELECT ARRAY(SELECT a.attname::text FROM unnest(c.conkey) WITH ORDINALITY AS k(n, i) \
+                          JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.n \
+                          ORDER BY k.i) \
+             FROM pg_constraint c \
+             WHERE c.conrelid = $1::text::regclass AND c.contype = 'u' AND c.condeferred",
+            &[&target],
+        )?;
+        let keys: Vec<Vec<String>> = keys.iter().map(|r| r.get(0)).collect();
         transaction.rollback()?;
+        let key: Vec<String> = table
+            .key
+            .iter()
+            .map(|&i| table.columns[i].0.clone())
+            .collect();
+        if keys.iter().ne((!key.is_empty()).then_some(&key)) {
+            let why = match keys.first() {
+                Some(held) => format!("has another key: ({})", held.join(", ")),
+                None => "was made without a key".to_string(),
+            };
+            return Ok(Found::Other { why, n });
+        }
         if held != expected {
             let names: Vec<String> = held
                 .into_iter()
@@ -302,16 +325,18 @@ impl PostgresStore {
 
     fn transact(&self, client: &mut Client, kept: &Kept) -> Result<()> {
         let failed = |e| self.failed(e);
-        let mut transaction = client.transaction().map_err(failed)?;
         if kept.from.is_none() {
-            transaction
+            // Tables kept from the same moment make it one after another.
+            client
                 .batch_execute(&format!(
-                    "CREATE TABLE IF NOT EXISTS {} \
-                     (name text PRIMARY KEY, n bigint NOT NULL, at text)",
+                    "BEGIN; SELECT pg_advisory_xact_lock(hashtext('nql positions')); \
+                     CREATE TABLE IF NOT EXISTS {} \
+                     (name text PRIMARY KEY, n bigint NOT NULL, at text); COMMIT",
                     self.qualified(POSITIONS)
                 ))
                 .map_err(failed)?;
         }
+        let mut transaction = client.transaction().map_err(failed)?;
         // First, so that another writer waits here and then finds it moved.
         if !self.mark(&mut transaction, kept).map_err(failed)? {
             return Err(fenced(&self.name()));
@@ -343,6 +368,10 @@ impl Store for PostgresStore {
         let result = self.transact(&mut client, kept);
         self.client = Some(client);
         result
+    }
+
+    fn table(&self) -> &str {
+        &self.table
     }
 
     fn name(&self) -> String {
