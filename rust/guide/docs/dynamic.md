@@ -59,13 +59,13 @@ $ nq 'it[amount::?float > 5].{id, amount}' events.json
 drops those rows. `::` without `?` would fail the query on such a row:
 
 ```console
-$ nq 'it.{id, age: user.age::int}' events.json
+$ nq 'it.{id, user.age::int}' events.json
 error: cannot cast null to int
 in row [1]
 
-1 | it.{id, age: user.age::int}
-  |              ^^^^^^^^^^^^^
-$ nq 'it.{id, age: user.age::?int}' events.json
+1 | it.{id, user.age::int}
+  |         ^^^^^^^^^^^^^
+$ nq 'it.{id, user.age::?int}' events.json
 [{"id": 1, "age": 34}, {"id": 2, "age": null}, {"id": 3, "age": null}, {"id": 4, "age": 41}]
 ```
 

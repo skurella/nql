@@ -274,7 +274,8 @@ impl Function for GroupFunction {
                         return Err(annotation_error(
                             format!("duplicate field {}", py_repr_str(into_name)),
                             call.function_span("into", into_name),
-                        ));
+                        )
+                        .with_also(Some(call.function_span("by", into_name))));
                     }
                     let span = call.function_span("into", into_name);
                     call.set_span(*into_access, span);

@@ -168,7 +168,7 @@ fn round_trip_checked_by_python() {
 }
 
 #[test]
-fn what_csv_cannot_hold_is_refused() {
+fn a_nested_value_is_json_and_an_error_value_is_refused() {
     let int = primitive(&PrimitiveType::new("int"));
     let dir = dir("refused");
     let path = dir.join("x.csv");
@@ -177,15 +177,27 @@ fn what_csv_cannot_hold_is_refused() {
             .create(Options::at(path.to_str().unwrap()))
             .unwrap()
     };
-    let nested = list(NqlType::structure(
-        vec![field("a", list(int.clone()))],
+    let inner = NqlType::structure(vec![field("n", int.clone())], false);
+    let row = NqlType::structure(
+        vec![field("a", list(int.clone())), field("s", inner)],
         false,
-    ));
-    assert_eq!(
-        create().begin(&nested).unwrap_err().0,
-        "CSV cannot hold field 'a', a list(int)"
     );
-    assert!(create().begin(&list(list(int.clone()))).is_err());
+    let mut writer = create();
+    writer.begin(&list(row)).unwrap();
+    let one = Value::List(vec![Value::Int(1), Value::Int(2)]);
+    let two = Value::Struct(vec![Value::Int(3)]);
+    writer
+        .write(vec![
+            Value::Struct(vec![one, two]),
+            Value::Struct(vec![Value::List(Vec::new()), Value::Null]),
+        ])
+        .unwrap();
+    writer.finish().unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "a,s\n\"[1,2]\",\"{\"\"n\"\":3}\"\n[],\n"
+    );
+    std::fs::remove_file(&path).unwrap();
     let mut writer = create();
     writer.begin(&list(int)).unwrap();
     let message = writer

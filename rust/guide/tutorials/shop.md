@@ -183,7 +183,7 @@ Farid Haddad        0
 A table-shaped report groups instead:
 
 ```console
-$ nq 'group(order_items, by: {category: product.category}, into: {units: sum(quantity), revenue: sum(it.(quantity * product.price))})' shop.db -t table
+$ nq 'group(order_items, by: {product.category}, into: {units: sum(quantity), revenue: sum(it.(quantity * product.price))})' shop.db -t table
 category   units  revenue
 ─────────  ─────  ───────
 coffee        15   236.25
@@ -197,7 +197,7 @@ tea           10    61.50
 
 ```console
 $ nq explain 'orders[status = "paid"].{id, who: customer.name}' shop.db
-read    orders: SELECT t."id" AS c0, t."customer_id" AS c1, t."status" AS c2 FROM "orders" AS t WHERE (((t."status" COLLATE BINARY = ?1)) OR nql_error_text(t."status")) ORDER BY t."id", t._rowid_
+read    orders: SELECT t."id" AS c0, t."customer_id" AS c1, t."status" AS c2 FROM "orders" AS t WHERE ((t."status" COLLATE BINARY = ?1) OR nql_error_text(t."status")) ORDER BY t."id", t._rowid_
 filter  status = "paid"
 read    customer of orders: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT k.ord AS nq_key, t."name" AS c0 FROM k JOIN "customers" AS t ON t."id" = k.k0 ORDER BY k.ord, t."id", t._rowid_
 ```

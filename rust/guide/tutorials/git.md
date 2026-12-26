@@ -192,7 +192,7 @@ links:
 With it, a query needs no input, and a tag has deploys:
 
 ```console
-$ nq 'repo.tags.{name, summary: commit.summary, production: deploys[env = "production"].{at, ok}}'
+$ nq 'repo.tags.{name, commit.summary, production: deploys[env = "production"].{at, ok}}'
 [
   {"name": "v0.1.0", "summary": "Test the slugs", "production": []},
   {

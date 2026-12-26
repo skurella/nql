@@ -30,6 +30,19 @@ nq packages [NAME]              the packages, their options and types
 nq functions [NAME]             the functions, each with an example
 nq repl [INPUT…]                a prompt (also `nq` alone)
 nq serve [INPUT…]               answer queries from psql and HTTP
+nq LOCATION                     show a file, or what a database holds
+```
+
+A location alone is shown: a file by its content, a database, repository or directory by
+its schema.
+
+```console
+$ nq orders.json
+...
+$ nq shop.db
+it, shop
+  customers    → list(customers)
+  ...
 ```
 
 ## Inputs
@@ -74,7 +87,7 @@ $ nq 'orders.id' orders.json
 ```
 
 `-` is standard input. With no input, what you pipe in is `it`; it is read only where the
-query names what nothing else has:
+query names what nothing else has, and beside an `nq.yaml` only where it says `it`:
 
 ```console
 $ echo '{"name": "Ada"}' | nq --no-config 'name'
@@ -216,7 +229,7 @@ left to do in memory. `--full` shows the whole plan, with every type.
 
 ```console
 $ nq explain 'orders[status = "paid"].{id, total: sum(order_items.(quantity * product.price))}' shop.db
-read       orders: SELECT t."id" AS c0, t."status" AS c1 FROM "orders" AS t WHERE (((t."status" COLLATE BINARY = ?1)) OR nql_error_text(t."status")) ORDER BY t."id", t._rowid_
+read       orders: SELECT t."id" AS c0, t."status" AS c1 FROM "orders" AS t WHERE ((t."status" COLLATE BINARY = ?1) OR nql_error_text(t."status")) ORDER BY t."id", t._rowid_
 filter     status = "paid"
 read       order_items of orders: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT k.ord AS nq_key, t."product_id" AS c0, t."quantity" AS c1 FROM k JOIN "order_items" AS t ON t."order_id" = k.k0 ORDER BY k.ord, t."order_id", t."product_id", t._rowid_
 read       product of order_items: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT k.ord AS nq_key, t."price" AS c0 FROM k JOIN "products" AS t ON t."id" = k.k0 ORDER BY k.ord, t."id", t._rowid_

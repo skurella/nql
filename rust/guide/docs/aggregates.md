@@ -155,7 +155,7 @@ $ nq 'group(customers, by: {country}).{country, names: value.name}' shop.db
 To compute on each row inside `into:`, loop over `it`:
 
 ```console
-$ nq 'group(order_items, by: {category: product.category}, into: {sales: sum(it.(quantity * product.price))})' shop.db
+$ nq 'group(order_items, by: {product.category}, into: {sales: sum(it.(quantity * product.price))})' shop.db
 [
   {"category": "coffee", "sales": 236.25},
   {"category": "equipment", "sales": 271.00},

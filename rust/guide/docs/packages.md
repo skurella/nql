@@ -287,7 +287,7 @@ fn main() -> std::result::Result<(), nql::session::Error> {
 ## Writers
 
 A writer takes a query's result. It is told the type first, so it can refuse, as
-CSV refuses a nested list, before anything runs. Then batches of rows, then
+Parquet refuses a result that is no list, before anything runs. Then batches of rows, then
 `finish`, or `abort` when the query failed.
 
 ```rust ignore

@@ -62,6 +62,17 @@ pub struct Lookup {
 }
 
 impl Lookup {
+    /// `edit` on each node it reads.
+    pub(crate) fn for_each_child(&mut self, edit: &mut dyn FnMut(&mut NodeId)) {
+        match &mut self.list {
+            LookupList::Node(node) => edit(node),
+            LookupList::Scan { .. } => {}
+            LookupList::Link { producer, .. } => edit(producer),
+        }
+        edit(&mut self.rows);
+        self.keys.iter_mut().for_each(|key| edit(&mut key.value));
+    }
+
     /// The nodes it reads: each with the name of its role.
     pub fn children(&self) -> Vec<(&'static str, NodeId)> {
         let list = match &self.list {

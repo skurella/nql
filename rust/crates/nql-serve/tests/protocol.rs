@@ -205,3 +205,53 @@ fn another_address_than_loopback_takes_a_password() {
     );
     assert!(allowed.is_ok());
 }
+
+/// Asks for a large result and reads none of it.
+fn stuck(address: std::net::SocketAddr) -> Raw {
+    let mut client = Raw::connect(address);
+    client.query("endless");
+    client
+}
+
+#[test]
+fn a_client_that_stops_reading_gives_up_its_place() {
+    let server = start_with(
+        10,
+        ServeOptions {
+            max_connections: 2,
+            client_timeout: Duration::from_secs(1),
+            ..ServeOptions::default()
+        },
+    );
+    let _clients = [stuck(server.address), stuck(server.address)];
+    thread::sleep(Duration::from_secs(4));
+    let mut client = Raw::connect(server.address);
+    client.query("[1]");
+    assert_eq!(client.result().0, "TDC");
+}
+
+#[test]
+fn a_startup_has_a_deadline() {
+    use std::io::{Read as _, Write as _};
+    let server = start_with(
+        5,
+        ServeOptions {
+            client_timeout: Duration::from_secs(1),
+            ..ServeOptions::default()
+        },
+    );
+    let mut slow = std::net::TcpStream::connect(server.address).expect("a connection");
+    // A byte now and then does not put the deadline off.
+    for _ in 0..8 {
+        let _ = slow.write_all(&[0]);
+        thread::sleep(Duration::from_millis(300));
+    }
+    slow.set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("a timeout");
+    assert!(matches!(slow.read(&mut [0]), Ok(0) | Err(_)));
+    // One that has started may stay silent.
+    let mut idle = Raw::connect(server.address);
+    thread::sleep(Duration::from_secs(2));
+    idle.query("[1]");
+    assert_eq!(idle.result().0, "TDC");
+}

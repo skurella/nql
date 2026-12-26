@@ -31,8 +31,12 @@
 //!   network sends its rows in the clear.
 //! * `SET`, `BEGIN`, `COMMIT`, `SHOW`, `SELECT version()` and the like get fixed
 //!   answers, and there are no transactions: each query reads the sources anew.
-//! * Of the catalog, only psql's `\dt` (and `\d` with no name) is answered.
+//! * Of the catalog, psql's `\dt`, `\d` and `\d name` are answered, and plain
+//!   queries of `information_schema.tables` and `.columns`.
+//! * A client that does not finish its startup or request, or takes nothing of
+//!   a result, for [`ServeOptions::client_timeout`] is dropped.
 
+mod catalog;
 mod columns;
 mod compat;
 mod connection;
@@ -42,5 +46,6 @@ mod http;
 mod protocol;
 mod scram;
 mod server;
+mod socket;
 
 pub use server::{serve, Error, ServeOptions, Server, ShutdownHandle};

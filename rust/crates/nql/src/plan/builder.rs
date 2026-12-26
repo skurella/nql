@@ -92,6 +92,26 @@ fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {
     NqlError::new(ErrorKind::Annotation, message, span)
 }
 
+/// Where a `[…]` that wanted a list follows `.{…}`, says what it applies to.
+fn of_a_projection(error: NqlError, operand: &Expression) -> NqlError {
+    fn projected(expression: &Expression) -> bool {
+        match expression {
+            Expression::StructProjection(_) => true,
+            Expression::Dot(dot) => projected(&dot.body),
+            Expression::Bracket(bracket) => projected(&bracket.operand),
+            _ => false,
+        }
+    }
+    match projected(operand) {
+        true => error.with_note(
+            "[…] applies to what .{…} gives for each element, one struct; \
+             for the list, write (xs.{…})[…]"
+                .to_string(),
+        ),
+        false => error,
+    }
+}
+
 fn unsupported_error(message: impl Into<String>, span: Span) -> NqlError {
     NqlError::new(ErrorKind::Unsupported, message, span)
 }
@@ -183,6 +203,28 @@ impl Built {
     /// The type of a built AST node: its node's output type.
     pub fn type_of(&self, id: AstId) -> &NqlType {
         self.plan.ty(self.lqp_of(id))
+    }
+
+    /// The nodes the text is shown by: each built for an AST node.
+    pub(crate) fn named_nodes(&self) -> Vec<NodeId> {
+        let mut nodes: Vec<NodeId> = self.built.values().copied().collect();
+        nodes.sort_unstable();
+        nodes
+    }
+
+    /// Takes a rewritten plan, `new_of` giving each node's place in it.
+    pub(crate) fn replace(
+        &mut self,
+        plan: Plan,
+        spans: Vec<Option<Span>>,
+        new_of: &HashMap<NodeId, NodeId>,
+    ) {
+        self.root = new_of[&self.root];
+        for node in self.built.values_mut() {
+            *node = new_of[node];
+        }
+        self.plan = plan;
+        self.spans = spans;
     }
 
     /// The query text a node came from, if this builder built it.
@@ -471,10 +513,11 @@ impl<'a> Builder<'a> {
 
         // The operand must be a list in each row of `K`.
         if list_depth(self.ty(operand)) <= context_depth {
-            return Err(annotation_error(
+            let error = annotation_error(
                 "filter requires a list, but what it follows is a single value",
                 node.operand.span(),
-            ));
+            );
+            return Err(of_a_projection(error, &node.operand));
         }
 
         // An int that does not read the element is an index.
@@ -585,10 +628,11 @@ impl<'a> Builder<'a> {
         let depth = scope.context().cardinality().len();
         let one_dynamic = self.is_one_dynamic(operand, scope);
         if list_depth(self.ty(operand)) <= depth && !one_dynamic {
-            return Err(annotation_error(
+            let error = annotation_error(
                 "a slice requires a list, but what it follows is a single value",
                 node.operand.span(),
-            ));
+            );
+            return Err(of_a_projection(error, &node.operand));
         }
 
         // The bounds, one value per row of `K` each.
@@ -1769,7 +1813,8 @@ impl<'a> Builder<'a> {
                         return Err(annotation_error(
                             format!("duplicate field {}", py_repr_str(&named.name)),
                             named.span,
-                        ));
+                        )
+                        .with_also(spans.get(&named.name).copied()));
                     }
                     let node = self.visit(&named.expr, &field_scope)?;
                     self.add_field(

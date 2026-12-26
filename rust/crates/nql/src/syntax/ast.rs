@@ -666,35 +666,56 @@ impl Expression {
 }
 
 /// The field name a keyless field takes from `expr`, or `None` if it
-/// implies none: `a` is `a`; `x.{...}`, `x[p]`, `x!` and `x::T` keep the name
-/// of `x`.
-/// Anything else names nothing, including a field step `x.b` and `it`.
+/// implies none: `a` is `a` and a path takes its last step's name, so `a.b.c`
+/// is `c`; `x.{...}`, `x[p]`, `x!` and `x::T` keep the name of `x`.
+/// Anything else names nothing, `it` included.
 pub fn implied_name(expr: &Expression) -> Option<&str> {
+    let named = |name: &&str| *name != IT;
     match expr {
-        Expression::NameRef(n) => (n.name != IT).then_some(n.name.as_str()),
+        Expression::NameRef(n) => Some(n.name.as_str()).filter(named),
+        Expression::FieldAccess(f) => Some(f.name.as_str()).filter(named),
         Expression::AssertPresent(a) => implied_name(&a.operand),
         Expression::Bracket(b) => implied_name(&b.operand),
         Expression::Cast(c) => implied_name(&c.operand),
         Expression::Slice(s) => implied_name(&s.operand),
-        Expression::Dot(d) if keeps_name(&d.body) => implied_name(&d.source),
+        Expression::Dot(d) => match step_name(&d.body) {
+            StepName::Kept => implied_name(&d.source),
+            StepName::Field(name) => Some(name).filter(named),
+            StepName::Lost => None,
+        },
         _ => None,
     }
 }
 
-/// Whether a dot's body keeps the name of what it follows: struct
-/// projections and brackets do, and so does a dot whose source and body
-/// both keep it.
-fn keeps_name(body: &Expression) -> bool {
+/// What a dot's body does to the name of what it follows.
+enum StepName<'a> {
+    /// Struct projections and brackets keep it.
+    Kept,
+    /// A field step gives its own.
+    Field(&'a str),
+    /// A value projection gives none.
+    Lost,
+}
+
+fn step_name(body: &Expression) -> StepName<'_> {
     match body {
-        Expression::StructProjection(_) => true,
-        Expression::FieldAccess(_) | Expression::ValueProjection(_) => false,
-        Expression::Bracket(b) => keeps_name(&b.operand),
-        Expression::Slice(s) => keeps_name(&s.operand),
-        Expression::Dot(d) => keeps_name(&d.source) && keeps_name(&d.body),
+        Expression::StructProjection(_) => StepName::Kept,
+        Expression::FieldAccess(f) => StepName::Field(&f.name),
+        Expression::ValueProjection(_) => StepName::Lost,
+        Expression::Bracket(b) => step_name(&b.operand),
+        Expression::Slice(s) => step_name(&s.operand),
+        Expression::AssertPresent(a) => step_name(&a.operand),
+        Expression::Cast(c) => step_name(&c.operand),
+        Expression::Dot(d) => match step_name(&d.body) {
+            StepName::Kept => step_name(&d.source),
+            name => name,
+        },
         // The depth limit replaces a too deep body by a placeholder leaf (an
         // int literal); the error recorded for it comes first, so the name no
         // longer matters.
-        Expression::Literal(l) if l.form == LiteralForm::Int && l.value == Value::Int(0) => false,
+        Expression::Literal(l) if l.form == LiteralForm::Int && l.value == Value::Int(0) => {
+            StepName::Lost
+        }
         _ => panic!("a dot's body is made of steps, brackets and dots, not {body:?}"),
     }
 }

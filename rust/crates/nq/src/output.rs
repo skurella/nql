@@ -182,7 +182,11 @@ fn raw_value(ty: &NqlType, value: &Value) -> String {
     }
 }
 
-fn raw(prepared: &Prepared, run: &Run, out: &mut dyn Write) -> Result<()> {
+fn raw(prepared: &Prepared, run: &Run, terminal: bool, out: &mut dyn Write) -> Result<()> {
+    let shown = |text: String| match terminal {
+        true => table::visible(&text),
+        false => text,
+    };
     let result = rows(prepared.ty());
     each(prepared, run, |batch| {
         for row in batch {
@@ -194,10 +198,10 @@ fn raw(prepared: &Prepared, run: &Run, out: &mut dyn Write) -> Result<()> {
                         _ => dynamic_type(true),
                     };
                     for value in items {
-                        writeln!(out, "{}", raw_value(&item, value))?;
+                        writeln!(out, "{}", shown(raw_value(&item, value)))?;
                     }
                 }
-                value => writeln!(out, "{}", raw_value(result.ty, value))?,
+                value => writeln!(out, "{}", shown(raw_value(result.ty, value)))?,
             }
         }
         out.flush()?;
@@ -278,16 +282,7 @@ fn csv(session: &Session, prepared: &Prepared, run: &Run) -> Result<()> {
         if error.0.contains("Broken pipe") {
             return Failure::from(io::Error::from(io::ErrorKind::BrokenPipe));
         }
-        let mut message = error.0;
-        let nested = [
-            "CSV cannot hold",
-            "cannot write a struct",
-            "cannot write a list",
-        ];
-        if nested.iter().any(|start| message.starts_with(start)) {
-            message.push_str("\nCSV has one value per cell: pick scalar fields, or use -t ndjson");
-        }
-        Failure::source(message)
+        Failure::source(error.0)
     })
 }
 
@@ -298,12 +293,13 @@ pub fn lines(
     paint: Paint,
     run: &Run,
     width: Option<usize>,
+    terminal: bool,
     out: &mut dyn Write,
 ) -> Result<()> {
     match format {
         Format::Json => json(prepared, paint, run, out)?,
         Format::Ndjson => ndjson(prepared, run, out)?,
-        Format::Raw => raw(prepared, run, out)?,
+        Format::Raw => raw(prepared, run, terminal, out)?,
         // A table's cells cannot show rows that are lists.
         Format::Table if matches!(rows(prepared.ty()).ty.kind, Kind::List(_)) => {
             eprintln!("note: the rows are lists, which a table cannot show; this is JSON");
@@ -311,7 +307,7 @@ pub fn lines(
         }
         Format::Table => {
             let (ty, all, is_list) = collect(prepared, run)?;
-            table::write(out, &ty, &all, is_list, paint, width)?;
+            table::write(out, &ty, &all, is_list, paint, width, terminal)?;
         }
         Format::Csv => unreachable!("the CSV package writes"),
     }
@@ -351,7 +347,7 @@ pub fn print(
         .then(terminal_size::terminal_size)
         .flatten()
         .map(|(width, _)| usize::from(width.0));
-    lines(prepared, format, paint, run, width, &mut out)?;
+    lines(prepared, format, paint, run, width, terminal, &mut out)?;
     out.flush()?;
     Ok(())
 }

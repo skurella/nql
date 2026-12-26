@@ -9,6 +9,7 @@ pub mod dynamic;
 pub mod format;
 pub mod functions;
 pub(crate) mod keys;
+pub mod lifts;
 pub mod lookup;
 pub mod node;
 pub mod scope;

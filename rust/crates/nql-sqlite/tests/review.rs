@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use nql::package::prelude::*;
+use nql::package::Aggregation;
 use nql::session::Session;
 
 fn file(name: &str, sql: &str) -> PathBuf {
@@ -452,4 +453,136 @@ fn utf16_compares_no_texts_by_order() {
         assert_eq!(link.reader.accept(&request), Accept::No, "{name}");
     }
     drop(session);
+}
+
+/// A later filter raises nothing for a row that an earlier one drops.
+#[test]
+fn a_chained_filter_sees_only_what_is_left() {
+    let path = file(
+        "chain",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, k INTEGER);
+         INSERT INTO t VALUES (1, 1), (2, 2), (3, 'zz');
+         CREATE TABLE u (id INTEGER PRIMARY KEY, k INTEGER NOT NULL);
+         INSERT INTO u VALUES (1, 1), (2, 2), (3, 'zz');",
+    );
+    both(
+        &path,
+        &[
+            ("t[id < 3][k = 1].id", "[1]"),
+            ("u[id < 3][k = 1].id", "[1]"),
+            ("count(u[id < 3][k = 1])", "1"),
+            // `false and error` is false, whichever side is which.
+            ("u[id < 3 and k = 1].id", "[1]"),
+            ("u[k = 1 and id < 3].id", "[1]"),
+            (
+                "u[k = 1 and id > 0].id",
+                "error: u.k: 'zz' is not an integer",
+            ),
+        ],
+    );
+}
+
+/// An aggregate request as the plan would offer it, over the table `t`.
+fn fold(t: &Source, function: &str, operand: RowExpr, ty: &str, empty: Value) -> Value {
+    let request = Request {
+        aggregate: Some(vec![Aggregation {
+            name: function.to_string(),
+            function: function.into(),
+            operand: Some(operand),
+            ty: PrimitiveType::new(ty),
+            empty,
+        }]),
+        ..Request::default()
+    };
+    assert_eq!(t.reader.accept(&request), Accept::Exactly, "{function}");
+    let rows = t.reader.read(&[Vec::new()], &request, &Run::new()).unwrap();
+    let Value::Struct(mut values) = rows.collect_rows().unwrap().remove(0) else {
+        panic!("a struct")
+    };
+    values.remove(0)
+}
+
+#[test]
+fn aggregates_skip_nulls() {
+    let path = file(
+        "nulls",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER, b BOOLEAN);
+         INSERT INTO t VALUES (1, 4, 1), (2, NULL, NULL), (3, 6, 0);
+         CREATE TABLE none (id INTEGER PRIMARY KEY, n INTEGER, b BOOLEAN);
+         CREATE TABLE odd (id INTEGER PRIMARY KEY, b BOOLEAN);
+         INSERT INTO odd VALUES (1, 1), (2, 'x'), (3, 0);
+         CREATE TABLE bad (id INTEGER PRIMARY KEY, b BOOLEAN);
+         INSERT INTO bad VALUES (1, 0), (2, 7);",
+    );
+    let database = nql_sqlite::package()
+        .open(Options::at(path.to_str().unwrap()), &Context::none())
+        .unwrap();
+    let table = |name: &str| {
+        let link = database.ty.kind.as_struct().unwrap().link(name).unwrap();
+        Source {
+            ty: link.ty.clone(),
+            reader: link.reader.clone(),
+        }
+    };
+    let field = |name: &str, ty: &str| {
+        let ty = match ty {
+            "bool" => PrimitiveType::bool(),
+            _ => {
+                let t = table("t");
+                let record = nql::types::ty::struct_element(&t.ty);
+                record.fields[1].ty.kind.as_primitive().unwrap().clone()
+            }
+        };
+        RowExpr::Field(name.to_string(), ty)
+    };
+    let (n, b) = (field("n", "int"), field("b", "bool"));
+    let t = table("t");
+    assert_eq!(
+        fold(&t, "sum", n.clone(), "int", Value::Int(0)),
+        Value::Int(10)
+    );
+    assert_eq!(
+        fold(&t, "min", n.clone(), "int", Value::Null),
+        Value::Int(4)
+    );
+    assert_eq!(
+        fold(&t, "any", b.clone(), "bool", Value::Bool(false)),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        fold(&t, "all", b.clone(), "bool", Value::Bool(true)),
+        Value::Bool(false)
+    );
+    let none = table("none");
+    assert_eq!(
+        fold(&none, "sum", n.clone(), "int", Value::Int(0)),
+        Value::Int(0)
+    );
+    assert_eq!(fold(&none, "max", n, "int", Value::Null), Value::Null);
+    assert_eq!(
+        fold(&none, "any", b.clone(), "bool", Value::Bool(false)),
+        Value::Bool(false)
+    );
+    assert_eq!(
+        fold(&none, "all", b.clone(), "bool", Value::Bool(true)),
+        Value::Bool(true)
+    );
+    // A deciding element decides over an error.
+    let odd = table("odd");
+    assert_eq!(
+        fold(&odd, "any", b.clone(), "bool", Value::Bool(false)),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        fold(&odd, "all", b.clone(), "bool", Value::Bool(true)),
+        Value::Bool(false)
+    );
+    let bad = table("bad");
+    for (function, empty) in [("any", false), ("all", true)] {
+        let found = fold(&bad, function, b.clone(), "bool", Value::Bool(empty));
+        match function {
+            "all" => assert_eq!(found, Value::Bool(false)),
+            _ => assert!(matches!(found, Value::Error(_)), "{found:?}"),
+        }
+    }
 }

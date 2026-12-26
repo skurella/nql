@@ -288,7 +288,12 @@ fn column(ty: ColumnType, typed: bool, view: bool, utf8: bool) -> SqlColumn {
         ),
         T::Boolean => SqlColumn::plain(SqlKind::Bool, "INTEGER"),
         T::Real => SqlColumn::plain(SqlKind::Float, "REAL"),
-        T::Numeric => SqlColumn::plain(SqlKind::Decimal { bounded: true }, "NUMERIC"),
+        T::Numeric => SqlColumn::plain(
+            SqlKind::Decimal {
+                precision: Some(38),
+            },
+            "NUMERIC",
+        ),
         T::Blob => SqlColumn::plain(SqlKind::Bytes, "BLOB"),
         T::Text | T::Label | T::Time => SqlColumn::plain(SqlKind::Text, "TEXT"),
         T::Date => SqlColumn::plain(SqlKind::Date, "TEXT"),

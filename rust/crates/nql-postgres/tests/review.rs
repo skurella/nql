@@ -3,6 +3,7 @@
 mod support;
 
 use nql::package::prelude::*;
+use nql::package::Aggregation;
 use nql::session::Session;
 use support::{table, TestDatabase};
 
@@ -333,4 +334,83 @@ fn messages_say_where() {
             assert!(found.contains("'nql_test_absent' on localhost:"), "{found}");
         }
     }
+}
+
+#[test]
+fn a_chained_filter_sees_only_what_is_left() {
+    let sql = "CREATE TABLE t (id int PRIMARY KEY, at timestamp NOT NULL);
+               INSERT INTO t VALUES (1, '2024-01-01'), (2, '2024-01-02'),
+                 (3, '2024-01-01'), (4, 'infinity');";
+    let Some(db) = TestDatabase::new("chain", sql) else {
+        return;
+    };
+    both(
+        &db,
+        &[
+            (r#"t[id != 4][at = "2024-01-01"].id"#, "[1,3]"),
+            (r#"count(t[id != 4][at = "2024-01-01"])"#, "2"),
+            (r#"t[id != 4 and at = "2024-01-01"].id"#, "[1,3]"),
+            (r#"t[at = "2024-01-01" and id != 4].id"#, "[1,3]"),
+            (
+                r#"t[at = "2024-01-01"].id"#,
+                "error: t.at: infinity is not a timestamp",
+            ),
+        ],
+    );
+}
+
+/// Floats order in Postgres as in NQL, NaN after every number, so that a sort,
+/// `min` and `max` are pushed.
+#[test]
+fn floats_are_ordered_with_nan_last() {
+    let sql = "CREATE TABLE t (id int PRIMARY KEY, f float8, g float4 NOT NULL);
+        INSERT INTO t VALUES (1, 'NaN', 1.5), (2, 'Infinity', 'NaN'), (3, -1, '-Infinity'),
+          (4, NULL, 0), (5, 'NaN', 2);";
+    let Some(db) = TestDatabase::new("floats", sql) else {
+        return;
+    };
+    both(
+        &db,
+        &[
+            ("sort(t, by: {f}).id", "[3,2,1,5,4]"),
+            ("sort(t, by: {f: desc(f)}).id", "[4,1,5,2,3]"),
+            ("sort(t, by: {g})[:2].id", "[3,4]"),
+            ("max(t.g)", r#""NaN""#),
+            ("min(t.g)", r#""-inf""#),
+        ],
+    );
+    let session = session(&db, true);
+    let plan = session.prepare("sort(t, by: {f}).id").unwrap().explain();
+    assert!(plan.contains("ORDER BY t.\"f\" ASC NULLS LAST"), "{plan}");
+}
+
+/// NQL rounds a decimal sum that 38 digits do not hold, one addition at a
+/// time, so only a column whose sums cannot need that is summed by Postgres.
+#[test]
+fn only_sums_that_cannot_round_are_pushed() {
+    let sql = "CREATE TABLE t (id int PRIMARY KEY, wide numeric, money numeric(10,2));
+               INSERT INTO t VALUES (1, 99999999999999999999999999999999999999, 1.50),
+                 (2, 0.5, NULL), (3, 1, 2);";
+    let Some(db) = TestDatabase::new("sums", sql) else {
+        return;
+    };
+    both(&db, &[("sum(t.money)", "3.50")]);
+    let t = table(&db.open(), "t");
+    let record = nql::types::ty::struct_element(&t.ty);
+    let accept = |name: &str| {
+        let field = record.fields.iter().find(|f| f.name == name).unwrap();
+        let ty = field.ty.kind.as_primitive().unwrap().clone();
+        t.reader.accept(&Request {
+            aggregate: Some(vec![Aggregation {
+                name: "sum".to_string(),
+                function: "sum".into(),
+                operand: Some(RowExpr::Field(name.to_string(), ty)),
+                ty: PrimitiveType::new("decimal"),
+                empty: Value::Int(0),
+            }]),
+            ..Request::default()
+        })
+    };
+    assert_eq!(accept("wide"), Accept::No);
+    assert_eq!(accept("money"), Accept::Exactly);
 }

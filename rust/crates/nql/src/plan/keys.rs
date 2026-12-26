@@ -38,7 +38,7 @@ pub(crate) fn converted(key: &Value, field: &PrimitiveType) -> Option<Value> {
         (Domain::Integer { .. }, Value::Float(x)) => {
             // Past 2^53 a float equals several ints.
             let integral = x.fract() == 0.0 && x.abs() < 9_007_199_254_740_992.0;
-            integral.then(|| Value::Int(*x as i64))?
+            integral.then_some(Value::Int(*x as i64))?
         }
         (Domain::Integer { .. }, Value::Decimal(d)) => {
             let n = i64::try_from(d.to_i128()?).ok()?;
@@ -60,7 +60,7 @@ pub(crate) fn converted(key: &Value, field: &PrimitiveType) -> Option<Value> {
         (Domain::Decimal { .. }, Value::Int(n)) => Value::Decimal(Decimal::from(*n)),
         (Domain::Date, Value::Timestamp(t)) => {
             let midnight = t.secs.rem_euclid(86_400) == 0 && t.nanos == 0;
-            midnight.then(|| Value::Date(t.secs.div_euclid(86_400) as i32))?
+            midnight.then_some(Value::Date(t.secs.div_euclid(86_400) as i32))?
         }
         (Domain::Timestamp { .. }, Value::Date(days)) => {
             Value::Timestamp(Timestamp::from_date(*days))

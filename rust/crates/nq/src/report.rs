@@ -4,7 +4,6 @@
 use std::path::Path;
 
 use nql::session::{Error, ErrorKind};
-use nql::syntax::error_format::format_snippet;
 use nql::syntax::span::Span;
 
 use crate::failure::Failure;
@@ -112,8 +111,14 @@ fn notes(workspace: &Workspace, query: &str, error: &Error) -> Vec<String> {
             let label = if scope { "names here" } else { "fields here" };
             notes.push(format!("{label}: {}", list(name, &names)));
         }
+        if scope && name == "null" {
+            notes
+                .push("there is no null literal: has_value(x) says whether x is there".to_string());
+        }
         if scope && workspace.has_inputs() && is_piped() {
             notes.push("standard input is read where it is an input, written -".to_string());
+        } else if scope && workspace.has_config() && is_piped() {
+            notes.push("standard input is read as it, or written -".to_string());
         }
         if scope && workspace.session.functions().function(name).is_some() {
             notes.push(format!("'{name}' is a function, called as {name}(…)"));
@@ -160,24 +165,33 @@ fn notes(workspace: &Workspace, query: &str, error: &Error) -> Vec<String> {
 }
 
 /// An error inside a configured query, reported where it is: in its own text.
-fn in_named(workspace: &Workspace, error: &Error) -> Option<Failure> {
+/// `seen` are the queries on the way, which may name each other.
+fn in_named(workspace: &Workspace, error: &Error, seen: &mut Vec<String>) -> Option<Failure> {
     let name = error
         .message
         .strip_prefix("in query '")?
         .split('\'')
         .next()?;
+    if seen.iter().any(|other| other == name) {
+        return None;
+    }
+    seen.push(name.to_string());
     let config = workspace.config.as_ref()?;
     let entry = config.queries.get(name)?;
     let inner = workspace.session.prepare(&entry.value).err()?;
     let code = Failure::code_of(&inner);
-    let inner = failure(workspace, &entry.value, inner);
+    let inner = described(workspace, &entry.value, inner, seen);
     let mut outer = config.fail(entry.line, &format!("queries.{name}"), inner.message);
     outer.code = code;
     Some(outer)
 }
 
 pub fn failure(workspace: &Workspace, query: &str, error: Error) -> Failure {
-    if let Some(failure) = in_named(workspace, &error) {
+    described(workspace, query, error, &mut Vec::new())
+}
+
+fn described(workspace: &Workspace, query: &str, error: Error, seen: &mut Vec<String>) -> Failure {
+    if let Some(failure) = in_named(workspace, &error, seen) {
         return failure;
     }
     let mut message = error.message.clone();
@@ -185,9 +199,8 @@ pub fn failure(workspace: &Workspace, query: &str, error: Error) -> Failure {
         message.push('\n');
         message.push_str(&note);
     }
-    if let (Some(span), Some(source)) = (error.span, &error.source) {
+    if let Some(snippet) = error.snippet() {
         message.push_str("\n\n");
-        let snippet = format_snippet(span, source);
         message.push_str(&snippet.replace(" (empty span)", ""));
     }
     if Path::new(query).is_file() {

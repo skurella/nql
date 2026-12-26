@@ -4,6 +4,7 @@ mod common;
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
+use std::time::Duration;
 
 use common::{start_with, Running};
 use nql_serve::ServeOptions;
@@ -99,4 +100,45 @@ fn who_may_ask() {
     // `user:secret`.
     let basic = format!("{POST}\r\nAuthorization: Basic dXNlcjpzZWNyZXQ=");
     assert!(ask(http, &basic, "1").starts_with("HTTP/1.1 200"));
+}
+
+#[test]
+fn clients_that_stop_reading_give_up_their_places() {
+    let running = start_with(
+        3,
+        ServeOptions {
+            http: Some("127.0.0.1:0".parse().expect("an address")),
+            max_connections: 4,
+            client_timeout: Duration::from_secs(1),
+            ..ServeOptions::default()
+        },
+    );
+    let http = running.http.expect("http");
+    let _stuck: Vec<TcpStream> = (0..4)
+        .map(|_| {
+            let mut stream = TcpStream::connect(http).expect("a connection");
+            let request = format!("{POST}\r\nContent-Length: 7\r\n\r\nendless");
+            stream.write_all(request.as_bytes()).expect("written");
+            stream
+        })
+        .collect();
+    std::thread::sleep(Duration::from_secs(4));
+    assert!(ask(http, POST, "1").starts_with("HTTP/1.1 200"));
+}
+
+#[test]
+fn a_page_of_another_origin_may_not_ask() {
+    let running = server(None);
+    let http = running.http.expect("http");
+    for header in [
+        "Origin: http://evil.example",
+        "Origin: null",
+        "Origin: http://localhost:3000",
+        "Sec-Fetch-Site: cross-site",
+    ] {
+        let response = ask(http, &format!("{POST}\r\n{header}"), "1");
+        assert!(response.starts_with("HTTP/1.1 403"), "{header}: {response}");
+    }
+    let own = format!("{POST}\r\nOrigin: http://localhost\r\nSec-Fetch-Site: same-origin");
+    assert!(ask(http, &own, "1").starts_with("HTTP/1.1 200"));
 }
