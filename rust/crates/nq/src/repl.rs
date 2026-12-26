@@ -88,7 +88,8 @@ impl State {
                 if rest.is_empty() {
                     return Err(needs("a query"));
                 }
-                print!("{}", self.workspace.prepare(rest)?.explain_reads());
+                let prepared = self.workspace.prepare(rest)?;
+                print!("{}", crate::explain::explain(&prepared, rest, self.paint));
             }
             ":let" => {
                 let (name, query) = rest

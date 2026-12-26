@@ -12,12 +12,15 @@ usage:
   nq explain QUERY [INPUT…]       the plan, with what each source is asked to do
   nq packages [NAME]              the packages, their options and types
   nq functions [NAME]             the functions, each with an example
+  nq serve [INPUT…]               answer queries over the Postgres protocol
   nq repl [INPUT…]                an interactive prompt (also `nq` alone)
 
 INPUT is a path, `-` for standard input, or a URL: app.ndjson, .  (a git
 repository), shop.db, postgres://localhost/shop. `name=INPUT` names it,
 `package:INPUT` says how to read it, `?option=value` or -O sets its options.
 One unnamed input is `it`.
+
+serve asks every client for the password NQ_PASSWORD, where it is set.
 
 options:
   -o, --output OUTPUT       write the result there: out.parquet, a sink of nq.yaml
@@ -31,6 +34,9 @@ options:
       --time                say where the time went
       --config FILE         use this nq.yaml
       --no-config           use no nq.yaml
+      --full                explain: the whole plan, with every type
+      --listen ADDR         serve: where to listen (127.0.0.1:5433)
+      --http ADDR           serve: answer HTTP there too
       --color WHEN          auto (default), always, never
   -h, --help                this help
   -V, --version             the version
@@ -43,6 +49,7 @@ pub enum Command {
     Query,
     Schema,
     Explain,
+    Serve,
     Packages,
     Functions,
     Repl,
@@ -123,6 +130,9 @@ pub struct Args {
     pub time: bool,
     pub config: Config,
     pub color: Color,
+    pub full: bool,
+    pub listen: Option<String>,
+    pub http: Option<String>,
 }
 
 pub fn is_name(text: &str) -> bool {
@@ -169,6 +179,9 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
         time: false,
         config: Config::Discover,
         color: Color::Auto,
+        full: false,
+        listen: None,
+        http: None,
     };
     let mut positional: Vec<String> = Vec::new();
     // The options of each positional argument, and of the output where `-o`
@@ -247,6 +260,9 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
             }
             "--no-config" => args.config = Config::None,
             "--type" => args.show_type = true,
+            "--full" => args.full = true,
+            "--listen" => args.listen = Some(value()?),
+            "--http" => args.http = Some(value()?),
             "--follow" => args.follow = true,
             "--time" => args.time = true,
             "-h" | "--help" => args.command = Command::Help,
@@ -274,9 +290,7 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
         Some("functions") => Command::Functions,
         Some("repl") => Command::Repl,
         Some("help") => Command::Help,
-        Some("serve") => {
-            return Err(Failure::wrong("'serve' is not implemented yet"));
-        }
+        Some("serve") => Command::Serve,
         None if args.file.is_none() => Command::Repl,
         _ => Command::Query,
     };
@@ -304,6 +318,14 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
     }
     if options.iter().any(|(after, _)| *after <= first) {
         return Err(Failure::wrong("-O sets an option of the input before it"));
+    }
+    if args.command != Command::Serve && (args.listen.is_some() || args.http.is_some()) {
+        return Err(Failure::wrong(
+            "--listen and --http are options of nq serve",
+        ));
+    }
+    if args.command != Command::Explain && args.full {
+        return Err(Failure::wrong("--full is an option of nq explain"));
     }
     Ok(args)
 }
