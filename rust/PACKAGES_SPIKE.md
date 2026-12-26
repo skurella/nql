@@ -364,9 +364,12 @@ snapshot for all reads of a query), and links that do not keep their target aliv
 
 ## What the reviews found
 
-Three independent reviews (the language; the packages; the session, `nq` and the server), each by running
-thousands of generated queries and many by hand. All findings below are fixed unless noted; each fix has a
-test. The kinds that matter for a real implementation:
+Three independent reviews (the language; the packages; the session, `nq` and the server), then a fourth of
+what their fixes changed, and one of the guide. Each ran thousands of generated queries and many by hand; the
+last compared 420,000, with and without push-down and rewrites, whole and in batches. The first three found
+about 40 bugs, the fourth seven, all of them narrow. They are fixed, each with a test, unless noted under
+"Known gaps". No round has yet found nothing, so a real implementation should expect more. The kinds that
+matter for it:
 
 - **A pushed query that differs from the same query in memory.** Postgres enums compared as text, NaN,
   text that is not UTF-8, a filter that hides an error or raises one for a row another filter had dropped,
@@ -386,6 +389,18 @@ test. The kinds that matter for a real implementation:
   build has needed since the Rust spike, and has no job for the Rust workspace.
 - `docs/language/casts.md`: a column named like a type cannot be cast to it (`sales.(date::date)`); see the
   language changes.
+
+## Known gaps
+
+- **Not a language question but felt:** `x::(postgres.numeric)` needs its parentheses, and the parameters of
+  a type need backticks: `` postgres.`numeric(10,2)` ``.
+- **Push-down is partial on purpose.** A sort by a decimal, a date or, in SQLite, a text runs in `nq`; a filter on
+  SQLite text is checked twice and cannot use an index.
+- **Postgres connections have no TLS.** No package reads over HTTP.
+- **A type that links to itself is never freed,** so each `open` leaks a little.
+- **`recurse`** has only breadth first; a plan that holds one is not rewritten.
+- **Errors in values that a reader made** (a bad date in SQLite) name the column, not the row.
+- **Not tested:** JDBC and BI tools against `nq serve`; Windows and macOS.
 
 ## What I would change before building this for real
 
