@@ -108,7 +108,7 @@ fn every_type() {
     };
     let text = |s: &str| Value::Text(s.into());
     let decimal = |s: &str| Value::Decimal(s.parse().unwrap());
-    assert!(named("n2").contains("postgres.numeric(10,2)"));
+    assert!(named("n2").contains("postgres.`numeric(10,2)`"));
     assert!(named("pos").contains("postgres.int4"));
     assert!(!named("pos").ends_with('?'));
     assert!(named("money").contains("postgres.money"));

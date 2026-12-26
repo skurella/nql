@@ -646,7 +646,7 @@ fn library_functions() {
         ("slice(code, small)", "text = \"\""),
         (
             "slice(code, huge)",
-            "function 'slice' takes no pg.varchar(3) and rust.u64",
+            "function 'slice' takes no pg.`varchar(3)` and rust.u64",
         ),
         ("upper(quantity)", "function 'upper' takes no pg.int4"),
         ("abs(price)", "decimal = 12.50"),
