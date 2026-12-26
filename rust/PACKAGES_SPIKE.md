@@ -306,7 +306,7 @@ Each plugs into an interface that exists; what was tried says how far that holds
 | Other clients | `nq serve`: psql, psycopg, HTTP | `Session` |
 | Another engine | DataFusion, below | `Reader`; later an engine that takes subplans |
 
-A join across sources, `commits.{sha, deploy: deploys[sha = it.sha]}`, is read by key or hashed: 10,000 by
+A join across sources, `commits.(c => {c.sha, live: deploys[sha = c.sha]})`, is read by key or hashed: 10,000 by
 10,000 rows take 126 ms in memory and 43 ms by key from SQLite.
 
 ### Performance: DataFusion behind a `Reader`
