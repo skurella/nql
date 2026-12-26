@@ -376,8 +376,11 @@ impl Workspace {
         if !free || std::io::stdin().is_terminal() {
             return Ok(());
         }
+        // A name that is a type's or one `--arg` bound needs no input.
+        let unknown =
+            |name: &String| !self.bound.contains(name) && self.session.parse_type(name).is_err();
         let wanted = match self.config {
-            None => !refs.names.is_empty(),
+            None => refs.names.iter().any(unknown),
             Some(_) => refs.names.contains("it"),
         };
         if !wanted {
