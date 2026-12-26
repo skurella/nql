@@ -110,7 +110,7 @@ fn grow(directory: &Path, rng: &mut Rng, next: &mut u64) {
     if rng.below(5) == 0 {
         *next += 1;
         let id = rng.below(8);
-        let customer = format!("{{\"id\":{next},\"name\":\"c{next}\"}}\n");
+        let customer = format!("{{\"id\":{id},\"name\":\"c{next}\"}}\n");
         append(directory, "customers.ndjson", &customer);
     }
 }
