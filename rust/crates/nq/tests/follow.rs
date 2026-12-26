@@ -128,7 +128,7 @@ fn changes_go_down_a_pipe() {
     let lines = second.lines();
 
     assert!(next(&lines).contains(r#""type":"list(struct(team: text, total: int))""#));
-    assert!(next(&lines).contains(r#""set":[{"team":"a","total":1}]"#));
+    assert!(next(&lines).contains(r#"{"team":"a","total":1}"#));
     append(&dir.join("app.ndjson"), &row("b", 2));
     assert!(next(&lines).contains(r#"{"team":"b","total":2}"#));
     append(&dir.join("app.ndjson"), &row("a", 10));

@@ -11,11 +11,12 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::commits::Table;
 use super::{session_error, Error, ErrorKind, Prepared};
-use crate::change::{apply, Change, Held};
+use crate::change::{Change, Held};
 use crate::maintain::{SourceChange, SourceId, View};
-use crate::package::{Commit, Commits, Feed, PackageError, Positions, Run, Shape, Wanted};
+use crate::package::{
+    Commit, Commits, Feed, PackageError, Positions, Run, Shape, TableChange, Wanted,
+};
 use crate::plan::node::NodeKind;
 use crate::plan::slots::post_order;
 use crate::types::element::Kind;
@@ -59,9 +60,10 @@ struct Heard {
 
 struct Followed {
     id: SourceId,
-    table: Table,
-    /// The value so far, while the first rows are gathered.
-    first: Held,
+    /// A list, or what may be null: it has a value from the start.
+    may_be_empty: bool,
+    /// The first rows, while they are gathered.
+    first: Vec<SourceChange>,
 }
 
 /// A query followed: its view and the logs it is fed from.
@@ -159,19 +161,24 @@ impl Prepared {
         let mut sources = Vec::new();
         let mut logs: Vec<(String, Feed, Vec<usize>, Vec<Wanted>)> = Vec::new();
         for source in view.sources() {
-            let Some(feed) = source.reader.feed() else {
+            let Some(feed) = source.feed.cloned() else {
                 continue;
             };
-            let table = Table::new(source.ty.clone(), feed.names.clone());
             let at = sources.len();
             let wanted = Wanted {
                 table: feed.table.clone(),
                 fields: None,
             };
+            let is_list = matches!(source.ty.kind, Kind::List(_));
+            // No rows to begin with, so that the source is not read.
+            let first = match is_list {
+                true => vec![SourceChange::Table(TableChange::Rows(Vec::new()))],
+                false => Vec::new(),
+            };
             sources.push(Followed {
                 id: source.id,
-                first: table.empty(),
-                table,
+                may_be_empty: is_list || source.ty.optional,
+                first,
             });
             let same = |log: &(String, Feed, Vec<usize>, Vec<Wanted>)| {
                 std::ptr::addr_eq(Arc::as_ptr(&log.1.log), Arc::as_ptr(&feed.log))
@@ -306,18 +313,11 @@ impl Following {
         let log = &mut self.logs[index];
         for (table, change) in commit.changes {
             let source = &mut self.sources[log.tables[table]];
-            let Some(change) = source.table.change(change)? else {
-                continue;
-            };
-            if self.started {
-                changes.push((source.id, change));
-                continue;
+            let change = SourceChange::Table(change);
+            match self.started {
+                true => changes.push((source.id, change)),
+                false => source.first.push(change),
             }
-            source.first = match change {
-                SourceChange::Value(value) => value,
-                SourceChange::Change(change) => apply(&source.first, &change)
-                    .map_err(|e| Error::new(ErrorKind::Execution, e.to_string()))?,
-            };
         }
         log.caught_up = commit.caught_up;
         log.ended = commit.ended;
@@ -343,18 +343,17 @@ impl Following {
             for log in &self.logs {
                 let lacks = |&at: &usize| {
                     let source = &self.sources[at];
-                    source.table.lacks(&source.first)
+                    !source.may_be_empty && source.first.is_empty()
                 };
                 if log.tables.iter().any(lacks) {
                     let message = format!("{}: ended before it gave a value", log.name);
                     return Err(Error::new(ErrorKind::Package, message));
                 }
             }
-            let firsts = self.sources.iter_mut().map(|source| {
-                let first = std::mem::replace(&mut source.first, source.table.empty());
-                (source.id, SourceChange::Value(first))
-            });
-            changes = firsts.collect();
+            for source in &mut self.sources {
+                let first = std::mem::take(&mut source.first);
+                changes.extend(first.into_iter().map(|change| (source.id, change)));
+            }
             self.started = true;
         } else if !heard {
             return Ok(Moved {

@@ -8,7 +8,6 @@
 //! let value = prepared.run()?;
 //! ```
 
-mod commits;
 mod error;
 mod follow;
 mod relate;
