@@ -5,15 +5,14 @@ use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use git2::{
-    Blob, Commit, Delta, DiffFile, DiffOptions, ErrorCode, ObjectType, Oid, Patch, Repository,
-    Signature, Tree,
+    Blob, Commit, Delta, DiffFile, DiffOptions, ObjectType, Oid, Patch, Repository, Signature, Tree,
 };
 use nql::package::prelude::*;
 use nql::package::{Limit, BATCH_ROWS};
 use nql::types::time::Timestamp;
 
 use crate::renames::{renames, Side};
-use crate::repo::{fail, present, text, Handle, Repo};
+use crate::repo::{fail, missing, present, text, Handle, Repo};
 
 const SUBMODULE: i32 = 0o160000;
 
@@ -197,7 +196,7 @@ pub(crate) enum Table {
     Changes,
     /// By a commit's sha and a path.
     ChangedFile,
-    /// By a blob's sha.
+    /// By a blob's sha and the file's kind.
     Text,
     Bytes,
     Lines,
@@ -216,14 +215,9 @@ fn key_oid(value: &Value) -> Result<Oid> {
     }
 }
 
-/// The blob; None for a submodule, whose sha is no blob here.
+/// The blob; None where the repository does not have it.
 fn blob(repository: &Repository, id: Oid) -> Result<Option<Blob<'_>>> {
-    match repository.find_blob(id) {
-        Ok(blob) => Ok(Some(blob)),
-        // libgit2 says InvalidSpec or NotFound for another kind of object.
-        Err(e) if matches!(e.code(), ErrorCode::NotFound | ErrorCode::InvalidSpec) => Ok(None),
-        Err(error) => Err(fail(error)),
-    }
+    present(repository.find_blob(id))
 }
 
 fn file_row(
@@ -255,9 +249,13 @@ fn file_row(
         Value::Int(*size)
     } else {
         let odb = repository.odb().map_err(fail)?;
-        let size = odb.read_header(id).map_err(fail)?.0 as i64;
-        cache.sizes.insert(id, size);
-        Value::Int(size)
+        if odb.exists(id) {
+            let size = odb.read_header(id).map_err(fail)?.0 as i64;
+            cache.sizes.insert(id, size);
+            Value::Int(size)
+        } else {
+            missing(id)
+        }
     };
     Ok(Value::Struct(vec![
         text(path.as_bytes()),
@@ -361,7 +359,14 @@ fn changes(
             _ => {}
         }
     }
-    let from = renames(repository, &deleted, &added)?;
+    let from = match renames(repository, &deleted, &added)? {
+        Ok(from) => from,
+        // How many changes there are depends on what was renamed.
+        Err(id) => {
+            rows.push(missing(id));
+            return Ok(());
+        }
+    };
     let mut renamed_from = HashMap::new();
     let mut moved = HashSet::new();
     for (to, from) in added.iter().zip(from) {
@@ -372,6 +377,7 @@ fn changes(
     }
 
     let count = request.uses("added") || request.uses("deleted");
+    let odb = repository.odb().map_err(fail)?;
     let mut found = Vec::new();
     for (index, delta) in diff.deltas().enumerate() {
         let file = match delta.status() {
@@ -397,20 +403,37 @@ fn changes(
             None if delta.status() == Delta::Typechange => Some((delta.old_file().id(), file.id())),
             None => None,
         };
-        let (added, deleted) = match contents {
+        // The contents a count would read that the clone does not have. A
+        // submodule has none to have.
+        let before = match old {
+            Some(old) => (old.id, old.mode),
+            None => (delta.old_file().id(), u32::from(delta.old_file().mode())),
+        };
+        let after = (delta.new_file().id(), u32::from(delta.new_file().mode()));
+        let lost = [before, after]
+            .into_iter()
+            .find(|&(id, mode)| mode != SUBMODULE as u32 && !id.is_zero() && !odb.exists(id))
+            .map(|(id, _)| id);
+        let (added, deleted) = match (contents, lost) {
             _ if !count => (Value::Null, Value::Null),
-            None => line_counts(Patch::from_diff(&diff, index).map_err(fail)?)?,
             // The same object: nothing to compare.
-            Some((before, after)) if before == after => (Value::Int(0), Value::Int(0)),
-            Some((before, after)) => match (blob(repository, before)?, blob(repository, after)?) {
-                (Some(before), Some(after)) => {
-                    let patch = Patch::from_blobs(&before, None, &after, None, Some(&mut options))
-                        .map_err(fail)?;
-                    line_counts(Some(patch))?
+            _ if before.0 == after.0 && (contents.is_some() || lost.is_some()) => {
+                (Value::Int(0), Value::Int(0))
+            }
+            (_, Some(id)) => (missing(id), missing(id)),
+            (None, None) => line_counts(Patch::from_diff(&diff, index).map_err(fail)?)?,
+            (Some((before, after)), None) => {
+                match (blob(repository, before)?, blob(repository, after)?) {
+                    (Some(before), Some(after)) => {
+                        let patch =
+                            Patch::from_blobs(&before, None, &after, None, Some(&mut options))
+                                .map_err(fail)?;
+                        line_counts(Some(patch))?
+                    }
+                    // A submodule on one side.
+                    _ => line_counts(Patch::from_diff(&diff, index).map_err(fail)?)?,
                 }
-                // A submodule on one side.
-                _ => line_counts(Patch::from_diff(&diff, index).map_err(fail)?)?,
-            },
+            }
         };
         let row = Value::Struct(vec![
             sha.clone(),
@@ -534,29 +557,37 @@ impl Table {
                     rows.push(file_row(repository, cache, request, path, id, mode)?);
                 }
             }
-            Table::Text => {
-                if let Some(blob) = blob(repository, key_oid(&key[0])?)? {
-                    if let Ok(content) = std::str::from_utf8(blob.content()) {
-                        rows.push(Value::Text(content.into()));
-                    }
+            Table::Text | Table::Bytes | Table::Lines => {
+                // A submodule's sha is of a commit in another repository.
+                if matches!(&key[1], Value::Text(kind) if &**kind == "submodule") {
+                    return Ok(rows);
                 }
-            }
-            Table::Bytes => {
-                if let Some(blob) = blob(repository, key_oid(&key[0])?)? {
-                    rows.push(Value::Bytes(blob.content().into()));
-                }
-            }
-            Table::Lines => {
-                if let Some(blob) = blob(repository, key_oid(&key[0])?)? {
-                    if let Ok(content) = std::str::from_utf8(blob.content()) {
-                        rows.extend(content.lines().zip(1..).map(|(line, number)| {
-                            Value::Struct(vec![Value::Int(number), Value::Text(line.into())])
-                        }));
-                    }
+                let id = key_oid(&key[0])?;
+                match blob(repository, id)? {
+                    Some(blob) => self.content(&blob, &mut rows),
+                    None => rows.push(missing(id)),
                 }
             }
         }
         Ok(rows)
+    }
+
+    /// The rows of a blob's `text`, `bytes` or `lines`.
+    fn content(self, blob: &Blob<'_>, rows: &mut Vec<Value>) {
+        if let Table::Bytes = self {
+            rows.push(Value::Bytes(blob.content().into()));
+            return;
+        }
+        let Ok(content) = std::str::from_utf8(blob.content()) else {
+            return;
+        };
+        if let Table::Text = self {
+            rows.push(Value::Text(content.into()));
+            return;
+        }
+        rows.extend(content.lines().zip(1..).map(|(line, number)| {
+            Value::Struct(vec![Value::Int(number), Value::Text(line.into())])
+        }));
     }
 
     fn what(self) -> &'static str {

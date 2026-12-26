@@ -6,8 +6,6 @@ use std::sync::Arc;
 use super::{apply_per_row, Executor};
 use crate::error::ExecutionError;
 use crate::package::{Accept, Aggregation, Key, LinkDef, PackageError, Reader, Request, Source};
-use crate::types::decimal::Decimal;
-use crate::types::domain::Domain;
 use crate::types::element::Kind;
 use crate::types::ty::{list_depth, struct_element, NqlType};
 use crate::types::value::{format_literal, Value, ValueKey};
@@ -125,10 +123,12 @@ impl Executor<'_> {
             if let Some(error) = key.iter().find(|v| matches!(v, Value::Error(_))) {
                 return error.clone();
             }
+            // A null key has no rows; aggregates of them are filled in below.
             if key.contains(&Value::Null) {
-                return match to_many {
-                    true => Value::List(Vec::new()),
-                    false => Value::Null,
+                return match (to_many, &request.aggregate) {
+                    (true, Some(_)) => Value::Bool(false),
+                    (true, None) => Value::List(Vec::new()),
+                    (false, _) => Value::Null,
                 };
             }
             let frozen_key = key.iter().map(ValueKey::matching).collect();
@@ -138,12 +138,15 @@ impl Executor<'_> {
             });
             Value::Int(number as i64)
         });
-        if keys.is_empty() {
-            return Ok(numbered);
-        }
-
-        // The rows of each key, and from them each key's value.
-        let rows = self.link_rows(link, request, &keys)?;
+        // The rows of each key, and from them each key's value. No keys, no read.
+        let rows = match keys.is_empty() {
+            true => Vec::new(),
+            false => self.link_rows(link, request, &keys)?,
+        };
+        let of_no_rows = request
+            .aggregate
+            .as_deref()
+            .map(|a| aggregated(a, Vec::new()));
         let values: Vec<Value> = rows
             .into_iter()
             .zip(&keys)
@@ -169,6 +172,7 @@ impl Executor<'_> {
             false,
             &mut |row| match row[0] {
                 Value::Int(number) => values[*number as usize].clone(),
+                Value::Bool(false) => of_no_rows.clone().expect("an aggregate"),
                 other => other.clone(),
             },
         ))
@@ -305,19 +309,6 @@ fn aggregated(aggregations: &[Aggregation], rows: Vec<Value>) -> Value {
     match rows.into_iter().next() {
         Some(Value::Struct(values)) => values.into_iter().next().unwrap_or(Value::Null),
         Some(other) => other,
-        None => match &*aggregation.function {
-            "count" => Value::Int(0),
-            "sum" => match aggregation.ty.domain() {
-                Domain::Float { .. } => Value::Float(0.0),
-                Domain::Decimal { .. } => Value::Decimal(Decimal::from_i128(0)),
-                Domain::Integer { max, .. } if *max > i128::from(i64::MAX) => {
-                    Value::Decimal(Decimal::from_i128(0))
-                }
-                _ => Value::Int(0),
-            },
-            "any" => Value::Bool(false),
-            "all" => Value::Bool(true),
-            _ => Value::Null,
-        },
+        None => aggregation.empty.clone(),
     }
 }

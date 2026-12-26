@@ -31,6 +31,12 @@ pub(crate) fn text(bytes: &[u8]) -> Value {
     Value::Text(String::from_utf8_lossy(bytes).into())
 }
 
+/// In place of what an object holds, where a clone that left it out (a partial
+/// clone) does not have it.
+pub(crate) fn missing(id: Oid) -> Value {
+    Value::Error(format!("git: object {id} is missing from this clone").into())
+}
+
 /// The object, or None where it is not there, as past a shallow clone's end.
 pub(crate) fn present<T>(found: std::result::Result<T, git2::Error>) -> Result<Option<T>> {
     match found {

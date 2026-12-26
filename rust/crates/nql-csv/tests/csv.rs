@@ -40,14 +40,14 @@ fn types_are_inferred_over_the_whole_file() {
     let (ty, rows) = open(&path, Options::new());
     assert_eq!(
         type_syntax(&ty),
-        "list(struct{id: int, score: float?, ok: bool?, code: text, big: decimal?, mixed: text, \
+        "list(struct{id: int, score: decimal?, ok: bool?, code: text, big: decimal?, mixed: text, \
          none: text?, column8: text?})"
     );
     assert_eq!(
         rows[0],
         Value::Struct(vec![
             Value::Int(1),
-            Value::Float(1.0),
+            Value::Decimal("1".parse().unwrap()),
             Value::Bool(true),
             t("007"),
             Value::Decimal("1".parse().unwrap()),
@@ -198,4 +198,73 @@ fn what_csv_cannot_hold_is_refused() {
     );
     drop(writer);
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+}
+
+#[test]
+fn a_point_is_a_decimal_and_an_exponent_a_float() {
+    let digits = "1234567890123456789012345678.0123456789";
+    let long = "0.1234567890123456789012345678901234567890123";
+    let path = file(
+        "p.csv",
+        &format!("d,i,e,m,z,long\n0.10,1,1e3,1.5,-0.0,{long}\n{digits},2.5,2.5E-1,2e0,2.5,1\n"),
+    );
+    let (ty, rows) = open(&path, Options::new());
+    assert_eq!(
+        type_syntax(&ty),
+        "list(struct{d: decimal, i: decimal, e: float, m: float, z: float, long: text})"
+    );
+    let Value::Struct(first) = &rows[1] else {
+        panic!()
+    };
+    assert_eq!(first[0], Value::Decimal(digits.parse().unwrap()));
+}
+
+/// What a column of floats was written as reads back as the same numbers, and
+/// decimals as the same digits.
+#[test]
+fn numbers_round_trip() {
+    let float = primitive(&PrimitiveType::new("float"));
+    let decimal = primitive(&PrimitiveType::new("decimal"));
+    let ty = list(NqlType::structure(
+        vec![field("f", float), field("d", decimal)],
+        false,
+    ));
+    let floats = [
+        -0.0,
+        1.0,
+        0.1,
+        -2.5,
+        1e-4,
+        1e-5,
+        1e15,
+        1e16,
+        1e300,
+        5e-324,
+        f64::MAX,
+        123456789.12345679,
+    ];
+    let rows: Vec<Value> = floats
+        .iter()
+        .map(|&x| {
+            Value::Struct(vec![
+                Value::Float(x),
+                Value::Decimal("-12.3400".parse().unwrap()),
+            ])
+        })
+        .collect();
+    let written = |name: &str, ty: &NqlType, rows: &[Value]| {
+        let path = dir(name).join(name);
+        let mut writer = package()
+            .create(Options::at(path.to_str().unwrap()))
+            .unwrap();
+        writer.begin(ty).unwrap();
+        writer.write(rows.to_vec()).unwrap();
+        writer.finish().unwrap();
+        path
+    };
+    let first = written("n.csv", &ty, &rows);
+    let (read_ty, read_rows) = open(first.to_str().unwrap(), Options::new());
+    let again = written("again.csv", &read_ty, &read_rows);
+    let text = |path: &PathBuf| std::fs::read_to_string(path).unwrap();
+    assert_eq!(text(&first), text(&again));
 }

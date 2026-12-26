@@ -138,7 +138,7 @@ fn sort(elements: &[Value], keys: &[Value], by: &SortKeys) -> Value {
     Value::List(positions.into_iter().map(|i| elements[i].clone()).collect())
 }
 
-fn compare_keys(a: &Value, b: &Value, by: &SortKeys) -> Ordering {
+pub fn compare_keys(a: &Value, b: &Value, by: &SortKeys) -> Ordering {
     match by {
         SortKeys::Element(key) => compare_key(a, b, key),
         SortKeys::Fields(keys) => {

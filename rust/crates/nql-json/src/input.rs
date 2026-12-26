@@ -186,8 +186,19 @@ fn is_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\r' | b'\n')
 }
 
-/// Skips white space, counting lines, and gives the byte after it.
-fn skip_space(input: &mut Bytes, line: &mut u64) -> io::Result<Option<u8>> {
+/// Where a column is once `bytes` are read: a count of characters.
+fn advance(column: &mut u64, bytes: &[u8]) {
+    let new_line = bytes.iter().rposition(|b| *b == b'\n');
+    if new_line.is_some() {
+        *column = 0;
+    }
+    let tail = &bytes[new_line.map_or(0, |i| i + 1)..];
+    // Every byte but those that continue a character.
+    *column += tail.iter().filter(|b| **b & 0xc0 != 0x80).count() as u64;
+}
+
+/// Skips white space, counting lines and columns, and gives the byte after it.
+fn skip_space(input: &mut Bytes, line: &mut u64, column: &mut u64) -> io::Result<Option<u8>> {
     loop {
         let buffer = input.fill_buf()?;
         if buffer.is_empty() {
@@ -196,6 +207,7 @@ fn skip_space(input: &mut Bytes, line: &mut u64) -> io::Result<Option<u8>> {
         let spaces = buffer.iter().take_while(|b| is_space(**b)).count();
         *line += buffer[..spaces].iter().filter(|b| **b == b'\n').count() as u64;
         let next = buffer.get(spaces).copied();
+        advance(column, &buffer[..spaces]);
         input.consume(spaces);
         if next.is_some() {
             return Ok(next);
@@ -287,17 +299,19 @@ pub(crate) fn detect(input: &Input, extension: Option<&str>) -> Result<Framing> 
     let mut bytes = input.peek()?;
     skip_bom(&mut bytes).map_err(fail)?;
     let mut line = 1;
-    let Some(first) = skip_space(&mut bytes, &mut line).map_err(fail)? else {
+    let Some(first) = skip_space(&mut bytes, &mut line, &mut 0).map_err(fail)? else {
         return match extension {
             Some("json") => Err(PackageError::new(format!("{}: is empty", input.name))),
             _ => Ok(Framing::Values),
         };
     };
     take_value(&mut bytes, &mut Vec::new()).map_err(fail)?;
-    Ok(match skip_space(&mut bytes, &mut line).map_err(fail)? {
-        Some(_) => Framing::Values,
-        None => document(first),
-    })
+    Ok(
+        match skip_space(&mut bytes, &mut line, &mut 0).map_err(fail)? {
+            Some(_) => Framing::Values,
+            None => document(first),
+        },
+    )
 }
 
 fn document(first: u8) -> Framing {
@@ -313,7 +327,7 @@ pub(crate) fn document_framing(input: &Input) -> Result<Framing> {
     let fail = |e: io::Error| PackageError::new(format!("{}: {e}", input.name));
     let mut bytes = input.peek()?;
     skip_bom(&mut bytes).map_err(fail)?;
-    match skip_space(&mut bytes, &mut 1).map_err(fail)? {
+    match skip_space(&mut bytes, &mut 1, &mut 0).map_err(fail)? {
         Some(first) => Ok(document(first)),
         None => Err(PackageError::new(format!("{}: is empty", input.name))),
     }
@@ -330,6 +344,8 @@ pub(crate) struct Rows {
     line: u64,
     /// Lines read so far.
     lines: u64,
+    /// Values only: the characters read of the line the input is on.
+    column: u64,
     /// Where an array document's next element is.
     at: usize,
     started: bool,
@@ -356,6 +372,7 @@ impl Rows {
             buffer: Vec::new(),
             line: 1,
             lines: 0,
+            column: 0,
             at: 0,
             started: false,
             done: false,
@@ -425,27 +442,29 @@ impl Rows {
                     while let [rest @ .., b'\n' | b'\r'] = text {
                         text = rest;
                     }
-                    return whole_text(&self.name, self.lines, text, &mut self.keys, row);
+                    return whole_text(&self.name, (self.lines, 0), text, &mut self.keys, row);
                 }
                 if self.done {
                     return Ok(Next::End);
                 }
             },
             Framing::Values => {
-                let found = skip_space(&mut self.input, &mut self.lines).map_err(|e| self.io(e))?;
+                let found = skip_space(&mut self.input, &mut self.lines, &mut self.column)
+                    .map_err(|e| self.io(e))?;
                 if found.is_none() {
                     self.done = true;
                     return Ok(Next::End);
                 }
                 self.buffer.clear();
-                let start = self.lines + 1;
+                let start = (self.lines + 1, self.column);
                 self.lines +=
                     take_value(&mut self.input, &mut self.buffer).map_err(|e| self.io(e))?;
+                advance(&mut self.column, &self.buffer);
                 whole_text(&self.name, start, &self.buffer, &mut self.keys, row)
             }
             Framing::One => {
                 self.done = true;
-                whole_text(&self.name, 1, &self.buffer, &mut self.keys, row)
+                whole_text(&self.name, (1, 0), &self.buffer, &mut self.keys, row)
             }
             Framing::Array => self.element(row),
         }
@@ -502,15 +521,17 @@ fn utf8_error(name: &str, bytes: &[u8], line: u64, error: std::str::Utf8Error) -
     PackageError::new(format!("{name}:{line}: is not UTF-8"))
 }
 
+/// Parses `bytes`, which start on `line`, `column` characters into it.
 fn whole_text<T>(
     name: &str,
-    line: u64,
+    (line, column): (u64, u64),
     bytes: &[u8],
     keys: &mut Keys,
     row: impl FnOnce(&mut Parser<'_>) -> std::result::Result<T, Fail>,
 ) -> Result<Next<T>> {
     let text = std::str::from_utf8(bytes).map_err(|e| utf8_error(name, bytes, line, e))?;
     let mut parser = Parser::new(text, name, line, keys);
+    parser.indent(column);
     let found = row(&mut parser).and_then(|found| parser.end().map(|()| found));
     found.map(Next::Row).map_err(|fail| parser.error(fail))
 }
