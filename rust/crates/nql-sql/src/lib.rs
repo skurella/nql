@@ -16,8 +16,8 @@ pub use json::{json_text, json_value};
 pub use query::{located, Dialect, Parameter, Statement};
 pub use reader::{database, Connection, Rows};
 pub use replica::{
-    fenced, key_values, Found, Kept, KeptTable, Row, Store, TableReplica, Update, Writes, ID,
-    POSITIONS,
+    changed_rows, fenced, key_values, Found, Kept, KeptTable, Row, Store, TableReplica, Update,
+    Writes, ID, POSITIONS,
 };
 pub use schema::{link_names, Column, ForeignKey, LinkName, Schema, SqlColumn, SqlKind, Table};
 pub use write::{Mode, ResultShape};

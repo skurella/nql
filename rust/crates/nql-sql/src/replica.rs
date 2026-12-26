@@ -83,6 +83,14 @@ pub struct Row {
     pub cells: Vec<Value>,
 }
 
+impl Writes {
+    /// The rows these write or take away, where the table is not cleared.
+    pub fn rows(&self) -> u64 {
+        let updated = self.update.iter().map(|u| u.rows.len()).sum::<usize>();
+        (self.delete.len() + updated + self.insert.len()) as u64
+    }
+}
+
 /// Rows of which the same columns change.
 #[derive(Clone, Debug)]
 pub struct Update {
@@ -113,13 +121,34 @@ pub struct Kept<'a> {
     pub writes: Writes,
 }
 
+impl Kept<'_> {
+    /// All rows of a table that is there are written anew, so what changed is
+    /// seen only by comparing it with what it held.
+    pub fn rewrites(&self) -> bool {
+        self.writes.clear && !self.create
+    }
+}
+
+/// How many rows of `target` differ from the copy `old` taken before they were
+/// written: those new or changed, and those gone, told by the columns `key`.
+pub fn changed_rows(target: &str, old: &str, key: &[String]) -> String {
+    let same: Vec<String> = key.iter().map(|c| format!("n.{c} = o.{c}")).collect();
+    format!(
+        "SELECT (SELECT count(*) FROM (SELECT * FROM {target} EXCEPT SELECT * FROM {old}) AS a) \
+         + (SELECT count(*) FROM {old} AS o WHERE NOT EXISTS \
+         (SELECT 1 FROM {target} AS n WHERE {}))",
+        same.join(" AND ")
+    )
+}
+
 /// A database that can hold a kept table.
 pub trait Store: Send {
     fn look(&mut self, table: &KeptTable) -> Result<Found>;
 
-    /// Moves `nq_positions` on and writes, all in one transaction. Fails where
-    /// the number is not `from`: another process keeps the table.
-    fn commit(&mut self, kept: &Kept) -> Result<()>;
+    /// Moves `nq_positions` on and writes, all in one transaction; the rows
+    /// that changed. Fails where the number is not `from`: another process
+    /// keeps the table.
+    fn commit(&mut self, kept: &Kept) -> Result<u64>;
 
     /// The table's own name.
     fn table(&self) -> &str;
@@ -181,7 +210,6 @@ impl<S: Store> TableReplica<S> {
         let state = self.state.as_mut().expect("begin was called");
         let dynamic = primitive(&PrimitiveType::new("dynamic"));
         let at = json_text(at, &dynamic).map_err(PackageError)?;
-        let rows = writes.insert.len() + writes.update.iter().map(|u| u.rows.len()).sum::<usize>();
         let clear = writes.clear;
         let kept = Kept {
             table: &state.table,
@@ -190,13 +218,13 @@ impl<S: Store> TableReplica<S> {
             create: state.create,
             writes,
         };
-        self.store.commit(&kept)?;
+        let rows = self.store.commit(&kept)?;
 
         // What is held follows what is written.
         state.n = Some(state.n.map_or(1, |n| n + 1));
         state.create = false;
         state.whole = true;
-        state.written += rows as u64;
+        state.written += rows;
         if clear {
             state.held.clear();
         }

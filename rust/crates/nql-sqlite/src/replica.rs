@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use nql::package::prelude::*;
 use nql_sql::{
-    fenced, key_values, quote, Found, Kept, KeptTable, Row, Store, TableReplica, Update, ID,
-    POSITIONS,
+    changed_rows, fenced, key_values, quote, Found, Kept, KeptTable, Row, Store, TableReplica,
+    Update, ID, POSITIONS,
 };
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{params_from_iter, Connection, OptionalExtension, TransactionBehavior};
@@ -118,13 +118,20 @@ fn values(
         .collect()
 }
 
-/// The condition that finds one row, and what it takes for the row of `id`.
-fn condition(table: &KeptTable) -> String {
-    let names = match table.keyed {
+/// The columns that tell a row.
+fn found_by(table: &KeptTable) -> Vec<String> {
+    match table.keyed {
         true => key_names(table),
         false => vec![quote(ID)],
-    };
-    let equal: Vec<String> = names.iter().map(|name| format!("{name} = ?")).collect();
+    }
+}
+
+/// The condition that finds one row, and what it takes for the row of `id`.
+fn condition(table: &KeptTable) -> String {
+    let equal: Vec<String> = found_by(table)
+        .iter()
+        .map(|name| format!("{name} = ?"))
+        .collect();
     equal.join(" AND ")
 }
 
@@ -333,7 +340,7 @@ impl SqliteStore {
         &self,
         connection: &mut Connection,
         kept: &Kept,
-    ) -> std::result::Result<(), Failure> {
+    ) -> std::result::Result<u64, Failure> {
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         transaction.execute_batch(&format!(
             "CREATE TABLE IF NOT EXISTS {POSITIONS} \
@@ -374,9 +381,23 @@ impl SqliteStore {
                 ))?;
             }
         }
+        if kept.rewrites() {
+            transaction.execute_batch(&format!(
+                "CREATE TEMPORARY TABLE nq_old AS SELECT * FROM {target}"
+            ))?;
+        }
         write(&transaction, &target, kept)?;
+        let changed = match kept.rewrites() {
+            true => {
+                let count = changed_rows(&target, "temp.nq_old", &found_by(kept.table));
+                let changed = transaction.query_row(&count, [], |r| r.get::<_, i64>(0))?;
+                transaction.execute_batch("DROP TABLE temp.nq_old")?;
+                changed.unsigned_abs()
+            }
+            false => kept.writes.rows(),
+        };
         transaction.commit()?;
-        Ok(())
+        Ok(changed)
     }
 }
 
@@ -393,7 +414,7 @@ impl Store for SqliteStore {
     }
 
     /// A transaction that is dropped rolls back.
-    fn commit(&mut self, kept: &Kept) -> Result<()> {
+    fn commit(&mut self, kept: &Kept) -> Result<u64> {
         let mut connection = self.connection()?;
         let result = self.transact(&mut connection, kept);
         self.connection = Some(connection);

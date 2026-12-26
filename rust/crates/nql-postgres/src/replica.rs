@@ -2,8 +2,8 @@
 
 use nql::package::prelude::*;
 use nql_sql::{
-    fenced, key_values, quote, Found, Kept, KeptTable, Row, Store, TableReplica, Update, ID,
-    POSITIONS,
+    changed_rows, fenced, key_values, quote, Found, Kept, KeptTable, Row, Store, TableReplica,
+    Update, ID, POSITIONS,
 };
 use postgres::types::ToSql;
 use postgres::{Client, Transaction};
@@ -401,7 +401,7 @@ impl PostgresStore {
         Ok(())
     }
 
-    fn transact(&self, client: &mut Client, kept: &Kept) -> Result<()> {
+    fn transact(&self, client: &mut Client, kept: &Kept) -> Result<u64> {
         let failed = |e| self.failed(e);
         if kept.from.is_none() {
             // Tables kept from the same moment make it one after another.
@@ -422,13 +422,32 @@ impl PostgresStore {
         if kept.create {
             self.create(&mut transaction, kept.table).map_err(failed)?;
         }
+        let target = self.qualified(&self.table);
+        if kept.rewrites() {
+            let copy =
+                format!("CREATE TEMPORARY TABLE nq_old ON COMMIT DROP AS SELECT * FROM {target}");
+            transaction.batch_execute(&copy).map_err(failed)?;
+        }
         self.write(&mut transaction, kept)?;
+        let changed = match kept.rewrites() {
+            true => {
+                let key = match kept.table.keyed {
+                    true => key_names(kept.table),
+                    false => vec![quote(ID)],
+                };
+                let count = changed_rows(&target, "pg_temp.nq_old", &key);
+                let row = transaction.query_one(&count, &[]).map_err(failed)?;
+                row.get::<_, i64>(0).unsigned_abs()
+            }
+            false => kept.writes.rows(),
+        };
         // Without statistics, a change of few rows may read them all.
         if kept.writes.clear && kept.writes.insert.len() >= CHUNK {
-            let analyze = format!("ANALYZE {}", self.qualified(&self.table));
+            let analyze = format!("ANALYZE {target}");
             transaction.batch_execute(&analyze).map_err(failed)?;
         }
-        transaction.commit().map_err(failed)
+        transaction.commit().map_err(failed)?;
+        Ok(changed)
     }
 }
 
@@ -441,7 +460,7 @@ impl Store for PostgresStore {
     }
 
     /// A transaction that is dropped rolls back.
-    fn commit(&mut self, kept: &Kept) -> Result<()> {
+    fn commit(&mut self, kept: &Kept) -> Result<u64> {
         let mut client = self.client()?;
         let result = self.transact(&mut client, kept);
         self.client = Some(client);

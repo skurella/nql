@@ -236,6 +236,8 @@ fn a_table_follows_random_changes() {
                     assert_eq!(found, (!nested).then(|| at(step)));
                     if nested {
                         replica.reset(&value(&rows), &at(step)).unwrap();
+                        // Written anew with nothing changed.
+                        assert_eq!(replica.finish().unwrap().rows, 0);
                     }
                     check(&db, table, &rows);
                 }

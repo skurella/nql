@@ -75,8 +75,10 @@ $ nq 'it.levels.{level, n}' out/log.db
 | `kafka://host:9092/topic` | a [topic](kafka.md#keep-a-topic-current) |
 | `out/x.changes`, or `changes:-` for standard output | a [log of changes](change-logs.md) |
 
-Two views cannot be kept in one file, table or topic. `key:` names the columns that are unique in a
-table; without it rows are told apart by the column `nq_id` that `nq` adds.
+Two views cannot be kept in one file, table or topic. A table's rows are told apart by their own
+columns where the query carries through what names them, as a table's primary key or all the
+fields of a group's key: those are the table's primary key. Else `nq` adds a column `nq_id`, and
+`key:` names columns that are unique.
 
 ## `every`
 
@@ -109,13 +111,10 @@ levels: the state belongs to another view: the query was `group(log, by: {level}
 --rebuild starts it over
 ```
 
-`--rebuild` forgets the state and starts the view over. A table with other columns must also
-be allowed to go, with `replace: true`:
+`--rebuild` forgets the state and starts the view over. A table that `nq` made and whose columns
+have changed is made anew; one it did not make is left, unless `replace: true`.
 
 ```console
-$ nq run levels --once --config live.yaml --rebuild
-levels: the table levels of out/log.db has other columns: level TEXT, n INTEGER, nq_id BLOB: give the option `replace: true` to drop it and make it anew
-$ sed -i 's/key: \[level\]}/key: [level], replace: true}/' live.yaml
 $ nq run levels --once --config live.yaml --rebuild
 levels: 3 rows, up to date
 levels: wrote 3 rows to levels of out/log.db

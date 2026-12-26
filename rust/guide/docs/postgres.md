@@ -193,9 +193,10 @@ ones that no view of `nq.yaml` reads.
 
 ## Keep a table current
 
-A view whose `to:` is a table of a database is written row by row. Its rows are told apart by
-`key:`, else by a column `nq_id` of `nq`'s own, and the positions of the sources are written in
-the same transaction, into `nq_positions`. A field that holds a list is a JSON column.
+A view whose `to:` is a table of a database is written row by row. Its primary key is what names
+a row where the query carries that through (a primary key, a group's key), else a column `nq_id`
+of `nq`'s own beside any `key:`. The positions of the sources are written in the same
+transaction, into `nq_positions`. A field that holds a list is a JSON column.
 
 ```console
 $ printf 'sources:\n  shop: {package: postgres, url: "${SHOP_URL}"}\nviews:\n  per_status: {query: "group(shop.orders, by: {status}).{status, n: count(value)}", to: {package: postgres, url: "${SHOP_URL}", table: per_status, key: [status]}}\n' > keep.yaml
