@@ -58,7 +58,10 @@ fn reach(
     let mut stack = vec![target];
     while let Some(node) = stack.pop() {
         if inputs.contains(&node) {
-            return Err(annotation_error("the cast's target depends on its row", span));
+            return Err(annotation_error(
+                "the cast's target depends on its row",
+                span,
+            ));
         }
         if !reached.insert(node) {
             continue;
@@ -144,7 +147,12 @@ pub fn type_of_target(
     for _ in context_cardinality {
         value = match value {
             Value::List(mut items) if items.len() == 1 => items.remove(0),
-            _ => return Err(annotation_error("the cast's target depends on its row", span)),
+            _ => {
+                return Err(annotation_error(
+                    "the cast's target depends on its row",
+                    span,
+                ))
+            }
         };
     }
     match value {

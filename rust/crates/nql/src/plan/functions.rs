@@ -150,9 +150,15 @@ pub fn check_signatures<K>(
     let mut names_by_count: HashMap<usize, Vec<&str>> = HashMap::new();
     for signature in signatures {
         let count = signature.parameters.len();
-        assert!(count >= minimum, "{owner}: a signature takes {count} parameter(s)");
+        assert!(
+            count >= minimum,
+            "{owner}: a signature takes {count} parameter(s)"
+        );
         if let Some(maximum) = maximum {
-            assert!(count <= maximum, "{owner}: a signature takes {count} parameter(s)");
+            assert!(
+                count <= maximum,
+                "{owner}: a signature takes {count} parameter(s)"
+            );
         }
         assert!(
             seen.insert(signature.parameter_types()),
@@ -253,7 +259,11 @@ pub fn choose_signature<K>(
             fits.push(SignatureChoice::new(&parameters, index, conversions));
         }
     }
-    assert!(candidates > 0, "no signature takes {} argument(s)", arguments.len());
+    assert!(
+        candidates > 0,
+        "no signature takes {} argument(s)",
+        arguments.len()
+    );
     let Some(fewest) = fits.iter().map(SignatureChoice::conversion_count).min() else {
         return Err(NoSignature::NoneFits);
     };

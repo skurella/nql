@@ -113,10 +113,7 @@ impl TypeCatalog for DefaultTypeCatalog {
             LiteralForm::Text => text(),
             LiteralForm::Bool => panic!("a bool literal is the language's, not the catalog's"),
         };
-        (
-            NqlType::new(primitive, false),
-            value.clone(),
-        )
+        (NqlType::new(primitive, false), value.clone())
     }
 }
 

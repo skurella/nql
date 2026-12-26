@@ -212,10 +212,7 @@ fn minted_by(plan: &Plan, id: NodeId) -> Vec<(Alignment, Minted)> {
         NodeKind::Filter { predicate, .. } => {
             // The filtered axis is the predicate's last.
             let filtered = cardinality_of(plan.ty(*predicate)).len() - 1;
-            vec![(
-                output_cardinality[filtered].alignment.clone(),
-                Minted::Rows,
-            )]
+            vec![(output_cardinality[filtered].alignment.clone(), Minted::Rows)]
         }
         NodeKind::Flatten { .. } => {
             let last = output_cardinality.last().expect("a flatten is a list");
@@ -237,7 +234,10 @@ fn minted_by(plan: &Plan, id: NodeId) -> Vec<(Alignment, Minted)> {
             let groups = output_cardinality.last().expect("a group is a list");
             vec![
                 (groups.alignment.clone(), Minted::Groups),
-                (cardinality_of(value_type)[0].alignment.clone(), Minted::Value),
+                (
+                    cardinality_of(value_type)[0].alignment.clone(),
+                    Minted::Value,
+                ),
             ]
         }
         NodeKind::Aggregate { .. } => {

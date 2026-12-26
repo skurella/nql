@@ -7,7 +7,7 @@ use super::ty::NqlType;
 /// `list(int?)?`, `struct{f: int, g: list(text)}`.
 pub fn type_syntax(ty: &NqlType) -> String {
     let mut written = match &ty.kind {
-        Kind::Primitive(p) => p.name().to_string(),
+        Kind::Primitive(p) => p.qualified_name().to_string(),
         Kind::List(list) => format!("list({})", type_syntax(&list.item)),
         Kind::Struct(s) => {
             let entries: Vec<String> = s

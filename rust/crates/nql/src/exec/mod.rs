@@ -19,8 +19,10 @@ use crate::error::ExecutionError;
 use crate::plan::catalog::{Conversion, SchemaCatalog};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::{post_order, slots};
+use crate::types::decimal::Decimal;
 use crate::types::element::Kind;
 use crate::types::syntax::type_syntax;
+use crate::types::time::Timestamp;
 use crate::types::ty::{cardinality_of, list_depth, strip, struct_element, NqlType};
 use crate::types::value::{TypeValue, Value};
 
@@ -215,7 +217,9 @@ impl<'a> Executor<'a> {
                     false,
                     &mut |row| {
                         let value_row = row[0];
-                        apply_per_row(broadcast_depth, &[row[1]], false, &mut |_| value_row.clone())
+                        apply_per_row(broadcast_depth, &[row[1]], false, &mut |_| {
+                            value_row.clone()
+                        })
                     },
                 )
             }
@@ -368,12 +372,9 @@ fn cast_whole(
 
     // Each element converted; a failure anywhere fails the whole value.
     let apply = conversion.apply;
-    let converted = apply_per_row(
-        cardinality_of(target).len(),
-        &[whole],
-        true,
-        &mut |row| attempt(apply(row[0])),
-    );
+    let converted = apply_per_row(cardinality_of(target).len(), &[whole], true, &mut |row| {
+        attempt(apply(row[0]))
+    });
     match first_error(&converted) {
         Some(_) if cast_if => Value::Null,
         Some(message) => Value::Error(message.clone()),
@@ -540,10 +541,15 @@ enum Frozen {
     Bool(bool),
     Int(i64),
     Float(u64),
+    Decimal(Decimal),
     Text(Arc<str>),
+    Bytes(Arc<[u8]>),
+    Date(i32),
+    Timestamp(Timestamp),
     Type(Arc<TypeValue>),
     Struct(Vec<Frozen>),
     List(Vec<Frozen>),
+    Object(Vec<(Arc<str>, Frozen)>),
 }
 
 fn frozen(value: &Value) -> Frozen {
@@ -554,7 +560,19 @@ fn frozen(value: &Value) -> Frozen {
         Value::Float(x) if x.is_nan() => Frozen::Float(f64::NAN.to_bits()),
         Value::Float(x) if *x == 0.0 => Frozen::Float(0.0f64.to_bits()),
         Value::Float(x) => Frozen::Float(x.to_bits()),
+        Value::Decimal(d) => Frozen::Decimal(*d),
         Value::Text(text) => Frozen::Text(text.clone()),
+        Value::Bytes(bytes) => Frozen::Bytes(bytes.clone()),
+        Value::Date(days) => Frozen::Date(*days),
+        Value::Timestamp(t) => Frozen::Timestamp(*t),
+        Value::Object(object) => {
+            let mut entries: Vec<(Arc<str>, Frozen)> = object
+                .iter()
+                .map(|(key, value)| (Arc::from(key), frozen(value)))
+                .collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            Frozen::Object(entries)
+        }
         Value::Type(t) => Frozen::Type(t.clone()),
         Value::Struct(fields) => Frozen::Struct(fields.iter().map(frozen).collect()),
         Value::List(items) => Frozen::List(items.iter().map(frozen).collect()),

@@ -72,9 +72,7 @@ fn read_type(json: &Json, alignments: &mut HashMap<String, Alignment>) -> NqlTyp
         let name = name.as_str().expect("a primitive has a name");
         NqlType::new(PrimitiveType::new(name), optional)
     } else if let Some(list) = kind.get("list") {
-        let name = list["alignment"]
-            .as_str()
-            .expect("a list has an alignment");
+        let name = list["alignment"].as_str().expect("a list has an alignment");
         let alignment = alignments
             .entry(name.to_string())
             .or_insert_with(|| Alignment::catalog(alignment_path(name)))

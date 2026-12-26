@@ -94,7 +94,7 @@ impl Walker<String> for FormatWalker<'_> {
                     .collect();
                 format!("{{{}}}", entries.join(", "))
             }
-            Kind::Primitive(p) => p.name().to_string(),
+            Kind::Primitive(p) => p.qualified_name().to_string(),
             Kind::List(_) => unreachable!("an element is not a list"),
         };
         if element_of(ty).optional {
@@ -193,11 +193,7 @@ fn format_node(
         NodeKind::Function {
             signature,
             arguments,
-        } => format!(
-            "function {} ({})",
-            signature.function.name,
-            list(arguments)
-        ),
+        } => format!("function {} ({})", signature.function.name, list(arguments)),
         NodeKind::Aggregate { signature, operand } => {
             format!("aggregate {} {}", signature.declared_by.name(), r(operand))
         }

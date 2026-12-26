@@ -18,7 +18,7 @@ pub trait Walker<R> {
 pub fn walk_type<R>(ty: &NqlType, walker: &mut dyn Walker<R>) -> R {
     walker.enter(ty);
     match element_kind(ty) {
-        Kind::Struct(StructType { fields }) => {
+        Kind::Struct(StructType { fields, .. }) => {
             let results = fields
                 .iter()
                 .map(|f| walk_type(&f.ty, walker))
@@ -52,7 +52,11 @@ pub fn rewrite(ty: &NqlType, replace: &mut dyn FnMut(&NqlType) -> Option<NqlType
         return replacement;
     }
     match element_kind(ty) {
-        Kind::Struct(StructType { fields }) => {
+        Kind::Struct(StructType {
+            fields,
+            name,
+            links,
+        }) => {
             let rewritten = fields
                 .iter()
                 .map(|f| FieldDef {
@@ -60,7 +64,12 @@ pub fn rewrite(ty: &NqlType, replace: &mut dyn FnMut(&NqlType) -> Option<NqlType
                     ty: rewrite(&f.ty, replace),
                 })
                 .collect();
-            let element = NqlType::structure(rewritten, element_of(ty).optional);
+            let rewritten = StructType {
+                fields: rewritten,
+                name: name.clone(),
+                links: links.clone(),
+            };
+            let element = NqlType::new(rewritten, element_of(ty).optional);
             wrap(element, &cardinality_of(ty))
         }
         _ => ty.clone(),

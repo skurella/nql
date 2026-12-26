@@ -132,9 +132,7 @@ impl Function for GroupFunction {
         let key_fields = match call.plan().kind(key_lqp) {
             NodeKind::Struct { fields } => fields.clone(),
             // `by: {}`, the struct `{}` lifted to the elements.
-            NodeKind::Lift { producer, .. }
-                if matches!(call.plan().kind(*producer), NodeKind::Struct { fields } if fields.is_empty()) =>
-            {
+            NodeKind::Lift { producer, .. } if matches!(call.plan().kind(*producer), NodeKind::Struct { fields } if fields.is_empty()) => {
                 Vec::new()
             }
             other => panic!("a group key that is not a struct: {other:?}"),
@@ -178,10 +176,7 @@ impl Function for GroupFunction {
         // The groups partition the input's elements, once per row of the
         // context.
         let mut output_cardinality = context.clone();
-        output_cardinality.push(Axis::new(
-            Alignment::minted(Minted::Groups),
-            optional_list,
-        ));
+        output_cardinality.push(Axis::new(Alignment::minted(Minted::Groups), optional_list));
         let key_whole_type = NqlType::new(key_struct.clone(), false);
         let group_struct = NqlType::structure(
             vec![
@@ -406,9 +401,6 @@ impl Function for HasValueFunction {
         let mut cardinality = cardinality_of(call.plan().ty(operand));
         cardinality.truncate(resolved_depth);
         let element = NqlType::new(PrimitiveType::bool(), false);
-        Ok(call.add(
-            NodeKind::HasValue { operand },
-            wrap(element, &cardinality),
-        ))
+        Ok(call.add(NodeKind::HasValue { operand }, wrap(element, &cardinality)))
     }
 }
