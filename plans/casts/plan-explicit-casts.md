@@ -329,3 +329,10 @@ wording, recommended; owner to confirm).
   notation, with a struct written `struct(a: int)` (owner: "OK" to
   `struct(…)` over `{…}`; `struct{…}` is not kept). The `!` cast's
   playground display (`cast <target>`) was shown in screenshots.
+- 2026-12-26, error values held in a cast's value (owner: "ok" to (b)): a
+  cast fails on an error value only where it reads it: an element it
+  converts, or a level that may be null in the value and has no `?` in the
+  target. The whole value is then that error value, under `::?` too, also
+  when another part fails to convert or is null. Elsewhere the error value
+  is kept. `!` follows the same rule, so it needs no handling of its own.
+  Supersedes point 6 where it says any held error value fails the value.
