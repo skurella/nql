@@ -212,6 +212,7 @@ impl SetAside {
             let parts = [
                 (counts.late, "late"),
                 (counts.ahead, "ahead of the clock"),
+                (counts.untimed, "without an event time"),
                 (counts.copies, "seen before"),
             ];
             let parts: Vec<String> = parts

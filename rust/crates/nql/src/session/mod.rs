@@ -183,7 +183,7 @@ impl Session {
     }
 
     /// What each source with facts has set aside so far, by its name: rows
-    /// late, ahead of the clock, or copies.
+    /// late, ahead of the clock, without an event time, or copies.
     pub fn set_aside(&self) -> Vec<(String, Counts)> {
         set_aside(&self.catalog)
     }

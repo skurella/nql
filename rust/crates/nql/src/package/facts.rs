@@ -12,6 +12,10 @@
 //! is still to be read is not quiet. The watermark is part of the position;
 //! which partitions were quiet is not, so a restart hears them out again.
 //!
+//! **No time.** A source that names an `event_time` says every row has one. A
+//! row whose field is null, missing or no time is not part of a source whose
+//! rows only come. What else is wrong in a row is the query's business.
+//!
 //! **Copies.** `unique` holds within a partition, like lateness, so that what
 //! is a copy does not depend on which partition was read first. A row whose id
 //! holds a null or an error has no id, and is no copy.
@@ -62,6 +66,8 @@ pub struct Counts {
     pub late: u64,
     /// Further ahead of the clock than `max_ahead`.
     pub ahead: u64,
+    /// With no event time: the field is null, missing or no time.
+    pub untimed: u64,
     /// Copies by `unique`.
     pub copies: u64,
 }
@@ -71,6 +77,7 @@ pub struct Counts {
 pub struct Aside {
     late: AtomicU64,
     ahead: AtomicU64,
+    untimed: AtomicU64,
     copies: AtomicU64,
     /// Whether the ids of all rows are kept: `unique` with nothing to forget
     /// them by.
@@ -82,6 +89,7 @@ impl Aside {
         Counts {
             late: self.late.load(Ordering::Relaxed),
             ahead: self.ahead.load(Ordering::Relaxed),
+            untimed: self.untimed.load(Ordering::Relaxed),
             copies: self.copies.load(Ordering::Relaxed),
         }
     }
@@ -225,8 +233,8 @@ impl Facts {
             (
                 self.late.is_some(),
                 "late",
-                "lateness or max_ahead",
-                self.lateness.is_some() || self.max_ahead.is_some(),
+                "event_time",
+                self.event_time.is_some(),
             ),
         ];
         for (given, fact, other, there) in needs {
@@ -286,17 +294,21 @@ impl Facts {
             .iter()
             .map(|name| Ok(field("unique", name)?.0))
             .collect::<Result<Vec<usize>>>()?;
-        if self.decides() && !source.reader.arrives() {
+        if (self.decides() || self.late.is_some()) && !source.reader.arrives() {
             return Err(PackageError::new(
-                "lateness, max_ahead and unique need rows that only come, in an order: \
+                "lateness, max_ahead, late and unique need rows that only come, in an order: \
                  this source's rows can change",
             ));
         }
+        // Without an event time a row is set aside, which takes rows that only
+        // come: where they can change, the field is read and nothing is taken.
+        let filters = self.decides() || (event_time.is_some() && source.reader.arrives());
         let keeps_all = !unique.is_empty() && (event_time.is_none() || self.lateness.is_none());
         let rules = Rules {
             event_time,
             unique,
             row,
+            filters,
             facts: self,
             aside: Arc::new(Aside {
                 keeps_all,
@@ -352,6 +364,8 @@ struct Rules {
     event_time: Option<usize>,
     unique: Vec<usize>,
     row: NqlType,
+    /// Whether some rows may not be the source's.
+    filters: bool,
     facts: Facts,
     aside: Arc<Aside>,
     /// The lines `late` holds, by their hashes, once it has been read.
@@ -380,6 +394,7 @@ struct Gate {
 enum Why {
     Late,
     Ahead,
+    Untimed,
     Copy,
 }
 
@@ -409,12 +424,13 @@ impl Gate {
         let Value::Struct(fields) = row else {
             return None;
         };
-        let time = rules.event_time.and_then(|at| match &fields[at] {
-            Value::Timestamp(time) => Some(*time),
-            Value::Date(days) => Some(Timestamp::from_date(*days)),
-            // A field that is not as its type says is the query's error.
-            _ => None,
-        });
+        let time = match rules.event_time.map(|at| &fields[at]) {
+            None => None,
+            Some(Value::Timestamp(time)) => Some(*time),
+            Some(Value::Date(days)) => Some(Timestamp::from_date(*days)),
+            // Null, or an error value for what is missing or no time.
+            Some(_) => return Some(Why::Untimed),
+        };
         if let (Some(time), Some(ahead)) = (time, facts.max_ahead) {
             if time > shifted(now, ahead, false) {
                 return Some(Why::Ahead);
@@ -511,7 +527,7 @@ impl Rules {
     }
 
     /// The rows of `part` that are the source's; the others are counted, and
-    /// the late ones written where `late` says.
+    /// all but the copies written where `late` says.
     fn filter(
         &self,
         gate: &mut Gate,
@@ -531,6 +547,7 @@ impl Rules {
                 }
                 Some(Why::Late) => (&mut gate.aside.late, &self.aside.late),
                 Some(Why::Ahead) => (&mut gate.aside.ahead, &self.aside.ahead),
+                Some(Why::Untimed) => (&mut gate.aside.untimed, &self.aside.untimed),
                 Some(Why::Copy) => {
                     gate.aside.copies += 1;
                     let copies = gate.aside.copies;
@@ -561,7 +578,7 @@ impl Rules {
         let mut lines = String::new();
         for row in rows {
             // One line: the writer's newlines are only between parts.
-            let pretty = format_result_json(row, &self.row);
+            let pretty = format_result_json(&with_errors_said(row), &self.row);
             let mut line = String::new();
             for part in pretty.lines().map(str::trim_start) {
                 line.push_str(part);
@@ -599,6 +616,21 @@ impl Rules {
     }
 }
 
+/// `value` with each error value in it, as a field that is no time, written as
+/// `{"error": …}`: a row set aside is kept whatever is wrong in it.
+fn with_errors_said(value: &Value) -> Value {
+    let all = |values: &[Value]| values.iter().map(with_errors_said).collect();
+    match value {
+        Value::Error(message) => {
+            let said = [("error", Value::Text(message.clone()))];
+            Value::Object(Arc::new(Object::from_pairs(said)))
+        }
+        Value::Struct(fields) => Value::Struct(all(fields)),
+        Value::List(items) => Value::List(all(items)),
+        other => other.clone(),
+    }
+}
+
 fn hash(line: &[u8]) -> u64 {
     let mut hasher = DefaultHasher::new();
     line.hash(&mut hasher);
@@ -631,7 +663,7 @@ impl Reader for Timed {
 
     fn read(&self, keys: &[Key], request: &Request, run: &Run) -> Result<Batches> {
         let batches = self.inner.read(keys, request, run)?;
-        if !self.rules.facts.decides() {
+        if !self.rules.filters {
             return Ok(batches);
         }
         let rules = self.rules.clone();
@@ -646,7 +678,7 @@ impl Reader for Timed {
 
     fn accept(&self, request: &Request) -> Accept {
         // A filter or a limit done by the reader would change what is seen.
-        match self.rules.facts.decides() {
+        match self.rules.filters {
             true => Accept::No,
             false => self.inner.accept(request),
         }
@@ -658,7 +690,7 @@ impl Reader for Timed {
 
     fn feed(&self) -> Option<Feed> {
         let feed = self.inner.feed().filter(|_| self.rules.facts.changes)?;
-        if !self.rules.facts.decides() {
+        if !self.rules.filters {
             return Some(feed);
         }
         Some(Feed {
@@ -671,7 +703,7 @@ impl Reader for Timed {
     }
 
     fn aside(&self) -> Option<Arc<Aside>> {
-        self.rules.facts.decides().then(|| self.rules.aside.clone())
+        self.rules.filters.then(|| self.rules.aside.clone())
     }
 }
 
