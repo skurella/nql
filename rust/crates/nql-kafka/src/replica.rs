@@ -11,7 +11,7 @@
 //!
 //! A replica that starts again is given the whole value (`reset`): it writes
 //! the records that differ from what the topic holds, and of rows that only
-//! come, those after the last one it wrote.
+//! come, those the topic does not hold.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -30,7 +30,7 @@ use serde::Deserialize;
 use crate::client::Cluster;
 use crate::debezium::envelope;
 use crate::decode::Format;
-use crate::progress::{contents, Sender};
+use crate::progress::{contents, each, Sender};
 use crate::write::{rows_of, RecordKey};
 use crate::{written, Fields, Place};
 
@@ -72,8 +72,8 @@ pub(crate) struct Open {
 }
 
 pub(crate) enum Mode {
-    /// Rows only come: the place of the last one written.
-    Append(Option<Id>),
+    /// Rows only come.
+    Append,
     Upsert(Upsert),
     Changes(Encoder),
 }
@@ -193,15 +193,8 @@ impl TopicReplica {
             ("type", Value::Text(type_syntax(&open.ty).into())),
             ("at", at.clone()),
         ];
-        match &open.mode {
-            Mode::Changes(encoder) => {
-                stored.push(("next", Value::Int(encoder.next_number() as i64)));
-            }
-            Mode::Append(Some(last)) => {
-                let hex: String = last.as_bytes().iter().map(|b| format!("{b:02x}")).collect();
-                stored.push(("last", Value::Text(hex.into())));
-            }
-            _ => {}
+        if let Mode::Changes(encoder) = &open.mode {
+            stored.push(("next", Value::Int(encoder.next_number() as i64)));
         }
         let stored = to_json(&dynamic(), &object(stored), Style::Compact);
         let (key, value) = (Some(name.as_bytes()), Some(stored.as_bytes()));
@@ -236,12 +229,10 @@ impl TopicReplica {
         Ok(())
     }
 
-    /// Writes a row that has come, and notes its place.
-    fn come(&mut self, place: Id, row: &Value, snapshot: bool) -> Result<()> {
+    /// Writes a row that has come.
+    fn come(&mut self, row: &Value, snapshot: bool) -> Result<()> {
         let key = self.open().key.as_ref().map(|key| key.of(row));
-        self.record(key.as_deref(), None, Some(row), snapshot)?;
-        self.open().mode = Mode::Append(Some(place));
-        Ok(())
+        self.record(key.as_deref(), None, Some(row), snapshot)
     }
 
     /// Writes the rows a change brings, where rows only come.
@@ -250,57 +241,66 @@ impl TopicReplica {
         let Change::List(list) = change else {
             return Err(refused());
         };
-        for (id, entry) in list.entries() {
-            let Entry::Insert { value, place } = entry else {
+        for (_, entry) in list.entries() {
+            let Entry::Insert { value, .. } = entry else {
                 return Err(refused());
             };
-            let place = place.clone().unwrap_or_else(|| id.clone());
-            self.come(place, &value.to_value(), false)?;
+            self.come(&value.to_value(), false)?;
         }
         Ok(())
     }
 
-    /// Writes the rows of the whole value that are not yet in the topic: those
-    /// after the last one written.
+    /// Writes the rows of the whole value that the topic does not hold yet.
+    /// Rows come anywhere, so each is looked for by what it says, as often as
+    /// it is there.
     fn catch_up(&mut self, value: &Held) -> Result<()> {
         let Held::List(rows) = value else {
             return Err(PackageError::new("kafka: rows that only come are a list"));
         };
-        let Mode::Append(last) = &self.open().mode else {
-            unreachable!("asked in this mode");
-        };
-        let last = last.clone();
-        let written = |place: &Id| last.as_ref().is_some_and(|last| place <= last);
-        // Rows up to the last written, but not that one: not the same rows.
-        let found = rows
-            .iter()
-            .any(|(_, place, _)| Some(&place) == last.as_ref());
-        if !found && rows.iter().any(|(_, place, _)| written(&place)) {
-            return Err(PackageError::new(format!(
-                "kafka: the rows are not those the replica '{}' was written from; \
-                 give another 'name'",
-                self.name
-            )));
-        }
-        for (_, place, row) in rows.iter() {
-            if !written(&place) {
-                self.come(place, &row.to_value(), true)?;
+        let debezium = self.format == Format::Debezium;
+        let mut written: HashMap<Vec<u8>, usize> = HashMap::new();
+        each(&self.cluster, &self.topic, |_, record| {
+            let Some(record) = record else {
+                return;
+            };
+            let row = if debezium { after_of(record) } else { record };
+            *written.entry(row.to_vec()).or_default() += 1;
+        })?;
+        for row in rows.values() {
+            let row = row.to_value();
+            let json = to_json(&self.open().row, &row, Style::Compact);
+            match written.get_mut(json.as_bytes()) {
+                Some(count) if *count > 0 => *count -= 1,
+                _ => self.come(&row, true)?,
             }
         }
         Ok(())
     }
 }
 
-/// The place written in hexadecimal.
-fn place_of(hex: &Value) -> Option<Id> {
-    let Value::Text(hex) = hex else {
-        return None;
-    };
-    let bytes = (0..hex.len() / 2).map(|at| u8::from_str_radix(&hex[2 * at..2 * at + 2], 16));
-    Id::from_bytes(&bytes.collect::<std::result::Result<Vec<u8>, _>>().ok()?)
+/// The `after` of an event this package wrote.
+fn after_of(event: &[u8]) -> &[u8] {
+    let (start, end) = (b"\"after\":", b",\"op\":\"");
+    let from = event.windows(start.len()).position(|w| w == start);
+    let from = from.map(|at| at + start.len());
+    let to = event.windows(end.len()).rposition(|w| w == end);
+    match (from, to) {
+        (Some(from), Some(to)) if from <= to => &event[from..to],
+        _ => event,
+    }
 }
 
 impl Replica for TopicReplica {
+    /// The topic, whose keys another writer would take over, and the name,
+    /// by which another replica would be stopped.
+    fn claims(&self) -> Vec<String> {
+        let at = &self.cluster.brokers;
+        vec![
+            format!("the topic {} of {at}", self.topic),
+            format!("the replica name '{}' on {at}", self.name),
+        ]
+    }
+
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>> {
         let (list, row) = rows_of(&shape.ty);
         let changes = self.format == Format::Changes;
@@ -330,7 +330,6 @@ impl Replica for TopicReplica {
 
         let mut at = None;
         let mut next = None;
-        let mut last = None;
         if let Some(stored) = &stored {
             let is = |name: &str, text: &str| matches!(stored.get(name), Some(Value::Text(t)) if &**t == text);
             if !is("topic", &self.topic) || !is("type", &type_syntax(&shape.ty)) {
@@ -342,7 +341,6 @@ impl Replica for TopicReplica {
             }
             at = stored.get("at").cloned();
             next = stored.get("next").cloned();
-            last = stored.get("last").cloned();
         }
 
         let mode = if changes {
@@ -361,7 +359,7 @@ impl Replica for TopicReplica {
             }
             Mode::Changes(encoder)
         } else if append {
-            Mode::Append(last.and_then(|hex| place_of(&hex)))
+            Mode::Append
         } else {
             Mode::Upsert(Upsert::default())
         };
@@ -390,7 +388,7 @@ impl Replica for TopicReplica {
                 replica.lines(lines)
             }
             Mode::Upsert(_) => replica.replace(value),
-            Mode::Append(_) => replica.catch_up(value),
+            Mode::Append => replica.catch_up(value),
         })
     }
 
@@ -404,7 +402,7 @@ impl Replica for TopicReplica {
                 replica.lines(lines)
             }
             Mode::Upsert(_) => change.map_or(Ok(()), |change| replica.upsert(change)),
-            Mode::Append(_) => change.map_or(Ok(()), |change| replica.append(change)),
+            Mode::Append => change.map_or(Ok(()), |change| replica.append(change)),
         })
     }
 

@@ -170,6 +170,25 @@ impl Sender {
 /// The latest value of each key of a topic, as compaction would leave it, of
 /// what was committed before now.
 pub(crate) fn contents(cluster: &Cluster, topic: &str) -> Result<HashMap<Vec<u8>, Vec<u8>>> {
+    let mut found = HashMap::new();
+    each(cluster, topic, |key, value| {
+        let Some(key) = key else {
+            return;
+        };
+        match value {
+            Some(value) => found.insert(key.to_vec(), value.to_vec()),
+            None => found.remove(key),
+        };
+    })?;
+    Ok(found)
+}
+
+/// The key and value of every record committed to a topic before now.
+pub(crate) fn each(
+    cluster: &Cluster,
+    topic: &str,
+    mut with: impl FnMut(Option<&[u8]>, Option<&[u8]>),
+) -> Result<()> {
     let consumer = cluster.consumer()?;
     let partitions = cluster.partitions(&consumer, topic)?;
     let mut list = TopicPartitionList::new();
@@ -180,7 +199,6 @@ pub(crate) fn contents(cluster: &Cluster, topic: &str) -> Result<HashMap<Vec<u8>
     settle(cluster, &consumer, topic, &partitions)?;
     consumer.assign(&list).map_err(|e| cluster.failed(e))?;
 
-    let mut found = HashMap::new();
     let mut ended = std::collections::HashSet::new();
     let mut heard = Instant::now();
     while ended.len() < partitions.len() {
@@ -193,13 +211,7 @@ pub(crate) fn contents(cluster: &Cluster, topic: &str) -> Result<HashMap<Vec<u8>
             }
             Some(Ok(record)) => {
                 ended.remove(&record.partition());
-                let Some(key) = record.key() else {
-                    continue;
-                };
-                match record.payload() {
-                    Some(value) => found.insert(key.to_vec(), value.to_vec()),
-                    None => found.remove(key),
-                };
+                with(record.key(), record.payload());
             }
             Some(Err(KafkaError::PartitionEOF(id))) => {
                 ended.insert(id);
@@ -209,7 +221,7 @@ pub(crate) fn contents(cluster: &Cluster, topic: &str) -> Result<HashMap<Vec<u8>
         }
         heard = Instant::now();
     }
-    Ok(found)
+    Ok(())
 }
 
 /// Waits until no open transaction hides records that are in the topic now: a

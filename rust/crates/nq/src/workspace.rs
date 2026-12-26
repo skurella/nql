@@ -167,12 +167,7 @@ impl Workspace {
             location.is_some_and(|location| location.to_ascii_lowercase().ends_with(end))
         };
         let lines = !document(".json") && !document(".gz");
-        let followed = match target.package.as_str() {
-            "json" => lines,
-            "kafka" => true,
-            _ => false,
-        };
-        if self.follow && followed {
+        if self.follow && target.package == "json" && lines {
             options = options.with("follow", true);
         }
         let packages = inputs::manifests(&self.session);

@@ -33,8 +33,6 @@ pub(crate) struct ReadOptions {
     #[serde(default)]
     record: bool,
     key_type: Option<String>,
-    #[serde(default)]
-    follow: bool,
     key: Option<Fields>,
     #[serde(flatten)]
     unknown: BTreeMap<String, serde_json::Value>,
@@ -117,7 +115,6 @@ pub(crate) fn open(options: ReadOptions, context: &Context) -> Result<Source> {
             events,
         },
         partitions: partitions.len(),
-        follow: options.follow,
     };
     Ok(Source::new(ty, reader))
 }
@@ -246,7 +243,7 @@ impl Scan {
         })
     }
 
-    /// The next records; none at the end.
+    /// The next records, all of one partition; none at the end.
     fn records(&mut self) -> Result<Vec<OwnedMessage>> {
         loop {
             let (end, done) = match self.reading {
@@ -278,44 +275,15 @@ impl Scan {
 struct TopicReader {
     log: TopicLog,
     partitions: usize,
-    follow: bool,
 }
 
 impl Reader for TopicReader {
     fn read(&self, _keys: &[Key], _request: &Request, run: &Run) -> Result<Batches> {
         if let Some(events) = &self.log.events {
-            if self.follow {
-                return Err(PackageError::new(
-                    "a table of change events is not followed by a read",
-                ));
-            }
             return Ok(Batches::of_rows(table(&self.log, events, run)?));
         }
         let mut decoder = Decoder::default();
         let decode = self.log.decode.clone();
-        if self.follow {
-            let mut commits = self.log.follow(None, run)?;
-            let forever = std::iter::from_fn(move || loop {
-                match commits.next(Duration::from_millis(200)) {
-                    Err(error) => return Some(Err(error)),
-                    Ok(commit) => {
-                        let rows: Vec<Value> = commit
-                            .changes
-                            .into_iter()
-                            .flat_map(|(_, change)| match change {
-                                TableChange::Append { rows, .. } => rows,
-                                _ => Vec::new(),
-                            })
-                            .map(|(_, row)| row)
-                            .collect();
-                        if !rows.is_empty() {
-                            return Some(Ok(Batch::of_rows(rows)));
-                        }
-                    }
-                }
-            });
-            return Ok(Batches::new(forever));
-        }
         let mut scan = Scan::new(&self.log, run)?;
         let mut failed = false;
         Ok(Batches::new(std::iter::from_fn(move || {
@@ -325,8 +293,9 @@ impl Reader for TopicReader {
             match scan.records() {
                 Ok(records) if records.is_empty() => None,
                 Ok(records) => {
+                    let part = i64::from(records[0].partition());
                     let rows = records.iter().map(|r| decode.row(&mut decoder, r));
-                    Some(Ok(Batch::of_rows(rows.collect())))
+                    Some(Ok(Batch::of_partition(part, rows.collect())))
                 }
                 Err(error) => {
                     failed = true;
@@ -340,10 +309,14 @@ impl Reader for TopicReader {
         Some(self.log.feed(self.partitions))
     }
 
+    /// A topic's records come in an order and stay; a table's rows do not.
+    fn arrives(&self) -> bool {
+        self.log.events.is_none()
+    }
+
     fn describe(&self, _request: &Request) -> String {
-        let follow = if self.follow { ", followed" } else { "" };
         format!(
-            "kafka {}/{}{follow}",
+            "kafka {}/{}",
             self.log.cluster.brokers, self.log.decode.topic
         )
     }
