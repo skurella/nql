@@ -179,6 +179,36 @@ changes without asking, to be listed here.
 | **A literal with a point is never an integer** | `n * 1.0` is a float | the same for every package's types | the type must not depend on the digits after the point | `quantity * 2.0` is a float where an integer could have held it |
 | **One order for each type** | `<` on numbers only | text, dates, bools and enums too, in the order `sort` uses | `min(orders.placed_at)`, `name < "M"` | nothing |
 
+## The nice-to-haves, tested
+
+Each plugs into an interface that exists; what was tried says how far that holds.
+
+### Performance: DataFusion behind a `Reader`
+
+`probes/nql-datafusion` answers a `Request` with DataFusion 56, over the same Arrow batches as
+the Parquet package. **The package API needed no change.** 5M rows of 6 columns in Parquet, release
+build, on a loaded 4-core machine, so ranges:
+
+| Query | NQL in memory | NQL with DataFusion | DataFusion alone | duckdb alone |
+| --- | --- | --- | --- | --- |
+| `sum` | 1.4–1.7 s | 27–35 ms | 10–20 ms | 17–26 ms |
+| a filtered `count` | 2.6–3.1 s | 20–30 ms | 11–31 ms | 27–45 ms |
+| two filtered columns, 45k rows | 2.3–2.9 s | 120–305 ms | 69–190 ms | 127–160 ms |
+| top 10, asked of the reader directly | 14–21 s | 134–185 ms | 62–222 ms | 107–139 ms |
+| `group` with aggregates, written by hand as one subplan | 5.5–6.5 s | 133–228 ms | | |
+
+616 generated and hand-written queries equal the in-memory results. Getting there took work that a
+plain port would miss: NaN and -0.0 in comparisons, integer sums that wrap, and file order, which
+NQL's stable sort shows.
+
+What one `Request` cannot say (joins of links, `group`, nested lists) needs one more interface, which
+can be added without changing the others: a reader names its *engine*, and the planner offers an
+engine a small relational tree lowered from the LQP. Returning large nested results gains little
+(2–3×) while values are row by row; `Batch` is opaque so that it can hold columns later.
+
+What does not map: git's computed links, steps over `dynamic`, `recurse`, and anything that can give
+an error value for one row.
+
 ## What writing the packages taught about the API
 
 Collected from each package's author as it was written.
