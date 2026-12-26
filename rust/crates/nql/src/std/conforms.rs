@@ -2,6 +2,7 @@
 //! `python/tests/type_checked_executor.py`, kept here so C5's checked
 //! executor can use it too.
 
+use crate::types::domain::holds;
 use crate::types::element::Kind;
 use crate::types::ty::NqlType;
 use crate::types::value::Value;
@@ -14,18 +15,14 @@ pub fn conforms(value: &Value, ty: &NqlType) -> Option<String> {
 }
 
 /// Whether a value of primitive `name` is `value`, by the Python class of the
-/// primitive's values; a timestamp is ISO text.
+/// primitive's values.
 fn is_value_of(name: &str, value: &Value) -> bool {
     match name {
         "int" => matches!(value, Value::Int(_)),
         "float" => matches!(value, Value::Float(_)),
         "bool" => matches!(value, Value::Bool(_)),
         "text" => matches!(value, Value::Text(_)),
-        "timestamp" => matches!(value, Value::Text(_) | Value::Timestamp(_)),
         "dynamic" => !matches!(value, Value::Struct(_)),
-        // A JSON catalog keeps timestamps and dates as their text.
-        "date" => matches!(value, Value::Text(_) | Value::Date(_)),
-        "decimal" => matches!(value, Value::Decimal(_)),
         "type" => matches!(value, Value::Type(_)),
         other => panic!("no value class for primitive {other:?}"),
     }
@@ -68,7 +65,15 @@ fn check(value: &Value, ty: &NqlType, level: usize) -> Option<String> {
                 })
         }
         Kind::Primitive(primitive) => {
-            if is_value_of(primitive.name(), value) {
+            // The reference's own types have one representation; any other has
+            // the values its domain holds.
+            let conforms = match primitive.qualified_name() {
+                name @ ("int" | "float" | "bool" | "text" | "type" | "dynamic") => {
+                    is_value_of(name, value)
+                }
+                _ => holds(primitive.domain(), value),
+            };
+            if conforms {
                 None
             } else {
                 Some(format!("{value:?} is not a {}", primitive.name()))

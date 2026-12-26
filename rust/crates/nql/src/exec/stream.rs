@@ -276,7 +276,7 @@ impl<'a> RowBatches<'a> {
         };
         let name = signature.declared_by.name();
         let takes_errors = signature.declared_by.takes_error_elements();
-        let kernel = signature.kernel;
+        let kernel = signature.kernel.clone();
         let mut count = 0i64;
         let mut total = 0.0;
         // The result of the batches so far, where the kernel folds them.
@@ -318,7 +318,7 @@ impl<'a> RowBatches<'a> {
                     // An empty list's `any` and `all` is no element to fold.
                     all.extend(folded.take().filter(|v| *v != Value::Null));
                     all.extend(elements.iter().cloned());
-                    let value = kernel(&all).unwrap_or_else(|m| Value::Error(m.into()));
+                    let value = kernel.call(&all).unwrap_or_else(|m| Value::Error(m.into()));
                     // An error among `any`'s or `all`'s elements gives way to a
                     // later element that decides.
                     match value {

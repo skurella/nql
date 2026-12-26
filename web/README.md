@@ -36,6 +36,7 @@ wrangler d1 execute nql-playground --local --file=schema.sql
 ## Architecture
 
 - `app/page.tsx` (server component) renders the landing page, whose playground runs queries in the browser.
+- `app/docs/` and `app/tutorials/` are built ahead from the Markdown of `rust/guide/`, which `scripts/stage-guide.mjs` turns into `lib/.generated/guide.ts`.
 - `app/api/feedback/route.ts` stores feedback on a run, with the run's query and outcome, in D1. It checks a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) token, size limits and a honeypot field before storing anything.
 - `lib/nqlCompilerClient.ts` runs in the browser. It imports the compiler's JS glue from `/nql/` (a static asset, not a route, so the browser compiles the wasm as it streams in) and exposes `runQuery` and `checkQuery`. `lib/nqlWasmRuntime.ts` holds the compiler's wrapper, which rebuilds the instance after a trap.
 - `scripts/stage-assets.mjs` builds `rust/crates/nql-wasm`, runs `wasm-bindgen`, copies the wasm and glue into `public/nql/` under content-hashed names, and writes their URLs and the sample catalog to `lib/.generated/nqlWasm.ts`.

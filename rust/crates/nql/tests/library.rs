@@ -106,7 +106,7 @@ fn time_functions() {
         ),
         (
             "add_seconds(date(created), 90)",
-            "annotation error: function 'add_seconds' not supported for these types",
+            "annotation error: function 'add_seconds' takes no date and int",
         ),
         (
             "add_days(created, 1000000000000)",
