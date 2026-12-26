@@ -264,6 +264,24 @@ fn logs(seed: u64, count: i64) -> Vec<Scripted> {
     let chunk = 1 + rng.below(9);
     let orders = sent(&mut rng, partitions, count, 6);
     let payments = sent(&mut rng, partitions, count, count as u64);
+    // Some rows come exactly at their partition's watermark, as the lateness
+    // of the random tests sets it: the last that are not late.
+    let lateness = (seed % 4) as i64 * 15;
+    let mut at_the_watermark = |rows: Vec<Sent>| {
+        let mut latest = vec![None::<i64>; partitions as usize];
+        rows.into_iter()
+            .map(|mut row| {
+                let latest = &mut latest[row.part as usize];
+                if let Some(latest) = latest.filter(|_| rng.below(4) == 0) {
+                    row.at = latest - lateness;
+                }
+                *latest = (*latest).max(Some(row.at));
+                row
+            })
+            .collect::<Vec<_>>()
+    };
+    let orders = at_the_watermark(orders);
+    let payments = at_the_watermark(payments);
     // Payments that pay orders, in their time.
     let payments = payments.iter().map(|p| {
         // One sent about when the payment was, or a little before.
