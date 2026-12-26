@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::plan::dynamic::{dynamic_type, is_dynamic, DynamicNode};
+use crate::syntax::names::quoted;
 use crate::types::ty::strip;
 
 /// Whether the innermost level of the type `target` names is `dynamic`, or a
@@ -35,7 +36,7 @@ fn grouped_by(named: &[ast::NamedArgument]) -> Option<String> {
     let fields = struct_.fields.iter().map(|field| match field {
         Field::Named(field) => match &*field.expr {
             Expression::NameRef(name) if name.name == field.name => {
-                Some(format!("{}: text", field.name))
+                Some(format!("{}: text", quoted(&field.name)))
             }
             _ => None,
         },
@@ -47,8 +48,8 @@ fn grouped_by(named: &[ast::NamedArgument]) -> Option<String> {
 /// The expression as the query writes it, for a name or a path of fields.
 fn written(expr: &Expression) -> Option<String> {
     match expr {
-        Expression::NameRef(n) => Some(n.name.clone()),
-        Expression::FieldAccess(f) => Some(format!(".{}", f.name)),
+        Expression::NameRef(n) => Some(quoted(&n.name).into_owned()),
+        Expression::FieldAccess(f) => Some(format!(".{}", quoted(&f.name))),
         Expression::Dot(d) => Some(written(&d.source)? + &written(&d.body)?),
         Expression::AssertPresent(a) => Some(written(&a.operand)? + "!"),
         _ => None,

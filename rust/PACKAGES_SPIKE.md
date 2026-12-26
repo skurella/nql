@@ -291,7 +291,7 @@ query asks what was meant; `=` would convert where nothing else does.
 | A `null` literal | `has_value(x)` to test for it; no way to write one |
 | A conditional (`if … then … else`) | `??`, and filters |
 | A filter after `.{…}` that applies to the list | `(xs.{…})[p]` |
-
+| Any text in backticks is a name (`` it.`order id` ``, `` {`2x`: 1} ``); a doubled backtick is a backtick, and an empty name is an error | A name is an ASCII word; a column such as `order id` or a JSON key `+1` cannot be written | Backticks wherever a name may stand, never a keyword; what writes a name in NQL's syntax adds them where needed | A tool that queries anything meets names it did not choose | The backtick is no longer free for other syntax |
 
 ## The nice-to-haves, tested
 
