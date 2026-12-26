@@ -1,0 +1,267 @@
+//! The rules: how each kind of node makes its change.
+//!
+//! A rule is made once per node. Its node has a value per row of `K`, the
+//! first [`depth`](Rule::depth) axes; above those the engine does everything.
+//! A row is called for only where the step touched it:
+//!
+//! - [`insert`](Rule::insert): the row is new. Give its value and keep what
+//!   later changes need. A rule that keeps something says so
+//!   ([`keeps`](Rule::keeps)), or the first step does not call it.
+//! - [`update`](Rule::update): something under it changed. It gets each
+//!   input's change of the value at the row, and gives the node's change.
+//! - [`remove`](Rule::remove): the row is gone. Drop what was kept.
+//!
+//! The engine resets a row (`remove`, then `insert`) where a list the rule
+//! works on ([`rows_of`](Rule::rows_of)) is replaced as a whole or becomes or
+//! stops being a null or an error, so `update` only sees entries for it.
+//!
+//! **Lookups.** `look.get(node, path, when)` is any input's value, `Before`
+//! or `After` the step. A rule says what its node's value is with
+//! [`value`](Rule::value); a rule that only shows another node's value at
+//! some path says so with [`forward`](Rule::forward), and then that node is
+//! asked, so that one element or field is read without building the rest.
+//! What a rule keeps is in [`Table`](super::tables::Table)s, which hold the
+//! version from the step's start too; [`begin`](Rule::begin) takes it.
+//!
+//! **Lists with ids of its own.** A rule that chooses which elements a list
+//! has (filter, match, group, slice) writes no entries. It updates its tables
+//! and answers [`Updated::Touched`] with the ids that may differ; the engine
+//! asks [`place`](Rule::place) before and after and
+//! [`element_change`](Rule::element_change), and writes the entries.
+//!
+//! **Adding a rule** is a file here and an arm in [`rule_for`]. A node
+//! without one gets [`default::Default`], which runs the executor's kernel on
+//! the row and compares.
+//!
+//! # An example
+//!
+//! `has_value(x)`: a row's value from its input's, the change where that
+//! differs. The default rule does this already.
+//!
+//! ```ignore
+//! pub(super) struct HasValue {
+//!     depth: usize,
+//!     inputs: [NodeId; 1],
+//! }
+//!
+//! impl Rule for HasValue {
+//!     fn depth(&self) -> usize {
+//!         self.depth
+//!     }
+//!
+//!     fn inputs(&self) -> &[NodeId] {
+//!         &self.inputs
+//!     }
+//!
+//!     fn value(&self, at: At, look: &Look, when: When) -> Held {
+//!         let value = look.get(self.inputs[0], &way(at.row), when);
+//!         Held::Value(match absence(&value) {
+//!             Some(Value::Null) => Value::Bool(false),
+//!             Some(error) => error,
+//!             None => Value::Bool(true),
+//!         })
+//!     }
+//!
+//!     fn update(&self, at: At, _: &[Option<&Change>], look: &Look) -> Updated {
+//!         Updated::compared(self, at, look)
+//!     }
+//! }
+//! ```
+
+mod access;
+mod cast;
+mod default;
+mod direction;
+mod filter;
+mod function;
+mod lift;
+mod literal;
+mod projection;
+mod source;
+mod structs;
+
+use std::collections::HashMap;
+
+use super::lookup::{absence, extend, navigate, rows, way, Look};
+use super::tables::When;
+use super::view::SourceId;
+use super::walk::entry;
+use crate::change::{diff, Change, Entry, Held, Key, Step};
+use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::plan::ops::Operation;
+use crate::types::value::Value;
+
+/// A node and a row of its `K`, by the row's ids.
+#[derive(Clone, Copy)]
+pub(crate) struct At<'r> {
+    pub node: NodeId,
+    pub row: &'r [Key],
+}
+
+/// Another node's value that a rule shows, at a path of that node.
+pub(crate) enum Forward {
+    /// The same value.
+    Value(NodeId, Vec<Step>),
+    /// A list with the same ids and places, or the same null or error; its
+    /// elements are this node's own.
+    Shape(NodeId, Vec<Step>),
+}
+
+/// What `update` makes of a row.
+pub(crate) enum Updated {
+    /// The change of the row's value.
+    Change(Option<Change>),
+    /// The row's value is a list, and only these elements may differ.
+    Touched(Vec<Key>),
+}
+
+impl Updated {
+    /// The change between the row's value before and after.
+    pub fn compared<R: Rule + ?Sized>(rule: &R, at: At, look: &Look) -> Updated {
+        let before = look.row(rule, at, When::Before);
+        let after = look.row(rule, at, When::After);
+        Updated::Change(diff(&before, &after))
+    }
+}
+
+pub(crate) trait Rule {
+    /// The number of axes of `K`, whose rows the rule is called for.
+    fn depth(&self) -> usize;
+
+    /// The nodes it reads. Each has the axes of `K`; the first gives the ids
+    /// above the rows.
+    fn inputs(&self) -> &[NodeId];
+
+    /// The sources it reads besides: a change of one touches every row.
+    fn sources(&self) -> &[SourceId] {
+        &[]
+    }
+
+    /// Which inputs, by their place in `inputs`, are lists at a row whose
+    /// elements the rule works on.
+    fn rows_of(&self) -> &[usize] {
+        &[]
+    }
+
+    /// Whether a row where an input is a null or an error is that itself,
+    /// without the rule being called (`apply_per_row` skipping).
+    fn skips_absent(&self) -> bool {
+        false
+    }
+
+    /// Whether `insert` keeps anything, so that the first step must call it
+    /// for every row.
+    fn keeps(&self) -> bool {
+        false
+    }
+
+    /// Whether a row's value is worth keeping for the step, so that a node
+    /// read by several ways computes it once.
+    fn memoized(&self) -> bool {
+        true
+    }
+
+    /// A step starts: the tables as they are become `Before`.
+    fn begin(&self) {}
+
+    /// The value of a row. Not called where `forward` answers `Value` or
+    /// `Shape` for the empty path.
+    fn value(&self, at: At, look: &Look, when: When) -> Held;
+
+    /// The node whose value this one shows at `rest` inside the row's value.
+    fn forward(&self, _at: At, _rest: &[Step], _look: &Look, _when: When) -> Option<Forward> {
+        None
+    }
+
+    /// The null or the error at `rest` inside the row's value, where it is not
+    /// forwarded.
+    fn absent(&self, at: At, rest: &[Step], look: &Look, when: When) -> Option<Value> {
+        absence(navigate(&look.row(self, at, when), rest))
+    }
+
+    /// Where the element `id` of the list at `rest` is, where that list is not
+    /// forwarded; None where it is not there.
+    fn place(&self, at: At, rest: &[Step], id: &Key, look: &Look, when: When) -> Option<Key> {
+        match navigate(&look.row(self, at, when), rest) {
+            Held::List(rows) => rows.place(id),
+            _ => None,
+        }
+    }
+
+    /// The row is new: its value, keeping what later changes need.
+    fn insert(&self, at: At, look: &Look) -> Held {
+        look.get(at.node, &way(at.row), When::After)
+    }
+
+    /// Each input's change at the row, at least one of them or of a source.
+    fn update(&self, at: At, changes: &[Option<&Change>], look: &Look) -> Updated;
+
+    /// The row is gone.
+    fn remove(&self, _at: At, _look: &Look) {}
+
+    /// The change of the element `id`, which was there and is, for a rule that
+    /// answers `Touched`.
+    fn element_change(
+        &self,
+        at: At,
+        id: &Key,
+        changes: &[Option<&Change>],
+        look: &Look,
+    ) -> Option<Change> {
+        match changes.first().copied().and_then(|c| entry(c, id)) {
+            Some(Entry::Update { change, .. }) => change.clone(),
+            _ => {
+                let element = extend(&way(at.row), &[Step::Id(id.clone())]);
+                let before = look.get(at.node, &element, When::Before);
+                diff(&before, &look.get(at.node, &element, When::After))
+            }
+        }
+    }
+}
+
+/// The rules of a view's nodes.
+pub(crate) struct Rules(pub Vec<Option<Box<dyn Rule>>>);
+
+impl Rules {
+    pub fn get(&self, node: NodeId) -> &dyn Rule {
+        self.0[node.index()]
+            .as_deref()
+            .unwrap_or_else(|| panic!("no rule for {node:?}"))
+    }
+}
+
+/// What the plan's nodes read besides their inputs.
+#[derive(Default)]
+pub(crate) struct Reads {
+    /// The nodes that are sources.
+    pub sources: HashMap<NodeId, SourceId>,
+    /// The sources a node reads besides its inputs.
+    pub others: HashMap<NodeId, Vec<SourceId>>,
+    /// What a `recurse` reads, its body's nodes included.
+    pub bodies: HashMap<NodeId, Vec<NodeId>>,
+}
+
+/// The rule of `node`.
+pub(crate) fn rule_for(plan: &Plan, node: NodeId, reads: &Reads) -> Box<dyn Rule> {
+    if let Some(&source) = reads.sources.get(&node) {
+        return Box::new(source::Source::new(plan, node, source));
+    }
+    match plan.kind(node) {
+        NodeKind::Literal { .. } => Box::new(literal::Literal::new(plan, node)),
+        NodeKind::Struct { .. } => Box::new(structs::Struct::new(plan, node)),
+        NodeKind::ListLiteral { .. } => Box::new(structs::ListLiteral::new(plan, node)),
+        NodeKind::Projection { .. } => Box::new(projection::Projection::new(plan, node)),
+        NodeKind::FieldAccess { .. } => Box::new(access::Access::new(plan, node)),
+        NodeKind::Filter { .. } => Box::new(filter::Filter::new(plan, node)),
+        NodeKind::Lift { .. } => Box::new(lift::Lift::new(plan, node)),
+        NodeKind::Function { .. } => Box::new(function::Function::new(plan, node)),
+        NodeKind::Apply {
+            operation: Operation::Direct { .. },
+            ..
+        } => Box::new(direction::Direction::new(plan, node)),
+        NodeKind::Cast {
+            conversion: None, ..
+        } => Box::new(cast::Cast::new(plan, node)),
+        _ => Box::new(default::Default::new(plan, node, reads)),
+    }
+}

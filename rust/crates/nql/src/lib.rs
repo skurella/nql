@@ -4,6 +4,7 @@
 pub mod change;
 pub mod error;
 pub mod exec;
+pub mod maintain;
 pub mod optimize;
 pub mod package;
 pub mod plan;

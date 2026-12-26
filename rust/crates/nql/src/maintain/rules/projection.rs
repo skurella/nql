@@ -1,0 +1,79 @@
+//! A projection: the value, or null where the input is.
+
+use super::{extend, way, At, Forward, Look, Rule, Updated, When};
+use crate::change::{Change, Held, Step};
+use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::types::value::Value;
+
+pub(super) struct Projection {
+    depth: usize,
+    /// The value, then the input.
+    inputs: [NodeId; 2],
+}
+
+impl Projection {
+    pub fn new(plan: &Plan, node: NodeId) -> Projection {
+        let NodeKind::Projection {
+            input,
+            value,
+            depth,
+        } = plan.kind(node)
+        else {
+            panic!("not a projection");
+        };
+        Projection {
+            depth: *depth,
+            inputs: [*value, *input],
+        }
+    }
+
+    fn is_null(&self, at: At, look: &Look, when: When) -> bool {
+        matches!(
+            look.absent(self.inputs[1], &way(at.row), when),
+            Some(Value::Null)
+        )
+    }
+}
+
+impl Rule for Projection {
+    fn depth(&self) -> usize {
+        self.depth
+    }
+
+    fn inputs(&self) -> &[NodeId] {
+        &self.inputs
+    }
+
+    /// Only where the input is null: otherwise the value is forwarded.
+    fn value(&self, _at: At, _look: &Look, _when: When) -> Held {
+        Held::Value(Value::Null)
+    }
+
+    fn forward(&self, at: At, rest: &[Step], look: &Look, when: When) -> Option<Forward> {
+        let value = || Forward::Value(self.inputs[0], extend(&way(at.row), rest));
+        (!self.is_null(at, look, when)).then(value)
+    }
+
+    fn update(&self, at: At, changes: &[Option<&Change>], look: &Look) -> Updated {
+        let (value, input) = (changes[0], changes[1]);
+        // Only a whole change of the input makes it null or not.
+        let replaced = matches!(input, Some(Change::Set(_)));
+        if value.is_none() && !replaced {
+            return Updated::Change(None);
+        }
+        let is_null = self.is_null(at, look, When::After);
+        let was_null = match replaced {
+            true => self.is_null(at, look, When::Before),
+            false => is_null,
+        };
+        Updated::Change(match (was_null, is_null) {
+            (true, true) => None,
+            (false, true) => Some(Change::Set(Held::Value(Value::Null))),
+            (true, false) => {
+                let value = look.get(self.inputs[0], &way(at.row), When::After);
+                Some(Change::Set(value))
+            }
+            (false, false) => value.cloned(),
+        })
+    }
+}

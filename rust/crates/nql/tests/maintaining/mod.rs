@@ -1,0 +1,476 @@
+//! Runs a view through random changes of its catalog's values, and compares it
+//! with the executor after each step.
+
+#![allow(dead_code)]
+
+pub mod generated;
+
+use std::collections::{HashMap, HashSet};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::{Arc, Mutex};
+
+use nql::change::{apply, diff, Held, Key, Rows};
+use nql::exec::Executor;
+use nql::maintain::{approximately, SourceChange, SourceId, View};
+use nql::package::prelude::*;
+use nql::plan::builder::{Builder, Built};
+use nql::plan::catalog::SchemaCatalog;
+use nql::types::element::Kind;
+use nql::types::ty::NqlType;
+
+/// A generator that says the same for one seed.
+pub struct Rng(u64);
+
+impl Rng {
+    pub fn new(seed: u64) -> Rng {
+        Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
+    }
+
+    pub fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    pub fn below(&mut self, n: usize) -> usize {
+        (self.next() % n.max(1) as u64) as usize
+    }
+
+    pub fn one_in(&mut self, n: usize) -> bool {
+        self.below(n) == 0
+    }
+
+    pub fn pick<'t, T>(&mut self, items: &'t [T]) -> &'t T {
+        &items[self.below(items.len())]
+    }
+}
+
+/// The values a primitive of each type may become.
+#[derive(Default)]
+pub struct Pool(HashMap<String, Vec<Value>>);
+
+impl Pool {
+    fn gather(&mut self, value: &Value, ty: &NqlType) {
+        match (&ty.kind, value) {
+            (Kind::Struct(structure), Value::Struct(fields)) => {
+                for (value, field) in fields.iter().zip(&structure.fields) {
+                    self.gather(value, &field.ty);
+                }
+            }
+            (Kind::List(list), Value::List(items)) => {
+                for item in items {
+                    self.gather(item, &list.item);
+                }
+            }
+            (Kind::Primitive(primitive), value) if *value != Value::Null => {
+                let pool = self.0.entry(primitive.qualified_name().to_string());
+                let pool = pool.or_default();
+                if pool.len() < 40 {
+                    pool.push(value.clone());
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn primitive(&self, rng: &mut Rng, name: &str) -> Option<Value> {
+        let own = self.0.get(name);
+        if let Some(own) = own.filter(|_| rng.one_in(2)) {
+            return Some(rng.pick(own).clone());
+        }
+        Some(match name {
+            "int" => Value::Int(*rng.pick(&[0, 1, 1, 2, 3, 5, 7, -2, 100])),
+            "float" => Value::Float(*rng.pick(&[0.0, -0.0, 0.1, 1.5, -2.0, 3.0, 1e9])),
+            "bool" => Value::Bool(rng.one_in(2)),
+            "text" => Value::Text((*rng.pick(&["", "a", "b", "x", "1", "12", "open"])).into()),
+            _ => return own.map(|own| rng.pick(own).clone()),
+        })
+    }
+}
+
+/// How the sources' lists are changed.
+#[derive(Clone, Copy, Debug)]
+pub struct Shape {
+    /// Lists inside rows have ids of their own, not their indexes.
+    pub keyed_inside: bool,
+}
+
+struct Mutator<'p> {
+    pool: &'p Pool,
+    shape: Shape,
+}
+
+impl Mutator<'_> {
+    /// A new value of `ty`.
+    fn fresh(&self, rng: &mut Rng, ty: &NqlType) -> Option<Held> {
+        if ty.optional && rng.one_in(4) {
+            return Some(Held::Value(Value::Null));
+        }
+        match &ty.kind {
+            Kind::Struct(structure) => {
+                let fields = structure.fields.iter();
+                let fields: Option<Vec<Held>> =
+                    fields.map(|field| self.fresh(rng, &field.ty)).collect();
+                Some(Held::Struct(fields?.into()))
+            }
+            Kind::List(list) => {
+                let count = rng.below(4).saturating_sub(1) + usize::from(rng.one_in(3));
+                let items: Option<Vec<Held>> =
+                    (0..count).map(|_| self.fresh(rng, &list.item)).collect();
+                Some(Held::List(self.list(items?)))
+            }
+            Kind::Primitive(primitive) => self
+                .pool
+                .primitive(rng, primitive.qualified_name())
+                .map(Held::Value),
+        }
+    }
+
+    /// A list inside a row, of these items.
+    fn list(&self, items: Vec<Held>) -> Rows {
+        match self.shape.keyed_inside {
+            true => keyed(items),
+            false => Rows::from_items(items),
+        }
+    }
+
+    /// `value`, of `ty`, changed somewhere.
+    fn change(&self, rng: &mut Rng, value: &Held, ty: &NqlType, top: bool) -> Held {
+        if rng.one_in(if top { 40 } else { 15 }) {
+            if ty.optional && !value.is_null() && rng.one_in(2) {
+                return Held::Value(Value::Null);
+            }
+            if let Some(fresh) = self.fresh(rng, ty) {
+                if !top || !matches!(ty.kind, Kind::List(_)) || ty.optional {
+                    return fresh;
+                }
+            }
+        }
+        match (&ty.kind, value) {
+            (Kind::Struct(structure), Held::Struct(fields)) => {
+                let mut fields = fields.to_vec();
+                for _ in 0..1 + rng.below(2) {
+                    if fields.is_empty() {
+                        break;
+                    }
+                    let index = rng.below(fields.len());
+                    let ty = &structure.fields[index].ty;
+                    fields[index] = self.change(rng, &fields[index], ty, false);
+                }
+                Held::Struct(fields.into())
+            }
+            (Kind::List(list), Held::List(rows)) => {
+                let by_index = !top && !self.shape.keyed_inside;
+                Held::List(self.change_rows(rng, rows, &list.item, by_index))
+            }
+            _ => self.fresh(rng, ty).unwrap_or_else(|| value.clone()),
+        }
+    }
+
+    fn change_rows(&self, rng: &mut Rng, rows: &Rows, item: &NqlType, by_index: bool) -> Rows {
+        let mut elements: Vec<(Key, Key, Held)> = rows
+            .iter()
+            .map(|(id, place, value)| (id, place, value.clone()))
+            .collect();
+        let taken: HashSet<Key> = elements.iter().map(|e| e.1.clone()).collect();
+        let ids: HashSet<Key> = elements.iter().map(|e| e.0.clone()).collect();
+        let unused = |rng: &mut Rng, used: &HashSet<Key>, len: usize| loop {
+            let key = Key::of_value(&Value::Int(rng.below(10 * len + 30) as i64));
+            if !used.contains(&key) {
+                break key;
+            }
+        };
+        for _ in 0..1 + rng.below(3) {
+            let len = elements.len();
+            match rng.below(9) {
+                // Insert, anywhere.
+                0 | 1 if len < 8 => {
+                    let Some(value) = self.fresh(rng, item) else {
+                        continue;
+                    };
+                    let used = ids.iter().chain(&taken).cloned();
+                    let used = used.chain(elements.iter().flat_map(|e| [e.0.clone(), e.1.clone()]));
+                    let used = used.collect();
+                    let id = unused(rng, &used, len);
+                    let at = rng.below(len + 1);
+                    elements.insert(at, (id.clone(), id, value));
+                }
+                2 | 3 if len > 0 => {
+                    elements.remove(rng.below(len));
+                }
+                4..=6 if len > 0 => {
+                    let index = rng.below(len);
+                    let value = self.change(rng, &elements[index].2, item, false);
+                    elements[index].2 = value;
+                }
+                // A row that moves.
+                7 if len > 1 && !by_index && rng.one_in(2) => {
+                    let used = elements.iter().map(|e| e.1.clone()).chain(taken.clone());
+                    let used = used.collect();
+                    let index = rng.below(len);
+                    elements[index].1 = unused(rng, &used, len);
+                }
+                8 if rng.one_in(4) => elements.clear(),
+                _ => {}
+            }
+        }
+        match by_index {
+            true => Rows::from_items(elements.into_iter().map(|e| e.2).collect()),
+            false => Rows::from_keyed(elements),
+        }
+    }
+}
+
+/// Elements of ids 0, 10, 20, …, each at its id.
+fn keyed(items: Vec<Held>) -> Rows {
+    Rows::from_keyed(items.into_iter().enumerate().map(|(index, item)| {
+        let id = Key::of_value(&Value::Int(10 * index as i64));
+        (id.clone(), id, item)
+    }))
+}
+
+/// `value`, of `ty`, with ids: the top list's apart, so that rows can come
+/// between them.
+pub fn held(value: &Value, ty: &NqlType, shape: Shape, top: bool) -> Held {
+    match (&ty.kind, value) {
+        (Kind::Struct(structure), Value::Struct(fields)) => Held::Struct(
+            fields
+                .iter()
+                .zip(&structure.fields)
+                .map(|(value, field)| held(value, &field.ty, shape, false))
+                .collect(),
+        ),
+        (Kind::List(list), Value::List(items)) => {
+            let items = items.iter();
+            let items = items
+                .map(|item| held(item, &list.item, shape, false))
+                .collect();
+            Held::List(match top || shape.keyed_inside {
+                true => keyed(items),
+                false => Rows::from_items(items),
+            })
+        }
+        _ => Held::new(value.clone(), ty),
+    }
+}
+
+/// A reader of a value that a test changes.
+#[derive(Clone)]
+pub struct Shared(pub Arc<Mutex<Value>>);
+
+impl Reader for Shared {
+    fn read(&self, _keys: &[nql::package::Key], _: &Request, _: &Run) -> Result<Batches> {
+        Ok(match &*self.0.lock().unwrap() {
+            Value::List(rows) => Batches::of_rows(rows.clone()),
+            value => Batches::of_value(value.clone()),
+        })
+    }
+
+    fn describe(&self, _: &Request) -> String {
+        "a test".to_string()
+    }
+}
+
+/// A catalog a test can change: each source's name, type, start value and, where
+/// its plan reads it through a link, the value its reader gives.
+pub struct World {
+    pub catalog: SchemaCatalog,
+    pub entries: Vec<Entry>,
+}
+
+pub struct Entry {
+    /// The name the view's source has.
+    pub name: String,
+    pub ty: NqlType,
+    pub value: Value,
+    pub shared: Option<Shared>,
+}
+
+impl World {
+    /// The sources of a catalog of values.
+    pub fn of(catalog: &SchemaCatalog) -> World {
+        let entries = catalog.names().iter().map(|name| Entry {
+            name: name.clone(),
+            ty: catalog.get_type(name).unwrap().clone(),
+            value: catalog.get_value(name).unwrap().clone(),
+            shared: None,
+        });
+        World {
+            catalog: catalog.clone(),
+            entries: entries.collect(),
+        }
+    }
+
+    pub fn build(&self, query: &str) -> Option<Built> {
+        let ast = nql::syntax::parser::parse(query).ok()?;
+        let functions = nql::stdlib::function_catalog();
+        let types = nql::stdlib::types::type_catalog();
+        Builder::new(&self.catalog, &functions, &types)
+            .build(&ast)
+            .ok()
+    }
+}
+
+/// What the runs did.
+#[derive(Default, Debug)]
+pub struct Tally {
+    pub queries: usize,
+    pub not_built: usize,
+    pub runs: usize,
+    pub steps: usize,
+    pub error_steps: usize,
+}
+
+/// One query over `world`, through `steps` random changes; what went wrong.
+pub fn run(
+    world: &World,
+    query: &str,
+    seed: u64,
+    steps: usize,
+    tally: &mut Tally,
+) -> std::result::Result<(), String> {
+    let mut log = Vec::new();
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        follow(world, query, seed, steps, tally, &mut log)
+    }));
+    let failure = match outcome {
+        Ok(Ok(())) => return Ok(()),
+        Ok(Err(failure)) => failure,
+        Err(panic) => {
+            let message = panic.downcast_ref::<String>().cloned();
+            let message = message.or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()));
+            format!("panic: {}", message.unwrap_or_default())
+        }
+    };
+    let last = log.join("\n");
+    let clip = |text: &str| text.chars().take(1500).collect::<String>();
+    Err(format!(
+        "query {query}\nseed {seed}\n{}\n{}",
+        clip(&last),
+        clip(&failure)
+    ))
+}
+
+fn follow(
+    world: &World,
+    query: &str,
+    seed: u64,
+    steps: usize,
+    tally: &mut Tally,
+    log: &mut Vec<String>,
+) -> std::result::Result<(), String> {
+    let built = world.build(query).expect("a query that builds");
+    let shape = Shape {
+        keyed_inside: seed.is_multiple_of(2),
+    };
+    let mut pool = Pool::default();
+    for entry in &world.entries {
+        pool.gather(&entry.value, &entry.ty);
+    }
+    let mutator = Mutator { pool: &pool, shape };
+    let mut rng = Rng::new(seed ^ 0x5EED);
+
+    // Each source's value as the test holds it.
+    let mut values: Vec<Held> = world
+        .entries
+        .iter()
+        .map(|e| held(&e.value, &e.ty, shape, true))
+        .collect();
+    let publish = |values: &[Held]| -> SchemaCatalog {
+        let mut catalog = world.catalog.clone();
+        for (entry, value) in world.entries.iter().zip(values) {
+            match &entry.shared {
+                Some(shared) => *shared.0.lock().unwrap() = value.to_value(),
+                None => catalog.register(&entry.name, entry.ty.clone(), value.to_value()),
+            }
+        }
+        catalog
+    };
+    publish(&values);
+
+    let mut view = View::new(&built.plan, built.root, &world.catalog).map_err(|e| e.0)?;
+    let sources: Vec<(SourceId, usize)> = view
+        .sources()
+        .map(|source| {
+            // A source read only through a to-one link has that link's name.
+            let entry = world
+                .entries
+                .iter()
+                .position(|e| e.name == source.name || e.name == format!("{}s", source.name));
+            (source.id, entry.expect("a source of the world"))
+        })
+        .collect();
+
+    let ty = built.plan.ty(built.root);
+    let mut result = Held::Value(Value::Null);
+    for step in 0..=steps {
+        let changes = match step {
+            0 => sources
+                .iter()
+                .map(|&(id, entry)| (id, SourceChange::Value(values[entry].clone())))
+                .collect(),
+            _ => {
+                let mut changes = Vec::new();
+                for &(id, entry) in &sources {
+                    if !rng.one_in(1 + sources.len() / 2) {
+                        continue;
+                    }
+                    let ty = &world.entries[entry].ty;
+                    let new = mutator.change(&mut rng, &values[entry], ty, true);
+                    if let Some(change) = diff(&values[entry], &new) {
+                        values[entry] =
+                            apply(&values[entry], &change).map_err(|e| e.to_string())?;
+                        // Now and then the whole value, for the view to compare.
+                        changes.push(match rng.one_in(6) {
+                            true => (id, SourceChange::Value(values[entry].clone())),
+                            false => (id, SourceChange::Change(change)),
+                        });
+                    }
+                }
+                changes
+            }
+        };
+        log.clear();
+        log.push(format!("step {step}: {changes:?}"));
+        let catalog = publish(&values);
+        let expected = Executor::new(&catalog).execute(&built.plan, built.root);
+        let given = view.step(changes).map_err(|e| e.0)?;
+        tally.steps += 1;
+        if let Some(change) = &given.change {
+            result = apply(&result, change).map_err(|e| format!("{e}\nchange {change:?}"))?;
+        }
+        match (&expected, &given.error) {
+            (Ok(expected), None) => {
+                if !approximately(&result.to_value(), expected) {
+                    return Err(format!(
+                        "of {ty:?}\nexpected {expected:?}\ngot      {:?}\nchange {:?}",
+                        result.to_value(),
+                        given.change
+                    ));
+                }
+            }
+            (Err(_), Some(_)) => tally.error_steps += 1,
+            (Ok(expected), Some(error)) => {
+                return Err(format!("expected {expected:?}\ngot the error {error}"));
+            }
+            (Err(error), None) => {
+                return Err(format!(
+                    "expected the error {error}\ngot {:?}",
+                    result.to_value()
+                ));
+            }
+        }
+        view.check_nodes()?;
+
+        // What was given, step by step, is what the view holds, ids and all.
+        if given.error.is_none() && result != view.value() {
+            return Err(format!(
+                "given {result:?}
+looked up {:?}",
+                view.value()
+            ));
+        }
+    }
+    Ok(())
+}
