@@ -632,7 +632,8 @@ fn keys_match_by_value_across_types() {
     assert!(one
         .iter()
         .all(|v| ValueKey::matching(v) == ValueKey::matching(&one[0])));
-    assert_ne!(ValueKey::exact(&one[0]), ValueKey::exact(&one[1]));
+    // Numbers are one by value, as `group` and `distinct` see them.
+    assert_eq!(ValueKey::exact(&one[0]), ValueKey::exact(&one[1]));
     assert_eq!(
         ValueKey::exact(&Value::Float(0.0)),
         ValueKey::exact(&Value::Float(-0.0))

@@ -16,7 +16,7 @@ use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::syntax::span::Span;
 use crate::types::alignments::with_fresh_first_lists;
 use crate::types::cardinality::{prefix, same_cardinality, Cardinality, Minted};
-use crate::types::domain::Domain;
+use crate::types::domain::{holds, Domain};
 use crate::types::element::{Kind, PrimitiveType};
 use crate::types::syntax::type_syntax;
 use crate::types::ty::{
@@ -174,10 +174,27 @@ pub fn derived_from(
     signature: Option<Signature<ScalarKernel>>,
 ) -> Result<Signature<Kernel>, Underived> {
     let signature = signature.ok_or(Underived::NotTaken)?;
+    let kernel = signature.kernel;
+    let kernel = match signature.result.domain() {
+        // A kernel computes in `i128` or `i64`, past a narrower type's bounds.
+        domain @ Domain::Integer { .. } => {
+            let domain = domain.clone();
+            Kernel::new(move |operands| {
+                let value = kernel(operands)?;
+                let null = matches!(value, Value::Null);
+                if null || holds(&domain, &value) {
+                    Ok(value)
+                } else {
+                    Err("integer overflow".to_string())
+                }
+            })
+        }
+        _ => Kernel::new(kernel),
+    };
     Ok(Signature {
         parameters: signature.parameters,
         result: signature.result,
-        kernel: Kernel::new(signature.kernel),
+        kernel,
     })
 }
 

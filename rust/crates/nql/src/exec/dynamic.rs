@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::{apply_per_row, first_error};
 use crate::plan::dynamic::{is_dynamic, DynamicNode};
 use crate::plan::node::{NodeId, Plan};
-use crate::types::domain::{convert, shown, Domain};
+use crate::types::domain::{convert, shown, text_form, Domain};
 use crate::types::element::Kind;
 use crate::types::syntax::cast_target_syntax;
 use crate::types::ty::{list_depth, strip, NqlType};
@@ -131,8 +131,11 @@ fn kind_of(value: &Value) -> &'static str {
         Value::List(_) => "list",
         Value::Text(_) => "text",
         Value::Int(_) => "int",
+        // A number is an int where `::int` takes it, as `1.0` is `1`.
+        Value::Float(x) if x.fract() == 0.0 && x.abs() < 9.2e18 => "int",
         Value::Float(_) => "float",
         Value::Bool(_) => "bool",
+        Value::Decimal(d) if d.to_i128().is_some_and(|n| i64::try_from(n).is_ok()) => "int",
         Value::Decimal(_) => "decimal",
         Value::Bytes(_) => "bytes",
         Value::Date(_) => "date",
@@ -190,6 +193,28 @@ fn to_dynamic(value: &Value, ty: &NqlType) -> Value {
                 .map(|item| to_dynamic(item, &list.item))
                 .collect(),
         ),
+        (value, Kind::Primitive(primitive)) => describing(value, primitive.domain()),
+        _ => value.clone(),
+    }
+}
+
+/// A present scalar of `domain` as a value that says what it is by itself,
+/// as a dynamic value must: a float of 32 bits as the shortest digits that
+/// give it, a zoned timestamp as its text, which says the zone, and an
+/// integer as one where `Int` holds it.
+fn describing(value: &Value, domain: &Domain) -> Value {
+    match (value, domain) {
+        (Value::Float(_), Domain::Float { bits: 32 }) => {
+            let shortest = text_form(value, domain);
+            Value::Float(shortest.parse().unwrap_or(f64::NAN))
+        }
+        (Value::Timestamp(_), Domain::Timestamp { zoned: true, .. }) => {
+            Value::Text(text_form(value, domain).into())
+        }
+        (Value::Decimal(d), Domain::Integer { .. }) => d
+            .to_i128()
+            .and_then(|n| i64::try_from(n).ok())
+            .map_or_else(|| value.clone(), Value::Int),
         _ => value.clone(),
     }
 }

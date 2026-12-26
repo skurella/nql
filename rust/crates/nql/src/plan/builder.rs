@@ -393,8 +393,15 @@ impl<'a> Builder<'a> {
         let operand = self.visit(&node.operand, scope)?;
         let context_depth = scope.context().cardinality().len();
 
-        // One dynamic value is filtered as the array it is, or as one element.
+        // One dynamic value is indexed as the array it may be, and filtered as
+        // that array or as one element.
         if self.is_one_dynamic(operand, scope) {
+            let mut cardinality = cardinality_of(self.ty(operand));
+            cardinality.push(Axis::new(Alignment::minted(Minted::Dynamic), false));
+            let items = wrap(dynamic_type(true), &cardinality);
+            if self.is_index(node, items, scope) {
+                return self.visit_index(node, operand, scope);
+            }
             let elements = self.dynamic_elements(operand, node.operand.span());
             let context = Context::new(&self.plan, elements, context_depth + 1);
             let kept = self.filter(node, elements, scope, context)?;
@@ -492,7 +499,12 @@ impl<'a> Builder<'a> {
         let operand_type = self.ty(operand).clone();
         // The element picked leaves the rows of its list, so its lists get
         // fresh alignments, as `single`'s do.
-        let mut element = with_fresh_first_lists(strip(&operand_type, depth + 1), Minted::Picked);
+        // Of one dynamic value, what is picked is dynamic.
+        let mut element = if list_depth(&operand_type) == depth {
+            dynamic_type(true)
+        } else {
+            with_fresh_first_lists(strip(&operand_type, depth + 1), Minted::Picked)
+        };
         element.optional = true;
         Ok(self.add_node(
             NodeKind::Apply {
@@ -510,7 +522,8 @@ impl<'a> Builder<'a> {
     fn visit_slice(&mut self, node: &ast::Slice, scope: &Scope) -> Result<NodeId, NqlError> {
         let operand = self.visit(&node.operand, scope)?;
         let depth = scope.context().cardinality().len();
-        if list_depth(self.ty(operand)) <= depth {
+        let one_dynamic = self.is_one_dynamic(operand, scope);
+        if list_depth(self.ty(operand)) <= depth && !one_dynamic {
             return Err(annotation_error(
                 "a slice requires a list, but what it follows is a single value",
                 node.operand.span(),
@@ -533,10 +546,15 @@ impl<'a> Builder<'a> {
             arguments.push(value);
         }
 
-        let mut cardinality = cardinality_of(self.ty(operand));
-        let optional = cardinality[depth].optional || optional_bound;
-        cardinality[depth] = Axis::new(Alignment::minted(Minted::Rows), optional);
-        let element = element_of(self.ty(operand)).clone();
+        // A slice of one dynamic value is dynamic: null where it is no array.
+        let (element, cardinality) = if one_dynamic {
+            (dynamic_type(true), cardinality_of(self.ty(operand)))
+        } else {
+            let mut cardinality = cardinality_of(self.ty(operand));
+            let optional = cardinality[depth].optional || optional_bound;
+            cardinality[depth] = Axis::new(Alignment::minted(Minted::Rows), optional);
+            (element_of(self.ty(operand)).clone(), cardinality)
+        };
         Ok(self.add_node(
             NodeKind::Apply {
                 operation: Operation::Slice {
