@@ -405,7 +405,7 @@ impl Total {
                 .fold(self.float, |total, v| total + to_float(v));
         } else {
             self.exact = values.iter().fold(self.exact, |total, v| {
-                total.and_then(|total| total.checked_add(&to_decimal(v)))
+                total.and_then(|total| total.rounded_add(&to_decimal(v)))
             });
         }
     }
