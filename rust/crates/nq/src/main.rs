@@ -196,6 +196,13 @@ fn run(mut args: Args) -> Result<()> {
 
     let start = Instant::now();
     let mut workspace = Workspace::new(&args)?;
+    // A query of the configuration is explained by what it says.
+    if args.command == Command::Explain {
+        let configured = workspace.config.as_ref();
+        if let Some(named) = configured.and_then(|c| c.queries.get(query.trim())) {
+            query = named.value.trim_end().to_string();
+        }
+    }
     let prepared = workspace.prepare(&query)?;
     let planned = start.elapsed();
 

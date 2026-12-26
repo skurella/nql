@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use super::time_functions::duration_of;
 use crate::error::{singleton_message, ErrorKind, NqlError};
-use crate::plan::functions::{Call, Doc, Function, Parameter, PassedBy};
+use crate::plan::functions::{
+    Call, Default as ArgumentDefault, Doc, Function, Parameter, PassedBy,
+};
 use crate::plan::node::{NodeId, NodeKind};
 use crate::plan::ops::Operation;
 use crate::types::cardinality::{Alignment, Axis, Minted};
@@ -27,7 +29,7 @@ impl SessionsFunction {
             name,
             ty: None,
             passed_by: PassedBy::Name,
-            default: None,
+            default: Some(ArgumentDefault::Required),
             example: Some(example),
         };
         SessionsFunction {

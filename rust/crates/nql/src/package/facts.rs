@@ -342,6 +342,8 @@ struct Gate {
     idle: BTreeSet<i64>,
     /// The greatest watermark the source has had.
     reached: Option<Timestamp>,
+    /// What this pass over the source has set aside.
+    aside: Counts,
     /// The ids seen, each with its event time, and in that order too.
     seen: BTreeMap<Id, Option<Timestamp>>,
     by_time: BTreeSet<(Timestamp, Id)>,
@@ -455,20 +457,26 @@ impl Rules {
         let now = (self.facts.clock)();
         let mut set_aside = Vec::new();
         for (index, row) in rows.into_iter().enumerate() {
-            let counter = match gate.admit(self, part, &row, now) {
+            // Every read and every log of the source passes the same rows, so
+            // the source has set aside the most that one pass has.
+            let (mine, all) = match gate.admit(self, part, &row, now) {
                 None => {
                     keep(index);
                     continue;
                 }
-                Some(Why::Late) => &self.aside.late,
-                Some(Why::Ahead) => &self.aside.ahead,
+                Some(Why::Late) => (&mut gate.aside.late, &self.aside.late),
+                Some(Why::Ahead) => (&mut gate.aside.ahead, &self.aside.ahead),
                 Some(Why::Copy) => {
-                    self.aside.copies.fetch_add(1, Ordering::Relaxed);
+                    gate.aside.copies += 1;
+                    let copies = gate.aside.copies;
+                    self.aside.copies.fetch_max(copies, Ordering::Relaxed);
                     continue;
                 }
             };
-            counter.fetch_add(1, Ordering::Relaxed);
-            set_aside.push(row);
+            *mine += 1;
+            if all.fetch_max(*mine, Ordering::Relaxed) < *mine {
+                set_aside.push(row);
+            }
         }
         self.write_late(&set_aside)
     }

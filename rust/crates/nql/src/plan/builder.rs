@@ -1926,6 +1926,13 @@ impl Call for BuilderCall<'_, '_> {
         !self.given.contains_key(name)
     }
 
+    fn sibling_named(&self, name: &str) -> Option<String> {
+        let Expression::NameRef(written) = self.given.get(name)? else {
+            return None;
+        };
+        is_sibling(&self.builder.plan, self.scope, &written.name).then(|| written.name.clone())
+    }
+
     fn argument(&mut self, name: &str) -> Result<Argument, NqlError> {
         let expression = self.given[name];
         let span = expression.span();
