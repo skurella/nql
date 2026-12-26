@@ -410,3 +410,46 @@ fn messages_say_where() {
         "{found}"
     );
 }
+
+/// In a UTF-16 database BINARY is not the order of code points, whatever the
+/// column is declared.
+#[test]
+fn utf16_compares_no_texts_by_order() {
+    let path = file(
+        "utf16",
+        "PRAGMA encoding = 'UTF-16le';
+         CREATE TABLE t (id INTEGER PRIMARY KEY, s STRING, v TEXT);
+         INSERT INTO t VALUES (1, 'a', 'a'), (2, 'ǿ', 'ǿ'), (3, 'Ā', 'Ā');",
+    );
+    both(
+        &path,
+        &[
+            (r#"t[(s ?? "") < "b"].id"#, "[1]"),
+            (r#"t[(v ?? "") < "b"].id"#, "[1]"),
+        ],
+    );
+    let session = session(&path, true);
+    let database = nql_sqlite::package()
+        .open(Options::at(path.to_str().unwrap()), &Context::none())
+        .unwrap();
+    let link = database.ty.kind.as_struct().unwrap().link("t").unwrap();
+    let record = nql::types::ty::struct_element(&link.ty);
+    for name in ["s", "v"] {
+        let field = record.fields.iter().find(|f| f.name == name).unwrap();
+        let ty = field.ty.kind.as_primitive().unwrap().clone();
+        let condition = RowExpr::Call(
+            "<".into(),
+            vec![
+                RowExpr::Field(name.to_string(), ty.clone()),
+                RowExpr::Literal(Value::Text("b".into()), ty),
+            ],
+            PrimitiveType::bool(),
+        );
+        let request = Request {
+            filter: vec![condition],
+            ..Request::default()
+        };
+        assert_eq!(link.reader.accept(&request), Accept::No, "{name}");
+    }
+    drop(session);
+}

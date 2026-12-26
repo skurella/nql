@@ -318,7 +318,10 @@ fn column(ty: ColumnType, typed: bool, view: bool, utf8: bool) -> SqlColumn {
     };
     if let Some(operand) = operand {
         sql.equality = Some(operand.to_string());
-        sql.order = Some(operand.to_string());
+        // Only the texts of a date or a time are all ASCII, which UTF-16's
+        // bytes order as code points do.
+        let ascii = matches!(ty, T::Date | T::Datetime);
+        sql.order = (utf8 || ascii).then(|| operand.to_string());
     }
     // A float key is not equal to itself as NQL has it; a date's affinity
     // would match keys that its values do not equal.
