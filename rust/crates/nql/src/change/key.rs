@@ -105,6 +105,14 @@ impl Key {
         Key(out.into())
     }
 
+    /// The parts of a tuple: what `tuple` was given, a component each.
+    pub fn parts(&self) -> Vec<Key> {
+        match &*self.0 {
+            [STRUCT, inner @ .., END] => Key(inner.into()).components(),
+            _ => panic!("{self} is not a tuple"),
+        }
+    }
+
     /// This key's components, then `other`'s.
     pub fn join(&self, other: &Key) -> Key {
         Key([&*self.0, &*other.0].concat().into())
