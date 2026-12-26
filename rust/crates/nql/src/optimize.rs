@@ -560,6 +560,11 @@ fn push_aggregate(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: No
             let Some(field_ty) = primitive_of(plan.ty(field_node)) else {
                 return;
             };
+            // NQL's aggregates leave nulls out, and give 0 or `false` of
+            // nulls alone, which a reader may not: only `count` is offered.
+            if function != "count" && element_of(plan.ty(field_node)).optional {
+                return;
+            }
             chain.push(*producer);
             (
                 *producer,

@@ -396,17 +396,20 @@ impl Default for Total {
 }
 
 impl Total {
+    /// Adds the elements that are present: a null one is left out.
     pub fn add(&mut self, values: &[Value]) {
-        self.count += values.len();
         // Left to right, one addition at a time, as the sum of them all is.
-        if values.iter().any(|v| matches!(v, Value::Float(_))) {
-            self.float = values
-                .iter()
-                .fold(self.float, |total, v| total + to_float(v));
-        } else {
-            self.exact = values.iter().fold(self.exact, |total, v| {
-                total.and_then(|total| total.rounded_add(&to_decimal(v)))
-            });
+        for value in values {
+            match value {
+                Value::Null => continue,
+                Value::Float(x) => self.float += x,
+                _ => {
+                    self.exact = self
+                        .exact
+                        .and_then(|total| total.rounded_add(&to_decimal(value)));
+                }
+            }
+            self.count += 1;
         }
     }
 

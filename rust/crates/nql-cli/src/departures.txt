@@ -252,3 +252,88 @@ result:
       "f": 5
     }
   ]
+=== aggregates leave null elements out
+query: sum(marks)
+type: int
+plan:
+  %0 = scan "marks" : int? @ (A,)
+  %1 = aggregate sum %0 : int
+result:
+  14
+=== aggregates leave null elements out
+query: min(marks)
+type: int?
+plan:
+  %0 = scan "marks" : int? @ (A,)
+  %1 = aggregate min %0 : int?
+result:
+  6
+=== aggregates leave null elements out
+query: sum(people.age)
+type: int
+plan:
+  %0 = scan "people" : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "age" : int? @ (A,)
+  %2 = aggregate sum %1 : int
+result:
+  56
+=== aggregates leave null elements out
+query: any(marks.(it > 0))
+type: bool
+plan:
+  %0 = scan "marks" : int? @ (A,)
+  %1 = cast %0 to int : int @ (A,)
+  %2 = literal 0 : int
+  %3 = lift %2 to %0 zip_depth 0 depth 1 : int @ (A,)
+  %4 = function > (%1, %3) : bool @ (A,)
+  %5 = projection %4 over %0 depth 1 : bool? @ (A,)
+  %6 = aggregate any %5 : bool
+result:
+  true
+=== aggregates leave null elements out
+query: group(people, by: {name}, into: {s: sum(age)})
+type: {name: text, s: int} @ (C,)
+plan:
+  %0 = scan "people" : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = struct {name: %1} : {name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {name: text}, value: {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (D,)} @ (C,)
+  %4 = field_access %3 "key" : {name: text} @ (C,)
+  %5 = field_access %4 "name" : text @ (C,)
+  %6 = field_access %3 "value" : {age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, D)
+  %7 = field_access %6 "age" : int? @ (C, D)
+  %8 = aggregate sum %7 : int @ (C,)
+  %9 = struct {s: %8} : {s: int} @ (C,)
+  %10 = field_access %9 "s" : int @ (C,)
+  %11 = struct {name: %5, s: %10} : {name: text, s: int} @ (C,)
+result:
+  [
+    {
+      "name": "Ada",
+      "s": 36
+    },
+    {
+      "name": "Bo",
+      "s": 0
+    },
+    {
+      "name": "Cy",
+      "s": 20
+    }
+  ]
+=== aggregates leave null elements out
+query: sum(xs.(max(xs[it > 5])))
+type: int
+plan:
+  %0 = scan "xs" : int @ (A,)
+  %1 = scan "xs" : int @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A, A)
+  %3 = literal 5 : int
+  %4 = lift %3 to %2 zip_depth 0 depth 2 : int @ (A, A)
+  %5 = function > (%2, %4) : bool @ (A, A)
+  %6 = filter %2 by %5 : int @ (A, B)
+  %7 = aggregate max %6 : int? @ (A,)
+  %8 = projection %7 over %1 depth 1 : int? @ (A,)
+  %9 = aggregate sum %8 : int
+result:
+  0

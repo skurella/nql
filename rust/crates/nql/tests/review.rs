@@ -541,3 +541,26 @@ fn a_filter_skips_the_rows_whose_condition_is_null() {
         ],
     );
 }
+
+#[test]
+fn an_aggregate_skips_null_elements() {
+    check(
+        &[],
+        &[
+            ("sum(marks)", "10"),
+            ("avg(marks)", "5.0"),
+            ("min(marks)", "2"),
+            ("max(marks)", "8"),
+            ("count(marks)", "4"),
+            ("sum(marks[not has_value(it)])", "0"),
+            ("avg(marks[not has_value(it)])", "null"),
+            ("max(marks[not has_value(it)])", "null"),
+            ("any(marks.(x => x > 5))", "true"),
+            ("all(marks.(x => x > 1))", "true"),
+            ("customers.(sum(orders.total))", "[40,0,20]"),
+            ("customers.(avg(orders.total))", "[20.0,null,20.0]"),
+            ("customers.(any(orders.(total > 15)))", "[true,false,true]"),
+            ("customers.(all(orders.(total > 15)))", "[false,true,true]"),
+        ],
+    );
+}
