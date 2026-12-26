@@ -25,6 +25,11 @@ How the packages in `rust/crates/nql-*` are written. The design is
   be parsed at all is a `PackageError` that names the file, and the line.
 - `accept` says `Exactly` only for what gives the same result as NQL in memory:
   nulls, errors, order, text comparison.
+- A source that changes gives a `Feed` from `Reader::feed`; a log of lines is
+  followed with `package::Lines`. `Commits::next` waits no longer than asked and
+  ends a cancelled wait. A place that keeps a value current is a `Replica`
+  (`Package::keep`); `package::Rewritten` makes one of a file's writer.
+  `testing::Tables` is a source that changes, to test what follows one.
 - Tests use `nql::package::testing::{read, follow}`, which check every row against
   its type, on real files and databases, and compare with another tool where there
   is one. Data varies: an empty list, a null, a long text, the ends of a domain.

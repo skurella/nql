@@ -108,6 +108,16 @@ impl Key {
         self.0.strip_prefix(&*prefix.0).map(|rest| Key(rest.into()))
     }
 
+    /// The bytes, to write a key down with.
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    /// The key of these bytes; None where they are no key's.
+    pub fn from_bytes(bytes: &[u8]) -> Option<Key> {
+        super::decode::is_key(bytes).then(|| Key(bytes.into()))
+    }
+
     /// The key split into keys of one component each.
     pub fn components(&self) -> Vec<Key> {
         let mut reader = Reader::new(&self.0);

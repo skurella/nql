@@ -17,6 +17,8 @@ mod decode;
 mod diff;
 mod held;
 mod key;
+#[cfg(any(test, feature = "testing"))]
+pub mod random;
 mod rows;
 #[cfg(test)]
 mod tests;
