@@ -123,17 +123,10 @@ impl Lines {
     }
 
     /// The place after the last line taken, to [`resume`](Lines::resume) at:
-    /// `{byte, tail, file}`, a hash of the bytes before it and which file it is.
+    /// `{byte, tail}`, `tail` a hash of the bytes before it. A copy of the file
+    /// has the same marks.
     pub fn mark(&self) -> Value {
-        let file = match &self.from {
-            From::File { file, .. } => identity(file),
-            From::Stream(_) => 0,
-        };
-        let entries = [
-            ("byte", self.offset as i64),
-            ("tail", hash(&self.before)),
-            ("file", file),
-        ];
+        let entries = [("byte", self.offset as i64), ("tail", hash(&self.before))];
         let entries = entries.map(|(name, n)| (name, Value::Int(n)));
         Value::Object(Arc::new(Object::from_pairs(entries)))
     }
@@ -157,8 +150,7 @@ impl Lines {
             },
             _ => None,
         };
-        let (Some(offset), Some(tail), Some(id)) = (number("byte"), number("tail"), number("file"))
-        else {
+        let (Some(offset), Some(tail)) = (number("byte"), number("tail")) else {
             return Err(PackageError(format!("{name}: not a position of a file")));
         };
         let offset = offset as u64;
@@ -170,7 +162,7 @@ impl Lines {
                 .map_err(fail)?;
             file.read_exact(&mut before).map_err(fail)?;
         }
-        if offset > length || identity(file) != id || hash(&before) != tail {
+        if offset > length || hash(&before) != tail {
             return Err(PackageError(format!(
                 "{name}: byte {offset} is not where it was: the file was truncated or replaced"
             )));
@@ -328,20 +320,6 @@ fn hash(bytes: &[u8]) -> i64 {
         (hash ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3)
     });
     hash as i64
-}
-
-/// Which file it is, however it is named; 0 where the system does not say.
-fn identity(file: &File) -> i64 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        file.metadata().map_or(0, |m| m.ino() as i64)
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = file;
-        0
-    }
 }
 
 /// An error where the file at `path` is not the one being read, or is shorter
