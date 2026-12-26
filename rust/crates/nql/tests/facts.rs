@@ -600,3 +600,57 @@ fn late_rows_go_where_late_says() {
     let _ = std::fs::remove_file(&file);
     assert_eq!(session.set_aside()[0].1.late, 1);
 }
+
+/// A clock is followed: what leaves a window of time leaves as it moves on.
+#[test]
+fn a_followed_query_sees_the_clock_move_on() {
+    let mut session = Session::new().with(nql::package::clock::package());
+    let every = Options::new().with("every", "20ms");
+    session.open("now", "clock", every).unwrap();
+    let just = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    // One second apart, so that one leaves the last three seconds each second.
+    let rows = (-2..=0).map(|ago| {
+        let ts = Value::Timestamp(Timestamp {
+            secs: just + ago,
+            nanos: 0,
+        });
+        Value::Struct(vec![Value::Int(-ago), ts, Value::Int(0)])
+    });
+    let ty = nql::package::list(row_type());
+    session.bind("events", Source::value(ty, Value::List(rows.collect())));
+    let query = "count(events[ts > add_seconds(now, -3)])";
+    let prepared = session.prepare(query).unwrap();
+    let mut following = prepared.follow(Run::new()).unwrap();
+    let mut counts = Vec::new();
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    while counts.last() != Some(&Value::Int(0)) {
+        assert!(std::time::Instant::now() < until, "{counts:?}");
+        let moved = following.next(Duration::from_millis(5)).unwrap();
+        if moved.change.is_some() {
+            counts.push(following.value().unwrap().to_value());
+        }
+    }
+    assert!(counts.len() >= 3, "{counts:?}");
+}
+
+/// `changes: false` reads a source once, however it could change.
+#[test]
+fn a_source_that_is_read_once_is_not_followed() {
+    let log = Scripted {
+        rows: Arc::default(),
+        partitions: 1,
+        chunk: 1,
+    };
+    let mut options = Options::new().with("changes", false);
+    let facts = Facts::take(&mut options).unwrap();
+    let ty = nql::package::list(row_type());
+    let source = facts.apply(Source::new(ty, log)).unwrap();
+    assert!(source.reader.feed().is_none());
+    assert!(!session(source)
+        .prepare("count(events)")
+        .unwrap()
+        .can_change());
+}
