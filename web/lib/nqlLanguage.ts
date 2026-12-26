@@ -7,7 +7,9 @@
 // is enough to tell calls, field definitions and field accesses apart.
 //
 // Beyond the implemented grammar it also recognises syntax the spec
-// (docs/language/) uses in examples: `::type` casts and `$parameters`.
+// (docs/language/) uses in examples: `$parameters`. The target of a cast
+// (`x::T`, `x::?T`: a name, a call such as `list(int)`, a trailing `?`) is
+// coloured as a type.
 //
 // Every token renders as `<span class="nql-<token>">`, in the editor and in
 // static code alike; the colours live in app/globals.css.
@@ -53,8 +55,17 @@ const TOKEN_TAGS = Object.fromEntries(
 interface State {
   // The previous significant token was `.`, so an identifier is a field access.
   afterDot: boolean;
-  // The previous significant token was `::`, so an identifier is a type.
+  // The previous significant token was `::` or `::?`, so an identifier is a type.
   afterCast: boolean;
+  // The previous significant token was a cast target's name that a `(` follows:
+  // `list` in `x::list(int)`.
+  castCall: boolean;
+  // How many `(` of a cast target are open (`x::list(list(int))`); the names
+  // inside are types too.
+  castDepth: number;
+  // The previous significant token closed a cast target's last `(`, so a `?`
+  // that follows is the target's: `x::list(int)?`.
+  closedCast: boolean;
   // The previous significant token ends an operand, so `and`/`or` are
   // operators; anywhere else they are names (`{and}`, `{x: or + 1}`).
   afterOperand: boolean;
@@ -80,18 +91,23 @@ function token(stream: StringStream, state: State): NqlToken | null {
     return "comment";
   }
   const tok = significantToken(stream, state);
-  // A closing bracket and the postfix `!` (`x!`) also end an operand.
+  // A closing bracket and the postfix `!` (`x!`) and `?` (`int?`) also end
+  // an operand.
   state.afterOperand =
     OPERAND_ENDS.has(tok) ||
     (tok === "bracket" && /[)\]}]/.test(stream.current())) ||
-    (tok === "operator" && stream.current() === "!");
+    (tok === "operator" && /^[!?]$/.test(stream.current()));
   return tok;
 }
 
 function significantToken(stream: StringStream, state: State): NqlToken {
-  const { afterDot, afterCast, afterOperand } = state;
+  const { afterDot, afterCast, castCall, closedCast, afterOperand } = state;
   state.afterDot = false;
   state.afterCast = false;
+  state.castCall = false;
+  state.closedCast = false;
+
+  if (closedCast && stream.match(/^\?(?!\?)/)) return "castType";
 
   if (stream.match(FLOAT) || stream.match(/^\d+/)) return "number";
   if (stream.peek() === '"') {
@@ -109,8 +125,9 @@ function significantToken(stream: StringStream, state: State): NqlToken {
     return "param";
   }
   if (stream.match(IDENT)) {
-    if (afterCast) {
-      stream.eat("?");
+    if ((afterCast || state.castDepth > 0) && !afterDot) {
+      stream.match(/^\?(?!\?)/);
+      state.castCall = stream.match(/^\s*\(/, false) !== null;
       return "castType";
     }
     const word = stream.current();
@@ -127,12 +144,22 @@ function significantToken(stream: StringStream, state: State): NqlToken {
     if (BOOLEANS.has(word)) return "bool";
     return "name";
   }
-  if (stream.match("::")) {
+  if (stream.match(/^::\??/)) {
     state.afterCast = true;
     return "operator";
   }
-  if (stream.match(/^(\?\?|=>|!=|<=|>=|\/\/|[=<>+\-*/%|!])/)) return "operator";
-  if (stream.match(/^[{}()[\]]/)) return "bracket";
+  if (stream.match(/^(\?\?|=>|!=|<=|>=|\/\/|[=<>+\-*/%|!?])/)) return "operator";
+  if (stream.match(/^[{}()[\]]/)) {
+    const bracket = stream.current();
+    // The parentheses of a cast target: `(` opens it after `::` or a target's
+    // call name, or inside it; `)` closes one.
+    if (bracket === "(" && (afterCast || castCall || state.castDepth > 0)) state.castDepth++;
+    if (bracket === ")" && state.castDepth > 0) {
+      state.castDepth--;
+      state.closedCast = state.castDepth === 0;
+    }
+    return "bracket";
+  }
   if (stream.eat(".")) {
     state.afterDot = true;
     return "punctuation";
@@ -142,7 +169,7 @@ function significantToken(stream: StringStream, state: State): NqlToken {
   return "invalid";
 }
 
-const startState = (): State => ({ afterDot: false, afterCast: false, afterOperand: false });
+const startState = (): State => ({ afterDot: false, afterCast: false, castCall: false, castDepth: 0, closedCast: false, afterOperand: false });
 
 const nqlStreamParser: StreamParser<State> = {
   name: "nql",

@@ -94,10 +94,20 @@ const PROSE: Record<string, ReactNode> = {
     <p className="prose">
       A type ending in <code>?</code> is optional: <code>phone</code> is <code>text?</code>, so a
       customer may have no phone. Operators other than <code>and</code> and <code>or</code> give no
-      value where an operand has none, and <code>min</code>, <code>max</code> and <code>avg</code> of
-      an empty list give no value. <code>x ?? y</code> takes <code>y</code> where <code>x</code> has
-      no value, <code>has_value(x)</code> tests whether it has one, and <code>x!</code> asserts that
-      it does.
+      value where an operand has none, and so does a step (<code>.f</code>, <code>.{"{"}&hellip;{"}"}</code>,{" "}
+      <code>.(&hellip;)</code> or a filter) on a value that has none, and an aggregate,{" "}
+      <code>group</code> or <code>flatten</code> of a list that has none. <code>min</code>,{" "}
+      <code>max</code> and <code>avg</code> of an empty list give no value. <code>x ?? y</code> takes{" "}
+      <code>y</code> where <code>x</code> has no value, <code>has_value(x)</code> tests whether it
+      has one, and <code>x!</code> asserts that it does.
+    </p>
+  ),
+  casts: (
+    <p className="prose">
+      <code>x::T</code> converts a value to type <code>T</code>, here <code>quantity</code> to{" "}
+      <code>text</code>. <code>x::?T</code> gives null where <code>x</code> does not convert:{" "}
+      <code>9.5::?int</code> has a fraction, so it is null. The target names the whole value, so{" "}
+      <code>quantity::list(text)</code> converts the whole list of quantities, not each one.
     </p>
   ),
   together: (

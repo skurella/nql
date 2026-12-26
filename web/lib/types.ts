@@ -46,6 +46,8 @@ export interface PlanGraphNode {
   alignments: string[];
   /** A lift's count of leading levels zipped with its donor; absent on other kinds. */
   zip_depth?: number;
+  /** Whether a cast gives null where its value does not convert; absent on other kinds. */
+  cast_if?: boolean;
   /** The output type as a schema-style tree, alignments named as in `alignments`. */
   type_tree: SchemaDisplayNode;
   /** The query text the node came from (code-point offsets into the query). */
@@ -77,7 +79,7 @@ export type RunResponse = RunSuccess | RunError;
 /** A catalog entry or field, as described by `nql.tooling.schema_display`. */
 export interface SchemaDisplayNode {
   name: string;
-  /** `"struct"`, the one kind with `fields`, or a primitive's name from the type catalog. */
+  /** `"struct"`, the one kind with `fields`, or a primitive's name. */
   type: string;
   /** Whether the element may be null. */
   optional: boolean;

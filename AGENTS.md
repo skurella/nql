@@ -20,11 +20,12 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - When proposing a restructuring of files, show each option as a concrete file tree plus one example file, before implementing: the test restructure took four layouts because options were described rather than shown.
 - When asked to reduce duplication or reshape existing code, first identify the existing local pattern and preserve the useful signal it exposes, especially test names, snapshot names, and query/input visibility.
 - When implementing forces a choice the docs don't make, list it as a question for the owner rather than deciding silently.
-- Ask the owner one question at a time or in small batches, in plain chat, never through interactive prompts (multiple-choice dialogs): preserve the owner's attention.
+- Ask the owner one question at a time or in small batches, in plain chat, never through interactive prompts: no AskUserQuestion, and no `ask` or `actions` in WrapUp (the next-step box with answer buttons), whose recap alone is fine. A question goes in the message text only. Preserve the owner's attention. The owner: "Please stop asking me interactive questions - I thought the rules were explicit about that."
+- Present things in an easily consumable way, as if chairing a meeting with a running agenda: the owner is not prepared, sees only your last reply and remembers only a few key concepts. Open each reply with a TL;DR of a few bullet points, and never send a wall of text. When several decisions are needed, pick the one to settle first (one the others depend on), name each of the others in one teaser bullet ("We'll need to settle: …. First: …"), and present only the first, in full. Once it is settled, say where you recorded it, list what remains (skip the list after a short discussion), and start the next. The owner: "It is YOUR responsibility to present things to me in an easily consumable way… I cannot possibly read that much stuff."
 - When options were given more than one turn ago, or when re-asking, restate each option in full. Don't refer to earlier numbering.
 - Use the repo's terms, as defined in `docs/implementation/` (`cardinality.md`, `alignments.md`, `lifts.md`, `scope.md`, `lqp.md`) and `docs/language/` (`enclosing-context.md`, `optional-values.md`, `error-propagation.md`): alignment, cardinality, lift / `LiftNode`, pointwise, broadcast, enclosing context `K`, input frame, projection (`x.(e)`), struct projection (`x.{…}`), mint a fresh alignment, axis (one position in a cardinality), optional (not "nullable"), error propagation (not "runs"), and so on. Don't make up synonyms ("label" or "axis" for alignment, "fit" for lift). For example, a nested projection is evaluated once per enclosing row, its input lifted to that row. If a new term is truly needed, define it once, where it is first used, in terms of the existing ones. The `{…}` of a struct literal, a struct projection or a function argument is a *struct* and its entries are *fields*, in code and docs alike; don't call them a body or items.
 - When a discussion with the owner has not made good progress for a few turns, or the owner says the responses confuse them, have a Sonnet subagent check the terminology of the next explanation or plan before sending it: every term either exists in the repo or is defined earlier, ideally in the same message, and is actually needed.
-- When the owner must choose between alternatives, explain at length and in plain language: one sample data set throughout, pseudocode for each alternative, and a table of example queries with each alternative's result. Never use a label you coined yourself. Write example inputs and outputs as complete literal NQL values from the real catalog: no invented shorthand, aliases or placeholders, even to shorten a message. Show the data being queried before the results. In a comparison table, never write "same": write the value, or "same as <column>".
+- When the owner must choose between alternatives, explain the one point being expanded fully and in plain language: one sample data set throughout, pseudocode for each alternative, and a table of example queries with each alternative's result. Never use a label you coined yourself. Write example inputs and outputs as complete literal NQL values from the real catalog: no invented shorthand, aliases or placeholders, even to shorten a message. Show the data being queried before the results. In a comparison table, never write "same": write the value, or "same as <column>".
 - When the owner asks for more detail on a proposal, rewrite it as design documentation of just the proposal: describe each component thoroughly (its purpose, what it holds, what it gives, who creates it and who reads it) before the examples, rather than appending examples and discussion to one-line descriptions. The owner: "take ownership of presenting the information in an approachable way."
 - When presenting decisions, mark which are language semantics and which are implementation choices, and keep the latter out of the spec: which error is raised when several reach the result is the implementation's choice.
 - Say whether each part of a message is a recommendation, a decision for the owner, or context. Ask only about what is being discussed now: don't end each reply with a summary of every pending decision, and don't re-ask a deferred decision in every message. Remember the rest yourself and bring it back at key events (a prototype built, the other decisions made, a PR merged) so it isn't lost, and don't assume an answer unless told to. Help the owner stay focused.
@@ -37,6 +38,7 @@ Guidance for coding agents (Claude Code, Codex) working in this repository.
 - Before implementing a language convenience, show the owner the queries it enables next to the equivalent queries that already work, and get a go-ahead on the feature itself.
 - Check claims about what `main` does by running queries, not from summaries or memory.
 - A design doc fixes the language's mechanics; what each function does belongs in that function's page under `docs/language/`.
+- When a step needs the owner's own machine or accounts (a Cloudflare dashboard, a local login), queue a local session for it right away, with a standalone prompt, rather than listing manual options. If the owner says it did not start, queue it again rather than switching approach.
 - Long design discussions degrade. Once a design converges, hand off to a fresh session.
 - After a design changes, re-check each earlier point against the new design before restating it.
 - Before the spec of a sizable language feature merges, a spike implements it and checks every example in the spec.
@@ -173,18 +175,24 @@ These apply to every agent that prepares a PR:
   layer it appears in: the node, the text plan, the tooling export.
   Before pushing, check each new identifier against the name the code
   already uses for the same fact (the executor's `depth`,
-  `InputFrame.donor`, the `_lqp` suffix for nodes), and ask reviewers
+  `Context.input`, the `_lqp` suffix for nodes), and ask reviewers
   to check names too.
 - **Keep named intermediates.** Don't inline a well-named
   intermediate variable to save a line; but a local that only renames
   an attribute adds nothing, so inline it.
+- **Review the diff, not only the result.** Before pushing, read the
+  PR's diff against `origin/main`, not only the code it leaves: after
+  rework, a change can end up equivalent to what it replaced, and it
+  then comes out of the diff. Changes that improve the code stay.
 - **Code style the owner asks for in review.** Prefer `match` on a
   declaration's kind over identity or `isinstance` chains. Assert what
   a value is, not what it isn't. Keep facts recorded about the same
   node in one record rather than parallel side tables, and name a dict
   from nodes to facts for the fact (`spans`), not for its keys
   (`nodes`). Error messages state the fact (`no field 'x'`); don't
-  add hints that guess the user's intent unless the owner asks. No
+  add hints that guess the user's intent unless the owner asks, and
+  don't complicate the code to make a message more precise yet. Put
+  code in a named module, not in a package's `__init__.py`. No
   compound boolean expressions in asserts or conditions: split them
   with an `if` (where ruff forbids the nested `if`, name the
   condition), but don't name simple arithmetic like
@@ -192,7 +200,8 @@ These apply to every agent that prepares a PR:
   constructors, not `dataclasses.replace`. A field that records a
   fact, such as a type's flags, has no default, so every construction
   states it. Give each block of a long function a one-line comment
-  saying what it does. Use an assignment expression for
+  saying what it does, and separate it from the next block by a blank
+  line. Use an assignment expression for
   check-and-return (`if (error := f(x)) is not None: return error`).
   Don't join two different behaviours in one condition
   (`if x is None or isinstance(x, E): return x`); use `match` or
@@ -233,8 +242,9 @@ These apply to every agent that prepares a PR:
 - **Generated files stay readable on GitHub.** Split a snapshot file
   by topic so each stays a few thousand lines: GitHub does not render a
   33k-line file.
-- **Reuse one parser in test helpers.** Building a `Parser` per query
-  recompiles the grammar and made the suite five times slower.
+- **Reuse one parser in test helpers and tools.** Building a `Parser`
+  per query recompiles the grammar: it made the suite five times
+  slower, and was 96% of querydiff's run time.
 - **Tooling exports raw facts.** `nql/tooling/` exports LQP facts as
   they are; presentation (labels, wording) is derived in `web/`.
 - **A new language capability reaches the site.** A PR that changes
@@ -250,7 +260,10 @@ These apply to every agent that prepares a PR:
 - **Doc edits stay minimal.** Change only statements the PR makes
   false or newly true. Do not restate one fact across `docs/`,
   `AGENTS.md` and docstrings, and rewrite an outdated example rather
-  than adding a "this works today" caveat beside it.
+  than adding a "this works today" caveat beside it. A fact has one
+  home page in `docs/` (see `docs/README.md`). Code and tests never
+  refer to a page in `docs/directions/`. Before editing a direction
+  page, ask the owner whether to.
 
 ## Orchestrated multi-PR work
 
@@ -458,7 +471,7 @@ Pipeline: **parse → build LQP → execute.**
 
 - `nql/planner/parser.py` (+ `grammar.lark`) — Lark grammar to AST in `ast.py`.
 - `nql/planner/lqp/builder.py` — builds the LQP (the nodes in `lqp/__init__.py`) in one walk over the AST, resolving names and checking types as it goes; an ill-typed query raises `AnnotationError`. `visit(node, scope) -> LQPNode`, whose `output_type` is the node's type. Frames hold LQP nodes (`nql/planner/scope.py`). Single-tier DAG per `docs/implementation/lqp.md`: sibling refs lower to direct edges, and a name that resolves to a field of an input frame's element lowers to a `FieldAccessNode` over that frame's input LQP (possibly an enclosing frame's), one per producer and field. It produces the *literal AST-built form*, with no optimization passes (static-shortcut/CSE are deferred). LQP nodes check their own structural invariants on construction (`__post_init__`, as `LiftNode` does), so that rewrites that build nodes are checked too, not only the builder. Side tables for tooling: the LQP per AST node (`lqp_of`; `type_of` is its output type) and the source span per LQP node (`source_span`).
-- `nql/planner/arguments.py` — binds a call's arguments to the parameters of the function it calls, filling in defaults.
+- `nql/planner/arguments.py` — chooses which parameters a call binds, by how it is written.
 - `nql/exec/executor.py` — walks the LQP and produces a Python value. `Value` lives in `nql/values.py`.
 - `nql/functions/` — operator, aggregate and function declarations, and the `FunctionCatalog` the LQP builder resolves calls and operators through; the executor applies the declaration an LQP node holds.
 - `nql/tooling/` — exports facts about a query and schema for the playground and other tools (plan graph, type spans, schema type trees). Not part of the pipeline, which never imports it.

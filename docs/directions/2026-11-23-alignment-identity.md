@@ -63,8 +63,7 @@ For the outer MSc row and an inner MEng row, `o = []` while `i = [1, 2]`.
 what row access `xs[i]` does (not implemented). Without fresh alignments,
 `(degrees)[0].years` and `(degrees)[1].years` would both be at `(B,)`. Each
 nested list field's first axis loses its owning axis, and which row it
-came from is decided at runtime. `single` drops an axis the same way, and
-mints fresh alignments for it (below).
+came from is decided at runtime.
 
 No other operator breaks the guarantee: comparing the shapes of all nodes
 with equal cardinality, over every query in `python/tests/queries.py`,
@@ -77,10 +76,10 @@ finds only the regrouping lift.
 - **A lift that regroups** mints a fresh alignment for the producer's axis
   at `zip_depth`, as its rows:
   `output = donor ++ (fresh,) ++ producer[zip_depth+1:]`.
-- **`single` and row access** mint a fresh alignment for the first list on
-  each path into the element they return: the element's own first axis
-  when it is a list, otherwise the first axis of each nested list field.
-  Lists that shared an alignment share the fresh one. `single` does this.
+- **Row access** mints a fresh alignment for the first list on each path
+  into the element it returns: the element's own first axis when it is a
+  list, otherwise the first axis of each nested list field. Lists that
+  shared an alignment share the fresh one.
 - **Deeper axes need nothing new.** Once an axis is fresh, the axes under
   it can only come from this node.
 
@@ -183,21 +182,22 @@ Result: `[{course_title: "Information Theory", n: 2}]`. The plan
 ```
 %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
 %1 = field_access %0 "course_title" : text @ (A,)
-%2 = projection from %0 {course_title: %1} : {course_title: text} @ (A,)
+%2 = struct {course_title: %1} : {course_title: text} @ (A,)
 %3 = group %0 by %2 : {key: {course_title: text}, value: {student_name: text, grade: int} @ (C,)} @ (B,)
 %4 = field_access %3 "key" : {course_title: text} @ (B,)
 %5 = field_access %4 "course_title" : text @ (B,)
 %6 = field_access %3 "value" : {student_name: text, grade: int} @ (B, C)
-%7 = projection from %3 {course_title: %5, value: %6} : {course_title: text, value: {…} @ (C,)} @ (B,)
+%7 = struct {course_title: %5, value: %6} : {course_title: text, value: {…} @ (C,)} @ (B,)
 %8 = field_access %7 "course_title" : text @ (B,)
 %9 = literal 'Information Theory' : text
-%10 = lift %9 to %7 zip_depth 0 : text @ (B,)
-%11 = binary_expr = %8 %10 : bool @ (B,)
+%10 = lift %9 to %7 zip_depth 0 depth 1 : text @ (B,)
+%11 = function = (%8, %10) : bool @ (B,)
 %12 = filter %7 by %11 : {course_title: text, value: {…} @ (C,)} @ (D,)
 %13 = field_access %12 "course_title" : text @ (D,)
 %14 = field_access %12 "value" : {student_name: text, grade: int} @ (D, C)
 %15 = aggregate count %14 : int @ (D,)
-%16 = projection from %12 {course_title: %13, n: %15} : {course_title: text, n: int} @ (D,)
+%16 = struct {course_title: %13, n: %15} : {course_title: text, n: int} @ (D,)
+%17 = projection %16 over %12 depth 1 : {course_title: text, n: int} @ (D,)
 ```
 
 | Alignment | Origin, minting node | Meaning | In this data |
@@ -222,13 +222,13 @@ order in which each key first appears, and removing whole groups doesn't
 reorder the rest. Each group keeps its rows, in input order.
 
 1. **Build the new form:**
-   - `%20 = lift %9 to %0 zip_depth 0 : text @ (A,)`
-   - `%21 = binary_expr = %1 %20 : bool @ (A,)`
+   - `%20 = lift %9 to %0 zip_depth 0 depth 1 : text @ (A,)`
+   - `%21 = function = (%1, %20) : bool @ (A,)`
    - `%22 = filter %0 by %21 : … @ (E,)`. E is minted by `%22` as rows:
      rows 1 and 3.
-   - The key projection over `%22` follows, then
+   - The key struct over `%22` follows, then
      `%23 = group … : {key…, value… @ (G,)} @ (F,)`, minting F (groups)
-     and G (value). Then the projection to `{course_title, value}`,
+     and G (value). Then the struct `{course_title, value}`,
      `%24 : … @ (F,)`.
 
    `%1` and `%9` are reused.
@@ -238,7 +238,7 @@ reorder the rest. Each group keeps its rows, in input order.
    merges with nothing: it is a different list (2 rows, not 4). Unifying
    the types position by position means a rewrite cannot forget the
    nested `value` alignment.
-3. **Replace `%12` in its consumers.** `%13`, `%14` and `%16` are rebuilt
+3. **Replace `%12` in its consumers.** `%13`, `%14` and `%17` are rebuilt
    over `%24`. Their types now say F where they said D; through the
    representatives they compare equal. A consumer that was not rebuilt
    still compares equal to the rebuilt ones.

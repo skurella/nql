@@ -1,34 +1,68 @@
-"""The test queries, by family. Each family's `Queries` names the catalog
-its queries run on (tests/catalogs.py); its snapshot test is
-tests/planner/snapshot/test_<family>.py. An `_EQUIVALENCES` list pairs
-queries on the university catalog that must give the same type, plan and
-result (or the same type and result, as its comment says)."""
+"""The test queries: families, each run on its catalog (tests/catalogs.py)
+and snapshot-tested in tests/planner/snapshot/test_<name>.py, and equivalence
+lists, whose pairs must agree as their kind says. `CORPUS` holds both, in
+the order this file defines them."""
 
-from collections.abc import Callable
 from dataclasses import dataclass
+from enum import Enum
 
-from nql.catalog import SchemaCatalog
-from tests.catalogs import build_casts_catalog, build_optional_catalog, build_university_catalog
+from tests.catalogs import CASTS, OPTIONAL, UNIVERSITY, Catalog
 
 
 @dataclass(frozen=True, eq=False)
 class Queries:
-    """Queries and the catalog they run on. Each family adds itself to
-    `FAMILIES` when it is made."""
+    """A family: queries and the catalog they run on. Its snapshot test is
+    `test_<name>` in tests/planner/snapshot/test_<name>.py. Adds itself to
+    `CORPUS` when it is made."""
 
-    catalog: Callable[[], SchemaCatalog]
+    name: str
+    catalog: Catalog
     queries: list[str]
 
     def __post_init__(self) -> None:
-        FAMILIES.append(self)
+        register(self)
 
 
-# Every family, in the order this file defines them.
-FAMILIES: list[Queries] = []
+class EquivalenceKind(Enum):
+    """What the two queries of each pair of an equivalence list share."""
+
+    TYPE_PLAN_AND_RESULT = "same type, plan and result"
+    TYPE_AND_RESULT = "same type and result"
+
+
+@dataclass(frozen=True, eq=False)
+class Equivalences:
+    """Pairs of queries on `catalog` that share what `kind` says. Adds itself
+    to `CORPUS` when it is made."""
+
+    name: str
+    kind: EquivalenceKind
+    catalog: Catalog
+    pairs: list[tuple[str, str]]
+
+    def __post_init__(self) -> None:
+        register(self)
+
+    @property
+    def queries(self) -> list[str]:
+        """Each query of the pairs once, in order."""
+        return list(dict.fromkeys(query for pair in self.pairs for query in pair))
+
+
+# Every family and equivalence list, in the order this file defines them.
+CORPUS: list[Queries | Equivalences] = []
+
+
+def register(entry: Queries | Equivalences) -> None:
+    """Add `entry` to `CORPUS`. The playground snapshot and the corpus
+    exporter key entries by name, so a name is used once."""
+    assert all(other.name != entry.name for other in CORPUS), f"name {entry.name!r} used twice"
+    CORPUS.append(entry)
 
 
 VALUE_CONSTRUCTION_QUERIES = Queries(
-    build_university_catalog,
+    "values",
+    UNIVERSITY,
     [
         "42",
         "0",
@@ -78,7 +112,8 @@ VALUE_CONSTRUCTION_QUERIES = Queries(
 
 
 SCALAR_EXPRESSION_QUERIES = Queries(
-    build_university_catalog,
+    "scalar_expressions",
+    UNIVERSITY,
     [
         "1 + 2",
         "1 + 2.0",
@@ -160,7 +195,8 @@ SCALAR_EXPRESSION_QUERIES = Queries(
 
 
 FILTER_QUERIES = Queries(
-    build_university_catalog,
+    "filter",
+    UNIVERSITY,
     [
         "students[cohort >= 2024]",
         "students[cohort >= 2024].{name}",
@@ -194,7 +230,8 @@ FILTER_QUERIES = Queries(
 
 
 GROUP_BY_QUERIES = Queries(
-    build_university_catalog,
+    "group_by",
+    UNIVERSITY,
     [
         "group(results, by: {student_name})",
         "group(results, by: {student_name}).{student_name, value}",
@@ -215,6 +252,17 @@ GROUP_BY_QUERIES = Queries(
         # including an element field named `value`.
         "group(results, by: {student_name}).{v: value.{*}}",
         "group(courses, by: {title})",
+        # A key is that element field however a step spells it.
+        "group(courses, by: {title: it.(title)})",
+        "group(courses, by: {title: title.(it)})",
+        "group(courses, by: {title: it.(c => c.title)}, into: {n: count(it)})",
+        "group(courses, by: {}, into: {})",
+        # An argument is one struct per element, constant fields included.
+        "group(courses, by: {a: 42})",
+        "courses.{g: group(lectures, by: {a: 42}, into: {b: 1})}",
+        "group(students, by: {cohort: it.(it).cohort})",
+        "group(students, by: {cohort: it.(x => x).cohort})",
+        "group(students, by: {cohort: it.(it).(cohort)})",
         "group(group(results, by: {student_name}), by: {student_name})",
         # Inside a body over `value`, a key name resolves outward to the group row.
         "group(results, by: {student_name}).{student_name, v: value.{student_name, grade}}",
@@ -347,7 +395,8 @@ GROUP_BY_QUERIES = Queries(
 
 
 FLATTEN_QUERIES = Queries(
-    build_university_catalog,
+    "flatten",
+    UNIVERSITY,
     [
         # `flatten` concatenates every axis of its input past the enclosing
         # context into one list, with a fresh alignment.
@@ -396,7 +445,8 @@ FLATTEN_QUERIES = Queries(
 
 
 AGGREGATE_QUERIES = Queries(
-    build_university_catalog,
+    "aggregates",
+    UNIVERSITY,
     [
         "count(students)",
         "count(students.cohort)",
@@ -549,7 +599,8 @@ AGGREGATE_QUERIES = Queries(
 
 
 ACCESS_AND_PROJECTION_QUERIES = Queries(
-    build_university_catalog,
+    "access_and_projection",
+    UNIVERSITY,
     [
         "{x: 1}.x",
         '{name: "Alice"}.name',
@@ -608,7 +659,8 @@ ACCESS_AND_PROJECTION_QUERIES = Queries(
 
 
 SCOPE_QUERIES = Queries(
-    build_university_catalog,
+    "scope",
+    UNIVERSITY,
     [
         # `.` associates to the right, but in `x.s.t` the step `t` does not see
         # the names of `x`'s element; in `x.(s.t)` it does.
@@ -673,7 +725,8 @@ SCOPE_QUERIES = Queries(
 
 
 NESTED_CARDINALITY_QUERIES = Queries(
-    build_university_catalog,
+    "nested_cardinality",
+    UNIVERSITY,
     [
         # An error raises only where the result needs it, at every depth.
         "degrees.(years.(modules[false].(credits + year // 0)))",
@@ -734,7 +787,8 @@ NESTED_CARDINALITY_QUERIES = Queries(
 
 
 IT_QUERIES = Queries(
-    build_university_catalog,
+    "it",
+    UNIVERSITY,
     [
         # A projection over a table: `it` is the current row.
         "students.{name, s: it}",
@@ -810,7 +864,8 @@ IT_QUERIES = Queries(
 
 
 PIPE_QUERIES = Queries(
-    build_university_catalog,
+    "pipe",
+    UNIVERSITY,
     [
         # `it` is the piped value as a whole, all list levels included.
         "students | count(it)",
@@ -877,97 +932,125 @@ PIPE_QUERIES = Queries(
 # Piped queries and their prefix forms: each pair has the same type, LQP
 # and result. Each pipe body uses `it` once; a second use would share the
 # input's LQP where the prefix form builds it twice.
-PIPE_EQUIVALENCES = [
-    ("students | group(it, by: {cohort}) | count(it)", "count(group(students, by: {cohort}))"),
-    ("count(students | it)", "count(students)"),
-    ("group(students, by: {c: cohort | it})", "group(students, by: {c: cohort})"),
-    ("courses.{x: lectures | title}", "courses.{x: title}"),
-    ("students[it | it.cohort > 2023]", "students[it.cohort > 2023]"),
-    ("students.{x: it | it.name}", "students.{x: it.name}"),
-    ("(students | it).{name}", "students.{name}"),
-    ("courses.{x: {a: title} | it}", "courses.{x: {a: title}}"),
-    ("courses.{x: lectures | ls => {a: count(ls)}}", "courses.{x: {a: count(lectures)}}"),
-    (
-        "courses.{n: lectures | count(it) + count(labs)}",
-        "courses.{n: count(lectures) + count(labs)}",
-    ),
-    ("courses.{x: lectures | it[week > 1]}", "courses.{x: lectures[week > 1]}"),
-    ("courses.{x: lectures | group(it, by: {week})}", "courses.{x: group(lectures, by: {week})}"),
-    ("students | count(it) > 1 or false", "count(students) > 1 or false"),
-    ("students | count(it)", "count(students)"),
-    ("courses.lectures | count(it)", "count(courses.lectures)"),
-    ("courses.{n: lectures | count(it)}", "courses.{n: count(lectures)}"),
-    ("students | group(it, by: {cohort})", "group(students, by: {cohort})"),
-    ("students | group(it)", "group(students)"),
-    ("degrees[years | count(it) > 0]", "degrees[count(years) > 0]"),
-    ("42 | it + 1", "42 + 1"),
-    ("term.weeks | it * 2", "term.weeks * 2"),
-    ("students | it.{s: it, n: name}", "students.{s: it, n: name}"),
-    ("count(courses | it.lectures.week)", "count(courses.lectures.week)"),
-]
+PIPE_EQUIVALENCES = Equivalences(
+    "pipe_equivalences",
+    EquivalenceKind.TYPE_PLAN_AND_RESULT,
+    UNIVERSITY,
+    [
+        ("students | group(it, by: {cohort}) | count(it)", "count(group(students, by: {cohort}))"),
+        ("count(students | it)", "count(students)"),
+        ("group(students, by: {c: cohort | it})", "group(students, by: {c: cohort})"),
+        ("courses.{x: lectures | title}", "courses.{x: title}"),
+        ("students[it | it.cohort > 2023]", "students[it.cohort > 2023]"),
+        ("students.{x: it | it.name}", "students.{x: it.name}"),
+        ("(students | it).{name}", "students.{name}"),
+        ("courses.{x: {a: title} | it}", "courses.{x: {a: title}}"),
+        ("courses.{x: lectures | ls => {a: count(ls)}}", "courses.{x: {a: count(lectures)}}"),
+        (
+            "courses.{n: lectures | count(it) + count(labs)}",
+            "courses.{n: count(lectures) + count(labs)}",
+        ),
+        ("courses.{x: lectures | it[week > 1]}", "courses.{x: lectures[week > 1]}"),
+        (
+            "courses.{x: lectures | group(it, by: {week})}",
+            "courses.{x: group(lectures, by: {week})}",
+        ),
+        ("students | count(it) > 1 or false", "count(students) > 1 or false"),
+        ("students | count(it)", "count(students)"),
+        ("courses.lectures | count(it)", "count(courses.lectures)"),
+        ("courses.{n: lectures | count(it)}", "courses.{n: count(lectures)}"),
+        ("students | group(it, by: {cohort})", "group(students, by: {cohort})"),
+        ("students | group(it)", "group(students)"),
+        ("degrees[years | count(it) > 0]", "degrees[count(years) > 0]"),
+        ("42 | it + 1", "42 + 1"),
+        ("term.weeks | it * 2", "term.weeks * 2"),
+        ("students | it.{s: it, n: name}", "students.{s: it, n: name}"),
+        ("count(courses | it.lectures.week)", "count(courses.lectures.week)"),
+    ],
+)
 
 
 # Pairs with the same type and result whose LQPs differ: the piped form
 # reads the input once and shares it.
-PIPE_RESULT_EQUIVALENCES = [
-    (
-        "term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}",
-        "{a: term.name, w: term.weeks, d: term.weeks * 2}",
-    ),
-]
+PIPE_RESULT_EQUIVALENCES = Equivalences(
+    "pipe_result_equivalences",
+    EquivalenceKind.TYPE_AND_RESULT,
+    UNIVERSITY,
+    [
+        (
+            "term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}",
+            "{a: term.name, w: term.weeks, d: term.weeks * 2}",
+        ),
+    ],
+)
 
 
 # `into:` queries and their projection forms over the group: each pair has
 # the same type and result. The LQPs differ: `group` puts the keys before
 # `into:`'s fields with a projection of its own.
-GROUP_INTO_EQUIVALENCES = [
-    (
-        "group(results, by: {student_name}, into: {n: count(it), total: sum(it.grade)})",
-        "group(results, by: {student_name})"
-        ".{student_name, n: count(value), total: sum(value.grade)}",
-    ),
-    (
-        "group(results, by: {passed: grade >= 90}, into: {who: it.student_name})",
-        "group(results, by: {passed: grade >= 90}).{passed, who: value.student_name}",
-    ),
-    (
-        "group(students.{cohort}, into: {n: count(it)})",
-        "group(students.{cohort}).{cohort, n: count(value)}",
-    ),
-    ("group(staff, by: {}, into: {n: count(it)})", "group(staff, by: {}).{n: count(value)}"),
-    (
-        "group(results, by: {student_name}, into: {})",
-        "group(results, by: {student_name}).{student_name}",
-    ),
-    (
-        "group(results, by: {student_name}, into: {who: it.{s: student_name}})",
-        "group(results, by: {student_name}).{student_name, who: value.{s: student_name}}",
-    ),
-    (
-        "courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}",
-        "courses.{weeks: group(lectures, by: {late: week > 1}).{late, t: value.title}}",
-    ),
-    (
-        "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
-        "group(results, by: {student_name}).{student_name, x: value.{d: grade - avg(value.grade)}}",
-    ),
-]
+GROUP_INTO_EQUIVALENCES = Equivalences(
+    "group_into_projection_equivalences",
+    EquivalenceKind.TYPE_AND_RESULT,
+    UNIVERSITY,
+    [
+        (
+            "group(results, by: {student_name}, into: {n: count(it), total: sum(it.grade)})",
+            "group(results, by: {student_name})"
+            ".{student_name, n: count(value), total: sum(value.grade)}",
+        ),
+        (
+            "group(results, by: {passed: grade >= 90}, into: {who: it.student_name})",
+            "group(results, by: {passed: grade >= 90}).{passed, who: value.student_name}",
+        ),
+        (
+            "group(students.{cohort}, into: {n: count(it)})",
+            "group(students.{cohort}).{cohort, n: count(value)}",
+        ),
+        ("group(staff, by: {}, into: {n: count(it)})", "group(staff, by: {}).{n: count(value)}"),
+        (
+            "group(results, by: {student_name}, into: {})",
+            "group(results, by: {student_name}).{student_name}",
+        ),
+        (
+            "group(results, by: {student_name}, into: {who: it.{s: student_name}})",
+            "group(results, by: {student_name}).{student_name, who: value.{s: student_name}}",
+        ),
+        (
+            "courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}",
+            "courses.{weeks: group(lectures, by: {late: week > 1}).{late, t: value.title}}",
+        ),
+        (
+            "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
+            "group(results, by: {student_name})"
+            ".{student_name, x: value.{d: grade - avg(value.grade)}}",
+        ),
+    ],
+)
 
 
 # Writing the default `into:` gives the same type and result as leaving it
 # out; the LQPs differ by the `into:` projections.
-GROUP_INTO_RESULT_EQUIVALENCES = [
-    ("group(results, by: {student_name}, into: {value: it})", "group(results, by: {student_name})"),
-    ("group(staff, into: {value: it})", "group(staff)"),
-    (
-        "courses.{x: group(lectures, by: {late: week > 1}, into: {value: it})}",
-        "courses.{x: group(lectures, by: {late: week > 1})}",
-    ),
-]
+GROUP_INTO_RESULT_EQUIVALENCES = Equivalences(
+    "group_into_default_equivalences",
+    EquivalenceKind.TYPE_AND_RESULT,
+    UNIVERSITY,
+    [
+        (
+            "group(results, by: {student_name}, into: {value: it})",
+            "group(results, by: {student_name})",
+        ),
+        ("group(staff, into: {value: it})", "group(staff)"),
+        (
+            "courses.{x: group(lectures, by: {late: week > 1}, into: {value: it})}",
+            "courses.{x: group(lectures, by: {late: week > 1})}",
+        ),
+    ],
+)
 
 
 VALUE_PROJECTION_QUERIES = Queries(
-    build_university_catalog,
+    "value_projection",
+    UNIVERSITY,
     [
         # `x.(e)` is `e` per element of `x`: over a table, a single struct, a
         # scalar list, a nested path.
@@ -1040,7 +1123,8 @@ VALUE_PROJECTION_QUERIES = Queries(
 
 
 BINDER_QUERIES = Queries(
-    build_university_catalog,
+    "binder",
+    UNIVERSITY,
     [
         # `name =>` names the element of a `.( )` body or a bracket's
         # expression, or a pipe's left side, in place of `it`; the element's
@@ -1176,23 +1260,29 @@ BINDER_QUERIES = Queries(
 
 
 # A binder gives the same type, plan and result as `it` in its place.
-BINDER_EQUIVALENCES = [
-    (
-        "group(results, by: {student_name}, into: {g => n: count(g)})",
-        "group(results, by: {student_name}, into: {n: count(it)})",
-    ),
-    (
-        "group(results, by: {student_name}, into: {g => n: count(g), m: max(g.grade)})",
-        "group(results, by: {student_name}, into: {n: count(it), m: max(it.grade)})",
-    ),
-    ("group(results, by: {r => k: r.grade})", "group(results, by: {k: it.grade})"),
-    ("courses.{c => x: c.title}", "courses.{x: it.title}"),
-]
+BINDER_EQUIVALENCES = Equivalences(
+    "binder_equivalences",
+    EquivalenceKind.TYPE_PLAN_AND_RESULT,
+    UNIVERSITY,
+    [
+        (
+            "group(results, by: {student_name}, into: {g => n: count(g)})",
+            "group(results, by: {student_name}, into: {n: count(it)})",
+        ),
+        (
+            "group(results, by: {student_name}, into: {g => n: count(g), m: max(g.grade)})",
+            "group(results, by: {student_name}, into: {n: count(it), m: max(it.grade)})",
+        ),
+        ("group(results, by: {r => k: r.grade})", "group(results, by: {k: it.grade})"),
+        ("courses.{c => x: c.title}", "courses.{x: it.title}"),
+    ],
+)
 
 
 # Optional values (`T?`, docs/language/optional-values.md).
 OPTIONAL_QUERIES = Queries(
-    build_optional_catalog,
+    "optional",
+    OPTIONAL,
     [
         # Scalar operators carry null, per element.
         "mark + 1",
@@ -1249,7 +1339,7 @@ OPTIONAL_QUERIES = Queries(
         "group(people, by: {age}, into: {n: count(it)})",
         "group(people, by: {a: {b: age}}, into: {n: count(it)}).a",
         "group(xs.{k: mark}, by: {k}, into: {n: count(it)})",
-        "group(flatten(xs.(marks)).{m: it}, by: {m}, into: {n: count(it)})",
+        "group(flatten(xs.(people)).{a: age}, by: {a}, into: {n: count(it)})",
         "group(people, by: {scores}, into: {n: count(it)})",
         "group(people, by: {address}, into: {n: count(it)}).address",
         "group(people, by: {name}, into: {c: count(age)}).c",
@@ -1271,10 +1361,9 @@ OPTIONAL_QUERIES = Queries(
         "price ?? 1",
         "mark ?? five",
         "mark ?? five ?? 0",
-        "marks.(it ?? 0)",
-        "rows.(it ?? {f: 0}).f",
+        "(rows ?? {f: 0}).f",
         "people.(age ?? 0)",
-        "(people.age).(it ?? 0)",
+        "people.age ?? 0",
         # Where `??` falls among the other operators.
         "flag ?? false or true",
         "flag ?? not 1 = 2",
@@ -1282,9 +1371,9 @@ OPTIONAL_QUERIES = Queries(
         "five ?? 0 > 3",
         "five ?? 0 = 5",
         "3 < five ?? 0",
-        "marks.(it ?? 0 > 5)",
+        "marks ?? 0 > 5",
         "marks[it ?? 0 > 5]",
-        "marks.(it ?? 0 = 0 or it ?? 0 > 7)",
+        "people.(age ?? 0 = 0 or age ?? 0 > 30)",
         "xs.(it > max(xs[it > 5]) ?? 0)",
         "flag ?? true and false",
         "not flag ?? false",
@@ -1297,7 +1386,6 @@ OPTIONAL_QUERIES = Queries(
         "has_value(five)",
         "has_value(ys)",
         "has_value(zs)",
-        "marks.(has_value(it))",
         "people.(has_value(scores))",
         # `!` makes a present value present in the type.
         "five!",
@@ -1310,18 +1398,19 @@ OPTIONAL_QUERIES = Queries(
         "{five!}",
         "{r5!.{f}}",
         "five!=5",
-        # The examples of docs/language/optional-values.md.
+        # The examples of docs/language/optional-values.md; `rows.(f ?? 0)` is
+        # an annotation error there.
         "rows.(f ?? 0)",
         "rows[(f ?? 0) > 0]",
         "rows[has_value(it)]",
-        "marks[has_value(it)].(it!)",
+        # `!` on a list's elements.
+        "marks[has_value(it)]!",
         # Values from an enclosing context, optional fallbacks, pipes, group.
         "xs.(mark ?? it)",
         "xs.(has_value(ys))",
-        "people.(marks.(it ?? age))",
-        "marks.(it ?? mark)",
+        "marks ?? mark",
         "five ?? price",
-        "rows.(it ?? r)",
+        "rows ?? r",
         "s_null ?? s",
         "mark | it ?? 0",
         "zs | has_value(it)",
@@ -1340,7 +1429,9 @@ OPTIONAL_QUERIES = Queries(
         "sum(people.age)",
         "any(marks.(it > 0))",
         "group(people, by: {name}, into: {s: sum(age)})",
-        # `??`, has_value and `!` take an optional value.
+        # `??`, has_value and `!` resolve the outermost `?` going inward from
+        # the enclosing context: on a list that is not optional, the first
+        # optional level inside it; with nothing optional, an error.
         "xs ?? 0",
         "1 ?? 0",
         "marks ?? 0",
@@ -1360,10 +1451,59 @@ OPTIONAL_QUERIES = Queries(
         # Structs whose list fields have different alignments are different types.
         "s_null ?? {g: mark, marks: xs}",
         "group(people, by: {name}, into: {s: sum(age ?? 0)})",
+        "group(people, by: {name}, into: {s: has_value(age)})",
+        "count(marks!)",
+        "has_value(nested)",
+        "nested!",
+        "nested ?? 0",
+        "has_value(deep)",
+        "deep!",
+        "rows.f ?? 0",
+        "has_value(rows)",
+        "rows!.f",
+        "rows ?? r5",
+        "marks ?? 1.5",
+        "sum(marks ?? 0)",
+        "marks | it ?? 0",
+        "[mark, five] ?? 0",
+        "has_value(people.scores)",
+        "people.scores ?? 0",
+        "people.age ?? mark",
+        "people[has_value(age)].age!",
+        "marks[has_value(marks)]",
+        # One level is resolved: on an optional list of optional elements,
+        # the list.
+        "has_value(transcripts.marks)",
+        "transcripts.marks!",
+        "transcripts.marks!!",
+        "transcripts.marks ?? 0",
+        "transcripts.(marks ?? 0)",
+        # A fallback lifted to elements, from rows of different sizes.
+        "people.(marks ?? age)",
+        "transcripts.(marks ?? count(marks))",
+        "xs.(marks ?? it)",
+        "marks.(marks ?? it)",
+        # Error values in the elements resolved, and in the fallback.
+        "(transcripts.marks!) ?? 0",
+        "has_value(transcripts.marks!)",
+        "[mark!, five] ?? 0",
+        "people.(marks ?? age!)",
+        "[five] ?? mark!",
+        "marks[false] ?? (mark!)",
+        # More than one level in.
+        "[marks] ?? 0",
+        "[marks, marks] ?? mark",
+        "transcripts!.marks ?? 0",
+        "has_value([ys])",
+        "people.(has_value(people.age))",
+        "group(people, by: {name}, into: {s: age!})",
+        # A list fallback on a list's elements is `??` on lists.
+        "marks ?? xs",
+        "marks ?? marks",
+        "nested ?? xs",
         # `!` on a null value is an execution error.
         "mark!",
         "ys!",
-        "marks.(it!)",
         "people.(age!)",
         # A failing kernel gives an error value; only an error the result
         # holds is raised. `and` and `or` drop an error on either side where
@@ -1389,13 +1529,13 @@ OPTIONAL_QUERIES = Queries(
         "xs.(it = 2 or 10 // (it - 2) > 0)",
         "xs.{a: it != 2, b: a and 10 // (it - 2) > 0}",
         "xs.(it > 1 and (it | it > 2))",
-        "marks.(has_value(it) and it! > 6)",
+        "people.(has_value(age) and age! > 30)",
         "rows[has_value(it) and it!.f > 0]",
         "people[has_value(age) and age! > 30].name",
         "people.(has_value(age) and count(xs[it < age!]) > 0)",
         "people.(has_value(age) and xs.(it < age!))",
         "people.(has_value(scores) and count(scores!) > 1)",
-        "group(marks.{m: it}, by: {k: has_value(m) and m! > 6}, into: {n: count(it)})",
+        "group(people.{a: age}, by: {k: has_value(a) and a! > 30}, into: {n: count(it)})",
         # A single value on one side of `and` or `or` is decided per element
         # of a list on the other side, but a list that fails as a whole has
         # no elements to decide.
@@ -1416,15 +1556,25 @@ OPTIONAL_QUERIES = Queries(
         "group(xs.{a: it, b: 1 // (it - 2), c: it}, by: {a}, into: {s: sum(c)})",
         "{n: count(xs), s: xs.(1 // (it - 2))}",
         "(xs.(1 // (it - 2)))[it > 0]",
-        "rows.(it!).f",
+        # These pass an error value through a cast without a conversion
+        # (`x!`, or an optional step's frames).
+        "r5.{a: 1 // 0, b: 2}.(b)",
+        "r5.{a: 1 // 0, b: 2}.{b}",
+        "(r5.{a: 1 // 0, b: 2})!.b",
+        "rows.{a: 1 // 0, b: 2}.{b}",
+        "(zs.(1 // (it - 1)))![false]",
+        "count((zs.(1 // (it - 1)))!)",
+        "zs.(1 // (it - 1)) | count(it!)",
+        "(zs.(1 // (it - 1)))!.(5)",
         # A step on a list that fails as a whole fails: its rows are unknown.
         "people.(scores!).(5)",
         "flatten(people.(scores!))",
-        "group(rows.(it!), by: {k: 1})",
+        # A result that holds an error element raises.
+        "group(rows!, by: {k: 1})",
         # An operator with a null operand and a failing one fails; a value
         # lifted onto a null or empty list is not computed.
         "mark + 1 // 0",
-        "marks.(it * 0 + (it ?? 0) // (it ?? 0))",
+        "people.(age * 0 + (age ?? 0) // (age ?? 0))",
         "people.(age * 0 + age!)",
         "has_value(mark + 1 // 0)",
         "people.(scores + age!)",
@@ -1461,53 +1611,65 @@ OPTIONAL_QUERIES = Queries(
         "xs.(it + max(xs[false]))",
         "sum(xs.(max(xs[it > 5])))",
         "sum(xs.(max(xs[it > 5]) ?? 0))",
-        # Optional values in steps, aggregates, group and flatten
-        # that are not supported yet.
+        # Aggregates, group and flatten of an optional list are null where
+        # the list is null.
         "count(zs)",
-        # An aggregate of an optional list is not supported yet, whatever
-        # its elements are.
+        "count(ys)",
+        "count(empty_zs)",
+        "sum(zs)",
+        "sum(ys)",
+        "count(grid)",
+        "people.(count(scores))",
+        "people.{name, total: sum(scores)}",
+        "people.(sum(scores) ?? 0)",
+        "has_value(count(ys))",
+        "min(ys)",
+        "max(zs)",
+        "avg(ys)",
+        "people.(min(scores))",
+        "people.(max(scores))",
+        "single(ys)",
+        "single(zs)",
+        # Its elements are checked as for a present list: these are
+        # annotation errors.
         "any(zs)",
         "sum(grid)",
         "sum(opt_rows)",
         "people.{s: any(scores)}",
-        "group(rows)",
-        "group(opt_rows)",
+        # `flatten` and `group` of an optional list are null where it is.
         "flatten(grid)",
+        "xs.(flatten(grid))",
+        "group(opt_rows)",
+        "group(opt_rows, by: {k}, into: {n: count(it)})",
+        "group(opt_rows, by: {z: count(zs)})",
+        # The same reached through steps on optional values.
+        "any(zs.(it > 1))",
+        "s_null.(count(marks))",
+        "r.(count(ys))",
+        "zs.(count(ys))",
+        "count(transcript.marks)",
+        "group(ys.{v: it}, by: {v})",
+        "group(zs.{v: it}, by: {v}, into: {n: count(it)}).n",
+        "people.(group(scores.{v: it}, by: {v}, into: {n: count(it)}))",
+        "people.(flatten(scores.(xs)))",
+        "group(ys.{v: it}, by: {w: v * 2}, into: {n: count(it), t: sum(v)})",
+        "flatten(ys.(nested))",
+        "flatten(zs.(nested))",
+        # Steps inside `by:` and `into:` of a group of an optional list.
+        "group(opt_rows, by: {e => k: e.k})",
+        "group(opt_rows, by: {k2: it.k})",
+        # An error in a null row is dropped; for a present list it stays.
+        "group(ys.{v: it}, by: {w: 1 // 0})",
+        "group(zs.{v: it}, by: {w: 1 // 0})",
+        # `group` of a list with optional elements is not supported yet.
+        "group(rows)",
+        "group(people.{a: address}.a)",
         # `??` on two lists, whatever their elements.
         "zs ?? xs",
         "ys ?? zs",
         "zs ?? rows",
         "zs ?? marks",
         "zs ?? grid",
-        # Steps on an optional value, field access included.
-        "customer.address.city",
-        "r5.f",
-        "s_null.g",
-        "transcript.marks",
-        "people.address.city",
-        "r.f",
-        "s.g",
-        "s_null.marks",
-        'customer.address.city ?? "none"',
-        "r.f ?? 0",
-        "has_value(transcript.marks)",
-        "r.(f)",
-        "r.{f}",
-        "ys.(it + 1)",
-        "ys[it > 1]",
-        "people.(scores.(it))",
-        # Steps group to the right, so a step after one that gives an
-        # optional value per element is applied to that optional value:
-        # `people.age.(e)` is `people.(age.(e))`.
-        "people.scores[it > 3]",
-        "transcripts.marks.{a: it}",
-        "people.address.{city}",
-        "people.age.(it ?? 0)",
-        "marks.(it).(it ?? 0)",
-        # Projections and filters on a list of optional lists will bind each
-        # optional inner list.
-        "nested.(it)",
-        "nested.(has_value(it))",
         # `single` gives its one element as it is, null included; the lists
         # it keeps may still be null.
         "single(marks[(it ?? 0) = 8])",
@@ -1530,8 +1692,189 @@ OPTIONAL_QUERIES = Queries(
 )
 
 
+# `??`, has_value and `!` on a list that is not optional resolve its optional
+# elements, as resolving the field in each element of the list it is read from
+# does (docs/language/resolving-optional-values.md). A projection over the
+# optional elements themselves skips the missing ones, so it cannot resolve
+# them: `marks.(it ?? 0)` is an error.
+RESOLVING_OPTIONAL_EQUIVALENCES = Equivalences(
+    "resolving_optional_equivalences",
+    EquivalenceKind.TYPE_AND_RESULT,
+    OPTIONAL,
+    [
+        ("people[has_value(age)].age!", "people[has_value(age)].(age!)"),
+        ("has_value(people.age)", "people.(has_value(age))"),
+        ("people.age ?? -1", "people.(age ?? -1)"),
+    ],
+)
+
+
+OPTIONAL_STEP_QUERIES = Queries(
+    "optional_steps",
+    OPTIONAL,
+    [
+        # A step on an optional value skips null: the body is evaluated
+        # where the value is present, and the result is null where it is
+        # null.
+        "r.(f)",
+        "r5.(f)",
+        "r.{f}",
+        "r5.{f, g: f + 1}",
+        "r.(xs)",
+        "r5.(xs.(it + f))",
+        "s.(marks)",
+        "s_null.(marks[it > 1])",
+        "ys.(it + 1)",
+        "zs.(it + 1)",
+        "empty_zs.(it + 1)",
+        "ys[it > 1]",
+        "zs[it > 1]",
+        "zs[it > 1].(it * 10)",
+        "opt_rows.{k}",
+        "opt_rows[k > 0].k",
+        "people.(scores.(it * 2))",
+        "people.(scores[it > 3])",
+        "people.(scores.(it))",
+        "people.{name, top: scores[it > 3]}",
+        "rows.(it.(f))",
+        "marks.(it.(it + 1))",
+        "people.(address.(city))",
+        "customer.(address.(city))",
+        "transcripts.(it.(marks))",
+        "transcript.(marks ?? 0)",
+        "zs.(mark)",
+        "ys.(five!)",
+        "ys.(mark!)",
+        "people.(scores.(five! + it))",
+        "xs.(ys.(it + 1))",
+        "xs.(r.(f))",
+        "r.(has_value(mark))",
+        "r.(mark ?? 0)",
+        "zs | it.(it + 1)",
+        # In a row where the value is null, what is lifted into the body and
+        # what it computes, errors included, give way to null.
+        # A present list there holds the null lifted in: a filter, an
+        # aggregate or `group` over it gives way to null too.
+        "r.(xs[it > f])",
+        "r.{f, t: xs[it > f]}",
+        "rows.(it.(xs[it > f]))",
+        "r.(sum(xs.(it + f)))",
+        "r.(max(xs.(it + f)))",
+        "r.(avg(xs.(it + f)))",
+        "r.(any(xs.(it > f)))",
+        "r.(all(xs.(it > f)))",
+        "rows.(it.(sum(xs.(it + f))))",
+        "r.(q => group(xs.{a: it, b: q.f}, by: {a}, into: {n: count(it), s: sum(b)}))",
+        "r.(q => group(xs.(q), by: {f}))",
+        "r.(q => xs.(q) | group(it, by: {z: 1}))",
+        "xs.(r.(mark!))",
+        "xs.(r.(1 // 0))",
+        "xs.(r.({a: mark!}))",
+        "r.(group(xs.{a: it, b: f}, by: {a}))",
+        "r.(group(xs.{a: it}, by: {k: f}))",
+        "r.(flatten(xs.(xs.(f))))",
+        "people.(address.(flatten(xs.(xs.(city)))))",
+        "people.(address.(group(xs.{a: it}, by: {a}, into: {n: count(it), c: city})))",
+        "r.(max(xs[false].(f)))",
+        "r.(xs[false].(f) | max(it))",
+        "transcript.{a: count(marks), *}.(marks)",
+        "s_null.(marks.(g ?? it))",
+        "s_null.(has_value(g))",
+        "people.(address.{c: city, n: name})",
+        # A projection over a list of optional lists skips the null inner
+        # lists and binds each present one; a filter on the outer list binds
+        # each as it is. A step on the inner lists skips the null ones.
+        "nested.(it)",
+        "nested[has_value(it)]",
+        "nested.{n: it}",
+        "nested.(it).(it + 1)",
+        "people.scores[it > 3]",
+        "people.scores.(it * 2)",
+        "people.scores.{s: it}",
+        "transcripts.marks.{a: it}",
+        "deep.(it.(it))",
+        "deep.(it).(it).(it + 1)",
+        "xs.(people.scores.(it))",
+        "grid.(it).(it + 1)",
+        # A null list before the walked one stays null.
+        "ys.(xs).(it + 1)",
+        "ys.(xs)[it > 1]",
+        "ys.(xs).{a: it}",
+        "ys.(xs).(mark!)",
+        "ys.(nested).(it).(it + 1)",
+        # A step after a filter, a parenthesized start, a pipe, and siblings.
+        "people.scores[it > 3].(it * 2)",
+        "(nested.(it)).(it)",
+        "nested | it.(it).(it + 1)",
+        "people.scores[false].(1 // 0)",
+        "people.{s: scores[it > 3], n: scores.(it + 1)}",
+        # Field access is a step too.
+        "customer.address.city",
+        "r5.f",
+        "s_null.g",
+        "transcript.marks",
+        "people.address.city",
+        "r.f",
+        "s.g",
+        "s_null.marks",
+        'customer.address.city ?? "none"',
+        "r.f ?? 0",
+        "has_value(transcript.marks)",
+        "people.address.{city}",
+        # Steps group to the right: `people.age.(e)` is `people.(age.(e))`,
+        # and `marks.(it).(e)` is `marks.(it.(e))`, so `it` is present there
+        # and `it ?? 0` is an error.
+        "people.age.(it ?? 0)",
+        "marks.(it).(it ?? 0)",
+        # The same bodies where the value is present: what they compute,
+        # errors lifted in included, is the result.
+        "r5.(sum(xs.(it + f)))",
+        "r5.(max(xs.(it + f)))",
+        "r5.(flatten(xs.(xs.(f))))",
+        "r5.(q => group(xs.{a: it, b: q.f}, by: {a}, into: {n: count(it), s: sum(b)}))",
+        "r5.(1 // 0)",
+        "r5.(mark!)",
+        # A projection skips a list's missing elements too: inside, `it` is
+        # present, and a missing element gives null. A filter sees every
+        # element as it is.
+        "marks.(it * 2)",
+        "marks.{m: it}",
+        "rows.(f * 2)",
+        "rows.{f, g: f + 1}",
+        "nested.(count(it))",
+        "marks[has_value(it)].(it * 2)",
+        # A projection cannot resolve a missing element: inside, `it` is
+        # present, so these are annotation errors. Resolve the list instead,
+        # as in `marks ?? 0`.
+        "marks.(it ?? 0)",
+        "marks.(has_value(it))",
+        "marks.(it!)",
+        "nested.(has_value(it))",
+        "people.(marks.(it ?? age))",
+        "rows.(it!).f",
+        # Structs over a list's optional values are optional, and `group`
+        # over optional elements is not supported yet.
+        "group(marks.{m: it}, by: {m})",
+        # What is lifted into a missing element's row is dropped, errors
+        # included.
+        "marks[not has_value(it)].(mark!)",
+        # An error value in a list's element matters only where the body reads
+        # it, whether the list's elements are optional or not.
+        "[mark, 1 // 0].(5)",
+        "[five, 1 // 0].(5)",
+        "[mark, 1 // 0].(it + 1)",
+        # A body applies to a present value: its fields keep their own types.
+        "r.(f ?? 0)",
+        "r.(it!)",
+        "ys.(it!)",
+        "ys[it ?? true]",
+    ],
+)
+
+
 CAST_QUERIES = Queries(
-    build_casts_catalog,
+    "casts",
+    CASTS,
     [
         # Ints and floats mixed: what implicit and explicit casts change or
         # must keep.
@@ -1660,7 +2003,7 @@ CAST_QUERIES = Queries(
         # An int, 10^400, beyond the range of a float.
         "1" + "0" * 400 + " + 0.5",
         "1" + "0" * 400 + " < 0.5",
-        # A step on an optional value, unsupported until #135.
+        # A step on an optional value: in `visits`, `a`, `b` and `c` may be null.
         "visits.(it.a.b.c ?? 0)",
         "visits.(it.a.b.c!)",
         # `??` on a list, not implemented yet (docs/language/resolving-optional-values.md).
@@ -1669,8 +2012,161 @@ CAST_QUERIES = Queries(
 )
 
 
+EXPLICIT_CAST_QUERIES = Queries(
+    "explicit_casts",
+    CASTS,
+    [
+        # Casting the element or a whole list, adding a `?`.
+        "rows.mark::list(float)",
+        "rows.(mark::float)",
+        "rows.(code::?int)",
+        "rows.mark::list(float)?",
+        "rows.(mark::text)",
+        "rows.(mark::float?)",
+        "rows.mark::list(int)?",
+        "visits.a::list(int)",
+        "rows.mark::list(float?)",
+        "rows.(mark::int)",
+        "rows.(mark::float::int::text)",
+        # A failed conversion: an error value, or null under `::?`.
+        "rows.(weight::int)",
+        "rows.(weight::?int)",
+        "rows.weight::?list(int)",
+        "rows.((weight * mark)::?int)",
+        "(rows.(weight * mark))::?list(int)",
+        "rows.((weight * 2)::int)",
+        "(1e308 * 10.0)::?int",
+        # Conversions of literals.
+        "2.0::int",
+        "true::text",
+        "(-7)::text",
+        "true::int",
+        '"1.0"::float::int',
+        "-1::text",
+        "int::text",
+        # Optional values: a `?` the target leaves out fails the value where it is null.
+        "rows.(bonus::float?)",
+        "rows.(bonus::?float)",
+        "rows.(bonus::float)",
+        "rows.(bonus!::float)",
+        "rows.bonus!::list(float)",
+        "rows.(bonus.(it::float))",
+        "rows.(mark::?int!)",
+        "rows.(weight::?int ?? 0)",
+        "rows.(mark::int??)",
+        "1::(int?)",
+        "rows.(bonus::?int)",
+        "rows.bonus::list(int)",
+        "rows.bonus::?list(int)",
+        "rows.bonus::list(float)?",
+        "rows.(bonus::float ?? 0.5)",
+        "count(rows.(bonus::?float))",
+        # Optional lists and lists with optional elements.
+        "zs::list(float?)?",
+        "zs::?list(float?)",
+        "zn::list(float?)?",
+        "zs::list(float?)",
+        "zs::?list(float)",
+        "ys::list(float)?",
+        "zn::list(float)",
+        "zn::?list(float)",
+        "zn::list(float?)",
+        "zn::?list(float?)",
+        "zs::list(float)?",
+        "ys::list(float)",
+        "ys::?list(float)",
+        "ys::list(float?)",
+        "ys::list(float?)?",
+        "ys::?list(float?)",
+        "[1, 2]::list(float?)",
+        "xss::list(list(float?))",
+        "xss::list(list(float?))?",
+        "rows.(zs::list(int))",
+        "zs.(it::float?)",
+        "zn.(it::float?)",
+        # Nested lists: the target names every level.
+        "xss::list(list(float))",
+        "xss::list(float)",
+        "xss.(it::list(float))",
+        "xss.(it.(it::float))",
+        "rows.(xss::list(list(float)))",
+        "posts.(tags.(it::text))",
+        "[[0.5], [1.0][false], [2.0]]::?list(list(int))",
+        "[[0.5], [1.0][false], [2.0]].(it::?list(int))",
+        "[1, 2].(it::float)",
+        "[]::list(int)",
+        # Nulls inside a value: kept where the target has a `?`, a failure of
+        # the value where it has none; a failing conversion fails the value
+        # whatever else it holds.
+        "rows.([weight * 2, bonus * 1.0]::list(int?))",
+        "rows.([weight * 2, bonus * 1.0]::list(int))",
+        "rows.([weight * 2, bonus * 1.0]::?list(int))",
+        "rows.([weight * (mark - 6), bonus * 1.0]::?list(int?))",
+        "rows.([weight * (mark - 6), bonus * 1.0]::list(int?))",
+        "rows.([mark, bonus]::?list(int))",
+        # A cast that does not fit its value.
+        "rows.code::?int",
+        "rows::list(int)",
+        "rows.(mark::mark)",
+        # Empty and filtered lists; a failure replaces what it casts.
+        "rows[false].(weight::int)",
+        "rows[false].(mark::float)",
+        "count(rows.(weight::int))",
+        "count(rows.weight::list(int))",
+        "count(rows.(1 // (mark - 7))::?list(float))",
+        "(rows.(1 // (mark - 7)))::list(int)?",
+        # A cast without a conversion and a value that holds an error value.
+        "count(rows.(1 // (mark - 7))::list(int))",
+        "count(rows.(1 // (mark - 7))::list(float))",
+        "rows.(bonus // (mark - 7))::?list(int)",
+        "rows.(bonus // (mark - 7))::?list(float)",
+        "has_value(rows[mark = 7].(bonus // (mark - 7))::?list(int))",
+        "has_value(rows[mark = 7].(bonus // (mark - 7))::?list(float))",
+        # A cast among other operators and steps.
+        "rows.{mark::text}",
+        "rows.(mark::float + 1)",
+        "rows[mark::float > 7.5]",
+        "group(rows, by: {k: mark::text})",
+        "rows.mark | it::list(float)",
+        "rows.(big::float)",
+        # The target is evaluated while the plan is built.
+        "{t: float, v: 1::t}",
+        "{t: float}.(1::t)",
+        "1::single([float])",
+        "rows.(1::single([float]))",
+        "rows.({t: float}.(mark::t))",
+        "[1, 2].(float | t => rows.(mark::t))",
+        "rows.(1::single([float][count([1, 2].(float)) > 1]))",
+        # A target that depends on its row or reads data, or is not a type.
+        "[int, float].(1::it)",
+        "[int].(1::it)",
+        "rows.(mark::single(rows.(float)))",
+        "{int: 1}.(2.0::int)",
+        "1::list(int? ?)",
+        # `group`'s `into:` reads its rows through the group's value.
+        "group([{t: float, n: 1}], by: {n}, into: {v: 1::single(t)})",
+        "group([{t: float, n: 1}, {t: int, n: 2}], by: {n}, into: {v: 1::single(t)})",
+        "group([{t: float, n: 1}], by: {n}, into: {v: 1::single(it.(float))})",
+        "group([{t: float, n: 1}], by: {n}, into: {g => v: 1::single(g.t)})",
+        "group([{t: float, n: 1}], by: {n}, into: {c: count(it), v: 1::single([float][c > 0])})",
+        "group([{t: float, n: 1}], by: {n}, into: {v: t | f => 1.0::single(f)})",
+        "group([{t: float, n: 1}], by: {n}, into: {v: [1, 2].(1::single(t))})",
+        "group(rows, by: {code}, into: {v: weight::?list(int)})",
+        "group(rows, by: {code}, into: {v: 1::float})",
+        "group(rows, by: {code}, into: {v: weight::?list(float)})",
+        # More casts among other steps.
+        "rows.(bonus::?float?)",
+        "rows.weight::list(int)",
+        "rows[mark::float > 7.5].name",
+        '"1.0"::float',
+        "rows.(1::(mark.(float)))",
+    ],
+)
+
+
 LIST_LITERAL_QUERIES = Queries(
-    build_casts_catalog,
+    "list_literals",
+    CASTS,
     [
         # Elements in the written order; a bracket after a literal filters it.
         "[1, 2, 3]",
@@ -1770,8 +2266,94 @@ LIST_LITERAL_QUERIES = Queries(
 )
 
 
+TYPE_VALUE_QUERIES = Queries(
+    "type_values",
+    CASTS,
+    [
+        # A type name's value is that type; `?` gives its optional type.
+        "int",
+        "float",
+        "text",
+        "bool",
+        "timestamp",
+        "int?",
+        "bool?",
+        "{t: int, u: text?}",
+        "[int, text?]",
+        "count([int, text])",
+        # A type name implies a field's name; `?` implies none.
+        "{int}",
+        "{int?}",
+        # A type is optional at most once.
+        "(int?)?",
+        "int ? ?",
+        "[int, text?]?",
+        "count([int, text?]?)",
+        # Like any value, a type is lifted to the rows it is read in, and `?`
+        # applies to each element of a list.
+        "rows.(float)",
+        "rows.(float)?",
+        "rows[mark > 1000].(int)?",
+        "[[int], [text, bool]]?",
+        "rows.{name, float}",
+        "{a: int}.a?",
+        # Any other name hides a type name: a sibling, a field, a binder.
+        "{int: 1, b: int}",
+        "{text: 1}.(text)",
+        "1 | int => int",
+        # `?` needs a type, and a type is never null.
+        "1?",
+        "rows.mark?",
+        "int!",
+        "int?!",
+        "int = int",
+        # `type`, `list` and `struct` are not names.
+        "type",
+        "list",
+        "struct",
+        # `list(T)` is the list type of items of type T; `?` applies to it.
+        "list(int)",
+        "list(int?)",
+        "list(int)?",
+        "list(list(text?))?",
+        "(list(int)?)?",
+        "{t: list(int), n: 1}.n",
+        "{t: (list(int)?)?, n: 1}.n",
+        "[list(int), int]",
+        "{list(int)}",
+        "list(int) = list(int)",
+        # `list` is pointwise: a list of types gives a list of list types.
+        "list([int, text])",
+        "list([[int], [text]])",
+        "count(list([int, text]))",
+        "[int, text].(list(it))",
+        "list(rows)",
+        "list({})",
+        "list([])",
+        "list((int?)?)",
+        "list([int, text?]?)",
+        "rows.(list(int))",
+        "rows[mark > 1000].(list(int))",
+        # A call by name has the arguments of a function, a type each.
+        "list(3)",
+        "list()",
+        "list(int, int)",
+        "list(item: int)",
+        "list([int] , [text])",
+        # Bare `list` is not a name in scope; a field or binder called `list`
+        # is an ordinary name and does not hide the function.
+        "list?",
+        "list(list)",
+        "{list: 1}.list",
+        "{list: 1}.(list(int))",
+        "{list: int}.(list(list))",
+        "1 | list => list(int)",
+    ],
+)
+
 ERROR_QUERIES = Queries(
-    build_university_catalog,
+    "errors",
+    UNIVERSITY,
     [
         "{x: 1, x: 2}",
         "{x: 1}.y",

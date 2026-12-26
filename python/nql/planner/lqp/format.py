@@ -7,7 +7,9 @@ from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.types import walk
 from nql.types.cardinality import Alignment, Cardinality
 from nql.types.element import PrimitiveType, StructType
-from nql.types.type import NqlType
+from nql.types.syntax import type_syntax
+from nql.types.type import NqlType, cardinality_of, element_kind, element_of
+from nql.values import TypeValue
 
 
 class TypeFormatter:
@@ -21,16 +23,16 @@ class TypeFormatter:
 
         # Names the alignments outermost first, before the fields'.
         def enter(here: NqlType) -> None:
-            self.alignment_names(here.cardinality)
+            self.alignment_names(cardinality_of(here))
 
         def leave(here: NqlType, fields: dict[str, str]) -> str:
-            cardinality = self._format_cardinality(here.cardinality)
-            match here.element:
+            cardinality = self._format_cardinality(cardinality_of(here))
+            match element_kind(here):
                 case PrimitiveType(name=name):
                     base = name
                 case StructType():
                     base = "{" + ", ".join(f"{name}: {text}" for name, text in fields.items()) + "}"
-            if here.optional:
+            if element_of(here).optional:
                 base += "?"
             return base + cardinality
 
@@ -82,45 +84,45 @@ class _FormatVisitor(LQPVisitor[str]):
 
     def visit_node(self, node: lqp.LQPNode, slots: tuple[Slot, ...]) -> str:
         match node:
+            case lqp.LiteralNode(value=TypeValue() as v):
+                expr = f"literal {v}"
             case lqp.LiteralNode(value=v):
                 expr = f"literal {v!r}"
             case lqp.ScanNode(key=key):
                 expr = f"scan {key!r}"
-            case lqp.ProjectionNode(fields=fields, input=input_node):
+            case lqp.StructNode(fields=fields):
                 fields_str = ", ".join(f"{name}: {self.visit(child)}" for name, child in fields)
-                input_str = f" from {self.visit(input_node)}" if input_node is not None else ""
-                expr = f"projection{input_str} {{{fields_str}}}"
+                expr = f"struct {{{fields_str}}}"
+            case lqp.ProjectionNode(input=input_node, value=value, depth=depth):
+                expr = f"projection {self.visit(value)} over {self.visit(input_node)} depth {depth}"
             case lqp.ListLiteralNode(elements=elements, depth=depth):
                 elements_str = ", ".join(self.visit(element) for element in elements)
                 expr = f"list_literal [{elements_str}] depth {depth}"
             case lqp.FieldAccessNode(producer=producer, field_name=name):
                 expr = f'field_access {self.visit(producer)} "{name}"'
-            case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth):
-                expr = f"lift {self.visit(producer)} to {self.visit(donor)} zip_depth {zip_depth}"
+            case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth, depth=depth):
+                expr = (
+                    f"lift {self.visit(producer)} to {self.visit(donor)} zip_depth {zip_depth} "
+                    f"depth {depth}"
+                )
             case lqp.FilterNode(input=input_node, predicate=predicate):
                 expr = f"filter {self.visit(input_node)} by {self.visit(predicate)}"
             case lqp.GroupByNode(input=input_node, key=key_node):
                 expr = f"group {self.visit(input_node)} by {self.visit(key_node)}"
             case lqp.FlattenNode(input=input_node):
                 expr = f"flatten {self.visit(input_node)}"
-            case lqp.BinaryExprNode(signature=signature, left=left, right=right):
-                expr = (
-                    f"binary_expr {signature.declared_by.name}"
-                    f" {self.visit(left)} {self.visit(right)}"
-                )
-            case lqp.UnaryExprNode(signature=signature, operand=operand):
-                expr = f"unary_expr {signature.declared_by.name} {self.visit(operand)}"
+            case lqp.FunctionNode(signature=signature, arguments=arguments):
+                argument_ids = ", ".join(self.visit(argument) for argument in arguments)
+                expr = f"function {signature.declared_by.name} ({argument_ids})"
             case lqp.AggregateNode(signature=signature, operand=operand):
                 expr = f"aggregate {signature.declared_by.name} {self.visit(operand)}"
-            case lqp.CastNode(operand=operand):
-                target = NqlType(node.output_type.element, optional=node.output_type.optional)
-                expr = f"cast {self.visit(operand)} to {self._type_formatter.format(target)}"
+            case lqp.CastNode(operand=operand, cast_if=cast_if, target_type=target):
+                keyword = "cast?" if cast_if else "cast"
+                expr = f"{keyword} {self.visit(operand)} to {type_syntax(target)}"
             case lqp.CoalesceNode(value=value, fallback=fallback):
                 expr = f"coalesce {self.visit(value)} {self.visit(fallback)}"
             case lqp.HasValueNode(operand=operand):
                 expr = f"has_value {self.visit(operand)}"
-            case lqp.AssertPresentNode(operand=operand, depth=depth):
-                expr = f"assert_present {self.visit(operand)} depth {depth}"
             case _:
                 assert_never(node)
         node_ref = f"%{len(self.lines)}"

@@ -4,14 +4,16 @@ from typing import Any
 import pytest
 
 from nql.catalog import SchemaCatalog
+from nql.planner import lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
 from nql.tooling.plan_graph import lqp_graph
 from nql.types.cardinality import Axis
-from nql.types.default_catalog import INT
-from nql.types.type import NqlType
-from tests.catalogs import table_alignment
+from nql.types.default_catalog import FLOAT, INT, TYPE_CATALOG
+from nql.types.type import NqlType, wrap
+from tests.catalogs import build_optional_catalog, table_alignment
+from tests.plan_checks import check_graph_matches_text_plan
 
 
 def build(source: str, catalog: SchemaCatalog) -> tuple[str, dict[str, Any]]:
@@ -23,10 +25,10 @@ def build(source: str, catalog: SchemaCatalog) -> tuple[str, dict[str, Any]]:
 
 def test_shared_node_appears_once(catalog: SchemaCatalog) -> None:
     # `qty`, an int, is cast to float for `*`; its literal is shared by the
-    # cast and the projection.
+    # cast and the struct.
     _, graph = build("{price: 79.0, qty: 2, total: price * qty}", catalog)
     kinds = [node["kind"] for node in graph["nodes"]]
-    assert kinds == ["literal", "literal", "cast", "binary_expr", "projection"]
+    assert kinds == ["literal", "literal", "cast", "function", "struct"]
     assert graph["edges"] == [
         {"source": 1, "target": 2, "role": "operand"},
         {"source": 0, "target": 3, "role": "left"},
@@ -41,6 +43,37 @@ def test_an_implicit_cast_shows_its_target(catalog: SchemaCatalog) -> None:
     _, graph = build("{price: 79.0, qty: 2, total: price * qty}", catalog)
     cast = graph["nodes"][2]
     assert (cast["kind"], cast["detail"], cast["type"]) == ("cast", "float", "float")
+    assert (cast["cast_if"], cast["depth"]) == (False, 0)
+
+
+def test_a_cast_if_exports_its_target_cast_if_and_depth() -> None:
+    conversion = TYPE_CATALOG.conversion(INT, FLOAT)
+    assert conversion is not None
+    outer = Axis(table_alignment(), optional=False)
+    inner = Axis(table_alignment(), optional=False)
+    operand = lqp.ScanNode(output_type=wrap(NqlType(INT, optional=False), (outer, inner)), key="xs")
+    cast = lqp.CastNode(
+        output_type=wrap(
+            NqlType(FLOAT, optional=False), (outer, Axis(inner.alignment, optional=True))
+        ),
+        operand=operand,
+        conversion=conversion,
+        cast_if=True,
+        depth=1,
+    )
+    check_graph_matches_text_plan(Builder(SchemaCatalog()), cast)
+    (graph_cast,) = [node for node in lqp_graph(cast)["nodes"] if node["kind"] == "cast"]
+    assert (graph_cast["detail"], graph_cast["cast_if"], graph_cast["depth"]) == (
+        "list(float)?",
+        True,
+        1,
+    )
+
+
+def test_a_cast_without_a_conversion_exports_its_target_and_depth() -> None:
+    _, graph = build("r5!", build_optional_catalog())
+    cast = graph["nodes"][-1]
+    assert (cast["kind"], cast["detail"], cast["depth"]) == ("cast", "struct{f: int}", 0)
 
 
 def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:
@@ -49,7 +82,7 @@ def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:
     assert ("scan", "students") in details.values()
     assert ("field_access", "cohort") in details.values()
     assert ("literal", "2023") in details.values()
-    assert ("binary_expr", ">=") in details.values()
+    assert ("function", ">=") in details.values()
     assert ("filter", None) in details.values()
     assert ("lift", None) in details.values()
     shape = [(details[e["target"]][0], e["role"]) for e in graph["edges"] if e.get("shape")]
@@ -131,7 +164,7 @@ def test_shared_formatter_keeps_names_across_outputs(catalog: SchemaCatalog) -> 
     formatter = TypeFormatter()
     seed = table_alignment()
     assert (
-        formatter.format(NqlType(INT, cardinality=(Axis(seed, optional=False),), optional=False))
+        formatter.format(wrap(NqlType(INT, optional=False), (Axis(seed, optional=False),)))
         == "int @ (A,)"
     )
     text = format_lqp(root, type_formatter=formatter)
@@ -158,8 +191,8 @@ def test_sibling_ref_shares_its_definition_span(catalog: SchemaCatalog) -> None:
         ("literal", "79.0"),
         ("literal", "2"),
         ("cast", "qty"),
-        ("binary_expr", "price * qty"),
-        ("projection", "{price: 79.0, qty: 2, total: price * qty}"),
+        ("function", "price * qty"),
+        ("struct", "{price: 79.0, qty: 2, total: price * qty}"),
     ]
 
 
@@ -183,29 +216,29 @@ def test_builder_added_nodes_take_the_source_they_stand_for(catalog: SchemaCatal
     spans = spans_by_kind("students[cohort >= 2023]", catalog)
     assert ("lift", "2023") in spans
     spans = spans_by_kind("group(students, by: {cohort})", catalog)
-    assert ("projection", "{cohort}") in spans
+    assert ("struct", "{cohort}") in spans
     spans = spans_by_kind("students.{*}", catalog)
     assert ("field_access", "*") in spans
 
 
 def test_group_into_spans(catalog: SchemaCatalog) -> None:
-    # Under `into:`, the group node, its key and the projection that puts
-    # the key's fields before `into:`'s span the call. A key field spans its
+    # Under `into:`, the group node, its key and the struct that puts the
+    # key's fields before `into:`'s span the call. A key field spans its
     # `by:` field, and each of `into:`'s fields its `into:` field. `it` spans
-    # its first use, and the `into:` projection its struct.
+    # its first use, and the `into:` struct its struct.
     source = "group(students, by: {cohort}, into: {n: count(it)})"
     assert spans_by_kind(source, catalog) == [
         ("scan", "students"),
         ("field_access", "cohort"),
-        ("projection", "{cohort}"),
+        ("struct", "{cohort}"),
         ("group", source),
         ("field_access", source),
         ("field_access", "cohort"),
         ("field_access", "it"),
         ("aggregate", "count(it)"),
-        ("projection", "{n: count(it)}"),
+        ("struct", "{n: count(it)}"),
         ("field_access", "n: count(it)"),
-        ("projection", source),
+        ("struct", source),
     ]
 
 
@@ -214,6 +247,10 @@ def test_group_into_spans(catalog: SchemaCatalog) -> None:
     [
         ("students[cohort > 2023].{name}", "filter", "[cohort > 2023]"),
         ("students[cohort > 2023].{name}", "projection", ".{name}"),
+        ("students[cohort > 2023].{name}", "struct", "{name}"),
+        ("students[cohort > 2023].(name)", "projection", ".(name)"),
+        ("courses.(lectures.(week))", "projection", ".(week)"),
+        ("( students ) . ( name )", "projection", ". ( name )"),
         ("(students | it).{name}", "projection", ".{name}"),
         ("((students)) [cohort > 2023]", "filter", "[cohort > 2023]"),
         ("students\n  .{name}", "projection", ".{name}"),

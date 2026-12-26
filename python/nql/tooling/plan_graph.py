@@ -11,12 +11,17 @@ from nql.planner.lqp.format import TypeFormatter
 from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.span import Span
 from nql.tooling.schema_display import describe_type
-from nql.types.type import NqlType
+from nql.types.syntax import type_syntax
+from nql.types.type import cardinality_of
+from nql.values import Scalar, TypeValue
 
 
-def _nql_literal(value: int | float | str | bool) -> str:
-    """The literal as NQL source writes it: double-quoted text, lowercase bools."""
+def _nql_literal(value: Scalar | TypeValue) -> str:
+    """The literal as NQL source writes it: double-quoted text, lowercase
+    bools, a type by its name."""
     match value:
+        case TypeValue():
+            return str(value)
         case bool():
             return "true" if value else "false"
         case str():
@@ -36,8 +41,9 @@ def lqp_graph(
     Node ids, types and alignment names match `format_lqp`'s `%N` lines: the
     same post-order walk, each shared node emitted once. `alignments` names the
     output type's cardinality, outermost first; empty for a singleton.
-    A lift also carries its `zip_depth`, and an assert_present and a
-    list_literal their `depth`.
+    A lift also carries its `zip_depth`, and a lift, a cast, a
+    list_literal and a projection their `depth`; a cast also carries
+    `cast_if`.
     `type_tree` is the output type as a schema-style tree. With `source_span`
     (e.g. `Builder.source_span`), nodes carry the `span` of query text they
     came from. Pass the `type_formatter` given to `format_lqp` to share its
@@ -49,7 +55,7 @@ def lqp_graph(
 
 def _is_shape_slot(node: lqp.LQPNode, slot: Slot) -> bool:
     """Whether `slot` gives `node` its shape rather than data it computes
-    with: a table projection's `input` and a lift's `donor` (docs/implementation/lqp.md)."""
+    with: a projection's `input` and a lift's `donor` (docs/implementation/lqp.md)."""
     match node:
         case lqp.ProjectionNode():
             return slot.attribute == "input"
@@ -82,6 +88,8 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind, detail = "literal", _nql_literal(v)
             case lqp.ScanNode(key=key):
                 kind, detail = "scan", key
+            case lqp.StructNode():
+                kind = "struct"
             case lqp.ProjectionNode():
                 kind = "projection"
             case lqp.ListLiteralNode():
@@ -96,21 +104,16 @@ class _PlanGraphVisitor(LQPVisitor[int]):
                 kind = "group"
             case lqp.FlattenNode():
                 kind = "flatten"
-            case lqp.BinaryExprNode(signature=signature):
-                kind, detail = "binary_expr", signature.declared_by.name
-            case lqp.UnaryExprNode(signature=signature):
-                kind, detail = "unary_expr", signature.declared_by.name
+            case lqp.FunctionNode(signature=signature):
+                kind, detail = "function", signature.declared_by.name
             case lqp.AggregateNode(signature=signature):
                 kind, detail = "aggregate", signature.declared_by.name
-            case lqp.CastNode():
-                target = NqlType(node.output_type.element, optional=node.output_type.optional)
-                kind, detail = "cast", self._type_formatter.format(target)
+            case lqp.CastNode(target_type=target):
+                kind, detail = "cast", type_syntax(target)
             case lqp.CoalesceNode():
                 kind = "coalesce"
             case lqp.HasValueNode():
                 kind = "has_value"
-            case lqp.AssertPresentNode():
-                kind = "assert_present"
             case _:
                 assert_never(node)
 
@@ -120,14 +123,18 @@ class _PlanGraphVisitor(LQPVisitor[int]):
         if detail is not None:
             entry["detail"] = detail
         match node:
-            case lqp.LiftNode(zip_depth=zip_depth):
+            case lqp.LiftNode(zip_depth=zip_depth, depth=depth):
                 entry["zip_depth"] = zip_depth
-            case lqp.AssertPresentNode(depth=depth) | lqp.ListLiteralNode(depth=depth):
+                entry["depth"] = depth
+            case lqp.CastNode(cast_if=cast_if, depth=depth):
+                entry["cast_if"] = cast_if
+                entry["depth"] = depth
+            case lqp.ListLiteralNode(depth=depth) | lqp.ProjectionNode(depth=depth):
                 entry["depth"] = depth
             case _:
                 pass
         entry["type"] = self._type_formatter.format(node.output_type)
-        entry["alignments"] = self._type_formatter.alignment_names(node.output_type.cardinality)
+        entry["alignments"] = self._type_formatter.alignment_names(cardinality_of(node.output_type))
         # The same formatter names the tree's alignments, so they match the edges.
         entry["type_tree"] = describe_type("", node.output_type, self._type_formatter)
         span = self._source_span(node) if self._source_span is not None else None

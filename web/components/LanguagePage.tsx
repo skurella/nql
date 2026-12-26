@@ -69,12 +69,6 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Optional values">
-                <p className="prose">
-                  A projection or filter of a null value gives null.
-                </p>
-              </FeatureBlock>
-
               <FeatureBlock name="Union">
                 <p className="prose">
                   <code>union(a, b)</code> combines tables, keeping duplicates. Pass{" "}
@@ -103,6 +97,16 @@ export default function LanguagePage() {
                 <p className="prose">
                   <code>x | name =&gt; body</code>{" "}names a value for the body, making it
                   referenceable inside nested scopes.
+                </p>
+              </FeatureBlock>
+
+              <FeatureBlock name="Casts">
+                <p className="prose">
+                  <code>x::T</code> and <code>x::?T</code> already convert a whole value between{" "}
+                  <code>int</code> and <code>float</code>, and to <code>text</code> from{" "}
+                  <code>int</code> and <code>bool</code>. A <code>?</code> the target leaves out fails the value where it is null. Still
+                  planned: conversions from <code>text</code> and from <code>float</code> to{" "}
+                  <code>text</code>, and struct targets.
                 </p>
               </FeatureBlock>
 

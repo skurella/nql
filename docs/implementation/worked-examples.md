@@ -25,11 +25,12 @@ FieldAccess(name)     : text @ (A,)
 FieldAccess(age)      : int @ (A,)
 Lit(2)                : int @ ()
 Lift(Lit(2))          : int @ (A,)
-BinaryExpr(age, Lift(Lit(2)), *) : int @ (A,)  # both inputs are @ (A,)
+Function(*, age, Lift(Lit(2))) : int @ (A,)  # both inputs are @ (A,)
+Struct                : struct{name: text, doubled: int} @ (A,)
 Projection            : struct{name: text, doubled: int} @ (A,)
 ```
 
-The struct projection output stores relative field types. That is why the final
+The struct's field types do not include its list level. That is why the final
 type is `struct{name: text, doubled: int} @ (A,)`, not
 `struct{name: text @ (A,), doubled: int @ (A,)} @ (A,)`.
 

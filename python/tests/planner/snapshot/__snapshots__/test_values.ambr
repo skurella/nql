@@ -77,8 +77,9 @@
     %2 = field_access %0 "staff_name" : text @ (A,)
     %3 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
     %4 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
-    %5 = projection from %0 {title: %1, staff_name: %2, lectures: %3, labs: %4} : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
-    %6 = projection from %0 {x: %5} : {x: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A,)
+    %5 = struct {title: %1, staff_name: %2, lectures: %3, labs: %4} : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %6 = struct {x: %5} : {x: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A,)
+    %7 = projection %6 over %0 depth 1 : {x: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A,)
   result:
     [
       {
@@ -215,13 +216,13 @@
     %1 = field_access %0 "student_name" : text @ (A,)
     %2 = field_access %0 "course_title" : text @ (A,)
     %3 = field_access %0 "grade" : int @ (A,)
-    %4 = projection from %0 {student_name: %1, course_title: %2, grade: %3} : {student_name: text, course_title: text, grade: int} @ (A,)
-    %5 = projection from %0 {k: %4} : {k: {student_name: text, course_title: text, grade: int}} @ (A,)
+    %4 = struct {student_name: %1, course_title: %2, grade: %3} : {student_name: text, course_title: text, grade: int} @ (A,)
+    %5 = struct {k: %4} : {k: {student_name: text, course_title: text, grade: int}} @ (A,)
     %6 = group %0 by %5 : {key: {k: {student_name: text, course_title: text, grade: int}}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
     %7 = field_access %6 "key" : {k: {student_name: text, course_title: text, grade: int}} @ (B,)
     %8 = field_access %7 "k" : {student_name: text, course_title: text, grade: int} @ (B,)
     %9 = field_access %6 "value" : {student_name: text, course_title: text, grade: int} @ (B, C)
-    %10 = projection from %6 {k: %8, value: %9} : {k: {student_name: text, course_title: text, grade: int}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
+    %10 = struct {k: %8, value: %9} : {k: {student_name: text, course_title: text, grade: int}, value: {student_name: text, course_title: text, grade: int} @ (C,)} @ (B,)
   result:
     [
       {
@@ -302,17 +303,17 @@
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
     %1 = field_access %0 "student_name" : text @ (A,)
-    %2 = projection from %0 {student_name: %1} : {student_name: text} @ (A,)
+    %2 = struct {student_name: %1} : {student_name: text} @ (A,)
     %3 = group %0 by %2 : {key: {student_name: text}, value: {course_title: text, grade: int} @ (C,)} @ (B,)
     %4 = field_access %3 "key" : {student_name: text} @ (B,)
     %5 = field_access %4 "student_name" : text @ (B,)
     %6 = field_access %3 "value" : {course_title: text, grade: int} @ (B, C)
     %7 = field_access %6 "course_title" : text @ (B, C)
     %8 = field_access %6 "grade" : int @ (B, C)
-    %9 = projection from %4 {course_title: %7, grade: %8} : {course_title: text @ (C,), grade: int @ (C,)} @ (B,)
-    %10 = projection from %4 {x: %9} : {x: {course_title: text @ (C,), grade: int @ (C,)}} @ (B,)
+    %9 = struct {course_title: %7, grade: %8} : {course_title: text @ (C,), grade: int @ (C,)} @ (B,)
+    %10 = struct {x: %9} : {x: {course_title: text @ (C,), grade: int @ (C,)}} @ (B,)
     %11 = field_access %10 "x" : {course_title: text @ (C,), grade: int @ (C,)} @ (B,)
-    %12 = projection from %3 {student_name: %5, x: %11} : {student_name: text, x: {course_title: text @ (C,), grade: int @ (C,)}} @ (B,)
+    %12 = struct {student_name: %5, x: %11} : {student_name: text, x: {course_title: text @ (C,), grade: int @ (C,)}} @ (B,)
   result:
     [
       {
@@ -369,7 +370,7 @@
     %1 = field_access %0 "student_name" : text @ (A,)
     %2 = field_access %0 "course_title" : text @ (A,)
     %3 = field_access %0 "grade" : int @ (A,)
-    %4 = projection {student_name: %1, course_title: %2, grade: %3} : {student_name: text @ (A,), course_title: text @ (A,), grade: int @ (A,)}
+    %4 = struct {student_name: %1, course_title: %2, grade: %3} : {student_name: text @ (A,), course_title: text @ (A,), grade: int @ (A,)}
   result:
     {
       "course_title": [
@@ -408,7 +409,8 @@
     %1 = field_access %0 "student_name" : text @ (A,)
     %2 = field_access %0 "course_title" : text @ (A,)
     %3 = field_access %0 "grade" : int @ (A,)
-    %4 = projection from %0 {student_name: %1, course_title: %2, grade: %3} : {student_name: text, course_title: text, grade: int} @ (A,)
+    %4 = struct {student_name: %1, course_title: %2, grade: %3} : {student_name: text, course_title: text, grade: int} @ (A,)
+    %5 = projection %4 over %0 depth 1 : {student_name: text, course_title: text, grade: int} @ (A,)
   result:
     [
       {
@@ -504,8 +506,8 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 1 : int
-    %2 = binary_expr + %0 %1 : int
-    %3 = projection {a: %0, b: %2} : {a: int, b: int}
+    %2 = function + (%0, %1) : int
+    %3 = struct {a: %0, b: %2} : {a: int, b: int}
   result:
     {
       "a": 1,
@@ -530,9 +532,9 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 1 : int
-    %2 = binary_expr + %0 %1 : int
-    %3 = projection {c: %2} : {c: int}
-    %4 = projection {a: %0, b: %3} : {a: int, b: {c: int}}
+    %2 = function + (%0, %1) : int
+    %3 = struct {c: %2} : {c: int}
+    %4 = struct {a: %0, b: %3} : {a: int, b: {c: int}}
   result:
     {
       "a": 1,
@@ -556,8 +558,8 @@
   type: {a: int, b: {c: int}}
   plan:
     %0 = literal 1 : int
-    %1 = projection {c: %0} : {c: int}
-    %2 = projection {a: %0, b: %1} : {a: int, b: {c: int}}
+    %1 = struct {c: %0} : {c: int}
+    %2 = struct {a: %0, b: %1} : {a: int, b: {c: int}}
   result:
     {
       "a": 1,
@@ -579,7 +581,7 @@
   type: {any: bool, all: bool}
   plan:
     %0 = literal True : bool
-    %1 = projection {any: %0, all: %0} : {any: bool, all: bool}
+    %1 = struct {any: %0, all: %0} : {any: bool, all: bool}
   result:
     {
       "all": true,
@@ -597,7 +599,7 @@
   type: {count: int}
   plan:
     %0 = literal 1 : int
-    %1 = projection {count: %0} : {count: int}
+    %1 = struct {count: %0} : {count: int}
   result:
     {
       "count": 1
@@ -619,8 +621,8 @@
   plan:
     %0 = scan 'department' : text
     %1 = scan 'term' : {name: text, weeks: int}
-    %2 = projection {term: %1} : {term: {name: text, weeks: int}}
-    %3 = projection {department: %0, summary: %2} : {department: text, summary: {term: {name: text, weeks: int}}}
+    %2 = struct {term: %1} : {term: {name: text, weeks: int}}
+    %3 = struct {department: %0, summary: %2} : {department: text, summary: {term: {name: text, weeks: int}}}
   result:
     {
       "department": "Electronic Engineering",
@@ -646,7 +648,7 @@
   plan:
     %0 = scan 'department' : text
     %1 = scan 'term' : {name: text, weeks: int}
-    %2 = projection {department: %0, term: %1} : {department: text, term: {name: text, weeks: int}}
+    %2 = struct {department: %0, term: %1} : {department: text, term: {name: text, weeks: int}}
   result:
     {
       "department": "Electronic Engineering",
@@ -667,7 +669,7 @@
   type: {department: text}
   plan:
     %0 = scan 'department' : text
-    %1 = projection {department: %0} : {department: text}
+    %1 = struct {department: %0} : {department: text}
   result:
     {
       "department": "Electronic Engineering"
@@ -691,8 +693,8 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 2 : int
-    %2 = binary_expr + %0 %1 : int
-    %3 = projection {min: %0, max: %1, avg: %2} : {min: int, max: int, avg: int}
+    %2 = function + (%0, %1) : int
+    %3 = struct {min: %0, max: %1, avg: %2} : {min: int, max: int, avg: int}
   result:
     {
       "avg": 3,
@@ -713,7 +715,7 @@
   type: {minimum: int, y: int}
   plan:
     %0 = literal 1 : int
-    %1 = projection {minimum: %0, y: %0} : {minimum: int, y: int}
+    %1 = struct {minimum: %0, y: %0} : {minimum: int, y: int}
   result:
     {
       "minimum": 1,
@@ -734,7 +736,7 @@
   plan:
     %0 = literal 'Alice' : text
     %1 = literal 42 : int
-    %2 = projection {name: %0, age: %1} : {name: text, age: int}
+    %2 = struct {name: %0, age: %1} : {name: text, age: int}
   result:
     {
       "age": 42,
@@ -767,11 +769,12 @@
     %0 = literal 1 : int
     %1 = literal 2 : int
     %2 = literal 3 : int
-    %3 = projection {nothing: %0, not_a: %1, notes: %2} : {nothing: int, not_a: int, notes: int}
+    %3 = struct {nothing: %0, not_a: %1, notes: %2} : {nothing: int, not_a: int, notes: int}
     %4 = field_access %3 "nothing" : int
     %5 = field_access %3 "not_a" : int
     %6 = field_access %3 "notes" : int
-    %7 = projection {nothing: %4, not_a: %5, notes: %6} : {nothing: int, not_a: int, notes: int}
+    %7 = struct {nothing: %4, not_a: %5, notes: %6} : {nothing: int, not_a: int, notes: int}
+    %8 = projection %7 over %3 depth 0 : {nothing: int, not_a: int, notes: int}
   result:
     {
       "not_a": 2,
@@ -792,8 +795,8 @@
   type: {outer: {inner: int}}
   plan:
     %0 = literal 1 : int
-    %1 = projection {inner: %0} : {inner: int}
-    %2 = projection {outer: %1} : {outer: {inner: int}}
+    %1 = struct {inner: %0} : {inner: int}
+    %2 = struct {outer: %1} : {outer: {inner: int}}
   result:
     {
       "outer": {
@@ -817,8 +820,8 @@
   plan:
     %0 = literal 1 : int
     %1 = literal 2 : int
-    %2 = projection {x: %0, y: %1} : {x: int, y: int}
-    %3 = projection {point: %2} : {point: {x: int, y: int}}
+    %2 = struct {x: %0, y: %1} : {x: int, y: int}
+    %3 = struct {point: %2} : {point: {x: int, y: int}}
   result:
     {
       "point": {
@@ -840,7 +843,7 @@
   type: {sum: int, x: int}
   plan:
     %0 = literal 1 : int
-    %1 = projection {sum: %0, x: %0} : {sum: int, x: int}
+    %1 = struct {sum: %0, x: %0} : {sum: int, x: int}
   result:
     {
       "sum": 1,
@@ -872,10 +875,12 @@
     %0 = scan 'term' : {name: text, weeks: int}
     %1 = field_access %0 "name" : text
     %2 = field_access %0 "weeks" : int
-    %3 = projection {name: %1, weeks: %2} : {name: text, weeks: int}
-    %4 = field_access %3 "weeks" : int
-    %5 = projection {weeks: %4} : {weeks: int}
-    %6 = projection {term: %5} : {term: {weeks: int}}
+    %3 = struct {name: %1, weeks: %2} : {name: text, weeks: int}
+    %4 = projection %3 over %0 depth 0 : {name: text, weeks: int}
+    %5 = field_access %4 "weeks" : int
+    %6 = struct {weeks: %5} : {weeks: int}
+    %7 = projection %6 over %4 depth 0 : {weeks: int}
+    %8 = struct {term: %7} : {term: {weeks: int}}
   result:
     {
       "term": {
@@ -903,8 +908,9 @@
     %0 = scan 'term' : {name: text, weeks: int}
     %1 = field_access %0 "name" : text
     %2 = field_access %0 "weeks" : int
-    %3 = projection {name: %1, weeks: %2} : {name: text, weeks: int}
-    %4 = projection {term: %3} : {term: {name: text, weeks: int}}
+    %3 = struct {name: %1, weeks: %2} : {name: text, weeks: int}
+    %4 = projection %3 over %0 depth 0 : {name: text, weeks: int}
+    %5 = struct {term: %4} : {term: {name: text, weeks: int}}
   result:
     {
       "term": {
@@ -934,9 +940,10 @@
   plan:
     %0 = scan 'term' : {name: text, weeks: int}
     %1 = field_access %0 "name" : text
-    %2 = projection {name: %1} : {name: text}
-    %3 = field_access %2 "name" : text
-    %4 = projection {term: %2, n: %3} : {term: {name: text}, n: text}
+    %2 = struct {name: %1} : {name: text}
+    %3 = projection %2 over %0 depth 0 : {name: text}
+    %4 = field_access %3 "name" : text
+    %5 = struct {term: %3, n: %4} : {term: {name: text}, n: text}
   result:
     {
       "n": "Spring 2026",
@@ -956,7 +963,7 @@
   type: {x: int}
   plan:
     %0 = literal 1 : int
-    %1 = projection {x: %0} : {x: int}
+    %1 = struct {x: %0} : {x: int}
   result:
     {
       "x": 1
@@ -970,7 +977,7 @@
     struct @0:2
   type: {}
   plan:
-    %0 = projection {} : {}
+    %0 = struct {} : {}
   result:
     {}
   '''

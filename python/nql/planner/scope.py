@@ -5,7 +5,10 @@ from dataclasses import dataclass, field
 from nql.catalog import SchemaCatalog
 from nql.planner import ast, lqp
 from nql.types.cardinality import Cardinality, same_cardinality
-from nql.types.element import StructType
+from nql.types.catalog import TypeCatalog
+from nql.types.element import BOOL, TYPE, StructType
+from nql.types.type import NqlType, cardinality_of, element_kind
+from nql.values import TypeValue
 
 
 @dataclass(frozen=True)
@@ -15,19 +18,23 @@ class Context:
     context of what is built under the frame, which the frame's names are
     paired with.
 
-    `input` is a node with one value per row of `K`: the input of the
-    nearest dot's body, projection, value projection, filter or `group`
-    argument that encloses the expression in the query, or the donor that
-    gives that input's rows. It is None outside all of them, where `K` is `()`. A name
-    or literal lifted to the context is lifted to `input`, and a struct's
-    projection takes it as its input."""
+    `input` is the node whose first `depth` axes are `K`: the input of the
+    nearest dot's body, projection step, filter or `group` argument that
+    encloses the expression in the query. It has more axes than `depth`
+    when that input's elements are themselves lists. It is None outside
+    all of them, where `K` is `()`. A name or literal lifted to the context
+    is lifted to `input`'s first `depth` axes, and a projection step takes
+    it as its input."""
 
     input: lqp.LQPNode | None
+    depth: int
 
     @property
     def cardinality(self) -> Cardinality:
-        """`K`: the cardinality of `input`, or `()` without one."""
-        return () if self.input is None else self.input.output_type.cardinality
+        """`K`: the first `depth` axes of `input`, or `()` without one."""
+        if self.input is None:
+            return ()
+        return cardinality_of(self.input.output_type)[: self.depth]
 
 
 @dataclass
@@ -61,14 +68,14 @@ class InputFrame:
     applied to, as names. It binds no name; a `BoundNameFrame` above it
     binds the element. A field resolves to an `InputField` of `input_lqp`.
 
-    Its context is the input's rows, or fewer of them (a donor's), and then
+    Its context is the input's rows, or fewer of them, and then
     each field is a list of the input's elements in that row (`group`'s
     `into:`)."""
 
     input_lqp: lqp.LQPNode
 
     def lookup(self, name: str) -> InputField | None:
-        match self.input_lqp.output_type.element:
+        match element_kind(self.input_lqp.output_type):
             case StructType() as input_struct if input_struct.has_field(name):
                 return InputField(self.input_lqp, name)
             case _:
@@ -94,20 +101,29 @@ class BoundNameFrame:
 
 
 @dataclass
-class SchemaFrame:
-    """Root frame backed by a SchemaCatalog. Sits at the bottom of the initial
-    scope and is checked last, so local bindings always shadow catalog names.
-    A catalog name resolves to a `ScanNode`, a fresh one per lookup."""
+class CatalogFrame:
+    """Root frame at the bottom of the initial scope, so local bindings
+    shadow its names: the schema catalog's tables, then the names of the
+    primitive types, `bool` and the type catalog's, so a table hides a type
+    of its name. A table resolves to a `ScanNode` and a type name to a
+    `LiteralNode` whose value is the type, a fresh one per lookup."""
 
     _catalog: SchemaCatalog
+    _type_catalog: TypeCatalog
 
     def lookup(self, name: str) -> lqp.LQPNode | None:
         if name in self._catalog:
             return lqp.ScanNode(output_type=self._catalog.get_type(name), key=name)
+        for primitive in (BOOL, *self._type_catalog.primitives):
+            if primitive.name == name:
+                return lqp.LiteralNode(
+                    output_type=NqlType(TYPE, optional=False),
+                    value=TypeValue(primitive, optional=False),
+                )
         return None
 
 
-type Frame = OutputFrame | InputFrame | BoundNameFrame | SchemaFrame
+type Frame = OutputFrame | InputFrame | BoundNameFrame | CatalogFrame
 
 
 @dataclass(frozen=True)
@@ -121,10 +137,10 @@ class Scope:
     records: tuple[tuple[Context, Frame], ...]
 
     @staticmethod
-    def root(catalog: SchemaCatalog) -> Scope:
-        """The scope a query starts in: the catalog's tables, in the context
-        `()`."""
-        return Scope(((Context(None), SchemaFrame(catalog)),))
+    def root(catalog: SchemaCatalog, type_catalog: TypeCatalog) -> Scope:
+        """The scope a query starts in: the catalog's tables and the type
+        names, in the context `()`."""
+        return Scope(((Context(None, 0), CatalogFrame(catalog, type_catalog)),))
 
     @property
     def context(self) -> Context:
@@ -140,7 +156,7 @@ class Scope:
             match frame:
                 case InputFrame(input_lqp=input_lqp):
                     assert same_cardinality(
-                        input_lqp.output_type.cardinality[: len(context.cardinality)],
+                        cardinality_of(input_lqp.output_type)[: len(context.cardinality)],
                         context.cardinality,
                     ), "an input frame's input must start with its context"
                 case _:

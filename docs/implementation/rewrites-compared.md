@@ -70,8 +70,8 @@ is more "the graph already says it."
 
 ## Projection elimination (drop a passthrough `.{*}`)
 
-- **A:** remove the struct projection node, which only names other nodes as
-  its outputs; every consumer that was reading
+- **A:** remove the struct projection's projection and struct, which only
+  name other nodes as their outputs; every consumer that was reading
   one of its output fields (via `FieldAccess(projection, name)`)
   gets rewritten to read the corresponding input field instead
   (`FieldAccess(projection.input, name)`). One pass over the
@@ -174,10 +174,10 @@ users.{name, doubled_age: age * 2}
   | scalar | column | broadcast (mirror) |
   | column | column | pointwise: per-row add over aligned columns |
 
-  *Implementation note:* today the actual `BinaryExpr` only
+  *Implementation note:* today the actual `FunctionNode` only
   supports operands at the same cardinality. The two broadcast
   rows are handled by inserting an explicit `LiftNode` above the
-  operand that is one value per row at build time — so what the executor sees at the `BinaryExpr` is
+  operand that is one value per row at build time — so what the executor sees at the `FunctionNode` is
   always a matching pair. The end-to-end behaviour matches the
   table above; the conceptual dispatch and the runtime dispatch
   agree.

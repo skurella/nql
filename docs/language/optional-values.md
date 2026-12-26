@@ -17,7 +17,7 @@ struct(name: text, address: struct(street: text)?)   -- address is optional, nam
 
 `T?` admits every value of `T` and one more value, `null`. A value is present
 when it is not null. There is no `null` literal. Any type can be optional: a primitive, a struct or a
-list. `T??` is `T?`. An optional field still belongs to its struct when its
+list, and a type is optional at most once. An optional field still belongs to its struct when its
 value is null; looking up an undeclared field remains an annotation error.
 
 The position of `?` matters. Suppose `transcript` has type
@@ -65,44 +65,46 @@ For `x: T?`, the steps `x.f`, `x.{…}`, `x.(e)` and `x[p]` skip null. Each is
 typed like the step on a present `T`, and inside a body `it` (or the binder)
 has the type `T`. If the step gives `U`, the result is `U?`, and a null `x`
 gives null. In a chain, `customer.address.city` is `text?` when `customer` or
-`address` is optional, because `T??` is `T?`.
+`address` is optional: the step on an optional value gives a value that is
+optional once.
 
-On a list that is not optional, `.{…}`, `.(e)` and `[p]` bind `it` to each
-element as it is, null included, so `it` may be optional. A bare field name
-`f` stands for `it.f` (or for the field of the enclosing element it resolves
-to), so on an element of type `struct{f: int}?` it skips a null element and
-has type `int?`; field access `xs.f` does the same per element, and `*`
-expands to every field read this way, each optional. For `rows = [{f: 5}, null, {f: -1}]`:
+A projection skips a list's missing elements the same way: on a list that
+is not optional, `.{…}` and `.(e)` apply to each present element, inside
+them `it` (or the binder) is present, and a missing element gives null. A
+filter `[p]` sees every element as it is, null included, so in a predicate
+`it` may be optional; a bare field name `f` there stands for `it.f`, which
+is null for a missing element, and so is field access `xs.f` per element.
+For `rows = [{f: 5}, null, {f: -1}]`:
 
 | Query | Result |
 | --- | --- |
 | `rows.f` | `[5, null, -1]` of type `list(int?)` |
-| `rows.(f ?? 0)` | `[5, 0, -1]` of type `list(int)` |
+| `rows.(f * 2)` | `[10, null, -2]` of type `list(int?)` |
+| `rows.(f ?? 0)` | annotation error: inside the projection `f` is `int` |
+| `rows.f ?? 0` | `[5, 0, -1]` of type `list(int)` |
 | `rows[f > 0]` | annotation error: the predicate is `bool?` |
 | `rows[(f ?? 0) > 0]` | `[{f: 5}]` |
 | `rows[has_value(it)]` | `[{f: 5}, {f: -1}]`, with the type of `rows` |
 
-For `marks = [6, null, 8]`, `marks.(it ?? 0)` is `[6, 0, 8]` of type
-`list(int)`. For a list `transcripts` of the transcripts above,
-`transcripts.marks` is `[null, [], [null, 8]]` of type `list(list(int?)?)`.
-
-The same body can therefore type differently on one optional value and on a
-list of them. For `r: struct{f: int}?`, `r.(f ?? 0)` is an annotation error:
-the body applies only to a present `r`, so `f` is `int`. Write `r.f ?? 0`.
+A body therefore types the same on one optional value and on a list of
+them: for `r: struct{f: int}?`, `r.(f ?? 0)` is an annotation error too.
+Resolve the value before the step or after it, as in `r.f ?? 0` or
+`marks ?? 0` for `marks = [6, null, 8]`
+([resolving optional values](resolving-optional-values.md)). For a list
+`transcripts` of the transcripts above, `transcripts.marks` is
+`[null, [], [null, 8]]` of type `list(list(int?)?)`.
 
 An optional list skips null first and then applies the step to the present
 list: for `ys: list(int)?`, `ys.(it + 1)` has type `list(int)?`. An optional
-list is one element, not a further list level: in `list(list(T)?)`, a step on the
-outer list binds `it` to each optional inner list.
+list is one element, not a further list level: in `list(list(T)?)`, a
+projection on the outer list skips the missing inner lists and binds `it`
+to each present one.
 
 The pipe does not skip null: in `x | e`, `it` has the type `T?` of `x`. Use it
 to work with an optional value as a whole, null included.
 
 ## Not implemented yet
 
-- Steps on an optional value or on a list of optional lists, field
-  access included.
-- Aggregates, `group` and `flatten` of an optional list.
 - `??` on lists.
 - `group` over a list with optional elements.
-- [Casts](casts.md), and scalar functions ([functions](functions.md)).
+- Scalar functions ([functions](functions.md)).

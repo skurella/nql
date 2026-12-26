@@ -32,12 +32,13 @@ const MAX_ZOOM = 2;
 
 // Consumers whose input slots are not self-explanatory get their role on the edge.
 const ROLE_KINDS = new Set([
+  "struct",
   "projection",
   "list_literal",
   "lift",
   "filter",
   "group",
-  "binary_expr",
+  "function",
   "coalesce",
 ]);
 
@@ -78,6 +79,11 @@ function zipped(node: PlanGraphNode): string[] {
   return node.alignments.slice(0, node.zip_depth ?? 0);
 }
 
+/** The kind as the text plan spells it: a `cast_if` cast reads `cast?`. */
+function kindLabel(node: PlanGraphNode): string {
+  return node.cast_if ? "cast?" : node.kind;
+}
+
 /** The words after the kind: the node's detail, or `at` before a lift's zipped alignments. */
 function nodeDetail(node: PlanGraphNode): string | undefined {
   return zipped(node).length > 0 ? "at" : node.detail;
@@ -91,7 +97,8 @@ function detailText(node: PlanGraphNode): string {
 
 function nodeText(node: PlanGraphNode): string {
   const detail = nodeDetail(node);
-  const text = detail !== undefined ? `${node.kind} ${detail}` : node.kind;
+  const kind = kindLabel(node);
+  const text = detail !== undefined ? `${kind} ${detail}` : kind;
   return text.length > MAX_CHARS ? text.slice(0, MAX_CHARS - 1) + "…" : text;
 }
 
@@ -179,6 +186,16 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
     alignments: string[];
     role: string | null;
   };
+
+  // A function's roles, its parameters' names, tell its arguments apart;
+  // one argument needs none, as for a unary operator.
+  const inputCounts = new Map<number, number>();
+  for (const edge of graph.edges) {
+    inputCounts.set(edge.target, (inputCounts.get(edge.target) ?? 0) + 1);
+  }
+  const showsRoles = (consumer: PlanGraphNode) =>
+    ROLE_KINDS.has(consumer.kind) &&
+    !(consumer.kind === "function" && inputCounts.get(consumer.id) === 1);
   const pending: Pending[] = graph.edges.map((edge: PlanGraphEdge, i) => {
     const consumer = byId.get(edge.target)!;
     const producer = byId.get(edge.source)!;
@@ -189,8 +206,7 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
       shape: edge.shape === true,
       producer,
       alignments: producer.alignments,
-      // Shape edges (a projection's input, a lift's donor) both only lend their shape.
-      role: !ROLE_KINDS.has(consumer.kind) ? null : edge.shape ? "donor" : edge.role,
+      role: !showsRoles(consumer) ? null : edge.role,
     };
   });
   pending.push({
@@ -229,12 +245,41 @@ async function computeLayout(graph: PlanGraphData): Promise<Layout> {
     };
   });
   const label = g.graph();
-  return {
+  return fitEdges({
     width: label.width ?? 0,
     height: label.height ?? 0,
     nodes,
     result: { x: r.x ?? 0, y: r.y ?? 0 },
     edges,
+  });
+}
+
+/** `layout` widened and shifted so that its edges fit: dagre sizes the graph by its nodes
+ * and edge labels, and an edge that bends around other nodes can reach past them. A curve
+ * stays within its control points, and a role label beside the point it is placed at. */
+function fitEdges(layout: Layout): Layout {
+  const MARGIN = 14;
+  const xs = layout.edges.flatMap((e) => [
+    ...e.points.map((p) => p.x),
+    ...(e.role === null
+      ? []
+      : [e.role.anchor === "end" ? e.role.at.x - e.role.text.length * ROLE_CHAR : e.role.at.x + e.role.text.length * ROLE_CHAR]),
+  ]);
+  const shift = Math.max(0, MARGIN - Math.min(MARGIN, ...xs));
+  const right = Math.max(layout.width - MARGIN, ...xs) + MARGIN;
+  if (shift === 0 && right <= layout.width) return layout;
+  const moved = (p: Point): Point => ({ x: p.x + shift, y: p.y });
+  return {
+    width: right + shift,
+    height: layout.height,
+    nodes: layout.nodes.map((n) => ({ ...n, x: n.x + shift })),
+    result: moved(layout.result),
+    edges: layout.edges.map((e) => ({
+      ...e,
+      points: e.points.map(moved),
+      alignments: e.alignments === null ? null : { names: e.alignments.names, at: moved(e.alignments.at) },
+      role: e.role === null ? null : { ...e.role, at: moved(e.role.at) },
+    })),
   };
 }
 
@@ -285,7 +330,7 @@ function alignmentFocus(graph: PlanGraphData, name: string): AlignmentFocus {
 }
 
 function nodeLabel(node: PlanGraphNode): string {
-  return `${node.id} ${node.kind}${detailText(node)}`;
+  return `${node.id} ${kindLabel(node)}${detailText(node)}`;
 }
 
 /** The trace strip as one sentence, for screen readers. */
@@ -302,7 +347,7 @@ function NodeList({ ids, byId }: { ids: number[]; byId: Map<number, PlanGraphNod
     return (
       <span key={id}>
         {i > 0 ? ", " : null}
-        <span className="pgPlanSelectedId">{node.id}</span> {node.kind}
+        <span className="pgPlanSelectedId">{node.id}</span> {kindLabel(node)}
         <Detail node={node} />
       </span>
     );
@@ -564,6 +609,7 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
             const left = x - width / 2;
             const top = y - NODE_H / 2;
             const idX = left + PAD_X + ID_D / 2;
+            const kind = kindLabel(node);
             return (
               <g
                 key={node.id}
@@ -576,7 +622,7 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
                 }
                 tabIndex={0}
                 role="button"
-                aria-label={`${node.id}: ${node.kind}${detailText(node)}`}
+                aria-label={`${node.id}: ${kind}${detailText(node)}`}
                 aria-pressed={selected === node.id}
                 onClick={() => toggle(node.id)}
                 onPointerEnter={(e) => {
@@ -607,9 +653,9 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
                 </text>
                 <text className="pgPlanLabel" x={left + PAD_X + ID_D + ID_GAP} y={y} fontSize={FONT} dominantBaseline="central">
                   {/* A lift's `at` reads with its kind; the zipped alignments follow as chips. */}
-                  <tspan className="pgPlanKind">{zipped(node).length > 0 ? text : node.kind}</tspan>
-                  {zipped(node).length === 0 && text.length > node.kind.length ? (
-                    <tspan className="pgPlanDetail">{text.slice(node.kind.length)}</tspan>
+                  <tspan className="pgPlanKind">{zipped(node).length > 0 ? text : kind}</tspan>
+                  {zipped(node).length === 0 && text.length > kind.length ? (
+                    <tspan className="pgPlanDetail">{text.slice(kind.length)}</tspan>
                   ) : null}
                 </text>
               </g>
@@ -698,7 +744,7 @@ export default function PlanGraph({ graph, onHighlight, height, onHeightChange }
         <div className="pgPlanSelected pgPlanDetails">
           <div className="pgPlanDetailsHead">
             <span>
-              <span className="pgPlanSelectedId">{selectedNode.id}</span> {selectedNode.kind}
+              <span className="pgPlanSelectedId">{selectedNode.id}</span> {kindLabel(selectedNode)}
               <Detail node={selectedNode} />
             </span>
             <TypeWithAlignments node={selectedNode.type_tree} />

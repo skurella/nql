@@ -17,6 +17,7 @@ from nql.planner.ast_format import format_ast
 from nql.planner.lqp.builder import Builder
 from nql.planner.lqp.format import TypeFormatter, format_lqp
 from nql.planner.parser import Parser
+from nql.values import to_json_value
 from tests.plan_checks import check_plan
 from tests.queries import Queries
 from tests.type_checked_executor import TypeCheckedExecutor, conforms
@@ -57,7 +58,7 @@ def describe(source: str, catalog: SchemaCatalog) -> str:
     except ExecutionError as error:
         return _ending(sections, "execution error", str(error))
     assert conforms(result, plan.output_type) is None
-    return _ending(sections, "result", json.dumps(result, indent=2, sort_keys=True))
+    return _ending(sections, "result", json.dumps(to_json_value(result), indent=2, sort_keys=True))
 
 
 def _ending(sections: list[str], label: str, text: str) -> str:
@@ -70,19 +71,19 @@ def _indent(text: str) -> str:
 
 type QueryTest = Callable[[str, Any], None]
 
-# The families that have a snapshot test.
-tested: set[Queries] = set()
+# The snapshot test of each family that has one.
+tested: dict[Queries, QueryTest] = {}
 
 
 def query_test(family: Queries) -> QueryTest:
     """The snapshot test of one family of tests/queries.py."""
-    assert family not in tested, f"two snapshot tests for the family of {family.queries[0]!r}"
-    tested.add(family)
+    assert family not in tested, f"two snapshot tests for the family {family.name!r}"
 
-    catalog = family.catalog()
+    catalog = family.catalog.build()
 
     @pytest.mark.parametrize("source", family.queries)
     def test(source: str, snapshot: Any) -> None:
         assert describe(source, catalog) == snapshot
 
+    tested[family] = test
     return test

@@ -8,13 +8,6 @@
       ]
     },
     {
-      "name": "Optional values",
-      "examples": [
-        { "query": "address.{city, zip}", "comment": "null if address is null" },
-        { "query": "rows[has_value(mark) and mark! > 0]", "comment": "never raises" }
-      ]
-    },
-    {
       "name": "Union",
       "examples": [
         { "query": "union(orders_2024, orders_2025)", "comment": "all rows including duplicates" },
@@ -50,6 +43,12 @@
           "query": "union(orders_2024, orders_2025) | combined =>\n    combined.items.{\n        *,\n        vs_max: price - max(flatten(combined.items.price))\n    }",
           "comment": "the whole list, by name, inside its own rows"
         }
+      ]
+    },
+    {
+      "name": "Casts",
+      "examples": [
+        { "query": "flatten(customers.orders.items).{name, price: price::text}", "comment": "planned: float to text, and from text such as \"12\"::int" }
       ]
     }
   ]

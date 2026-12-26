@@ -32,8 +32,10 @@ is how the builder holds it.
   outermost.
 
 A bare identifier like `customer` resolves through the ordinary
-scope mechanism: a root `SchemaFrame` sits at the bottom of every
-scope and lookups against it produce a `ScanNode`. This makes "what is
+scope mechanism: a root `CatalogFrame` sits at the bottom of every
+scope. A table's name resolves to a `ScanNode`; otherwise a type's
+name, such as `int`, resolves to a `LiteralNode` holding that type. This
+makes "what is
 `customer`?" a scope question, not a parser question.
 
 ## Scope flows down, the result flows up
@@ -78,6 +80,16 @@ with the rows of that frame's context ([lifts](lifts.md#pairing-by-position)).
 the dot's bound-name frame is pushed first and the step's frames above
 it. A bracket `x[p]` is not a dot.
 
+When the element a projection step applies to may be null, `x` being one
+optional value per row of `K` or a list with optional elements, the step's
+frames are built over `x!`, the value read as present (a
+`CastNode` that shows as a written `!` does, with the source span
+of the step, which is what reads `x` as present): `it` and the fields have the types of a present value. A body that
+does not read `it` or a field adds no `x!`. A filter's frames are built over
+the elements as they are, and a step on an optional list adds no `x!`: its
+`?` is on the list's axis, which the body keeps, and its elements are
+present, so its frames are built over the list as it is.
+
 A bound-name frame sits above the input frame of its element, so a
 bound name is found before the element's fields. Frames that a step
 pushed are gone after it: the next step's input frame is derived from
@@ -106,8 +118,8 @@ flowchart TD
     OP["OUTER_PROJ<br/>({x:1,y:2}.{a:x+y}).{b: a*2}"]
     MP["MIDDLE_PROJ<br/>{x:1,y:2}.{a: x+y}"]
     SL["STRUCT_LIT<br/>{x:1, y:2}"]
-    BX1["BinaryExpr<br/>x + y"]
-    BX2["BinaryExpr<br/>a * 2"]
+    BX1["Function<br/>x + y"]
+    BX2["Function<br/>a * 2"]
 
     OP -- "scope = P" --> MP
     MP -- "scope = P" --> SL

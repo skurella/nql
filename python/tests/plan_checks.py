@@ -12,7 +12,7 @@ from nql.tooling.plan_graph import lqp_graph
 from nql.types.alignments import alignments_of, first_lists
 from nql.types.cardinality import Alignment, CatalogEntry, Minted
 from nql.types.element import StructType
-from nql.types.type import relative_field_type
+from nql.types.type import cardinality_of, element_kind, relative_field_type
 
 
 def check_plan(source: str, builder: Builder, plan: lqp.LQPNode) -> None:
@@ -33,6 +33,12 @@ def check_graph_matches_text_plan(builder: Builder, plan: lqp.LQPNode) -> None:
         head, type_text = line.rsplit(" : ", 1)
         _, expression = head.split(" = ", 1)
         kind = expression.split(" ", 1)[0]
+        if kind == "cast?":
+            # The text spells a `cast_if` cast `cast?`; the graph says `cast` with `cast_if`.
+            assert node["cast_if"] is True
+            kind = "cast"
+        elif kind == "cast":
+            assert node["cast_if"] is False
         assert (node["kind"], node["type"]) == (kind, type_text)
         alignments = type_text.rsplit(" @ ", 1)[1] if type_text.endswith(")") else "()"
         assert node["alignments"] == re.findall(r"[A-Z]+", alignments)
@@ -90,31 +96,31 @@ def minted_by(node: lqp.LQPNode) -> list[tuple[Alignment, Minted]]:
     match node:
         case lqp.FilterNode(predicate=predicate):
             # The filtered axis is the predicate's last.
-            filtered = len(predicate.output_type.cardinality) - 1
-            return [(node.output_type.cardinality[filtered].alignment, Minted.ROWS)]
+            filtered = len(cardinality_of(predicate.output_type)) - 1
+            return [(cardinality_of(node.output_type)[filtered].alignment, Minted.ROWS)]
         case lqp.FlattenNode():
-            return [(node.output_type.cardinality[-1].alignment, Minted.ROWS)]
+            return [(cardinality_of(node.output_type)[-1].alignment, Minted.ROWS)]
         case lqp.ListLiteralNode(depth=depth):
             # Every axis past the context, those inside struct fields included.
             past_context = relative_field_type(
-                node.output_type, node.output_type.cardinality[:depth]
+                node.output_type, cardinality_of(node.output_type)[:depth]
             )
             return [(alignment, Minted.LITERAL) for alignment in alignments_of(past_context)]
         case lqp.GroupByNode():
-            group_struct = node.output_type.element
+            group_struct = element_kind(node.output_type)
             assert isinstance(group_struct, StructType)
             value_type = group_struct.get_field("value").field_type
             return [
-                (node.output_type.cardinality[-1].alignment, Minted.GROUPS),
-                (value_type.cardinality[0].alignment, Minted.VALUE),
+                (cardinality_of(node.output_type)[-1].alignment, Minted.GROUPS),
+                (cardinality_of(value_type)[0].alignment, Minted.VALUE),
             ]
         case lqp.AggregateNode():
             # The first list on each path into its result, each alignment once.
             output_per_row = relative_field_type(
-                node.output_type, node.output_type.cardinality[: node.context_depth]
+                node.output_type, cardinality_of(node.output_type)[: node.context_depth]
             )
             picked = dict.fromkeys(
-                first.cardinality[0].alignment for first in first_lists(output_per_row)
+                cardinality_of(first)[0].alignment for first in first_lists(output_per_row)
             )
             return [(alignment, Minted.PICKED) for alignment in picked]
         case _:

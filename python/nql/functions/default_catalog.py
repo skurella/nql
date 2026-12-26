@@ -1,13 +1,9 @@
-"""The functions and operators of the default function catalog, in two kinds.
-
-Declared per primitive type, for the default type catalog
-(`nql/types/default_catalog.py`): the arithmetic and comparison operators,
-`=` and `!=` (with their `bool` signature), unary `-`, and `sum`, `min`, `max`
-and `avg`. Another type catalog would come with its own.
-
-The language's own: `count`, `group`, `flatten` and `has_value`, whose typing
-is about lists and presence, and `and`, `or`, `not`, `any` and `all`, declared
-only on the language's `bool`.
+"""The default function catalog: the scalar functions, which are the
+operators other than `??` and `!` (`SCALAR_FUNCTIONS`), declared on the
+language's types, `bool` and `type`, and on the default type catalog's types
+(`nql/types/default_catalog.py`); and the list functions `count`, `single`,
+`sum`, `min`, `max`, `avg`, `any`, `all`, `group`, `flatten` and `has_value`
+(`LIST_FUNCTIONS`). `FUNCTION_CATALOG` holds them all.
 
 Each signature has its own implementation, built from the operation its
 types share and the Python class of its parameters' values (`_typed`,
@@ -19,6 +15,7 @@ from collections.abc import Callable
 from typing import Any, cast, overload
 
 from nql.errors import ExecutionError
+from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import (
     CountFunction,
     FlattenFunction,
@@ -26,31 +23,29 @@ from nql.functions.declarations import (
     HasValueFunction,
     ListFunction,
     ScalarAggregateFunction,
+    ScalarFunction,
     SingleFunction,
 )
 from nql.functions.kernels import (
     Aggregate,
     AggregateApply,
-    BinaryApply,
-    BinaryOp,
-    UnaryApply,
-    UnaryOp,
-    per_element,
+    ScalarApply,
+    ScalarOp,
 )
-from nql.functions.signatures import Signature
+from nql.functions.signatures import Parameter, Signature, positional_parameter
 from nql.types.default_catalog import FLOAT, INT, TEXT
-from nql.types.element import BOOL, PrimitiveType
-from nql.values import Value, error_among
+from nql.types.element import BOOL, TYPE, PrimitiveType
+from nql.values import ListKind, TypeValue, Value, error_among
 
 
 @overload
-def _typed(value_class: type, operation: Callable[[Any], Value]) -> UnaryApply: ...
+def _typed(value_class: type, operation: Callable[[Any], Value]) -> ScalarApply: ...
 @overload
-def _typed(value_class: type, operation: Callable[[Any, Any], Value]) -> BinaryApply: ...
-def _typed(value_class: type, operation: Callable[..., Value]) -> Callable[..., Value]:
-    """`operation` applied pointwise (`per_element`) to operands that are
-    values of `value_class`, the Python class of its signature's parameter
-    types: `int` for `int`, `bool` for `bool`."""
+def _typed(value_class: type, operation: Callable[[Any, Any], Value]) -> ScalarApply: ...
+def _typed(value_class: type, operation: Callable[..., Value]) -> ScalarApply:
+    """`operation` of one element per operand, each a value of
+    `value_class`, the Python class of its signature's parameter types:
+    `int` for `int`, `bool` for `bool`."""
 
     def checked(*operands: Value) -> Value:
         for operand in operands:
@@ -59,7 +54,7 @@ def _typed(value_class: type, operation: Callable[..., Value]) -> Callable[..., 
             )
         return operation(*operands)
 
-    return per_element(checked)
+    return checked
 
 
 def _typed_fold(value_class: type, fold: Callable[[list[Value]], Value]) -> AggregateApply:
@@ -93,93 +88,167 @@ def _apply_mod(a: Value, b: Value) -> Value:
 
 
 def _logical(deciding: bool) -> Callable[[Value, Value], Value]:
-    """`and` (`deciding` false) or `or` (`deciding` true), pointwise, in
-    SQL's three-valued logic: a side equal to `deciding` gives it whatever
-    the other side is, even an error value; otherwise an error value on
-    either side gives that error, and a null side gives null
-    (docs/language/operators.md). A list that is an error value or null as a whole gives
-    that, since its elements are unknown."""
+    """`and` (`deciding` false) or `or` (`deciding` true) of one element per
+    side, in SQL's three-valued logic: a side equal to `deciding` gives it
+    whatever the other side is, even an error value; otherwise an error value
+    on either side gives that error, and a null side gives null
+    (docs/language/operators.md)."""
 
-    def wrapped(a: Value, b: Value) -> Value:
-        if isinstance(a, list) and isinstance(b, list):
-            return [wrapped(x, y) for x, y in zip(a, b, strict=True)]
-        if a is deciding or b is deciding:
+    def apply(left: Value, right: Value) -> Value:
+        if any(side is deciding for side in (left, right)):
             return deciding
-        if (error := error_among((a, b))) is not None:
+        if (error := error_among((left, right))) is not None:
             return error
-        if a is None or b is None:
+        if left is None:
             return None
-        assert type(a) is bool and type(b) is bool
+        if right is None:
+            return None
+        assert type(left) is bool
+        assert type(right) is bool
         return not deciding
 
-    return wrapped
+    return apply
+
+
+def _operands(left: PrimitiveType, right: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
+    """The parameters of a binary operator."""
+    return (positional_parameter("left", left), positional_parameter("right", right))
+
+
+def _operand(element: PrimitiveType) -> tuple[Parameter[PrimitiveType], ...]:
+    """The parameter of a unary operator or of an aggregate."""
+    return (positional_parameter("operand", element),)
 
 
 def _arithmetic_signatures(
     operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
+) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
     """Two ints give an int, two floats a float."""
     return (
-        Signature((INT, INT), INT, _typed(int, operation)),
-        Signature((FLOAT, FLOAT), FLOAT, _typed(float, operation)),
+        Signature(_operands(INT, INT), INT, _typed(int, operation)),
+        Signature(_operands(FLOAT, FLOAT), FLOAT, _typed(float, operation)),
     )
 
 
 def _comparison_signatures(
     operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
+) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
     """Two ints or two floats give a bool."""
     return (
-        Signature((INT, INT), BOOL, _typed(int, operation)),
-        Signature((FLOAT, FLOAT), BOOL, _typed(float, operation)),
+        Signature(_operands(INT, INT), BOOL, _typed(int, operation)),
+        Signature(_operands(FLOAT, FLOAT), BOOL, _typed(float, operation)),
     )
 
 
 def _equality_signatures(
     operation: Callable[[Any, Any], Value],
-) -> tuple[Signature[BinaryOp, BinaryApply], ...]:
+) -> tuple[Signature[ScalarOp, ScalarApply], ...]:
     """Two ints, two floats, two texts or two bools give a bool."""
     return (
         *_comparison_signatures(operation),
-        Signature((TEXT, TEXT), BOOL, _typed(str, operation)),
-        Signature((BOOL, BOOL), BOOL, _typed(bool, operation)),
+        Signature(_operands(TEXT, TEXT), BOOL, _typed(str, operation)),
+        Signature(_operands(BOOL, BOOL), BOOL, _typed(bool, operation)),
     )
 
 
-BINARY_OPS: dict[str, BinaryOp] = {
-    "+": BinaryOp("+", _arithmetic_signatures(operator.add)),
-    "-": BinaryOp("-", _arithmetic_signatures(operator.sub)),
-    "*": BinaryOp("*", _arithmetic_signatures(operator.mul)),
-    # Two ints divide into a float, exactly rounded: `7 / 2` is `3.5`.
-    "/": BinaryOp(
-        "/",
-        (
-            Signature((INT, INT), FLOAT, _typed(int, _apply_div)),
-            Signature((FLOAT, FLOAT), FLOAT, _typed(float, _apply_div)),
-        ),
-    ),
-    "//": BinaryOp("//", (Signature((INT, INT), INT, _typed(int, _apply_floordiv)),)),
-    # Floored, like `//`, so `a = (a // b) * b + a % b` holds for ints.
-    "%": BinaryOp("%", _arithmetic_signatures(_apply_mod)),
-    "=": BinaryOp("=", _equality_signatures(operator.eq)),
-    "!=": BinaryOp("!=", _equality_signatures(operator.ne)),
-    "<": BinaryOp("<", _comparison_signatures(operator.lt)),
-    "<=": BinaryOp("<=", _comparison_signatures(operator.le)),
-    ">": BinaryOp(">", _comparison_signatures(operator.gt)),
-    ">=": BinaryOp(">=", _comparison_signatures(operator.ge)),
-    "and": BinaryOp("and", (Signature((BOOL, BOOL), BOOL, _logical(deciding=False)),)),
-    "or": BinaryOp("or", (Signature((BOOL, BOOL), BOOL, _logical(deciding=True)),)),
-}
+def _list_of(item: TypeValue) -> Value:
+    """The list type of items of type `item`: `list(int)` of `int`."""
+    return TypeValue(ListKind(item), optional=False)
 
-UNARY_OPS: dict[str, UnaryOp] = {
-    "-": UnaryOp(
+
+def _optional(type_value: TypeValue) -> Value:
+    """The optional type of a type that is not optional: `int?` of `int`. A
+    type is optional at most once, so `?` of `int?` raises."""
+    if type_value.optional:
+        raise ExecutionError(f"type '{type_value}' is already optional")
+    return TypeValue(type_value.kind, optional=True)
+
+
+SCALAR_FUNCTIONS: dict[str, ScalarFunction] = {
+    "+": ScalarFunction(
+        "+", _arithmetic_signatures(operator.add), takes_null_and_error_elements=False
+    ),
+    # Subtraction, and negation with one operand.
+    "-": ScalarFunction(
         "-",
         (
-            Signature((INT,), INT, _typed(int, operator.neg)),
-            Signature((FLOAT,), FLOAT, _typed(float, operator.neg)),
+            *_arithmetic_signatures(operator.sub),
+            Signature(_operand(INT), INT, _typed(int, operator.neg)),
+            Signature(_operand(FLOAT), FLOAT, _typed(float, operator.neg)),
         ),
+        takes_null_and_error_elements=False,
     ),
-    "not": UnaryOp("not", (Signature((BOOL,), BOOL, _typed(bool, operator.not_)),)),
+    "*": ScalarFunction(
+        "*", _arithmetic_signatures(operator.mul), takes_null_and_error_elements=False
+    ),
+    # Two ints divide into a float, exactly rounded: `7 / 2` is `3.5`.
+    "/": ScalarFunction(
+        "/",
+        (
+            Signature(_operands(INT, INT), FLOAT, _typed(int, _apply_div)),
+            Signature(_operands(FLOAT, FLOAT), FLOAT, _typed(float, _apply_div)),
+        ),
+        takes_null_and_error_elements=False,
+    ),
+    "//": ScalarFunction(
+        "//",
+        (Signature(_operands(INT, INT), INT, _typed(int, _apply_floordiv)),),
+        takes_null_and_error_elements=False,
+    ),
+    # Floored, like `//`, so `a = (a // b) * b + a % b` holds for ints.
+    "%": ScalarFunction(
+        "%", _arithmetic_signatures(_apply_mod), takes_null_and_error_elements=False
+    ),
+    "=": ScalarFunction(
+        "=", _equality_signatures(operator.eq), takes_null_and_error_elements=False
+    ),
+    "!=": ScalarFunction(
+        "!=", _equality_signatures(operator.ne), takes_null_and_error_elements=False
+    ),
+    "<": ScalarFunction(
+        "<", _comparison_signatures(operator.lt), takes_null_and_error_elements=False
+    ),
+    "<=": ScalarFunction(
+        "<=", _comparison_signatures(operator.le), takes_null_and_error_elements=False
+    ),
+    ">": ScalarFunction(
+        ">", _comparison_signatures(operator.gt), takes_null_and_error_elements=False
+    ),
+    ">=": ScalarFunction(
+        ">=", _comparison_signatures(operator.ge), takes_null_and_error_elements=False
+    ),
+    "and": ScalarFunction(
+        "and",
+        (Signature(_operands(BOOL, BOOL), BOOL, _logical(deciding=False)),),
+        takes_null_and_error_elements=True,
+    ),
+    "or": ScalarFunction(
+        "or",
+        (Signature(_operands(BOOL, BOOL), BOOL, _logical(deciding=True)),),
+        takes_null_and_error_elements=True,
+    ),
+    "not": ScalarFunction(
+        "not",
+        (Signature(_operand(BOOL), BOOL, _typed(bool, operator.not_)),),
+        takes_null_and_error_elements=False,
+    ),
+    "?": ScalarFunction(
+        "?",
+        (Signature(_operand(TYPE), TYPE, _typed(TypeValue, _optional)),),
+        takes_null_and_error_elements=False,
+    ),
+    "list": ScalarFunction(
+        "list",
+        (
+            Signature(
+                # The type of the list's items.
+                (positional_parameter("item", TYPE),),
+                TYPE,
+                _typed(TypeValue, _list_of),
+            ),
+        ),
+        takes_null_and_error_elements=False,
+    ),
 }
 
 
@@ -259,7 +328,7 @@ def _same_numeric_signatures(
     )
     for element, value_class in value_classes:
         fold = _typed_fold(value_class, fold_for(value_class))
-        signatures.append(Signature((element,), element, fold))
+        signatures.append(Signature(_operand(element), element, fold))
     return tuple(signatures)
 
 
@@ -292,19 +361,19 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
     # A list of ints gets an implicit cast to float.
     "avg": ScalarAggregateFunction(
         "avg",
-        signatures=(Signature((FLOAT,), FLOAT, _typed_fold(float, _apply_avg)),),
+        signatures=(Signature(_operand(FLOAT), FLOAT, _typed_fold(float, _apply_avg)),),
         optional_result=True,
         takes_error_elements=False,
     ),
     "any": ScalarAggregateFunction(
         "any",
-        signatures=(Signature((BOOL,), BOOL, _apply_any),),
+        signatures=(Signature(_operand(BOOL), BOOL, _apply_any),),
         optional_result=False,
         takes_error_elements=True,
     ),
     "all": ScalarAggregateFunction(
         "all",
-        signatures=(Signature((BOOL,), BOOL, _apply_all),),
+        signatures=(Signature(_operand(BOOL), BOOL, _apply_all),),
         optional_result=False,
         takes_error_elements=True,
     ),
@@ -312,3 +381,6 @@ LIST_FUNCTIONS: dict[str, ListFunction] = {
     "flatten": FlattenFunction("flatten"),
     "has_value": HasValueFunction("has_value"),
 }
+
+# What the LQP builder uses when given no function catalog.
+FUNCTION_CATALOG = FunctionCatalog({**SCALAR_FUNCTIONS, **LIST_FUNCTIONS})

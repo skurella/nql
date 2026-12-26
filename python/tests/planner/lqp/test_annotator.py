@@ -4,8 +4,11 @@ import pytest
 
 from nql.catalog import SchemaCatalog
 from nql.errors import AnnotationError
+from nql.exec.executor import Executor
+from nql.functions import default_catalog
 from nql.functions.catalog import FunctionCatalog
-from nql.functions.kernels import BinaryApply, BinaryOp, UnaryOp
+from nql.functions.declarations import ScalarFunction
+from nql.functions.kernels import ScalarApply, ScalarOp
 from nql.functions.signatures import Signature
 from nql.planner import ast, lqp
 from nql.planner.lqp.builder import Builder
@@ -14,10 +17,11 @@ from nql.types.cardinality import Axis
 from nql.types.catalog import Conversion, TypeCatalog
 from nql.types.default_catalog import FLOAT, INT, TEXT, DefaultTypeCatalog
 from nql.types.element import FieldDef, PrimitiveType, StructType
-from nql.types.type import NqlType
+from nql.types.type import NqlType, cardinality_of, element_kind, element_of, wrap
 from nql.values import Value
 from tests.catalogs import build_casts_catalog, table_alignment
 from tests.conftest import AnnotationChecker, AnnotationErrorChecker
+from tests.functions.signature_lookup import positional
 
 
 def _struct_field_value(struct: ast.Struct, name: str) -> ast.Expression:
@@ -33,10 +37,12 @@ def test_group_by_rejects_value_key_conflict(
     catalog = SchemaCatalog()
     catalog.register(
         "rows",
-        NqlType(
-            StructType(fields=(FieldDef("value", NqlType(INT, optional=False)),)),
-            cardinality=(Axis(table_alignment(), optional=False),),
-            optional=False,
+        wrap(
+            NqlType(
+                StructType(fields=(FieldDef("value", NqlType(INT, optional=False)),)),
+                optional=False,
+            ),
+            (Axis(table_alignment(), optional=False),),
         ),
         [{"value": 1}],
     )
@@ -50,7 +56,7 @@ def test_filter_mints_fresh_alignment_for_filtered_axis(
     builder = Builder(catalog)
     result_type = builder.build(node).output_type
     input_type = catalog.get_type("students")
-    assert result_type.cardinality[0] is not input_type.cardinality[0]
+    assert cardinality_of(result_type)[0].alignment is not cardinality_of(input_type)[0].alignment
 
 
 def test_nested_filter_preserves_outer_alignment_and_mints_inner_alignment(
@@ -65,8 +71,8 @@ def test_nested_filter_preserves_outer_alignment_and_mints_inner_alignment(
     assert isinstance(bracket, ast.Bracket)
     lectures = bracket.operand
     input_type = builder.type_of(lectures)
-    assert result_type.cardinality[0] is input_type.cardinality[0]
-    assert result_type.cardinality[1] is not input_type.cardinality[1]
+    assert cardinality_of(result_type)[0].alignment is cardinality_of(input_type)[0].alignment
+    assert cardinality_of(result_type)[1].alignment is not cardinality_of(input_type)[1].alignment
 
 
 def test_chained_filter_preserves_outer_axis_and_remints_inner_each_step(
@@ -84,14 +90,14 @@ def test_chained_filter_preserves_outer_axis_and_remints_inner_each_step(
     lectures = inner_filter.operand
     inner_result = builder.type_of(inner_filter)
     pre_filter = builder.type_of(lectures)
-    assert pre_filter.cardinality[0] is inner_result.cardinality[0]
-    assert inner_result.cardinality[0] is outer_result.cardinality[0]
-    inner_axes = {
-        pre_filter.cardinality[1],
-        inner_result.cardinality[1],
-        outer_result.cardinality[1],
+    assert cardinality_of(pre_filter)[0].alignment is cardinality_of(inner_result)[0].alignment
+    assert cardinality_of(inner_result)[0].alignment is cardinality_of(outer_result)[0].alignment
+    inner_alignments = {
+        cardinality_of(pre_filter)[1].alignment,
+        cardinality_of(inner_result)[1].alignment,
+        cardinality_of(outer_result)[1].alignment,
     }
-    assert len(inner_axes) == 3
+    assert len(inner_alignments) == 3
 
 
 def test_catalog_name_resolves_to_registered_type(parser: Parser, catalog: SchemaCatalog) -> None:
@@ -122,42 +128,41 @@ def _repeated_alignment_catalog() -> SchemaCatalog:
     session_alignment = table_alignment()
     lab_alignment = table_alignment()
     record_alignment = table_alignment()
-    module_session_type = NqlType(
-        StructType(fields=(FieldDef("number", NqlType(INT, optional=False)),)),
-        cardinality=(Axis(session_alignment, optional=False),),
-        optional=False,
+    module_session_type = wrap(
+        NqlType(
+            StructType(fields=(FieldDef("number", NqlType(INT, optional=False)),)), optional=False
+        ),
+        (Axis(session_alignment, optional=False),),
     )
-    module_type = NqlType(
-        StructType(fields=(FieldDef("sessions", module_session_type),)),
-        cardinality=(Axis(module_alignment, optional=False),),
-        optional=False,
+    module_type = wrap(
+        NqlType(StructType(fields=(FieldDef("sessions", module_session_type),)), optional=False),
+        (Axis(module_alignment, optional=False),),
     )
-    lab_record_type = NqlType(
-        StructType(fields=(FieldDef("id", NqlType(INT, optional=False)),)),
-        cardinality=(Axis(record_alignment, optional=False),),
-        optional=False,
+    lab_record_type = wrap(
+        NqlType(StructType(fields=(FieldDef("id", NqlType(INT, optional=False)),)), optional=False),
+        (Axis(record_alignment, optional=False),),
     )
-    lab_session_type = NqlType(
-        StructType(fields=(FieldDef("records", lab_record_type),)),
-        cardinality=(Axis(session_alignment, optional=False),),
-        optional=False,
+    lab_session_type = wrap(
+        NqlType(StructType(fields=(FieldDef("records", lab_record_type),)), optional=False),
+        (Axis(session_alignment, optional=False),),
     )
-    lab_type = NqlType(
-        StructType(fields=(FieldDef("sessions", lab_session_type),)),
-        cardinality=(Axis(lab_alignment, optional=False),),
-        optional=False,
+    lab_type = wrap(
+        NqlType(StructType(fields=(FieldDef("sessions", lab_session_type),)), optional=False),
+        (Axis(lab_alignment, optional=False),),
     )
     catalog.register(
         "courses",
-        NqlType(
-            StructType(
-                fields=(
-                    FieldDef("modules", module_type),
-                    FieldDef("labs", lab_type),
-                )
+        wrap(
+            NqlType(
+                StructType(
+                    fields=(
+                        FieldDef("modules", module_type),
+                        FieldDef("labs", lab_type),
+                    )
+                ),
+                optional=False,
             ),
-            cardinality=(Axis(course_alignment, optional=False),),
-            optional=False,
+            (Axis(course_alignment, optional=False),),
         ),
         [],
     )
@@ -217,14 +222,17 @@ def _build(source: str, parser: Parser, **builder_arguments: Any) -> lqp.LQPNode
 
 
 def test_coalesce_casts_an_optional_fallback(parser: Parser) -> None:
-    plan = _build("rows.((bonus * 1.0) ?? bonus)", parser)
+    projection = _build("rows.((bonus * 1.0) ?? bonus)", parser)
+    assert isinstance(projection, lqp.ProjectionNode)
+    plan = projection.value
     assert isinstance(plan, lqp.CoalesceNode)
     fallback = plan.fallback
     assert isinstance(fallback, lqp.CastNode)
+    assert fallback.conversion is not None
     assert fallback.conversion.target == FLOAT
-    assert fallback.output_type.optional
-    assert plan.output_type.element == FLOAT
-    assert plan.output_type.optional
+    assert element_of(fallback.output_type).optional
+    assert element_kind(plan.output_type) == FLOAT
+    assert element_of(plan.output_type).optional
 
 
 def test_coalesce_where_each_side_converts_to_the_other_is_ambiguous(parser: Parser) -> None:
@@ -238,20 +246,155 @@ def test_coalesce_where_each_side_converts_to_the_other_is_ambiguous(parser: Par
 def test_a_tie_between_operator_signatures_is_ambiguous(parser: Parser) -> None:
     """With `int -> float` and `int -> decimal` both implicit,
     `1 + 1` fits `+` on floats and on decimals alike."""
-    float_and_decimal: tuple[Signature[BinaryOp, BinaryApply], ...] = (
-        Signature((FLOAT, FLOAT), FLOAT, _identity_binary),
-        Signature((_DECIMAL, _DECIMAL), _DECIMAL, _identity_binary),
+    float_and_decimal: tuple[Signature[ScalarOp, ScalarApply], ...] = (
+        Signature(positional(left=FLOAT, right=FLOAT), FLOAT, _identity_binary),
+        Signature(positional(left=_DECIMAL, right=_DECIMAL), _DECIMAL, _identity_binary),
     )
     functions = FunctionCatalog(
-        {}, {"+": BinaryOp("+", float_and_decimal)}, {"-": UnaryOp("-", ())}
+        {"+": ScalarFunction("+", float_and_decimal, takes_null_and_error_elements=False)}
     )
     type_catalog = _type_catalog((INT, FLOAT), (INT, _DECIMAL))
-    with pytest.raises(AnnotationError, match="operator '\\+' is ambiguous for these types"):
+    with pytest.raises(AnnotationError, match="function '\\+' is ambiguous for these types"):
         _build("1 + 1", parser, functions=functions, type_catalog=type_catalog)
     plan = _build("1 + 1.5", parser, functions=functions, type_catalog=type_catalog)
-    assert isinstance(plan, lqp.BinaryExprNode)
-    assert plan.signature.parameters == (FLOAT, FLOAT)
+    assert isinstance(plan, lqp.FunctionNode)
+    assert plan.signature.parameter_types == (FLOAT, FLOAT)
+
+
+def test_a_tie_between_signatures_of_a_function_called_by_name_is_ambiguous(
+    parser: Parser,
+) -> None:
+    float_and_decimal: tuple[Signature[ScalarOp, ScalarApply], ...] = (
+        Signature(positional(left=FLOAT, right=FLOAT), FLOAT, _identity_binary),
+        Signature(positional(left=_DECIMAL, right=_DECIMAL), _DECIMAL, _identity_binary),
+    )
+    functions = FunctionCatalog(
+        {"pick": ScalarFunction("pick", float_and_decimal, takes_null_and_error_elements=False)}
+    )
+    type_catalog = _type_catalog((INT, FLOAT), (INT, _DECIMAL))
+    with pytest.raises(AnnotationError, match="function 'pick' is ambiguous for these types"):
+        _build("pick(1, 1)", parser, functions=functions, type_catalog=type_catalog)
 
 
 def _identity_binary(left: Value, right: Value) -> Value:
     return left
+
+
+# --- scalar functions -----------------------------------------------------------
+
+
+def test_minus_is_one_function_of_one_or_two_arguments(parser: Parser) -> None:
+    minus = default_catalog.SCALAR_FUNCTIONS["-"]
+    assert {len(signature.parameters) for signature in minus.signatures} == {1, 2}
+    negation = _build("-1", parser)
+    assert isinstance(negation, lqp.FunctionNode)
+    assert negation.signature.declared_by is minus
+    assert len(negation.arguments) == 1
+    subtraction = _build("2 - 1", parser)
+    assert isinstance(subtraction, lqp.FunctionNode)
+    assert subtraction.signature.declared_by is minus
+    assert len(subtraction.arguments) == 2
+
+
+def test_an_operator_the_catalog_lacks_is_unknown(parser: Parser) -> None:
+    with pytest.raises(AnnotationError, match="unknown operator '\\+'"):
+        _build("1 + 1", parser, functions=FunctionCatalog({}))
+
+
+@pytest.mark.parametrize("source", ["and(true, false)", "or(1, 2)"])
+def test_an_operator_keyword_names_no_function(parser: Parser, source: str) -> None:
+    with pytest.raises(AnnotationError, match="unknown function"):
+        _build(source, parser)
+
+
+def _negate(value: Value) -> Value:
+    assert isinstance(value, int)
+    return -value
+
+
+def _subtract(left: Value, right: Value) -> Value:
+    assert isinstance(left, int)
+    assert isinstance(right, int)
+    return left - right
+
+
+def _functions_with_scalar_calls() -> FunctionCatalog:
+    """The default catalog, and `neg` and `sub`: scalar functions called by
+    name, `sub` with one argument (negation) or two."""
+    neg = ScalarFunction(
+        "neg",
+        (Signature(positional(operand=INT), INT, _negate),),
+        takes_null_and_error_elements=False,
+    )
+    sub = ScalarFunction(
+        "sub",
+        (
+            Signature(positional(operand=INT), INT, _negate),
+            Signature(positional(left=INT, right=INT), INT, _subtract),
+        ),
+        takes_null_and_error_elements=False,
+    )
+    return FunctionCatalog(
+        {
+            **default_catalog.SCALAR_FUNCTIONS,
+            **default_catalog.LIST_FUNCTIONS,
+            "neg": neg,
+            "sub": sub,
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("rows.(neg(mark))", [-7, -8]),
+        ("rows.mark.(sub(it, 1))", [6, 7]),
+        ("sub(10, rows.mark)", [3, 2]),
+    ],
+)
+def test_a_scalar_function_called_by_name_applies_pointwise(
+    parser: Parser, source: str, expected: Value
+) -> None:
+    catalog = build_casts_catalog()
+    plan = Builder(catalog, functions=_functions_with_scalar_calls()).build(parser.parse(source))
+    assert Executor(catalog).execute(plan) == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "message"),
+    [
+        ("neg(1, 2)", "function 'neg' takes 1 argument, got 2"),
+        ("sub(1, 2, 3)", "function 'sub' takes 1 or 2 arguments, got 3"),
+        ("neg(x: 1)", "function 'neg' has no parameter 'x'"),
+        ("neg(operand: 1)", "parameter 'operand' of function 'neg' is passed by position"),
+        ("sub(1, right: 2)", "parameter 'right' of function 'sub' is passed by position"),
+        ("neg(x: 1, x: 2)", "duplicate argument 'x'"),
+        ("neg(rows.code)", "function 'neg' not supported for this type"),
+        ("sub(1, rows.code)", "function 'sub' not supported for these types"),
+    ],
+)
+def test_a_scalar_function_called_by_name_checks_its_arguments(
+    parser: Parser, source: str, message: str
+) -> None:
+    builder = Builder(build_casts_catalog(), functions=_functions_with_scalar_calls())
+    with pytest.raises(AnnotationError, match=message):
+        builder.build(parser.parse(source))
+
+
+def test_an_operator_without_a_signature_for_its_operands_is_unknown(parser: Parser) -> None:
+    """A catalog whose `-` only subtracts has no unary `-`."""
+    minus = ScalarFunction(
+        "-",
+        (Signature(positional(left=INT, right=INT), INT, _subtract),),
+        takes_null_and_error_elements=False,
+    )
+    functions = FunctionCatalog({"-": minus})
+    with pytest.raises(AnnotationError, match="unknown unary operator '-'"):
+        _build("-1", parser, functions=functions)
+    assert isinstance(_build("2 - 1", parser, functions=functions), lqp.FunctionNode)
+
+
+def test_not_with_parentheses_is_the_operator(parser: Parser) -> None:
+    plan = _build("not(true)", parser)
+    assert isinstance(plan, lqp.FunctionNode)
+    assert plan.signature.declared_by is default_catalog.SCALAR_FUNCTIONS["not"]

@@ -29,26 +29,25 @@ In the plan of `{a: 1}.{b: a, c: b + 2}`
 - When `c: b + 2` is built, the inner `NameRef("b")` walks
   scope, hits the output_frame, and gets back the
   *same* `FieldAccessNode(struct, "a")`.
-  That's why `BinExpr.left` and `Proj.b:` point at one shared
+  That's why `Function.left` and the struct's `b:` point at one shared
   node in the diagram: shared by construction, via the frames holding
   LQP nodes plus the builder's one access node per producer and field.
 - `Lit(2)` is consumed whole (no destructuring), so
-  `BinExpr.right` references it directly without a wrapper.
+  `Function.right` references it directly without a wrapper.
 
 ## Where a field is read from
 
-The builder finds a `ProjectionNode`'s
-[input](lqp.md#a-projectionnode-keeps-an-edge-to-its-input) in the context
-of the last frame pushed on the scope ([scope](scope.md)): the parent LQP is the
+The builder finds the parent LQP, which lifts and a projection's
+[input](lqp.md#a-projection-holds-its-input-and-one-value) take, in the
+context of the last frame pushed on the scope ([scope](scope.md)): it is the
 context's input (a donor, for an `into:` struct), and there is none
-outside every struct projection, projection, filter and `group`
-argument. When it
-lowers a struct projection, it first builds the struct projection input, then builds
-every struct projection field in a context whose input is
-that input LQP, or a donor with the step's rows (a `ProjectionNode` without fields: the
-`ProjectionNode` docstring says when the builder makes one). A projection `x.(e)` is lowered the same way as a single field and has no node of
-its own: its LQP is `e`'s, built with `x`'s LQP as the parent, so it
-computes one value per element of `x`. Each AST node
+outside every projection, filter and `group` argument. When it
+lowers a projection `x.(e)`, it first builds `x`, then builds `e` in a
+context whose input is `x`'s LQP, and holds that input and `e`'s LQP in
+a `ProjectionNode`, one value per element of `x`. When `x`'s elements
+are themselves lists, the context is the first axes of `x`, one fewer
+than all of them: its `depth`. A struct projection
+`x.{…}` is lowered as `x.({…})`. Each AST node
 is built exactly once; a name that resolves to a field of an input
 frame's element lowers to `FieldAccessNode(input, field)` over the
 LQP held by the input frame *that resolved the name* — the innermost
@@ -104,12 +103,14 @@ node of its own — it reuses whatever the field's expression built.
 
 ## `group` and the pipe
 
-`group` assembles its output rows with a `ProjectionNode` over the
-`GroupByNode`: the fields of `key`, then `value`, or the fields of
-`into:` when it is given. `into:` lowers to a `ProjectionNode` over the
-group's `key`: `it` is the group node's `value` field, a field of the
+`group` assembles its output rows with a `StructNode`, one per row of
+the `GroupByNode`: the fields of `key`, then `value`, or the fields of
+`into:` when it is given; with no fields, the struct `{}` lifted to
+the groups. A function argument's struct is a
+`StructNode` with no projection: `by:` is one per element, and `into:`
+one per group's `key`: `it` is the group node's `value` field, a field of the
 group's elements is a field access of that, a list per group, and a key
 field is a field access of `key`.
 
-A pipe `x | e` has no node of its own either: its LQP is `e`'s, and
+A pipe `x | e` has no node of its own: its LQP is `e`'s, and
 `x`'s LQP is in the plan only when `e` reads the bound name.

@@ -18,8 +18,9 @@ on. The invariants of the language are in
    [how names become edges](name-lowering.md)
 3. **Behavior is type-directed.** The builder decides from operand
    types what a node does, and no scalar operator node carries a
-   row-context marker (`ListLiteralNode` and `AssertPresentNode` do
-   record the length of `K`, as `depth`). Where a struct and a list of structs differ
+   row-context marker (`ListLiteralNode` and `ProjectionNode` do record
+   the length of `K`, `CastNode` the level it checks or converts, and
+   `LiftNode` how many of its donor's axes it lifts to, as `depth`). Where a struct and a list of structs differ
    only by type (field access, struct projection, filter, lift, aggregate,
    `group`, `flatten`), the executor reads the depth from the node's
    or its inputs' cardinality, not from the value's runtime shape.
@@ -34,9 +35,10 @@ on. The invariants of the language are in
    of the query, built inside an enclosing context `K`, has a
    cardinality that starts with `K`. A node under a `LiftNode` need
    not. [Lifts](lifts.md#pairing-by-position)
-6. **Field types are relative.** A struct's field types are relative
-   to the struct, and reading a field composes cardinalities
-   (`C ++ R`). [Cardinality](cardinality.md#relative-field-type)
+6. **Field types exclude the struct's list levels.** A struct's field
+   types do not include the list levels the struct is under, and reading
+   a field puts its type under them (`C ++ R`).
+   [Cardinality](cardinality.md#field-type)
 7. **Alignments decide no pairing.** Alignments are never compared to
    decide which rows pair; the scope decides (`zip_depth`).
    Alignments compare by object identity. A reference mints nothing,
@@ -62,7 +64,7 @@ on. The invariants of the language are in
     a name that needs a lift gets its own `LiftNode` over it at each
     reference.
     Expressions are never compared: a textually repeated `a + 2` is
-    two `BinaryExprNode`s, and each read of a catalog name is its own
+    two `FunctionNode`s, and each read of a catalog name is its own
     `ScanNode`. [LQP](lqp.md#single-tier);
     [how names become edges](name-lowering.md) says which field reads
     share a node
@@ -75,5 +77,5 @@ on. The invariants of the language are in
     query for the playground and other tools. Facts kept for tooling,
     such as the LQP of each AST node and the source span of each LQP
     node, are side tables of the builder, not fields of the nodes.
-15. **A `ProjectionNode` has an input edge exactly when its cardinality is
-    non-empty.** [LQP](lqp.md#a-projectionnode-keeps-an-edge-to-its-input)
+15. **A `ProjectionNode` holds an input and one value, and a
+    `StructNode` only its fields.** [LQP](lqp.md#a-projection-holds-its-input-and-one-value)

@@ -9,7 +9,7 @@ status: implemented
 
 | Precedence (tightest first) | Operators and constructs |
 |---|---|
-| 1 | Path steps, function calls, postfix brackets `[ ]` and `!` |
+| 1 | Path steps, function calls, postfix brackets `[ ]`, `!`, `?`, and casts `::` and `::?` |
 | 2 | Unary `-` |
 | 3 | `*`, `/`, `//`, `%` |
 | 4 | `+`, `-` |
@@ -32,6 +32,10 @@ Other binary operators at the same precedence, `??` included, group from the lef
 `??` sits between arithmetic and comparison, as in Swift and Kotlin,
 so `mark > avg(marks) ?? 0` is `mark > (avg(marks) ?? 0)`. `!` is a
 postfix operator with the precedence of a step; `mark!=0` is
-`mark != 0`. Unlike a step, `!` applies to everything before it:
-`people.age!` is `(people.age)!`, an annotation error since the list is
-never null; write `people.(age!)`.
+`mark != 0`. The postfix `?` of a
+[type](primitives.md#types-as-values) binds the same way. The lexer takes
+the longest match, so `int??` is `int ??`, a parse error. A
+[cast](casts.md) `x::T` binds as `!` does, and its target is a name, a call
+or a parenthesised expression followed by any `?`: `x::int?` is
+`x::(int?)`, `x::int??0` is `(x::int) ?? 0`, and `-x::int` is `-(x::int)`,
+so a negative number takes parentheses: `(-1)::text`.

@@ -1,17 +1,18 @@
 import pytest
 
 from nql.errors import ExecutionError
-from nql.functions.builtins import LIST_FUNCTIONS
 from nql.functions.declarations import AggregateFunction, ScalarAggregateFunction
+from nql.functions.default_catalog import LIST_FUNCTIONS
 from nql.functions.kernels import AggregateSignature
 from nql.functions.signatures import Signature
 from nql.types.cardinality import Axis
 from nql.types.catalog import Conversion
 from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP, TYPE_CATALOG, DefaultTypeCatalog
 from nql.types.element import BOOL, ElementType, PrimitiveType, StructType
-from nql.types.type import NqlType
+from nql.types.type import NqlType, wrap
 from nql.values import ErrorValue, Value
 from tests.catalogs import table_alignment
+from tests.functions.signature_lookup import positional
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [
     TEXT,
@@ -22,7 +23,7 @@ NON_NUMERIC_ELEMENTS: list[ElementType] = [
 
 
 def _aggregate(name: str) -> AggregateFunction:
-    """The built-in aggregate called `name`."""
+    """The default function catalog's aggregate called `name`."""
     function = LIST_FUNCTIONS[name]
     assert isinstance(function, AggregateFunction)
     return function
@@ -63,7 +64,8 @@ def test_count_gives_int_for_any_element(element: ElementType) -> None:
     assert _result("count", _one(element, optional=True)) == int_type
     assert (
         _result(
-            "count", NqlType(element, (Axis(table_alignment(), optional=False),), optional=False)
+            "count",
+            wrap(NqlType(element, optional=False), (Axis(table_alignment(), optional=False),)),
         )
         == int_type
     )
@@ -126,7 +128,7 @@ def test_count_takes_its_element_as_it_is() -> None:
 
 
 def test_signature_for_keeps_the_element_checks() -> None:
-    a_list = NqlType(INT, (Axis(table_alignment(), optional=False),), optional=False)
+    a_list = wrap(NqlType(INT, optional=False), (Axis(table_alignment(), optional=False),))
     assert "takes a list of scalar elements" in str(
         _aggregate("avg").signature_for(a_list, TYPE_CATALOG)
     )
@@ -156,8 +158,8 @@ def test_a_tie_between_signatures_is_ambiguous() -> None:
     avg = ScalarAggregateFunction(
         "avg",
         signatures=(
-            Signature((FLOAT,), FLOAT, _identity_fold),
-            Signature((decimal,), decimal, _identity_fold),
+            Signature(positional(operand=FLOAT), FLOAT, _identity_fold),
+            Signature(positional(operand=decimal), decimal, _identity_fold),
         ),
         optional_result=True,
         takes_error_elements=False,
@@ -201,7 +203,7 @@ def test_single_gives_its_element_type(element: ElementType) -> None:
 
 
 def test_single_gives_a_list_element_as_it_is() -> None:
-    lists = NqlType(INT, (Axis(table_alignment(), optional=True),), optional=False)
+    lists = wrap(NqlType(INT, optional=False), (Axis(table_alignment(), optional=True),))
     assert _result("single", lists) == lists
 
 
@@ -211,7 +213,7 @@ def test_single_gives_a_list_element_as_it_is() -> None:
 @pytest.mark.parametrize("op_name", ["sum", "min", "max", "avg", "any", "all"])
 def test_scalar_aggregates_reject_lists_and_optional_elements(op_name: str) -> None:
     element = BOOL if op_name in ("any", "all") else INT
-    a_list = NqlType(element, (Axis(table_alignment(), optional=False),), optional=False)
+    a_list = wrap(NqlType(element, optional=False), (Axis(table_alignment(), optional=False),))
     assert "takes a list of scalar elements" in str(_result(op_name, a_list))
     assert _result(op_name, _one(element, optional=True)) == (
         f"aggregate '{op_name}' takes a list of elements that are not optional"

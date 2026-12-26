@@ -25,9 +25,14 @@ alignments are never compared:
   `K ++ c[d:]`, through a `LiftNode` with `zip_depth = d` when
   `d < len(K)`. A table read inside a row (`d = 0`) is the whole
   table; a field of an outer current element is that element's field.
-- **A literal** is lifted to `K` with `zip_depth` 0.
-- **A binary operator** needs at least one operand at exactly `K`, one
-  value per row; it is lifted to the other with `zip_depth = len(K)`.
+- **A literal**, and a struct without fields, is lifted to `K` with
+  `zip_depth` 0.
+- **A scalar function's argument** at exactly `K`, one value per row, is
+  lifted to the argument that is a list, when there is one, with
+  `zip_depth = len(K)`.
+- **The fallback of `??`**, one value per row of `K`, is lifted to the
+  values `??` resolves with `zip_depth = len(K)` when they lie inside a
+  list.
 
 So a name read inside a more deeply many-shaped context is lifted
 where it is read:
@@ -37,14 +42,14 @@ works an example.
 ## Exact inputs
 
 Multi-input scalar operators require exact cardinality at their LQP
-inputs. `BinaryExprNode(+, l, r)` is allowed only when `l.output_type`
+inputs. `FunctionNode(+, l, r)` is allowed only when `l.output_type`
 and `r.output_type` have the same cardinality. Its result has that same
 cardinality.
 
 Users still get the expected behavior for expressions like `age * 2`,
-but not because `BinaryExprNode` performs hidden cardinality widening:
-inside `K`, the operand at exactly `K` is lifted to the other. Two
-operands that are both lists in each row are an error
+but not because `FunctionNode` performs hidden cardinality widening:
+inside `K`, the operands at exactly `K` are lifted to the one that is a
+list. Two operands that are both lists in each row are an error
 ([operators](../language/operators.md#at-most-one-list-operand)).
 
 | `K` | original left | original right | LQP inputs to binary op | result | Meaning |
@@ -77,7 +82,8 @@ output   : struct{tag: int} @ (A,)
 ```
 
 The LQP contains a lift from `int @ ()` to `int @ (A,)`. The output field
-is still stored as `int @ ()` relative to the output table.
+still has type `int @ ()`: a field's type does not include the output
+table's list level.
 
 In the LQP, a lift has a producer edge and a donor edge. The producer is
 the value being materialized at a new effective cardinality. The donor
@@ -107,12 +113,15 @@ FieldAccess(LiftNode(producer=Scan(sales),
 
 Runtime evaluation does not interpret this as an optimized join or
 physical query plan. Each lift carries `zip_depth`, the number of
-leading axes over which the producer is paired with the donor; it is
-decided from the scope ([above](#pairing-by-position)).
+leading axes over which the producer is paired with the donor, and
+`depth`, the number of the donor's leading axes it lifts to: all of
+them, except for a lift to a context whose input's elements are
+themselves lists. Both are decided from the scope
+([above](#pairing-by-position)).
 Evaluation walks producer and donor values together:
 
 - zip the first `zip_depth` axes of producer and donor;
-- broadcast the producer across the donor's remaining axes;
+- broadcast the producer across the donor's next axes, up to `depth`;
 - keep whatever producer suffix remains as the inner value.
 
 For `customers.{x: orders.{order_id, return_ids: returns.return_id}}`,
