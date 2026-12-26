@@ -38,10 +38,10 @@ pub trait Replica: Send {
     /// shape, or its changes, before anything runs.
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>>;
 
-    /// Whether a later run finds what it holds of a value of this type by its
+    /// Whether a later run finds what it holds of a value of this shape by its
     /// positions. One that does not is given the whole value again, which
     /// whoever follows then has to keep.
-    fn holds_positions(&self, _ty: &NqlType) -> bool {
+    fn holds_positions(&self, _shape: &Shape) -> bool {
         true
     }
 
@@ -129,7 +129,7 @@ impl Rewritten {
 }
 
 impl Replica for Rewritten {
-    fn holds_positions(&self, _ty: &NqlType) -> bool {
+    fn holds_positions(&self, _shape: &Shape) -> bool {
         false
     }
 

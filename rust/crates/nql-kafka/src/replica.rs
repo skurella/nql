@@ -301,6 +301,12 @@ impl Replica for TopicReplica {
         ]
     }
 
+    /// An upsert topic takes changes of rows that are held, so after a restart
+    /// it is given the whole value, and writes what differs from it.
+    fn holds_positions(&self, shape: &Shape) -> bool {
+        self.format == Format::Changes || (shape.grows && rows_of(&shape.ty).0)
+    }
+
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>> {
         let (list, row) = rows_of(&shape.ty);
         let changes = self.format == Format::Changes;

@@ -23,7 +23,7 @@ use super::{session_error, Error, Prepared};
 use crate::change::bytes::{decode, encode, Reader, Writer};
 use crate::change::{Change, Entry, Held, Key};
 use crate::maintain;
-use crate::package::{Positions, Replica, Run, StateStore, Written};
+use crate::package::{Positions, Replica, Run, Shape, StateStore, Written};
 use crate::types::time::Timestamp;
 use crate::types::value::{Object, Value};
 
@@ -249,7 +249,11 @@ impl Prepared {
         }
         // The whole value is kept only for a place that is written anew from
         // it after a restart.
-        let positioned = place.holds_positions(self.ty());
+        let positioned = place.holds_positions(&Shape {
+            ty: self.ty().clone(),
+            key: None,
+            grows: self.rows_only_come(),
+        });
         let mut view = self.view(state.is_some() && !positioned)?;
         let Some(mut store) = state else {
             let mut following = self.follow_view(view, run, None, false)?;

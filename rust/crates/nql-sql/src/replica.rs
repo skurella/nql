@@ -368,8 +368,8 @@ fn nested(columns: &[(String, NqlType)]) -> Vec<usize> {
 }
 
 impl<S: Store> Replica for TableReplica<S> {
-    fn holds_positions(&self, ty: &NqlType) -> bool {
-        ResultShape::new(ty).is_ok_and(|shape| nested(&shape.columns).is_empty())
+    fn holds_positions(&self, shape: &Shape) -> bool {
+        ResultShape::new(&shape.ty).is_ok_and(|shape| nested(&shape.columns).is_empty())
     }
 
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>> {
