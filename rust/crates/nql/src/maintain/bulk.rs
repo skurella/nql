@@ -406,9 +406,10 @@ impl Bulk {
                 _ => false,
             }
         });
-        // One row costs less walked.
+        // One row costs less walked, except into a group.
         let count: usize = changes.iter().map(|(_, change)| count(change)).sum();
-        if !only_rows || (count == 1 && !first) {
+        let walked = count == 1 && !first && self.plan.groups.is_empty();
+        if !only_rows || walked {
             return Err(changes);
         }
         let mut came = Came::default();
