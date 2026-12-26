@@ -101,7 +101,11 @@ impl SourceState {
         let Change::List(list) = change else {
             return refuse("its value is replaced, though its rows only come");
         };
-        let grows = !self.motion.rows().anywhere;
+        // A log that says its rows may come in any order of arrival, as a topic
+        // that gets another partition, is taken at its word though it had
+        // one: what reads the list takes a row wherever it comes.
+        let appends = self.feed.as_ref().is_some_and(|feed| feed.appends);
+        let grows = !self.motion.rows().anywhere && !appends;
         let mut last = self.last.clone();
         for (id, entry) in list.entries() {
             let Entry::Insert { place, .. } = entry else {
@@ -135,6 +139,24 @@ impl SourceState {
         if let Some(noted) = &mut self.noted {
             noted.note(&change);
         }
+        Ok(())
+    }
+
+    /// Rows that came at these places, which the source does not keep.
+    pub fn arrived(&mut self, places: &[Key]) -> Result<(), ExecutionError> {
+        let grows = !self.motion.rows().anywhere;
+        let mut last = self.last.take();
+        for place in places {
+            if grows && last.as_ref().is_some_and(|before| place <= before) {
+                return Err(self.error("a row comes before the last, though it only grows".into()));
+            }
+            if last.as_ref().is_none_or(|last| place > last) {
+                last = Some(place.clone());
+            }
+        }
+        self.last = last;
+        self.before = self.value.clone();
+        self.change = None;
         Ok(())
     }
 
@@ -253,12 +275,15 @@ impl Sources {
     /// per reader.
     pub fn register(&mut self, name: &str, ty: &NqlType, reader: &Arc<dyn Reader>) -> SourceId {
         let feed = reader.feed();
-        let same = |state: &SourceState| match (&state.feed, &feed) {
-            (Some(a), Some(b)) => Arc::ptr_eq(&a.log, &b.log) && a.table == b.table,
-            _ => state
-                .readers
-                .iter()
-                .any(|other| address(other) == address(reader)),
+        // One reader is one source, though it may make its log anew each time
+        // it is asked; two readers are one where they share a log's table.
+        let same = |state: &SourceState| {
+            let mut readers = state.readers.iter();
+            let one_log = match (&state.feed, &feed) {
+                (Some(a), Some(b)) => Arc::ptr_eq(&a.log, &b.log) && a.table == b.table,
+                _ => false,
+            };
+            one_log || readers.any(|other| address(other) == address(reader))
         };
         if let Some(index) = self.0.iter().position(same) {
             let readers = &mut self.0[index].readers;

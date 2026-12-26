@@ -327,7 +327,10 @@ fn grouped_stage(
         | NodeKind::Match {
             zip_depth, depth, ..
         } => *zip_depth <= 1 && *depth >= 2,
-        _ => acts_per_row(plan, id, &as_batch),
+        _ => {
+            let batched = |node: &NodeId| as_batch.contains_key(node);
+            acts_per_row(plan, id, &batched, &batched)
+        }
     };
     (per_row && list_depth(plan.ty(id)) >= 2).then_some(Stage::Grouped(group))
 }
@@ -396,12 +399,15 @@ fn batch_stage(
             arguments,
             depth: 0,
         } if arguments.iter().all(batched) => Some(Stage::Sorted),
-        _ => acts_per_row(plan, id, stages).then_some(Stage::Batch),
+        _ => {
+            let varies = |node: &NodeId| stages.contains_key(node);
+            acts_per_row(plan, id, &batched, &varies).then_some(Stage::Batch)
+        }
     }
 }
 
 /// Whether the aggregate `id` can take its elements a part at a time.
-fn folds(plan: &Plan, id: NodeId) -> bool {
+pub(crate) fn folds(plan: &Plan, id: NodeId) -> bool {
     let NodeKind::Aggregate { signature, operand } = plan.kind(id) else {
         return false;
     };
@@ -415,9 +421,14 @@ fn folds(plan: &Plan, id: NodeId) -> bool {
 
 /// Whether the node `id`, which reads rows of the source, gives for each batch
 /// its part of what it gives for all of them: its first list is of those rows,
-/// and every list it pairs with them is of them too.
-fn acts_per_row(plan: &Plan, id: NodeId, stages: &HashMap<NodeId, Stage>) -> bool {
-    let batched = |node: &NodeId| stages.get(node) == Some(&Stage::Batch);
+/// and every list it pairs with them is of them too. `batched` says which
+/// nodes hold the rows, `varies` which are not the same for all.
+pub(crate) fn acts_per_row(
+    plan: &Plan,
+    id: NodeId,
+    batched: &dyn Fn(&NodeId) -> bool,
+    varies: &dyn Fn(&NodeId) -> bool,
+) -> bool {
     let all = |children: &[NodeId]| children.iter().all(batched);
     let depth = list_depth(plan.ty(id));
     if depth == 0 {
@@ -482,7 +493,7 @@ fn acts_per_row(plan: &Plan, id: NodeId, stages: &HashMap<NodeId, Stage>) -> boo
                 LookupList::Scan { .. } => None,
                 LookupList::Link { producer, .. } => Some(producer),
             };
-            batched(&lookup.rows) && !list.is_some_and(|node| stages.contains_key(node))
+            batched(&lookup.rows) && !list.is_some_and(varies)
         }
         NodeKind::StructType { .. }
         | NodeKind::Target { .. }

@@ -10,6 +10,7 @@ use nql::package::Result;
 use nql::types::decimal::Decimal;
 use serde::Deserialize;
 
+use crate::follow::{self, RecordLog};
 use crate::{Layout, Place, EXTENSIONS};
 
 #[derive(Deserialize)]
@@ -96,6 +97,47 @@ impl Input {
         };
         PackageError::new(format!("{}{line}: {message}", self.name))
     }
+}
+
+/// What a followed file's records are read with.
+#[derive(Clone)]
+pub(crate) struct Shape {
+    /// The file as it was written.
+    pub name: Arc<str>,
+    pub fields: Vec<FieldDef>,
+    pub header: bool,
+    pub delimiter: u8,
+}
+
+/// The row of one record, which starts at byte `at`.
+pub(crate) fn row(shape: &Shape, at: u64, text: &[u8]) -> Result<Value> {
+    let wrong = |what: String| PackageError::new(format!("{}: byte {at}: {what}", shape.name));
+    let mut records = csv::ReaderBuilder::new()
+        .has_headers(false)
+        .delimiter(shape.delimiter)
+        .from_reader(text);
+    let mut record = csv::StringRecord::new();
+    let found = records
+        .read_record(&mut record)
+        .map_err(|e| wrong(e.to_string()))?;
+    if !found || record.len() != shape.fields.len() {
+        let (found, expected) = (record.len(), shape.fields.len());
+        return Err(wrong(format!(
+            "{found} fields where {expected} are expected"
+        )));
+    }
+    let place = format!("{}: byte {at}", shape.name);
+    Ok(values(&place, &shape.fields, &record))
+}
+
+fn values(place: &str, fields: &[FieldDef], record: &csv::StringRecord) -> Value {
+    let values = fields.iter().zip(record).map(|(field, text)| {
+        value(&field.ty, text).unwrap_or_else(|problem| {
+            let message = format!("{place}: {}: {problem}", field.name);
+            Value::Error(message.into())
+        })
+    });
+    Value::Struct(values.collect())
 }
 
 /// What the values of one column are.
@@ -232,7 +274,12 @@ pub(crate) fn open(options: ReadOptions) -> Result<Source> {
             vec![input(data, "standard input".to_string(), delimiter)]
         }
     };
-    source(inputs, types == Types::Infer)
+    // One file that is not packed, whose lines have places to go on from.
+    let followed = layout.file.as_ref().and_then(|(path, written)| {
+        let plain = !files::is_many(written) && !is_gzip(path);
+        plain.then(|| path.clone())
+    });
+    source(inputs, types == Types::Infer, followed)
 }
 
 /// The names of an input's columns, empty where it has no header; None for one
@@ -278,7 +325,13 @@ fn differ(first: &[String], more: &[String], file: &Input, one: &Input) -> Resul
     )))
 }
 
-fn source(mut inputs: Vec<Input>, infer: bool) -> Result<Source> {
+fn is_gzip(path: &std::path::Path) -> bool {
+    let mut magic = [0; 2];
+    let read = File::open(path).and_then(|mut file| file.read_exact(&mut magic));
+    read.is_ok() && magic == [0x1f, 0x8b]
+}
+
+fn source(mut inputs: Vec<Input>, infer: bool, followed: Option<PathBuf>) -> Result<Source> {
     // Every file's columns are those of the first that has any.
     let mut first: Option<(Vec<String>, Input)> = None;
     let mut full = Vec::new();
@@ -338,9 +391,19 @@ fn source(mut inputs: Vec<Input>, infer: bool) -> Result<Source> {
         fields.push(field(&name, column.ty()));
     }
     let row = NqlType::structure(fields.clone(), false);
+    let followed = followed.map(|path| {
+        let shape = Shape {
+            name: one.name.clone(),
+            fields: fields.clone(),
+            header: one.header,
+            delimiter: one.delimiter,
+        };
+        RecordLog { path, shape }
+    });
     let reader = CsvReader {
         inputs: full,
         fields,
+        followed,
     };
     Ok(Source::new(list(row), reader))
 }
@@ -348,18 +411,13 @@ fn source(mut inputs: Vec<Input>, infer: bool) -> Result<Source> {
 struct CsvReader {
     inputs: Vec<Input>,
     fields: Vec<FieldDef>,
+    followed: Option<RecordLog>,
 }
 
 impl CsvReader {
     fn row(input: &Input, fields: &[FieldDef], record: &csv::StringRecord) -> Value {
         let line = record.position().map_or(0, |p| p.line());
-        let values = fields.iter().zip(record).map(|(field, text)| {
-            value(&field.ty, text).unwrap_or_else(|problem| {
-                let message = format!("{}:{line}: {}: {problem}", input.name, field.name);
-                Value::Error(message.into())
-            })
-        });
-        Value::Struct(values.collect())
+        values(&format!("{}:{line}", input.name), fields, record)
     }
 }
 
@@ -405,6 +463,10 @@ impl Reader for CsvReader {
             row
         });
         Ok(Batches::from_rows(rows))
+    }
+
+    fn feed(&self) -> Option<Feed> {
+        self.followed.clone().map(follow::feed)
     }
 
     fn describe(&self, _request: &Request) -> String {

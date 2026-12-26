@@ -1163,6 +1163,7 @@ name = "nq"
 version = "0.1.0"
 dependencies = [
  "ctrlc",
+ "futures-executor",
  "indexmap",
  "nql",
  "nql-arrow",

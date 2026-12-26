@@ -9,6 +9,8 @@ use rdkafka::consumer::{BaseConsumer, Consumer};
 use rdkafka::error::{KafkaError, RDKafkaErrorCode};
 use rdkafka::ClientConfig;
 
+use crate::identity::{self, Answer};
+
 /// How long a broker is waited for.
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -40,6 +42,19 @@ impl Cluster {
         PackageError::new(format!("kafka {}: {error}", self.brokers))
     }
 
+    /// Why a client could not be made, without the value of the option it
+    /// names, which may be a password.
+    pub fn unmade(&self, error: KafkaError) -> PackageError {
+        let KafkaError::ClientConfig(_, why, name, value) = error else {
+            return self.failed(error);
+        };
+        let why = match value.is_empty() {
+            true => why,
+            false => why.replace(&value, "…"),
+        };
+        self.failed(format!("config '{name}': {why}"))
+    }
+
     /// A consumer that joins no group and reads what transactions committed.
     pub fn consumer(&self) -> Result<BaseConsumer> {
         self.consumer_at("read_committed", "100")
@@ -60,13 +75,22 @@ impl Cluster {
             .set("enable.partition.eof", "true")
             .set("auto.offset.reset", "error")
             .set("allow.auto.create.topics", "false");
-        options.create().map_err(|e| self.failed(e))
+        options.create().map_err(|e| self.unmade(e))
     }
 
     /// The numbers of the topic's partitions, in order.
     pub fn partitions(&self, consumer: &BaseConsumer, topic: &str) -> Result<Vec<i32>> {
+        self.partitions_within(consumer, topic, TIMEOUT)
+    }
+
+    pub fn partitions_within(
+        &self,
+        consumer: &BaseConsumer,
+        topic: &str,
+        wait: Duration,
+    ) -> Result<Vec<i32>> {
         let metadata = consumer
-            .fetch_metadata(Some(topic), TIMEOUT)
+            .fetch_metadata(Some(topic), wait)
             .map_err(|e| self.failed(e))?;
         let found = metadata.topics().iter().find(|t| t.name() == topic);
         let mut partitions: Vec<i32> = found
@@ -91,13 +115,32 @@ impl Cluster {
             .map_err(|e| self.failed(format!("{topic}[{partition}]: {e}")))
     }
 
-    /// Makes the topic where it is not there.
-    pub fn ensure_topic(&self, topic: &str, partitions: i32, compact: bool) -> Result<()> {
+    /// The id of a topic that is there, where the broker gives ids.
+    pub fn topic_id(&self, consumer: &BaseConsumer, topic: &str) -> Result<Option<String>> {
+        match identity::ask(consumer, topic, TIMEOUT) {
+            Answer::Is(id) => Ok(id),
+            Answer::Gone => Err(self.failed(format!("there is no topic '{topic}'"))),
+            Answer::Nothing => Err(self.failed(format!("{topic}: the broker does not answer"))),
+        }
+    }
+
+    /// Makes the topic where it is not there; with `forever`, one that keeps
+    /// every record.
+    pub fn ensure_topic(
+        &self,
+        topic: &str,
+        partitions: i32,
+        compact: bool,
+        forever: bool,
+    ) -> Result<()> {
         let admin: AdminClient<DefaultClientContext> =
-            self.options(&[]).create().map_err(|e| self.failed(e))?;
+            self.options(&[]).create().map_err(|e| self.unmade(e))?;
         let mut new = NewTopic::new(topic, partitions, TopicReplication::Fixed(-1));
         if compact {
             new = new.set("cleanup.policy", "compact");
+        }
+        if forever {
+            new = new.set("retention.ms", "-1").set("retention.bytes", "-1");
         }
         let options = AdminOptions::new().operation_timeout(Some(TIMEOUT));
         let made = futures_executor::block_on(admin.create_topics([&new], &options))

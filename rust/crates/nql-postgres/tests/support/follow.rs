@@ -97,6 +97,7 @@ fn apply(table: &Followed, held: &mut Held, change: &TableChange) {
                         }
                         put(held, Value::Struct(new));
                     }
+                    other => panic!("{other:?} of a database"),
                 }
             }
         }

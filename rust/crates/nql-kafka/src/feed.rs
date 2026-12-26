@@ -18,6 +18,17 @@ use crate::decode::Decode;
 use crate::tail::Tail;
 use crate::From;
 
+/// In a position, beside the offsets by partition: the topic's id.
+const TOPIC_ID: &str = "topic_id";
+
+/// Why what was read of a topic does not go with the one of its name now.
+pub(crate) fn made_again(topic: &str) -> String {
+    format!(
+        "{topic}: the topic was deleted and made again, so what was read of it is not in it: \
+         start again from the beginning"
+    )
+}
+
 #[derive(Clone)]
 pub(crate) struct TopicLog {
     pub cluster: Cluster,
@@ -57,7 +68,14 @@ impl TopicLog {
             Some(_) => return Err(self.cluster.failed("not a position of a topic")),
         };
         if let Some(object) = stored {
-            let known = |name: &str| partitions.iter().any(|p| p.to_string() == name);
+            if let Some(Value::Text(read)) = object.get(TOPIC_ID) {
+                let now = self.cluster.topic_id(consumer, topic)?;
+                if now.is_some_and(|now| *now != **read) {
+                    return Err(self.cluster.failed(made_again(topic)));
+                }
+            }
+            let known =
+                |name: &str| name == TOPIC_ID || partitions.iter().any(|p| p.to_string() == name);
             if let Some((name, _)) = object.iter().find(|(name, _)| !known(name)) {
                 return Err(self
                     .cluster
@@ -92,6 +110,7 @@ impl TopicLog {
 
     pub fn follow(&self, from: Option<&Value>, run: &Run) -> Result<TopicCommits> {
         let consumer = self.cluster.consumer()?;
+        let id = self.cluster.topic_id(&consumer, &self.decode.topic)?;
         let starts: Vec<(i32, i64)> = self
             .offsets(&consumer, from)?
             .into_iter()
@@ -100,13 +119,12 @@ impl TopicLog {
         let tail = Tail::new(
             self.cluster.clone(),
             &self.decode.topic,
+            id,
             consumer,
             &starts,
             run.clone(),
         )?;
         Ok(TopicCommits {
-            // From the start, the keys that are there can be known.
-            seen: from.is_none().then(HashSet::new),
             log: self.clone(),
             decoder: Decoder::default(),
             tail,
@@ -132,6 +150,15 @@ impl Log for TopicLog {
         Ok(Some(format!("{records} records")))
     }
 
+    fn shown(&self, from: &Value) -> Value {
+        let Value::Object(object) = from else {
+            return from.clone();
+        };
+        let offsets = object.iter().filter(|(name, _)| *name != TOPIC_ID);
+        let offsets = offsets.map(|(name, value)| (name.to_string(), value.clone()));
+        Value::Object(Arc::new(Object::from_pairs(offsets)))
+    }
+
     fn describe(&self) -> String {
         format!(
             "the topic {} of {}",
@@ -144,9 +171,6 @@ pub(crate) struct TopicCommits {
     log: TopicLog,
     decoder: Decoder,
     tail: Tail,
-    /// Of a table of change events: the keys of the rows that are there, where
-    /// known.
-    seen: Option<HashSet<Id>>,
     /// The partitions a commit has said are there.
     told: HashSet<i32>,
 }
@@ -157,7 +181,11 @@ impl TopicCommits {
             .tail
             .offsets()
             .map(|(id, at)| (id.to_string(), Value::Int(at)));
-        Value::Object(Arc::new(Object::from_pairs(offsets)))
+        let id = self
+            .tail
+            .topic_id()
+            .map(|id| (TOPIC_ID.to_string(), Value::Text(id.into())));
+        Value::Object(Arc::new(Object::from_pairs(offsets.chain(id))))
     }
 
     /// An append of no rows for each partition not yet heard of, so that one
@@ -197,14 +225,8 @@ impl TopicCommits {
         let mut rows = Vec::new();
         for record in records {
             match events.event(&mut self.decoder, record)? {
-                Event::Row(change) => match &mut self.seen {
-                    None => rows.push(change),
-                    Some(seen) => rows.extend(events.fit(change, seen)),
-                },
+                Event::Row(change) => rows.push(change),
                 Event::Clear => {
-                    if let Some(seen) = &mut self.seen {
-                        seen.clear();
-                    }
                     if !rows.is_empty() {
                         changes.push((0, TableChange::Rows(std::mem::take(&mut rows))));
                     }

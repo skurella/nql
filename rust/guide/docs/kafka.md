@@ -27,6 +27,11 @@ A topic read once gives every partition from its start to where it ends now, in 
 partition, offset. Followed, it gives new records as they come, the partition that is furthest
 behind first. No consumer group is joined: `nq` keeps its own positions.
 
+Records of one partition come in their order; records of several come in no order between them,
+once or followed. A list from a followed topic is therefore in the order of arrival, which
+another run may not repeat: `sort` by a field where the order matters, and give the source
+[event time](event-time.md) where it decides a result.
+
 A record that does not parse is an [error value](optional.md) in its place, which only fails a
 query that needs it. `?format=text` reads the text itself.
 
@@ -68,7 +73,9 @@ TLS and SASL need a build with the `kafka-ssl` feature.
 
 A [view](views.md) to a topic writes rows that only come as one record each. A result that
 changes is an **upsert topic**: one key per row, whose last record is the row, and a tombstone
-once the row is gone. `key` names the fields of the record's key.
+once the row is gone. `key` names the fields of the record's key, a JSON object. Without it a
+result whose rows have their own names, as a group's, is keyed by them: one field's value as it
+is (`info`), several as a JSON object.
 
 ```yaml
 # nq.yaml
@@ -98,6 +105,6 @@ $ nq 'it.{key, value}' 'kafka://localhost:9092/levels?record=true' -t ndjson
 ```
 
 Each change and the positions of the sources are one transaction, so a reader that reads only
-committed records sees every change once. The positions are in the topic `nq-positions`. A
+committed records sees every change once. Each view's positions are in a topic of its own, `nq-positions.` and the view's name. A
 second replica of the same `name` (by default `nq.` and the topic) stops the first. `format:
 debezium` writes change events, and `format: changes` the lines of a [log](change-logs.md).

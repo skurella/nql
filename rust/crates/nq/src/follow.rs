@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use nql::change::{apply, Held};
 use nql::package::{Options, Run};
-use nql::session::Prepared;
+use nql::session::{Prepared, NOTHING_TO_FOLLOW};
 
 use crate::args::{Args, Format};
 use crate::config::Place;
@@ -48,9 +48,7 @@ pub fn follow(
     run: &Run,
 ) -> Result<()> {
     if !prepared.can_change() {
-        return Err(Failure::wrong(
-            "nothing this query reads can change: there is nothing to follow",
-        ));
+        return Err(Failure::wrong(NOTHING_TO_FOLLOW));
     }
     if let Some(target) = place(workspace, args)? {
         let every = match &args.every {
@@ -99,7 +97,7 @@ pub fn follow(
     );
     if rows && prepared.rows_only_come() {
         let format = args.format.unwrap_or(Format::Ndjson);
-        let mut following = prepared.follow_changes(run.clone())?;
+        let mut following = prepared.follow_replica(run.clone())?;
         let printed = output::print_followed(prepared, &mut following, format, paint);
         SetAside::default().say(prepared.set_aside());
         return match printed {

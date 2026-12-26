@@ -256,6 +256,10 @@ impl View {
             };
             state.before = state.value.clone();
         }
+        // The bulk path takes no rows on top of an error.
+        if self.is_error() || self.pending.is_some() {
+            self.without_bulk();
+        }
         self.steps = 1;
         Ok(())
     }

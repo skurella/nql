@@ -16,6 +16,7 @@ use crate::client::{passing, Cluster, TIMEOUT};
 use crate::debezium::{key_names, Envelopes, Event};
 use crate::decode::{Decode, Format};
 use crate::feed::TopicLog;
+use crate::tail::Tail;
 use crate::{Fields, From, Place};
 
 /// How long a wait goes on before the run is asked whether it is cancelled.
@@ -48,12 +49,16 @@ pub(crate) fn open(options: ReadOptions, context: &Context) -> Result<Source> {
     let ty = |text: &str| (context.parse_type)(text);
     let dynamic = primitive(&PrimitiveType::new("dynamic"));
     let text = primitive(&PrimitiveType::new("text"));
-    let value = match (format, &options.ty) {
-        (Format::Changes, _) => {
-            return Err(fail(
-                "'changes' is only written; read the topic as text into changes:-",
-            ))
+    if format == Format::Changes {
+        // The stream's header says the type, and it is read whole.
+        let others = options.ty.is_some() || options.record || options.key.is_some();
+        if others || options.from == From::Latest {
+            return Err(fail("'changes' takes no 'type', 'record', 'key' or 'from'"));
         }
+        return crate::changes::open(cluster, topic, context);
+    }
+    let value = match (format, &options.ty) {
+        (Format::Changes, _) => unreachable!("opened above"),
         (Format::Text, None) => text.clone(),
         (Format::Text, Some(written)) => {
             let given = ty(written)?;
@@ -322,46 +327,75 @@ impl Reader for TopicReader {
     }
 }
 
-/// The table the change events give, its rows in the order of their keys.
+/// The table the change events give, its rows in the order of their keys. The
+/// records are taken as a follower takes them, the oldest first whatever the
+/// partition, so that the two agree.
 fn table(log: &TopicLog, events: &Envelopes, run: &Run) -> Result<Vec<Value>> {
-    let key_of = |row: &Value| events.key_of(row);
-    let mut rows = BTreeMap::new();
+    let mut rows: BTreeMap<Id, Value> = BTreeMap::new();
     let mut decoder = Decoder::default();
-    let mut scan = Scan::new(log, run)?;
+    let consumer = log.cluster.consumer()?;
+    let found = log.offsets(&consumer, None)?;
+    let ends: BTreeMap<i32, i64> = found.iter().map(|&(id, _, end)| (id, end)).collect();
+    let starts: Vec<(i32, i64)> = found.iter().map(|&(id, at, _)| (id, at)).collect();
+    let topic = &log.decode.topic;
+    let id = log.cluster.topic_id(&consumer, topic)?;
+    let mut tail = Tail::new(
+        log.cluster.clone(),
+        topic,
+        id,
+        consumer,
+        &starts,
+        run.clone(),
+    )?;
     loop {
-        let records = scan.records()?;
-        if records.is_empty() {
+        let done = tail
+            .offsets()
+            .all(|(part, next)| ends.get(&part).is_none_or(|end| next >= *end));
+        if done || tail.caught_up() {
             return Ok(rows.into_values().collect());
         }
-        for record in &records {
+        let Some((part, records)) = tail.take(SLICE, BATCH_ROWS)? else {
+            continue;
+        };
+        // What came after the read began is not of it.
+        let end = ends.get(&part).copied().unwrap_or(0);
+        for record in records.iter().filter(|r| r.offset() < end) {
             match events.event(&mut decoder, record)? {
-                Event::Row(RowChange::Insert(row)) => {
-                    rows.insert(key_of(&row), row);
-                }
-                Event::Row(RowChange::Update {
-                    before,
-                    mut after,
-                    unchanged,
-                }) => {
-                    let key = before.as_ref().map(key_of);
-                    let old = rows.remove(&key.unwrap_or_else(|| key_of(&after)));
-                    // What was not sent is as the row had it.
-                    if let Value::Struct(fields) = &mut after {
-                        for place in unchanged {
-                            fields[place] = match &old {
-                                Some(Value::Struct(old)) => old[place].clone(),
-                                _ => Value::Error("not sent by the source".into()),
-                            };
-                        }
-                    }
-                    rows.insert(key_of(&after), after);
-                }
-                Event::Row(RowChange::Delete(row)) => {
-                    rows.remove(&key_of(&row));
-                }
+                Event::Row(change) => put(&mut rows, events, change),
                 Event::Clear => rows.clear(),
                 Event::Nothing => {}
             }
         }
+    }
+}
+
+/// Makes the change of one event.
+fn put(rows: &mut BTreeMap<Id, Value>, events: &Envelopes, change: RowChange) {
+    match change {
+        RowChange::Put {
+            before,
+            mut after,
+            unchanged,
+        } => {
+            let new = events.key_of(&after);
+            let old = before.as_ref().map(|row| events.key_of(row));
+            let moved = old.filter(|old| *old != new);
+            let moved = moved.and_then(|old| rows.remove(&old));
+            let kept = moved.or_else(|| rows.remove(&new));
+            // What was not sent is as the row had it.
+            if let Value::Struct(fields) = &mut after {
+                for place in unchanged {
+                    fields[place] = match &kept {
+                        Some(Value::Struct(kept)) => kept[place].clone(),
+                        _ => Value::Error("not sent by the source".into()),
+                    };
+                }
+            }
+            rows.insert(new, after);
+        }
+        RowChange::Discard(row) => {
+            rows.remove(&events.key_of(&row));
+        }
+        other => unreachable!("an event puts or discards, not {other:?}"),
     }
 }

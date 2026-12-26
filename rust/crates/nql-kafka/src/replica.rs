@@ -1,9 +1,11 @@
 //! A value kept current in a topic, exactly once.
 //!
 //! Each change and the positions it brings the value up to are one transaction:
-//! the records, and the positions under the replica's name in the compacted
-//! topic `nq-positions`. The name is also the transactional id, so starting a
-//! replica stops an older one of the name from committing.
+//! the records, and the positions in a compacted topic of the replica's own,
+//! `nq-positions.NAME`. The name is also the transactional id, so starting a
+//! replica stops an older one of the name from committing. Only its own
+//! transactions are in that topic: one that another replica left open would
+//! hide what is committed after it, for minutes.
 //!
 //! Rows that only come are records of their own. A value that changes is an
 //! upsert topic: one key per row, its latest value, a tombstone once the row is
@@ -31,11 +33,33 @@ use crate::client::Cluster;
 use crate::debezium::envelope;
 use crate::decode::Format;
 use crate::progress::{contents, each, Sender};
-use crate::write::{rows_of, RecordKey};
+use crate::write::{bare_key, rows_of, told_apart, RecordKey};
 use crate::{written, Fields, Place};
 
-/// Where replicas keep their positions.
-const POSITIONS: &str = "nq-positions";
+/// What begins the topic of a replica's positions.
+const POSITIONS: &str = "nq-positions.";
+/// The longest name a topic can have.
+const LONGEST: usize = 249;
+
+/// The topic that holds the positions of the replica `name`: its name, or
+/// where that cannot name a topic, what of it can, and a hash of it all.
+fn positions_of(name: &str) -> String {
+    let legal = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
+    let room = LONGEST - POSITIONS.len();
+    if name.chars().all(legal) && name.len() <= room {
+        return format!("{POSITIONS}{name}");
+    }
+    // FNV-1a.
+    let hash = name.bytes().fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    let kept: String = name
+        .chars()
+        .map(|c| if legal(c) { c } else { '_' })
+        .take(room - 17)
+        .collect();
+    format!("{POSITIONS}{kept}-{hash:016x}")
+}
 
 #[derive(Deserialize)]
 pub(crate) struct KeepOptions {
@@ -62,6 +86,8 @@ pub(crate) struct TopicReplica {
 
 pub(crate) struct Open {
     pub sender: Sender,
+    /// The id of the topic written, where the broker gives ids.
+    topic_id: Option<String>,
     ty: NqlType,
     pub list: bool,
     pub row: NqlType,
@@ -137,12 +163,14 @@ impl TopicReplica {
         };
         // A tuple, as a partition and an offset, is written as a list; of one
         // part, as a group's key, as that part.
-        let key = match key {
-            Value::Struct(mut parts) if parts.len() == 1 => parts.remove(0),
-            Value::Struct(parts) => Value::List(parts),
-            one => one,
-        };
-        to_json(&dynamic(), &key, Style::Compact).into_bytes()
+        match key {
+            Value::Struct(mut parts) if parts.len() == 1 => bare_key(&parts.remove(0), &dynamic()),
+            Value::Struct(parts) => {
+                let parts = told_apart(&Value::List(parts));
+                to_json(&dynamic(), &parts, Style::Compact).into_bytes()
+            }
+            one => bare_key(&one, &dynamic()),
+        }
     }
 
     /// Writes the record of a row, or its removal.
@@ -193,12 +221,15 @@ impl TopicReplica {
             ("type", Value::Text(type_syntax(&open.ty).into())),
             ("at", at.clone()),
         ];
+        if let Some(id) = &open.topic_id {
+            stored.push(("topic_id", Value::Text(id.as_str().into())));
+        }
         if let Mode::Changes(encoder) = &open.mode {
             stored.push(("next", Value::Int(encoder.next_number() as i64)));
         }
         let stored = to_json(&dynamic(), &object(stored), Style::Compact);
         let (key, value) = (Some(name.as_bytes()), Some(stored.as_bytes()));
-        open.sender.send(POSITIONS, None, key, value)?;
+        open.sender.send(&positions_of(&name), None, key, value)?;
         open.sender.commit()?;
         open.at = at.clone();
         Ok(())
@@ -237,7 +268,13 @@ impl TopicReplica {
 
     /// Writes the rows a change brings, where rows only come.
     fn append(&mut self, change: &Change) -> Result<()> {
-        let refused = || PackageError::new("kafka: rows that only come have changed");
+        let refused = || {
+            PackageError::new(
+                "kafka: rows came before rows already written, as of a topic read that got \
+                 another partition, and the query needs where its list ends: start the view again \
+                 (--rebuild)",
+            )
+        };
         let Change::List(list) = change else {
             return Err(refused());
         };
@@ -313,21 +350,32 @@ impl Replica for TopicReplica {
         let changes = self.format == Format::Changes;
         let append = shape.grows && list && !changes;
 
-        // What makes a record's key: the option, else what names a row.
-        let names = self.key.clone().or_else(|| shape.key.clone());
-        let names = names.filter(|_| list && !changes);
-        let names = names.filter(|_| !append || self.key.is_some());
-        let key = names.map(|n| RecordKey::new(&row, &n)).transpose()?;
+        // What makes a record's key: the option, else what names a row where
+        // rows change.
+        let key = match (&self.key, &shape.key) {
+            _ if !list || changes => None,
+            (Some(names), _) => Some(RecordKey::new(&row, names)?),
+            (None, Some(names)) if !append => Some(match self.format {
+                // A Debezium key is an object.
+                Format::Debezium => RecordKey::new(&row, names)?,
+                _ => RecordKey::named(&row, names)?,
+            }),
+            (None, _) => None,
+        };
 
         // Stops an older replica of this name before reading what it wrote.
         let sender = Sender::new(&self.cluster, Some(&self.name))?;
         let upsert = !append && !changes;
+        let partitions = if changes { 1 } else { self.partitions };
         self.cluster
-            .ensure_topic(&self.topic, self.partitions, upsert)?;
-        self.cluster.ensure_topic(POSITIONS, 1, true)?;
-        let stored = contents(&self.cluster, POSITIONS)?.remove(self.name.as_bytes());
+            .ensure_topic(&self.topic, partitions, upsert, changes)?;
+        let positions = positions_of(&self.name);
+        self.cluster.ensure_topic(&positions, 1, true, false)?;
+        let stored = contents(&self.cluster, &positions)?.remove(self.name.as_bytes());
+        let consumer = self.cluster.consumer()?;
+        let topic_id = self.cluster.topic_id(&consumer, &self.topic)?;
         let stored = stored.map(|bytes| {
-            let stored = Decoder::default().decode(&bytes, &dynamic(), POSITIONS);
+            let stored = Decoder::default().decode(&bytes, &dynamic(), &positions);
             match stored {
                 Ok(Value::Object(stored)) => Ok(stored),
                 _ => Err(self.cluster.failed("positions that cannot be read")),
@@ -346,8 +394,14 @@ impl Replica for TopicReplica {
                     self.name
                 )));
             }
-            at = stored.get("at").cloned();
-            next = stored.get("next").cloned();
+            // Of a topic that was made again, nothing is there to go on from.
+            let was = stored.get("topic_id");
+            let made_again = matches!((was, &topic_id), (Some(Value::Text(was)), Some(now))
+                if **was != **now);
+            if !made_again {
+                at = stored.get("at").cloned();
+                next = stored.get("next").cloned();
+            }
         }
 
         let mode = if changes {
@@ -372,6 +426,7 @@ impl Replica for TopicReplica {
         };
         self.open = Some(Open {
             sender,
+            topic_id,
             ty: shape.ty.clone(),
             list,
             row,

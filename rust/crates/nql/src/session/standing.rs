@@ -1,6 +1,7 @@
 //! What following a query takes, in the query's own words: the data behind
 //! `explain --follow`.
 
+use super::NOTHING_TO_FOLLOW;
 use super::{session_error, Error, Prepared};
 use crate::error::{ErrorKind, NqlError};
 use crate::maintain::{Finality, Gives, Growth};
@@ -19,8 +20,6 @@ pub struct Standing {
     pub again: Vec<Span>,
     pub sources: Vec<Source>,
     pub final_rows: FinalRows,
-    /// Whether a source of it says when its rows happened.
-    pub timed: bool,
 }
 
 /// When the rows of a followed query's result are final.
@@ -90,15 +89,15 @@ pub struct Source {
     /// Rows only come, each after those there are.
     pub grows: bool,
     pub keeps_rows: bool,
+    /// A field says when each of its rows happened.
+    pub timed: bool,
 }
 
 impl Prepared {
     /// What `follow` does with this query.
     pub fn standing(&self) -> Result<Standing, Error> {
         if !self.can_change() {
-            return Err(session_error(
-                "nothing this query reads can change: there is nothing to follow",
-            ));
+            return Err(session_error(NOTHING_TO_FOLLOW));
         }
         let view = self.view(false)?;
         let explained = view.explain();
@@ -120,18 +119,20 @@ impl Prepared {
                 keeps.push(one);
             }
         }
-        let feeds: Vec<_> = view.sources().map(|source| source.feed.cloned()).collect();
-        let timed = view.sources().any(|s| s.reader.event_time().is_some());
+        let feeds: Vec<_> = view
+            .sources()
+            .map(|source| (source.feed.cloned(), source.reader.event_time().is_some()))
+            .collect();
         let sources = explained.sources.into_iter().zip(feeds);
-        let sources = sources.map(|((name, changes, keeps_rows), feed)| Source {
+        let sources = sources.map(|((name, changes, keeps_rows), (feed, timed))| Source {
             name,
             grows: feed.as_ref().is_some_and(|feed| feed.grows),
             follows: feed.filter(|_| changes).map(|feed| feed.names),
             keeps_rows,
+            timed,
         });
         Ok(Standing {
             final_rows: self.final_rows()?,
-            timed,
             gives: explained.gives,
             keeps,
             again: explained.again.into_iter().filter_map(span).collect(),

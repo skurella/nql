@@ -45,7 +45,7 @@ impl Decode {
                 field("value", optional(self.value.clone())),
                 field("partition", named("int")),
                 field("offset", named("int")),
-                field("time", optional(named("timestamp"))),
+                field("time", named("timestamp")),
                 field("headers", list(NqlType::structure(header, false))),
             ],
             false,
@@ -70,7 +70,12 @@ impl Decode {
             None => Value::Null,
             Some(bytes) => self.parse(decoder, bytes, &self.value, &at),
         };
-        let time = record.timestamp().to_millis().map(Timestamp::from_millis);
+        // Never null, so that it can be the `event_time`: every record has one
+        // since Kafka 0.10, and one without is an error where the query reads it.
+        let time = match record.timestamp().to_millis() {
+            Some(millis) => Value::Timestamp(Timestamp::from_millis(millis)),
+            None => Value::Error(format!("{at}: a record without a time").into()),
+        };
         let headers = record.headers().into_iter().flat_map(|headers| {
             headers.iter().map(|header| {
                 let value = match header.value {
@@ -85,7 +90,7 @@ impl Decode {
             value,
             Value::Int(i64::from(record.partition())),
             Value::Int(record.offset()),
-            time.map_or(Value::Null, Value::Timestamp),
+            time,
             Value::List(headers.collect()),
         ])
     }

@@ -253,3 +253,19 @@ fn any_text_in_backticks_is_a_name() {
     let (_, ty, err) = directory.nq(&["it.{`order id`}", "o.ndjson?infer=true", "--type"], "");
     assert_eq!(ty, "list({`order id`: int})\n", "{err}");
 }
+
+/// A view's file may be in a directory that is not there yet; one `-o` names
+/// may not.
+#[test]
+fn a_view_makes_the_directory_of_its_file() {
+    let configuration = "sources:\n  a: a.json\nviews:\n  v: {query: a, to: out/deep/v.json}\n";
+    let directory = Directory::new("made", &[("nq.yaml", configuration), ("a.json", "[1]")]);
+    let (code, _, error) = directory.nq(&["run", "--once"], "");
+    assert_eq!(code, 0, "{error}");
+    let made = error.matches("v: made the directory").count();
+    assert_eq!(made, 1, "{error}");
+    let (_, _, again) = directory.nq(&["run", "--once"], "");
+    assert!(!again.contains("made the directory"), "{again}");
+    let (code, _, error) = directory.nq(&["a", "-o", "nope/a.json"], "");
+    assert!(code != 0 && error.contains("nope/a.json"), "{error}");
+}

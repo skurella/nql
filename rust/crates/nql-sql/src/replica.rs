@@ -1,9 +1,10 @@
 //! A table kept equal to a value: what the writers of Postgres and SQLite
 //! share.
 //!
-//! Each row is found by the bytes of its id, held in the column [`ID`], or for
-//! a long id by a hash of them; a key, where one is given, is only a unique
-//! index. The table `nq_positions` holds
+//! Where a row's id is made of its own columns, those are the primary key.
+//! Elsewhere each row is found by the bytes of its id, held in the column
+//! [`ID`], or for a long id by a hash of them, and a key that is given is only
+//! a unique index. The table `nq_positions` holds
 //! the positions the value is at and a number that each commit counts up, so
 //! that two processes cannot keep one table.
 //!
@@ -43,11 +44,25 @@ fn stored_id(id: &Key) -> Vec<u8> {
     stored
 }
 
+/// The values the key columns of a keyed table have in the row of id `id`.
+pub fn key_values(id: &[u8]) -> Result<Vec<Value>> {
+    let key = Key::from_bytes(id).ok_or_else(|| PackageError::new("an id that is no key"))?;
+    let mut parts = key.decode();
+    // A group's id is one struct of its key's values.
+    if let [Value::Struct(values)] = parts.as_mut_slice() {
+        return Ok(std::mem::take(values));
+    }
+    Ok(parts)
+}
+
 /// The columns of a kept table, and those of its key.
 #[derive(Clone, Debug)]
 pub struct KeptTable {
     pub columns: Vec<(String, NqlType)>,
     pub key: Vec<usize>,
+    /// The key is what a row's id is made of, in the id's order: it is the
+    /// primary key, and there is no column [`ID`].
+    pub keyed: bool,
 }
 
 /// What there is where the table is to be.
@@ -66,6 +81,14 @@ pub enum Found {
 pub struct Row {
     pub id: Vec<u8>,
     pub cells: Vec<Value>,
+}
+
+impl Writes {
+    /// The rows these write or take away, where the table is not cleared.
+    pub fn rows(&self) -> u64 {
+        let updated = self.update.iter().map(|u| u.rows.len()).sum::<usize>();
+        (self.delete.len() + updated + self.insert.len()) as u64
+    }
 }
 
 /// Rows of which the same columns change.
@@ -98,13 +121,34 @@ pub struct Kept<'a> {
     pub writes: Writes,
 }
 
+impl Kept<'_> {
+    /// All rows of a table that is there are written anew, so what changed is
+    /// seen only by comparing it with what it held.
+    pub fn rewrites(&self) -> bool {
+        self.writes.clear && !self.create
+    }
+}
+
+/// How many rows of `target` differ from the copy `old` taken before they were
+/// written: those new or changed, and those gone, told by the columns `key`.
+pub fn changed_rows(target: &str, old: &str, key: &[String]) -> String {
+    let same: Vec<String> = key.iter().map(|c| format!("n.{c} = o.{c}")).collect();
+    format!(
+        "SELECT (SELECT count(*) FROM (SELECT * FROM {target} EXCEPT SELECT * FROM {old}) AS a) \
+         + (SELECT count(*) FROM {old} AS o WHERE NOT EXISTS \
+         (SELECT 1 FROM {target} AS n WHERE {}))",
+        same.join(" AND ")
+    )
+}
+
 /// A database that can hold a kept table.
 pub trait Store: Send {
     fn look(&mut self, table: &KeptTable) -> Result<Found>;
 
-    /// Moves `nq_positions` on and writes, all in one transaction. Fails where
-    /// the number is not `from`: another process keeps the table.
-    fn commit(&mut self, kept: &Kept) -> Result<()>;
+    /// Moves `nq_positions` on and writes, all in one transaction; the rows
+    /// that changed. Fails where the number is not `from`: another process
+    /// keeps the table.
+    fn commit(&mut self, kept: &Kept) -> Result<u64>;
 
     /// The table's own name.
     fn table(&self) -> &str;
@@ -131,6 +175,7 @@ pub struct TableReplica<S> {
     store: S,
     key: Vec<String>,
     replace: bool,
+    rebuild: bool,
     state: Option<State>,
 }
 
@@ -156,6 +201,7 @@ impl<S: Store> TableReplica<S> {
             store,
             key,
             replace,
+            rebuild: false,
             state: None,
         }
     }
@@ -164,7 +210,6 @@ impl<S: Store> TableReplica<S> {
         let state = self.state.as_mut().expect("begin was called");
         let dynamic = primitive(&PrimitiveType::new("dynamic"));
         let at = json_text(at, &dynamic).map_err(PackageError)?;
-        let rows = writes.insert.len() + writes.update.iter().map(|u| u.rows.len()).sum::<usize>();
         let clear = writes.clear;
         let kept = Kept {
             table: &state.table,
@@ -173,13 +218,13 @@ impl<S: Store> TableReplica<S> {
             create: state.create,
             writes,
         };
-        self.store.commit(&kept)?;
+        let rows = self.store.commit(&kept)?;
 
         // What is held follows what is written.
         state.n = Some(state.n.map_or(1, |n| n + 1));
         state.create = false;
         state.whole = true;
-        state.written += rows as u64;
+        state.written += rows;
         if clear {
             state.held.clear();
         }
@@ -221,6 +266,14 @@ impl State {
             Held::Struct(fields) => Ok(fields.iter().collect()),
             // A null struct is a row of nulls.
             _ => Ok(vec![row; self.table.columns.len()]),
+        }
+    }
+
+    /// What the store finds a row of the id `id` by.
+    fn found_by(&self, id: &Key) -> Vec<u8> {
+        match self.table.keyed {
+            true => id.as_bytes().to_vec(),
+            false => stored_id(id),
         }
     }
 
@@ -298,7 +351,7 @@ impl State {
         match value {
             Held::List(rows) if self.list => {
                 for (id, _, row) in rows.iter() {
-                    self.insert(&stored_id(&id), row, out)?;
+                    self.insert(&self.found_by(&id), row, out)?;
                 }
                 Ok(())
             }
@@ -320,7 +373,7 @@ impl State {
             Change::Set(value) => self.whole(value, out),
             Change::List(list) => {
                 for (id, entry) in list.entries() {
-                    let id = &stored_id(id);
+                    let id = &self.found_by(id);
                     match entry {
                         Entry::Insert { value, .. } => self.insert(id, value, out)?,
                         Entry::Update {
@@ -356,6 +409,33 @@ impl Gathered {
     }
 }
 
+/// Whether the columns at `key`, what an id is made of, can be the primary
+/// key: each is a plain value that is always there, and a key that is `given`
+/// names the same ones.
+fn keys_rows(columns: &[(String, NqlType)], key: &[usize], given: &[usize]) -> bool {
+    let plain = |&place: &usize| {
+        let ty = &columns[place].1;
+        let domain = ty.kind.as_primitive().map(|p| p.domain());
+        let exact = matches!(
+            domain,
+            Some(
+                Domain::Bool
+                    | Domain::Integer { .. }
+                    | Domain::Text { .. }
+                    | Domain::Bytes { .. }
+                    | Domain::Date
+                    | Domain::Timestamp { .. }
+            )
+        );
+        exact && !ty.optional
+    };
+    let mut sorted = (key.to_vec(), given.to_vec());
+    sorted.0.sort_unstable();
+    sorted.1.sort_unstable();
+    let agrees = given.is_empty() || sorted.0 == sorted.1;
+    !key.is_empty() && agrees && key.iter().all(plain)
+}
+
 /// The places of the columns with nested values, which are not read back.
 fn nested(columns: &[(String, NqlType)]) -> Vec<usize> {
     let is_nested = |ty: &NqlType| {
@@ -370,6 +450,10 @@ fn nested(columns: &[(String, NqlType)]) -> Vec<usize> {
 impl<S: Store> Replica for TableReplica<S> {
     fn holds_positions(&self, shape: &Shape) -> bool {
         ResultShape::new(&shape.ty).is_ok_and(|result| nested(&result.columns).is_empty())
+    }
+
+    fn rebuild(&mut self) {
+        self.rebuild = true;
     }
 
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>> {
@@ -388,20 +472,35 @@ impl<S: Store> Replica for TableReplica<S> {
             Kind::List(list) => (&*list.item, true),
             _ => (&shape.ty, false),
         };
-        let names = shape.key.as_ref().unwrap_or(&self.key);
-        let key = names
-            .iter()
-            .map(|name| {
-                let place = columns.iter().position(|c| c.0 == *name);
-                place.ok_or_else(|| PackageError(format!("the key has no column '{name}'")))
-            })
-            .collect::<Result<_>>()?;
+        let places = |names: &[String]| -> Result<Vec<usize>> {
+            let place = |name: &String| {
+                let found = columns.iter().position(|c| c.0 == *name);
+                found.ok_or_else(|| PackageError(format!("the key has no column '{name}'")))
+            };
+            names.iter().map(place).collect()
+        };
+        let given = places(&self.key)?;
+        let carried = match (&shape.key, list) {
+            (Some(names), true) => Some(places(names)?),
+            _ => None,
+        };
+        let carried = carried.filter(|key| keys_rows(&columns, key, &given));
+        let (key, keyed) = match carried {
+            Some(key) => (key, true),
+            None => (given, false),
+        };
         let nested = nested(&columns);
-        let table = KeptTable { columns, key };
+        let table = KeptTable {
+            columns,
+            key,
+            keyed,
+        };
         let (n, create, at) = match self.store.look(&table)? {
             Found::Missing { n } => (n, true, None),
             Found::Ours { n, at } => (Some(n), false, at),
             Found::Other { n, .. } if self.replace => (n, true, None),
+            // `nq_positions` has a row for a table nq made.
+            Found::Other { n: Some(n), .. } if self.rebuild => (Some(n), true, None),
             Found::Other { why, .. } => {
                 return Err(PackageError(format!(
                     "the table {} {why}: give the option `replace: true` to drop it and make it \
