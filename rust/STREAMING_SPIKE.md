@@ -293,6 +293,37 @@ Two things to settle in the language, not done here. Both were met while writing
 - **`xs.{…}[cond]` filters inside each row, not the list.** `(xs.{…})[cond]` is what is nearly always meant. NQL says so in an error where a
   row is a struct, and it is still the first thing one writes.
 
+## Measurements
+
+In full, with how they were taken, in [measurements.md](streaming-research/measurements.md). Four shared cores at 2.3 GHz, so differences under
+1.5x are noise. The question that matters is whether the work for a change grows with the change or with the data.
+
+CPU time of one changed row, the median in µs:
+
+| Query | 1,000 rows | 1,000,000 rows | the query run again at 1,000,000 |
+| --- | --- | --- | --- |
+| a filter | 18 | 27 | 1.1 s |
+| each customer with their orders and a sum; an order is added | 67 | 115 | 2.2 s |
+| one order deep in one very large document | 40 | 51 | 1.0 s |
+| `group` with a count and a sum, 100 groups | 52 | 71 | 1.6 s |
+| top 10; one of the ten leaves | 26 | 103 | 0.5 s |
+| `max`; the largest goes | 6 | 9 | 0.3 s |
+| orders with their payments, two logs; a payment comes | 33 | 70 | 3.7 s |
+| **each row's share of the total** | 3,800 | 8,750,000 | 1.1 s |
+| **`join(names, ",")` per group**, 100 groups | 60 | 81,000 | 1.7 s |
+
+- **Mostly it grows with the change.** The two in bold do not: a share of a total changes every row, and is then slower than running the query
+  again; `join` has no rule of its own, so its whole group is joined again.
+- **The first run costs 2 to 8 times a single run,** since it builds what later changes look up. Where rows only come and nothing is kept, it is run as
+  columns and costs about the same.
+- **Memory:** nothing for a filter or projection of a log; the open windows for final rows; else 100 to 135 bytes for each row in each table it is in,
+  up to 542 MB for two logs of a million rows joined.
+- **Final rows, a million lines piped in, per-minute windows:** 2.2 to 2.6 s of CPU against 2.0 to 2.6 s for the single run, with 35 MB against 1,068 MB.
+- **End to end,** Postgres to a view to a Kafka topic to a second process: median 50 ms, worst 271 ms, on a loaded machine.
+- **Sources:** a million Kafka records counted in 2.9 s; 143,000 to 322,000 changes a second from the Postgres log.
+- **Saved state:** a million entries are 166 MB in SQLite and load in 4.4 s; a commit of 1,000 takes 67 ms.
+- **Single runs gained** from the rewrites that following needed: a filter by equality over a repeated list went from 7.6 s to 11 ms, a share of a total from 3.1 s to 5.8 ms.
+
 ## Bugs found in existing code
 
 | Bug | State |
@@ -308,7 +339,8 @@ Two things to settle in the language, not done here. Both were met while writing
 ## Known gaps
 
 - **The first run over a table or a join goes row by row,** not through columns: only rows that come and need not be kept do.
-- **`recurse`** and functions without a rule are computed again whole for each touched row. Right, and as slow as a single run.
+- **A value that every row uses,** such as a total, is applied row by row when it changes. It should be one column operation.
+- **`recurse`**, `join` and functions without a rule are computed again whole for each touched row. Right, and as slow as a single run.
 - **Final rows** are given by the whole row: a nested `group` or `sort` inside a row that is still open waits with it.
 - **Kafka** over TLS and with Avro or a schema registry is untested; only a local broker was tried.
 - **A topic or file of changes grows without end.** Nothing rewrites it from a new whole value.
