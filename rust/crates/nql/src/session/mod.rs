@@ -156,13 +156,13 @@ impl Session {
         Ok(())
     }
 
-    pub fn bind(&mut self, name: &str, source: Source) {
-        self.catalog_mut().register_source(name, source);
+    pub fn bind(&mut self, name: &str, source: impl Into<Source>) {
+        self.catalog_mut().register_source(name, source.into());
     }
 
     /// Makes `source` the input: `it`, and where it is one struct, its fields
     /// and links as names too.
-    pub fn bind_input(&mut self, source: Source) {
+    pub fn bind_input(&mut self, source: impl Into<Source>) {
         self.bind(INPUT, source);
         self.catalog_mut().set_input(INPUT);
     }
