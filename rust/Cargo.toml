@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/nql", "crates/nql-cli", "crates/nql-wasm"]
+members = ["crates/*"]
 
 [workspace.package]
 edition = "2021"
@@ -16,3 +16,7 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# Smaller and faster to link; backtraces still have lines.
+[profile.dev]
+debug = "line-tables-only"
