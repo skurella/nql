@@ -6,6 +6,7 @@ use nql::package::prelude::*;
 use nql::types::decimal::Decimal;
 use nql::types::domain::text_form;
 use nql::types::element::Kind;
+use nql::types::time::Timestamp;
 use nql_sql::{json_text, quote, Mode, ResultShape};
 use rusqlite::params_from_iter;
 use rusqlite::types::Value as SqlValue;
@@ -113,6 +114,13 @@ fn cell(value: Value, ty: &NqlType) -> std::result::Result<SqlValue, String> {
         },
         Value::Text(text) => SqlValue::Text(text.to_string()),
         Value::Bytes(bytes) => SqlValue::Blob(bytes.to_vec()),
+        // SQLite's date functions, and the reader, have four digits of a year.
+        Value::Date(days) if !(0..=9999).contains(&Timestamp::from_date(days).year()) => {
+            return Err("SQLite has dates of the years 0000 to 9999".to_string())
+        }
+        Value::Timestamp(t) if !(0..=9999).contains(&t.year()) => {
+            return Err("SQLite has dates of the years 0000 to 9999".to_string())
+        }
         value @ (Value::Date(_) | Value::Timestamp(_) | Value::Type(_)) => {
             SqlValue::Text(text_form(&value, domain))
         }

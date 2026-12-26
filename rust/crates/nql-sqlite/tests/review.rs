@@ -241,3 +241,37 @@ fn guards_are_of_the_error_values() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// SQLite's dates are of the years 0000 to 9999; others would read as errors.
+#[test]
+fn the_writer_refuses_dates_that_sqlite_has_not() {
+    let path = file("years", "");
+    let write = |table: &str, ty: &str, value: Value| {
+        let options = Options::at(path.to_str().unwrap()).with("table", table);
+        let mut writer = nql_sqlite::package().create(options).unwrap();
+        let written = writer
+            .begin(&list(primitive(&PrimitiveType::new(ty))))
+            .and_then(|()| writer.write(vec![value]))
+            .and_then(|()| writer.finish());
+        writer.abort();
+        written.map_or_else(|e| e.0, |_| "written".to_string())
+    };
+    let day = |text: &str| Value::Date(nql::types::time::parse_date(text).unwrap());
+    let midnight = |text: &str| {
+        let date = nql::types::time::parse_date(text).unwrap();
+        Value::Timestamp(nql::types::time::Timestamp::from_date(date))
+    };
+    assert_eq!(write("a", "date", day("0000-01-01")), "written");
+    assert_eq!(write("b", "timestamp", midnight("9999-12-31")), "written");
+    for (i, text) in ["10000-01-01", "-0001-12-31"].iter().enumerate() {
+        let text = if i == 0 {
+            format!("+{text}")
+        } else {
+            text.to_string()
+        };
+        let found = write("c", "date", day(&text));
+        assert!(found.contains("0000 to 9999"), "{found}");
+        let found = write("d", "timestamp", midnight(&text));
+        assert!(found.contains("0000 to 9999"), "{found}");
+    }
+}

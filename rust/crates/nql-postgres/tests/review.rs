@@ -242,3 +242,42 @@ fn databases_that_are_not_utf8() {
         assert!(found.starts_with("error"), "{query}: {found}");
     }
 }
+
+/// Writes `rows`, a list of `ty`, to the table `table`, and gives the error.
+fn refused(db: &TestDatabase, table: &str, ty: NqlType, rows: Vec<Value>) -> String {
+    let options = Options::at(&db.url).with("table", table);
+    let mut writer = nql_postgres::package().create(options).unwrap();
+    let written = writer
+        .begin(&ty)
+        .and_then(|()| writer.write(rows))
+        .and_then(|()| writer.finish());
+    writer.abort();
+    written.map_or_else(|e| e.0, |_| "written".to_string())
+}
+
+#[test]
+fn the_writer_refuses_what_postgres_would_change() {
+    let Some(db) = TestDatabase::new("refuses", "") else {
+        return;
+    };
+    let int = primitive(&PrimitiveType::new("int"));
+    // Postgres cuts a name to 63 bytes without a word.
+    let long = "é".repeat(32);
+    let found = refused(&db, &long, list(int.clone()), vec![Value::Int(1)]);
+    assert!(found.contains("63 bytes"), "{found}");
+    let row = list(record("r", vec![field(&long, int.clone())]).ty());
+    let found = refused(&db, "t", row, vec![Value::Struct(vec![Value::Int(1)])]);
+    assert!(found.contains("63 bytes"), "{found}");
+    assert_eq!(refused(&db, &"a".repeat(63), list(int), vec![]), "written");
+    // And rounds what it cannot hold of a second.
+    let at = list(primitive(&PrimitiveType::new("timestamp")));
+    let time = |nanos| {
+        vec![Value::Timestamp(nql::types::time::Timestamp {
+            secs: 0,
+            nanos,
+        })]
+    };
+    let found = refused(&db, "nanos", at.clone(), time(1_500));
+    assert!(found.contains("microsecond"), "{found}");
+    assert_eq!(refused(&db, "micros", at, time(1_000)), "written");
+}
