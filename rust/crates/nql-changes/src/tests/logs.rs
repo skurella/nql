@@ -342,10 +342,10 @@ fn raw_rows() {
             format!(
                 "{:?} {:?} {:?} {} {}",
                 v[0],
-                v[2],
                 v[3],
-                status(&v[4]),
-                status(&v[5])
+                v[4],
+                status(&v[5]),
+                status(&v[6])
             )
         })
         .collect();

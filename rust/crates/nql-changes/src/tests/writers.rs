@@ -7,6 +7,7 @@ use std::time::Duration;
 use nql::change::{apply, diff, Change, Held, Key, Rows};
 use nql::package::prelude::*;
 use nql::package::testing::read;
+use nql::types::time::Timestamp;
 use nql::types::value::Object;
 
 use super::{directory, object};
@@ -301,4 +302,49 @@ fn a_deep_value_is_read() {
         .change
         .is_none()
     {}
+}
+
+/// A message says when its source committed it, to a follower, to a replica of
+/// what is followed, and as a raw row.
+#[test]
+fn messages_say_when() {
+    let dir = directory("time");
+    let path = dir.join("x.changes");
+    let when = |text: &str| Timestamp::parse(text).unwrap().0;
+    let time = when("2026-12-26T17:30:00Z");
+    let mut replica = writer(&path, list(int()));
+    replica.reset(&ints(&[1]), &at(0)).unwrap();
+    let change = diff(&ints(&[1]), &ints(&[1, 2]));
+    replica.at_time(Some(time));
+    replica.apply(change.as_ref(), &at(1)).unwrap();
+    replica.apply(None, &at(2)).unwrap();
+    replica.finish().unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        text.contains(r#""time":"2026-12-26T17:30:00Z","change""#),
+        "{text}"
+    );
+
+    let times: Vec<Value> = read(&open(&path, true))
+        .unwrap()
+        .into_iter()
+        .map(|row| match row {
+            Value::Struct(fields) => fields[2].clone(),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(times, [Value::Null, Value::Timestamp(time)]);
+
+    let mut session = nql::session::Session::new().with(crate::package());
+    let input = Options::at(path.to_str().unwrap()).with("raw", true);
+    session.open("d", "changes", input).unwrap();
+    let prepared = session.prepare("d").unwrap();
+    let mut following = prepared.follow(Run::new()).unwrap();
+    let moved = loop {
+        let moved = following.next(Duration::from_millis(20)).unwrap();
+        if moved.change.is_some() {
+            break moved;
+        }
+    };
+    assert_eq!(moved.time, Some(time));
 }

@@ -10,6 +10,7 @@ use std::path::Path;
 use nql::change::{Change, Held, Key, Rows};
 use nql::package::prelude::*;
 use nql::package::Result;
+use nql::types::time::Timestamp;
 
 use crate::message::{
     header, merge, message, moved, no_positions, stream_id, After, Body, Line, PART_ROWS, TORN,
@@ -66,13 +67,16 @@ fn failed(target: &Target) -> impl Fn(io::Error) -> PackageError + '_ {
 fn set_lines(
     n: u64,
     moved: Option<&Value>,
+    time: Option<Timestamp>,
     ty: &NqlType,
     value: &Held,
     more: bool,
     mut put: impl FnMut(String) -> Result<()>,
 ) -> Result<()> {
-    let line = |part: &Held, at: Option<&Value>, more: bool| {
-        message(n, at, |out| {
+    // The positions and the time come with the last part.
+    let line = |part: &Held, more: bool| {
+        let (at, time) = if more { (None, None) } else { (moved, time) };
+        message(n, at, time, |out| {
             out.push_str(",\"set\":");
             encode::held(out, ty, part);
             if more {
@@ -81,19 +85,17 @@ fn set_lines(
         })
     };
     let Held::List(rows) = value else {
-        return put(line(value, moved, more));
+        return put(line(value, more));
     };
     if rows.len() <= PART_ROWS {
-        return put(line(value, moved, more));
+        return put(line(value, more));
     }
     let mut all = rows.iter().peekable();
     while all.peek().is_some() {
         let part = all.by_ref().take(PART_ROWS);
         let part = Rows::from_keyed(part.map(|(id, place, value)| (id, place, value.clone())));
         let last = all.peek().is_none();
-        // The positions come with the last part.
-        let at = moved.filter(|_| last);
-        put(line(&Held::List(part), at, more || !last))?;
+        put(line(&Held::List(part), more || !last))?;
     }
     Ok(())
 }
@@ -148,7 +150,7 @@ impl LogWriter {
         self.rows += count as u64;
         let out = self.out.as_mut().expect("begin was called");
         let fail = failed(&self.target);
-        set_lines(0, None, ty, &value, more, |line| {
+        set_lines(0, None, None, ty, &value, more, |line| {
             out.line(&line).map_err(&fail)
         })
     }
@@ -289,7 +291,7 @@ fn scan(text: &[u8], name: &str) -> Result<Found> {
                     }
                 }
             }
-            Line::Message { n, moved, body } => {
+            Line::Message { n, moved, body, .. } => {
                 if matches!(body, Body::Set { more: true, .. }) {
                     continue;
                 }
@@ -382,6 +384,8 @@ pub(crate) struct LogReplica {
     ty: Option<NqlType>,
     next: u64,
     at: Value,
+    /// The time of the next message.
+    time: Option<Timestamp>,
     has_value: bool,
     /// The file's length after what was last written.
     length: u64,
@@ -399,6 +403,7 @@ impl LogReplica {
             ty: None,
             next: 0,
             at: no_positions(),
+            time: None,
             has_value: false,
             length: 0,
             messages: 0,
@@ -542,11 +547,15 @@ impl Replica for LogReplica {
         Ok(known.then(|| self.at.clone()))
     }
 
+    fn at_time(&mut self, time: Option<Timestamp>) {
+        self.time = time;
+    }
+
     fn reset(&mut self, value: &Held, at: &Positions) -> Result<()> {
         let ty = self.ty.clone().expect("begin was called");
-        let (n, moved) = (self.next, self.moved(at)?);
+        let (n, moved, time) = (self.next, self.moved(at)?, self.time.take());
         self.send(|out, target| {
-            set_lines(n, moved.as_ref(), &ty, value, false, |line| {
+            set_lines(n, moved.as_ref(), time, &ty, value, false, |line| {
                 out.line(&line).map_err(failed(target))
             })
         })?;
@@ -555,7 +564,7 @@ impl Replica for LogReplica {
     }
 
     fn apply(&mut self, change: Option<&Change>, at: &Positions) -> Result<()> {
-        let moved = self.moved(at)?;
+        let (moved, time) = (self.moved(at)?, self.time.take());
         if change.is_none() && moved.is_none() {
             return Ok(());
         }
@@ -563,7 +572,7 @@ impl Replica for LogReplica {
             return Err(PackageError::new("a change before the value"));
         }
         let ty = self.ty.clone().expect("begin was called");
-        let line = message(self.next, moved.as_ref(), |out| {
+        let line = message(self.next, moved.as_ref(), time, |out| {
             if let Some(change) = change {
                 out.push_str(",\"change\":");
                 encode::change(out, &ty, change);

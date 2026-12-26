@@ -306,7 +306,7 @@ impl LogCommits {
         Ok(Commit {
             changes,
             position: position(replay),
-            time: None,
+            time: replay.time,
             caught_up,
             ended: self.cursor.lines.ended(),
         })
@@ -360,7 +360,7 @@ impl Commits for LogCommits {
                         return Ok(Commit {
                             changes: vec![(0, change)],
                             position: position(&self.cursor.replay),
-                            time: None,
+                            time: self.cursor.replay.time,
                             caught_up: true,
                             ended,
                         });

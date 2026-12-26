@@ -7,14 +7,16 @@ use nql::package::prelude::*;
 
 use crate::replay::{Replay, Step};
 
-/// `list(struct(n: int, at: dynamic, op: text, id: dynamic?, before: T?,
-/// after: T?))`, `T` the element of the logged list, or else its value.
+/// `list(struct(n: int, at: dynamic, time: timestamp?, op: text,
+/// id: dynamic?, before: T?, after: T?))`, `T` the element of the logged list,
+/// or else its value.
 pub(crate) fn ty(logged: &NqlType) -> NqlType {
     let (_, item) = Replay::item(logged);
     let of = |name: &str| primitive(&PrimitiveType::new(name));
     let fields = vec![
         field("n", of("int")),
         field("at", of("dynamic")),
+        field("time", optional(of("timestamp"))),
         field("op", of("text")),
         field("id", optional(of("dynamic"))),
         field("before", optional(item.clone())),
@@ -57,6 +59,7 @@ pub(crate) fn rows(replay: &Replay, logged: &NqlType, step: &Step) -> Vec<(Id, V
         let values = vec![
             Value::Int(number),
             replay.at.clone(),
+            replay.time.map_or(Value::Null, Value::Timestamp),
             Value::Text(Arc::from(op)),
             id,
             of(before),

@@ -20,6 +20,7 @@ use crate::package::{
 use crate::plan::node::NodeKind;
 use crate::plan::slots::post_order;
 use crate::types::element::Kind;
+use crate::types::time::Timestamp;
 use crate::types::value::{Object, Value};
 
 /// How long a log is asked to wait before whether to go on is looked at.
@@ -37,6 +38,8 @@ pub struct Moved {
     /// Where every log is now, by the name of its first source; None where no
     /// step was made.
     pub positions: Option<Positions>,
+    /// The latest time a source gave the commits of this step.
+    pub time: Option<Timestamp>,
     /// Every log had nothing more.
     pub caught_up: bool,
     /// Nothing will come any more.
@@ -77,6 +80,8 @@ pub struct Following {
     stop: Arc<AtomicBool>,
     run: Run,
     started: bool,
+    /// The latest of the commits heard since the last step.
+    time: Option<Timestamp>,
 }
 
 /// Reads one log until it ends, fails or nobody listens.
@@ -234,6 +239,7 @@ impl Prepared {
             stop,
             run,
             started: false,
+            time: None,
         })
     }
 }
@@ -319,6 +325,7 @@ impl Following {
                 false => source.first.push(change),
             }
         }
+        self.time = self.time.max(commit.time);
         log.caught_up = commit.caught_up;
         log.ended = commit.ended;
         log.started |= commit.ended || (commit.caught_up && commit.position.is_some());
@@ -370,6 +377,7 @@ impl Following {
         Ok(Moved {
             change: stepped.change,
             positions: Some(Value::Object(Arc::new(Object::from_pairs(positions)))),
+            time: self.time.take(),
             caught_up,
             ended,
             error: stepped.error.map(Error::from),

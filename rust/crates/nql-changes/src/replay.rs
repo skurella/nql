@@ -7,6 +7,7 @@ use nql::change::{apply, Change, Held, Key, Rows};
 use nql::package::prelude::*;
 use nql::package::{Lines, Result, Unpack};
 use nql::types::element::Kind;
+use nql::types::time::Timestamp;
 
 use crate::message::{merge, no_positions, After, Body, Line, TORN};
 use crate::{decode, types};
@@ -78,6 +79,8 @@ pub(crate) struct Replay {
     /// The logs that started before this one in the file.
     pub restarts: u64,
     pub at: Value,
+    /// The last message's time.
+    pub time: Option<Timestamp>,
     pub value: Option<Held>,
     /// A value whose parts are still coming: its message and rows so far.
     parts: Option<(u64, Rows)>,
@@ -95,6 +98,7 @@ impl Replay {
             read_stream: String::new(),
             restarts: 0,
             at: no_positions(),
+            time: None,
             value: None,
             parts: None,
         }
@@ -104,7 +108,7 @@ impl Replay {
     pub fn line(&mut self, text: &[u8], number: u64) -> Result<Option<Step>> {
         let name = self.name.clone();
         let fail = |what: String| PackageError::new(format!("{name}:{number}: {what}"));
-        let (n, moved, body) = match Line::parse(text, &name, number)? {
+        let (n, moved, time, body) = match Line::parse(text, &name, number)? {
             Line::Header { stream, ty, after } => {
                 if types::write(&self.ty) != ty && self.written != ty {
                     return Err(fail(format!(
@@ -115,7 +119,12 @@ impl Replay {
                 self.header(stream, after).map_err(fail)?;
                 return Ok(None);
             }
-            Line::Message { n, moved, body } => (n, moved, body),
+            Line::Message {
+                n,
+                moved,
+                time,
+                body,
+            } => (n, moved, time, body),
         };
 
         // Each message follows the last; the parts of one share their number.
@@ -156,6 +165,7 @@ impl Replay {
             (None, _) => before.clone(),
         };
         self.n = Some(n);
+        self.time = time;
         self.read_stream.clone_from(&self.stream);
         Ok(Some(Step { before, change }))
     }
@@ -181,7 +191,7 @@ impl Replay {
             Some(after) => self.n = Some(after.n),
             None => {
                 self.restarts += u64::from(started);
-                (self.n, self.value) = (None, None);
+                (self.n, self.value, self.time) = (None, None, None);
                 self.at = no_positions();
                 self.read_stream.clear();
             }

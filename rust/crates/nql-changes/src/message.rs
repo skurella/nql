@@ -9,6 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use nql::package::prelude::*;
 use nql::package::Result;
+use nql::types::time::Timestamp;
 use nql::types::value::Object;
 use nql_json::raw::{self, Raw};
 use nql_json::write_string;
@@ -40,6 +41,8 @@ pub(crate) enum Line {
         n: u64,
         /// The positions that moved.
         moved: Option<Value>,
+        /// When the source committed it.
+        time: Option<Timestamp>,
         body: Body,
     },
 }
@@ -65,7 +68,7 @@ impl Line {
         };
         let (mut header, mut stream, mut ty, mut n) = (false, None, None, None);
         let (mut moved, mut set, mut change, mut more) = (None, None, None, false);
-        let mut after = None;
+        let (mut after, mut time) = (None, None);
         for (key, value) in entries {
             match key.as_str() {
                 "nql" if value == Raw::Number("1".to_string()) => header = true,
@@ -78,6 +81,10 @@ impl Line {
                     after = Some(found.ok_or_else(|| fail("'after' is not {stream, n}"))?);
                 }
                 "at" => moved = Some(decode::dynamic(&value)?),
+                "time" => {
+                    let parsed = Timestamp::parse(decode::text(&value)?);
+                    time = Some(parsed.ok_or_else(|| fail("'time' is not a time"))?.0);
+                }
                 "set" => set = Some(value),
                 "change" => change = Some(value),
                 "more" => more = value == Raw::Bool(true),
@@ -97,7 +104,12 @@ impl Line {
             (None, None) => Body::Progress,
             _ => return Err(fail("both 'set' and 'change'")),
         };
-        Ok(Line::Message { n, moved, body })
+        Ok(Line::Message {
+            n,
+            moved,
+            time,
+            body,
+        })
     }
 }
 
@@ -141,11 +153,20 @@ pub(crate) fn header(stream: &str, ty: &str, after: Option<&After>) -> String {
 }
 
 /// A message line: `body` writes what follows the positions.
-pub(crate) fn message(n: u64, moved: Option<&Value>, body: impl FnOnce(&mut String)) -> String {
+pub(crate) fn message(
+    n: u64,
+    moved: Option<&Value>,
+    time: Option<Timestamp>,
+    body: impl FnOnce(&mut String),
+) -> String {
     let mut out = format!("{{\"n\":{n}");
     if let Some(moved) = moved {
         out.push_str(",\"at\":");
         encode::dynamic(&mut out, moved);
+    }
+    if let Some(time) = time {
+        out.push_str(",\"time\":");
+        write_string(&mut out, &time.format(true));
     }
     body(&mut out);
     out.push_str("}\n");
