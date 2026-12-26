@@ -56,45 +56,6 @@ Kemi Adebayo  Hugo Brandt        0
 Luca Ferri    Ines Duarte        0
 ```
 
-## Follow a database
-
-With `--follow`, a query is kept current as rows are inserted, updated and deleted. `nq` reads
-the changes from a logical replication slot, so the server needs `wal_level = logical`, and
-the user needs to be allowed to replicate. A table is told apart by its primary key.
-
-```console
-$ (sleep 1; psql "$SHOP_URL" -qc "update orders set status = 'shipped' where id = 108") & timeout -s INT 4 nq --follow 'count(orders[status = "new"])' $SHOP_URL -t changes | nq it changes:-
-1
-```
-
-The count went down by one while `nq` followed, and the second `nq` reads what was written to
-the end. `nq` makes a publication `nql` for the tables it follows, and a slot that goes with the
-process. To stop and go on, as a [view](views.md#stopping-and-starting-again) with a state does,
-the slot has to stay: name it with `?slot=NAME`, one for each view. A slot that nobody reads
-holds back the server's log, so drop one you no longer use:
-`select pg_drop_replication_slot('NAME')`.
-
-## Keep a table current
-
-A view whose `to:` is a table of a database is written row by row. Its rows are told apart by
-`key:`, else by a column `nq_id` of `nq`'s own, and the positions of the sources are written in
-the same transaction, into `nq_positions`. A field that holds a list is a JSON column.
-
-```console
-$ printf 'sources:\n  shop: {package: postgres, url: "${SHOP_URL}"}\nviews:\n  per_status: {query: "group(shop.orders, by: {status}).{status, n: count(value)}", to: {package: postgres, url: "${SHOP_URL}", table: per_status, key: [status]}}\n' > keep.yaml
-$ nq run --once --config keep.yaml
-per_status: 4 rows, up to date
-per_status: wrote 4 rows to public.per_status
-$ psql "$SHOP_URL" -c 'select status, n from per_status order by status'
-  status   | n
------------+---
- cancelled | 1
- new       | 1
- paid      | 2
- shipped   | 6
-(4 rows)
-```
-
 ## Types
 
 | Postgres | NQL |
@@ -115,14 +76,12 @@ $ psql "$SHOP_URL" -c 'select status, n from per_status order by status'
 
 ```console
 $ nq schema $SHOP_URL
-it, nq_guide_29912
-  customers     → list(customers)
-  employees     → list(employees)
-  nq_positions  → list(nq_positions)
-  order_items   → list(order_items)
-  orders        → list(orders)
-  per_status    → list(per_status)
-  products      → list(products)
+...
+  customers    → list(customers)
+  employees    → list(employees)
+  order_items  → list(order_items)
+  orders       → list(orders)
+  products     → list(products)
 
 customers
   id         int4
@@ -141,11 +100,6 @@ employees
   manager               → employees?
   employees_by_manager  → list(employees)
 
-nq_positions
-  name    text
-  n       int8
-  at      text?
-
 order_items
   order_id      int4
   product_id    int4
@@ -161,11 +115,6 @@ orders
   shipped_at     timestamp?
   customer     → customers
   order_items  → list(order_items)
-
-per_status
-  status    text
-  n         int8
-  nq_id     bytea
 
 products
   id             int4
@@ -219,6 +168,45 @@ $ nq 'count(people)' $SHOP_URL
 Nested values become `jsonb`. Enums and types only one database knows are written
 as `text`, and arrays as `jsonb`. `mode` is `create` (default), `append` or
 `replace`, and a result is written in one transaction.
+
+## Follow a database
+
+With `--follow`, a query is kept current as rows are inserted, updated and deleted. `nq` reads
+the changes from a logical replication slot, so the server needs `wal_level = logical`, and
+the user needs to be allowed to replicate. A table is told apart by its primary key.
+
+```console
+$ (sleep 1; psql "$SHOP_URL" -qc "update orders set status = 'shipped' where id = 108") & timeout -s INT 4 nq --follow 'count(orders[status = "new"])' $SHOP_URL -t changes | nq it changes:-
+1
+```
+
+The count went down by one while `nq` followed, and the second `nq` reads what was written to
+the end. `nq` makes a publication `nql` for the tables it follows, and a slot that goes with the
+process. To stop and go on, as a [view](views.md#stopping-and-starting-again) with a state does,
+the slot has to stay: name it with `?slot=NAME`, one for each view. A slot that nobody reads
+holds back the server's log, so drop one you no longer use:
+`select pg_drop_replication_slot('NAME')`.
+
+## Keep a table current
+
+A view whose `to:` is a table of a database is written row by row. Its rows are told apart by
+`key:`, else by a column `nq_id` of `nq`'s own, and the positions of the sources are written in
+the same transaction, into `nq_positions`. A field that holds a list is a JSON column.
+
+```console
+$ printf 'sources:\n  shop: {package: postgres, url: "${SHOP_URL}"}\nviews:\n  per_status: {query: "group(shop.orders, by: {status}).{status, n: count(value)}", to: {package: postgres, url: "${SHOP_URL}", table: per_status, key: [status]}}\n' > keep.yaml
+$ nq run --once --config keep.yaml
+per_status: 4 rows, up to date
+per_status: wrote 4 rows to public.per_status
+$ psql "$SHOP_URL" -c 'select status, n from per_status order by status'
+  status   | n
+-----------+---
+ cancelled | 1
+ new       | 1
+ paid      | 2
+ shipped   | 6
+(4 rows)
+```
 
 ## Not supported
 
