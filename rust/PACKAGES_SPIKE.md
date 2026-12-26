@@ -135,6 +135,16 @@ language, and Postgres's `jsonb` needs the same type.
 **D28. Pushing down a filter needs every condition expressible,** or none is pushed: a condition
 left behind might have failed on a row that the others drop.
 
+**D29. A table is read in the order of its primary key** when a query asks for no order (SQLite
+without one: by rowid). A database promises none, and the order then depends on which index it
+picks, so `customers[0]` changed with the fields a query used. Costs an index scan.
+
+**D30. A package's types are the same when their names and domains are.** Two databases may
+each have an enum `mood` with different values.
+
+**D31. CSV numbers with a point are decimals,** as written, not floats. Empty is null, so an empty
+text does not survive a round trip through CSV.
+
 ## What writing the packages taught about the API
 
 Collected from each package's author as it was written.
