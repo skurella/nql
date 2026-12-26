@@ -93,7 +93,7 @@ impl SortFunction {
                     ty: None,
                     passed_by: PassedBy::Name,
                     default: None,
-                    example: Some("{amount}"),
+                    example: Some("amount"),
                 },
             ],
         }
