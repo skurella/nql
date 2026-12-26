@@ -165,11 +165,12 @@ impl Reader for Scripted {
 fn sent(rng: &mut Rng, partitions: i64, count: i64, ids: u64) -> Vec<Sent> {
     (0..count)
         .map(|id| {
-            // Logs of the same count keep the same time.
-            let clock = id * 4 + rng.below(4) as i64;
+            // Logs of the same count keep the same time, in steps of five
+            // seconds, so that times meet bounds exactly.
+            let clock = (id * 4 + rng.below(4) as i64) / 5 * 5;
             let at = match rng.below(10) {
-                0 => clock - rng.below(120) as i64,
-                1 | 2 => clock - rng.below(10) as i64,
+                0 => clock - rng.below(24) as i64 * 5,
+                1 | 2 => clock - rng.below(3) as i64 * 5,
                 _ => clock,
             };
             Sent {
@@ -252,9 +253,10 @@ fn logs(seed: u64, count: i64) -> Vec<Scripted> {
     let payments = sent(&mut rng, partitions, count, count as u64);
     // Payments that pay orders, in their time.
     let payments = payments.iter().map(|p| {
-        let order = &orders[(p.v as usize).min(orders.len() - 1)];
-        match p.id % 2 {
-            0 => Sent { v: order.id, ..*p },
+        // One sent about when the payment was, or a little before.
+        let order = &orders[(p.id - p.v % 8).max(0) as usize];
+        match p.id % 4 {
+            0..=2 => Sent { v: order.id, ..*p },
             _ => *p,
         }
     });

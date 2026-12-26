@@ -79,7 +79,7 @@ struct Followed {
 /// What keeps a followed query's result.
 enum Engine {
     /// The result as it is now.
-    Current(View),
+    Current(Box<View>),
     /// Each row once, when it is final.
     Final(Box<Closing>),
 }
@@ -206,7 +206,7 @@ impl Prepared {
     /// Follows the query: opens the log of every source that has one. Sources
     /// without are read once, by the first step. Cancelling `run` ends it.
     pub fn follow(&self, run: Run) -> Result<Following, Error> {
-        let view = Engine::Current(self.view()?);
+        let view = Engine::Current(Box::new(self.view()?));
         self.following(view, self.rows_only_come(), run)
     }
 
@@ -217,7 +217,7 @@ impl Prepared {
     pub fn follow_final(&self, run: Run) -> Result<Following, Error> {
         let view = self.view()?;
         match view.finality() {
-            Finality::Arrival => self.following(Engine::Current(view), true, run),
+            Finality::Arrival => self.following(Engine::Current(Box::new(view)), true, run),
             Finality::Watermark(until) => {
                 let (plan, root) = &self.as_built;
                 let closing = View::closing(plan, *root, &self.catalog, until)?;
