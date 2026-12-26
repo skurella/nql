@@ -427,16 +427,29 @@ fn a_source_read_twice_is_one_log_also_after_a_restart() {
         keeping.state = Some(Box::new(replicated));
         prepared.keep(Run::new(), keeping).unwrap()
     };
+    // The rows are 1, 2, …: at every moment the sum is that of the count.
+    let value = || {
+        let value = place.0.lock().unwrap().value.as_ref().map(|v| v.to_value());
+        if let Some(Value::Struct(fields)) = &value {
+            let (Value::Int(count), Value::Int(sum)) = (&fields[0], &fields[1]) else {
+                panic!("{fields:?}");
+            };
+            assert_eq!(*sum, count * (count + 1) / 2, "no input gives this");
+        }
+        value
+    };
     let mut kept = keep();
     for _ in 0..10 {
         kept.next(Duration::from_millis(1)).unwrap();
+        value();
     }
     drop(kept);
     let mut kept = keep();
-    while !kept.next(Duration::from_millis(1)).unwrap().ended {}
+    while !kept.next(Duration::from_millis(1)).unwrap().ended {
+        value();
+    }
     kept.finish().unwrap();
-    let value = place.0.lock().unwrap().value.as_ref().unwrap().to_value();
-    assert_eq!(value, expected);
+    assert_eq!(value(), Some(expected));
 }
 
 #[test]

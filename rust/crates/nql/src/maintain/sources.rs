@@ -234,12 +234,15 @@ impl Sources {
     /// per reader.
     pub fn register(&mut self, name: &str, ty: &NqlType, reader: &Arc<dyn Reader>) -> SourceId {
         let feed = reader.feed();
-        let same = |state: &SourceState| match (&state.feed, &feed) {
-            (Some(a), Some(b)) => Arc::ptr_eq(&a.log, &b.log) && a.table == b.table,
-            _ => state
-                .readers
-                .iter()
-                .any(|other| address(other) == address(reader)),
+        // One reader is one source, though it may make its log anew each time
+        // it is asked; two readers are one where they share a log's table.
+        let same = |state: &SourceState| {
+            let mut readers = state.readers.iter();
+            let one_log = match (&state.feed, &feed) {
+                (Some(a), Some(b)) => Arc::ptr_eq(&a.log, &b.log) && a.table == b.table,
+                _ => false,
+            };
+            one_log || readers.any(|other| address(other) == address(reader))
         };
         if let Some(index) = self.0.iter().position(same) {
             let readers = &mut self.0[index].readers;
