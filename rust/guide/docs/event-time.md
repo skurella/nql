@@ -32,7 +32,7 @@ sources:
     type: "struct(id: int, user: text, ts: timestamp)"
     event_time: ts
     lateness: 1m
-    late: out/late.ndjson
+    late: late.ndjson
     max_ahead: 1h
     unique: id
   now: {package: clock, at: "2026-03-01T10:03:00Z"}
@@ -55,7 +55,7 @@ than the `lateness`, and is not part of the source. It is in the file `late` nam
 from the future:
 
 ```console
-$ cat out/late.ndjson
+$ cat late.ndjson
 {"id": 6, "ts": "2026-03-01T10:00:30Z", "user": "bob"}
 {"id": 7, "ts": "2030-01-01T00:00:00Z", "user": "eve"}
 ```

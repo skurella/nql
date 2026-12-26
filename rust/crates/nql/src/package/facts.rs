@@ -498,9 +498,6 @@ impl Rules {
             }
             lines.push('\n');
         }
-        if let Some(directory) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            std::fs::create_dir_all(directory).map_err(fail)?;
-        }
         let file = OpenOptions::new().create(true).append(true).open(path);
         file.map_err(fail)?
             .write_all(lines.as_bytes())

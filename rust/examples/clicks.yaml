@@ -5,7 +5,7 @@ sources:
     type: "struct(id: int, user: text, ts: timestamp)"
     event_time: ts
     lateness: 1m
-    late: out/late.ndjson
+    late: late.ndjson
     max_ahead: 1h
     unique: id
   now: {package: clock, at: "2026-03-01T10:03:00Z"}
