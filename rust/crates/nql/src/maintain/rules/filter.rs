@@ -7,7 +7,7 @@ use super::Keeping;
 use super::{entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
 use crate::maintain::motion::{erring, per_row, ListMotion, Motion};
-use crate::maintain::tables::Kept;
+use crate::maintain::tables::{Kept, Saved};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::ty::list_depth;
 use crate::types::value::Value;
@@ -109,6 +109,10 @@ impl Rule for Filter {
 
     fn keeps(&self) -> bool {
         true
+    }
+
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        vec![("errors", self.errors.saved())]
     }
 
     fn begin(&self) {

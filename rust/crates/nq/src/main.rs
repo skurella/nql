@@ -18,6 +18,7 @@ mod schema;
 mod screen;
 mod serve;
 mod shape;
+mod state;
 mod table;
 mod views;
 mod workspace;

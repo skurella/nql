@@ -7,7 +7,7 @@ use super::Keeping;
 use super::{extend, idle, way, At, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
 use crate::maintain::motion::{per_row, Motion};
-use crate::maintain::tables::{path_key, Kept, Table};
+use crate::maintain::tables::{path_key, Kept, Saved, Table};
 use crate::plan::functions::AggregateSignature;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::stdlib::accumulator::Accumulator;
@@ -150,6 +150,10 @@ impl Rule for Accumulated {
 
     fn memoized(&self) -> bool {
         false
+    }
+
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        vec![("state", Saved::Accumulators(&self.state, &self.empty))]
     }
 
     fn begin(&self) {
@@ -323,6 +327,13 @@ impl Rule for Extreme {
 
     fn memoized(&self) -> bool {
         false
+    }
+
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        vec![
+            ("ordered", Saved::Values(&self.ordered)),
+            ("errors", self.errors.saved()),
+        ]
     }
 
     fn begin(&self) {

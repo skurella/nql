@@ -14,7 +14,7 @@ use super::{absence, entry, extend, rows, way, At, Forward, Keeping, Look, Rule,
 use crate::change::{diff, Change, Entry, Held, Key, Step};
 use crate::exec::read::missing;
 use crate::maintain::motion::{spread, Inside, ListMotion, Motion};
-use crate::maintain::tables::{path_key, Kept, Table};
+use crate::maintain::tables::{path_key, Kept, Saved, Table};
 use crate::plan::keys;
 use crate::plan::node::{MatchRows, NodeId, NodeKind, Plan};
 use crate::types::decimal::Decimal;
@@ -398,6 +398,15 @@ impl Rule for Matched {
 
     fn keeps(&self) -> bool {
         true
+    }
+
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        vec![
+            ("target", Saved::Pairs(&self.target)),
+            ("errors", Saved::Keys(&self.errors)),
+            ("donors", Saved::Marks(&self.donors)),
+            ("keyless", Saved::Flags(&self.keyless)),
+        ]
     }
 
     fn begin(&self) {

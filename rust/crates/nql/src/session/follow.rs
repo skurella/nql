@@ -84,8 +84,18 @@ pub struct Following {
     stop: Arc<AtomicBool>,
     run: Run,
     started: bool,
+    /// One step for each commit that has changes.
+    each_commit: bool,
+    /// Gone on from a saved state: the view was loaded.
+    resumed: bool,
     /// The latest of the commits heard since the last step.
     time: Option<Timestamp>,
+}
+
+/// What a view that was loaded goes on from.
+pub(super) struct Resume {
+    /// Each log's saved position, by its name.
+    pub positions: Value,
 }
 
 /// A commit and the log's watermark after it.
@@ -181,7 +191,17 @@ impl Prepared {
 
     fn following(&self, run: Run, whole: bool, at_once: bool) -> Result<Following, Error> {
         let view = self.view(whole)?;
+        self.follow_view(view, run, None, at_once)
+    }
 
+    /// Follows `view`, which is of this query and, with `resume`, loaded.
+    pub(super) fn follow_view(
+        &self,
+        view: View,
+        run: Run,
+        resume: Option<Resume>,
+        at_once: bool,
+    ) -> Result<Following, Error> {
         // The sources that change, by their log.
         let mut sources = Vec::new();
         let mut logs: Vec<(String, Feed, Vec<usize>, Vec<Wanted>)> = Vec::new();
@@ -195,8 +215,9 @@ impl Prepared {
                 fields: None,
             };
             let is_list = matches!(source.ty.kind, Kind::List(_));
-            // No rows to begin with, so that the source is not read.
-            let first = match is_list {
+            // No rows to begin with, so that the source is not read; a view
+            // that was loaded holds its rows already.
+            let first = match is_list && resume.is_none() {
                 true => vec![SourceChange::Table(TableChange::Rows(Vec::new()))],
                 false => Vec::new(),
             };
@@ -232,7 +253,19 @@ impl Prepared {
         let stop = Arc::new(AtomicBool::new(false));
         let mut heard = Vec::new();
         for (index, (name, feed, tables, wanted)) in logs.into_iter().enumerate() {
-            let opened = feed.log.open(&wanted, None, &run)?;
+            let from = match &resume {
+                Some(Resume { positions }) => {
+                    let found = match positions {
+                        Value::Object(positions) => positions.get(&name),
+                        _ => None,
+                    };
+                    let missing = || format!("the state has no position of {name} to go on from");
+                    Some(found.ok_or_else(|| session_error(missing()))?)
+                }
+                None => None,
+            };
+            let opened = feed.log.open(&wanted, from, &run)?;
+            let (resumed, position) = (from.is_some(), from.cloned());
             let (stored, asked) = channel();
             let (send, stop) = (send.clone(), stop.clone());
             thread::Builder::new()
@@ -242,11 +275,11 @@ impl Prepared {
             heard.push(Heard {
                 name,
                 tables,
-                position: None,
+                position,
                 watermark: None,
                 caught_up: false,
                 ended: false,
-                started: streams,
+                started: streams || resumed,
                 stored,
             });
         }
@@ -265,6 +298,8 @@ impl Prepared {
             stop,
             run,
             started: false,
+            each_commit: false,
+            resumed: resume.is_some(),
             time: None,
         })
     }
@@ -274,6 +309,25 @@ impl Following {
     /// What a replica of the result is told.
     pub fn shape(&self) -> &Shape {
         &self.shape
+    }
+
+    pub(super) fn view_mut(&mut self) -> &mut View {
+        &mut self.view
+    }
+
+    /// Where every log is, by the name of its first source.
+    pub(super) fn positions(&self) -> Value {
+        let positions = self.logs.iter().filter_map(|log| {
+            let position = log.position.clone()?;
+            Some((log.name.clone(), position))
+        });
+        Value::Object(Arc::new(Object::from_pairs(positions)))
+    }
+
+    /// From now on a step takes at most one commit that has changes, so that
+    /// every state of a source's commits is given.
+    pub fn every_commit(&mut self) {
+        self.each_commit = true;
     }
 
     /// The whole result now; None before the first step. Only of `follow`.
@@ -323,7 +377,15 @@ impl Following {
                     taken += 1;
                     let (commit, watermark) = commit?;
                     self.logs[log].watermark = watermark.or(self.logs[log].watermark);
+                    // The first rows are gathered whole: only what comes after
+                    // them is taken a commit at a time.
+                    let alone = self.each_commit
+                        && !commit.changes.is_empty()
+                        && (self.started || self.resumed);
                     self.hear(log, commit, &mut changes)?;
+                    if alone {
+                        break;
+                    }
                 }
                 Err(RecvTimeoutError::Timeout) => {
                     if taken > 0 || Instant::now() >= until {
@@ -381,7 +443,7 @@ impl Following {
             if !self.logs.iter().all(|log| log.started) {
                 return Ok(Moved::default());
             }
-            for log in &self.logs {
+            for log in self.logs.iter().filter(|_| !self.resumed) {
                 let lacks = |&at: &usize| {
                     let source = &self.sources[at];
                     !source.may_be_empty && source.first.is_empty()
@@ -405,13 +467,9 @@ impl Following {
             });
         }
         let stepped = self.view.step(changes)?;
-        let positions = self.logs.iter().filter_map(|log| {
-            let position = log.position.clone()?;
-            Some((log.name.clone(), position))
-        });
         Ok(Moved {
             change: stepped.change,
-            positions: Some(Value::Object(Arc::new(Object::from_pairs(positions)))),
+            positions: Some(self.positions()),
             time: self.time.take(),
             caught_up,
             ended,

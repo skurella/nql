@@ -18,6 +18,39 @@ impl Errors {
         self.0.values().next()
     }
 
+    /// The errors as a value, to be saved; None: there is none.
+    pub fn to_value(&self) -> Option<Value> {
+        let errors = self.0.iter().map(|(path, message)| {
+            let path = path.iter().map(|k| Value::Bytes(k.as_bytes().into()));
+            Value::Struct(vec![
+                Value::List(path.collect()),
+                Value::Text(message.clone()),
+            ])
+        });
+        (!self.0.is_empty()).then(|| Value::List(errors.collect()))
+    }
+
+    /// Takes in what `to_value` wrote; None for another value.
+    pub fn load(&mut self, value: &Value) -> Option<()> {
+        let Value::List(errors) = value else {
+            return None;
+        };
+        for error in errors {
+            let Value::Struct(fields) = error else {
+                return None;
+            };
+            let [Value::List(path), Value::Text(message)] = fields.as_slice() else {
+                return None;
+            };
+            let path = path.iter().map(|key| match key {
+                Value::Bytes(bytes) => Some(Key::stored(bytes)),
+                _ => None,
+            });
+            self.0.insert(path.collect::<Option<_>>()?, message.clone());
+        }
+        Some(())
+    }
+
     pub fn apply(&mut self, change: &Change) {
         self.change(&mut Vec::new(), change);
     }

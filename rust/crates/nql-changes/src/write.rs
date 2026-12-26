@@ -519,6 +519,11 @@ impl LogReplica {
 }
 
 impl Replica for LogReplica {
+    fn holds_positions(&self, _ty: &NqlType) -> bool {
+        // A pipe or a device holds no log to go on from.
+        matches!(&self.target, Target::File(path, _) if !path.exists() || path.is_file())
+    }
+
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>> {
         let ty = types::write(&shape.ty);
         self.ty = Some(shape.ty.clone());

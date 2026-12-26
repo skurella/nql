@@ -356,7 +356,22 @@ impl Gathered {
     }
 }
 
+/// The places of the columns with nested values, which are not read back.
+fn nested(columns: &[(String, NqlType)]) -> Vec<usize> {
+    let is_nested = |ty: &NqlType| {
+        let dynamic = |p: &PrimitiveType| *p.domain() == Domain::Dynamic;
+        ty.kind.as_primitive().is_none_or(dynamic)
+    };
+    let places = columns.iter().enumerate();
+    let places = places.filter(|(_, (_, ty))| is_nested(ty));
+    places.map(|(place, _)| place).collect()
+}
+
 impl<S: Store> Replica for TableReplica<S> {
+    fn holds_positions(&self, ty: &NqlType) -> bool {
+        ResultShape::new(ty).is_ok_and(|shape| nested(&shape.columns).is_empty())
+    }
+
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>> {
         if self.store.table().eq_ignore_ascii_case(POSITIONS) {
             return Err(PackageError(format!(
@@ -381,15 +396,7 @@ impl<S: Store> Replica for TableReplica<S> {
                 place.ok_or_else(|| PackageError(format!("the key has no column '{name}'")))
             })
             .collect::<Result<_>>()?;
-        let nested = columns
-            .iter()
-            .enumerate()
-            .filter(|(_, (_, ty))| {
-                let dynamic = |p: &PrimitiveType| *p.domain() == Domain::Dynamic;
-                ty.kind.as_primitive().is_none_or(dynamic)
-            })
-            .map(|(i, _)| i)
-            .collect::<Vec<_>>();
+        let nested = nested(&columns);
         let table = KeptTable { columns, key };
         let (n, create, at) = match self.store.look(&table)? {
             Found::Missing { n } => (n, true, None),

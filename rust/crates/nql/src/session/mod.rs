@@ -10,6 +10,8 @@
 
 mod error;
 mod follow;
+mod identity;
+mod kept;
 mod relate;
 mod schema;
 mod standing;
@@ -21,6 +23,7 @@ use std::sync::Arc;
 
 pub use error::{Error, ErrorKind};
 pub use follow::{Following, Moved};
+pub use kept::{Keeping, Kept};
 pub use schema::Schema;
 pub use standing::{Grows, Keeps, Source as FollowedSource, Standing};
 pub use steps::Step;
@@ -401,6 +404,7 @@ pub struct Prepared {
     built: Built,
     /// The plan before any rewrite, and its root: what `follow` keeps current.
     as_built: (Plan, NodeId),
+    /// The query as it was written.
     query: String,
     /// Where the query wrote each node of that plan.
     as_built_spans: Vec<Option<Span>>,

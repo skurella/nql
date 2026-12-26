@@ -23,6 +23,7 @@ mod options;
 mod record;
 mod replica;
 mod request;
+mod state;
 pub mod testing;
 
 use std::any::Any;
@@ -43,6 +44,7 @@ pub use options::{expand_environment, redact, Options};
 pub use record::{field, list, optional, primitive, record, LinkDef, Links, Record};
 pub use replica::{Positions, Replica, Rewritten, Shape};
 pub use request::{Accept, Aggregation, Direction, Limit, Part, Request, RowExpr};
+pub use state::{state_shape, Replicated, StateStore};
 
 pub use crate::plan::functions::ScalarFunction;
 use crate::types::element::PrimitiveType;
