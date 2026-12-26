@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use common::*;
 use nql::package::prelude::*;
-use nql::package::{list, optional, primitive};
+use nql::package::{field, list, optional, primitive};
 use nql::types::decimal::Decimal;
 use nql::types::syntax::type_syntax;
 use nql::types::time::Timestamp;
@@ -193,7 +193,7 @@ fn any_packages_types_are_written_by_domain_and_storage() {
     assert_eq!(written[3], "Dictionary(Int32, Utf8)");
     assert_eq!(written[4], "Utf8");
     assert_eq!(written[5], "Decimal128(38, 2)");
-    assert_eq!(written[7], "Timestamp(ns, \"UTC\")");
+    assert_eq!(written[7], "Timestamp(\u{b5}s, \"UTC\")");
     assert_eq!(
         schema.field(6).metadata()["ARROW:extension:name"],
         "arrow.json"
@@ -349,11 +349,13 @@ fn a_file_appears_only_when_finished() {
         let mut writer = package.create(options.clone()).unwrap();
         writer.begin(&ty).unwrap();
         writer.write(row("1.5")).unwrap();
-        // The scale was chosen by the first rows.
-        let error = writer.write(row("1.125")).unwrap_err().0;
-        assert!(error.contains("column 'n': 1.125"), "{error}");
-        assert!(error.contains("Decimal128(38, 1)"), "{error}");
-        assert!(error.contains("cast"), "{error}");
+        // A larger scale makes a second temporary file.
+        writer.write(row("1.125")).unwrap();
+        assert_eq!(files_in(&dir).len(), 3);
+        // No scale holds this and the rows before it.
+        let error = writer.write(row("1e37")).unwrap_err().0;
+        assert!(error.contains("column 'n'"), "{error}");
+        assert!(error.contains("`n::text`"), "{error}");
         writer.abort();
         assert_eq!(files_in(&dir), [name]);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "the old file");
@@ -437,6 +439,252 @@ fn what_cannot_be_written_is_refused() {
     assert!(schema_of(&unbounded).unwrap_err().0.contains("scale"));
 }
 
+fn structure(fields: Vec<(&str, NqlType)>) -> NqlType {
+    let fields = fields.into_iter().map(|(n, t)| FieldDef::new(n, t));
+    NqlType::structure(fields.collect(), false)
+}
+
+fn std(name: &str) -> NqlType {
+    primitive(&PrimitiveType::new(name))
+}
+
+fn stamp(text: &str) -> Value {
+    Value::Timestamp(Timestamp::parse(text).unwrap().0)
+}
+
+fn date(text: &str) -> Value {
+    Value::Date(nql::types::time::parse_date(text).unwrap())
+}
+
+/// Rows whose later values need more than the first: a larger scale and
+/// nanoseconds, in a column, in a list and in a struct.
+fn widening() -> (NqlType, Vec<Value>) {
+    let ty = structure(vec![
+        ("n", std("int")),
+        ("d", optional(std("decimal"))),
+        ("at", std("timestamp")),
+        (
+            "items",
+            list(structure(vec![
+                ("d", std("decimal")),
+                ("at", std("timestamp")),
+            ])),
+        ),
+    ]);
+    let row = |n: i64, d: &str, at: &str| {
+        Value::Struct(vec![
+            Value::Int(n),
+            decimal(d),
+            stamp(at),
+            Value::List(vec![
+                Value::Struct(vec![decimal(d), stamp(at)]);
+                n as usize % 3
+            ]),
+        ])
+    };
+    let mut rows: Vec<Value> = (0..9000)
+        .map(|n| row(n, "1.5", "2024-01-01T00:00:00.5Z"))
+        .collect();
+    rows.push(row(9000, "1.123", "2024-01-01T00:00:00Z"));
+    rows.push(row(9001, "-7", "2024-01-01T00:00:00.000000001Z"));
+    rows.push(row(9002, "0.0000000001", "1700-06-01T12:00:00Z"));
+    (ty, rows)
+}
+
+#[test]
+fn later_rows_may_need_a_wider_column() {
+    let (ty, rows) = widening();
+    for name in ["w.parquet", "w.arrow"] {
+        let dir = scratch(&format!("widening-{name}"));
+        let path = dir.join(name).to_str().unwrap().to_string();
+        let batches = rows.chunks(1000).map(<[Value]>::to_vec).collect();
+        write(&path, Options::at(&path), &ty, batches);
+        assert_eq!(files_in(&dir), [name]);
+        let (read_ty, read) = common::rows(&path);
+        assert_eq!(
+            type_syntax(&read_ty),
+            "struct{n: arrow.int64, d: arrow.decimal(38,10)?, at: arrow.timestamp(ns,UTC), \
+             items: list(struct{d: arrow.decimal(38,10), at: arrow.timestamp(ns,UTC)})}"
+        );
+        assert_eq!(read.len(), rows.len());
+        for (a, b) in rows.iter().zip(&read) {
+            alike(&canonical(&ty, a), &canonical(&read_ty, b), name);
+        }
+    }
+}
+
+#[test]
+fn timestamps_of_up_to_nine_digits_are_microseconds_where_that_holds_them() {
+    let ty = structure(vec![("at", std("timestamp"))]);
+    let row = |at: &str| Value::Struct(vec![stamp(at)]);
+    let far = [
+        row("9999-12-31T23:59:59.999999Z"),
+        row("0001-01-01T00:00:00Z"),
+    ];
+    let batch = rows_to_batch(&ty, &far).unwrap();
+    assert_eq!(
+        batch.column(0).data_type().to_string(),
+        "Timestamp(\u{b5}s, \"UTC\")"
+    );
+    assert_eq!(batch_to_rows(&batch), far);
+    let fine = row("2024-01-01T00:00:00.000000001Z");
+    let error = rows_to_batch(&ty, &[far[0].clone(), fine]).unwrap_err().0;
+    assert!(error.contains("column 'at'"), "{error}");
+    assert!(error.contains("9999-12-31T23:59:59.999999"), "{error}");
+    assert!(error.contains("`at::text`"), "{error}");
+    // A type that says nanoseconds stays so, and names the cast.
+    let nanos = nql_arrow::package()
+        .type_named("timestamp(ns,UTC)")
+        .unwrap();
+    let ty = structure(vec![("at", primitive(&nanos))]);
+    let error = rows_to_batch(&ty, &far).unwrap_err().0;
+    assert!(
+        error.contains("9999-12-31T23:59:59.999999Z does not fit Timestamp(ns, \"UTC\")"),
+        "{error}"
+    );
+    assert!(error.contains("`at::timestamp`"), "{error}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pipe_cannot_be_widened() {
+    let dir = scratch("pipe");
+    let pipe = dir.join("p.parquet");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
+    let drain = std::thread::spawn({
+        let pipe = pipe.clone();
+        move || std::fs::read(pipe).unwrap().len()
+    });
+    let ty = structure(vec![("d", std("decimal"))]);
+    let mut writer = nql_arrow::parquet()
+        .create(Options::at(pipe.to_str().unwrap()))
+        .unwrap();
+    writer.begin(&list(ty)).unwrap();
+    writer
+        .write(vec![Value::Struct(vec![decimal("1.5")])])
+        .unwrap();
+    let error = writer
+        .write(vec![Value::Struct(vec![decimal("1.25")])])
+        .unwrap_err()
+        .0;
+    assert!(
+        error.contains("column 'd' was written as Decimal128(38, 1)"),
+        "{error}"
+    );
+    drop(writer);
+    drain.join().unwrap();
+}
+
+#[test]
+fn records_with_links_are_their_stored_fields() {
+    use nql::package::record;
+    let customer = record(
+        "customer",
+        vec![field("id", std("int")), field("name", std("text"))],
+    );
+    let order = record("order", vec![field("customer_id", std("int"))]);
+    let customers = Source::value(list(customer.ty()), Value::List(Vec::new()));
+    order.relate(
+        "customer",
+        customer.ty(),
+        &customers,
+        &[("customer_id", "id")],
+    );
+    let orders = Source::value(list(order.ty()), Value::List(Vec::new()));
+    customer.relate(
+        "orders",
+        list(order.ty()),
+        &orders,
+        &[("id", "customer_id")],
+    );
+    // Linked records as rows, and as a column of one.
+    let ty = structure(vec![
+        ("customer", customer.ty()),
+        ("orders", list(order.ty())),
+    ]);
+    let ada = Value::Struct(vec![Value::Int(1), text("Ada")]);
+    let nested = Value::Struct(vec![
+        ada.clone(),
+        Value::List(vec![Value::Struct(vec![Value::Int(1)])]),
+    ]);
+    for (name, ty, rows) in [
+        ("c.parquet", customer.ty(), vec![ada]),
+        ("n.parquet", ty, vec![nested]),
+    ] {
+        let dir = scratch(&format!("linked-{name}"));
+        let path = dir.join(name).to_str().unwrap().to_string();
+        write(&path, Options::at(&path), &ty, vec![rows.clone()]);
+        assert_eq!(common::rows(&path).1, rows);
+    }
+}
+
+#[test]
+fn dynamic_decimals_and_dates_are_json() {
+    use arrow_array::cast::AsArray;
+    let ty = structure(vec![("any", std("dynamic"))]);
+    let object = Value::Object(Arc::new(Object::from_pairs([
+        ("d", decimal("12345678901234567890.123456789")),
+        ("on", date("9999-12-31")),
+        ("at", stamp("2024-01-02T03:04:05.000000006")),
+    ])));
+    let values = [object, decimal("1.50"), date("2024-02-29")];
+    let rows: Vec<Value> = values.into_iter().map(|v| Value::Struct(vec![v])).collect();
+    let batch = rows_to_batch(&ty, &rows).unwrap();
+    let written: Vec<&str> = batch
+        .column(0)
+        .as_string::<i32>()
+        .iter()
+        .flatten()
+        .collect();
+    assert_eq!(
+        written,
+        [
+            r#"{"d":12345678901234567890.123456789,"on":"9999-12-31","at":"2024-01-02T03:04:05.000000006"}"#,
+            "1.50",
+            r#""2024-02-29""#,
+        ]
+    );
+}
+
+/// The session's operators on Arrow's types, and the casts the errors name.
+#[test]
+fn a_session_runs_queries_on_arrow_types() {
+    use nql::session::Session;
+    let arrow = |name: &str| primitive(&nql_arrow::package().type_named(name).unwrap());
+    let ty = structure(vec![
+        ("n", arrow("int32")),
+        ("price", arrow("decimal(10,2)")),
+        ("at", arrow("timestamp(ns,UTC)")),
+    ]);
+    let row = Value::Struct(vec![
+        Value::Int(7),
+        decimal("1.50"),
+        stamp("2024-01-01T00:00:00.000000001Z"),
+    ]);
+    let dir = scratch("session");
+    let path = dir.join("t.parquet").to_str().unwrap().to_string();
+    write(&path, Options::at(&path), &ty, vec![vec![row]]);
+    let mut session = Session::new()
+        .with(nql_arrow::package())
+        .with(nql_arrow::parquet());
+    session
+        .open_location(Some("t"), &path, Options::new())
+        .unwrap();
+    for query in [
+        "sum(t.n)",
+        "count(t[n > 0 and price > 1])",
+        "max(t.price)",
+        "t.{x: price::decimal}",
+        "t.{x: price::text}",
+        "t.{x: at::timestamp}",
+        "t.{x: at::text}",
+    ] {
+        let run = session.prepare(query).and_then(|p| p.run());
+        assert!(run.is_ok(), "{query}: {}", run.unwrap_err().report());
+    }
+}
+
 /// Run with `cargo test -p nql-arrow -- --ignored`, where `$NQL_PYTHON` has
 /// pyarrow and duckdb.
 #[test]
@@ -490,6 +738,20 @@ fn other_tools_read_what_we_write() {
         let options = Options::new().with("compression", codec);
         save(&format!("foreign-{codec}.arrow"), &ty, &rows, options);
     }
+    // Files written again because later rows needed more.
+    let (ty, rows) = widening();
+    save(
+        "widened.parquet",
+        &ty,
+        &rows,
+        Options::new().with("row_group_rows", 4000),
+    );
+    save(
+        "widened.arrow",
+        &ty,
+        &rows,
+        Options::new().with("compression", "zstd"),
+    );
     let python = std::env::var("NQL_PYTHON").unwrap_or_else(|_| "python3".to_string());
     let script = format!("{}/tests/cross_tools.py", env!("CARGO_MANIFEST_DIR"));
     let status = std::process::Command::new(python)

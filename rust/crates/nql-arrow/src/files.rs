@@ -3,14 +3,16 @@
 
 use std::collections::VecDeque;
 use std::fs::{self, File};
-use std::io::BufWriter;
+use std::io::{BufReader, BufWriter, Read, Seek};
 use std::path::{Path, PathBuf};
 
-use arrow_array::RecordBatch;
-use arrow_schema::{ArrowError, Schema};
+use arrow_array::{RecordBatch, RecordBatchOptions};
+use arrow_cast::cast::{cast_with_options, CastOptions};
+use arrow_schema::{ArrowError, Schema, SchemaRef};
 use nql::package::prelude::*;
 use nql::package::{list, path_of, record, AtomicFile};
 use nql::types::ty::same_type_with;
+use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 use parquet::arrow::ArrowWriter;
 use parquet::file::properties::WriterProperties;
 
@@ -379,14 +381,82 @@ enum Sink {
     Ipc(Box<arrow_ipc::writer::FileWriter<BufWriter<File>>>),
 }
 
+impl Sink {
+    fn create(settings: &Settings, file: File, schema: SchemaRef, path: &Path) -> Result<Sink> {
+        Ok(match settings {
+            Settings::Parquet(properties) => Sink::Parquet(Box::new(
+                ArrowWriter::try_new(file, schema, Some(properties.as_ref().clone()))
+                    .map_err(|e| failed(path, e))?,
+            )),
+            Settings::Ipc(compression) => {
+                let options = arrow_ipc::writer::IpcWriteOptions::default()
+                    .try_with_compression(*compression)
+                    .map_err(|e| failed(path, e))?;
+                Sink::Ipc(Box::new(
+                    arrow_ipc::writer::FileWriter::try_new_with_options(
+                        BufWriter::new(file),
+                        &schema,
+                        options,
+                    )
+                    .map_err(|e| failed(path, e))?,
+                ))
+            }
+        })
+    }
+
+    fn write(&mut self, batch: &RecordBatch, path: &Path) -> Result<()> {
+        match self {
+            Sink::Parquet(writer) => writer.write(batch).map_err(|e| failed(path, e)),
+            Sink::Ipc(writer) => writer.write(batch).map_err(|e| failed(path, e)),
+        }
+    }
+
+    /// Ends the file and flushes it.
+    fn close(self, path: &Path) -> Result<()> {
+        match self {
+            Sink::Parquet(writer) => {
+                writer.close().map_err(|e| failed(path, e))?;
+            }
+            Sink::Ipc(mut writer) => {
+                writer.finish().map_err(|e| failed(path, e))?;
+                let buffered = writer.into_inner().map_err(|e| failed(path, e))?;
+                buffered.into_inner().map_err(|e| failed(path, e))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A temporary file of the rows written under one schema.
+struct Part {
+    atomic: AtomicFile,
+    /// The same file, to read it back; None where the destination is a pipe
+    /// or a device, which is written as the rows come.
+    read: Option<File>,
+}
+
+impl Part {
+    /// A part, and the file its writer takes.
+    fn create(path: &Path) -> Result<(Part, File)> {
+        let (atomic, file) = AtomicFile::create(path).map_err(|e| failed(path, e))?;
+        // Only a temporary file is open for reading too.
+        let read = file.try_clone().map_err(|e| failed(path, e))?;
+        let read = (&read).read(&mut [0]).is_ok().then_some(read);
+        Ok((Part { atomic, read }, file))
+    }
+}
+
 /// A file being written, renamed to its destination when whole.
+///
+/// Where later rows need a wider column (a larger scale, nanoseconds), they go
+/// to a new part, and `finish` rewrites the parts into one file.
 struct Writing {
     encoder: Encoder,
-    atomic: AtomicFile,
-    /// Until the sink takes it.
+    parts: Vec<Part>,
+    /// The last part's file, until a sink takes it.
     file: Option<File>,
-    /// Made with the first rows, which complete the schema.
-    sink: Option<Sink>,
+    /// Made with the first rows, which give the schema.
+    sink: Option<(Sink, SchemaRef)>,
     rows: u64,
 }
 
@@ -409,7 +479,7 @@ impl FileWriter {
         })
     }
 
-    /// Encodes `rows` and writes them, making the file's writer first.
+    /// Encodes `rows` and writes them, making the part's writer first.
     fn put(&mut self, rows: &[Value]) -> Result<()> {
         let path = &self.path;
         let writing = self
@@ -417,37 +487,83 @@ impl FileWriter {
             .as_mut()
             .ok_or_else(|| PackageError::new("write before begin"))?;
         let batch = writing.encoder.encode(rows)?;
+        let schema = batch.schema();
+        // The values need a wider schema than the part so far has.
+        if let Some((sink, old)) = writing.sink.take_if(|(_, old)| *old != schema) {
+            let part = writing.parts.last().expect("a part");
+            if part.read.is_none() {
+                return Err(failed(path, widened(&old, &schema)));
+            }
+            sink.close(path)?;
+            let (part, file) = Part::create(path)?;
+            writing.parts.push(part);
+            writing.file = Some(file);
+        }
         if writing.sink.is_none() {
             let file = writing.file.take();
             let file = file.ok_or_else(|| failed(path, "not writable after a failure"))?;
-            let schema = batch.schema();
-            writing.sink = Some(match &self.settings {
-                Settings::Parquet(properties) => Sink::Parquet(Box::new(
-                    ArrowWriter::try_new(file, schema, Some(properties.as_ref().clone()))
-                        .map_err(|e| failed(path, e))?,
-                )),
-                Settings::Ipc(compression) => {
-                    let options = arrow_ipc::writer::IpcWriteOptions::default()
-                        .try_with_compression(*compression)
-                        .map_err(|e| failed(path, e))?;
-                    Sink::Ipc(Box::new(
-                        arrow_ipc::writer::FileWriter::try_new_with_options(
-                            BufWriter::new(file),
-                            &schema,
-                            options,
-                        )
-                        .map_err(|e| failed(path, e))?,
-                    ))
-                }
-            });
+            let sink = Sink::create(&self.settings, file, schema.clone(), path)?;
+            writing.sink = Some((sink, schema));
         }
-        match writing.sink.as_mut().expect("made above") {
-            Sink::Parquet(writer) => writer.write(&batch).map_err(|e| failed(path, e))?,
-            Sink::Ipc(writer) => writer.write(&batch).map_err(|e| failed(path, e))?,
-        }
+        let (sink, _) = writing.sink.as_mut().expect("made above");
+        sink.write(&batch, path)?;
         writing.rows += rows.len() as u64;
         Ok(())
     }
+}
+
+/// Why a file that cannot be rewritten cannot take a wider column.
+fn widened(old: &Schema, new: &Schema) -> String {
+    let fields = old.fields().iter().zip(new.fields());
+    let changed = fields.filter(|(a, b)| a != b).map(|(a, b)| {
+        format!(
+            "column '{}' was written as {}, and later rows need {}; cast it in the query",
+            a.name(),
+            a.data_type(),
+            b.data_type()
+        )
+    });
+    changed.collect::<Vec<_>>().join("; ")
+}
+
+/// The parts, each cast to the last one's schema, as one file in place of
+/// the destination.
+fn rewrite(settings: &Settings, parts: Vec<Part>, schema: SchemaRef, path: &Path) -> Result<()> {
+    let (whole, file) = AtomicFile::create(path).map_err(|e| failed(path, e))?;
+    let mut sink = Sink::create(settings, file, schema.clone(), path)?;
+    for part in parts {
+        let mut file = part.read.expect("checked when the second part was made");
+        file.rewind().map_err(|e| failed(path, e))?;
+        let batches: FileBatches = match settings {
+            Settings::Parquet(_) => {
+                let builder = ParquetRecordBatchReaderBuilder::try_new(file);
+                let reader = builder.and_then(|b| b.build());
+                Box::new(reader.map_err(|e| failed(path, e))?)
+            }
+            Settings::Ipc(_) => {
+                let reader = arrow_ipc::reader::FileReader::try_new(BufReader::new(file), None);
+                Box::new(reader.map_err(|e| failed(path, e))?)
+            }
+        };
+        for batch in batches {
+            let batch = batch.map_err(|e| failed(path, e))?;
+            let options = CastOptions {
+                safe: false,
+                ..CastOptions::default()
+            };
+            let columns = batch.columns().iter().zip(schema.fields());
+            let columns = columns
+                .map(|(column, field)| cast_with_options(column, field.data_type(), &options))
+                .collect::<std::result::Result<Vec<_>, _>>()
+                .map_err(|e| failed(path, e))?;
+            let rows = RecordBatchOptions::new().with_row_count(Some(batch.num_rows()));
+            let batch = RecordBatch::try_new_with_options(schema.clone(), columns, &rows)
+                .map_err(|e| failed(path, e))?;
+            sink.write(&batch, path)?;
+        }
+    }
+    sink.close(path)?;
+    whole.commit().map_err(|e| failed(path, e))
 }
 
 impl Writer for FileWriter {
@@ -464,10 +580,10 @@ impl Writer for FileWriter {
         let parent = parent.unwrap_or(Path::new("."));
         fs::create_dir_all(parent).map_err(|e| failed(parent, e))?;
         // Fails here, not after the query, where the file cannot be written.
-        let (atomic, file) = AtomicFile::create(&self.path).map_err(|e| failed(&self.path, e))?;
+        let (part, file) = Part::create(&self.path)?;
         self.writing = Some(Writing {
             encoder: Encoder::new(&list.item)?,
-            atomic,
+            parts: vec![part],
             file: Some(file),
             sink: None,
             rows: 0,
@@ -488,20 +604,18 @@ impl Writer for FileWriter {
             self.put(&[])?;
         }
         let writing = self.writing.take();
-        let writing = writing.ok_or_else(|| PackageError::new("finish before begin"))?;
+        let mut writing = writing.ok_or_else(|| PackageError::new("finish before begin"))?;
         let path = &self.path;
-        match writing.sink {
-            Some(Sink::Parquet(writer)) => {
-                writer.close().map_err(|e| failed(path, e))?;
-            }
-            Some(Sink::Ipc(mut writer)) => {
-                writer.finish().map_err(|e| failed(path, e))?;
-                let buffered = writer.into_inner().map_err(|e| failed(path, e))?;
-                buffered.into_inner().map_err(|e| failed(path, e))?;
-            }
-            None => return Err(failed(path, "nothing to finish")),
+        let (sink, schema) = writing
+            .sink
+            .ok_or_else(|| failed(path, "nothing to finish"))?;
+        sink.close(path)?;
+        if writing.parts.len() == 1 {
+            let part = writing.parts.pop().expect("a part");
+            part.atomic.commit().map_err(|e| failed(path, e))?;
+        } else {
+            rewrite(&self.settings, writing.parts, schema, path)?;
         }
-        writing.atomic.commit().map_err(|e| failed(path, e))?;
         Ok(Written {
             rows: writing.rows,
             to: Some(path.display().to_string()),
