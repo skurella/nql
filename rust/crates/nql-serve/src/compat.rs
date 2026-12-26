@@ -2,6 +2,8 @@
 //! connection pools need get fixed answers. All of it is tried only on text
 //! that is not an NQL query of the session.
 
+use std::sync::Arc;
+
 use nql::package::prelude::{primitive, NqlType, Value};
 use nql::session::Session;
 use nql::types::element::{Kind, PrimitiveType};
@@ -236,22 +238,36 @@ fn matches(pattern: &str, name: &str) -> bool {
     }
 }
 
-/// The session's names whose values are lists. Where the input is one struct,
-/// its lists are names too.
+/// The session's names whose values are lists, and the lists of each name
+/// whose value is one struct, as `shop.customers`. The input's are names by
+/// themselves.
 pub fn table_names(session: &Session) -> Vec<String> {
     let is_list = |ty: &NqlType| matches!(ty.kind, Kind::List(_));
+    let reader = |name: &str| {
+        let source = session.source(name)?;
+        Some(Arc::as_ptr(&source.reader).cast::<()>())
+    };
+    // Another name of the input lists nothing again.
+    let input = reader("it");
     let mut names = Vec::new();
     for (name, ty) in session.schema().roots {
         let Ok(ty) = ty else { continue };
         match &ty.kind {
             Kind::List(_) => names.push(name),
-            Kind::Struct(record) if name == "it" => {
+            Kind::Struct(record) => {
+                if name != "it" && input.is_some() && reader(&name) == input {
+                    continue;
+                }
+                let prefix = match name.as_str() {
+                    "it" => String::new(),
+                    name => format!("{name}."),
+                };
                 for field in record.fields.iter().filter(|f| is_list(&f.ty)) {
-                    names.push(field.name.clone());
+                    names.push(format!("{prefix}{}", field.name));
                 }
                 for link in record.links.iter().flat_map(|links| links.all()) {
                     if is_list(&link.ty) && record.link(&link.name).is_some() {
-                        names.push(link.name.clone());
+                        names.push(format!("{prefix}{}", link.name));
                     }
                 }
             }

@@ -14,11 +14,10 @@ use crate::failure::{Failure, Result};
 use crate::layout::{flat_width, render, tree, Node, Paint, WIDTH};
 use crate::table;
 
-/// The row type where `ty` is a list that is there, whose rows can be printed
-/// as they come.
+/// The row type where `ty` is a list, one that may be null too.
 fn row_type(ty: &NqlType) -> Option<&NqlType> {
     match &ty.kind {
-        Kind::List(list) if !ty.optional => Some(&list.item),
+        Kind::List(list) => Some(&list.item),
         _ => None,
     }
 }
@@ -60,10 +59,6 @@ fn each(
             with(batch?)?;
         }
         return Ok(());
-    }
-    // A list that may be null has no batch for null: it is run whole.
-    if matches!(prepared.ty().kind, Kind::List(_)) {
-        return with(vec![prepared.run_in(run.clone())?]);
     }
     with(vec![single(prepared, run)?])
 }
@@ -131,14 +126,15 @@ impl Array<'_> {
 
 fn json(prepared: &Prepared, paint: Paint, run: &Run, out: &mut dyn Write) -> Result<()> {
     let result = rows(prepared.ty());
-    if !result.is_list {
-        let mut value = Value::Null;
-        each(prepared, run, |batch| {
-            value = batch.into_iter().next().unwrap_or(Value::Null);
-            Ok(())
-        })?;
+    // A list that may be null has no rows for null, so JSON runs it whole.
+    if !result.is_list || prepared.ty().optional {
+        let value = match result.is_list {
+            true => prepared.run_in(run.clone())?,
+            false => single(prepared, run)?,
+        };
+        let result = prepared.ty();
         let mut text = String::new();
-        render(&tree(result.ty, &value), paint, 0, 0, 0, &mut text);
+        render(&tree(result, &value), paint, 0, 0, 0, &mut text);
         writeln!(out, "{text}")?;
         return Ok(());
     }
@@ -295,6 +291,39 @@ fn csv(session: &Session, prepared: &Prepared, run: &Run) -> Result<()> {
     })
 }
 
+/// The result as lines of `ndjson`, `raw` or a `table`, for a file too.
+pub fn lines(
+    prepared: &Prepared,
+    format: Format,
+    paint: Paint,
+    run: &Run,
+    width: Option<usize>,
+    out: &mut dyn Write,
+) -> Result<()> {
+    match format {
+        Format::Json => json(prepared, paint, run, out)?,
+        Format::Ndjson => ndjson(prepared, run, out)?,
+        Format::Raw => raw(prepared, run, out)?,
+        Format::Table => {
+            let (ty, all, is_list) = collect(prepared, run)?;
+            table::write(out, &ty, &all, is_list, paint, width)?;
+        }
+        Format::Csv => unreachable!("the CSV package writes"),
+    }
+    Ok(())
+}
+
+/// Whether the result is a list that is null, which the rows of a table or a
+/// CSV file cannot show.
+fn note_null(prepared: &Prepared, run: &Run) -> Result<()> {
+    let ty = prepared.ty();
+    let may_be_null = ty.optional && matches!(ty.kind, Kind::List(_));
+    if may_be_null && prepared.run_in(run.clone())? == Value::Null {
+        eprintln!("note: the result is null, so there are no rows");
+    }
+    Ok(())
+}
+
 /// Prints the result of `prepared` in `format`.
 pub fn print(
     session: &Session,
@@ -306,23 +335,18 @@ pub fn print(
     let stdout = io::stdout();
     let terminal = stdout.is_terminal();
     let mut out = BufWriter::new(stdout.lock());
-    match format {
-        Format::Json => json(prepared, paint, run, &mut out)?,
-        Format::Ndjson => ndjson(prepared, run, &mut out)?,
-        Format::Raw => raw(prepared, run, &mut out)?,
-        Format::Csv => {
-            drop(out);
-            return csv(session, prepared, run);
-        }
-        Format::Table => {
-            let (ty, all, is_list) = collect(prepared, run)?;
-            let width = terminal
-                .then(terminal_size::terminal_size)
-                .flatten()
-                .map(|(width, _)| usize::from(width.0));
-            table::write(&mut out, &ty, &all, is_list, paint, width)?;
-        }
+    if matches!(format, Format::Table | Format::Csv) {
+        note_null(prepared, run)?;
     }
+    if format == Format::Csv {
+        drop(out);
+        return csv(session, prepared, run);
+    }
+    let width = terminal
+        .then(terminal_size::terminal_size)
+        .flatten()
+        .map(|(width, _)| usize::from(width.0));
+    lines(prepared, format, paint, run, width, &mut out)?;
     out.flush()?;
     Ok(())
 }

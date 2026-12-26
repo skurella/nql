@@ -8,8 +8,10 @@ use std::time::{Duration, Instant};
 
 use nql::package::expand_environment;
 use nql::package::prelude::*;
+use nql::plan::dynamic::is_dynamic;
 use nql::session::{Error, ErrorKind, Prepared, Session};
 use nql::syntax::parser::parse;
+use nql::types::element::Kind;
 
 use crate::args::{Args, Bound, Config as ConfigChoice, InputArg};
 use crate::config::{Config, Place};
@@ -38,6 +40,17 @@ fn misplaced(mut failure: Failure, query: Option<&str>) -> Failure {
         ));
     }
     failure
+}
+
+/// Whether `name` can name the whole of an input of type `ty` without taking
+/// the place of one of its fields: a list's name can, and a struct's where it
+/// has no such field. What a dynamic document holds is not known.
+fn hides_nothing(ty: &NqlType, name: &str) -> bool {
+    match &ty.kind {
+        Kind::List(_) => true,
+        Kind::Struct(record) => !record.has_field(name) && record.link(name).is_none(),
+        Kind::Primitive(_) => !is_dynamic(ty),
+    }
 }
 
 pub struct Workspace {
@@ -157,7 +170,7 @@ impl Workspace {
                 self.session.bind_input(source.clone());
                 self.bound.retain(|b| b != "it");
                 self.bound.insert(0, "it".to_string());
-                if stem != "it" && !self.bound.contains(&stem) {
+                if stem != "it" && !self.bound.contains(&stem) && hides_nothing(&source.ty, &stem) {
                     self.session.bind(&stem, source);
                     self.bound.push(stem);
                 }
@@ -478,6 +491,13 @@ impl Workspace {
             .unwrap_or_else(|| inputs::stem(&location, &manifests));
         let first = !self.has_inputs && self.config.is_none();
         self.open_target(&name, target)?;
+        // As on the command line, the stem may not hide what is in the input.
+        let source = self.session.source(&name).expect("just opened");
+        if first && !hides_nothing(&source.ty, &name) {
+            self.session.bind_input(source);
+            self.has_inputs = true;
+            return Ok("it".to_string());
+        }
         self.bound.push(name.clone());
         self.has_inputs = true;
         // The first input is `it`, as on the command line.
