@@ -277,6 +277,19 @@ fn csv(session: &Session, prepared: &Prepared, run: &Run) -> Result<()> {
     })
 }
 
+/// `value`, of `ty`, as a table at most `width` wide.
+pub fn table_text(ty: &NqlType, value: Value, paint: Paint, width: Option<usize>) -> String {
+    let result = rows(ty);
+    let all = match value {
+        Value::List(items) if result.is_list => items,
+        one => vec![one],
+    };
+    let (item, all) = columns(result.ty, all);
+    let mut out = Vec::new();
+    table::write(&mut out, &item, &all, result.is_list, paint, width).expect("writing to memory");
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// Prints the result of `prepared` in `format`.
 pub fn print(
     session: &Session,
@@ -292,6 +305,17 @@ pub fn print(
         Format::Json => json(prepared, paint, run, &mut out)?,
         Format::Ndjson => ndjson(prepared, run, &mut out)?,
         Format::Raw => raw(prepared, run, &mut out)?,
+        Format::Changes => {
+            drop(out);
+            let package = session
+                .packages()
+                .iter()
+                .find(|p| p.manifest().name == "changes")
+                .expect("the changes package");
+            let mut writer = package.create(Options::new())?;
+            prepared.write_in(writer.as_mut(), run.clone())?;
+            return Ok(());
+        }
         Format::Csv => {
             drop(out);
             return csv(session, prepared, run);

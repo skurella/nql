@@ -771,6 +771,13 @@ impl<'a> RowBatches<'a> {
         analyze(&self.executor, self.plan, self.root).is_some()
     }
 
+    /// The reader whose rows are read batch by batch, where the plan streams.
+    pub fn driver(&self) -> Option<Arc<dyn Reader>> {
+        let analysis = analyze(&self.executor, self.plan, self.root)?;
+        let (reader, _) = analysis.driver.reader(&self.executor);
+        Some(reader.clone())
+    }
+
     /// Whether it may stop reading before the source's end: it streams, and
     /// takes a slice or an index of the rows.
     pub fn stops_early(&self) -> bool {

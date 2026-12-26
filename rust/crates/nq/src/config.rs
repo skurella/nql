@@ -53,6 +53,18 @@ pub struct Link {
     pub one: bool,
 }
 
+/// What `nq run` keeps current, and where.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct View {
+    /// The name of a query, or a query; by default the query of the view's name.
+    pub query: Option<String>,
+    /// A location, options, or the name of a sink.
+    pub to: Place,
+    /// How often a file that is written whole is written again.
+    pub every: Option<String>,
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
@@ -66,6 +78,8 @@ struct File {
     queries: Option<IndexMap<String, Spanned<String>>>,
     #[serde(default)]
     sinks: Option<IndexMap<String, Spanned<Place>>>,
+    #[serde(default)]
+    views: Option<IndexMap<String, Spanned<View>>>,
 }
 
 /// One entry, with the line it is on.
@@ -86,6 +100,7 @@ pub struct Config {
     pub links: IndexMap<String, Entry<Link>>,
     pub queries: IndexMap<String, Entry<String>>,
     pub sinks: IndexMap<String, Entry<Place>>,
+    pub views: IndexMap<String, Entry<View>>,
 }
 
 fn entries<T>(map: Option<IndexMap<String, Spanned<T>>>) -> IndexMap<String, Entry<T>> {
@@ -151,6 +166,7 @@ impl Config {
             links: entries(file.links),
             queries: entries(file.queries),
             sinks: entries(file.sinks),
+            views: entries(file.views),
         })
     }
 

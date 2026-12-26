@@ -1,6 +1,8 @@
 //! `-o`: a result written to a location or a configured sink.
 
-use nql::package::{Run, Written};
+use std::sync::Arc;
+
+use nql::package::{Package, Run, Written};
 use nql::session::Prepared;
 
 use crate::args::{Args, Format};
@@ -22,7 +24,7 @@ fn no_writer(workspace: &Workspace, output: &str) -> Failure {
     ))
 }
 
-fn target(workspace: &Workspace, args: &Args, output: &str) -> Result<Target> {
+pub fn target(workspace: &Workspace, args: &Args, output: &str) -> Result<Target> {
     let sink = workspace
         .config
         .as_ref()
@@ -35,9 +37,10 @@ fn target(workspace: &Workspace, args: &Args, output: &str) -> Result<Target> {
                 let package = match format {
                     Format::Json | Format::Ndjson => "json",
                     Format::Csv => "csv",
+                    Format::Changes => "changes",
                     Format::Table | Format::Raw => {
                         return Err(Failure::wrong(
-                            "-o writes files: -t with it is json, ndjson or csv",
+                            "-o writes files: -t with it is json, ndjson, csv or changes",
                         ))
                     }
                 };
@@ -57,6 +60,17 @@ fn target(workspace: &Workspace, args: &Args, output: &str) -> Result<Target> {
     Ok(target)
 }
 
+/// The package of `target`.
+pub fn package(workspace: &Workspace, target: &Target) -> Result<Arc<dyn Package>> {
+    workspace
+        .session
+        .packages()
+        .iter()
+        .find(|p| p.manifest().name == target.package)
+        .cloned()
+        .ok_or_else(|| Failure::source(format!("no package '{}'", target.package)))
+}
+
 pub fn write(
     workspace: &Workspace,
     prepared: &Prepared,
@@ -70,12 +84,7 @@ pub fn write(
         )));
     }
     let target = target(workspace, args, output)?;
-    let package = workspace
-        .session
-        .packages()
-        .iter()
-        .find(|p| p.manifest().name == target.package)
-        .ok_or_else(|| Failure::source(format!("no package '{}'", target.package)))?;
+    let package = package(workspace, &target)?;
     let mut writer = package
         .create(target.options)
         .map_err(|error| Failure::source(format!("-o {output}: {}", error.0)))?;

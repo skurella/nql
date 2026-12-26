@@ -8,7 +8,9 @@
 //! let value = prepared.run()?;
 //! ```
 
+mod commits;
 mod error;
+mod follow;
 mod relate;
 mod schema;
 mod steps;
@@ -18,6 +20,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 pub use error::{Error, ErrorKind};
+pub use follow::{Following, Moved};
 pub use schema::Schema;
 pub use steps::Step;
 
@@ -277,6 +280,8 @@ impl Session {
     /// Parses, types and plans `query`.
     pub fn prepare(&self, query: &str) -> Result<Prepared, Error> {
         let mut built = self.build(query)?;
+        // A view is made from the plan as built.
+        let as_built = (built.plan.clone(), built.root);
         // First, so that what is read once can be pushed to its reader.
         if self.lifts_out {
             built.rewrite(lifted_out(&built.plan, built.root));
@@ -290,6 +295,7 @@ impl Session {
         Ok(Prepared {
             catalog: self.catalog.clone(),
             built,
+            as_built,
         })
     }
 
@@ -327,6 +333,8 @@ pub struct Input<'a> {
 pub struct Prepared {
     catalog: Arc<SchemaCatalog>,
     built: Built,
+    /// The plan before any rewrite, and its root: what `follow` keeps current.
+    as_built: (Plan, NodeId),
 }
 
 impl Prepared {

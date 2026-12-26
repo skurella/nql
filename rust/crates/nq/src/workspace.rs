@@ -11,7 +11,7 @@ use nql::package::prelude::*;
 use nql::session::{Error, ErrorKind, Prepared, Session};
 use nql::syntax::parser::parse;
 
-use crate::args::{Args, Bound, Config as ConfigChoice, InputArg};
+use crate::args::{Args, Bound, Command, Config as ConfigChoice, InputArg};
 use crate::config::{Config, Place};
 use crate::failure::{Failure, Result};
 use crate::inputs::{self, Target};
@@ -54,6 +54,9 @@ pub struct Workspace {
     stdin_free: bool,
     has_inputs: bool,
     follow: bool,
+    /// Whether a source that changes is one that following by its rows does
+    /// not follow: any package but `json`.
+    pub other_feeds: bool,
     /// How long opening sources took.
     pub opening: Duration,
 }
@@ -79,7 +82,8 @@ impl Workspace {
             defined: HashSet::new(),
             stdin_free: true,
             has_inputs: !args.inputs.is_empty(),
-            follow: args.follow,
+            follow: args.follow || args.command == Command::Run,
+            other_feeds: false,
             opening: Duration::ZERO,
         };
         workspace.name_types()?;
@@ -114,7 +118,13 @@ impl Workspace {
 
     fn open_target(&mut self, name: &str, target: Target) -> std::result::Result<(), Error> {
         let mut options = target.options;
-        if self.follow && target.package == "json" {
+        // Lines are waited for; a `.json` document and a packed file are read.
+        let document = |end: &str| {
+            let location = options.text("location").or_else(|| options.text("path"));
+            location.is_some_and(|location| location.to_ascii_lowercase().ends_with(end))
+        };
+        let lines = !document(".json") && !document(".gz");
+        if self.follow && target.package == "json" && lines {
             options = options.with("follow", true);
         }
         let packages = inputs::manifests(&self.session);
@@ -127,7 +137,10 @@ impl Workspace {
             );
             return Err(Error::new(ErrorKind::Session, message));
         }
-        self.session.open(name, &target.package, options)
+        self.session.open(name, &target.package, options)?;
+        let source = self.session.source(name).expect("just opened");
+        self.other_feeds |= target.package != "json" && source.reader.feed().is_some();
+        Ok(())
     }
 
     fn open_inputs(&mut self, inputs: &[InputArg], query: Option<&str>) -> Result<()> {

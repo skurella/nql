@@ -24,13 +24,15 @@ use crate::types::ty::{element_of, NqlType};
 pub struct SourceId(pub usize);
 
 /// What a source is, for whoever brings its changes.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct SourceInfo<'v> {
     pub id: SourceId,
     /// The catalog's name, or the link's.
     pub name: &'v str,
     /// The type of its whole value.
     pub ty: &'v NqlType,
+    /// What reads it, which says how it changes.
+    pub reader: &'v Arc<dyn Reader>,
 }
 
 /// What happened to a source's whole value since the last step. In the first
@@ -192,6 +194,7 @@ impl View {
                 id: SourceId(index),
                 name: &state.name,
                 ty: &state.ty,
+                reader: &state.reader,
             })
     }
 
