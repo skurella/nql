@@ -114,8 +114,49 @@ fn what_clients_send_by_themselves() {
         assert_eq!(error, "", "{statement}");
         assert!(out.contains(shows), "{statement}:\n{out}");
     }
-    let (_, error) = psql(server.address, "", "\\d commits");
-    assert!(error.contains("name[:0]"), "{error}");
+}
+
+#[test]
+fn tables_are_described() {
+    if !there_is_psql() {
+        return;
+    }
+    let server = start(10);
+    let ask = |query: &str| {
+        let (out, error) = psql(server.address, "", query);
+        assert_eq!(error, "", "{query}");
+        out
+    };
+    let out = ask("\\d commits");
+    for part in [
+        "Table \"public.commits\"",
+        " sha    | text ",
+        "| not null |",
+        "timestamp with time zone",
+        "numeric(10,2)",
+        " tags   | jsonb",
+    ] {
+        assert!(out.contains(part), "{part} in\n{out}");
+    }
+    assert!(ask("\\d amounts").contains(" value  | numeric "));
+    let (out, error) = psql(server.address, "", "\\d nothing");
+    assert!(error.contains("Did not find any relation"), "{out}{error}");
+
+    let out = ask("SELECT table_schema, table_name FROM information_schema.tables \
+         WHERE table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY table_schema, table_name;");
+    assert!(out.contains(" public       | big\n"), "{out}");
+    let out = ask("select column_name, data_type, is_nullable as \"null\" \
+         from information_schema.columns where table_name = 'big' and table_schema = 'public'");
+    assert!(out.contains(" n           | bigint    | NO"), "{out}");
+    assert!(out.contains("(2 rows)"), "{out}");
+    // What is not understood is not answered.
+    for query in [
+        "select * from information_schema.tables where table_name like 'b%'",
+        "select * from information_schema.tables limit 1",
+    ] {
+        let (_, error) = psql(server.address, "", query);
+        assert!(error.contains("catalog query"), "{query}: {error}");
+    }
 }
 
 #[test]

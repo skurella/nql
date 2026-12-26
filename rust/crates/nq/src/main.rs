@@ -7,6 +7,7 @@ mod explain;
 mod failure;
 mod inputs;
 mod layout;
+mod lone;
 mod output;
 mod refs;
 mod repl;
@@ -20,10 +21,11 @@ mod write;
 
 use std::io::{IsTerminal, Write};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, Once};
 use std::time::{Duration, Instant};
 
-use nql::package::Run;
+use nql::package::{redact, Run};
 use nql::session::Prepared;
 use nql::types::element::Kind;
 
@@ -44,16 +46,57 @@ fn paint(color: Color, terminal: bool) -> Paint {
     })
 }
 
-/// On Ctrl-C, cancels `run`; a second one, or one with nothing running, ends
-/// the program.
+/// Whether the run is one Ctrl-C is the normal end of.
+static FOLLOWING: AtomicBool = AtomicBool::new(false);
+
+/// The file being written.
+static WRITING: Mutex<Option<String>> = Mutex::new(None);
+
+/// How long a cancelled run has to end by itself.
+const GRACE: Duration = Duration::from_millis(500);
+
+fn writing(path: &str) {
+    *WRITING.lock().expect("the file") = Some(path.to_string());
+}
+
+/// Removes the temporary files of this process beside the file being written,
+/// and ends as an interrupted program does.
+fn abandon() -> ! {
+    if let Some(path) = WRITING.lock().expect("the file").take() {
+        let path = std::path::Path::new(&path);
+        let directory = path.parent().filter(|p| !p.as_os_str().is_empty());
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let start = format!(".{name}.{}-", std::process::id());
+        let entries = std::fs::read_dir(directory.unwrap_or(std::path::Path::new(".")));
+        for entry in entries.into_iter().flatten().flatten() {
+            let file = entry.file_name().to_string_lossy().into_owned();
+            if file.starts_with(&start) && file.ends_with(".tmp") {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+    std::process::exit(130)
+}
+
+/// On Ctrl-C, ends following, or cancels `run`; where that does not end it, or
+/// nothing is running, ends the program.
 fn interrupt(run: &Run) {
     static HANDLER: Once = Once::new();
     *INTERRUPTIBLE.lock().expect("the run") = Some(run.clone());
     HANDLER.call_once(|| {
         // Where it cannot be set, Ctrl-C ends the program as ever.
-        let _ = ctrlc::set_handler(|| match &*INTERRUPTIBLE.lock().expect("the run") {
-            Some(run) if !run.is_cancelled() => run.cancel(),
-            _ => std::process::exit(130),
+        let _ = ctrlc::set_handler(|| {
+            // What was followed is printed as it came.
+            if FOLLOWING.load(Ordering::Relaxed) {
+                std::process::exit(0);
+            }
+            match &*INTERRUPTIBLE.lock().expect("the run") {
+                Some(run) if !run.is_cancelled() => run.cancel(),
+                _ => abandon(),
+            }
+            // A read that waits for a pipe does not see that it is cancelled.
+            std::thread::sleep(GRACE);
+            abandon();
         });
     });
 }
@@ -84,7 +127,8 @@ fn main() -> ExitCode {
         Err((failure, color)) => {
             if !failure.message.is_empty() {
                 let paint = paint(color, std::io::stderr().is_terminal());
-                eprintln!("{} {}", paint.paint("31;1", "error:"), failure.message);
+                let message = redact(&failure.message);
+                eprintln!("{} {message}", paint.paint("31;1", "error:"));
             }
             ExitCode::from(failure.code)
         }
@@ -124,11 +168,20 @@ fn run(mut args: Args) -> Result<()> {
             .map_err(|error| Failure::source(format!("{file}: {error}")))?;
         args.query = Some(query.trim_end().to_string());
     }
-    let Some(query) = args.query.clone() else {
+    let Some(mut query) = args.query.clone() else {
         return Err(Failure::wrong(
             "no query: nq QUERY [INPUT…] (nq --help says more)",
         ));
     };
+    if let Some(input) = lone::location(&args, &query)? {
+        args.inputs.push(input.input);
+        args.query = None;
+        if input.holds_tables {
+            return schema(&args, color);
+        }
+        query = "it".to_string();
+        args.query = Some(query.clone());
+    }
 
     let start = Instant::now();
     let mut workspace = Workspace::new(&args)?;
@@ -144,7 +197,7 @@ fn run(mut args: Args) -> Result<()> {
     if args.show_type {
         return emit(&schema::type_text(prepared.ty(), color));
     }
-    let outcome = execute(&args, &workspace, &prepared, color);
+    execute(&args, &workspace, &prepared, color)?;
     if args.time {
         let ms = |d: Duration| d.as_secs_f64() * 1000.0;
         eprintln!(
@@ -154,7 +207,7 @@ fn run(mut args: Args) -> Result<()> {
             ms(start.elapsed() - planned),
         );
     }
-    outcome
+    Ok(())
 }
 
 fn schema(args: &Args, color: Paint) -> Result<()> {
@@ -197,13 +250,22 @@ fn execute(args: &Args, workspace: &Workspace, prepared: &Prepared, color: Paint
         }
     }
     if args.follow || args.output.is_some() {
+        FOLLOWING.store(args.follow, Ordering::Relaxed);
         interrupt(&run);
     }
     if let Some(output) = &args.output {
-        let written = write::write(workspace, prepared, args, output, &run)?;
+        let written = write::write(workspace, prepared, args, output, &run).map_err(|failure| {
+            match run.is_cancelled() {
+                true => Failure {
+                    code: 130,
+                    message: String::new(),
+                },
+                false => failure,
+            }
+        })?;
         if let Some(to) = written.to {
             let rows = if written.rows == 1 { "row" } else { "rows" };
-            eprintln!("wrote {} {rows} to {to}", written.rows);
+            eprintln!("wrote {} {rows} to {}", written.rows, redact(&to));
         }
         return Ok(());
     }
@@ -214,9 +276,5 @@ fn execute(args: &Args, workspace: &Workspace, prepared: &Prepared, color: Paint
     if args.follow && !matches!(format, Format::Ndjson | Format::Raw | Format::Json) {
         return Err(Failure::wrong("--follow writes ndjson, json or raw"));
     }
-    match output::print(&workspace.session, prepared, format, color, &run) {
-        // Ctrl-C is how following ends.
-        Err(_) if args.follow && run.is_cancelled() => Ok(()),
-        other => other,
-    }
+    output::print(&workspace.session, prepared, format, color, &run)
 }

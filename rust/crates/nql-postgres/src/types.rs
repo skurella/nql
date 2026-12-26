@@ -92,7 +92,50 @@ pub fn timestamp(zoned: bool) -> PrimitiveType {
 
 /// A type only Postgres reads: its values are their texts.
 pub fn opaque(name: &str) -> PrimitiveType {
-    of(name, Domain::Opaque(name.into()), Storage::Utf8)
+    let ty = of(name, Domain::Opaque(name.into()), Storage::Utf8);
+    match name {
+        "uuid" => ty.with_canonical(uuid),
+        "inet" => ty.with_canonical(inet),
+        _ => ty,
+    }
+}
+
+/// A uuid as Postgres writes one: 32 hex digits in lower case, hyphenated.
+/// It reads them in either case, with a hyphen after any four, in braces.
+fn uuid(text: &str) -> Option<String> {
+    let inner = match text.strip_prefix('{') {
+        Some(rest) => rest.strip_suffix('}')?,
+        None => text,
+    };
+    let mut digits = String::with_capacity(32);
+    for (index, part) in inner.split('-').enumerate() {
+        let empty = part.is_empty();
+        if empty || (index > 0 && !digits.len().is_multiple_of(4)) {
+            return None;
+        }
+        digits.push_str(&part.to_ascii_lowercase());
+    }
+    let hex = digits.len() == 32 && digits.bytes().all(|b| b.is_ascii_hexdigit());
+    hex.then(|| {
+        let parts = [0..8, 8..12, 12..16, 16..20, 20..32].map(|range| &digits[range]);
+        parts.join("-")
+    })
+}
+
+/// An address as Postgres writes an `inet`: with the length of its network
+/// unless that is the whole address.
+fn inet(text: &str) -> Option<String> {
+    let (address, bits) = match text.split_once('/') {
+        Some((address, bits)) => (address, Some(bits.parse::<u8>().ok()?)),
+        None => (text, None),
+    };
+    let address: std::net::IpAddr = address.parse().ok()?;
+    let whole = if address.is_ipv4() { 32 } else { 128 };
+    match bits {
+        Some(bits) if bits > whole => None,
+        Some(bits) if bits < whole => Some(format!("{address}/{bits}")),
+        _ => Some(address.to_string()),
+    }
 }
 
 pub fn enumeration(name: &str, labels: Vec<String>) -> PrimitiveType {
@@ -135,5 +178,40 @@ pub fn named(text: &str) -> Option<PrimitiveType> {
         }
         ("varchar" | "char", [length]) => Some(characters(name, Some(*length))),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{inet, uuid};
+
+    #[test]
+    fn a_uuid_has_one_form() {
+        let one = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
+        for written in [
+            one,
+            "A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11",
+            "{a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11}",
+            "a0eebc999c0b4ef8bb6d6bb9bd380a11",
+        ] {
+            assert_eq!(uuid(written).as_deref(), Some(one), "{written}");
+        }
+        for written in [
+            "garbage",
+            "",
+            "a0eebc99",
+            "a0e-ebc999c0b4ef8bb6d6bb9bd380a11",
+        ] {
+            assert_eq!(uuid(written), None, "{written}");
+        }
+    }
+
+    #[test]
+    fn an_address_has_one_form() {
+        assert_eq!(inet("10.0.0.1/32").as_deref(), Some("10.0.0.1"));
+        assert_eq!(inet("10.0.0.0/8").as_deref(), Some("10.0.0.0/8"));
+        assert_eq!(inet("2001:DB8:0::1").as_deref(), Some("2001:db8::1"));
+        assert_eq!(inet("10.0.0.1/33"), None);
+        assert_eq!(inet("example.com"), None);
     }
 }

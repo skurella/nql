@@ -361,6 +361,9 @@ pub(crate) struct Rows {
     /// Lines only: wait for more at the end.
     pub follow: bool,
     keys: Keys,
+    /// What the rows are of, and the bytes of it read as lines.
+    of: Input,
+    consumed: u64,
 }
 
 /// What asking for a row gave.
@@ -386,6 +389,8 @@ impl Rows {
             done: false,
             follow: false,
             keys: Keys::default(),
+            of: input.clone(),
+            consumed: 0,
         }
     }
 
@@ -400,6 +405,25 @@ impl Rows {
 
     fn io(&self, error: io::Error) -> PackageError {
         PackageError::new(format!("{}:{}: {error}", self.name, self.lines + 1))
+    }
+
+    /// A followed file that became shorter than what was read of it was
+    /// written anew: its lines are read from the start.
+    fn start_over_if_shorter(&mut self) -> Result<()> {
+        let From::File(path) = &self.of.from else {
+            return Ok(());
+        };
+        // Compressed bytes are not what was counted.
+        let compressed = path.extension().is_some_and(|e| e == "gz");
+        let shorter = std::fs::metadata(path).is_ok_and(|m| m.len() < self.consumed);
+        if compressed || !shorter {
+            return Ok(());
+        }
+        self.input = self.of.read()?;
+        self.buffer.clear();
+        self.consumed = 0;
+        self.lines = 0;
+        Ok(())
     }
 
     /// Runs `row` on a parser at the next row, which must take the whole of it.
@@ -428,9 +452,10 @@ impl Rows {
                     self.buffer.clear();
                 }
                 let read = self.input.read_until(b'\n', &mut self.buffer);
-                read.map_err(|e| self.io(e))?;
+                self.consumed += read.map_err(|e| self.io(e))? as u64;
                 let whole = self.buffer.ends_with(b"\n");
                 if !whole && self.follow {
+                    self.start_over_if_shorter()?;
                     return Ok(Next::Wait);
                 }
                 if self.buffer.is_empty() {

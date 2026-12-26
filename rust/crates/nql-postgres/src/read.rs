@@ -7,7 +7,7 @@ use nql::package::prelude::*;
 use nql::package::BATCH_ROWS;
 use nql::types::ty::NqlType;
 use nql_sql::{
-    Column, Connection, Dialect, ForeignKey, Parameter, Rows, Schema, SqlColumn, SqlKind,
+    quote, Column, Connection, Dialect, ForeignKey, Parameter, Rows, Schema, SqlColumn, SqlKind,
     Statement, Table,
 };
 use postgres::fallible_iterator::FallibleIterator;
@@ -21,12 +21,21 @@ use crate::types;
 pub fn open(url: &str, schema: &str) -> Result<Source> {
     let mut client = crate::connect(url)?;
     let doing = format!("reading the schema '{schema}'");
+    let found = client
+        .query_one(
+            "SELECT current_database()::text, \
+             EXISTS (SELECT FROM pg_namespace WHERE nspname = $1)",
+            &[&schema],
+        )
+        .map_err(|e| PackageError(message(e)).while_(&doing))?;
+    let name: String = found.get(0);
+    if !found.get::<_, bool>(1) {
+        return Err(PackageError(format!(
+            "database '{name}' has no schema '{schema}'"
+        )));
+    }
     let tables =
         tables(&mut client, schema).map_err(|e| PackageError(message(e)).while_(&doing))?;
-    let name = client
-        .query_one("SELECT current_database()::text", &[])
-        .map_err(|e| PackageError(message(e)).while_(&doing))?
-        .get::<_, String>(0);
     let database = Postgres {
         url: url.to_string(),
         idle: Arc::new(Mutex::new(vec![client])),
@@ -285,8 +294,18 @@ fn with(kind: SqlKind, operand: &str, key: Option<(&str, &str)>) -> SqlColumn {
         key: key.map(|(operand, ty)| (operand.to_string(), ty.to_string())),
         null_test: true,
         wrong: None,
-        wrong_is_exact: true,
+        differs: None,
+        extreme: None,
     }
+}
+
+/// A column of texts in a database that is not UTF-8: a literal or a key may
+/// have no form in it, which is an error to Postgres and not to NQL.
+fn not_compared(mut sql: SqlColumn) -> SqlColumn {
+    sql.equality = None;
+    sql.order = None;
+    sql.key = None;
+    sql
 }
 
 /// A column whose values are its texts, compared as they are read.
@@ -297,7 +316,8 @@ fn as_text(name: &str) -> SqlColumn {
         Some(("{}::text", "text")),
     );
     sql.select = "{}::text".to_string();
-    sql.order = Some("{}::text COLLATE \"C\"".to_string());
+    // NQL gives the values of such a type no order.
+    sql.order = None;
     sql
 }
 
@@ -327,8 +347,15 @@ impl Catalog {
             b'e' => {
                 let labels = self.labels.get(&oid).cloned().unwrap_or_default();
                 let mut sql = as_text(&name);
-                sql.kind = SqlKind::Text;
+                sql.kind = SqlKind::Enum {
+                    name: format!("{}.{}", quote(&row.schema), quote(&row.name)),
+                    labels: labels.iter().map(|l| l.as_str().into()).collect(),
+                };
                 sql.select = "{}".to_string();
+                sql.order = Some("{}::text COLLATE \"C\"".to_string());
+                if !self.utf8 {
+                    sql = not_compared(sql);
+                }
                 return Mapped::scalar(&types::enumeration(&name, labels), sql);
             }
             b'c' => return self.composite(row.relation, &name),
@@ -357,7 +384,7 @@ impl Catalog {
                     _ => None,
                 };
                 let bounded = precision.is_some();
-                let mut sql = plain(SqlKind::Decimal { bounded }, "numeric");
+                let mut sql = plain(SqlKind::Decimal { precision }, "numeric");
                 // What `decode` reads as an error, exactly.
                 sql.wrong = Some(if bounded {
                     "{} = 'NaN'::numeric".to_string()
@@ -390,6 +417,9 @@ impl Catalog {
                 let mut sql = with(SqlKind::Text, equal, Some((equal, "text")));
                 // Bytes are in code point order in UTF-8.
                 sql.order = self.utf8.then(|| collated.to_string());
+                if !self.utf8 {
+                    sql = not_compared(sql);
+                }
                 Mapped::scalar(&ty, sql)
             }
             // `char(n)` ignores trailing spaces, which its values have here.
@@ -429,9 +459,13 @@ impl Catalog {
     }
 
     fn other(&self, name: &str) -> Mapped {
+        let mut sql = as_text(name);
+        if !self.utf8 {
+            sql = not_compared(sql);
+        }
         Mapped {
             ty: primitive(&types::opaque(name)),
-            sql: as_text(name),
+            sql,
             binary: false,
         }
     }
@@ -549,6 +583,10 @@ fn tables(client: &mut Client, schema: &str) -> std::result::Result<Vec<Table>, 
                 view: matches!(kind, b'v' | b'm'),
                 columns: Vec::new(),
                 primary_key: Vec::new(),
+                // Where the rows lie, which a table without a key is read by;
+                // a partition is a table of its own. A primary key replaces it.
+                row_order: matches!(kind, b'r' | b'p' | b'm')
+                    .then(|| vec!["tableoid".to_string(), "ctid".to_string()]),
                 foreign_keys: Vec::new(),
             });
         }
@@ -591,6 +629,7 @@ fn tables(client: &mut Client, schema: &str) -> std::result::Result<Vec<Table>, 
         };
         if row.get::<_, i8>(0) as u8 == b'p' {
             table.primary_key = row.get(3);
+            table.row_order = Some(table.primary_key.iter().map(|c| quote(c)).collect());
         } else if let Some(referenced) = row.get::<_, Option<String>>(2) {
             // A key into another schema finds no table here.
             table.foreign_keys.push(ForeignKey {

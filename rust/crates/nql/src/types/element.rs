@@ -6,8 +6,9 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, OnceLock};
 
 use super::cardinality::Alignment;
-use super::domain::{Domain, Storage};
+use super::domain::{convert, shown, Domain, Storage};
 use super::ty::NqlType;
+use super::value::Value;
 use crate::package::{LinkDef, Links};
 
 /// A primitive type: `bool` or `type`, which the language declares, a standard
@@ -30,6 +31,9 @@ pub struct PrimitiveDecl {
     /// The type that arithmetic and sums of this one are done in: `int8` for
     /// `int4`. None: this one.
     pub widens_to: Option<PrimitiveType>,
+    /// The one form of a text of this type, or None where the text is none of
+    /// its values: what an opaque type checks by.
+    canonical: Option<fn(&str) -> Option<String>>,
 }
 
 /// The names of the primitives the language declares.
@@ -68,6 +72,7 @@ impl PrimitiveType {
             domain,
             storage,
             widens_to: None,
+            canonical: None,
         }))
     }
 
@@ -79,7 +84,31 @@ impl PrimitiveType {
             domain,
             storage,
             widens_to: None,
+            canonical: None,
         }))
+    }
+
+    /// This type, whose texts are checked and given one form by `canonical`,
+    /// which casts and literals call: `uuid`.
+    pub fn with_canonical(self, canonical: fn(&str) -> Option<String>) -> PrimitiveType {
+        let mut decl = (*self.0).clone();
+        decl.canonical = Some(canonical);
+        PrimitiveType(Arc::new(decl))
+    }
+
+    /// `value`, a present value of `from`, as a value of this type: what a
+    /// cast gives (`domain::convert`), a text in the type's one form.
+    pub fn read(&self, value: &Value, from: &Domain) -> Result<Value, String> {
+        let converted = convert(value, from, &self.0.domain, self.qualified_name())?;
+        let (Some(canonical), Value::Text(text)) = (self.0.canonical, &converted) else {
+            return Ok(converted);
+        };
+        canonical(text)
+            .map(|text| Value::Text(text.into()))
+            .ok_or_else(|| {
+                let found = shown(value, from);
+                format!("cannot cast {found} to {}", self.qualified_name())
+            })
     }
 
     /// This type, doing arithmetic and sums in `wider`, which holds all its values.

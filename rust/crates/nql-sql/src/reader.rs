@@ -5,7 +5,7 @@ use std::sync::{Arc, Weak};
 use nql::package::prelude::*;
 use nql::package::BATCH_ROWS;
 
-use crate::query::{compile, Dialect, Statement};
+use crate::query::{compile, located, Dialect, Statement};
 use crate::schema::{link_names, Schema, Table};
 
 /// The rows of a statement as they arrive, some at a time.
@@ -187,29 +187,33 @@ impl Reader for TableReader {
     }
 }
 
-/// The batches of rows that arrive: each row the struct of `shape`, which says
-/// which fields were selected. Ends after an error.
-fn streamed(mut rows: Rows, shape: Vec<bool>, run: Run, doing: String) -> Batches {
-    let mut ended = false;
+/// The batches of rows that arrive: each row the struct of `shape`, which names
+/// the fields that were selected. Ends after an error.
+fn streamed(rows: Rows, shape: Vec<Option<String>>, run: Run, doing: String) -> Batches {
+    // Dropped at the end, which lets go of the database's locks.
+    let mut rows = Some(rows);
     Batches::new(std::iter::from_fn(move || {
-        if ended {
+        let chunk = match &mut rows {
+            None => return None,
+            Some(_) if run.is_cancelled() => Err(PackageError::cancelled()),
+            Some(rows) => match rows.next() {
+                Some(Err(error)) if error != PackageError::cancelled() => Err(error.while_(&doing)),
+                Some(chunk) => chunk,
+                None => Ok(Vec::new()),
+            },
+        };
+        if !matches!(&chunk, Ok(chunk) if !chunk.is_empty()) {
+            rows = None;
+        }
+        if matches!(&chunk, Ok(chunk) if chunk.is_empty()) {
             return None;
         }
-        let chunk = if run.is_cancelled() {
-            Err(PackageError::cancelled())
-        } else {
-            match rows.next()? {
-                Err(error) if error != PackageError::cancelled() => Err(error.while_(&doing)),
-                chunk => chunk,
-            }
-        };
-        ended = chunk.is_err();
         Some(chunk.map(|chunk| {
             let structs = chunk.into_iter().map(|row| {
                 let mut values = row.into_iter();
-                let fields = shape.iter().map(|&selected| match selected {
-                    true => values.next().expect("a column"),
-                    false => Value::Null,
+                let fields = shape.iter().map(|selected| match selected {
+                    Some(place) => located(values.next().expect("a column"), &|| place.clone()),
+                    None => Value::Null,
                 });
                 Value::Struct(fields.collect())
             });

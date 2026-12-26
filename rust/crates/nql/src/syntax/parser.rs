@@ -104,12 +104,9 @@ impl Ctx {
 
     pub fn float_literal(&self, span: Span, text: &str) -> Expression {
         let value: f64 = text.parse().expect("a FLOAT token is a float");
-        Expression::Literal(Literal::new(
-            self.id(),
-            span,
-            Value::Float(value),
-            LiteralForm::Float,
-        ))
+        let mut literal = Literal::new(self.id(), span, Value::Float(value), LiteralForm::Float);
+        literal.exact = text.parse().ok();
+        Expression::Literal(literal)
     }
 
     pub fn text_literal(&self, span: Span, raw: &str) -> Expression {

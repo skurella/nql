@@ -1,15 +1,92 @@
 # Packages spike
 
-The report of the packages spike: what was built, the numbered decisions for
-the owner to confirm, and what was found. The design is
-[PACKAGES_PLAN.md](PACKAGES_PLAN.md). The branch starts from the Rust spike
-([SPIKE.md](SPIKE.md)) and merges `explicit-casts` (763f9c6), and with it
-`main` at 421bec8.
+The report of the packages spike. The design is [PACKAGES_PLAN.md](PACKAGES_PLAN.md) with
+[PACKAGES_LANGUAGE.md](PACKAGES_LANGUAGE.md) and [PACKAGES_NQ.md](PACKAGES_NQ.md); how to write a
+package is in [PACKAGE_AUTHORS.md](PACKAGE_AUTHORS.md) and the tutorial
+[Write a package](guide/tutorials/write-a-package.md). The branch starts from the Rust spike
+([SPIKE.md](SPIKE.md)) and merges `explicit-casts` (763f9c6), and with it `main` at 421bec8.
+
+## In short
+
+- **`nq` queries a git repository, SQLite, Postgres, JSON, NDJSON, CSV, Parquet, Arrow and the file
+  system,** several in one query, and writes to all of them but git and the file system. Relations are
+  fields: no query needs a join that a foreign key already describes.
+- **The package API is one interface for data, `Reader`: given keys, give rows.** A type's links
+  (`commit.parents`, `orders.customer`) are readers too, read only where a query names them and for all
+  rows at once. A package for a new source is one file ([`nql-fs`](crates/nql-fs/src/lib.rs)).
+- **Types say what they hold and how it is stored,** and conversions between packages follow. No package
+  knows another, and `numeric` to `u64` has to be written.
+- **The same API serves the later goals:** pushdown to SQL is built and tested against evaluation in
+  memory; DataFusion fits behind it unchanged; files stream; psql and psycopg can send NQL to
+  `nq serve`.
+- **The language needed changes,** most of all that filters and aggregates skip null. They are listed
+  under [Recommended language changes](#recommended-language-changes).
+
+## A tour
+
+From `rust/`, `cargo build --release -p nq` and put `target/release` in `PATH`; then, in
+`rust/examples`, `./make-project.sh` and `sqlite3 shop.db < shop.sql`.
+
+```sh
+nq 'commits[:5].{short, summary, files: count(changes)}' ../..
+nq 'sort(group(flatten(commits.changes), by: {path}, into: {n: count(it)}), by: desc(n))[:10]' ../.. -t table
+nq schema shop.db
+nq 'customers.{name, spent: sum(flatten(orders.order_items.(quantity * product.price)))}' shop.db
+nq explain 'orders[status = "paid"].{id, who: customer.name}' shop.db
+nq 'it[level::text = "error"].{ts, msg}' app.ndjson
+nq 'group(it, by: {region}, into: {units: sum(units)})' sales.parquet -o by_region.csv
+nq 'recurse(it, f => f.entries)[extension = "rs"].path' fs:../crates/nq
+nq 'releases'                                       # a query named in nq.yaml, over git and JSON
+nq serve shop.db --listen 127.0.0.1:5433 &          # then: psql -h localhost -p 5433 -c 'customers.{name}'
+```
+
+The Docs and Tutorials pages of the site (`rust/guide/`) go through all of it; a test runs every
+example.
+
+## The package API
+
+The whole of it for a package that reads (from [`nql-fs`](crates/nql-fs/src/lib.rs), shortened):
+
+```rust
+impl Package for Fs {
+    fn manifest(&self) -> Manifest {
+        Manifest::new("fs", "A directory: its files, their text and lines").schemes(&["fs"])
+    }
+    fn open(&self, options: Options, _: &Context) -> Result<Source> {
+        let root = /* from the options, read into the package's own struct */;
+        Ok(Source::value(file_type(&root), row(&root)?))
+    }
+}
+
+// The type: stored fields, then links, which may lead back to the type itself.
+let file = record("file", vec![field("name", text), field("path", text), field("size", int), …]);
+file.link("entries", list(file.ty()), &["path"], FileReader { … });
+file.link("text", optional(text), &["path"], FileReader { … });
+
+impl Reader for FileReader {
+    /// The rows of every key: all the files a query asks about, at once.
+    fn read(&self, keys: &[Key], request: &Request, run: &Run) -> Result<Batches> { … }
+    /// Whether it does `request` (fields, filter, order, limit, aggregate) itself.
+    fn accept(&self, request: &Request) -> Accept { … }
+    fn describe(&self, request: &Request) -> String { … }
+}
+```
+
+| Piece | What it is |
+| --- | --- |
+| `Package` | static: a manifest, types, functions; `open` gives a `Source`, `create` a `Writer` |
+| `Source` | a type and a `Reader` |
+| `Reader` | keys in, rows out, each row with its key's index; the one way data comes in |
+| `record`, `link`, `relate` | a struct type with links: computed by a reader, or relational (rows of another source whose fields match) |
+| `Request`, `Accept` | what the planner asks a read to do itself, and the answer: exactly, at least, no |
+| `PrimitiveType` with `Domain` and `Storage` | which values a type has, how they are held; conversions and operators follow |
+| `Writer` | `begin(type)`, `write(rows)`, `finish` or `abort` |
+| `Session` | the host's side: packages, sources, named queries, relations between sources; prepares and runs |
 
 ## Decisions
 
-Each records what was open, the options, the choice and why, and what depends
-on it. None is the owner's yet.
+For the owner to confirm, one by one. Each records what was open, the options, the choice and
+why. Only D12 is the owner's own.
 
 **D1. How a package gives data.** Options: a table scan API with a method per
 operator (DataFusion, Trino); a lazy value per row (an object that loads its
@@ -178,6 +255,73 @@ changes without asking, to be listed here.
 | **Index and slice on `dynamic`** | not decided | `orders[0]` looks inside an array as other steps do | the first thing someone coming from jq types | nothing |
 | **A literal with a point is never an integer** | `n * 1.0` is a float | the same for every package's types | the type must not depend on the digits after the point | `quantity * 2.0` is a float where an integer could have held it |
 | **One order for each type** | `<` on numbers only | text, dates, bools and enums too, in the order `sort` uses | `min(orders.placed_at)`, `name < "M"` | nothing |
+| **A type name first in a cast's target** | a field hides the type: `{int: 1}.(2.0::int)` casts to the field, and `sales.(date::date)` with a column `date` fails (`casts.md`) | standard types, package namespaces and aliases resolve first, then the scope | tables have columns called `date`, `text` and `timestamp` everywhere | a field or binder cannot name the target of a cast when a type has its name |
+| **One common type for the reference's types too** | `[1, 2.5]` is an annotation error | `list(float)`, as `1 + 2.5` is a float; structs field by field, for `??`, `union` and `recurse` too | one rule wherever values meet | a list with an int and a float no longer says that they differ |
+| **A field path is named by its last step** | `{author.name}` is an error: "a field path `a.b` implies no name" (`structs.md`) | the field is `name`; so are `a.b.c`, `a.b[p]`, `a.b.{…}`, `a.b!` and a cast of a path; two fields of one name are a duplicate-field error that shows both | `commit.{short, author.name}` is what a newcomer writes, and `name: author.name` said it twice | the name `name` alone says less than `author_name` would; a clash is found only when the second path is added |
+
+## Suggested, not done
+
+Each would be a change the owner has not made. They are recorded here, not implemented.
+
+### Comparing a dynamic value with a literal casts it
+
+The owner decided on "navigate, then cast" for dynamic values, so this is only a suggestion.
+
+```
+it[status = 500]                            -- today: operator '=' takes no dynamic value
+it[status::int = 500]                       -- today: cannot cast null to int, where a row has none
+it[status::?int = 500]                      -- what has to be written
+group(it, by: {level}, into: {n: count(it)}) -- today: function 'group' takes no dynamic value
+```
+
+Suggested: a comparison of a dynamic value with a literal casts the value to the literal's
+type, giving null where it does not fit or is not there; and `group` and `count` act on a
+dynamic list, by the keys its objects hold.
+
+Gained: the first query anyone writes on a log works, without knowing a cast. Lost: a row
+whose `status` is the text `"500"` or is missing is dropped with no word, where today the
+query asks what was meant; `=` would convert where nothing else does.
+
+### Other things met in use
+
+| Missing | Written today |
+| --- | --- |
+| Subtracting two timestamps | `seconds_between(a, b)` |
+| `x in ["a", "b"]` | `x = "a" or x = "b"` |
+| A `null` literal | `has_value(x)` to test for it; no way to write one |
+| A conditional (`if … then … else`) | `??`, and filters |
+| A filter after `.{…}` that applies to the list | `(xs.{…})[p]` |
+
+
+## The nice-to-haves, tested
+
+Each plugs into an interface that exists; what was tried says how far that holds.
+
+### Performance: DataFusion behind a `Reader`
+
+`probes/nql-datafusion` answers a `Request` with DataFusion 56, over the same Arrow batches as
+the Parquet package. **The package API needed no change.** 5M rows of 6 columns in Parquet, release
+build, on a loaded 4-core machine, so ranges:
+
+| Query | NQL in memory | NQL with DataFusion | DataFusion alone | duckdb alone |
+| --- | --- | --- | --- | --- |
+| `sum` | 1.4–1.7 s | 10–35 ms | 10–20 ms | 17–26 ms |
+| a filtered `count` | 2.6–3.1 s | 10–30 ms | 11–31 ms | 27–45 ms |
+| two filtered columns, 45k rows | 2.3–2.9 s | 120–305 ms | 69–190 ms | 127–160 ms |
+| top 10 | 14–21 s | 92 ms (one run) | 62–222 ms | 107–139 ms |
+| `group` with aggregates, written by hand as one subplan | 5.5–6.5 s | 133–228 ms | | |
+
+616 generated and hand-written queries equal the in-memory results. Getting there took work that a
+plain port would miss: NaN and -0.0 in comparisons, integer sums that wrap, and file order, which
+NQL's stable sort shows.
+
+What one `Request` cannot say (joins of links, `group`, nested lists) needs one more interface, which
+can be added without changing the others: a reader names its *engine*, and the planner offers an
+engine a small relational tree lowered from the LQP. Returning large nested results gains little
+(2–3×) while values are row by row; `Batch` is opaque so that it can hold columns later.
+
+What does not map: git's computed links, steps over `dynamic`, `recurse`, and anything that can give
+an error value for one row.
 
 ## What writing the packages taught about the API
 
@@ -205,3 +349,46 @@ work is saying no: what SQL and NQL compute differently (NaN, collations, `char(
 overflow, division by zero, SQLite's typing) is refused, and a differential test
 over generated requests decides. Asked for: state that lives as long as a run (one
 snapshot for all reads of a query), and links that do not keep their target alive.
+
+## What the reviews found
+
+Three independent reviews (the language; the packages; the session, `nq` and the server), each by running
+thousands of generated queries and many by hand. All findings below are fixed unless noted; each fix has a
+test. The kinds that matter for a real implementation:
+
+- **A pushed query that differs from the same query in memory.** Postgres enums compared as text, NaN,
+  text that is not UTF-8, a filter that hides an error or raises one for a row another filter had dropped,
+  a link that found different rows depending on which database held them. Only differential testing finds
+  these; a package that pushes down needs it from its first day.
+- **Quadratic plans that look innocent.** `xs.(x / sum(xs))` ran out of memory at 20,000 rows. A rewrite now
+  moves what does not depend on the row below the lift; 200,000 rows take 0.6 s.
+- **Shared state in the builder.** A trial build left dangling nodes; a named query reused syntax ids.
+- **Files:** writing replaced a pipe, a symbolic link and a file's mode.
+- **Secrets:** a location with a password was shown in error messages.
+
+## Bugs found in existing code
+
+- Python and the Rust core as ported: none in behaviour. One corpus query is listed twice (`single(ys)` in
+  `test_optional`), which the conformance harness now accepts.
+- CI: `.github/workflows/ci.yml` does not install the wasm target and `wasm-bindgen-cli` that the playground's
+  build has needed since the Rust spike, and has no job for the Rust workspace.
+- `docs/language/casts.md`: a column named like a type cannot be cast to it (`sales.(date::date)`); see the
+  language changes.
+
+## What I would change before building this for real
+
+1. **Hold lists behind a shared pointer** (`Value::List(Arc<[Value]>)`). A lift copies a list for each row;
+   `ms.(m => ms[m % 10])` is quadratic only for that. About 215 places.
+2. **Then hold rows in columns.** In memory, a sum over 5M rows takes 1.5 s against 0.02 s in duckdb. `Batch` is
+   opaque and `Storage` names the column formats, so readers need not change; the executor does.
+3. **Offer an engine a subplan, not a request.** `Request` is right for one read. For joins and groups in
+   Postgres or DataFusion, lower the plan to a small relational tree in the package's terms.
+4. **Make a verdict per part of a request.** `Accept` is one answer for filter, order, limit and aggregate
+   together; three authors asked for more, and an SQL source could then push a limit after half a filter.
+5. **Let the source own its record types.** A type that links to itself is a reference cycle, and each
+   `open` leaks it.
+6. **Ship the differential test as part of the API**, `testing::check_requests(source)`: it generates requests,
+   and compares what a reader accepts with evaluation in memory. Every package here had to write its own.
+7. **Decide the language changes first.** Most of the corner cases met were in null, common types and
+   constants, and packages multiply the types that meet there.
+

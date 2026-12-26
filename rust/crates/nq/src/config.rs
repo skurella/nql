@@ -4,11 +4,13 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
+use nql::syntax::parser::parse;
 use serde::de::value::MapAccessDeserializer;
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_saphyr::Spanned;
 
+use crate::args::is_name;
 use crate::failure::{Failure, Result};
 
 pub const FILE: &str = "nq.yaml";
@@ -51,6 +53,9 @@ pub struct Link {
     pub on: IndexMap<String, String>,
     #[serde(default)]
     pub one: bool,
+    /// Whether it takes the place of a link the source declares.
+    #[serde(default)]
+    pub replace: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -152,6 +157,49 @@ impl Config {
             queries: entries(file.queries),
             sinks: entries(file.sinks),
         })
+    }
+
+    /// Refuses names no query can write, and one name for two things.
+    /// `standard` says whether a name is a type's already.
+    pub fn check(&self, standard: impl Fn(&str) -> bool) -> Result<()> {
+        let named = |section: &str, name: &str, line: u64, written: &str| {
+            let text = written.replace("{}", name);
+            match parse(&text) {
+                Ok(_) if is_name(name) && name != "it" => Ok(()),
+                _ => Err(self.fail(
+                    line,
+                    &format!("{section}.{name}"),
+                    format!("no query can write the name '{name}'"),
+                )),
+            }
+        };
+        for (name, entry) in &self.sources {
+            named("sources", name, entry.line, "{}")?;
+        }
+        for (name, entry) in &self.queries {
+            named("queries", name, entry.line, "{}")?;
+            if let Some(source) = self.sources.get(name) {
+                let message = format!(
+                    "'{name}' is a source's name too, on line {}; a name is for one of them",
+                    source.line
+                );
+                return Err(self.fail(entry.line, &format!("queries.{name}"), message));
+            }
+        }
+        for (name, entry) in &self.types {
+            named("types", name, entry.line, "{}")?;
+            if standard(name) {
+                let message = format!("'{name}' is a type's name already");
+                return Err(self.fail(entry.line, &format!("types.{name}"), message));
+            }
+        }
+        for (key, entry) in &self.links {
+            // After a dot, so that a keyword is a name too.
+            if let Some((_, name)) = key.rsplit_once('.') {
+                named("links", name, entry.line, "x.{}")?;
+            }
+        }
+        Ok(())
     }
 
     /// A failure that says where in the file it is: `nq.yaml:4: sources.shop: …`.

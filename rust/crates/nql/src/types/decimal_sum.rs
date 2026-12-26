@@ -108,7 +108,9 @@ impl DecimalSum {
         }
     }
 
-    /// The sum, `0` for none; None where no decimal holds it.
+    /// The sum, `0` for none, rounded once, half to even, to the digits after
+    /// the point there is room for; None where the integer part is out of
+    /// range.
     pub fn value(&self) -> Option<Decimal> {
         let zero = Wide::default();
         let held = || self.scales.iter().filter(|s| s.count != 0 || s.sum != zero);
@@ -132,20 +134,27 @@ impl DecimalSum {
         }
         let negative = total.is_negative();
         let mut magnitude = if negative { total.negated() } else { total };
-        // As adding two decimals does, drops trailing zeros where it must.
+        // Drops as few digits after the point as it takes to fit: trailing
+        // zeros as they are, others by rounding.
+        let (mut last, mut sticky) = (0, false);
         loop {
-            let signed = magnitude.to_u128().and_then(|m| match negative {
+            let up = last > 5 || (last == 5 && (sticky || magnitude.0[0] % 2 == 1));
+            let mut candidate = magnitude;
+            if up {
+                candidate.add(Wide::from_i128(1));
+            }
+            let signed = candidate.to_u128().and_then(|m| match negative {
                 true => 0i128.checked_sub_unsigned(m),
                 false => i128::try_from(m).ok(),
             });
-            if let Some(coefficient) = signed {
-                return Decimal::from_parts(coefficient, scale);
+            if let Some(found) = signed.and_then(|n| Decimal::from_parts(n, scale)) {
+                return Some(found);
             }
-            let (quotient, remainder) = magnitude.tenth();
-            if scale == 0 || remainder != 0 {
+            if scale == 0 {
                 return None;
             }
-            magnitude = quotient;
+            sticky |= last != 0;
+            (magnitude, last) = magnitude.tenth();
             scale -= 1;
         }
     }

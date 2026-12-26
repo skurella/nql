@@ -341,7 +341,7 @@ fn arithmetic() {
         ("price * 0.125", "pg.numeric = 1.56250"),
         ("quantity + 1", "pg.int8 = 4"),
         ("quantity + 100000000000", "pg.int8 = 100000000003"),
-        ("quantity * 2.0", "pg.int8 = 6"),
+        ("quantity * 2.0", "float = 6.0"),
         ("quantity * 2.5", "float = 7.5"),
         ("quantity + plain", "int = 5"),
         ("plain + quantity", "int = 5"),
@@ -405,7 +405,7 @@ fn comparisons_and_logic() {
         ("huge = minus", "bool = false"),
         ("huge > most", "bool = true"),
         ("total = factor", "bool = false"),
-        ("ratio = 0.1", "bool = false"),
+        ("ratio = 0.1", "bool = true"),
         ("factor = 0.1", "bool = true"),
         ("status = \"paid\"", "bool = true"),
         (
@@ -425,16 +425,22 @@ fn comparisons_and_logic() {
             "due < \"2024-13-01\"",
             "\"2024-13-01\" is not a value of pg.date",
         ),
-        ("due = seen", "bool = true"),
+        (
+            "due = seen",
+            "pg.date and pg.timestamp have no common type; cast one of them",
+        ),
         ("seen <= \"2024-03-01T00:00:00\"", "bool = true"),
         ("stamp > \"2024-03-01\"", "bool = true"),
-        ("stamp > seen", "bool = true"),
+        (
+            "stamp > seen",
+            "timestamp and pg.timestamp have no common type; cast one of them",
+        ),
         ("id = \"a-b\"", "bool = true"),
         ("id < \"b\"", "values of pg.uuid have no order"),
         ("flag = true", "bool = true"),
         ("flag and quantity > 1", "bool = true"),
         ("not flag", "bool = false"),
-        ("flag < true", "operator '<' takes no pg.bool and pg.bool"),
+        ("flag < true", "bool = false"),
         (
             "price = status",
             "operator '=' takes no pg.numeric(10,2) and pg.order_status",
@@ -468,10 +474,7 @@ fn coalesce_and_lists() {
             "[status, \"old\"]",
             "\"old\" is not a value of pg.order_status",
         ),
-        (
-            "[1, 2.5]",
-            "the list literal's elements have different types",
-        ),
+        ("[1, 2.5]", "list(float) = [1.0, 2.5]"),
         (
             "[price, factor]",
             "pg.numeric(10,2) and pg.float8 have no common type; cast one of them",
@@ -557,7 +560,7 @@ fn aggregates_and_lifts() {
         ("min(orders.price)", "pg.numeric(10,2)? = 0.10"),
         ("max(orders.status)", "pg.order_status? = \"shipped\""),
         ("min(orders.day)", "pg.date? = 2023-12-31"),
-        ("max(orders.ok)", "aggregate 'max' takes no pg.bool"),
+        ("max(orders.ok)", "pg.bool? = true"),
         ("any(orders.ok)", "bool = true"),
         ("all(orders.ok)", "bool = false"),
         ("count(orders.status)", "int = 3"),
@@ -717,6 +720,6 @@ fn a_float32_is_computed_in_float() {
         ),
         ("avg([narrow, narrow])", "float? = 0.10000000149011612"),
         ("max([narrow, narrow])", "arrow.half? = 0.10000000149011612"),
-        ("narrow = 0.1", "bool = false"),
+        ("narrow = 0.1", "bool = true"),
     ]);
 }

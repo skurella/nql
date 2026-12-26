@@ -75,6 +75,9 @@ const COLUMNS: &[(&str, &str, &[&str])] = &[
             "1.50",
             "-1",
             "12345678901234567890.123456789",
+            "99999999999999999999999999999999999999",
+            "-99999999999999999999999999999999999999",
+            "1e-38",
             "NULL",
         ],
     ),
@@ -180,6 +183,8 @@ const WRONG: &[(&str, &str)] = &[
     ("n", "'NaN'"),
     ("n", "'Infinity'"),
     ("n", "1e39"),
+    ("n", "1e38"),
+    ("n", "1e-39"),
     ("n2", "'NaN'"),
     ("d", "'infinity'"),
     ("ts", "'-infinity'"),
@@ -216,6 +221,31 @@ fn table_sql(random: &mut Random, name: &str, wrong: bool, rows: usize) -> Strin
             values.join(", ")
         ));
     }
+    // Rows move to the end of the table as they are written again.
+    for id in (1..=rows).filter(|id| id % 7 < 3) {
+        sql.push_str(&format!("UPDATE {name} SET grp = grp WHERE id = {id};\n"));
+    }
+    sql.push_str(&format!(
+        "CREATE INDEX ON {name} (t, grp, id);\nCREATE INDEX ON {name} (i4, t);\n"
+    ));
+    sql
+}
+
+/// A table without a key, read in the order its rows lie in.
+fn heap_sql(random: &mut Random) -> String {
+    let mut sql = String::from(
+        "CREATE TABLE heap (id int4, grp int4, t text, m mood);\nCREATE INDEX ON heap (t, m);\n",
+    );
+    for i in 0..40 {
+        let id = (i * 23) % 40;
+        let grp = random.next(4);
+        let t = TEXTS[random.next(TEXTS.len())];
+        let m = ["'sad'", "'happy'", "'Ok'", "NULL"][random.next(4)];
+        sql.push_str(&format!(
+            "INSERT INTO heap VALUES ({id}, {grp}, {t}, {m});\n"
+        ));
+    }
+    sql.push_str("UPDATE heap SET grp = grp WHERE id % 3 = 0;\n");
     sql
 }
 
@@ -224,9 +254,10 @@ fn postgres_agrees_with_memory() {
     let mut random = Random(0x5eed);
     let sql = format!(
         "CREATE COLLATION nocase (provider = icu, locale = 'und-u-ks-level2', \
-         deterministic = false);\nCREATE TYPE mood AS ENUM ('sad', 'happy', 'Ok');\n{}{}",
+         deterministic = false);\nCREATE TYPE mood AS ENUM ('sad', 'happy', 'Ok');\n{}{}{}",
         table_sql(&mut random, "clean", false, 60),
         table_sql(&mut random, "messy", true, 60),
+        heap_sql(&mut random),
     );
     let Some(db) = TestDatabase::new("differential", &sql) else {
         return;
@@ -242,4 +273,6 @@ fn postgres_agrees_with_memory() {
         assert!(tally.aggregates > 100, "{name}: {tally:?}");
         assert!(tally.keyed > 200, "{name}: {tally:?}");
     }
+    let tally = reference::run(&table(&database, "heap"), &["grp", "t", "m"], 7919, 3000);
+    assert!(tally.ordered > 200, "{tally:?}");
 }

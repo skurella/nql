@@ -41,6 +41,8 @@ pub struct Rewritten {
 pub(super) struct Rewrite {
     pub(super) plan: Plan,
     from: Vec<NodeId>,
+    /// The field reads `lifted_out` makes, each once.
+    pub(super) fields: HashMap<(NodeId, String), NodeId>,
     equalities: HashMap<NodeId, Vec<NodeId>>,
 }
 
@@ -78,9 +80,11 @@ pub(super) fn rewrite(
     let mut new = Rewrite {
         plan: Plan::new(),
         from: Vec::new(),
+        fields: HashMap::new(),
         equalities: HashMap::new(),
     };
     let mut moved: Vec<NodeId> = Vec::with_capacity(plan.len());
+    // The decimals a literal was written with stay with it.
     for (index, node) in plan.nodes.iter().enumerate() {
         let id = NodeId(u32::try_from(index).expect("a plan's node"));
         let kind = map_children(&node.kind, &mut |child| moved[child.index()]);
@@ -89,6 +93,9 @@ pub(super) fn rewrite(
             false => None,
         };
         let node = replaced.unwrap_or_else(|| new.add(kind, node.output_type.clone(), id));
+        if let Some(written) = plan.written.get(&id) {
+            new.plan.written.insert(node, *written);
+        }
         moved.push(node);
     }
     Rewritten {
@@ -272,7 +279,7 @@ fn match_filter(
     // The conjuncts that pair a key of the target's rows with one of the
     // donor's, and the rest.
     let mut conjuncts = Vec::new();
-    super::split_and(&new.plan, predicate, &mut conjuncts);
+    all_conjuncts(&new.plan, predicate, &mut conjuncts);
     let mut equalities = Vec::new();
     let mut rest = Vec::new();
     for conjunct in conjuncts {
@@ -283,8 +290,12 @@ fn match_filter(
     }
 
     // A match gives the list the error of a key even where another conjunct is
-    // false. So beside other conjuncts, a key that can fail is left to them.
-    if !rest.is_empty() {
+    // false, and none where another is null. So beside other conjuncts, or a
+    // key that may be null, a key that can fail is left to them.
+    let unknown = equalities
+        .iter()
+        .any(|equality| element_of(new.plan.ty(equality.conjunct)).optional);
+    if !rest.is_empty() || (unknown && equalities.len() > 1) {
         equalities.retain(|equality| {
             let keys = [equality.target, equality.donor];
             let safe = keys.iter().all(|&key| cannot_fail(&new.plan, key));
@@ -341,7 +352,13 @@ fn match_filter(
             signature: signature.clone(),
             arguments: vec![kept, next],
         };
-        let ty = new.plan.ty(kept).clone();
+        // Null where an operand may be.
+        let optional = [kept, next]
+            .iter()
+            .any(|&node| element_of(new.plan.ty(node)).optional);
+        let cardinality = cardinality_of(new.plan.ty(kept));
+        let element = NqlType::new(element_kind(new.plan.ty(kept)).clone(), optional);
+        let ty = wrap(element, &cardinality);
         kept = new.add_like(kind, ty, predicate);
     }
     let kind = NodeKind::Filter {
@@ -349,6 +366,23 @@ fn match_filter(
         predicate: kept,
     };
     Some(new.add(kind, output_type.clone(), filter))
+}
+
+/// The operands of the `and`s of `node`. Those of an operand that may be null
+/// too, unlike what a reader is given (`split_and`): a row is kept only where
+/// each is true, and what is left is evaluated on the matched rows alone.
+fn all_conjuncts(plan: &Plan, node: NodeId, conjuncts: &mut Vec<NodeId>) {
+    match plan.kind(node) {
+        NodeKind::Function {
+            signature,
+            arguments,
+        } if signature.function.name == "and" => {
+            for &argument in arguments {
+                all_conjuncts(plan, argument, conjuncts);
+            }
+        }
+        _ => conjuncts.push(node),
+    }
 }
 
 /// Whether `node` has one value per row filtered, or a list per such row.

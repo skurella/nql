@@ -48,6 +48,11 @@ pub fn slots(kind: &NodeKind) -> Vec<Slot> {
                 child: *child,
             })
             .collect(),
+        NodeKind::Lookup(lookup) => lookup
+            .children()
+            .into_iter()
+            .map(|(attribute, child)| slot(attribute, child))
+            .collect(),
         NodeKind::FieldAccess { producer, .. } | NodeKind::Link { producer, .. } => {
             vec![slot("producer", *producer)]
         }
@@ -199,6 +204,7 @@ pub fn map_children(kind: &NodeKind, child: &mut dyn FnMut(NodeId) -> NodeId) ->
             *fallback = child(*fallback);
         }
         NodeKind::Dynamic(node) => node.map_children(child),
+        NodeKind::Lookup(lookup) => lookup.for_each_child(&mut |node| *node = child(*node)),
         NodeKind::Flatten { input: operand }
         | NodeKind::Cast { operand, .. }
         | NodeKind::Aggregate { operand, .. }

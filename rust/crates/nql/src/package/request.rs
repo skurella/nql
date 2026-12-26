@@ -95,10 +95,11 @@ pub struct Limit {
 /// `sum(total)`: the function's name, and what it folds, None for `count`.
 ///
 /// `count` counts rows, those with a null or an error value in the operand
-/// included. The operand of every other aggregate is never null: the query
-/// does not type otherwise. A sum of integers or decimals is exact, and an
-/// error value where `ty` does not hold it; a sum of floats adds one at a
-/// time; `min` and `max` follow the order of values that `order` does, the
+/// included. Every other aggregate leaves nulls out, and is not offered an
+/// operand that may be null. A sum of integers is exact, and an error
+/// value where `ty` does not hold it. A sum of decimals adds one at a time and
+/// rounds what does not fit 38 digits, so accept one only where every sum fits;
+/// a sum of floats also adds one at a time; `min` and `max` follow the order of values that `order` does, the
 /// first of equals.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Aggregation {
