@@ -24,6 +24,8 @@ pub use steps::Step;
 use error::session_error;
 use types::{SessionTypes, TypeText};
 
+use crate::error::ExecutionError;
+use crate::exec::origin::Origin;
 use crate::exec::stream::RowBatches;
 use crate::exec::Executor;
 use crate::optimize::push_down;
@@ -287,6 +289,7 @@ impl Session {
         Ok(Prepared {
             catalog: self.catalog.clone(),
             built,
+            query: query.to_string(),
         })
     }
 
@@ -324,9 +327,23 @@ pub struct Input<'a> {
 pub struct Prepared {
     catalog: Arc<SchemaCatalog>,
     built: Built,
+    query: String,
 }
 
 impl Prepared {
+    /// `error`, at the place in the query that made it, and in its row.
+    fn placed(&self, error: ExecutionError, origin: Option<Origin>) -> Error {
+        let mut placed = Error::from(error);
+        let Some(origin) = origin else {
+            return placed;
+        };
+        if let Some(span) = self.built.source_span(origin.node) {
+            placed.span = Some(span);
+            placed.source = Some(self.query.clone());
+        }
+        placed.note = origin.row.map(|row| format!("in row [{row}]").into());
+        placed
+    }
     pub fn ty(&self) -> &NqlType {
         self.built.plan.ty(self.built.root)
     }
@@ -386,11 +403,11 @@ impl Prepared {
                 false => rows.pop().expect("one value"),
             });
         }
-        let value = self
-            .executor(run.clone())
-            .execute(&self.built.plan, self.built.root);
+        let executor = self.executor(run.clone());
+        let value = executor.execute(&self.built.plan, self.built.root);
+        let value = value.map_err(|error| self.placed(error, executor.origin()));
         run.end();
-        Ok(value?)
+        value
     }
 
     /// The result's rows batch by batch: the root's rows where it is a list,
@@ -408,6 +425,7 @@ impl Prepared {
         Batched {
             rows: Some(rows),
             run,
+            prepared: self,
         }
     }
 
@@ -454,6 +472,7 @@ fn field_of(plan: &Plan, node: NodeId, name: &str) -> Option<NodeId> {
 pub struct Batched<'a> {
     rows: Option<RowBatches<'a>>,
     run: Run,
+    prepared: &'a Prepared,
 }
 
 impl<'a> Batched<'a> {
@@ -472,7 +491,8 @@ impl Iterator for Batched<'_> {
 
     fn next(&mut self) -> Option<Self::Item> {
         let rows = self.rows.as_mut().expect("held until dropped");
-        Some(rows.next()?.map_err(Error::from))
+        let next = rows.next()?;
+        Some(next.map_err(|error| self.prepared.placed(error, rows.origin())))
     }
 }
 

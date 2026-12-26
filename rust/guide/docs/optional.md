@@ -83,6 +83,10 @@ tighter than `=` and looser than `+`.
 ```console
 $ nq 'customers.{name, email: email!}' shop.db
 error: 'sqlite.text' is not optional, but found null
+in row [3]
+
+1 | customers.{name, email: email!}
+  |                         ^^^^^^
 ```
 
 Use `!` after a filter that already removed the nulls:
@@ -146,6 +150,10 @@ $ nq 'count([1, 2].(it // (it - 1)))'
 2
 $ nq '[1, 2].(it // (it - 1))'
 error: division by zero
+in row [0]
+
+1 | [1, 2].(it // (it - 1))
+  |         ^^^^^^^^^^^^^^
 ```
 
 The first never reads `a`, and `count` does not read its elements. The third needs both.

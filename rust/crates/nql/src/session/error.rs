@@ -63,12 +63,14 @@ impl Error {
 
     /// The message, and the text with the span underlined where there is one.
     pub fn report(&self) -> String {
-        match (&self.span, &self.source) {
-            (Some(span), Some(source)) => {
-                format!("{}\n\n{}", self.message, format_snippet(*span, source))
-            }
-            _ => self.message.clone(),
+        let mut report = self.message.clone();
+        if let Some(note) = &self.note {
+            report = format!("{report}\n{note}");
         }
+        if let (Some(span), Some(source)) = (&self.span, &self.source) {
+            report = format!("{report}\n\n{}", format_snippet(*span, source));
+        }
+        report
     }
 }
 

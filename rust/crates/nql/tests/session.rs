@@ -1035,3 +1035,50 @@ fn a_list_of_numbers_is_offered_a_limit() {
     assert!(plan.contains("limit 3 Some(2)"), "{plan}");
     assert_eq!(result(&session, "numbers[3:5]"), "[3, 4]");
 }
+
+#[test]
+fn an_execution_error_says_where_it_was_made() {
+    let line = record(
+        "line",
+        vec![field("level", optional(int())), field("n", int())],
+    );
+    let ty = list(line.ty());
+    let rows: Vec<Value> = (0..50)
+        .map(|i| row(vec![if i == 37 { Null } else { Int(i) }, Int(i - 20)]))
+        .collect();
+    let log = Log::default();
+    let mut session = Session::new();
+    let reader = Rows::new("log", &ty, rows.clone(), Mode::Nothing, &log);
+    session.bind("log", Source::new(ty.clone(), reader));
+    session.bind("held", Source::value(ty, Value::List(rows)));
+    for table in ["log", "held"] {
+        for (query, spanned, note) in [
+            (
+                format!("{table}.{{l: level::int, n}}"),
+                "level::int",
+                Some("in row [37]"),
+            ),
+            (
+                format!("{table}[n > 0].{{q: 100 // (n - 5)}}"),
+                "100 // (n - 5)",
+                Some("in row [4]"),
+            ),
+            (
+                format!("sum({table}.(1 // (n - 2)))"),
+                "1 // (n - 2)",
+                Some("in row [22]"),
+            ),
+        ] {
+            let prepared = session.prepare(&query).unwrap();
+            let whole = prepared.run().unwrap_err();
+            let batched = prepared.batches().find_map(|b| b.err()).unwrap();
+            for error in [whole, batched] {
+                let span = error.span.unwrap_or_else(|| panic!("{query}: {error}"));
+                let at = &query[span.start..span.end];
+                assert_eq!(at, spanned, "{query}: {error}");
+                assert_eq!(error.note.as_deref(), note, "{query}: {error}");
+                assert!(error.report().contains("^^^"), "{}", error.report());
+            }
+        }
+    }
+}

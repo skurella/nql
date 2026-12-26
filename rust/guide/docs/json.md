@@ -33,6 +33,10 @@ error: operator '>' takes no dynamic value; cast it, e.g. amount::float
   |    ^^^^^^^^^^
 $ nq 'it[amount::float > 5].id' events.json
 error: cannot cast null to float
+in row [2]
+
+1 | it[amount::float > 5].id
+  |    ^^^^^^^^^^^^^
 ```
 
 The `amount` of one event is null and of another a list, and neither is a

@@ -20,6 +20,8 @@ type Index = HashMap<Vec<ValueKey>, Vec<Value>>;
 pub(super) struct ReadCache {
     whole: HashMap<usize, (Arc<dyn Reader>, Value)>,
     indexes: HashMap<(usize, Vec<String>), Arc<Index>>,
+    /// The errors that links made for rows that are missing.
+    missing: Vec<Arc<str>>,
     /// The paired lists of lookups, by their node.
     pub(super) lookups: HashMap<NodeId, Arc<super::lookup::Paired>>,
 }
@@ -33,6 +35,12 @@ fn failed(error: PackageError) -> ExecutionError {
 }
 
 impl Executor<'_> {
+    /// Whether `message` is an error a link made, not one that was read.
+    pub(super) fn made_by_links(&self, message: &Arc<str>) -> bool {
+        let reads = self.reads.borrow();
+        reads.missing.iter().any(|made| Arc::ptr_eq(made, message))
+    }
+
     /// The value of a scan: the source's rows as its type says, or what
     /// `request` asks of them.
     pub(super) fn scan(&self, source: &Source, request: &Request) -> Result<Value, ExecutionError> {
@@ -165,7 +173,11 @@ impl Executor<'_> {
                     // Only the declared type says whether a row may be
                     // missing: an optional key does not excuse a dangling one.
                     None if link.ty.optional => Value::Null,
-                    None => Value::Error(Arc::from(missing(link, key))),
+                    None => {
+                        let message: Arc<str> = Arc::from(missing(link, key));
+                        self.reads.borrow_mut().missing.push(message.clone());
+                        Value::Error(message)
+                    }
                 }
             })
             .collect();

@@ -39,6 +39,9 @@ mistake:
 ```console
 $ nq 'single(customers[country = "DE"])' shop.db
 error: single needs exactly one element, got 2 elements
+
+1 | single(customers[country = "DE"])
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
 ## flatten

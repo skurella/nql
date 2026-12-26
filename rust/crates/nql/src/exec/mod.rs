@@ -11,6 +11,7 @@ mod dynamic;
 mod json;
 mod lookup;
 mod ops;
+pub mod origin;
 mod read;
 mod recurse;
 pub mod stream;
@@ -18,7 +19,7 @@ pub mod stream;
 #[cfg(test)]
 mod tests;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -69,6 +70,8 @@ pub struct Executor<'a> {
     run: Run,
     /// What this run has read whole, so that each source is read once.
     reads: RefCell<read::ReadCache>,
+    /// Where the error that ended the run came from, once one has.
+    origin: Cell<Option<origin::Origin>>,
 }
 
 impl<'a> Executor<'a> {
@@ -79,6 +82,7 @@ impl<'a> Executor<'a> {
             known: HashMap::new(),
             run: Run::new(),
             reads: RefCell::default(),
+            origin: Cell::new(None),
         }
     }
 
@@ -125,17 +129,44 @@ impl<'a> Executor<'a> {
         // A node that depends on a placeholder is evaluated by the node that
         // runs its body.
         let bound = recurse::placeholders(plan, &reachable);
-        for id in reachable {
+        for &id in &reachable {
             if bound.get(&id).is_some_and(|needed| !needed.is_empty()) {
                 continue;
             }
             self.eval_into(plan, id, &mut values, &bound)?;
         }
-        let value = values[root.index()].take().expect("the root was evaluated");
-        match first_error(&value) {
-            Some(message) => Err(ExecutionError(message.to_string())),
-            None => Ok(value),
+        if let Some(message) = values[root.index()].as_ref().and_then(first_error) {
+            self.blame(plan, reachable, &values, message);
+            return Err(ExecutionError(message.to_string()));
         }
+        Ok(values[root.index()].take().expect("the root was evaluated"))
+    }
+
+    /// Where the error that ended the last run came from, if the plan made it.
+    pub fn origin(&self) -> Option<origin::Origin> {
+        self.origin.get()
+    }
+
+    /// Counts the rows that came before those the origin's row is among.
+    fn shift_origin(&self, before: usize) {
+        let origin = self.origin.get();
+        self.origin.set(origin.map(|origin| origin::Origin {
+            row: origin.row.map(|row| row + before),
+            ..origin
+        }));
+    }
+
+    /// Records where `message`, which ends the run, came from.
+    fn blame(
+        &self,
+        plan: &Plan,
+        nodes: impl IntoIterator<Item = NodeId>,
+        values: &[Option<Value>],
+        message: &Arc<str>,
+    ) {
+        let made_by_links = self.made_by_links(message);
+        self.origin
+            .set(origin::locate(plan, nodes, values, message, made_by_links));
     }
 
     /// Evaluates the node `id`, whose children have values.

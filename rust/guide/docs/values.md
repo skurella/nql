@@ -49,6 +49,9 @@ $ nq '{float: 0.1 + 0.2, decimal: "0.1"::decimal + "0.2"::decimal}'
 {"float": 0.30000000000000004, "decimal": 0.3}
 $ nq '9223372036854775807 + 1'
 error: integer overflow
+
+1 | 9223372036854775807 + 1
+  | ^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
 A float is binary, a decimal is exact, and an integer that overflows is an error, not a

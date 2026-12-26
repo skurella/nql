@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::ops::compare_keys;
+use super::origin::Origin;
 use super::{first_error, post_order, slots, Executor};
 use crate::error::ExecutionError;
 use crate::optimize::constant_limit;
@@ -500,6 +501,8 @@ struct Streaming {
     left: HashMap<NodeId, (u64, Option<u64>)>,
     folds: Vec<Fold>,
     groups: Vec<Groups>,
+    /// Per node evaluated per batch, the rows of the batches before this one.
+    before: HashMap<NodeId, usize>,
     tops: Vec<Kept>,
 }
 
@@ -760,6 +763,11 @@ impl<'a> RowBatches<'a> {
         }
     }
 
+    /// Where the error that ended the batches came from.
+    pub fn origin(&self) -> Option<Origin> {
+        self.executor.origin()
+    }
+
     /// Whether the plan runs batch by batch.
     pub fn streams(&self) -> bool {
         analyze(&self.executor, self.plan, self.root).is_some()
@@ -813,6 +821,7 @@ impl<'a> RowBatches<'a> {
             folds,
             groups,
             tops,
+            before: HashMap::new(),
         }))
     }
 
@@ -821,6 +830,9 @@ impl<'a> RowBatches<'a> {
         let batch = Value::List(rows);
         let no_bodies = Default::default();
         for &id in &streaming.analysis.batch {
+            if let Some(Value::List(rows)) = &streaming.values[id.index()] {
+                *streaming.before.entry(id).or_default() += rows.len();
+            }
             if streaming.analysis.drivers.contains(&id) {
                 streaming.values[id.index()] = Some(batch.clone());
             } else if let Some((skip, take)) = streaming.left.get_mut(&id) {
@@ -847,12 +859,17 @@ impl<'a> RowBatches<'a> {
                     .eval_into(self.plan, id, &mut streaming.values, &no_bodies)?;
             }
         }
-        for fold in &mut streaming.folds {
+        for i in 0..streaming.folds.len() {
+            let fold = &mut streaming.folds[i];
             let operand = slots(self.plan.kind(fold.node))[0].child;
             let value = streaming.values[operand.index()]
                 .as_ref()
                 .expect("a fold's operand was evaluated");
             fold.add(self.plan, value);
+            // The batch that made a fold's error is gone by the end.
+            if let Some(Value::Error(message)) = fold.decided.clone() {
+                self.blame_in_batch(streaming, &message);
+            }
         }
         for (grouping, groups) in streaming.analysis.groups.iter().zip(&mut streaming.groups) {
             self.executor
@@ -950,8 +967,33 @@ impl<'a> RowBatches<'a> {
             .take()
             .expect("the root was evaluated");
         match first_error(&value) {
-            Some(message) => Err(ExecutionError(message.to_string())),
+            Some(message) => {
+                if self.executor.origin().is_none() {
+                    streaming.values[self.root.index()] = Some(value.clone());
+                    self.blame_in_batch(streaming, message);
+                }
+                Err(ExecutionError(message.to_string()))
+            }
             None => Ok(value),
+        }
+    }
+
+    /// Records where `message` came from among the nodes' values as they are,
+    /// its row counted from the first batch.
+    fn blame_in_batch(&self, streaming: &Streaming, message: &Arc<str>) {
+        let analysis = &streaming.analysis;
+        let mut nodes: Vec<NodeId> = [&analysis.fixed, &analysis.batch, &analysis.end]
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect();
+        nodes.extend(streaming.folds.iter().map(|fold| fold.node));
+        nodes.sort_unstable();
+        self.executor
+            .blame(self.plan, nodes, &streaming.values, message);
+        if let Some(origin) = self.executor.origin() {
+            let before = streaming.before.get(&origin.node).copied().unwrap_or(0);
+            self.executor.shift_origin(before);
         }
     }
 
@@ -988,6 +1030,8 @@ impl<'a> RowBatches<'a> {
                 .take()
                 .expect("the root was evaluated");
             if let Some(message) = first_error(&value) {
+                streaming.values[self.root.index()] = Some(value.clone());
+                self.blame_in_batch(&streaming, message);
                 return Err(ExecutionError(message.to_string()));
             }
             let Value::List(rows) = value else {

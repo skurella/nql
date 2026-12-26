@@ -64,10 +64,16 @@ A cast never changes a value, except to a float:
 ```console
 $ nq --no-config '70000::(postgres.int2)'
 error: cannot cast 70000 to postgres.int2
+
+1 | 70000::(postgres.int2)
+  | ^^^^^^^^^^^^^^^^^^^^^^
 $ nq --no-config '1.25::(postgres.numeric)'
 1.25
 $ nq --no-config '1.5::(postgres.int4)'
 error: cannot cast 1.5 to postgres.int4
+
+1 | 1.5::(postgres.int4)
+  | ^^^^^^^^^^^^^^^^^^^^
 ```
 
 A package type is written in parentheses, `x::(postgres.int4)`. Over a list, cast

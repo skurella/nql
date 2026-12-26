@@ -42,8 +42,8 @@ serde = { version = "1.0.230", features = ["derive"] }
 ```
 
 ```rust ignore
-use nql::package::path_of;
 use nql::package::prelude::*;
+use nql::package::{function, path_of};
 use nql::types::time::Timestamp;
 use serde::Deserialize;
 ```
@@ -204,7 +204,7 @@ query gives the same result each time:
 
 ```rust ignore
                 names.sort();
-                let paths = window(names, request).map(|name| match path {
+                let paths = request.limited(names).map(|name| match path {
                     "." => name,
                     _ => format!("{path}/{name}"),
                 });
@@ -225,15 +225,12 @@ do part of it, to read less. NQL asks with `accept`. The answer is `Exactly`
 again) or `No`.
 
 We take a limit, and the fields used (which every `Exactly` answer covers). A
-filter or an order we leave to NQL.
+filter or an order we leave to NQL. `asks_only` says that the request holds
+nothing else.
 
 ```rust ignore
     fn accept(&self, request: &Request) -> Accept {
-        let only = request.by.is_empty()
-            && request.filter.is_empty()
-            && request.order.is_empty()
-            && request.aggregate.is_none();
-        match only {
+        match request.asks_only(&[Part::Limit, Part::Fields]) {
             true => Accept::Exactly,
             false => Accept::No,
         }
@@ -241,14 +238,8 @@ filter or an order we leave to NQL.
 ```
 
 The limit is **per key**: `entries[:2]` of ten directories is up to twenty rows.
-
-```rust ignore
-fn window<T>(items: Vec<T>, request: &Request) -> impl Iterator<Item = T> {
-    let (skip, take) = request.limit.map_or((0, None), |l| (l.skip, l.take));
-    let take = take.map_or(usize::MAX, |n| n as usize);
-    items.into_iter().skip(skip as usize).take(take)
-}
-```
+`request.limited` takes of one key's rows what the limit says, as we saw above
+for the names.
 
 `describe` is what `nq explain` shows of a read. It is how you see that the limit
 and the fields arrived:

@@ -12,6 +12,9 @@ $ nq '{a: "12"::int, b: 2.0::int, c: 12::text, d: "true"::bool}'
 {"a": 12, "b": 2, "c": "12", "d": true}
 $ nq '2.5::int'
 error: cannot cast 2.5 to int
+
+1 | 2.5::int
+  | ^^^^^^^^
 $ nq '{a: 2.5::?int, b: "x"::?int}'
 {"a": null, "b": null}
 ```
@@ -74,6 +77,9 @@ The target also says what may be null. Casting to a type without `?` fails on a 
 ```console
 $ nq 'customers.email::list(text)' shop.db
 error: 'text' is not optional, but found null
+
+1 | customers.email::list(text)
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 $ nq 'customers.email::list(text?)' shop.db
 [
   "ada@example.com",
@@ -98,6 +104,9 @@ $ nq '{a: 300::(postgres.int2), b: 1::(sqlite.integer)}'
 {"a": 300, "b": 1}
 $ nq '40000::(postgres.int2)'
 error: cannot cast 40000 to postgres.int2
+
+1 | 40000::(postgres.int2)
+  | ^^^^^^^^^^^^^^^^^^^^^^
 ```
 
 Numbers convert without losing anything, except to a float. A numeric type with a precision,
