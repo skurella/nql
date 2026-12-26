@@ -4,6 +4,7 @@
 use nql::package::prelude::*;
 use nql::package::{Source, BATCH_ROWS};
 use nql::plan::dynamic::is_dynamic;
+use nql::syntax::names::quoted;
 
 use crate::failure::Result;
 
@@ -82,7 +83,7 @@ impl Shape {
                 .iter()
                 .map(|(name, shape)| {
                     let optional = if shape.seen < self.objects { "?" } else { "" };
-                    format!("{name}{optional}")
+                    format!("{}{optional}", quoted(name))
                 })
                 .collect();
             kinds.push(format!("{{{}}}", fields.join(", ")));

@@ -97,6 +97,7 @@ $ nq 'sort(sales, by: desc(units))[:3].{product, units}' sales.parquet
 | --- | --- |
 | Learn the language from the start | [Values and types](values.md), then [Steps](steps.md) |
 | Replace some `jq` | [Query JSON like jq, then beyond](../tutorials/json.md) |
+| Look up how to say what you know from SQL or jq | [From SQL and jq](coming-from.md) |
 | Replace some SQL | [From tables to a nested report](../tutorials/shop.md) |
 | Ask about a repository | [A repository as a database](../tutorials/git.md) |
 | Put sources together | [Join a repository, a database and a file](../tutorials/across.md) |

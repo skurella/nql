@@ -6,16 +6,29 @@ mod input;
 mod keep;
 mod parse;
 mod read;
+mod value;
 mod write;
 
 use std::io::Read;
 
+use nql::package::files;
 use nql::package::prelude::*;
 use nql::package::Result;
 use serde::Deserialize;
 
 pub use parse::raw;
+pub use value::Decoder;
 pub use write::{to_json, write_base64, write_string, Style};
+
+/// The names of the files it reads, and of those of a directory.
+const EXTENSIONS: [&str; 6] = [
+    "json",
+    "ndjson",
+    "jsonl",
+    "json.gz",
+    "ndjson.gz",
+    "jsonl.gz",
+];
 
 pub fn package() -> Json {
     Json
@@ -68,26 +81,19 @@ impl Json {
         if location(options.location.clone(), options.path.clone())?.is_some() {
             return Err(PackageError::new("options: a stream has no location"));
         }
-        read::open(
-            context,
-            input::Input::stream(name, Box::new(input)),
-            options,
-        )
+        let stream = input::Input::stream(name, Box::new(input));
+        read::open(context, vec![stream], false, options)
     }
 }
 
 impl Package for Json {
     fn manifest(&self) -> Manifest {
         Manifest::new("json", "JSON and NDJSON files and streams")
-            .extensions(&[
-                "json",
-                "ndjson",
-                "jsonl",
-                "json.gz",
-                "ndjson.gz",
-                "jsonl.gz",
-            ])
-            .option("location", "the file; '-' is standard input")
+            .extensions(&EXTENSIONS)
+            .option(
+                "location",
+                "the file, or a directory or glob of files read as one list; '-' is standard input",
+            )
             .option("path", "the same as location")
             .option(
                 "lines",
@@ -116,11 +122,21 @@ impl Package for Json {
         let Some(place) = location(options.location.clone(), options.path.clone())? else {
             return Err(PackageError::new("options: no 'location'"));
         };
-        let input = match place.as_str() {
-            "-" => input::Input::stream("standard input", Box::new(std::io::stdin())),
-            path => input::Input::file(path),
+        let (inputs, many) = match place.as_str() {
+            "-" => {
+                let stream = Box::new(std::io::stdin());
+                (vec![input::Input::stream("standard input", stream)], false)
+            }
+            path if files::is_many(path) => {
+                let found = files::find(path, "JSON", &EXTENSIONS)?;
+                let inputs = found
+                    .iter()
+                    .map(|file| input::Input::file(&file.to_string_lossy()));
+                (inputs.collect(), true)
+            }
+            path => (vec![input::Input::file(path)], false),
         };
-        read::open(context, input, options)
+        read::open(context, inputs, many, options)
     }
 
     fn create(&self, options: Options) -> Result<Box<dyn Writer>> {

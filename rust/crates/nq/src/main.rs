@@ -199,6 +199,10 @@ fn run(mut args: Args) -> Result<()> {
     let prepared = workspace.prepare(&query)?;
     let planned = start.elapsed();
 
+    if args.command == Command::Explain && args.follow {
+        let standing = prepared.standing()?;
+        return emit(&explain::follow(&standing, &query, color));
+    }
     if args.command == Command::Explain {
         return emit(&match args.full {
             true => prepared.explain(),
@@ -206,7 +210,7 @@ fn run(mut args: Args) -> Result<()> {
         });
     }
     if args.show_type {
-        return emit(&schema::type_text(prepared.ty(), color));
+        return emit(&schema::type_text(&workspace.session, prepared.ty(), color));
     }
     execute(&args, &workspace, &prepared, color)?;
     // A followed query says it as it goes.

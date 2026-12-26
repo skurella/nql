@@ -22,20 +22,21 @@ $ nq '{name: "Ann", tags: ["a", "b"], score: {points: 3, passed: true}}'
 | --- | --- |
 | `int` | `3` |
 | `float` | `3.0`, `1e3`, `.5` |
-| `text` | `"three"`, with double quotes only |
+| `text` | `"three"`, with double quotes only; `\"` and `\n` escape |
 | `bool` | `true`, `false` |
 | `timestamp` | a cast of a text: `"2026-03-05 14:30:00"::timestamp` |
 | `date` | `"2026-03-05"::date` |
 | `decimal` | `"1.10"::decimal` |
 
-There is no `null` literal. Null comes from data, see [Optional values](optional.md).
+There is no `null` literal. Null comes from data, see [Optional values](optional.md). A comment
+starts with `--` and runs to the end of the line.
 
 ```console
 $ nq '{half: 7 / 2, down: -7 // 2, rest: -7 % 2}'
 {"half": 3.5, "down": -4, "rest": 1}
 ```
 
-`/` always gives a float. `//` rounds down, and `%` takes the sign of the divisor.
+`/` of two ints gives a float; a decimal stays a decimal. `//` rounds down, and `%` takes the sign of the divisor.
 
 A literal with a point is never an integer, whatever it is next to:
 
@@ -49,6 +50,9 @@ $ nq '{float: 0.1 + 0.2, decimal: "0.1"::decimal + "0.2"::decimal}'
 {"float": 0.30000000000000004, "decimal": 0.3}
 $ nq '9223372036854775807 + 1'
 error: integer overflow
+
+1 | 9223372036854775807 + 1
+  | ^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
 A float is binary, a decimal is exact, and an integer that overflows is an error, not a

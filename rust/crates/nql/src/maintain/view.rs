@@ -287,6 +287,13 @@ impl View {
         self.motions[self.root.index()].only_come()
     }
 
+    /// Each source's name, whether it changes, and whether its rows are kept.
+    pub(super) fn source_states(&self) -> impl Iterator<Item = (String, bool, bool)> + '_ {
+        self.sources
+            .iter()
+            .map(|state| (state.name.clone(), state.motion.changes(), !state.drops))
+    }
+
     /// What each node keeps between steps, as entries and about how many
     /// bytes they are; a source's rows are its node's. Nodes that keep nothing
     /// are left out.

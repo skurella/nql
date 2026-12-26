@@ -1,6 +1,9 @@
 //! What following needs of the server: logical WAL, a publication of the
 //! tables and a slot.
 
+use std::thread;
+use std::time::{Duration, Instant};
+
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -219,21 +222,34 @@ fn create(client: &mut Client, name: &str, temporary: bool) -> Result<u64> {
     parse_lsn(&row.get::<_, String>(0)).ok_or_else(|| PackageError::new("an lsn"))
 }
 
+/// How long a reader is waited for: the server lets go of the slot of a
+/// process that was killed only a moment later.
+const LET_GO: Duration = Duration::from_secs(5);
+
 /// The one reader of a permanent slot holds this lock while it reads.
 fn lock(client: &mut Client, name: &str) -> Result<()> {
-    let locked: bool = client
-        .query_one(
-            "SELECT pg_try_advisory_lock(hashtext('nql slot'), hashtext($1))",
-            &[&name],
-        )
-        .map_err(failed)?
-        .get(0);
-    if !locked {
-        return Err(PackageError(format!(
-            "slot '{name}' is being read by another process"
-        )));
+    let until = Instant::now() + LET_GO;
+    loop {
+        // The lock, where the slot itself is free too.
+        let free: bool = client
+            .query_one(
+                "SELECT CASE WHEN EXISTS (SELECT FROM pg_replication_slots \
+                 WHERE slot_name = $1 AND active) THEN false \
+                 ELSE pg_try_advisory_lock(hashtext('nql slot'), hashtext($1)) END",
+                &[&name],
+            )
+            .map_err(failed)?
+            .get(0);
+        if free {
+            return Ok(());
+        }
+        if Instant::now() >= until {
+            return Err(PackageError(format!(
+                "slot '{name}' is being read by another process"
+            )));
+        }
+        thread::sleep(Duration::from_millis(50));
     }
-    Ok(())
 }
 
 /// The names of the slots that are dropped and made anew.

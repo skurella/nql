@@ -33,6 +33,7 @@ LINK = re.compile(r"(?<!!)\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*([^)\s]+)(?:\s+\"[^\
 URL = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*:")
 HEADING = re.compile(r"#{1,6} (.*)")
 README_ROW = re.compile(r"\| (?:(\S+) \| )?\[(.*?)\]\(([^)]+)\) \| (.*?) \|(?: (\w+) \|)?")
+GUIDE_FILES = ("rust/guide/", "web/tests/fixtures/guide/", "web/tests/stage-guide.test.mjs")
 CITED_PATH = re.compile(r"(?<![\w-]/)(?<![\w-])docs/[\w./-]+\.md")
 # A Markdown file named in backticks by a rules file, perhaps without its folder.
 NAMED_PAGE = re.compile(r"`([\w./-]*\w\.md)`")
@@ -193,6 +194,9 @@ def check() -> list[str]:
     for name in tracked:
         path = REPO / name
         if path.suffix not in CITING_SUFFIXES:
+            continue
+        # The guide has a `docs/` of its own, whose links the site's build checks.
+        if name.startswith(GUIDE_FILES):
             continue
         if name.startswith("docs/"):
             continue

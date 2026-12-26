@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use nql::package::{Facts, Manifest, Options};
+use nql::package::{files, path_of, Facts, Manifest, Options};
 use nql::session::Session;
 
 use crate::args::is_name;
@@ -55,12 +55,35 @@ fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// A location and its query string. A file's name may have a `?`, as a glob
+/// does, so a path's query begins at the first `?` that an option, `name=`,
+/// follows; a value may hold more of them.
+pub fn split_query(location: &str) -> Option<(&str, &str)> {
+    if location.contains("://") {
+        return location.split_once('?');
+    }
+    let sets = |query: &str| {
+        let name = query.split_once('=').map(|(name, _)| name);
+        name.is_some_and(|name| !name.is_empty() && is_name(name))
+    };
+    location
+        .match_indices('?')
+        .map(|(at, _)| (&location[..at], &location[at + 1..]))
+        .find(|(_, query)| sets(query))
+        // Or what follows a file's name, to say that it is no option.
+        .or_else(|| {
+            location
+                .split_once('?')
+                .filter(|(base, _)| path_of(base).is_file())
+        })
+}
+
 /// The options a location's query string holds, and the location without
 /// them. A URL keeps the parameters the package does not document, which are
 /// the server's; a file's `?` is part of its name unless every name after it
 /// is an option.
 fn query_string(location: &str, manifest: &Manifest) -> Result<(String, Vec<(String, String)>)> {
-    let Some((base, query)) = location.split_once('?') else {
+    let Some((base, query)) = split_query(location) else {
         return Ok((location.to_string(), Vec::new()));
     };
     let url = location.contains("://");
@@ -128,8 +151,16 @@ fn no_package(session: &Session, location: &str) -> Failure {
     } else if path.is_dir() {
         format!(
             "'{location}' is a directory with no .git: git:{location} reads a repository \
-             around it, parquet:{location} its Parquet files"
+             around it; json:, csv: or parquet:{location} the files in it"
         )
+    } else if files::is_glob(location) {
+        match files::find(location, "such", &[]) {
+            Ok(_) => format!(
+                "no package opens '{location}' by its name; say how to read the files, \
+                 as json:{location} or csv:{location}"
+            ),
+            Err(_) => format!("no file matches '{location}'"),
+        }
     } else if path.is_file() {
         format!(
             "no package opens '{location}' by its name; say how to read it, \
@@ -157,7 +188,7 @@ pub fn target(
     let package = match package {
         Some(package) => package,
         None => {
-            let base = location.split_once('?').map_or(location, |(base, _)| base);
+            let base = split_query(location).map_or(location, |(base, _)| base);
             let base = if location.contains("://") {
                 location
             } else {
@@ -218,8 +249,15 @@ pub fn stem(location: &str, manifests: &[Manifest]) -> String {
         let last = last.unwrap_or(rest).split(':').next().unwrap_or(rest);
         return identifier(last);
     }
-    let location = location.split('?').next().unwrap_or(location);
+    let location = split_query(location).map_or(location, |(base, _)| base);
     let mut path = Path::new(location).to_path_buf();
+    // A glob has the name of its directory, where it says one.
+    if files::is_glob(location) {
+        let directory = path.parent().and_then(|p| p.file_name());
+        if let Some(name) = directory.and_then(|name| name.to_str()) {
+            return identifier(name);
+        }
+    }
     // `.` and `..` have the name of the directory they are.
     if path.file_name().is_none() || location == "." {
         path = path.canonicalize().unwrap_or(path);

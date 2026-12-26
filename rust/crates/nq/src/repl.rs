@@ -2,6 +2,7 @@
 
 mod complete;
 
+use nql::syntax::names;
 use std::cell::RefCell;
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
@@ -74,7 +75,10 @@ impl State {
                     print!("{text}");
                 } else {
                     let prepared = self.workspace.prepare(rest)?;
-                    print!("{}", schema::type_text(prepared.ty(), self.paint));
+                    print!(
+                        "{}",
+                        schema::type_text(&self.workspace.session, prepared.ty(), self.paint)
+                    );
                 }
             }
             ":type" | ":t" => {
@@ -82,7 +86,10 @@ impl State {
                     return Err(needs("a query"));
                 }
                 let prepared = self.workspace.prepare(rest)?;
-                print!("{}", schema::type_text(prepared.ty(), self.paint));
+                print!(
+                    "{}",
+                    schema::type_text(&self.workspace.session, prepared.ty(), self.paint)
+                );
             }
             ":explain" | ":e" => {
                 if rest.is_empty() {
@@ -94,9 +101,13 @@ impl State {
             ":let" => {
                 let (name, query) = rest
                     .split_once('=')
-                    .filter(|(name, _)| args::is_name(name.trim()))
+                    .map(|(name, query)| (name.trim(), query))
+                    .filter(|(name, _)| {
+                        args::is_name(name) || names::quoted_len(name) == Some(name.len())
+                    })
                     .ok_or_else(|| needs("NAME = QUERY"))?;
-                self.workspace.name_query(name.trim(), query.trim())?;
+                self.workspace
+                    .name_query(&names::unquoted(name), query.trim())?;
             }
             ":open" | ":o" => {
                 if rest.is_empty() {
@@ -132,7 +143,7 @@ impl Validator for Helper {
     fn validate(&self, context: &mut ValidationContext) -> rustyline::Result<ValidationResult> {
         let input = context.input();
         // An empty last line gives up on closing it.
-        let open = open_at(input).is_some_and(|(what, _)| what != '"');
+        let open = open_at(input).is_some_and(|(what, _)| !matches!(what, '"' | '`'));
         Ok(if open && !input.ends_with('\n') {
             ValidationResult::Incomplete
         } else {

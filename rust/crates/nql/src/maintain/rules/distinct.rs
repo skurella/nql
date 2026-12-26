@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 
 use super::ordered::{changed_ids, Failures};
+use super::Keeping;
 use super::{
     entry, extend, idle, listed, navigate, rows, way, At, Forward, Look, Rule, Updated, When,
 };
@@ -161,6 +162,14 @@ impl Distinct {
 }
 
 impl Rule for Distinct {
+    fn keeping(&self) -> Option<(&'static str, Keeping)> {
+        match self.compact {
+            _ if self.idle => None,
+            true => Some(("each value once", Keeping::Each(self.inputs[0]))),
+            false => Some(("every occurrence of each value", Keeping::Elements)),
+        }
+    }
+
     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
         Some(per_row(inputs, self.depth, &|row| {
             let lists: Vec<ListMotion> = row.iter().map(|input| input.rows()).collect();
@@ -424,6 +433,10 @@ impl UnionAll {
 }
 
 impl Rule for UnionAll {
+    fn keeping(&self) -> Option<(&'static str, Keeping)> {
+        (!self.idle).then_some(("the order of both lists", Keeping::Elements))
+    }
+
     /// The second list's elements are after all of the first's.
     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
         Some(per_row(inputs, self.depth, &|row| {

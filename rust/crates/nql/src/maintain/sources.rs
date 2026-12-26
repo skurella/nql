@@ -64,7 +64,7 @@ impl std::fmt::Debug for SourceChange {
 }
 
 pub(super) struct SourceState {
-    name: String,
+    pub name: String,
     pub ty: NqlType,
     /// For saving: what of `value` differs from what was saved.
     pub noted: Option<Noted>,

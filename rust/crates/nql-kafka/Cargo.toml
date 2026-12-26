@@ -1,0 +1,21 @@
+[package]
+name = "nql-kafka"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+
+[features]
+# TLS and SASL, with the system's OpenSSL.
+ssl = ["rdkafka/ssl"]
+
+[dependencies]
+futures-executor = "0.3"
+nql = { path = "../nql" }
+nql-changes = { path = "../nql-changes" }
+nql-json = { path = "../nql-json" }
+rdkafka = { version = "0.40", default-features = false, features = ["libz", "zstd"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+nql = { path = "../nql", features = ["testing"] }

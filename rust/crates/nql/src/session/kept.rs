@@ -11,7 +11,8 @@
 //!
 //! So the place is at the state's position or at the one before it. Started
 //! again, a place at the one before is given the kept change; one at any other
-//! is written anew from the whole value.
+//! is refused. A place that holds no positions is written anew from the whole
+//! value, which only then is kept.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -20,8 +21,8 @@ use super::follow::{Following, Moved, Resume};
 use super::identity::{difference, identity, Identity};
 use super::{session_error, Error, Prepared};
 use crate::change::bytes::{decode, encode, Reader, Writer};
-use crate::change::{Change, Held, Key};
-use crate::maintain::Entry;
+use crate::change::{Change, Entry, Held, Key};
+use crate::maintain;
 use crate::package::{Positions, Replica, Run, StateStore, Written};
 use crate::types::time::Timestamp;
 use crate::types::value::{Object, Value};
@@ -67,7 +68,7 @@ impl Keeping {
 struct Given {
     before: Option<Positions>,
     now: Option<Positions>,
-    /// The change from `before` to `now`, where it may be needed again.
+    /// The change from `before` to `now`, for a place that holds positions.
     change: Option<Change>,
 }
 
@@ -81,6 +82,8 @@ struct Meta {
     /// Names the state, and counts what the place was given.
     name: String,
     count: u64,
+    /// The rows of a result that is a list.
+    rows: Option<usize>,
 }
 
 fn some(w: &mut Writer, value: Option<&Value>) {
@@ -124,6 +127,7 @@ impl Meta {
             }
             w.bytes(self.name.as_bytes());
             w.number(self.count);
+            w.number(self.rows.map_or(0, |rows| rows as u64 + 1));
         })
     }
 
@@ -149,6 +153,7 @@ impl Meta {
                 },
                 name: text(r)?,
                 count: r.number()?,
+                rows: usize::try_from(r.number()?).ok()?.checked_sub(1),
             })
         })
     }
@@ -168,6 +173,22 @@ fn of_logs(positions: &Positions) -> Positions {
             Value::Object(Arc::new(Object::from_pairs(logs)))
         }
         other => other.clone(),
+    }
+}
+
+/// How many rows a list of `rows` has after `change`; None for no list.
+fn count(rows: Option<usize>, change: &Change) -> Option<usize> {
+    match change {
+        Change::Set(Held::List(all)) => Some(all.len()),
+        Change::List(list) => {
+            let entries = list.entries().iter();
+            entries.fold(rows, |count, (_, entry)| match entry {
+                Entry::Insert { .. } => count.map(|count| count + 1),
+                Entry::Remove => count.map(|count| count - 1),
+                Entry::Update { .. } => count,
+            })
+        }
+        _ => None,
     }
 }
 
@@ -199,6 +220,10 @@ pub struct Kept {
     /// Where the logs were at the last step whose result was no error, which
     /// is where the value that the place is given is.
     good: Option<Positions>,
+    /// The rows of a result that is a list, counted from its changes.
+    rows: Option<usize>,
+    /// The place holds positions, so that a restart needs no whole value.
+    positioned: bool,
     /// The place holds a value that changes apply to.
     ready: bool,
     /// The latest time a source gave what has not been written yet.
@@ -222,9 +247,12 @@ impl Prepared {
         if each_commit {
             every = Duration::ZERO;
         }
-        let mut view = self.view(true)?;
+        // The whole value is kept only for a place that is written anew from
+        // it after a restart.
+        let positioned = place.holds_positions(self.ty());
+        let mut view = self.view(state.is_some() && !positioned)?;
         let Some(mut store) = state else {
-            let mut following = self.follow_view(view, run, None, true)?;
+            let mut following = self.follow_view(view, run, None, false)?;
             if each_commit {
                 following.every_commit();
             }
@@ -236,6 +264,8 @@ impl Prepared {
                 saved: None,
                 buffered: None,
                 good: None,
+                rows: None,
+                positioned,
                 ready: false,
                 broken: false,
                 time: None,
@@ -243,7 +273,12 @@ impl Prepared {
         };
 
         // What was saved, taken apart or thrown away.
-        let identity = identity(self, &view, &options)?;
+        let mut identity = identity(self, &view, &options)?;
+        let kind = match positioned {
+            true => "holds positions",
+            false => "is written whole",
+        };
+        identity.insert(1, ("kind of place".to_string(), kind.to_string()));
         let mut entries = store.load()?;
         let found = entries
             .iter()
@@ -264,7 +299,7 @@ impl Prepared {
             _ => {
                 let all = entries.drain(..).map(|(node, key, _)| (node, key));
                 let view = found.iter().map(|_| (VIEW.to_string(), Vec::new()));
-                let removed = all.chain(view).map(|(node, key)| Entry {
+                let removed = all.chain(view).map(|(node, key)| maintain::Entry {
                     node,
                     key,
                     value: None,
@@ -281,7 +316,7 @@ impl Prepared {
         let resume = meta.as_ref().map(|meta| Resume {
             positions: meta.positions.clone().unwrap_or(Value::Null),
         });
-        let mut following = self.follow_view(view, run, resume, true)?;
+        let mut following = self.follow_view(view, run, resume, false)?;
         if each_commit {
             following.every_commit();
         }
@@ -296,16 +331,24 @@ impl Prepared {
             name: new_name(),
             ..Meta::default()
         });
-        let given = &meta.given;
+        // A place that holds positions is where the state left it, or one
+        // commit before that; anything else is not this view's.
         let mut ready = false;
-        if given.now.is_some() && same(at.as_ref(), given.now.as_ref()) {
-            ready = true;
-        } else if let (Some(change), Some(now)) = (&given.change, &given.now) {
-            if same(at.as_ref(), given.before.as_ref()) {
-                place.apply(Some(change), now)?;
-                ready = true;
+        if let Some(now) = meta.given.now.as_ref().filter(|_| positioned) {
+            if !same(at.as_ref(), Some(now)) {
+                if !same(at.as_ref(), meta.given.before.as_ref()) {
+                    return Err(session_error(
+                        "the place is not where the state left it: it was changed or replaced",
+                    ));
+                }
+                match &meta.given.change {
+                    Some(Change::Set(value)) => place.reset(value, now)?,
+                    change => place.apply(change.as_ref(), now)?,
+                }
             }
+            ready = true;
         }
+        let rows = meta.rows;
         Ok(Kept {
             following,
             place,
@@ -319,6 +362,8 @@ impl Prepared {
             }),
             buffered: None,
             good: meta_positions,
+            rows,
+            positioned,
             ready,
             broken: false,
             time: None,
@@ -327,15 +372,19 @@ impl Prepared {
 }
 
 impl Kept {
-    /// The whole result now; None before the first step.
-    pub fn value(&self) -> Option<Held> {
-        self.following.value()
+    /// The rows of a result that is a list; None for another, and until it has
+    /// been given.
+    pub fn rows(&self) -> Option<usize> {
+        self.rows
     }
 
     /// Takes a step, and writes what is due.
     pub fn next(&mut self, wait: Duration) -> Result<Moved, Error> {
         let moved = self.following.next(wait)?;
         self.time = self.time.max(moved.time);
+        if let Some(change) = &moved.change {
+            self.rows = count(self.rows, change);
+        }
         let Some(saved) = &mut self.saved else {
             self.pass_on(&moved)?;
             self.place.idle()?;
@@ -398,10 +447,12 @@ impl Kept {
         let failing = view.is_error();
         let mut change = self.buffered.take();
 
-        // A place that holds no value of this view is given the whole one.
-        let reset = (!self.ready && !failing).then(|| view.value());
-        if let Some(value) = &reset {
-            change = Some(Change::Set(value.clone()));
+        // A place without positions that holds no value of this view is given
+        // the whole one. A place with them has its value from the first change,
+        // which sets the whole.
+        let anew = !self.positioned && !self.ready && !failing;
+        if anew {
+            change = Some(Change::Set(view.value()));
         }
 
         let meta = &mut saved.meta;
@@ -424,11 +475,8 @@ impl Kept {
             Value::Object(Arc::new(Object::from_pairs(at)))
         });
         if let Some(now) = &give {
-            // A whole value is not kept: the view gives it again, unless the
-            // result is an error by then.
-            let kept = change
-                .clone()
-                .filter(|change| failing || !matches!(change, Change::Set(_)));
+            // A place without positions is never given a change again.
+            let kept = change.clone().filter(|_| self.positioned);
             meta.given = Given {
                 before: meta.given.now.take(),
                 now: Some(now.clone()),
@@ -436,11 +484,12 @@ impl Kept {
             };
         }
         meta.positions = Some(positions);
+        meta.rows = self.rows;
 
         let mut entries = view.changes();
         let written = meta.write();
         if written != saved.written {
-            entries.push(Entry {
+            entries.push(maintain::Entry {
                 node: VIEW.to_string(),
                 key: Vec::new(),
                 value: Some(written.clone()),
@@ -452,9 +501,9 @@ impl Kept {
         saved.behind = false;
 
         if let Some(now) = &give {
-            match &reset {
-                Some(value) => self.place.reset(value, now)?,
-                None => self.place.apply(change.as_ref(), now)?,
+            match &change {
+                Some(Change::Set(value)) if !self.ready => self.place.reset(value, now)?,
+                change => self.place.apply(change.as_ref(), now)?,
             }
             self.ready = true;
         }

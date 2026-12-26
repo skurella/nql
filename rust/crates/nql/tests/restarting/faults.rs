@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use nql::change::{apply, Change, Held};
 use nql::package::{PackageError, Positions, Replica, Result, Shape, Written};
+use nql::types::ty::NqlType;
 use nql::types::value::Value;
 
 /// How many points are passed before one fails, and every one after it.
@@ -45,6 +46,8 @@ pub struct Stored {
 pub struct Memory(pub Arc<Mutex<Stored>>);
 
 pub struct MemoryReplica {
+    /// Holds no positions, as a file that is written whole.
+    pub whole: bool,
     memory: Memory,
     faults: Faults,
 }
@@ -52,6 +55,7 @@ pub struct MemoryReplica {
 impl Memory {
     pub fn replica(&self, faults: &Faults) -> Box<MemoryReplica> {
         Box::new(MemoryReplica {
+            whole: false,
             memory: self.clone(),
             faults: faults.clone(),
         })
@@ -74,9 +78,14 @@ impl Memory {
 }
 
 impl Replica for MemoryReplica {
+    fn holds_positions(&self, _ty: &NqlType) -> bool {
+        !self.whole
+    }
+
     fn begin(&mut self, _shape: &Shape) -> Result<Option<Positions>> {
         self.faults.point()?;
-        Ok(self.memory.0.lock().unwrap().at.clone())
+        let at = self.memory.0.lock().unwrap().at.clone();
+        Ok(at.filter(|_| !self.whole))
     }
 
     fn reset(&mut self, value: &Held, at: &Positions) -> Result<()> {

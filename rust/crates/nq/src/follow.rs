@@ -65,7 +65,12 @@ pub fn follow(
         let mut keeper = Keeper::new(package, target.options, every, rows)?;
         keeper.each_commit = each_commit;
         if let Some(place) = &args.state {
-            let place = Place::Location(place.clone());
+            // From the command line, so from here and not from `nq.yaml`.
+            let place = match std::path::absolute(place) {
+                Ok(path) if !place.contains("://") => path.display().to_string(),
+                _ => place.clone(),
+            };
+            let place = Place::Location(place);
             keeper.state = Some(state::open(workspace, &place, "--state", 0, "follow")?);
             keeper.rebuild = args.rebuild;
         }
@@ -112,7 +117,7 @@ pub fn follow(
 /// The result as a table on the terminal, drawn again as it changes, and once
 /// more whole at the end.
 fn redraw(prepared: &Prepared, paint: Paint, run: &Run) -> Result<()> {
-    let mut following = prepared.follow(run.clone())?;
+    let mut following = prepared.follow_replica(run.clone())?;
     let mut screen = Screen::new(io::stdout());
     let mut said = Said::default();
     let mut shown: Option<Held> = None;

@@ -31,14 +31,14 @@ fn types_are_arrows() {
         "uint64: arrow.uint64?",
         "flag: bool?",
         "float16: arrow.float32?",
-        "price: arrow.decimal(10,2)?",
-        "decimal256: arrow.decimal(60,4)?",
-        "negative_scale: arrow.decimal(5,-2)?",
+        "price: arrow.`decimal(10,2)`?",
+        "decimal256: arrow.`decimal(60,4)`?",
+        "negative_scale: arrow.`decimal(5,-2)`?",
         "large_text: arrow.utf8?",
-        "fixed: arrow.fixed_binary(4)?",
+        "fixed: arrow.`fixed_binary(4)`?",
         "date64: arrow.date?",
-        "timestamp_s: arrow.timestamp(s)?",
-        "timestamp_ns_utc: arrow.timestamp(ns,UTC)?",
+        "timestamp_s: arrow.`timestamp(s)`?",
+        "timestamp_ns_utc: arrow.`timestamp(ns,UTC)`?",
         "time_ns: arrow.time?",
         "duration: arrow.duration?",
         "interval: arrow.interval?",
@@ -92,7 +92,7 @@ fn files_that_cannot_be_read_say_why() {
     };
     assert!(error("/nowhere/a.parquet").contains("/nowhere/a.parquet"));
     assert!(error(&fixture("types.feather")).contains("types.feather"));
-    assert!(error(&fixture("parts/*.csv")).contains("no parquet files"));
+    assert!(error(&fixture("parts/*.csv")).contains("no file matches"));
     let dir = scratch("differing");
     std::fs::copy(fixture("parts/part-0.parquet"), dir.join("a.parquet")).unwrap();
     std::fs::copy(fixture("snappy.parquet"), dir.join("b.parquet")).unwrap();
@@ -184,12 +184,15 @@ fn types_are_named_and_the_unsupported_are_errors() {
             .type_named(text)
             .map(|t| t.qualified_name().to_string())
     };
-    assert_eq!(named("decimal(10, 2)").unwrap(), "arrow.decimal(10,2)");
-    assert_eq!(named("decimal(50,2)").unwrap(), "arrow.decimal(50,2)");
-    assert_eq!(named("fixed_binary(16)").unwrap(), "arrow.fixed_binary(16)");
+    assert_eq!(named("decimal(10, 2)").unwrap(), "arrow.`decimal(10,2)`");
+    assert_eq!(named("decimal(50,2)").unwrap(), "arrow.`decimal(50,2)`");
+    assert_eq!(
+        named("fixed_binary(16)").unwrap(),
+        "arrow.`fixed_binary(16)`"
+    );
     assert_eq!(
         named("timestamp(us, UTC)").unwrap(),
-        "arrow.timestamp(us,UTC)"
+        "arrow.`timestamp(us,UTC)`"
     );
     assert_eq!(named("decimal(80,2)"), None);
     assert_eq!(named("int128"), None);

@@ -1,6 +1,8 @@
 //! A query's error: the fact, what is there instead, and the query with the
 //! place underlined.
 
+use nql::syntax::names;
+use std::borrow::Cow;
 use std::path::Path;
 
 use nql::session::{Error, ErrorKind};
@@ -56,9 +58,13 @@ pub fn list(name: &str, names: &[String]) -> String {
         }
     });
     let more = ordered.len() > LISTED;
-    let mut text: Vec<&str> = ordered.iter().take(LISTED).map(|s| s.as_str()).collect();
+    let mut text: Vec<Cow<str>> = ordered
+        .iter()
+        .take(LISTED)
+        .map(|s| names::quoted(s))
+        .collect();
     if more {
-        text.push("…");
+        text.push("…".into());
     }
     text.join(", ")
 }

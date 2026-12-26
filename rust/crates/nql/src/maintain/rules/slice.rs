@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use super::ordered::changed_ids;
 use super::per_row;
+use super::Keeping;
 use super::{diff, entry, extend, idle, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
 use crate::maintain::motion::{Inside, ListMotion, Motion};
@@ -281,6 +282,21 @@ impl Slice {
 }
 
 impl Rule for Slice {
+    fn keeping(&self) -> Option<(&'static str, Keeping)> {
+        match self.trim {
+            _ if self.idle => None,
+            Trim::First(n) | Trim::Last(n) => Some(("the slice", Keeping::AtMost(n))),
+            Trim::All => Some(("every element's position", Keeping::Elements)),
+        }
+    }
+
+    fn window(&self) -> Option<usize> {
+        match self.trim {
+            Trim::First(n) | Trim::Last(n) => Some(n),
+            Trim::All => None,
+        }
+    }
+
     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
         Some(per_row(inputs, self.depth, &|row| {
             let input = row[0].rows();
@@ -524,6 +540,10 @@ impl Pick {
 }
 
 impl Rule for Pick {
+    fn keeping(&self) -> Option<(&'static str, Keeping)> {
+        (!self.idle).then_some(("every element's position", Keeping::Elements))
+    }
+
     /// Another element can come to be at the position.
     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
         Some(per_row(inputs, self.depth, &|row| {

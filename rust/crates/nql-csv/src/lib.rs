@@ -9,6 +9,9 @@ use nql::package::prelude::*;
 use nql::package::{path_of, Result};
 use serde::Deserialize;
 
+/// The names of the files it reads, and of those of a directory.
+const EXTENSIONS: [&str; 4] = ["csv", "tsv", "csv.gz", "tsv.gz"];
+
 pub fn package() -> Csv {
     Csv
 }
@@ -19,8 +22,11 @@ pub struct Csv;
 impl Package for Csv {
     fn manifest(&self) -> Manifest {
         Manifest::new("csv", "CSV and TSV files")
-            .extensions(&["csv", "tsv"])
-            .option("location", "the file; '-' is standard input")
+            .extensions(&EXTENSIONS)
+            .option(
+                "location",
+                "the file, or a directory or glob of files read as one list; '-' is standard input",
+            )
             .option("path", "the same as location")
             .option("header", "the first line names the columns (default true)")
             .option("delimiter", "one character; a comma, or a tab for .tsv")
@@ -53,7 +59,19 @@ pub(crate) struct Layout {
     /// The path and as it was written; None for a standard stream.
     pub file: Option<(std::path::PathBuf, String)>,
     pub header: bool,
-    pub delimiter: u8,
+    /// None: by each file's name.
+    delimiter: Option<u8>,
+}
+
+impl Layout {
+    /// The delimiter given, or a tab for a `.tsv` file, or a comma.
+    pub fn delimiter(&self, path: Option<&Path>) -> u8 {
+        let name = path.and_then(Path::file_name).unwrap_or_default();
+        let name = name.to_string_lossy().to_ascii_lowercase();
+        let name = name.strip_suffix(".gz").unwrap_or(&name);
+        let by_name = if name.ends_with(".tsv") { b'\t' } else { b',' };
+        self.delimiter.unwrap_or(by_name)
+    }
 }
 
 impl Place {
@@ -67,13 +85,9 @@ impl Place {
             (one, other) => one.or(other),
         };
         let file = location.filter(|l| l != "-").map(|l| (path_of(&l), l));
-        let tsv = file
-            .as_ref()
-            .is_some_and(|(path, _)| has_extension(path, "tsv"));
         let delimiter = match self.delimiter.as_deref() {
-            None if tsv => b'\t',
-            None => b',',
-            Some(one) if one.len() == 1 => one.as_bytes()[0],
+            None => None,
+            Some(one) if one.len() == 1 => Some(one.as_bytes()[0]),
             Some(other) => {
                 return Err(PackageError::new(format!(
                     "options: a delimiter is one ASCII character, not {other:?}"
@@ -86,9 +100,4 @@ impl Place {
             delimiter,
         })
     }
-}
-
-fn has_extension(path: &Path, extension: &str) -> bool {
-    path.extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case(extension))
 }

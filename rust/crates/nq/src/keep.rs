@@ -244,16 +244,16 @@ pub fn keep(
             });
         }
     };
-    let up_to_date = |value: Option<Held>| {
+    let up_to_date = |rows: Option<usize>| {
         let Some(view) = view else {
             return;
         };
-        say(match value {
-            Some(Held::List(rows)) => {
-                let s = if rows.len() == 1 { "" } else { "s" };
-                format!("{view}: {} row{s}, up to date", counted(rows.len()))
+        say(match rows {
+            Some(rows) => {
+                let s = if rows == 1 { "" } else { "s" };
+                format!("{view}: {} row{s}, up to date", counted(rows))
             }
-            _ => format!("{view}: up to date"),
+            None => format!("{view}: up to date"),
         });
     };
 
@@ -278,7 +278,10 @@ pub fn keep(
         replica.begin(&shape).map_err(failed)?;
         let at = Value::Object(Arc::new(Object::from_pairs::<&str>([])));
         replica.reset(&value, &at).map_err(failed)?;
-        up_to_date(Some(value));
+        up_to_date(match value {
+            Held::List(rows) => Some(rows.len()),
+            _ => None,
+        });
         wrote(Some(replica.finish().map_err(failed)?), unit);
         return Ok(());
     }
@@ -293,7 +296,8 @@ pub fn keep(
     }
     let mut kept = prepared.keep(run.clone(), keeping).map_err(|error| {
         let mut failure = quiet(Failure::from(error));
-        if failure.message.contains("belongs to another view") {
+        let started_over = ["belongs to another view", "not where the state left it"];
+        if started_over.iter().any(|why| failure.message.contains(why)) {
             failure.message.push_str("\n--rebuild starts it over");
         }
         failure
@@ -324,7 +328,7 @@ pub fn keep(
             aside.say(prepared.set_aside());
         }
         if started && moved.caught_up && !told && said.0.is_none() {
-            up_to_date(view.and_then(|_| kept.value()));
+            up_to_date(kept.rows());
             told = true;
         }
         if moved.ended || (once && started && moved.caught_up) {

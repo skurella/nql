@@ -15,7 +15,9 @@ $ nq 'it[level::text = "error"].{ts, status}' app.ndjson -t ndjson
 {"ts":"2026-09-28T11:49:42Z","status":500}
 ```
 
-`.json`, `.ndjson`, `.jsonl`, their `.gz` forms and standard input. A JSON
+`.json`, `.ndjson`, `.jsonl`, their `.gz` forms and standard input. A glob
+(`'logs/*.ndjson'`) or a directory (`json:logs`) is one list: the lines and
+array elements of its files, in name order. A JSON
 document that is an array is a list of its elements. An object is one value, and
 its fields are names. A `.ndjson` or `.jsonl` file is a list with one value per
 line.
@@ -34,14 +36,18 @@ or give the input a type: INPUT?infer=true reads one from its rows
   |    ^^^^^^^^^^
 $ nq 'it[amount::float > 5].id' events.json
 error: cannot cast null to float
+in row [2]
+
+1 | it[amount::float > 5].id
+  |    ^^^^^^^^^^^^^
 ```
 
 The `amount` of one event is null and of another a list, and neither is a
-`float`. A cast does not skip them. Test the kind first:
+`float`. `::?float` gives null for them, and a filter drops those:
 
 ```console
-$ nq 'it[kind(amount) = "int"].{id, n: amount::int}' events.json
-[{"id": 1, "n": 10}]
+$ nq 'it[amount::?float > 5].id' events.json
+[1, 2]
 ```
 
 `nq schema` reads the file and lists what it holds, and how often:

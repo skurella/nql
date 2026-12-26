@@ -32,11 +32,15 @@ struct World {
     place: Memory,
     state: Memory,
     faults: Faults,
+    /// The place holds no positions.
+    whole: bool,
 }
 
 impl World {
     fn keep(&self, prepared: &Prepared, every: Duration, rebuild: bool) -> Result<Kept, Error> {
-        let mut keeping = Keeping::new(self.place.replica(&self.faults));
+        let mut place = self.place.replica(&self.faults);
+        place.whole = self.whole;
+        let mut keeping = Keeping::new(place);
         keeping.state = Some(state(&self.state, &self.faults));
         (keeping.every, keeping.rebuild) = (every, rebuild);
         prepared.keep(Run::new(), keeping)
@@ -98,10 +102,13 @@ const QUERIES: &[&str] = &[
 
 /// Runs `query` over random commits, killed at random points; `every` of the
 /// state's commits.
-fn killed(query: &str, seed: u64, every: Duration) -> u32 {
+fn killed(query: &str, seed: u64, every: Duration, whole: bool) -> u32 {
     let (db, session) = shop();
     let prepared = session.prepare(query).expect(query);
-    let world = World::default();
+    let world = World {
+        whole,
+        ..World::default()
+    };
     let mut rng = Rng(seed * 6151);
     let mut next = 0;
     commit(&db, &mut next, &mut rng);
@@ -176,10 +183,8 @@ fn killed(query: &str, seed: u64, every: Duration) -> u32 {
         commit(&db, &mut next, &mut rng);
     }
     catch_up(&mut kept, &mut at, &db.position()).expect(query);
-    let whole = kept.value().expect("a value").to_value();
     kept.finish().expect(query);
     let run = normal(prepared.run().expect(query));
-    assert_eq!(normal(whole), run, "{query}, seed {seed}: the view");
     let place = world.place.0.lock().unwrap().value.clone();
     let place = place.as_ref().map(Held::to_value).expect("a value");
     assert_eq!(normal(place), run, "{query}, seed {seed}: the place");
@@ -191,7 +196,7 @@ fn killed_at_any_point() {
     let mut kills = 0;
     for query in QUERIES {
         for seed in 1..5 {
-            kills += killed(query, seed, Duration::ZERO);
+            kills += killed(query, seed, Duration::ZERO, false);
         }
     }
     println!("{kills} kills");
@@ -202,7 +207,7 @@ fn killed_at_any_point() {
 fn killed_with_commits_held_back() {
     for query in QUERIES {
         for seed in 1..3 {
-            killed(query, seed, Duration::from_millis(3));
+            killed(query, seed, Duration::from_millis(3), false);
         }
     }
 }
@@ -307,4 +312,40 @@ fn every_commit_is_given_by_itself() {
         expected.extend([0, 1, 2, 3].map(|status| Value::List(vec![order(status)])));
         assert_eq!(given, expected, "with a state: {stateful}");
     }
+}
+
+#[test]
+fn killed_with_a_place_written_whole() {
+    for query in QUERIES {
+        for seed in 1..3 {
+            killed(query, seed, Duration::ZERO, true);
+        }
+    }
+}
+
+#[test]
+fn a_place_somewhere_else_is_refused() {
+    let (db, session) = shop();
+    let mut rng = Rng(3);
+    let mut next = 0;
+    commit(&db, &mut next, &mut rng);
+    let prepared = session.prepare("orders.total").unwrap();
+    let world = World::default();
+    let mut kept = world.keep(&prepared, Duration::ZERO, false).unwrap();
+    let mut at = None;
+    catch_up(&mut kept, &mut at, &db.position()).unwrap();
+    // Until the place has been given more than the first value.
+    while world.place.0.lock().unwrap().history.len() < 2 {
+        commit(&db, &mut next, &mut rng);
+        catch_up(&mut kept, &mut at, &db.position()).unwrap();
+    }
+    drop(kept);
+
+    world.place.0.lock().unwrap().at = None;
+    let error = world.keep(&prepared, Duration::ZERO, false).err().unwrap();
+    let message = error.message;
+    assert!(message.contains("not where the state left it"), "{message}");
+    let mut kept = world.keep(&prepared, Duration::ZERO, true).unwrap();
+    catch_up(&mut kept, &mut None, &db.position()).unwrap();
+    assert_eq!(Value::List(world.place.rows()), prepared.run().unwrap());
 }

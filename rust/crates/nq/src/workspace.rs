@@ -21,7 +21,7 @@ use crate::refs::Refs;
 
 /// A session with every package of this repository.
 pub fn session() -> Session {
-    Session::new()
+    with_features(Session::new())
         .with(nql_json::package())
         .with(nql_csv::package())
         .with(nql_arrow::parquet())
@@ -32,6 +32,13 @@ pub fn session() -> Session {
         .with(nql_changes::package())
         .with(nql::package::clock::package())
         .with(nql_fs::package())
+}
+
+/// The packages a feature of the build leaves out.
+fn with_features(session: Session) -> Session {
+    #[cfg(feature = "kafka")]
+    let session = session.with(nql_kafka::package());
+    session
 }
 
 /// A failed input, where the query looks like the file that was meant.
@@ -160,7 +167,12 @@ impl Workspace {
             location.is_some_and(|location| location.to_ascii_lowercase().ends_with(end))
         };
         let lines = !document(".json") && !document(".gz");
-        if self.follow && target.package == "json" && lines {
+        let followed = match target.package.as_str() {
+            "json" => lines,
+            "kafka" => true,
+            _ => false,
+        };
+        if self.follow && followed {
             options = options.with("follow", true);
         }
         let packages = inputs::manifests(&self.session);
@@ -284,6 +296,15 @@ impl Workspace {
                 Ok(Target { package, options })
             }
         }
+    }
+
+    /// Whether the configured source `name` has a `type:` option.
+    fn is_typed(&self, name: &str) -> bool {
+        let entry = self.config.as_ref().and_then(|c| c.sources.get(name));
+        matches!(
+            entry.map(|entry| &entry.value),
+            Some(Place::Options(map)) if map.keys().any(|key| key == "type")
+        )
     }
 
     /// Opens the configured source `name`, once.
@@ -450,6 +471,17 @@ impl Workspace {
         };
         let mut refs = Refs::default();
         refs.add(&ast);
+        // A `type:` option may name a type that another source brings, as a
+        // database's enum: what the query names without one is opened first.
+        let untyped: Vec<String> = refs
+            .names
+            .iter()
+            .filter(|name| !self.is_typed(name))
+            .cloned()
+            .collect();
+        for name in untyped {
+            self.open_configured(&name)?;
+        }
         let mut seen: HashSet<String> = HashSet::new();
         loop {
             let next = refs.names.iter().find(|n| !seen.contains(*n)).cloned();

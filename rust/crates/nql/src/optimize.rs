@@ -20,9 +20,10 @@ pub use matching::{links_as_matches, matches, Rewritten};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::package::{Accept, Aggregation, Direction, Limit, Reader, Request, RowExpr};
-use crate::plan::catalog::{Conversion, SchemaCatalog};
-use crate::plan::lookup::{Lookup, LookupKey, LookupList};
+use crate::package::{Accept, Aggregation, Direction, Limit, LinkDef, Reader, Request, RowExpr};
+use crate::plan::catalog::SchemaCatalog;
+use crate::plan::keys;
+use crate::plan::lookup::{Converting, Lookup, LookupKey, LookupList};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::{Operation, SortKeys};
 use crate::plan::slots::{post_order, slots};
@@ -100,8 +101,12 @@ struct Read {
     reader: Arc<dyn Reader>,
     by: Vec<String>,
     request: Request,
-    record: StructType,
-    /// Whether it gives a list per read, of structs that are not optional.
+    /// The record of its rows; None where they are not structs.
+    record: Option<StructType>,
+    /// Whether it gives a list per read, which can be sliced.
+    listed: bool,
+    /// Whether that list is of structs that are not optional, which can be
+    /// filtered, ordered and aggregated.
     rows: bool,
 }
 
@@ -117,23 +122,35 @@ impl Read {
                     source.ty.clone(),
                 )
             }
-            NodeKind::Link { link, request, .. } => (
-                link.reader.clone(),
-                link.to.clone(),
+            NodeKind::Link {
+                producer,
+                link,
                 request,
-                link.ty.clone(),
-            ),
+            } => {
+                if !keyed_link(struct_element(plan.ty(*producer)), link) {
+                    return None;
+                }
+                (
+                    link.reader.clone(),
+                    link.to.clone(),
+                    request,
+                    link.ty.clone(),
+                )
+            }
             _ => return None,
         };
-        let Kind::Struct(record) = element_kind(&ty) else {
-            return None;
+        let record = match element_kind(&ty) {
+            Kind::Struct(record) => Some(record.clone()),
+            _ => None,
         };
-        let rows = list_depth(&ty) == 1 && !ty.optional && !element_of(&ty).optional;
+        let listed = list_depth(&ty) == 1 && !ty.optional;
+        let rows = listed && record.is_some() && !element_of(&ty).optional;
         let read = Read {
             reader,
             by,
             request: request.clone(),
-            record: record.clone(),
+            record,
+            listed,
             rows,
         };
         // A relational link whose reader does not take keys is paired from the
@@ -161,7 +178,8 @@ impl Read {
             reader,
             by: lookup.keys.iter().map(|k| k.field.clone()).collect(),
             request: lookup.request.clone(),
-            record: record.clone(),
+            record: Some(record.clone()),
+            listed: true,
             rows: true,
         })
     }
@@ -171,6 +189,24 @@ impl Read {
         request.by = self.by.clone();
         self.reader.accept(&request)
     }
+}
+
+/// Whether the reader of a relational link can be asked for its keys, from
+/// structs of `record`; where it cannot, the pairs are found in memory.
+fn keyed_link(record: &StructType, link: &LinkDef) -> bool {
+    // A link with no `to` fields is its reader's to answer, whatever it gives.
+    if link.to.is_empty() {
+        return true;
+    }
+    let target = struct_element(&link.ty);
+    let primitive =
+        |record: &StructType, name: &String| record.field(name)?.ty.kind.as_primitive().cloned();
+    link.on.iter().zip(&link.to).all(|(on, to)| {
+        match (primitive(record, on), primitive(target, to)) {
+            (Some(on), Some(to)) => keys::keyed(&on, &to),
+            _ => true,
+        }
+    })
 }
 
 /// The node `id` made a read like `source`, asking `request`.
@@ -216,6 +252,7 @@ fn push_filter(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: NodeI
     // fail on a row that the others drop.
     let mut conjuncts = Vec::new();
     split_and(plan, predicate, &mut conjuncts);
+    let split = conjuncts.len() > 1;
     let Some(conditions) = conjuncts
         .into_iter()
         .map(|node| row_expr(plan, node, input))
@@ -224,6 +261,30 @@ fn push_filter(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: NodeI
         return;
     };
 
+    let (mut request, mut all_taken, mut answer) = offer(&read, conditions);
+    // Of a null and a failing condition `and` is the error, and two conditions
+    // would drop the row instead: unless the reader has no error to give
+    // (`Exactly`, all of them), it is offered such an `and` whole.
+    let exact = all_taken && answer == Accept::Exactly;
+    if split && !exact && splits_optional(plan, predicate) {
+        let Some(whole) = row_expr(plan, predicate, input) else {
+            return;
+        };
+        (request, all_taken, answer) = offer(&read, vec![whole]);
+    }
+    if request.filter == read.request.filter {
+        return;
+    }
+    if all_taken && answer == Accept::Exactly {
+        replace_with_read(plan, id, input, request);
+    } else {
+        set_request(&mut plan.nodes[input.index()].kind, request);
+    }
+}
+
+/// `read`'s request with those of `conditions` added that its reader takes,
+/// whether that is all of them, and its answer to the last it took.
+fn offer(read: &Read, conditions: Vec<RowExpr>) -> (Request, bool, Accept) {
     let mut request = read.request.clone();
     let mut all_taken = true;
     let mut answer = Accept::No;
@@ -237,13 +298,19 @@ fn push_filter(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: NodeI
             taken => answer = taken,
         }
     }
-    if request.filter == read.request.filter {
-        return;
-    }
-    if all_taken && answer == Accept::Exactly {
-        replace_with_read(plan, id, input, request);
-    } else {
-        set_request(&mut plan.nodes[input.index()].kind, request);
+    (request, all_taken, answer)
+}
+
+/// Whether `split_and` takes apart an `and` of an operand that may be null.
+fn splits_optional(plan: &Plan, node: NodeId) -> bool {
+    match plan.kind(node) {
+        NodeKind::Function {
+            signature,
+            arguments,
+        } if signature.function.name == "and" => arguments
+            .iter()
+            .any(|&a| element_of(plan.ty(a)).optional || splits_optional(plan, a)),
+        _ => false,
     }
 }
 
@@ -281,11 +348,7 @@ fn split_and(plan: &Plan, node: NodeId, conjuncts: &mut Vec<NodeId>) {
         NodeKind::Function {
             signature,
             arguments,
-        } if signature.function.name == "and"
-            // Of a null and a failing condition NQL says the error, and two
-            // conditions would drop the row instead.
-            && !arguments.iter().any(|&a| element_of(plan.ty(a)).optional) =>
-        {
+        } if signature.function.name == "and" => {
             for argument in arguments {
                 split_and(plan, *argument, conjuncts);
             }
@@ -316,12 +379,6 @@ fn row_expr(plan: &Plan, node: NodeId, read: NodeId) -> Option<RowExpr> {
         } => {
             let name = signature.function.name.as_str();
             if !FILTER_FUNCTIONS.contains(&name) {
-                return None;
-            }
-            // NQL's `and` and `or` of a null are null, where a database's may
-            // not be: they are offered only of values that are present.
-            let nulls = arguments.iter().any(|&a| element_of(plan.ty(a)).optional);
-            if nulls && matches!(name, "and" | "or") {
                 return None;
             }
             let arguments = arguments
@@ -409,7 +466,7 @@ fn broadcast_list(plan: &Plan, node: NodeId, context: usize) -> Option<(LookupLi
 
 /// `node` without the conversions it applies to each value, those innermost
 /// first.
-fn unconverted(plan: &Plan, mut node: NodeId) -> (NodeId, Vec<Conversion>) {
+fn unconverted(plan: &Plan, mut node: NodeId) -> (NodeId, Vec<Converting>) {
     let mut conversions = Vec::new();
     while let NodeKind::Cast {
         operand,
@@ -418,19 +475,64 @@ fn unconverted(plan: &Plan, mut node: NodeId) -> (NodeId, Vec<Conversion>) {
         ..
     } = plan.kind(node)
     {
-        conversions.push(conversion.clone());
+        conversions.push(Converting {
+            conversion: conversion.clone(),
+            target: element_of(plan.ty(node)).clone(),
+        });
         node = *operand;
     }
     conversions.reverse();
     (node, conversions)
 }
 
+/// The field of an element of `list` that `node` is, with what converts it.
+/// Where the list is lifted to the rows, the casts may be of the list's own
+/// field, below a lift as the list's (`lifted_out`).
+fn element_field(
+    plan: &Plan,
+    node: NodeId,
+    list: NodeId,
+    context: usize,
+) -> Option<(String, Vec<Converting>)> {
+    let (inner, mut conversions) = unconverted(plan, node);
+    match *plan.kind(inner) {
+        NodeKind::FieldAccess {
+            producer,
+            ref field_name,
+        } if producer == list => Some((field_name.clone(), conversions)),
+        NodeKind::Lift {
+            producer,
+            donor,
+            zip_depth: 0,
+            depth,
+        } if depth == context => {
+            let NodeKind::Lift {
+                producer: whole,
+                donor: rows,
+                zip_depth: 0,
+                depth: lifted,
+            } = *plan.kind(list)
+            else {
+                return None;
+            };
+            if donor != rows || lifted != depth {
+                return None;
+            }
+            let (name, mut first) = element_field(plan, producer, whole, context)?;
+            first.append(&mut conversions);
+            Some((name, first))
+        }
+        _ => None,
+    }
+}
+
 /// The condition `field of an element of `list` = a value per row`, if that is
 /// what `node` is, perhaps with `?? false` for nulls, which match nothing.
 fn lookup_key(plan: &Plan, mut node: NodeId, list: NodeId, context: usize) -> Option<LookupKey> {
+    let mut null_false = false;
     if let NodeKind::Coalesce { value, fallback } = *plan.kind(node) {
         match constant(plan, fallback)? {
-            RowExpr::Literal(Value::Bool(false), _) => node = value,
+            RowExpr::Literal(Value::Bool(false), _) => (node, null_false) = (value, true),
             _ => return None,
         }
     }
@@ -447,16 +549,7 @@ fn lookup_key(plan: &Plan, mut node: NodeId, list: NodeId, context: usize) -> Op
     if signature.function.name != "=" {
         return None;
     }
-    let field = |side: NodeId| {
-        let (inner, conversions) = unconverted(plan, side);
-        match plan.kind(inner) {
-            NodeKind::FieldAccess {
-                producer,
-                field_name,
-            } if *producer == list => Some((field_name.clone(), conversions)),
-            _ => None,
-        }
-    };
+    let field = |side: NodeId| element_field(plan, side, list, context);
     let value = |side: NodeId| {
         let ty = primitive_of(plan.ty(side))?;
         let (mut inner, conversions) = unconverted(plan, side);
@@ -507,6 +600,7 @@ fn lookup_key(plan: &Plan, mut node: NodeId, list: NodeId, context: usize) -> Op
         value_conversions,
         ty,
         field_first,
+        null_false,
     })
 }
 
@@ -636,13 +730,23 @@ fn push_order(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: NodeId
     else {
         return;
     };
-    let SortKeys::Fields(keys) = keys else {
-        return;
-    };
     let (&[input, by], depth) = (arguments.as_slice(), *depth) else {
         panic!("a sort of {} arguments", arguments.len());
     };
-    let descending: Vec<bool> = keys.iter().map(|key| key.descending).collect();
+    // `by:` is a struct of keys, or one value per row that is the key.
+    let keys: Vec<(NodeId, bool)> = match keys {
+        SortKeys::Fields(keys) => {
+            let NodeKind::Struct { fields } = plan.kind(by) else {
+                return;
+            };
+            let fields = fields.iter().zip(keys);
+            fields
+                .map(|((_, node), key)| (*node, key.descending))
+                .collect()
+        }
+        SortKeys::Element(key) if by != input => vec![(by, key.descending)],
+        SortKeys::Element(_) => return,
+    };
     if !reachable(plan, root).contains(&id) {
         return;
     }
@@ -655,15 +759,10 @@ fn push_order(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: NodeId
     if !sorts_the_rows || ordered || limited {
         return;
     }
-    let NodeKind::Struct { fields } = plan.kind(by) else {
-        return;
-    };
     // Each key is a field of the rows, perhaps marked with its direction.
-    let order = fields
-        .iter()
-        .zip(&descending)
-        .map(|((_, node), &descending)| {
-            let mut node = *node;
+    let order = keys
+        .into_iter()
+        .map(|(mut node, descending)| {
             while let NodeKind::Apply {
                 operation: Operation::Direct { .. },
                 arguments,
@@ -751,7 +850,7 @@ fn push_limit(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: NodeId
     let Some(read) = Read::of(plan, catalog, input) else {
         return;
     };
-    if !read.rows || list_depth(plan.ty(input)) != depth + 1 {
+    if !read.listed || list_depth(plan.ty(input)) != depth + 1 {
         return;
     }
     if read.request.limit.is_some() || read.request.aggregate.is_some() {
@@ -853,11 +952,6 @@ fn push_aggregate(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: No
             let Some(field_ty) = primitive_of(plan.ty(field_node)) else {
                 return;
             };
-            // NQL's aggregates leave nulls out, and give 0 or `false` of
-            // nulls alone, which a reader may not: only `count` is offered.
-            if function != "count" && element_of(plan.ty(field_node)).optional {
-                return;
-            }
             chain.push(*producer);
             (
                 *producer,
@@ -964,14 +1058,16 @@ fn push_fields(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog) {
             continue;
         };
         // In the type's order, and only where some field is left out.
-        let kept: Vec<String> = read
-            .record
+        let Some(record) = &read.record else {
+            continue;
+        };
+        let kept: Vec<String> = record
             .fields
             .iter()
             .filter(|field| fields.contains(&field.name))
             .map(|field| field.name.clone())
             .collect();
-        if kept.len() == read.record.fields.len() {
+        if kept.len() == record.fields.len() {
             continue;
         }
         let mut request = read.request.clone();
@@ -1036,12 +1132,13 @@ fn used_fields(
                     Operation::Slice { .. }
                     | Operation::Index
                     | Operation::First
-                    | Operation::Sort {
-                        keys: SortKeys::Fields(_),
-                    },
+                    | Operation::Sort { .. },
                 arguments,
                 ..
-            } if arguments[0] == node => fields.extend(through()?),
+            // A sort by the rows themselves compares every field.
+            } if arguments[0] == node && arguments.get(1) != Some(&node) => {
+                fields.extend(through()?)
+            }
             NodeKind::Aggregate { signature, .. } if signature.declared_by.name() == "count" => {}
             // A group's rows are read through its `value`; the key is built by
             // nodes of its own.

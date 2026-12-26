@@ -7,6 +7,196 @@
   {
    "query": "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 < 0.5",
    "rust": "parse"
+  },
+  {
+   "query": "rows.(weight // 2)",
+   "rust": "ok"
+  },
+  {
+   "query": "rows.(mark // 2.0)",
+   "rust": "ok"
+  }
+ ],
+ "python/tests/queries.py > aggregates": [
+  {
+   "query": "students[cohort = max(students.cohort)].{name}",
+   "rust": "ok"
+  }
+ ],
+ "python/tests/queries.py > optional": [
+  {
+   "query": "rows[f > 0]",
+   "rust": "ok"
+  },
+  {
+   "query": "sum(marks)",
+   "rust": "ok"
+  },
+  {
+   "query": "min(marks)",
+   "rust": "ok"
+  },
+  {
+   "query": "sum(people.age)",
+   "rust": "ok"
+  },
+  {
+   "query": "any(marks.(it > 0))",
+   "rust": "ok"
+  },
+  {
+   "query": "group(people, by: {name}, into: {s: sum(age)})",
+   "rust": "ok"
+  },
+  {
+   "query": "r5 ?? {f: mark}",
+   "rust": "ok"
+  },
+  {
+   "query": "r5 ?? {f: 1.5}",
+   "rust": "ok"
+  },
+  {
+   "query": "s_null ?? {g: mark, marks: xs}",
+   "rust": "ok"
+  },
+  {
+   "query": "marks[has_value(marks)]",
+   "rust": "annotation"
+  },
+  {
+   "query": "sum(xs.(max(xs[it > 5])))",
+   "rust": "ok"
+  }
+ ],
+ "python/tests/queries.py > explicit_casts": [
+  {
+   "query": "rows.(code::?int)",
+   "rust": "ok"
+  },
+  {
+   "query": "\"1.0\"::float::int",
+   "rust": "ok"
+  },
+  {
+   "query": "{int: 1}.(2.0::int)",
+   "rust": "ok"
+  },
+  {
+   "query": "\"1.0\"::float",
+   "rust": "ok"
+  }
+ ],
+ "python/tests/queries.py > list_literals": [
+  {
+   "query": "[1, 2.5]",
+   "rust": "ok"
+  }
+ ],
+ "python/tests/queries.py > errors": [
+  {
+   "query": "7 // 2.0",
+   "rust": "ok"
+  },
+  {
+   "query": "7.0 // 2",
+   "rust": "ok"
+  },
+  {
+   "query": "7 / 2 // 3",
+   "rust": "ok"
+  },
+  {
+   "query": "\"a\" < \"b\"",
+   "rust": "ok"
+  },
+  {
+   "query": "true < false",
+   "rust": "ok"
+  },
+  {
+   "query": "(students.cohort)[students.cohort >= 2024]",
+   "rust": "annotation"
+  },
+  {
+   "query": "courses.lectures[courses.staff_name = \"Mead\"]",
+   "rust": "annotation"
+  },
+  {
+   "query": "students[results.grade > 90]",
+   "rust": "annotation"
+  },
+  {
+   "query": "min(students.name)",
+   "rust": "ok"
+  },
+  {
+   "query": "max(students.name)",
+   "rust": "ok"
+  },
+  {
+   "query": "min(students.{flag: cohort >= 2024}.flag)",
+   "rust": "ok"
+  },
+  {
+   "query": "max(students.{flag: cohort >= 2024}.flag)",
+   "rust": "ok"
+  },
+  {
+   "query": "(degrees.years)[year > 1]",
+   "rust": "annotation"
+  }
+ ],
+ "site: landingExamples.json": [
+  {
+   "query": "customers[country = \"DE\"].{\n  name,\n  orders[created::date > \"2024-01-01\"].{\n    created::date,\n    status,\n    total: sum(items.(price * quantity))\n  }\n}",
+   "rust": "ok"
+  }
+ ],
+ "site: tourExamples.json": [
+  {
+   "query": "{a: \"12\"::int, b: \"2.5\"::float, c: \"yes\"::?bool}",
+   "rust": "ok"
+  },
+  {
+   "query": "{id: 1, tags: [\"new\"]}::dynamic::struct(id: int, tags: list(text), note: text?)",
+   "rust": "ok"
+  },
+  {
+   "query": "sort(flatten(customers.orders.items), by: desc(price))[:3].{name, price}",
+   "rust": "ok"
+  },
+  {
+   "query": "customers.{\n  name,\n  latest: sort(orders, by: desc(created))[:1].{created, status}\n}",
+   "rust": "ok"
+  },
+  {
+   "query": "customers.{name, first: orders[0].created, last: orders[-1].created}",
+   "rust": "ok"
+  },
+  {
+   "query": "distinct(flatten(customers.orders).status)",
+   "rust": "ok"
+  },
+  {
+   "query": "customers.{\n  name,\n  domain: split(email, \"@\")[1],\n  ref: concat(upper(slice(name, 0, 3)), \"-\", id::text)\n}",
+   "rust": "ok"
+  },
+  {
+   "query": "flatten(customers.orders)[created::date >= \"2024-02-01\"].{created, status}",
+   "rust": "ok"
+  },
+  {
+   "query": "group(flatten(customers.orders), by: {month: truncate(created::timestamp, \"month\")}, into: {orders: count(it)})",
+   "rust": "ok"
+  },
+  {
+   "query": "recurse(1, n => [n * 2, n * 3], max_depth: 2)",
+   "rust": "ok"
+  },
+  {
+   "query": "recurse(customers[name = \"Alice\"], c => customers[country = c.country]).name",
+   "rust": "ok"
   }
  ]
 }

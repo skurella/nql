@@ -503,8 +503,8 @@ fn later_rows_may_need_a_wider_column() {
         let (read_ty, read) = common::rows(&path);
         assert_eq!(
             type_syntax(&read_ty),
-            "struct{n: arrow.int64, d: arrow.decimal(38,10)?, at: arrow.timestamp(ns,UTC), \
-             items: list(struct{d: arrow.decimal(38,10), at: arrow.timestamp(ns,UTC)})}"
+            "struct{n: arrow.int64, d: arrow.`decimal(38,10)`?, at: arrow.`timestamp(ns,UTC)`, \
+             items: list(struct{d: arrow.`decimal(38,10)`, at: arrow.`timestamp(ns,UTC)`})}"
         );
         assert_eq!(read.len(), rows.len());
         for (a, b) in rows.iter().zip(&read) {

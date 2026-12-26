@@ -3,6 +3,7 @@
 //! that error.
 
 use super::ordered::{changed_ids, Failures};
+use super::Keeping;
 use super::{entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
 use crate::exec::first_error;
@@ -78,6 +79,10 @@ impl Sort {
 }
 
 impl Rule for Sort {
+    fn keeping(&self) -> Option<(&'static str, Keeping)> {
+        (!self.idle).then_some(("every element's place in the order", Keeping::Elements))
+    }
+
     /// An element comes wherever its keys put it.
     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
         Some(per_row(inputs, self.depth, &|row| {

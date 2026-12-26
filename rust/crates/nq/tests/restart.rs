@@ -311,3 +311,73 @@ fn a_second_process_and_another_query_are_refused() {
     let kept = nq(&directory, &["run", "plain_table", "--once"]);
     assert!(kept.status.success());
 }
+
+/// The lines of a file, once there are `count`.
+fn lines_at(path: &Path, count: usize) -> Vec<String> {
+    for _ in 0..1000 {
+        let text = fs::read_to_string(path).unwrap_or_default();
+        if text.lines().count() >= count {
+            return text.lines().map(str::to_string).collect();
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    panic!("{}: not {count} lines", path.display());
+}
+
+/// `nq --follow` with `--state` goes on after a kill, and with `--every commit`
+/// each read of the file is a message of its own.
+#[test]
+fn follow_with_a_state_goes_on() {
+    let directory = directory("follow_state");
+    let follow = |args: &[&str]| {
+        Command::new(NQ)
+            .args([
+                "--follow",
+                "it[n::int > 0].{n: n::int}",
+                "app.ndjson",
+                "--state",
+                ".state",
+            ])
+            .args(args)
+            .current_dir(&directory)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("nq starts")
+    };
+    for (args, out, kind) in [
+        (&["-o", "out.ndjson"][..], "out.ndjson", "lines"),
+        (
+            &["-o", "out.changes", "--every", "commit"],
+            "out.changes",
+            "log",
+        ),
+    ] {
+        let _ = fs::remove_dir_all(directory.join(".state"));
+        fs::write(directory.join("app.ndjson"), "{\"n\":1}\n").expect("the source");
+        // The lines of the place after each row that came.
+        let header = usize::from(kind == "log");
+        let mut child = follow(args);
+        lines_at(&directory.join(out), header + 1);
+        append(&directory, "app.ndjson", "{\"n\":2}\n");
+        lines_at(&directory.join(out), header + 2);
+        child.kill().expect("killed");
+        child.wait().expect("ended");
+
+        append(&directory, "app.ndjson", "{\"n\":3}\n");
+        let mut child = follow(args);
+        // A new writer of a log adds a header.
+        let lines = lines_at(&directory.join(out), 2 * header + 3);
+        child.kill().expect("killed");
+        child.wait().expect("ended");
+        match kind {
+            "lines" => assert_eq!(lines, ["{\"n\":1}", "{\"n\":2}", "{\"n\":3}"]),
+            _ => {
+                assert_eq!(lines.len(), 5, "{lines:?}");
+                one_sequence(&directory.join(out));
+                let value = rows(&directory, &["it", out, "-t", "ndjson"]);
+                assert_eq!(value, ["{\"n\":1}", "{\"n\":2}", "{\"n\":3}"]);
+            }
+        }
+    }
+}

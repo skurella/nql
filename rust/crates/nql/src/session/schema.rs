@@ -1,6 +1,7 @@
 //! What a session has, as text: each root name with its type, then each record
 //! once, with its stored fields and its links.
 
+use crate::syntax::names::quoted;
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::sync::Arc;
@@ -34,6 +35,7 @@ impl Records {
         if let Some(label) = self.labels.get(&key) {
             return Some(label.clone());
         }
+        let name = quoted(name);
         let count = self.taken.entry(name.to_string()).or_insert(0);
         *count += 1;
         let label = match count {
@@ -65,11 +67,11 @@ impl Records {
         let mut members: Vec<String> = record
             .fields
             .iter()
-            .map(|field| format!("{}: {}", field.name, self.ty(&field.ty)))
+            .map(|field| format!("{}: {}", quoted(&field.name), self.ty(&field.ty)))
             .collect();
         for link in record.links.iter().flat_map(|links| links.all()) {
             if record.link(&link.name).is_some() {
-                members.push(format!("-> {}: {}", link.name, self.ty(&link.ty)));
+                members.push(format!("-> {}: {}", quoted(&link.name), self.ty(&link.ty)));
             }
         }
         match members.is_empty() {
@@ -83,6 +85,7 @@ impl fmt::Display for Schema {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut records = Records::default();
         for (name, ty) in &self.roots {
+            let name = quoted(name);
             match ty {
                 // One struct shows its members, its links one level down.
                 Ok(NqlType {

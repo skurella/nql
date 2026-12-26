@@ -5,6 +5,7 @@ pub mod ast;
 pub mod ast_format;
 pub mod error_format;
 pub mod lexer;
+pub mod names;
 pub mod parser;
 pub mod pychar;
 pub mod pyrepr;

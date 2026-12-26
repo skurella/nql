@@ -1022,3 +1022,117 @@ fn a_filter_by_an_outer_value_reads_by_key() {
         .explain();
     assert!(plan.contains("lookup %"), "{plan}");
 }
+
+#[test]
+fn relating_keys_of_unrelated_types_is_an_error() {
+    let mut session = shop(Mode::Honest, &Log::default());
+    let error = session
+        .relate("order", "named", "customers", &[("total", "name")])
+        .unwrap_err();
+    assert_eq!(
+        error.message,
+        "no common type for order.total (int) and customers.name (text)"
+    );
+}
+
+#[test]
+fn a_list_of_numbers_is_offered_a_limit() {
+    let log = Log::default();
+    let ty = list(int());
+    let rows = (0..10).map(Int).collect();
+    let mut session = Session::new();
+    session.bind(
+        "numbers",
+        Source::new(
+            ty.clone(),
+            Rows::new("numbers", &ty, rows, Mode::Honest, &log),
+        ),
+    );
+    let prepared = session.prepare("numbers[3:5]").unwrap();
+    let plan = prepared.explain();
+    assert!(plan.contains("limit 3 Some(2)"), "{plan}");
+    assert_eq!(result(&session, "numbers[3:5]"), "[3, 4]");
+}
+
+#[test]
+fn an_execution_error_says_where_it_was_made() {
+    let line = record(
+        "line",
+        vec![field("level", optional(int())), field("n", int())],
+    );
+    let ty = list(line.ty());
+    let rows: Vec<Value> = (0..50)
+        .map(|i| row(vec![if i == 37 { Null } else { Int(i) }, Int(i - 20)]))
+        .collect();
+    let log = Log::default();
+    let mut session = Session::new();
+    let reader = Rows::new("log", &ty, rows.clone(), Mode::Nothing, &log);
+    session.bind("log", Source::new(ty.clone(), reader));
+    session.bind("held", Source::value(ty, Value::List(rows)));
+    for table in ["log", "held"] {
+        for (query, spanned, note) in [
+            (
+                format!("{table}.{{l: level::int, n}}"),
+                "level::int",
+                Some("in row [37]"),
+            ),
+            (
+                format!("{table}[n > 0].{{q: 100 // (n - 5)}}"),
+                "100 // (n - 5)",
+                Some("in row [4]"),
+            ),
+            (
+                format!("sum({table}.(1 // (n - 2)))"),
+                "1 // (n - 2)",
+                Some("in row [22]"),
+            ),
+        ] {
+            let prepared = session.prepare(&query).unwrap();
+            let whole = prepared.run().unwrap_err();
+            let batched = prepared.batches().find_map(|b| b.err()).unwrap();
+            for error in [whole, batched] {
+                let span = error.span.unwrap_or_else(|| panic!("{query}: {error}"));
+                let at = &query[span.start..span.end];
+                assert_eq!(at, spanned, "{query}: {error}");
+                assert_eq!(error.note.as_deref(), note, "{query}: {error}");
+                assert!(error.report().contains("^^^"), "{}", error.report());
+            }
+        }
+    }
+}
+
+/// Rows come to the reader's session two at a time, so what is found at the
+/// end was made in a batch that is gone.
+#[test]
+fn an_error_kept_by_a_group_or_a_top_says_where_it_was_made() {
+    let pair = record("pair", vec![field("k", int()), field("g", int())]);
+    let ty = list(pair.ty());
+    let rows: Vec<Value> = (0..12).map(|i| row(vec![Int(i), Int(i % 3)])).collect();
+    let log = Log::default();
+    let mut session = Session::new();
+    let reader = Rows::new("t", &ty, rows, Mode::Nothing, &log);
+    session.bind("t", Source::new(ty.clone(), reader));
+    for (query, spanned) in [
+        (
+            "group(t.{g, z: 1 // (k - 5)}, by: {g}, into: {n: sum(z)})",
+            "1 // (k - 5)",
+        ),
+        (
+            "group(t.{g, z: 1 // (k - 5)}, by: {g}, into: {n: max(z)})",
+            "1 // (k - 5)",
+        ),
+        ("sort(t.{g, z: 10 // (k - 5)}, by: z)[:2]", "10 // (k - 5)"),
+        ("sort(t.{k, z: 10 // (k - 5)}, by: k)[:8]", "10 // (k - 5)"),
+        ("max(t.(10 // (k - 5)))", "10 // (k - 5)"),
+    ] {
+        let prepared = session.prepare(query).unwrap();
+        assert!(prepared.streams(), "{query}");
+        let whole = prepared.run().unwrap_err();
+        let batched = prepared.batches().find_map(|b| b.err()).unwrap();
+        for error in [whole, batched] {
+            let span = error.span.unwrap_or_else(|| panic!("{query}: {error}"));
+            assert_eq!(&query[span.start..span.end], spanned, "{query}: {error}");
+            assert_eq!(error.note.as_deref(), Some("in row [5]"), "{query}");
+        }
+    }
+}

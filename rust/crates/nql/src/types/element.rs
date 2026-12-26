@@ -1,5 +1,6 @@
 //! What an NQL type is: a primitive, a struct or a list (`Kind`).
 
+use crate::syntax::names::quoted;
 use std::cmp::Ordering;
 use std::fmt;
 use std::hash::{Hash, Hasher};
@@ -22,8 +23,12 @@ pub struct PrimitiveType(Arc<PrimitiveDecl>);
 /// held (`storage`).
 #[derive(Clone, Debug)]
 pub struct PrimitiveDecl {
-    /// `postgres.int4`; `int` for a standard type.
+    /// As a query writes it: `postgres.int4`, with the name in backticks
+    /// where a bare word would not do (`` postgres.`numeric(10,2)` ``); `int`
+    /// for a standard type.
     qualified: Arc<str>,
+    /// Its name in its package, unquoted.
+    local: Arc<str>,
     /// The length of the package's name in `qualified`, if it has one.
     package: Option<usize>,
     pub domain: Domain,
@@ -68,6 +73,7 @@ impl PrimitiveType {
         };
         PrimitiveType(Arc::new(PrimitiveDecl {
             qualified: Arc::from(name),
+            local: Arc::from(name),
             package: None,
             domain,
             storage,
@@ -79,7 +85,8 @@ impl PrimitiveType {
     /// A type `name` of the package `package`: `postgres.int4`.
     pub fn of_package(package: &str, name: &str, domain: Domain, storage: Storage) -> Self {
         PrimitiveType(Arc::new(PrimitiveDecl {
-            qualified: Arc::from(format!("{package}.{name}")),
+            qualified: Arc::from(format!("{package}.{}", quoted(name))),
+            local: Arc::from(name),
             package: Some(package.len()),
             domain,
             storage,
@@ -135,10 +142,7 @@ impl PrimitiveType {
 
     /// Its name in its package: `int4`.
     pub fn name(&self) -> &str {
-        match self.0.package {
-            Some(length) => &self.0.qualified[length + 1..],
-            None => &self.0.qualified,
-        }
+        &self.0.local
     }
 
     /// The package that declares it; None for a standard type.

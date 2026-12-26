@@ -10,14 +10,17 @@
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 
-use super::{absence, entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
+use super::{absence, entry, extend, rows, way, At, Forward, Keeping, Look, Rule, Updated, When};
 use crate::change::{diff, Change, Entry, Held, Key, Step};
 use crate::exec::read::missing;
 use crate::maintain::motion::{spread, Inside, ListMotion, Motion};
 use crate::maintain::tables::{path_key, Kept, Saved, Table};
+use crate::plan::keys;
 use crate::plan::node::{MatchRows, NodeId, NodeKind, Plan};
 use crate::types::decimal::Decimal;
+use crate::types::element::PrimitiveType;
 use crate::types::time::Timestamp;
+use crate::types::ty::element_kind;
 use crate::types::ty::{strip, NqlType};
 use crate::types::value::Value;
 
@@ -47,6 +50,11 @@ fn matching_key(value: &Value) -> Key {
         Value::Date(days) => Key::of_value(&Value::Timestamp(Timestamp::from_date(*days))),
         other => Key::of_value(other),
     }
+}
+
+fn primitive(plan: &Plan, node: NodeId) -> &PrimitiveType {
+    let element = element_kind(plan.ty(node)).as_primitive();
+    element.expect("a match's key is a scalar")
 }
 
 /// The one key of a row's parts, where every part is a value.
@@ -99,6 +107,8 @@ pub(super) struct Matched {
     kind: MatchRows,
     /// The type of the node at one donor row.
     element: NqlType,
+    /// For each pair of keys, whether the two are compared as floats.
+    floats: Vec<bool>,
     /// Row, key and place: the target row's id and place.
     target: Table<(Key, Key)>,
     /// Row and place, for a filter: a target row with an error in a key.
@@ -135,6 +145,12 @@ impl Matched {
             outer,
             kind: rows.clone(),
             element: strip(plan.ty(node), *depth).clone(),
+            floats: on
+                .iter()
+                .map(|&(target, donor)| {
+                    keys::as_floats(primitive(plan, target), primitive(plan, donor))
+                })
+                .collect(),
             target: Table::default(),
             errors: Table::default(),
             donors: Table::default(),
@@ -147,12 +163,16 @@ impl Matched {
         matches!(self.kind, MatchRows::All)
     }
 
-    fn part(&self, value: &Held) -> Part {
+    /// The value of the `column`th key, as a link and `=` match it
+    /// (`plan::keys`).
+    fn part(&self, value: &Held, column: usize) -> Part {
+        let float = self.floats[column];
         match value.to_value() {
             error @ Value::Error(_) => Part::Error(error),
             Value::Null => Part::Nothing,
-            // A link matches NaN with NaN, as it reads it; `=` does not.
-            Value::Float(x) if x.is_nan() && self.filters() => Part::Nothing,
+            Value::Float(x) if x.is_nan() => Part::Nothing,
+            Value::Int(n) if float => Part::Is(matching_key(&Value::Float(n as f64))),
+            Value::Decimal(d) if float => Part::Is(matching_key(&Value::Float(d.to_f64()))),
             value => Part::Is(matching_key(&value)),
         }
     }
@@ -161,7 +181,8 @@ impl Matched {
     fn donor_parts(&self, row: &[Key], look: &Look, when: When) -> Vec<Part> {
         let path = way(row);
         let keys = self.inputs[1..].iter();
-        keys.map(|&key| self.part(&look.get(key, &path, when)))
+        keys.enumerate()
+            .map(|(column, &key)| self.part(&look.get(key, &path, when), column))
             .collect()
     }
 
@@ -169,7 +190,8 @@ impl Matched {
     fn target_parts(&self, above: &[Key], id: &Key, look: &Look, when: When) -> Vec<Part> {
         let path = extend(&way(above), &[Step::Id(id.clone())]);
         let keys = self.outer[1..].iter();
-        keys.map(|&key| self.part(&look.get(key, &path, when)))
+        keys.enumerate()
+            .map(|(column, &key)| self.part(&look.get(key, &path, when), column))
             .collect()
     }
 
@@ -309,6 +331,10 @@ impl Matched {
 }
 
 impl Rule for Matched {
+    fn keeping(&self) -> Option<(&'static str, Keeping)> {
+        Some(("the rows matched by key", Keeping::Elements))
+    }
+
     /// Rows of the output are the donor's, each with the target rows of its
     /// key, which come, go and change as those do and as keys change.
     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
@@ -465,7 +491,8 @@ impl Rule for Matched {
         for (id, place, _) in target.iter() {
             let parts: Vec<Part> = columns
                 .iter_mut()
-                .map(|column| self.part(column.next().expect("a key per row")))
+                .enumerate()
+                .map(|(at, column)| self.part(column.next().expect("a key per row"), at))
                 .collect();
             self.index(at.row, &id, &place, &parts);
         }
