@@ -69,6 +69,10 @@ pub fn write(
             "-o names a file or a sink; for the format {output} use -t {output}"
         )));
     }
+    // What Ctrl-C leaves half written beside a file is removed.
+    if !output.contains("://") {
+        crate::writing(output.split('?').next().unwrap_or(output));
+    }
     if matches!(args.format, Some(Format::Raw | Format::Table)) {
         return text_file(prepared, args, output, run);
     }
@@ -124,7 +128,12 @@ fn text_file(prepared: &Prepared, args: &Args, output: &str, run: &Run) -> Resul
     let failed = |e: std::io::Error| Failure::source(format!("writing {output}: {e}"));
     let (atomic, file) = AtomicFile::create(&path).map_err(failed)?;
     let mut out = BufWriter::new(file);
-    output::lines(prepared, format, Paint(false), run, None, &mut out)?;
+    output::lines(prepared, format, Paint(false), run, None, false, &mut out).map_err(
+        |mut failure| {
+            failure.message = failure.message.replace("standard output", output);
+            failure
+        },
+    )?;
     out.flush().map_err(failed)?;
     drop(out);
     atomic.commit().map_err(failed)?;

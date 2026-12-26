@@ -43,6 +43,9 @@ A CSV cell holds one value. A nested list or struct is written into its cell as 
 
 ```console
 $ nq 'customers[:2].{name, orders: orders.status}' shop.db -t csv
+name,orders
+Ada Byron,"[""shipped"",""shipped"",""new""]"
+Bruno Keller,"[""shipped"",""paid""]"
 ```
 
 A null is an empty field in CSV, and `-` in a table.

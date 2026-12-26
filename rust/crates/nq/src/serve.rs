@@ -39,7 +39,7 @@ pub fn run(args: &Args) -> Result<()> {
     // Every configured source is there for a client to name; one that does
     // not open is said, and the rest are served.
     for failure in workspace.open_all() {
-        eprintln!("error: {}", failure.message);
+        eprintln!("error: {}", nql::package::redact(&failure.message));
     }
     let names = workspace.names();
     if workspace.session.schema().roots.is_empty() {

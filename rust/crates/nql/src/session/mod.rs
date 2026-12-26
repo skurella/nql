@@ -148,7 +148,10 @@ impl Session {
             .or_else(by_extension)
             .map(|m| m.name.clone())
             .or_else(recognized)
-            .ok_or_else(|| session_error(format!("no package opens {location:?}")))
+            .ok_or_else(|| {
+                let shown = crate::package::redact(location);
+                session_error(format!("no package opens {shown:?}"))
+            })
     }
 
     /// Opens `location` as `name`, or without one as the input.
@@ -236,6 +239,11 @@ impl Session {
         on: &[(&str, &str)],
     ) -> Result<(), Error> {
         relate::relate(self.catalog_mut(), from, name, to, on, true)
+    }
+
+    /// Whether the records `from` names have a link called `name`.
+    pub fn has_link(&mut self, from: &str, name: &str) -> bool {
+        relate::has_link(self.catalog_mut(), from, name)
     }
 
     /// A type written as text: `list(postgres.numeric(10,2))?`.

@@ -65,9 +65,12 @@ fn standard_input_is_it_where_there_is_no_input() {
 fn standard_input_is_read_only_where_a_query_needs_it() {
     let configuration = "sources:\n  good: a.json\n";
     let directory = Directory::new("piped", &[("nq.yaml", configuration), ("a.json", "[1]")]);
-    // Also beside a configuration.
-    let (_, out, _) = directory.nq(&["a"], "{\"a\": 1}");
+    // Beside a configuration, only a root `it` reads it.
+    let (_, out, _) = directory.nq(&["it.a"], "{\"a\": 1}");
     assert_eq!(out, "1\n");
+    let (code, _, err) = directory.nq(&["a"], "{\"a\": 1}");
+    assert_eq!(code, 2);
+    assert!(err.contains("standard input is read as it"), "{err}");
     // A pipe nobody closes: a step's `it` does not read it.
     let mut child = Command::new(env!("CARGO_BIN_EXE_nq"))
         .args(["[1, 2].(it)"])
@@ -83,6 +86,54 @@ fn standard_input_is_read_only_where_a_query_needs_it() {
     assert_eq!(out, "[1, 2]\n");
     child.wait().expect("nq ends");
     drop(held);
+}
+
+#[test]
+fn queries_that_name_each_other_are_an_error() {
+    let directory = Directory::new("cycle", &[("nq.yaml", "queries:\n  a: b\n  b: a\n")]);
+    let (code, _, err) = directory.nq(&["a"], "");
+    assert_eq!(code, 2);
+    assert!(err.contains("refers to itself"), "{err}");
+}
+
+#[test]
+fn a_password_is_not_shown() {
+    let directory = Directory::new("secret", &[]);
+    for arguments in [
+        &["1", "-o", "mysql://u:hunter2@h/db"][..],
+        &["it", "mysql://u:hunter2@h/db"],
+        &["mysql://u:hunter2@h/db"],
+        &["1", "-o", "postgres://u:hunter2@h/db"],
+    ] {
+        let (code, out, err) = directory.nq(arguments, "");
+        assert_ne!(code, 0, "{arguments:?}");
+        assert!(
+            !format!("{out}{err}").contains("hunter2"),
+            "{arguments:?}: {err}"
+        );
+    }
+}
+
+#[test]
+fn a_location_alone_is_shown() {
+    let directory = Directory::new("lone", &[("a.json", "[1, 2]")]);
+    let (code, out, err) = directory.nq(&["a.json"], "");
+    assert_eq!((code, out.as_str()), (0, "[1, 2]\n"), "{err}");
+}
+
+#[test]
+fn a_link_may_lead_to_a_named_query() {
+    let configuration = "sources:\n  a: {path: a.json, infer: true}\n\
+                         queries:\n  big: (a.{id})[id > 1]\n\
+                         links:\n  a.after: {to: big, on: {next: id}, one: true}\n";
+    let rows = "[{\"id\": 1, \"next\": 2}, {\"id\": 2, \"next\": 1}]";
+    let directory = Directory::new(
+        "query-link",
+        &[("nq.yaml", configuration), ("a.json", rows)],
+    );
+    let (code, out, err) = directory.nq(&["a.{id, n: after.id ?? 0}"], "");
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out, "[{\"id\": 1, \"n\": 2}, {\"id\": 2, \"n\": 0}]\n");
 }
 
 #[test]

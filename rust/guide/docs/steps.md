@@ -37,8 +37,8 @@ $ nq 'products[:2].{name, gross: price * 1.2}' shop.db
 [{"name": "Espresso beans 1kg", "gross": 22.200}, {"name": "Filter beans 1kg", "gross": 19.200}]
 ```
 
-`.{…}` makes one struct per element. `name` is short for `name: name`. A computed field
-needs a name of its own. `*` means every field not written yet:
+`.{…}` makes one struct per element. `name` is short for `name: name`, and a path such as
+`customer.name` takes its last step's name. A computed field needs a name of its own. `*` means every field not written yet:
 
 ```console
 $ nq 'products[:2].{*, gross: price * 1.2}' shop.db

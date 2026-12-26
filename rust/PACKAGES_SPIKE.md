@@ -217,6 +217,41 @@ changes without asking, to be listed here.
 | **One order for each type** | `<` on numbers only | text, dates, bools and enums too, in the order `sort` uses | `min(orders.placed_at)`, `name < "M"` | nothing |
 | **A type name first in a cast's target** | a field hides the type: `{int: 1}.(2.0::int)` casts to the field, and `sales.(date::date)` with a column `date` fails (`casts.md`) | standard types, package namespaces and aliases resolve first, then the scope | tables have columns called `date`, `text` and `timestamp` everywhere | a field or binder cannot name the target of a cast when a type has its name |
 | **One common type for the reference's types too** | `[1, 2.5]` is an annotation error | `list(float)`, as `1 + 2.5` is a float; structs field by field, for `??`, `union` and `recurse` too | one rule wherever values meet | a list with an int and a float no longer says that they differ |
+| **A field path is named by its last step** | `{author.name}` is an error: "a field path `a.b` implies no name" (`structs.md`) | the field is `name`; so are `a.b.c`, `a.b[p]`, `a.b.{…}`, `a.b!` and a cast of a path; two fields of one name are a duplicate-field error that shows both | `commit.{short, author.name}` is what a newcomer writes, and `name: author.name` said it twice | the name `name` alone says less than `author_name` would; a clash is found only when the second path is added |
+
+## Suggested, not done
+
+Each would be a change the owner has not made. They are recorded here, not implemented.
+
+### Comparing a dynamic value with a literal casts it
+
+The owner decided on "navigate, then cast" for dynamic values, so this is only a suggestion.
+
+```
+it[status = 500]                            -- today: operator '=' takes no dynamic value
+it[status::int = 500]                       -- today: cannot cast null to int, where a row has none
+it[status::?int = 500]                      -- what has to be written
+group(it, by: {level}, into: {n: count(it)}) -- today: function 'group' takes no dynamic value
+```
+
+Suggested: a comparison of a dynamic value with a literal casts the value to the literal's
+type, giving null where it does not fit or is not there; and `group` and `count` act on a
+dynamic list, by the keys its objects hold.
+
+Gained: the first query anyone writes on a log works, without knowing a cast. Lost: a row
+whose `status` is the text `"500"` or is missing is dropped with no word, where today the
+query asks what was meant; `=` would convert where nothing else does.
+
+### Other things met in use
+
+| Missing | Written today |
+| --- | --- |
+| Subtracting two timestamps | `seconds_between(a, b)` |
+| `x in ["a", "b"]` | `x = "a" or x = "b"` |
+| A `null` literal | `has_value(x)` to test for it; no way to write one |
+| A conditional (`if … then … else`) | `??`, and filters |
+| A filter after `.{…}` that applies to the list | `(xs.{…})[p]` |
+
 
 ## The nice-to-haves, tested
 

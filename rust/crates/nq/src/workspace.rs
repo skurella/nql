@@ -53,6 +53,23 @@ fn hides_nothing(ty: &NqlType, name: &str) -> bool {
     }
 }
 
+/// A named query read as a source.
+struct Query(Prepared);
+
+impl Reader for Query {
+    fn read(&self, _keys: &[Key], _request: &Request, run: &Run) -> nql::package::Result<Batches> {
+        let value = self
+            .0
+            .run_in(run.clone())
+            .map_err(|error| PackageError(error.message))?;
+        Ok(Batches::of_value(value))
+    }
+
+    fn describe(&self, _request: &Request) -> String {
+        "a named query".to_string()
+    }
+}
+
 pub struct Workspace {
     pub session: Session,
     pub config: Option<Config>,
@@ -61,6 +78,8 @@ pub struct Workspace {
     /// The configured sources that are open, and the links and queries added.
     opened: HashSet<String>,
     linked: HashSet<String>,
+    /// The queries being made sources.
+    expanding: HashSet<String>,
     defined: HashSet<String>,
     /// Whether standard input may still become `it`.
     stdin_free: bool,
@@ -88,12 +107,19 @@ impl Workspace {
             bound: Vec::new(),
             opened: HashSet::new(),
             linked: HashSet::new(),
+            expanding: HashSet::new(),
             defined: HashSet::new(),
             stdin_free: true,
             has_inputs: !args.inputs.is_empty(),
             follow: args.follow,
             opening: Duration::ZERO,
         };
+        if let Some(config) = &workspace.config {
+            let session = &workspace.session;
+            config.check(|name| {
+                matches!(name, "list" | "struct") || session.parse_type(name).is_ok()
+            })?;
+        }
         workspace.name_types()?;
         let start = Instant::now();
         let query = args.query.as_deref();
@@ -276,6 +302,9 @@ impl Workspace {
         let Some(entry) = config.queries.get(name) else {
             return Ok(());
         };
+        if self.bound.iter().any(|b| b == name) {
+            return Ok(());
+        }
         let key = format!("queries.{name}");
         let ast = parse(&entry.value).map_err(|error| {
             let error = Error::of_query(error, &entry.value);
@@ -333,8 +362,18 @@ impl Workspace {
                     .iter()
                     .map(|(a, b)| (a.clone(), b.clone()))
                     .collect();
+                let replace = entry.value.replace;
                 let target = to.split('.').next().unwrap_or(&to).to_string();
                 self.open_configured(&target)?;
+                self.query_as_source(&to)?;
+                if !replace && self.session.has_link(from, name) {
+                    let config = self.config.as_ref().expect("links");
+                    let message = format!(
+                        "{from} has a link '{name}' already; say replace: true to put this \
+                         one in its place"
+                    );
+                    return Err(config.fail(line, &full, message));
+                }
                 let on: Vec<(&str, &str)> =
                     on.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
                 let related = match one {
@@ -360,6 +399,33 @@ impl Workspace {
                 };
             }
         }
+    }
+
+    /// A link may lead to a named query: its result is then a source of its
+    /// name, run when it is read.
+    fn query_as_source(&mut self, name: &str) -> Result<()> {
+        let Some(entry) = self.config.as_ref().and_then(|c| c.queries.get(name)) else {
+            return Ok(());
+        };
+        let (line, text) = (entry.line, entry.value.clone());
+        if self.is_bound(name) {
+            return Ok(());
+        }
+        let key = format!("queries.{name}");
+        if !self.expanding.insert(name.to_string()) {
+            let config = self.config.as_ref().expect("a configured query");
+            return Err(config.fail(line, &key, "a link of the query leads to the query itself"));
+        }
+        self.open_for(&text)?;
+        let prepared = self.session.prepare(&text).map_err(|error| {
+            let described = crate::report::failure(self, &text, error);
+            let config = self.config.as_ref().expect("a configured query");
+            config.fail(line, &key, described.message)
+        })?;
+        let source = Source::new(prepared.ty().clone(), Query(prepared));
+        self.session.bind(name, source);
+        self.bound.push(name.to_string());
+        Ok(())
     }
 
     /// Opens what `query` names.
@@ -505,6 +571,10 @@ impl Workspace {
         self.has_inputs
     }
 
+    pub fn has_config(&self) -> bool {
+        self.config.is_some()
+    }
+
     /// At a prompt, standard input is what is typed.
     pub fn keep_stdin(&mut self) {
         self.stdin_free = false;
@@ -542,7 +612,13 @@ impl Workspace {
         // What is piped in is read only where the query names what nothing
         // else has, `it` at the root included.
         if let Err(error) = &prepared {
-            if error.message.ends_with("not in scope") && self.stdin_waits() {
+            // Looking at a pipe may wait for it, so beside a configuration
+            // only a root `it` does.
+            let asks = match self.config {
+                None => error.message.ends_with("not in scope"),
+                Some(_) => error.message == "name 'it' not in scope",
+            };
+            if asks && self.stdin_waits() {
                 self.open_stdin()?;
                 prepared = self.session.prepare(query);
             }

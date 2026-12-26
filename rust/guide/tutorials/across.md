@@ -15,7 +15,7 @@ One query can read several sources. The examples use the repository `project`, t
 Give each input a name with `name=`. `--no-config` ignores the `nq.yaml` in the directory.
 
 ```console
-$ nq --no-config 'repo.tags.(t => {name: t.name, envs: deploys[version = t.name].env})' repo=project 'deploys=deploys.json?infer=true'
+$ nq --no-config 'repo.tags.(t => {t.name, envs: deploys[version = t.name].env})' repo=project 'deploys=deploys.json?infer=true'
 [
   {"name": "v0.1.0", "envs": ["staging"]},
   {"name": "v0.2.0", "envs": ["staging", "production"]},
@@ -61,7 +61,7 @@ links:
   repo.tags.deploys: {to: deploys, on: {name: version}}
   repo.commit.deploys: {to: deploys, on: {sha: sha}}
 queries:
-  releases: 'repo.tags.{name, summary: commit.summary, live: count(deploys[env = "production" and ok])}'
+  releases: 'repo.tags.{name, commit.summary, live: count(deploys[env = "production" and ok])}'
 sinks:
   report: {package: parquet, path: out/report.parquet}
 ```
@@ -87,7 +87,7 @@ $ nq 'repo.tags.{name, deploys: deploys.{env, ok}}'
   },
   {"name": "v1.0.1", "deploys": [{"env": "staging", "ok": true}]}
 ]
-$ nq 'repo.commits[count(deploys) > 0].{short, author: author.name, env: deploys.env}'
+$ nq 'repo.commits[count(deploys) > 0].{short, author: author.name, deploys.env}'
 [
   {"short": "5172300", "author": "Maya Chen", "env": ["staging"]},
   {"short": "1a621f4", "author": "Tom Okafor", "env": ["staging", "production", "production"]},

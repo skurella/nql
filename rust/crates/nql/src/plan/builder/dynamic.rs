@@ -353,8 +353,9 @@ impl<'a> Builder<'a> {
                         Some(fields) => format!("list(struct({fields}))"),
                         None => "list(…)".to_string(),
                     }),
-                    "sort" | "distinct" | "union" | "union_all" | "min" | "max" | "asc"
-                    | "desc" => {
+                    // Cast value by value, as a `by:` key is.
+                    "asc" | "desc" => Some("text".to_string()),
+                    "sort" | "distinct" | "union" | "union_all" | "min" | "max" => {
                         // Another list the call gives says of what.
                         let other = positional.iter().find_map(|e| {
                             let ty = self.ty(built(e)?);

@@ -183,7 +183,7 @@ Farid Haddad        0
 A table-shaped report groups instead:
 
 ```console
-$ nq 'group(order_items, by: {category: product.category}, into: {units: sum(quantity), revenue: sum(it.(quantity * product.price))})' shop.db -t table
+$ nq 'group(order_items, by: {product.category}, into: {units: sum(quantity), revenue: sum(it.(quantity * product.price))})' shop.db -t table
 category   units  revenue
 ─────────  ─────  ───────
 coffee        15   236.25

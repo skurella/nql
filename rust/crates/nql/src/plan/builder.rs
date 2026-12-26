@@ -92,6 +92,26 @@ fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {
     NqlError::new(ErrorKind::Annotation, message, span)
 }
 
+/// Where a `[…]` that wanted a list follows `.{…}`, says what it applies to.
+fn of_a_projection(error: NqlError, operand: &Expression) -> NqlError {
+    fn projected(expression: &Expression) -> bool {
+        match expression {
+            Expression::StructProjection(_) => true,
+            Expression::Dot(dot) => projected(&dot.body),
+            Expression::Bracket(bracket) => projected(&bracket.operand),
+            _ => false,
+        }
+    }
+    match projected(operand) {
+        true => error.with_note(
+            "[…] applies to what .{…} gives for each element, one struct; \
+             for the list, write (xs.{…})[…]"
+                .to_string(),
+        ),
+        false => error,
+    }
+}
+
 fn unsupported_error(message: impl Into<String>, span: Span) -> NqlError {
     NqlError::new(ErrorKind::Unsupported, message, span)
 }
@@ -471,10 +491,11 @@ impl<'a> Builder<'a> {
 
         // The operand must be a list in each row of `K`.
         if list_depth(self.ty(operand)) <= context_depth {
-            return Err(annotation_error(
+            let error = annotation_error(
                 "filter requires a list, but what it follows is a single value",
                 node.operand.span(),
-            ));
+            );
+            return Err(of_a_projection(error, &node.operand));
         }
 
         // An int that does not read the element is an index.
@@ -585,10 +606,11 @@ impl<'a> Builder<'a> {
         let depth = scope.context().cardinality().len();
         let one_dynamic = self.is_one_dynamic(operand, scope);
         if list_depth(self.ty(operand)) <= depth && !one_dynamic {
-            return Err(annotation_error(
+            let error = annotation_error(
                 "a slice requires a list, but what it follows is a single value",
                 node.operand.span(),
-            ));
+            );
+            return Err(of_a_projection(error, &node.operand));
         }
 
         // The bounds, one value per row of `K` each.

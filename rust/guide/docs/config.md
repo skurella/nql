@@ -21,7 +21,7 @@ links:
   repo.tags.deploys: {to: deploys, on: {name: version}}
   repo.commit.deploys: {to: deploys, on: {sha: sha}}
 queries:
-  releases: 'repo.tags.{name, summary: commit.summary, live: count(deploys[env = "production" and ok])}'
+  releases: 'repo.tags.{name, commit.summary, live: count(deploys[env = "production" and ok])}'
 sinks:
   report: {package: parquet, path: out/report.parquet}
 ```

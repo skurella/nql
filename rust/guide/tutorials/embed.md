@@ -158,7 +158,7 @@ struct Route {
     carrier: Option<String>,
 }
 
-let routes: Vec<Route> = nql.query("customers.{name, carrier: shipping.carrier}")?;
+let routes: Vec<Route> = nql.query("customers.{name, shipping.carrier}")?;
 assert_eq!(routes[0].carrier.as_deref(), Some("rail"));
 assert_eq!(routes[1].carrier, None);
 # assert_eq!(routes[2].carrier, None);

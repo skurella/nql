@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex};
 
 pub use atomic::AtomicFile;
 pub use batch::{Batch, Batches, BATCH_ROWS};
-pub use options::{expand_environment, Options};
+pub use options::{expand_environment, redact, Options};
 pub use record::{field, list, optional, primitive, record, LinkDef, Links, Record};
 pub use request::{Accept, Aggregation, Direction, Limit, Request, RowExpr};
 

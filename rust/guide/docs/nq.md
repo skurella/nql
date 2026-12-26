@@ -30,6 +30,19 @@ nq packages [NAME]              the packages, their options and types
 nq functions [NAME]             the functions, each with an example
 nq repl [INPUT…]                a prompt (also `nq` alone)
 nq serve [INPUT…]               answer queries from psql and HTTP
+nq LOCATION                     show a file, or what a database holds
+```
+
+A location alone is shown: a file by its content, a database, repository or directory by
+its schema.
+
+```console
+$ nq orders.json
+...
+$ nq shop.db
+it, shop
+  customers    → list(customers)
+  ...
 ```
 
 ## Inputs
@@ -74,7 +87,7 @@ $ nq 'orders.id' orders.json
 ```
 
 `-` is standard input. With no input, what you pipe in is `it`; it is read only where the
-query names what nothing else has:
+query names what nothing else has, and beside an `nq.yaml` only where it says `it`:
 
 ```console
 $ echo '{"name": "Ada"}' | nq --no-config 'name'
