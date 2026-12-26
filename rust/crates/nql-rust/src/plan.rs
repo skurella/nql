@@ -16,14 +16,72 @@ pub struct Mismatch {
     /// The field from the result's row, with dots; empty for the row itself.
     pub field: String,
     pub problem: String,
+    /// What to write after the refused value, `!::(rust.u64)`, where writing
+    /// something makes it fit.
+    pub suffix: Option<String>,
+    /// The list levels between the field and the refused value.
+    pub lists: usize,
+}
+
+impl Mismatch {
+    /// What to write in place of `expression`, which gives the field: the
+    /// suffix after it, for each element where it is a list.
+    pub fn rewrite(&self, expression: &str) -> Option<String> {
+        let suffix = self.suffix.as_ref()?;
+        let mut written = match self.lists {
+            0 => format!("{}{suffix}", enclosed(expression)),
+            _ => format!("it{suffix}"),
+        };
+        for level in (0..self.lists).rev() {
+            let list = if level == 0 {
+                enclosed(expression)
+            } else {
+                "it".to_string()
+            };
+            written = format!("{list}.({written})");
+        }
+        Some(written)
+    }
+}
+
+/// `expression`, in parentheses unless what is written after it takes all of
+/// it: a name, a path, a call, a step.
+fn enclosed(expression: &str) -> String {
+    let (mut depth, mut quoted, mut escaped, mut whole) = (0usize, false, false, true);
+    for c in expression.chars() {
+        if quoted {
+            quoted = escaped || c != '"';
+            escaped = !escaped && c == '\\';
+            continue;
+        }
+        match c {
+            '"' => quoted = true,
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.saturating_sub(1),
+            c if depth == 0 => whole &= c.is_alphanumeric() || c == '_' || c == '.',
+            _ => {}
+        }
+    }
+    if whole {
+        expression.to_string()
+    } else {
+        format!("({expression})")
+    }
 }
 
 impl std::fmt::Display for Mismatch {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if self.field.is_empty() {
-            write!(f, "the result: {}", self.problem)
+        let name = if self.field.is_empty() {
+            f.write_str("the result: ")?;
+            "it"
         } else {
-            write!(f, "field '{}': {}", self.field, self.problem)
+            write!(f, "field '{}': ", self.field)?;
+            &self.field
+        };
+        f.write_str(&self.problem)?;
+        match self.rewrite(name) {
+            Some(written) => write!(f, "; write {written}"),
+            None => Ok(()),
         }
     }
 }
@@ -84,6 +142,8 @@ pub struct At {
     path: String,
     /// Under an `Option`, so that a cast to write keeps the `?`.
     optional: bool,
+    /// The list levels under the field.
+    lists: usize,
 }
 
 impl At {
@@ -96,6 +156,7 @@ impl At {
         At {
             path,
             optional: false,
+            lists: 0,
         }
     }
 
@@ -103,16 +164,23 @@ impl At {
         Mismatch {
             field: self.path.clone(),
             problem: problem.to_string(),
+            suffix: None,
+            lists: self.lists,
         }
     }
 
-    /// The expression a query has here.
-    fn expression(&self) -> &str {
-        if self.path.is_empty() {
-            "it"
-        } else {
-            &self.path
-        }
+    /// `error`, where writing `suffix` after the value answers it.
+    fn fixable(&self, problem: impl std::fmt::Display, suffix: String) -> Mismatch {
+        let mut mismatch = self.error(problem);
+        mismatch.suffix = Some(suffix);
+        mismatch
+    }
+
+    /// The same place, one list level further in.
+    fn element(&self) -> At {
+        let mut at = self.clone();
+        at.lists += 1;
+        at
     }
 
     /// An error value or a null where neither can be.
@@ -141,22 +209,17 @@ pub(crate) fn scalar<T: 'static>(
         return Err(at.error(format!("{} is not {rust}", type_syntax(ty))));
     };
     let fits = is_implicit(from.domain(), to.domain());
-    let expression = at.expression();
     let optional = if at.optional { "?" } else { "" };
-    let cast = format!("::({}{optional})", to.qualified_name());
     if !fits {
         let bang = if ty.optional { "!" } else { "" };
         // Under an `Option`, `ty` is what was inside its `?`.
-        return Err(at.error(format!(
-            "{}{optional} does not fit {rust}; write {expression}{bang}{cast}",
-            type_syntax(ty)
-        )));
+        let problem = format!("{}{optional} does not fit {rust}", type_syntax(ty));
+        let cast = format!("{bang}::({}{optional})", to.qualified_name());
+        return Err(at.fixable(problem, cast));
     }
     if ty.optional {
-        return Err(at.error(format!(
-            "{} may be null, and {rust} cannot; write {expression}!",
-            type_syntax(ty)
-        )));
+        let problem = format!("{} may be null, and {rust} cannot", type_syntax(ty));
+        return Err(at.fixable(problem, "!".to_string()));
     }
     let (from, to, at) = (from.clone(), to.clone(), at.clone());
     Ok(Plan::new(move |value| {
@@ -191,11 +254,8 @@ fn present(ty: &NqlType, at: &At, rust: &str) -> Checked<()> {
     if !ty.optional {
         return Ok(());
     }
-    Err(at.error(format!(
-        "{} may be null, and {rust} cannot; write {}!",
-        type_syntax(ty),
-        at.expression()
-    )))
+    let problem = format!("{} may be null, and {rust} cannot", type_syntax(ty));
+    Err(at.fixable(problem, "!".to_string()))
 }
 
 /// The struct type a derived struct reads.
@@ -255,8 +315,8 @@ impl<T: Nql> Nql for Option<T> {
             optional: false,
         };
         let under = At {
-            path: at.path.clone(),
             optional: ty.optional,
+            ..at.clone()
         };
         let plan = T::plan(&present, &under)?;
         Ok(Plan::new(move |value| match value {
@@ -291,7 +351,7 @@ fn elements<T: Nql, C: FromIterator<T> + 'static>(
         return Err(at.error(format!("{} is not {rust}", type_syntax(ty))));
     };
     present(ty, at, rust)?;
-    let plan = T::plan(&items.item, at)?;
+    let plan = T::plan(&items.item, &at.element())?;
     let at = at.clone();
     Ok(Plan::new(move |value| match value {
         Value::List(items) => items.into_iter().map(|item| plan.read(item)).collect(),

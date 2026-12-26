@@ -143,5 +143,5 @@ fn examples_run() {
             &mut formatter,
         );
     }
-    assert_eq!(documented, 39);
+    assert_eq!(documented, functions.functions.len());
 }

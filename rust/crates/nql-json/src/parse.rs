@@ -84,6 +84,8 @@ pub(crate) struct Parser<'a> {
     name: &'a str,
     /// A position and its line, from which other lines are counted.
     mark: (usize, u64),
+    /// The characters of the first line that are before the text.
+    indent: u64,
     keys: &'a mut Keys,
 }
 
@@ -97,8 +99,14 @@ impl<'a> Parser<'a> {
             depth: 0,
             name,
             mark: (0, line),
+            indent: 0,
             keys,
         }
+    }
+
+    /// The text starts `characters` into its first line.
+    pub fn indent(&mut self, characters: u64) {
+        self.indent = characters;
     }
 
     /// Goes on at `pos`, which is on `line`.
@@ -124,11 +132,12 @@ impl<'a> Parser<'a> {
     pub fn error(&mut self, fail: Fail) -> PackageError {
         let pos = fail.pos.min(self.bytes.len());
         let before = &self.bytes[..pos];
-        let start = before
-            .iter()
-            .rposition(|b| *b == b'\n')
-            .map_or(0, |i| i + 1);
-        let column = self.text[start..pos].chars().count() + 1;
+        let new_line = before.iter().rposition(|b| *b == b'\n');
+        let start = new_line.map_or(0, |i| i + 1);
+        let mut column = self.text[start..pos].chars().count() as u64 + 1;
+        if new_line.is_none() {
+            column += self.indent;
+        }
         // The line may be before the mark.
         let line = if pos >= self.mark.0 {
             self.line_at(pos)

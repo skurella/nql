@@ -43,9 +43,40 @@ fn message(error: postgres::Error) -> String {
 }
 
 fn connect(url: &str) -> Result<postgres::Client> {
-    // The url may hold a password, so no message repeats it.
-    postgres::Client::connect(url, postgres::NoTls)
-        .map_err(|e| PackageError(format!("connecting to Postgres: {}", message(e))))
+    // The url may hold a password, so no message repeats it, and none of what
+    // could not be read in it.
+    let config: postgres::Config = url.parse().map_err(|_| {
+        PackageError::new("connecting to Postgres: the url or connection string cannot be read")
+    })?;
+    config.connect(postgres::NoTls).map_err(|error| {
+        let place = place(&config);
+        PackageError(format!(
+            "connecting to Postgres {place}: {}",
+            message(error)
+        ))
+    })
+}
+
+/// The database and the server `config` names.
+fn place(config: &postgres::Config) -> String {
+    let name = config
+        .get_dbname()
+        .or(config.get_user())
+        .unwrap_or_default();
+    let ports = config.get_ports();
+    let hosts: Vec<String> = config
+        .get_hosts()
+        .iter()
+        .enumerate()
+        .map(|(i, host)| {
+            let port = ports.get(i).or(ports.first()).copied().unwrap_or(5432);
+            match host {
+                postgres::config::Host::Tcp(host) => format!("{host}:{port}"),
+                postgres::config::Host::Unix(path) => format!("{}:{port}", path.display()),
+            }
+        })
+        .collect();
+    format!("database '{name}' on {}", hosts.join(", "))
 }
 
 impl Package for Postgres {

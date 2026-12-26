@@ -11,6 +11,7 @@
 mod error;
 mod relate;
 mod schema;
+mod steps;
 mod types;
 
 use std::path::Path;
@@ -18,6 +19,7 @@ use std::sync::Arc;
 
 pub use error::{Error, ErrorKind};
 pub use schema::Schema;
+pub use steps::Step;
 
 use error::session_error;
 use types::{SessionTypes, TypeText};
@@ -318,7 +320,14 @@ impl Prepared {
         self.built.source_span(node)
     }
 
-    /// The plan, with what each read asks of its reader.
+    /// The plan in short: what is read, and what is left to do in memory.
+    pub fn steps(&self) -> Vec<Step> {
+        steps::steps(&self.built.plan, self.built.root, &self.catalog, |node| {
+            self.built.source_span(node)
+        })
+    }
+
+    /// The plan, with what each read asks of its reader: the file, the SQL.
     pub fn explain(&self) -> String {
         format_lqp_in(
             &self.built.plan,

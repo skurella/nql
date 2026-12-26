@@ -110,15 +110,10 @@ impl Walker<String> for FormatWalker<'_> {
     }
 }
 
-/// What a read does, as its reader says it. Without `whole`, nothing for a
-/// read of every row whole.
-fn request_text(
-    request: &Request,
-    reader: Option<&Arc<dyn Reader>>,
-    by: &[String],
-    whole: bool,
-) -> String {
-    if request.is_empty() && !whole {
+/// What a read does, as its reader says it. Without a reader to say it,
+/// nothing for a read of every row whole.
+fn request_text(request: &Request, reader: Option<&Arc<dyn Reader>>, by: &[String]) -> String {
+    if request.is_empty() && reader.is_none() {
         return String::new();
     }
     let mut request = request.clone();
@@ -137,8 +132,7 @@ pub fn format_lqp(plan: &Plan, root: NodeId, type_formatter: &mut TypeFormatter)
     format_lqp_in(plan, root, type_formatter, None)
 }
 
-/// `format_lqp`, with the sources of `catalog` to say what a read does beyond
-/// reading every row whole.
+/// `format_lqp`, with the sources of `catalog` to say what each read does.
 pub fn format_lqp_in(
     plan: &Plan,
     root: NodeId,
@@ -196,19 +190,18 @@ fn format_node(
             let reader = catalog
                 .and_then(|catalog| catalog.get_source(key))
                 .map(|source| &source.reader);
-            let text = request_text(request, reader, &[], catalog.is_some());
+            let text = request_text(request, reader, &[]);
             format!("scan \"{key}\"{text}")
         }
         NodeKind::Link {
             producer,
             link,
             request,
-        } => format!(
-            "link {} \"{}\"{}",
-            r(producer),
-            link.name,
-            request_text(request, Some(&link.reader), &link.to, catalog.is_some())
-        ),
+        } => format!("link {} \"{}\"{}", r(producer), link.name, {
+            // Without a catalog, only what was pushed is said.
+            let whole = request.is_empty() && catalog.is_none();
+            request_text(request, (!whole).then_some(&link.reader), &link.to)
+        }),
         NodeKind::Lookup(lookup) => {
             let source = match &lookup.list {
                 LookupList::Node(node) => r(node),
@@ -236,7 +229,9 @@ fn format_node(
                 true => {
                     let by: Vec<String> = lookup.keys.iter().map(|k| k.field.clone()).collect();
                     let request = &lookup.request;
-                    request_text(request, reader, &by, catalog.is_some())
+                    // Without a catalog, only what was pushed is said.
+                    let whole = request.is_empty() && catalog.is_none();
+                    request_text(request, reader.filter(|_| !whole), &by)
                 }
                 false => String::new(),
             };

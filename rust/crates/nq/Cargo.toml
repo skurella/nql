@@ -10,9 +10,11 @@ indexmap = { version = "2.15.0", features = ["serde"] }
 nql = { path = "../nql" }
 nql-arrow = { path = "../nql-arrow" }
 nql-csv = { path = "../nql-csv" }
+nql-fs = { path = "../nql-fs" }
 nql-git = { path = "../nql-git" }
 nql-json = { path = "../nql-json" }
 nql-postgres = { path = "../nql-postgres" }
+nql-serve = { version = "0.1.0", path = "../nql-serve" }
 nql-sqlite = { path = "../nql-sqlite" }
 rustyline = "19"
 serde = { version = "1", features = ["derive"] }
@@ -20,3 +22,7 @@ serde-saphyr = "3"
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 terminal_size = "0.4"
 unicode-width = "0.2"
+
+[dev-dependencies]
+postgres = "0.19"
+rusqlite = { version = "0.32", features = ["bundled"] }

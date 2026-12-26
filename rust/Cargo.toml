@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+# Probes have their own lock files and targets.
+exclude = ["probes"]
 
 [workspace.package]
 edition = "2021"

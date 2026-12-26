@@ -1,0 +1,42 @@
+{"ts": "2026-09-28T10:05:11Z", "level": "info", "msg": "started", "version": "v1.0.0", "port": 8080}
+{"ts": "2026-09-28T10:08:10Z", "level": "error", "msg": "store unreadable", "path": "/77ab3e0", "status": 500, "ms": 298, "error": {"type": "JSONDecodeError", "file": "links.json"}}
+{"ts": "2026-09-28T10:12:49Z", "level": "info", "msg": "redirect", "path": "/a1b2c3d4", "status": 302, "ms": 17}
+{"ts": "2026-09-28T10:14:43Z", "level": "info", "msg": "redirect", "path": "/77ab3e0", "status": 302, "ms": 14}
+{"ts": "2026-09-28T10:15:23Z", "level": "info", "msg": "redirect", "path": "/77ab3e0", "status": 302, "ms": 2}
+{"ts": "2026-09-28T10:20:17Z", "level": "info", "msg": "redirect", "path": "/9f8e7d6", "status": 302, "ms": 21}
+{"ts": "2026-09-28T10:25:43Z", "level": "info", "msg": "redirect", "path": "/a1b2c3d4", "status": 302, "ms": 19}
+{"ts": "2026-09-28T10:30:47Z", "level": "info", "msg": "redirect", "path": "/9f8e7d6", "status": 302, "ms": 2}
+{"ts": "2026-09-28T10:35:37Z", "level": "warn", "msg": "rate limited", "client": "203.0.113.5", "status": 429, "ms": 1}
+{"ts": "2026-09-28T10:36:55Z", "level": "info", "msg": "redirect", "path": "/0c4d21a", "status": 302, "ms": 18}
+{"ts": "2026-09-28T10:42:49Z", "level": "info", "msg": "redirect", "path": "/9f8e7d6", "status": 302, "ms": 12}
+{"ts": "2026-09-28T10:43:43Z", "level": "info", "msg": "redirect", "path": "/a1b2c3d4", "status": 302, "ms": 19}
+{"ts": "2026-09-28T10:44:18Z", "level": "info", "msg": "redirect", "path": "/77ab3e0", "status": 302, "ms": 22}
+{"ts": "2026-09-28T10:48:55Z", "level": "info", "msg": "redirect", "path": "/0c4d21a", "status": 302, "ms": 15}
+{"ts": "2026-09-28T10:53:59Z", "level": "error", "msg": "store unreadable", "path": "/0c4d21a", "status": 500, "ms": 813, "error": {"type": "JSONDecodeError", "file": "links.json"}}
+{"ts": "2026-09-28T10:55:36Z", "level": "warn", "msg": "unknown slug", "path": "/favicon.ico", "status": 404, "ms": 5}
+{"ts": "2026-09-28T10:58:14Z", "level": "info", "msg": "redirect", "path": "/0c4d21a", "status": 302, "ms": 24}
+{"ts": "2026-09-28T11:02:08Z", "level": "info", "msg": "redirect", "path": "/a1b2c3d4", "status": 302, "ms": 4}
+{"ts": "2026-09-28T11:06:35Z", "level": "info", "msg": "redirect", "path": "/0c4d21a", "status": 302, "ms": 5}
+{"ts": "2026-09-28T11:10:50Z", "level": "info", "msg": "redirect", "path": "/a1b2c3d4", "status": 302, "ms": 18}
+{"ts": "2026-09-28T11:10:50Z", "level": "info", "msg": "restarted", "version": "v1.0.0", "port": "8080"}
+{"ts": "2026-09-28T11:15:48Z", "level": "warn", "msg": "unknown slug", "path": "/admin", "status": 404, "ms": 3}
+{"ts": "2026-09-28T11:20:57Z", "level": "info", "msg": "redirect", "path": "/77ab3e0", "status": 302, "ms": 3}
+{"ts": "2026-09-28T11:21:49Z", "level": "error", "msg": "store unreadable", "path": "/77ab3e0", "status": 500, "ms": 333, "error": {"type": "JSONDecodeError", "file": "links.json"}}
+{"ts": "2026-09-28T11:28:08Z", "level": "warn", "msg": "unknown slug", "path": "/admin", "status": 404, "ms": 4}
+{"ts": "2026-09-28T11:33:55Z", "level": "info", "msg": "redirect", "path": "/77ab3e0", "status": 302, "ms": 12}
+{"ts": "2026-09-28T11:35:26Z", "level": "info", "msg": "redirect", "path": "/77ab3e0", "status": 302, "ms": 2}
+{"ts": "2026-09-28T11:37:22Z", "level": "warn", "msg": "unknown slug", "path": "/zz", "status": 404, "ms": 2}
+{"ts": "2026-09-28T11:40:50Z", "level": "info", "msg": "redirect", "path": "/77ab3e0", "status": 302, "ms": 3}
+{"ts": "2026-09-28T11:42:20Z", "level": "info", "msg": "redirect", "path": "/0c4d21a", "status": 302, "ms": 5}
+{"ts": "2026-09-28T11:46:05Z", "level": "warn", "msg": "rate limited", "client": "203.0.113.7", "status": 429, "ms": 1}
+{"ts": "2026-09-28T11:49:42Z", "level": "error", "msg": "store unreadable", "path": "/77ab3e0", "status": 500, "ms": 672, "error": {"type": "JSONDecodeError", "file": "links.json"}}
+{"ts": "2026-09-28T11:50:29Z", "level": "info", "msg": "redirect", "path": "/9f8e7d6", "status": 302, "ms": 22}
+{"ts": "2026-09-28T11:52:33Z", "level": "info", "msg": "redirect", "path": "/9f8e7d6", "status": 302, "ms": 9}
+{"ts": "2026-09-28T11:55:02Z", "level": "info", "msg": "redirect", "path": "/77ab3e0", "status": 302, "ms": 18}
+{"ts": "2026-09-28T11:58:16Z", "level": "info", "msg": "redirect", "path": "/0c4d21a", "status": 302, "ms": 5}
+{"ts": "2026-09-28T12:04:14Z", "level": "warn", "msg": "rate limited", "client": "203.0.113.5", "status": 429, "ms": 1}
+{"ts": "2026-09-28T12:10:07Z", "level": "warn", "msg": "unknown slug", "path": "/admin", "status": 404, "ms": 4}
+{"ts": "2026-09-28T12:13:33Z", "level": "info", "msg": "redirect", "path": "/77ab3e0", "status": 302, "ms": 2}
+{"ts": "2026-09-28T12:15:15Z", "level": "info", "msg": "redirect", "path": "/9f8e7d6", "status": 302, "ms": 15}
+{"ts": "2026-09-28T12:16:43Z", "level": "info", "msg": "redirect", "path": "/a1b2c3d4", "status": 302, "ms": 4}
+{"ts": "2026-09-28T12:16:48Z", "level": "info", "msg": "redirect", "path": "/a1b2c3d4", "status": 302, "ms": 12}

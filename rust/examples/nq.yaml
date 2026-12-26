@@ -1,0 +1,17 @@
+# nq.yaml: names for the example data. Paths are relative to this file, and a
+# source is opened only when a query names it.
+#   ./make-project.sh            makes `repo`
+#   sqlite3 shop.db < shop.sql   makes `shop`
+sources:
+  repo: {package: git, path: project}
+  shop: shop.db
+  deploys: {path: deploys.json, infer: true}
+  sales: sales.parquet
+links:
+  # A tag's deploys are those of its version; a commit's, those of its sha.
+  repo.tags.deploys: {to: deploys, on: {name: version}}
+  repo.commit.deploys: {to: deploys, on: {sha: sha}}
+queries:
+  releases: 'repo.tags.{name, summary: commit.summary, live: count(deploys[env = "production" and ok])}'
+sinks:
+  report: {package: parquet, path: out/report.parquet}

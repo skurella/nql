@@ -1,0 +1,19 @@
+[package]
+name = "nql-serve"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nql = { path = "../nql" }
+nql-json = { path = "../nql-json" }
+base64 = "0.23"
+getrandom = "0.4"
+hmac = "0.13"
+sha2 = "0.11"
+stringprep = "0.1"
+
+[dev-dependencies]
+nql-csv = { path = "../nql-csv" }
+nql-git = { path = "../nql-git" }
+nql-sqlite = { path = "../nql-sqlite" }

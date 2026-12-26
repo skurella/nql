@@ -1,15 +1,52 @@
 # Packages spike
 
-The report of the packages spike: what was built, the numbered decisions for
-the owner to confirm, and what was found. The design is
-[PACKAGES_PLAN.md](PACKAGES_PLAN.md). The branch starts from the Rust spike
-([SPIKE.md](SPIKE.md)) and merges `explicit-casts` (763f9c6), and with it
-`main` at 421bec8.
+The report of the packages spike. The design is [PACKAGES_PLAN.md](PACKAGES_PLAN.md) with
+[PACKAGES_LANGUAGE.md](PACKAGES_LANGUAGE.md) and [PACKAGES_NQ.md](PACKAGES_NQ.md); how to write a
+package is in [PACKAGE_AUTHORS.md](PACKAGE_AUTHORS.md) and the tutorial
+[Write a package](guide/tutorials/write-a-package.md). The branch starts from the Rust spike
+([SPIKE.md](SPIKE.md)) and merges `explicit-casts` (763f9c6), and with it `main` at 421bec8.
+
+## In short
+
+- **`nq` queries a git repository, SQLite, Postgres, JSON, NDJSON, CSV, Parquet, Arrow and the file
+  system,** several in one query, and writes to all of them but git and the file system. Relations are
+  fields: no query needs a join that a foreign key already describes.
+- **The package API is one interface for data, `Reader`: given keys, give rows.** A type's links
+  (`commit.parents`, `orders.customer`) are readers too, read only where a query names them and for all
+  rows at once. A package for a new source is one file ([`nql-fs`](crates/nql-fs/src/lib.rs)).
+- **Types say what they hold and how it is stored,** and conversions between packages follow. No package
+  knows another, and `numeric` to `u64` has to be written.
+- **The same API serves the later goals:** pushdown to SQL is built and tested against evaluation in
+  memory; DataFusion fits behind it unchanged; files stream; psql and psycopg can send NQL to
+  `nq serve`.
+- **The language needed changes,** most of all that filters and aggregates skip null. They are listed
+  under [Recommended language changes](#recommended-language-changes).
+
+## A tour
+
+From `rust/`, `cargo build --release -p nq` and put `target/release` in `PATH`; then, in
+`rust/examples`, `./make-project.sh` and `sqlite3 shop.db < shop.sql`.
+
+```sh
+nq 'commits[:5].{short, summary, files: count(changes)}' ../..
+nq 'sort(group(flatten(commits.changes), by: {path}, into: {n: count(it)}), by: desc(n))[:10]' ../.. -t table
+nq schema shop.db
+nq 'customers.{name, spent: sum(flatten(orders.order_items.(quantity * product.price)))}' shop.db
+nq explain 'orders[status = "paid"].{id, who: customer.name}' shop.db
+nq 'it[level::text = "error"].{ts, msg}' app.ndjson
+nq 'group(it, by: {region}, into: {units: sum(units)})' sales.parquet -o by_region.csv
+nq 'recurse(it, f => f.entries)[extension = "rs"].path' fs:../crates/nq
+nq 'releases'                                       # a query named in nq.yaml, over git and JSON
+nq serve shop.db --listen 127.0.0.1:5433 &          # then: psql -h localhost -p 5433 -c 'customers.{name}'
+```
+
+The Docs and Tutorials pages of the site (`rust/guide/`) go through all of it; a test runs every
+example.
 
 ## Decisions
 
-Each records what was open, the options, the choice and why, and what depends
-on it. None is the owner's yet.
+For the owner to confirm, one by one. Each records what was open, the options, the choice and
+why. Only D12 is the owner's own.
 
 **D1. How a package gives data.** Options: a table scan API with a method per
 operator (DataFusion, Trino); a lazy value per row (an object that loads its
@@ -68,11 +105,10 @@ total in every group.
 which was built on the commit before it, and only polishes wording and an
 internal helper.
 
-**D12. A filter's condition stays `bool`.** `customers[country = "DE"]` over a
-nullable column is an annotation error today, by a deliberate rule
-(`filter.md`). In a database most columns are nullable, so this is met in almost
-every first query. Kept, as the spike should not bend a core rule; **the
-strongest language question the spike raises**.
+**D12. A filter skips nulls** (decided by the owner for the spike, 2026-12-26: "let's make filters skip
+nulls in the spike"). A condition may be `bool?`, and a row whose condition is null is not
+kept, so `customers[email = "x"]` works on a nullable column. See
+[Recommended language changes](#recommended-language-changes).
 
 **D13. JSON without a schema is `dynamic`,** as decided for semi-structured
 data; `infer: true` reads the file first and gives it a type, with `dynamic`
@@ -99,7 +135,7 @@ an enum becomes one: `placed_at >= "2026-01-01"`. One that is not a value of the
 is an annotation error, so `status = "shiped"` is caught.
 
 **D19. Order.** One order per type, for `<`, `min`, `max` and `sort`: numbers by value, text by
-code point, an enum as declared, null last. Types that only their package
+code point, an enum as declared, `false` before `true`, null last. Types that only their package
 understands (uuid, interval) have none: as text, `"PT10S"` comes before `"PT9S"`.
 
 **D20. `[e]` is an index** when `e` is an integer that reads nothing of the element, and
@@ -134,6 +170,81 @@ language, and Postgres's `jsonb` needs the same type.
 
 **D28. Pushing down a filter needs every condition expressible,** or none is pushed: a condition
 left behind might have failed on a row that the others drop.
+
+**D29. A table is read in the order of its primary key** when a query asks for no order (SQLite
+without one: by rowid). A database promises none, and the order then depends on which index it
+picks, so `customers[0]` changed with the fields a query used. Costs an index scan.
+
+**D30. A package's types are the same when their names and domains are.** Two databases may
+each have an enum `mood` with different values.
+
+**D31. CSV numbers with a point are decimals,** as written, not floats. Empty is null, so an empty
+text does not survive a round trip through CSV.
+
+**D32. One common-type rule** for operators, `??`, list literals, `union` and `recurse`, structs field by
+field included.
+
+**D33. A literal written with a point never becomes an integer.** `id * 1.0` is a float, whatever
+type `id` has. (`quantity * 2.0` was an `int8`, and `quantity * 2.5` a float.)
+
+**D34. `[0]` and slices work on a `dynamic` value,** as its other steps do: `orders[0]` on a JSON
+object is the first of its orders, null where it is not an array.
+
+**D35. Equal `dynamic` values** for `group` and `distinct`: numbers by value, so `1` and `1.0` are
+one; a field that is null and one that is missing are the same, as "one null" says.
+
+**D36. Comparing needs what converting needs.** A naive and a zoned timestamp, or a date and
+a timestamp, are compared after a cast, not silently as UTC. A literal still takes the
+other side's type.
+
+**D37. An opaque type checks its texts,** and gives them one form: `"garbage"::(postgres.uuid)` fails, and
+an uppercase uuid equals the lowercase one.
+
+**D38. Descending puts null first,** as the sort design settled: `desc` reverses the whole order.
+
+## Recommended language changes
+
+Where the spike departs from what `main` does or specifies, on purpose. The owner allowed such
+changes without asking, to be listed here.
+
+| Change | `main` today | The spike | Why | What is lost |
+| --- | --- | --- | --- | --- |
+| **Filters skip nulls** | `customers[email = "x"]` with `email: text?` is an annotation error (`filter.md`) | the condition may be `bool?`; null drops the row | nearly every database column is nullable, and this met every user in the first minutes; steps already skip null | a missing value no longer has to be thought about where it is filtered: `[x != 1]` silently drops the rows without an `x` |
+| **Aggregates skip nulls** | `sum(marks)` with `marks: list(int?)` is an annotation error | `sum avg min max any all` act on the elements that are present; `count` counts all | the same, and as SQL does | an average over few present values looks like any other; `count(xs[has_value(it)])` says how many |
+| **`sort` by a value** | planned with `by: {…}` only | `by: desc(price)`; a struct for several keys | a single key needed a made-up name, `by: {p: desc(price)}` | nothing; `group` keeps the struct, whose fields become columns |
+| **Index and slice on `dynamic`** | not decided | `orders[0]` looks inside an array as other steps do | the first thing someone coming from jq types | nothing |
+| **A literal with a point is never an integer** | `n * 1.0` is a float | the same for every package's types | the type must not depend on the digits after the point | `quantity * 2.0` is a float where an integer could have held it |
+| **One order for each type** | `<` on numbers only | text, dates, bools and enums too, in the order `sort` uses | `min(orders.placed_at)`, `name < "M"` | nothing |
+
+## The nice-to-haves, tested
+
+Each plugs into an interface that exists; what was tried says how far that holds.
+
+### Performance: DataFusion behind a `Reader`
+
+`probes/nql-datafusion` answers a `Request` with DataFusion 56, over the same Arrow batches as
+the Parquet package. **The package API needed no change.** 5M rows of 6 columns in Parquet, release
+build, on a loaded 4-core machine, so ranges:
+
+| Query | NQL in memory | NQL with DataFusion | DataFusion alone | duckdb alone |
+| --- | --- | --- | --- | --- |
+| `sum` | 1.4–1.7 s | 27–35 ms | 10–20 ms | 17–26 ms |
+| a filtered `count` | 2.6–3.1 s | 20–30 ms | 11–31 ms | 27–45 ms |
+| two filtered columns, 45k rows | 2.3–2.9 s | 120–305 ms | 69–190 ms | 127–160 ms |
+| top 10, asked of the reader directly | 14–21 s | 134–185 ms | 62–222 ms | 107–139 ms |
+| `group` with aggregates, written by hand as one subplan | 5.5–6.5 s | 133–228 ms | | |
+
+616 generated and hand-written queries equal the in-memory results. Getting there took work that a
+plain port would miss: NaN and -0.0 in comparisons, integer sums that wrap, and file order, which
+NQL's stable sort shows.
+
+What one `Request` cannot say (joins of links, `group`, nested lists) needs one more interface, which
+can be added without changing the others: a reader names its *engine*, and the planner offers an
+engine a small relational tree lowered from the LQP. Returning large nested results gains little
+(2–3×) while values are row by row; `Batch` is opaque so that it can hold columns later.
+
+What does not map: git's computed links, steps over `dynamic`, `recurse`, and anything that can give
+an error value for one row.
 
 ## What writing the packages taught about the API
 

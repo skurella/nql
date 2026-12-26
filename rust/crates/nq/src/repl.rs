@@ -70,7 +70,7 @@ impl State {
                     for failure in self.workspace.open_all() {
                         eprintln!("error: {}", failure.message);
                     }
-                    let text = schema::describe(&self.workspace.session, self.paint)?;
+                    let text = schema::describe(&self.workspace.session, &[], self.paint)?;
                     print!("{text}");
                 } else {
                     let prepared = self.workspace.prepare(rest)?;
@@ -88,7 +88,8 @@ impl State {
                 if rest.is_empty() {
                     return Err(needs("a query"));
                 }
-                print!("{}", self.workspace.prepare(rest)?.explain());
+                let prepared = self.workspace.prepare(rest)?;
+                print!("{}", crate::explain::explain(&prepared, rest, self.paint));
             }
             ":let" => {
                 let (name, query) = rest
@@ -173,7 +174,7 @@ pub fn run(args: Args) -> Result<()> {
     let terminal = std::io::stdin().is_terminal();
     if !terminal && args.command != args::Command::Repl {
         return Err(Failure::wrong(
-            "no query: nq QUERY [INPUT…]  (standard input is not a terminal)",
+            "no query: nq QUERY [INPUT…]  (to see what is piped in: nq it)",
         ));
     }
     let paint = crate::paint(args.color, std::io::stdout().is_terminal());

@@ -16,8 +16,9 @@ import { highlight, highlightCommand, LANGUAGES } from "./highlight.mjs";
 const repoDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const GITHUB_BLOB = "https://github.com/skurella/nql/blob/main/";
 const KINDS = ["docs", "tutorials"];
-// `rust-crate` names the crate the page's `rust` blocks are tested in (rust/guide/README.md).
-const FRONTMATTER_KEYS = ["title", "summary", "order", "section", "rust-crate"];
+// `rust-crate` and `needs` are for the test of the pages' examples (rust/guide/README.md).
+const TEST_KEYS = ["rust-crate", "needs"];
+const FRONTMATTER_KEYS = ["title", "summary", "order", "section", ...TEST_KEYS];
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 
 /** The guide under `directory`; a missing folder has no pages. */
@@ -94,7 +95,7 @@ function splitFrontmatter(source, problem) {
     if (key === "order") {
       if (!/^-?\d+$/.test(value)) problem(`\`order\` is not a whole number: ${raw}`);
       frontmatter.order = Number(value);
-    } else if (key !== "rust-crate") {
+    } else if (!TEST_KEYS.includes(key)) {
       frontmatter[key] = value;
     }
   }

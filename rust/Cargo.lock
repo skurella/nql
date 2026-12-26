@@ -1022,10 +1022,14 @@ dependencies = [
  "nql",
  "nql-arrow",
  "nql-csv",
+ "nql-fs",
  "nql-git",
  "nql-json",
  "nql-postgres",
+ "nql-serve",
  "nql-sqlite",
+ "postgres",
+ "rusqlite",
  "rustyline",
  "serde",
  "serde-saphyr",
@@ -1081,6 +1085,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "nql-fs"
+version = "0.1.0"
+dependencies = [
+ "nql",
+ "serde",
+]
+
+[[package]]
 name = "nql-git"
 version = "0.1.0"
 dependencies = [
@@ -1127,6 +1139,22 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "nql-serve"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "getrandom",
+ "hmac",
+ "nql",
+ "nql-csv",
+ "nql-git",
+ "nql-json",
+ "nql-sqlite",
+ "sha2",
+ "stringprep",
 ]
 
 [[package]]
