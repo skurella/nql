@@ -1,7 +1,8 @@
 //! Version 3 of the Postgres protocol: the frames, and the backend's messages.
 
 use std::io::{self, BufWriter, Read, Write};
-use std::net::TcpStream;
+
+use crate::socket::Socket;
 
 /// The longest message taken from a client.
 const MAX_MESSAGE: usize = 16 << 20;
@@ -119,12 +120,12 @@ impl ErrorReply {
 
 /// What the server writes to a client.
 pub struct Out {
-    stream: BufWriter<TcpStream>,
+    stream: BufWriter<Socket>,
     body: Vec<u8>,
 }
 
 impl Out {
-    pub fn new(stream: TcpStream) -> Out {
+    pub fn new(stream: Socket) -> Out {
         Out {
             stream: BufWriter::with_capacity(1 << 16, stream),
             body: Vec::new(),

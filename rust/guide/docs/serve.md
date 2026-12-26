@@ -56,7 +56,8 @@ HINT:  names here: sha, short, summary, message, author, committer, parent_count
 A list of structs is one row per element, with a column per field. Any other
 result is a `value` column. Lists and structs in a column are `jsonb`.
 
-`\dt` lists the lists you can query, and `releases` is a named query:
+`\dt` lists the lists you can query, those of a repository or database under its
+name, and `releases` is a named query:
 
 ```console no-run
 $ psql -h localhost -p 5433 -c '\dt'
@@ -71,7 +72,10 @@ $ psql -h localhost -p 5433 -c '\dt'
  public | releases | table | nql
  public | sales    | table | nql
  public | tags     | table | nql
-(8 rows)
+ ...
+ shop   | customers   | table | nql
+ ...
+(17 rows)
 
 $ psql -h localhost -p 5433 -c 'releases'
   name  |                summary                 | live
@@ -83,7 +87,20 @@ $ psql -h localhost -p 5433 -c 'releases'
 (4 rows)
 ```
 
-It does not list the tables of a database you named, such as `shop`.
+`\d` describes one of them:
+
+```console no-run
+$ psql -h localhost -p 5433 -c '\d shop.customers'
+              Table "shop.customers"
+ Column  |  Type  | Collation | Nullable | Default
+---------+--------+-----------+----------+---------
+ id      | bigint |           | not null |
+ name    | text   |           | not null |
+ country | text   |           | not null |
+ email   | text   |           |          |
+ phone   | text   |           |          |
+ joined  | date   |           | not null |
+```
 
 ## psycopg
 
@@ -135,8 +152,12 @@ There is **no TLS**: over a network, queries and results are sent in the clear.
 
 - One query per message. NQL has no parameters such as `$1`.
 - No transactions. `BEGIN`, `SET` and `SHOW` get fixed answers.
-- Of the Postgres catalog only `\dt` and `\d` are answered, so a BI tool that
-  explores the schema finds little.
+- Of the Postgres catalog, `\dt`, `\d`, `\d name` and simple queries of
+  `information_schema.tables` and `.columns` are answered; a BI tool that asks
+  `pg_catalog` itself finds nothing.
+- A client that does not finish asking, or takes none of a result, for 30
+  seconds is dropped.
+- HTTP refuses a web page of another origin.
 - HTTP errors give the message and a position, without the list of names.
 
 ## In your program

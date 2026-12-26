@@ -4,7 +4,6 @@
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::sync::Arc;
-use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
@@ -18,6 +17,7 @@ use crate::cursor;
 use crate::protocol::ErrorReply;
 use crate::scram::same;
 use crate::server::{lock, Handle, Shared};
+use crate::socket::Socket;
 
 const MAX_HEAD: u64 = 64 << 10;
 const MAX_BODY: usize = 1 << 20;
@@ -29,6 +29,10 @@ struct Request {
     host: String,
     accept: String,
     authorization: String,
+    /// Each `Origin` header.
+    origins: Vec<String>,
+    /// Whether `Sec-Fetch-Site` says another site asks.
+    cross_site: bool,
     body: Vec<u8>,
 }
 
@@ -36,9 +40,9 @@ fn bad(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
-fn read_request(input: &mut BufReader<TcpStream>) -> io::Result<Request> {
+fn read_request(input: &mut BufReader<Socket>) -> io::Result<Request> {
     let mut head = input.by_ref().take(MAX_HEAD);
-    let line = |head: &mut io::Take<&mut BufReader<TcpStream>>| {
+    let line = |head: &mut io::Take<&mut BufReader<Socket>>| {
         let mut line = String::new();
         head.read_line(&mut line)?;
         if !line.ends_with('\n') {
@@ -59,6 +63,8 @@ fn read_request(input: &mut BufReader<TcpStream>) -> io::Result<Request> {
         host: String::new(),
         accept: String::new(),
         authorization: String::new(),
+        origins: Vec::new(),
+        cross_site: false,
         body: Vec::new(),
     };
     let mut length = 0;
@@ -76,6 +82,8 @@ fn read_request(input: &mut BufReader<TcpStream>) -> io::Result<Request> {
             "host" => request.host = value.to_string(),
             "accept" => request.accept = value.to_string(),
             "authorization" => request.authorization = value.to_string(),
+            "origin" => request.origins.push(value.to_string()),
+            "sec-fetch-site" => request.cross_site |= value.eq_ignore_ascii_case("cross-site"),
             "content-length" => length = value.parse().map_err(|_| bad("a wrong length"))?,
             "transfer-encoding" => return Err(bad("send the body with a Content-Length")),
             "expect" => wants_continue = value.eq_ignore_ascii_case("100-continue"),
@@ -121,6 +129,18 @@ fn is_local(host: &str) -> bool {
         || name
             .parse::<std::net::IpAddr>()
             .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// Whether a web page of another origin asks. A browser says where the page is
+/// from; this server has no pages, so only its own address is its own.
+fn is_foreign(request: &Request) -> bool {
+    let own = |origin: &String| {
+        let authority = origin
+            .strip_prefix("http://")
+            .or_else(|| origin.strip_prefix("https://"));
+        authority.is_some_and(|a| a.eq_ignore_ascii_case(&request.host))
+    };
+    request.cross_site || !request.origins.iter().all(own)
 }
 
 fn respond(out: &mut impl Write, status: &str, content_type: &str, body: &str) -> io::Result<()> {
@@ -174,9 +194,8 @@ pub(crate) fn answer(shared: &Arc<Shared>, stream: TcpStream, handle: &Handle) {
 }
 
 fn handle_request(shared: &Shared, stream: &TcpStream, handle: &Handle) -> io::Result<()> {
-    stream.set_read_timeout(Some(Duration::from_secs(30)))?;
-    let mut input = BufReader::new(stream.try_clone()?);
-    let mut out = BufWriter::new(stream.try_clone()?);
+    let mut input = BufReader::new(Socket::new(stream, shared.client_timeout)?);
+    let mut out = BufWriter::new(Socket::new(stream, shared.client_timeout)?);
     let request = match read_request(&mut input) {
         Ok(request) => request,
         Err(error) => {
@@ -187,6 +206,11 @@ fn handle_request(shared: &Shared, stream: &TcpStream, handle: &Handle) -> io::R
     if handle.refused {
         let error = ErrorReply::new("53300", "too many connections");
         return respond_error(&mut out, "503 Service Unavailable", &error);
+    }
+    // Before the password: a browser sends one it remembers by itself.
+    if is_foreign(&request) {
+        let error = ErrorReply::new("28000", "a web page of another origin may not ask");
+        return respond_error(&mut out, "403 Forbidden", &error);
     }
     match &shared.password {
         Some(password) if !authorized(&request.authorization, password) => {
@@ -279,7 +303,7 @@ fn query(
         || request.parameters.split('&').any(|p| p == "format=ndjson");
     let run = Run::new();
     *lock(&handle.run) = Some(run.clone());
-    let sent = send(&prepared, &run, lines, out);
+    let sent = send(&prepared, text, &run, lines, out);
     *lock(&handle.run) = None;
     sent
 }
@@ -295,7 +319,13 @@ fn status_of(error: &ErrorReply) -> &'static str {
 /// The result as JSON, or a row per line. An error before the first rows is a
 /// status; after them, a last line says it and the response is left unended,
 /// so that no client takes it for whole.
-fn send(prepared: &Prepared, run: &Run, lines: bool, out: &mut impl Write) -> io::Result<()> {
+fn send(
+    prepared: &Prepared,
+    query: &str,
+    run: &Run,
+    lines: bool,
+    out: &mut impl Write,
+) -> io::Result<()> {
     let ty = prepared.ty();
     let (row_type, is_list) = match &ty.kind {
         Kind::List(list) => (&*list.item, true),
@@ -315,7 +345,7 @@ fn send(prepared: &Prepared, run: &Run, lines: bool, out: &mut impl Write) -> io
     let mut rows_sent = 0u64;
     let mut failed = false;
     let mut result: io::Result<()> = Ok(());
-    cursor::each_batch(prepared, run, |batch| {
+    cursor::each_batch(prepared, query, run, |batch| {
         result = (|| match batch {
             Err(error) => {
                 failed = true;
