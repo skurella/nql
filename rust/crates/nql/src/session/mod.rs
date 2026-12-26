@@ -12,6 +12,7 @@ mod error;
 mod follow;
 mod identity;
 mod kept;
+mod keys;
 mod relate;
 mod schema;
 mod standing;

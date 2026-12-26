@@ -101,10 +101,23 @@ impl Db {
         (names, rows.collect())
     }
 
-    /// The rows by their ids.
+    /// The rows by their ids: of a keyed table, what its key columns give.
     pub fn kept(&self, table: &str) -> BTreeMap<Vec<u8>, Vec<Value>> {
         let (names, rows) = self.rows(table);
-        let id = names.iter().position(|n| n == "nq_id").expect("an id");
+        let Some(id) = names.iter().position(|n| n == "nq_id") else {
+            // The state's rows are named by two columns.
+            let keys: &[&str] = match names.iter().any(|n| n == "id") {
+                true => &["id"],
+                false => &["node", "key"],
+            };
+            let place = |key: &&str| names.iter().position(|n| n == key).expect("a key");
+            let places: Vec<usize> = keys.iter().map(place).collect();
+            let by_key = |row: Vec<Value>| {
+                let parts: Vec<&Value> = places.iter().map(|&place| &row[place]).collect();
+                (nql::change::Key::of(&parts).as_bytes().to_vec(), row)
+            };
+            return rows.into_iter().map(by_key).collect();
+        };
         rows.into_iter()
             .map(|mut row| match row.remove(id) {
                 Value::Bytes(bytes) => (bytes.to_vec(), row),

@@ -327,7 +327,7 @@ impl Prepared {
 
         let shape = Shape {
             ty: self.ty().clone(),
-            key: None,
+            key: self.row_key(),
             grows: matches!(self.ty().kind, Kind::List(_)) && view.rows_only_come(),
         };
         Ok(Following {

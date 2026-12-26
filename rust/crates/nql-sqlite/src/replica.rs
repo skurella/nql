@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use nql::package::prelude::*;
 use nql_sql::{
-    fenced, quote, Found, Kept, KeptTable, Row, Store, TableReplica, Update, ID, POSITIONS,
+    fenced, key_values, quote, Found, Kept, KeptTable, Row, Store, TableReplica, Update, ID,
+    POSITIONS,
 };
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{params_from_iter, Connection, OptionalExtension, TransactionBehavior};
@@ -50,22 +51,30 @@ fn index_of(table: &str) -> String {
     format!("nq_key_{table}")
 }
 
-/// The names, declared types and nullability of a table's columns.
-type Columns = Vec<(String, String, bool)>;
+/// The names, declared types, nullability and places in the primary key of a
+/// table's columns.
+type Columns = Vec<(String, String, bool, i64)>;
 
 fn definition(table: &KeptTable) -> String {
     let columns: Vec<String> = table.columns.iter().map(|(n, t)| column(n, t)).collect();
-    format!(
-        "{}, {} BLOB PRIMARY KEY NOT NULL",
-        columns.join(", "),
-        quote(ID)
-    )
+    let columns = columns.join(", ");
+    match table.keyed {
+        true => format!("{columns}, PRIMARY KEY ({})", key_names(table).join(", ")),
+        false => format!("{columns}, {} BLOB PRIMARY KEY NOT NULL", quote(ID)),
+    }
+}
+
+fn key_names(table: &KeptTable) -> Vec<String> {
+    let names = table.key.iter();
+    names.map(|&i| quote(&table.columns[i].0)).collect()
 }
 
 fn columns_of(connection: &Connection, table: &str) -> rusqlite::Result<Columns> {
     let mut statement = connection
-        .prepare("SELECT name, type, \"notnull\" FROM pragma_table_info(?1) ORDER BY cid")?;
-    let rows = statement.query_map([table], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        .prepare("SELECT name, type, \"notnull\", pk FROM pragma_table_info(?1) ORDER BY cid")?;
+    let rows = statement.query_map([table], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+    })?;
     rows.collect()
 }
 
@@ -109,6 +118,28 @@ fn values(
         .collect()
 }
 
+/// The condition that finds one row, and what it takes for the row of `id`.
+fn condition(table: &KeptTable) -> String {
+    let names = match table.keyed {
+        true => key_names(table),
+        false => vec![quote(ID)],
+    };
+    let equal: Vec<String> = names.iter().map(|name| format!("{name} = ?")).collect();
+    equal.join(" AND ")
+}
+
+fn finding(table: &KeptTable, id: &[u8]) -> std::result::Result<Vec<SqlValue>, Failure> {
+    if !table.keyed {
+        return Ok(vec![SqlValue::Blob(id.to_vec())]);
+    }
+    let cells = key_values(id).map_err(|e| Failure::Other(e.0))?;
+    let row = Row {
+        id: Vec::new(),
+        cells,
+    };
+    values(table, &table.key, &row)
+}
+
 /// `(a, b) = (1, 'x')`, of the key of a row of all columns.
 fn key_of(table: &KeptTable, row: &[SqlValue]) -> String {
     let names: Vec<&str> = table
@@ -130,23 +161,28 @@ fn key_of(table: &KeptTable, row: &[SqlValue]) -> String {
     format!("({}) = ({})", names.join(", "), values.join(", "))
 }
 
-/// Inserts rows of the values of all columns, and their ids.
+/// Inserts rows of the values of all columns, and their ids where the table
+/// holds them.
 fn insert(
     connection: &Connection,
     target: &str,
     table: &KeptTable,
     rows: Vec<(Vec<u8>, Vec<SqlValue>)>,
 ) -> std::result::Result<(), Failure> {
-    let names: Vec<String> = table.columns.iter().map(|c| quote(&c.0)).collect();
-    let places = vec!["?"; names.len() + 1].join(", ");
+    let mut names: Vec<String> = table.columns.iter().map(|c| quote(&c.0)).collect();
+    if !table.keyed {
+        names.push(quote(ID));
+    }
+    let places = vec!["?"; names.len()].join(", ");
     let mut statement = connection.prepare(&format!(
-        "INSERT INTO {target} ({}, {}) VALUES ({places})",
-        names.join(", "),
-        quote(ID)
+        "INSERT INTO {target} ({}) VALUES ({places})",
+        names.join(", ")
     ))?;
     for (id, row) in rows {
         let mut parameters = row;
-        parameters.push(SqlValue::Blob(id));
+        if !table.keyed {
+            parameters.push(SqlValue::Blob(id));
+        }
         statement
             .execute(params_from_iter(&parameters))
             .map_err(|error| {
@@ -165,35 +201,37 @@ fn insert(
 
 fn write(connection: &Connection, target: &str, kept: &Kept) -> std::result::Result<(), Failure> {
     let (table, writes) = (kept.table, &kept.writes);
-    let id = quote(ID);
+    let found = condition(table);
     if writes.clear && !kept.create {
         connection.execute_batch(&format!("DELETE FROM {target}"))?;
     }
-    let mut delete = connection.prepare(&format!("DELETE FROM {target} WHERE {id} = ?1"))?;
-    for row in &writes.delete {
-        if delete.execute([row])? != 1 {
+    let mut delete = connection.prepare(&format!("DELETE FROM {target} WHERE {found}"))?;
+    for id in &writes.delete {
+        if delete.execute(params_from_iter(finding(table, id)?))? != 1 {
             return Err(missing());
         }
     }
 
     // Rows whose key changes are taken out first and put in again, as the
-    // unique index is checked at each statement.
+    // unique index is checked at each statement. A primary key that names
+    // rows does not change.
     let names: Vec<String> = table.columns.iter().map(|c| quote(&c.0)).collect();
     let take = format!(
-        "DELETE FROM {target} WHERE {id} = ?1 RETURNING {}",
+        "DELETE FROM {target} WHERE {found} RETURNING {}",
         names.join(", ")
     );
     let mut again = Vec::new();
     let mut rest = Vec::new();
     for update in &writes.update {
-        if !update.columns.iter().any(|i| table.key.contains(i)) {
+        let rekeyed = update.columns.iter().any(|i| table.key.contains(i));
+        if table.keyed || !rekeyed {
             rest.push(update);
             continue;
         }
         let mut take = connection.prepare(&take)?;
         for row in &update.rows {
             let found = take
-                .query_row([&row.id], |r| {
+                .query_row(params_from_iter(finding(table, &row.id)?), |r| {
                     (0..names.len()).map(|i| r.get::<_, SqlValue>(i)).collect()
                 })
                 .optional()?;
@@ -213,11 +251,11 @@ fn write(connection: &Connection, target: &str, kept: &Kept) -> std::result::Res
             .iter()
             .map(|&i| format!("{} = ?", quote(&table.columns[i].0)))
             .collect();
-        let sql = format!("UPDATE {target} SET {} WHERE {id} = ?", set.join(", "));
+        let sql = format!("UPDATE {target} SET {} WHERE {found}", set.join(", "));
         let mut statement = connection.prepare(&sql)?;
         for row in rows {
             let mut parameters = values(table, columns, row)?;
-            parameters.push(SqlValue::Blob(row.id.clone()));
+            parameters.extend(finding(table, &row.id)?);
             if statement.execute(params_from_iter(parameters))? != 1 {
                 return Err(missing());
             }
@@ -278,11 +316,9 @@ impl SqliteStore {
             .prepare("SELECT name FROM pragma_index_info(?1) ORDER BY seqno")?
             .query_map([index_of(&self.table)], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?;
-        let key: Vec<&str> = table
-            .key
-            .iter()
-            .map(|&i| table.columns[i].0.as_str())
-            .collect();
+        // A keyed table has no other index.
+        let indexed = table.key.iter().filter(|_| !table.keyed);
+        let key: Vec<&str> = indexed.map(|&i| table.columns[i].0.as_str()).collect();
         if held != key {
             let why = match held.is_empty() {
                 true => "was made without a key".to_string(),
@@ -326,7 +362,7 @@ impl SqliteStore {
                 definition(kept.table)
             ))?;
             let key = &kept.table.key;
-            if !key.is_empty() {
+            if !kept.table.keyed && !key.is_empty() {
                 let columns: Vec<String> = key
                     .iter()
                     .map(|&i| quote(&kept.table.columns[i].0))

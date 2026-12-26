@@ -277,7 +277,7 @@ impl Prepared {
         let list = matches!(self.ty().kind, Kind::List(_));
         let shape = Shape {
             ty: self.ty().clone(),
-            key: None,
+            key: self.row_key(),
             grows: list && self.view(false)?.rows_only_come(),
         };
         let positioned = place.holds_positions(&shape);

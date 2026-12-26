@@ -17,7 +17,8 @@ pub type Positions = Value;
 #[derive(Clone, Debug)]
 pub struct Shape {
     pub ty: NqlType,
-    /// Of a list: the fields of a row that name it, where some do.
+    /// Of a list: the fields of a row whose values, in this order, make up
+    /// its id, where the query carries them all.
     pub key: Option<Vec<String>>,
     /// Rows only come and never change.
     pub grows: bool,
