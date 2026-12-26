@@ -1005,10 +1005,22 @@ fn check_cast(
                 conversion.target.name()
             );
         }
-        None => assert!(
-            same_kind(element_kind(output_type), element_kind(operand_type)),
-            "CastNode without a conversion changes its operand's element"
-        ),
+        // Without a conversion the element is kept, or is a struct whose
+        // fields are converted to a common type's.
+        None => {
+            let (output, operand) = (element_kind(output_type), element_kind(operand_type));
+            let names = |kind: &Kind| -> Option<Vec<String>> {
+                let fields = &kind.as_struct()?.fields;
+                Some(fields.iter().map(|f| f.name.clone()).collect())
+            };
+            let structs = names(output).is_some() && names(output) == names(operand);
+            if !structs {
+                assert!(
+                    same_kind(output, operand),
+                    "CastNode without a conversion changes its operand's element"
+                );
+            }
+        }
     }
 }
 

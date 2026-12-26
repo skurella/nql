@@ -50,7 +50,7 @@ use crate::package::{LinkDef, Request};
 use crate::plan::arguments::call_parameters;
 use crate::plan::catalog::{Conversion, SchemaCatalog, TypeCatalog};
 use crate::plan::derive::{
-    common_primitive, constant_of, constant_rows, is_reference, retyped, Constant,
+    constant_of, constant_rows, is_reference, retyped, unified, with_element, Constant,
 };
 use crate::plan::dynamic::{dynamic_type, is_dynamic};
 use crate::plan::functions::{
@@ -78,7 +78,7 @@ use crate::types::syntax::type_syntax;
 use crate::types::ty::{
     cardinality_of, common_type, effective_field_type, element_kind, element_of, is_optional_at,
     list_depth, optional_at, outermost_optional_depth, present_at, relative_field_type, same_kind,
-    strip, struct_element, wrap, NqlType,
+    same_type_with, strip, struct_element, wrap, NqlType,
 };
 use crate::types::value::{LiteralForm, TypeKind, TypeValue, Value};
 
@@ -789,40 +789,35 @@ impl<'a> Builder<'a> {
             return Err(mismatch());
         }
 
-        // The element: the same on both sides, or the side whose element
-        // converts to the other's by an implicit conversion is cast.
-        let value_element = element_kind(&value_type);
-        let fallback_element = element_kind(&fallback_type);
-        let common = if same_kind(value_element, fallback_element) {
-            None
-        } else {
-            self.coalesce_common(node, value, fallback)?
-        };
-        if let Some(sides) = common {
-            (value, fallback) = sides;
-        } else if !same_kind(value_element, fallback_element) {
-            let to_fallback = self
-                .type_catalog
-                .implicit_conversion(value_element, fallback_element);
-            let to_value = self
-                .type_catalog
-                .implicit_conversion(fallback_element, value_element);
-            match (to_fallback, to_value) {
-                (Some(_), Some(_)) => {
-                    return Err(annotation_error(
-                        "'??' is ambiguous for these types: each side converts to the other",
-                        node.span,
-                    ));
-                }
-                (Some(conversion), None) => {
-                    value = self.cast(value, &conversion, node.value.span());
-                }
-                (None, Some(conversion)) => {
-                    fallback = self.cast(fallback, &conversion, node.fallback.span());
-                }
-                (None, None) => return Err(mismatch()),
+        // The element: the same on both sides, or both converted to their
+        // common type.
+        let element_type = |ty: &NqlType| NqlType::new(element_kind(ty).clone(), false);
+        if !same_kind(element_kind(&value_type), element_kind(&fallback_type)) {
+            // A constant fallback takes the value's type.
+            if let Some(target) = element_kind(&value_type).as_primitive() {
+                fallback = self.retype_constant(fallback, target, node.fallback.span())?;
             }
+            let sides = [element_type(&value_type), element_type(self.ty(fallback))];
+            let Some(common) = unified(&sides, Minted::Literal) else {
+                let [a, b] = sides.map(|side| side.kind.as_primitive().cloned());
+                return Err(match (a, b) {
+                    (Some(a), Some(b)) if !(is_reference(&a) && is_reference(&b)) => {
+                        annotation_error(
+                            format!(
+                                "{} and {} have no common type; cast one of them",
+                                a.qualified_name(),
+                                b.qualified_name()
+                            ),
+                            node.fallback.span(),
+                        )
+                    }
+                    _ => mismatch(),
+                });
+            };
+            value = self.coerce(value, &common, depth, node.value.span());
+            fallback = self.coerce(fallback, &common, depth, node.fallback.span());
         }
+        let value_type = self.ty(value).clone();
 
         // The fallback, one value per row of `K`, lifted to each value
         // resolved.
@@ -1008,7 +1003,7 @@ impl<'a> Builder<'a> {
 
         // The elements' types past `K` have a common type.
         let context = scope.context().cardinality();
-        self.common_elements(node, context.len(), &mut elements)?;
+        self.common_elements(node, context, &mut elements)?;
         let element_types: Vec<NqlType> = elements
             .iter()
             .map(|element| relative_field_type(self.ty(*element), context))
@@ -1133,7 +1128,7 @@ impl<'a> Builder<'a> {
         if !matches!(constant, Constant::Number { point: true, .. }) {
             return None;
         }
-        let found = retyped(&constant, target_element).ok().flatten()?;
+        let found = retyped(&constant, target_element, false).ok().flatten()?;
         (found.0 == *target_element).then_some(found)
     }
 
@@ -1176,7 +1171,9 @@ impl<'a> Builder<'a> {
         other: &PrimitiveType,
         span: Span,
     ) -> Result<NodeId, NqlError> {
-        if element_kind(self.ty(node)).is_primitive(other) {
+        // The reference's numbers convert as declared.
+        let numeric = matches!(other.qualified_name(), "int" | "float");
+        if numeric || element_kind(self.ty(node)).is_primitive(other) {
             return Ok(node);
         }
         let Some(constant) = constant_of(&self.plan, node) else {
@@ -1184,124 +1181,109 @@ impl<'a> Builder<'a> {
         };
         let rows = constant_rows(&self.plan, node);
         let retyped =
-            retyped(&constant, other).map_err(|message| annotation_error(message, span))?;
+            retyped(&constant, other, true).map_err(|message| annotation_error(message, span))?;
         Ok(match retyped {
             Some((ty, value)) => self.constant(value, ty, rows, span),
             None => node,
         })
     }
 
-    /// The two sides of `??` at one element type, where they are two
-    /// primitives that are not both the reference's with a declared
-    /// conversion between them; None where the reference's rule applies. A
-    /// constant fallback takes the value's type.
-    fn coalesce_common(
-        &mut self,
-        node: &ast::Coalesce,
-        value: NodeId,
-        fallback: NodeId,
-    ) -> Result<Option<(NodeId, NodeId)>, NqlError> {
-        let value_element = element_kind(self.ty(value)).clone();
-        let fallback_element = element_kind(self.ty(fallback)).clone();
-        let (Some(a), Some(b)) = (
-            value_element.as_primitive(),
-            fallback_element.as_primitive(),
-        ) else {
-            return Ok(None);
-        };
-        let reference = is_reference(a) && is_reference(b);
-        let declared = self
-            .type_catalog
-            .implicit_conversion(&value_element, &fallback_element)
-            .is_some()
-            || self
-                .type_catalog
-                .implicit_conversion(&fallback_element, &value_element)
-                .is_some();
-        if reference && declared {
-            return Ok(None);
-        }
-        let span = node.fallback.span();
-        let fallback = self.retype_constant(fallback, a, span)?;
-        let fallback_element = element_kind(self.ty(fallback)).clone();
-        let b = fallback_element.as_primitive().expect("a primitive");
-        let Some(common) = common_primitive(&[a, b]) else {
-            if reference {
-                return Ok(None);
-            }
-            return Err(annotation_error(
-                format!(
-                    "{} and {} have no common type; cast one of them",
-                    a.qualified_name(),
-                    b.qualified_name()
-                ),
-                node.fallback.span(),
-            ));
-        };
-        let value = self.cast_to(value, &common, node.value.span());
-        let fallback = self.cast_to(fallback, &common, span);
-        Ok(Some((value, fallback)))
-    }
-
-    /// The elements of a list literal at one primitive type, where they are
-    /// scalars of several types, not all the reference's: constants take the
-    /// others' type, then all convert to the common one.
+    /// The elements of a list literal at their one common type (`unified`):
+    /// constants take the others' type, then all convert to it.
     fn common_elements(
         &mut self,
         node: &ast::ListLiteral,
-        context_depth: usize,
+        context: &[Axis],
         elements: &mut [NodeId],
     ) -> Result<(), NqlError> {
-        let primitives = |builder: &Builder, elements: &[NodeId]| -> Option<Vec<PrimitiveType>> {
+        let types = |builder: &Builder, elements: &[NodeId]| -> Vec<NqlType> {
             elements
                 .iter()
-                .map(|element| {
-                    let ty = builder.ty(*element);
-                    if list_depth(ty) != context_depth {
-                        return None;
-                    }
-                    element_kind(ty).as_primitive().cloned()
-                })
+                .map(|element| relative_field_type(builder.ty(*element), context))
                 .collect()
         };
-        let Some(types) = primitives(self, elements) else {
-            return Ok(());
-        };
-        let alike = types.iter().all(|t| *t == types[0]);
-        let reference = types.iter().all(is_reference);
-        if alike || reference {
+        let before = types(self, elements);
+        if common_type(&before, Minted::Literal).is_some() {
             return Ok(());
         }
-        let others: Vec<&PrimitiveType> = elements
+        let others: Vec<NqlType> = elements
             .iter()
-            .zip(&types)
+            .zip(&before)
             .filter(|(element, _)| constant_of(&self.plan, **element).is_none())
-            .map(|(_, ty)| ty)
+            .map(|(_, ty)| ty.clone())
             .collect();
         // Constants alone, or others without a common type, leave the
         // constants as they are.
-        if let Some(target) = common_primitive(&others).filter(|_| !others.is_empty()) {
+        let target = (!others.is_empty())
+            .then(|| unified(&others, Minted::Literal))
+            .flatten();
+        if let Some(target) = target.and_then(|t| t.kind.as_primitive().cloned()) {
             for (element, ast) in elements.iter_mut().zip(&node.elements) {
                 *element = self.retype_constant(*element, &target, ast.span())?;
             }
         }
-        let types = primitives(self, elements).expect("still scalars");
-        let types: Vec<&PrimitiveType> = types.iter().collect();
-        let Some(common) = common_primitive(&types) else {
-            let mut names: Vec<&str> = types.iter().map(|t| t.qualified_name()).collect();
+        let after = types(self, elements);
+        let Some(common) = unified(&after, Minted::Literal) else {
+            let mut names: Vec<&str> = after
+                .iter()
+                .filter_map(|ty| ty.kind.as_primitive())
+                .map(PrimitiveType::qualified_name)
+                .collect();
+            let primitives = names.len() == after.len();
+            let reference = after
+                .iter()
+                .filter_map(|ty| ty.kind.as_primitive())
+                .all(is_reference);
             names.dedup();
-            return Err(annotation_error(
+            let message = if primitives && !reference {
                 format!(
                     "{} have no common type; cast one of them",
                     names.join(" and ")
-                ),
-                node.span,
-            ));
+                )
+            } else {
+                "the list literal's elements have different types".to_string()
+            };
+            return Err(annotation_error(message, node.span));
         };
         for (element, ast) in elements.iter_mut().zip(&node.elements) {
-            *element = self.cast_to(*element, &common, ast.span());
+            let ty = relative_field_type(self.ty(*element), context);
+            if !same_type_with(&ty, &common, false, false) {
+                *element = self.coerce(*element, &common, context.len(), ast.span());
+            }
         }
         Ok(())
+    }
+
+    /// `node`, converted where its type past the first `depth` axes is not
+    /// `common`'s under its list levels: a primitive by its conversion, a
+    /// struct field by field.
+    fn coerce(&mut self, node: NodeId, common: &NqlType, depth: usize, span: Span) -> NodeId {
+        let ty = self.ty(node);
+        let source = strip(ty, depth).clone();
+        let element = element_of(common).clone();
+        let target = with_element(&source, &element);
+        if same_type_with(&source, &target, true, true) {
+            return node;
+        }
+        if let (Some(_), Some(target)) = (
+            element_kind(&source).as_primitive(),
+            element_kind(&target).as_primitive(),
+        ) {
+            return self.cast_to(node, target, span);
+        }
+        let axes = cardinality_of(ty);
+        let output_type = wrap(target, &axes[..depth]);
+        let cast = self.add_node(
+            NodeKind::Cast {
+                operand: node,
+                conversion: None,
+                cast_if: false,
+                depth,
+            },
+            output_type,
+        );
+        self.set_span(cast, span);
+        cast
     }
 
     /// `operand` converted by `conversion`, an implicit cast whose source is
@@ -1436,6 +1418,7 @@ impl<'a> Builder<'a> {
             scope,
             span,
             function_spans: HashMap::new(),
+            trial: None,
         };
         let result = match function.build(&mut call) {
             Ok(result) => result,
@@ -1775,6 +1758,8 @@ struct BuilderCall<'c, 'a> {
     given: HashMap<String, &'c Expression>,
     scope: &'c Scope,
     span: Span,
+    /// What `trial` kept for `undo`.
+    trial: Option<Checkpoint>,
     /// Per argument applied so far, the span of the field that produced each
     /// output field.
     function_spans: HashMap<String, HashMap<String, Span>>,
@@ -1831,6 +1816,20 @@ impl Call for BuilderCall<'_, '_> {
         span: Span,
     ) -> NodeId {
         self.builder.constant(value, ty, rows, span)
+    }
+
+    fn coerce(&mut self, node: NodeId, target: &NqlType, span: Span) -> NodeId {
+        let depth = self.scope.context().cardinality().len();
+        self.builder.coerce(node, target, depth, span)
+    }
+
+    fn trial(&mut self) {
+        self.trial = Some(self.builder.checkpoint());
+    }
+
+    fn undo(&mut self) {
+        let checkpoint = self.trial.take().expect("a trial");
+        self.builder.restore(checkpoint);
     }
 
     fn cast(&mut self, operand: NodeId, conversion: &Conversion, span: Span) -> NodeId {

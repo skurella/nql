@@ -47,7 +47,7 @@ fn is_bool(ty: &PrimitiveType) -> bool {
 }
 
 fn is_ordered(ty: &PrimitiveType) -> bool {
-    is_number(ty) || is_text(ty) || is_time(ty)
+    is_number(ty) || is_text(ty) || is_time(ty) || is_bool(ty)
 }
 
 // --- Values ----------------------------------------------------------------------
@@ -278,6 +278,10 @@ fn comparison(
             false => Underived::NotTaken,
         });
     }
+    // A date, a naive and a zoned timestamp are compared after a cast.
+    if is_time(a) && is_time(b) && common_primitive(&[a, b]).is_none() {
+        return Err(Underived::NoCommonType);
+    }
     let order = order_between(a, b);
     let kernel = Kernel::new(move |operands: &[&Value]| {
         let (a, b) = (operands[0], operands[1]);
@@ -299,9 +303,9 @@ fn equatable(a: &PrimitiveType, b: &PrimitiveType) -> bool {
     family || one
 }
 
-/// `< <= > >=` take two numbers, texts or times.
+/// `< <= > >=` take two numbers, texts, times or bools.
 fn comparable(a: &PrimitiveType, b: &PrimitiveType) -> bool {
-    [is_number, is_text, is_time]
+    [is_number, is_text, is_time, is_bool]
         .iter()
         .any(|of| of(a) && of(b))
 }

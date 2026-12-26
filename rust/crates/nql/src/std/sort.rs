@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use crate::error::{singleton_message, ErrorKind, NqlError};
+use crate::plan::derive::unified;
 use crate::plan::direction::descending;
 use crate::plan::functions::{is_opaque, no_order, Call, Doc, Function, Parameter, PassedBy};
 use crate::plan::node::{NodeId, NodeKind};
@@ -13,8 +14,8 @@ use crate::syntax::span::Span;
 use crate::types::cardinality::{Alignment, Axis, Cardinality, Minted};
 use crate::types::element::{Kind, PrimitiveType};
 use crate::types::ty::{
-    cardinality_of, common_type, element_of, list_depth, relative_field_type, strip,
-    struct_element, wrap, NqlType,
+    cardinality_of, common_type, element_of, list_depth, relative_field_type, same_type_with,
+    strip, struct_element, wrap, NqlType,
 };
 
 fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {
@@ -342,6 +343,16 @@ impl Function for UnionFunction {
         let name = if self.all { "union_all" } else { "union" };
         let (a, context) = list_argument(call, name, "a")?;
         let (b, _) = list_argument(call, name, "b")?;
+        let types = [a, b].map(|node| relative_field_type(call.plan().ty(node), &context));
+        // Both lists at their one common type.
+        let (mut a, mut b) = (a, b);
+        if let Some(common) = unified(&types, Minted::Rows) {
+            for (node, ty) in [&mut a, &mut b].into_iter().zip(&types) {
+                if !same_type_with(ty, &common, false, false) {
+                    *node = call.coerce(*node, &common, call.span());
+                }
+            }
+        }
         let types = [a, b].map(|node| relative_field_type(call.plan().ty(node), &context));
         let Some(common) = common_type(&types, Minted::Rows) else {
             return Err(annotation_error(

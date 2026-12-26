@@ -28,7 +28,9 @@ use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::{post_order, slots};
 use crate::types::element::Kind;
 use crate::types::syntax::type_syntax;
-use crate::types::ty::{cardinality_of, list_depth, strip, struct_element, NqlType};
+use crate::types::ty::{
+    cardinality_of, element_kind, list_depth, same_kind, strip, struct_element, NqlType,
+};
 use crate::types::value::{Value, ValueKey};
 
 pub use json::format_result_json;
@@ -338,7 +340,14 @@ impl<'a> Executor<'a> {
                 depth,
             } => {
                 let target = strip(&node.output_type, *depth);
+                let source = strip(plan.ty(*operand), *depth);
+                // Without a conversion, structs may still take a common type.
+                let conforms =
+                    conversion.is_none() && !same_kind(element_kind(source), element_kind(target));
                 apply_per_row(*depth, &[child(*operand)], false, &mut |row| {
+                    if conforms {
+                        return conform(row[0], source, target);
+                    }
                     cast_whole(row[0], conversion.as_ref(), target, *cast_if)
                 })
             }
@@ -412,6 +421,34 @@ fn first_absent(value: &Value, target: &NqlType) -> Option<Value> {
             }
             _ => None,
         },
+    }
+}
+
+/// `value`, of `from`, as a value of the common type `to`: each primitive
+/// under its lists and structs converted to the one there.
+fn conform(value: &Value, from: &NqlType, to: &NqlType) -> Value {
+    if matches!(value, Value::Null | Value::Error(_)) {
+        return value.clone();
+    }
+    match (value, &from.kind, &to.kind) {
+        (Value::List(items), Kind::List(from), Kind::List(to)) => Value::List(
+            items
+                .iter()
+                .map(|item| conform(item, &from.item, &to.item))
+                .collect(),
+        ),
+        (Value::Struct(values), Kind::Struct(from), Kind::Struct(to)) => Value::Struct(
+            values
+                .iter()
+                .zip(from.fields.iter().zip(&to.fields))
+                .map(|(value, (from, to))| conform(value, &from.ty, &to.ty))
+                .collect(),
+        ),
+        (_, Kind::Primitive(from), Kind::Primitive(to)) if from != to => {
+            let conversion = Conversion::derived(from, to).expect("a common type");
+            attempt(conversion.apply(value))
+        }
+        _ => value.clone(),
     }
 }
 

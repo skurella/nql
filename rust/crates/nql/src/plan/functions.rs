@@ -438,6 +438,17 @@ pub trait Call {
         span: Span,
     ) -> NodeId;
 
+    /// `node`, whose type past the context is to be `target`'s under its list
+    /// levels: converted where it is not (`derive::unified`); its source is
+    /// `span`.
+    fn coerce(&mut self, node: NodeId, target: &NqlType, span: Span) -> NodeId;
+
+    /// Starts a trial build, which `undo` forgets.
+    fn trial(&mut self);
+
+    /// Forgets all that was built since `trial`.
+    fn undo(&mut self);
+
     /// `operand` converted by `conversion`, a cast whose source is `span`.
     fn cast(&mut self, operand: NodeId, conversion: &Conversion, span: Span) -> NodeId;
 
@@ -718,7 +729,7 @@ impl ScalarFunction {
 fn retype_constants(
     call: &mut dyn Call,
     arguments: &mut [Argument],
-    texts: bool,
+    compared: bool,
 ) -> Result<(), NqlError> {
     for (index, other) in [(0, 1), (1, 0)] {
         let plan = call.plan();
@@ -739,14 +750,14 @@ fn retype_constants(
         let Some(constant) = constant_of(plan, arguments[index].node) else {
             continue;
         };
-        if !texts && matches!(constant, Constant::Text(_)) {
+        if !compared && matches!(constant, Constant::Text(_)) {
             continue;
         }
         let target = target.clone();
         let rows = constant_rows(plan, arguments[index].node);
         let span = arguments[index].span;
-        let retyped =
-            retyped(&constant, &target).map_err(|message| annotation_error(message, span))?;
+        let retyped = retyped(&constant, &target, compared)
+            .map_err(|message| annotation_error(message, span))?;
         if let Some((ty, value)) = retyped {
             arguments[index].node = call.literal(value, ty, rows, span);
             return Ok(());

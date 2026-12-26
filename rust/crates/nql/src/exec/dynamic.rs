@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::{apply_per_row, first_error};
 use crate::plan::dynamic::{is_dynamic, DynamicNode};
 use crate::plan::node::{NodeId, Plan};
-use crate::types::domain::{convert, shown, text_form, Domain};
+use crate::types::domain::{shown, text_form, Domain};
 use crate::types::element::Kind;
 use crate::types::syntax::cast_target_syntax;
 use crate::types::ty::{list_depth, strip, NqlType};
@@ -274,13 +274,9 @@ fn cast(
         _ if is_dynamic(target) && !matches!(target.kind, Kind::List(_)) => {
             Ok(to_dynamic(value, source))
         }
-        Kind::Primitive(primitive) => convert(
-            value,
-            &Domain::Dynamic,
-            primitive.domain(),
-            primitive.qualified_name(),
-        )
-        .map_err(|message| format!("{message}{}", at(path))),
+        Kind::Primitive(primitive) => primitive
+            .read(value, &Domain::Dynamic)
+            .map_err(|message| format!("{message}{}", at(path))),
         Kind::List(list) => {
             let Value::List(items) = value else {
                 return Err(failed(path));

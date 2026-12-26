@@ -6,10 +6,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::types::cardinality::{Alignment, Minted};
 use crate::types::decimal::Decimal;
 use crate::types::domain::{convert, holds, is_implicit, Domain};
-use crate::types::element::{PrimitiveType, BOOL_NAME, TYPE_NAME};
-use crate::types::ty::{element_kind, list_depth};
+use crate::types::element::{
+    FieldDef, Kind, ListType, PrimitiveType, StructType, BOOL_NAME, TYPE_NAME,
+};
+use crate::types::ty::{element_kind, list_depth, NqlType};
 use crate::types::value::{format_literal, Value};
 
 /// Whether `ty` is one of the reference's types, or `type`: those that the
@@ -61,6 +64,83 @@ pub fn common_primitive(types: &[&PrimitiveType]) -> Option<PrimitiveType> {
         .filter(|c| c.domain() == narrowest.domain())
         .min_by_key(|c| (c.package().is_some(), c.qualified_name()))
         .map(|c| (*c).clone())
+}
+
+/// The one type several types have, for `??`, list literals, `union` and
+/// `recurse` as for operators: lists item by item and structs field by field,
+/// with the same names in the same order, and primitives by
+/// `common_primitive`. It is optional at each level where one of them is, and
+/// every list has a fresh alignment minted as `origin`. None where there is
+/// none. `types` is not empty.
+pub fn unified(types: &[NqlType], origin: Minted) -> Option<NqlType> {
+    let kind = match &types[0].kind {
+        Kind::Primitive(first) => {
+            let primitives: Vec<&PrimitiveType> = types
+                .iter()
+                .map(|t| t.kind.as_primitive())
+                .collect::<Option<_>>()?;
+            if primitives.iter().all(|p| *p == first) {
+                Kind::Primitive(first.clone())
+            } else {
+                Kind::Primitive(common_primitive(&primitives)?)
+            }
+        }
+        Kind::List(_) => {
+            let items: Vec<NqlType> = types
+                .iter()
+                .map(|t| t.kind.as_list().map(|list| (*list.item).clone()))
+                .collect::<Option<_>>()?;
+            let item = unified(&items, origin)?;
+            Kind::List(ListType::new(Alignment::minted(origin), item))
+        }
+        Kind::Struct(first) => {
+            let structs: Vec<&StructType> = types
+                .iter()
+                .map(|t| t.kind.as_struct())
+                .collect::<Option<_>>()?;
+            let names = |s: &StructType| -> Vec<String> {
+                s.fields.iter().map(|f| f.name.clone()).collect()
+            };
+            if structs.iter().any(|other| names(other) != names(first)) {
+                return None;
+            }
+            let fields = (0..first.fields.len())
+                .map(|index| {
+                    let of_each: Vec<NqlType> =
+                        structs.iter().map(|s| s.fields[index].ty.clone()).collect();
+                    let ty = unified(&of_each, origin)?;
+                    Some(FieldDef::new(&first.fields[index].name, ty))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            // A record's name and links stay where every side has the same.
+            let mut common = StructType::new(fields);
+            if structs.iter().all(|other| first.shares_links(other)) {
+                common.name = first.name.clone();
+                common.links = first.links.clone();
+            }
+            Kind::Struct(common)
+        }
+    };
+    Some(NqlType {
+        kind,
+        optional: types.iter().any(|t| t.optional),
+    })
+}
+
+/// `ty` with what is under all its list levels of the kind `element` is, each
+/// level as optional as it was.
+pub fn with_element(ty: &NqlType, element: &NqlType) -> NqlType {
+    let kind = match &ty.kind {
+        Kind::List(list) => Kind::List(ListType::new(
+            list.alignment.clone(),
+            with_element(&list.item, element),
+        )),
+        _ => element.kind.clone(),
+    };
+    NqlType {
+        kind,
+        optional: ty.optional,
+    }
 }
 
 // --- Constants ---------------------------------------------------------------
@@ -175,11 +255,13 @@ pub fn constant_rows(plan: &Plan, node: NodeId) -> Option<(NodeId, usize)> {
 
 /// `constant` as a value of the type of what it meets, `other`, or of the type
 /// `other` widens to: the first that holds it exactly. None where neither
-/// does. A text must be the text form of a date, timestamp, one-of or opaque
+/// does. Where the constant is `compared` with it, rather than computed with,
+/// a literal with a point beside a 32-bit float rounds to the nearest one. A text must be the text form of a date, timestamp, one-of or opaque
 /// type that it meets: the error says that it is not.
 pub fn retyped(
     constant: &Constant,
     other: &PrimitiveType,
+    compared: bool,
 ) -> Result<Option<(PrimitiveType, Value)>, String> {
     for target in [other, other.widest()] {
         let domain = target.domain();
@@ -191,6 +273,11 @@ pub fn retyped(
             Constant::Number { point: true, .. } if matches!(domain, Domain::Integer { .. }) => {
                 None
             }
+            Constant::Number { value, point: true }
+                if compared && *domain == (Domain::Float { bits: 32 }) =>
+            {
+                Some(Value::Float(f64::from(value.to_f64() as f32)))
+            }
             Constant::Number { value, .. } => {
                 let number = Value::Decimal(*value);
                 holds(domain, &number)
@@ -200,7 +287,7 @@ pub fn retyped(
             Constant::Bool(b) => (*domain == Domain::Bool).then_some(Value::Bool(*b)),
             Constant::Text(text) => {
                 let written = Value::Text(text.clone());
-                let read = convert(&written, &Domain::text(), domain, target.qualified_name());
+                let read = target.read(&written, &Domain::text());
                 match domain {
                     Domain::Date
                     | Domain::Timestamp { .. }

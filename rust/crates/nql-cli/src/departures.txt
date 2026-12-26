@@ -114,3 +114,101 @@ plan:
   %2 = aggregate max %1 : text?
 result:
   "Katherine"
+=== one common-type rule, structs field by field (D32)
+query: r5 ?? {f: mark}
+type: {f: int?}
+plan:
+  %0 = scan "r5" : {f: int}?
+  %1 = cast %0 to struct{f: int?}? : {f: int?}?
+  %2 = scan "mark" : int?
+  %3 = struct {f: %2} : {f: int?}
+  %4 = coalesce %1 %3 : {f: int?}
+result:
+  {
+    "f": 5
+  }
+=== one common-type rule, structs field by field (D32)
+query: r5 ?? {f: 1.5}
+type: {f: float}
+plan:
+  %0 = scan "r5" : {f: int}?
+  %1 = cast %0 to struct{f: float}? : {f: float}?
+  %2 = literal 1.5 : float
+  %3 = struct {f: %2} : {f: float}
+  %4 = coalesce %1 %3 : {f: float}
+result:
+  {
+    "f": 5.0
+  }
+=== one common-type rule, structs field by field (D32)
+query: s_null ?? {g: mark, marks: xs}
+type: {g: int?, marks: int @ (B,)}
+plan:
+  %0 = scan "s_null" : {g: int?, marks: int @ (A,)}?
+  %1 = cast %0 to struct{g: int?, marks: list(int)}? : {g: int?, marks: int @ (B,)}?
+  %2 = scan "mark" : int?
+  %3 = scan "xs" : int @ (C,)
+  %4 = struct {g: %2, marks: %3} : {g: int?, marks: int @ (C,)}
+  %5 = cast %4 to struct{g: int?, marks: list(int)} : {g: int?, marks: int @ (B,)}
+  %6 = coalesce %1 %5 : {g: int?, marks: int @ (B,)}
+result:
+  {
+    "g": null,
+    "marks": [
+      1,
+      2,
+      3
+    ]
+  }
+=== one common-type rule, structs field by field (D32)
+query: [1, 2.5]
+type: float @ (A,)
+plan:
+  %0 = literal 1 : int
+  %1 = cast %0 to float : float
+  %2 = literal 2.5 : float
+  %3 = list_literal [%1, %2] depth 0 : float @ (A,)
+result:
+  [
+    1.0,
+    2.5
+  ]
+=== bools are ordered (D19)
+query: true < false
+type: bool
+plan:
+  %0 = literal true : bool
+  %1 = literal false : bool
+  %2 = function < (%0, %1) : bool
+result:
+  false
+=== bools are ordered (D19)
+query: min(students.{flag: cohort >= 2024}.flag)
+type: bool?
+plan:
+  %0 = scan "students" : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = literal 2024 : int
+  %3 = lift %2 to %0 zip_depth 0 depth 1 : int @ (A,)
+  %4 = function >= (%1, %3) : bool @ (A,)
+  %5 = struct {flag: %4} : {flag: bool} @ (A,)
+  %6 = projection %5 over %0 depth 1 : {flag: bool} @ (A,)
+  %7 = field_access %6 "flag" : bool @ (A,)
+  %8 = aggregate min %7 : bool?
+result:
+  false
+=== bools are ordered (D19)
+query: max(students.{flag: cohort >= 2024}.flag)
+type: bool?
+plan:
+  %0 = scan "students" : {name: text, cohort: int} @ (A,)
+  %1 = field_access %0 "cohort" : int @ (A,)
+  %2 = literal 2024 : int
+  %3 = lift %2 to %0 zip_depth 0 depth 1 : int @ (A,)
+  %4 = function >= (%1, %3) : bool @ (A,)
+  %5 = struct {flag: %4} : {flag: bool} @ (A,)
+  %6 = projection %5 over %0 depth 1 : {flag: bool} @ (A,)
+  %7 = field_access %6 "flag" : bool @ (A,)
+  %8 = aggregate max %7 : bool?
+result:
+  true
