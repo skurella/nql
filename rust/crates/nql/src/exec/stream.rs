@@ -160,7 +160,8 @@ fn acts_per_row(plan: &Plan, id: NodeId, depends: &HashSet<NodeId>) -> bool {
 }
 
 /// The result of a run, a batch of rows at a time: the root's rows where it is
-/// a list, and otherwise its one value. Ends after an error.
+/// a list (none for a list that is null), and otherwise its one value. Ends
+/// after an error.
 pub struct RowBatches<'a> {
     executor: Executor<'a>,
     plan: &'a Plan,
@@ -339,8 +340,11 @@ impl<'a> RowBatches<'a> {
                 Some(streaming) => Box::new(streaming),
                 None => {
                     let value = self.executor.execute(self.plan, self.root)?;
+                    // A list root that is null has no rows.
+                    let is_list = matches!(self.plan.ty(self.root).kind, Kind::List(_));
                     return Ok(match value {
-                        Value::List(rows) => (!rows.is_empty()).then_some(rows),
+                        Value::List(rows) if is_list => (!rows.is_empty()).then_some(rows),
+                        Value::Null if is_list => None,
                         value => Some(vec![value]),
                     });
                 }

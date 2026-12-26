@@ -1,5 +1,5 @@
 //! NQL: parser, planner, the in-memory executor, the package API and (with
-//! features) the standard catalogs and tooling.
+//! features) the standard catalogs, the session and tooling.
 
 pub mod error;
 pub mod exec;
@@ -12,5 +12,7 @@ pub mod types;
 #[cfg(feature = "std")]
 #[path = "std/mod.rs"]
 pub mod stdlib;
+#[cfg(feature = "std")]
+pub mod session;
 #[cfg(feature = "tooling")]
 pub mod tooling;

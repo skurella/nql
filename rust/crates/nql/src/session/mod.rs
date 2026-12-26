@@ -1,0 +1,320 @@
+//! A session: packages, the sources and names a user gave, and running queries
+//! over them.
+//!
+//! ```ignore
+//! let mut session = Session::new().with(nql_git::package());
+//! session.open_location(Some("repo"), ".", Options::new())?;
+//! let prepared = session.prepare("repo.commits.{sha, n: count(changes)}")?;
+//! let value = prepared.run()?;
+//! ```
+
+mod error;
+mod relate;
+mod schema;
+mod types;
+
+use std::path::Path;
+use std::sync::Arc;
+
+pub use error::{Error, ErrorKind};
+pub use schema::Schema;
+
+use error::session_error;
+use types::{SessionTypes, TypeText};
+
+use crate::exec::stream::RowBatches;
+use crate::exec::Executor;
+use crate::optimize::push_down;
+use crate::package::{Options, Package, Run, Source, Writer, Written};
+use crate::plan::builder::{Builder, Built};
+use crate::plan::catalog::SchemaCatalog;
+use crate::plan::format::{format_lqp_in, TypeFormatter};
+use crate::plan::functions::FunctionCatalog;
+use crate::syntax::parser::parse;
+use crate::types::element::PrimitiveType;
+use crate::types::ty::NqlType;
+use crate::types::value::Value;
+
+/// The name the input source has in the plan.
+const INPUT: &str = "it";
+
+pub struct Session {
+    packages: Vec<Arc<dyn Package>>,
+    catalog: Arc<SchemaCatalog>,
+    functions: Arc<FunctionCatalog>,
+    types: SessionTypes,
+    pushes_down: bool,
+}
+
+impl Default for Session {
+    fn default() -> Session {
+        Session::new()
+    }
+}
+
+impl Session {
+    /// The standard functions and types, and nothing to read.
+    pub fn new() -> Session {
+        Session {
+            packages: Vec::new(),
+            catalog: Arc::new(SchemaCatalog::new()),
+            functions: Arc::new(crate::stdlib::function_catalog()),
+            types: SessionTypes::new(),
+            pushes_down: true,
+        }
+    }
+
+    pub fn with(mut self, package: impl Package + 'static) -> Session {
+        self.types.add_package(&package);
+        self.packages.push(Arc::new(package));
+        self
+    }
+
+    /// Plans are run as built, with nothing pushed to readers.
+    pub fn without_pushdown(mut self) -> Session {
+        self.pushes_down = false;
+        self
+    }
+
+    pub fn packages(&self) -> &[Arc<dyn Package>] {
+        &self.packages
+    }
+
+    fn catalog_mut(&mut self) -> &mut SchemaCatalog {
+        Arc::make_mut(&mut self.catalog)
+    }
+
+    /// Opens a source of the package `package_name` as `name`.
+    pub fn open(&mut self, name: &str, package_name: &str, options: Options) -> Result<(), Error> {
+        let package = self
+            .packages
+            .iter()
+            .find(|p| p.manifest().name == package_name)
+            .ok_or_else(|| session_error(format!("no package {package_name:?}")))?;
+        let source = package.open(options)?;
+        self.bind(name, source);
+        Ok(())
+    }
+
+    /// The package for `location`: by its scheme, then its extension, then
+    /// what a package recognizes.
+    fn package_of(&self, location: &str) -> Result<String, Error> {
+        let scheme = location.split_once(':').map(|(scheme, _)| scheme);
+        let extension = Path::new(location).extension().and_then(|e| e.to_str());
+        let manifests: Vec<_> = self.packages.iter().map(|p| p.manifest()).collect();
+        let by_scheme = manifests
+            .iter()
+            .find(|m| scheme.is_some_and(|s| m.schemes.iter().any(|other| other == s)));
+        let by_extension = || {
+            manifests.iter().find(|m| {
+                extension.is_some_and(|e| {
+                    m.extensions.iter().any(|other| other.eq_ignore_ascii_case(e))
+                })
+            })
+        };
+        let recognized = || {
+            let package = self.packages.iter().find(|p| p.recognizes(location))?;
+            Some(package.manifest().name)
+        };
+        by_scheme
+            .or_else(by_extension)
+            .map(|m| m.name.clone())
+            .or_else(recognized)
+            .ok_or_else(|| session_error(format!("no package opens {location:?}")))
+    }
+
+    /// Opens `location` as `name`, or without one as the input.
+    pub fn open_location(
+        &mut self,
+        name: Option<&str>,
+        location: &str,
+        extra: Options,
+    ) -> Result<(), Error> {
+        let package = self.package_of(location)?;
+        let package = self
+            .packages
+            .iter()
+            .find(|p| p.manifest().name == package)
+            .expect("a package found by its location");
+        let mut options = extra;
+        options = options.with("location", location);
+        let source = package.open(options)?;
+        match name {
+            Some(name) => self.bind(name, source),
+            None => self.bind_input(source),
+        }
+        Ok(())
+    }
+
+    pub fn bind(&mut self, name: &str, source: Source) {
+        self.catalog_mut().register_source(name, source);
+    }
+
+    /// Makes `source` the input: `it`, and where it is one struct, its fields
+    /// and links as names too.
+    pub fn bind_input(&mut self, source: Source) {
+        self.bind(INPUT, source);
+        self.catalog_mut().set_input(INPUT);
+    }
+
+    /// Names a query: naming `name` is naming what it gives.
+    pub fn define(&mut self, name: &str, query_text: &str) -> Result<(), Error> {
+        let query = parse(query_text).map_err(|e| Error::of_query(e, query_text))?;
+        self.catalog_mut().register_query(name, query);
+        Ok(())
+    }
+
+    /// Gives a primitive type a bare name.
+    pub fn name_type(&mut self, name: &str, ty: PrimitiveType) {
+        self.types.add_alias(name, ty);
+    }
+
+    /// Adds the link `name` to the records `from` names, as `shop.orders` or
+    /// `repo.commit`: the rows of `to` whose fields equal theirs, `on` pairing
+    /// `(own field, field of to)`.
+    pub fn relate(
+        &mut self,
+        from: &str,
+        name: &str,
+        to: &str,
+        on: &[(&str, &str)],
+    ) -> Result<(), Error> {
+        relate::relate(self.catalog_mut(), from, name, to, on)
+    }
+
+    /// A type written as text: `list(postgres.numeric(10,2))?`.
+    pub fn parse_type(&self, text: &str) -> Result<NqlType, Error> {
+        TypeText {
+            text,
+            rest: text,
+            types: &self.types,
+            packages: &self.packages,
+        }
+        .whole()
+    }
+
+    fn build(&self, query: &str) -> Result<Built, Error> {
+        let error = |e| Error::of_query(e, query);
+        let ast = parse(query).map_err(error)?;
+        Builder::new(&self.catalog, &self.functions, &self.types)
+            .build(&ast)
+            .map_err(error)
+    }
+
+    /// Parses, types and plans `query`.
+    pub fn prepare(&self, query: &str) -> Result<Prepared, Error> {
+        let mut built = self.build(query)?;
+        if self.pushes_down {
+            push_down(&mut built.plan, built.root, &self.catalog);
+        }
+        Ok(Prepared {
+            catalog: self.catalog.clone(),
+            built,
+        })
+    }
+
+    /// Each root name with its type.
+    pub fn schema(&self) -> Schema {
+        let sources = self.catalog.names().iter().map(|name| {
+            let ty = self.catalog.get_type(name).expect("a source's name");
+            (name.clone(), Ok(ty.clone()))
+        });
+        let queries = self.catalog.query_names().into_iter().map(|name| {
+            let ty = self
+                .build(name)
+                .map(|built| built.plan.ty(built.root).clone())
+                .map_err(|error| error.message);
+            (name.to_string(), ty)
+        });
+        Schema {
+            roots: sources.chain(queries).collect(),
+        }
+    }
+}
+
+/// A query that is typed and planned, over the sources as they were.
+pub struct Prepared {
+    catalog: Arc<SchemaCatalog>,
+    built: Built,
+}
+
+impl Prepared {
+    pub fn ty(&self) -> &NqlType {
+        self.built.plan.ty(self.built.root)
+    }
+
+    /// The plan, with what each read asks of its reader.
+    pub fn explain(&self) -> String {
+        format_lqp_in(
+            &self.built.plan,
+            self.built.root,
+            &mut TypeFormatter::new(),
+            Some(&self.catalog),
+        )
+    }
+
+    fn executor(&self, run: Run) -> Executor<'_> {
+        Executor::new(&self.catalog).in_run(run)
+    }
+
+    pub fn run(&self) -> Result<Value, Error> {
+        self.run_in(Run::new())
+    }
+
+    /// `run` as part of `run`, which may be cancelled.
+    pub fn run_in(&self, run: Run) -> Result<Value, Error> {
+        Ok(self
+            .executor(run)
+            .execute(&self.built.plan, self.built.root)?)
+    }
+
+    /// The result's rows batch by batch: the root's rows where it is a list,
+    /// otherwise its one value. Ends after an error.
+    pub fn batches(&self) -> Batched<'_> {
+        self.batches_in(Run::new())
+    }
+
+    pub fn batches_in(&self, run: Run) -> Batched<'_> {
+        Batched(RowBatches::new(
+            self.executor(run),
+            &self.built.plan,
+            self.built.root,
+        ))
+    }
+
+    /// Writes the result. The writer is told the type before anything runs,
+    /// and aborted where the query or the writing fails.
+    pub fn write_to(&self, writer: &mut dyn Writer) -> Result<Written, Error> {
+        writer.begin(self.ty())?;
+        let written = self.write_batches(writer);
+        if written.is_err() {
+            writer.abort();
+        }
+        written
+    }
+
+    fn write_batches(&self, writer: &mut dyn Writer) -> Result<Written, Error> {
+        for rows in self.batches() {
+            writer.write(rows?)?;
+        }
+        Ok(writer.finish()?)
+    }
+}
+
+/// The batches of a run.
+pub struct Batched<'a>(RowBatches<'a>);
+
+impl Batched<'_> {
+    /// Whether the plan runs batch by batch, holding one at a time.
+    pub fn streams(&self) -> bool {
+        self.0.streams()
+    }
+}
+
+impl Iterator for Batched<'_> {
+    type Item = Result<Vec<Value>, Error>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        Some(self.0.next()?.map_err(Error::from))
+    }
+}
