@@ -1,15 +1,52 @@
 # Packages spike
 
-The report of the packages spike: what was built, the numbered decisions for
-the owner to confirm, and what was found. The design is
-[PACKAGES_PLAN.md](PACKAGES_PLAN.md). The branch starts from the Rust spike
-([SPIKE.md](SPIKE.md)) and merges `explicit-casts` (763f9c6), and with it
-`main` at 421bec8.
+The report of the packages spike. The design is [PACKAGES_PLAN.md](PACKAGES_PLAN.md) with
+[PACKAGES_LANGUAGE.md](PACKAGES_LANGUAGE.md) and [PACKAGES_NQ.md](PACKAGES_NQ.md); how to write a
+package is in [PACKAGE_AUTHORS.md](PACKAGE_AUTHORS.md) and the tutorial
+[Write a package](guide/tutorials/write-a-package.md). The branch starts from the Rust spike
+([SPIKE.md](SPIKE.md)) and merges `explicit-casts` (763f9c6), and with it `main` at 421bec8.
+
+## In short
+
+- **`nq` queries a git repository, SQLite, Postgres, JSON, NDJSON, CSV, Parquet, Arrow and the file
+  system,** several in one query, and writes to all of them but git and the file system. Relations are
+  fields: no query needs a join that a foreign key already describes.
+- **The package API is one interface for data, `Reader`: given keys, give rows.** A type's links
+  (`commit.parents`, `orders.customer`) are readers too, read only where a query names them and for all
+  rows at once. A package for a new source is one file ([`nql-fs`](crates/nql-fs/src/lib.rs)).
+- **Types say what they hold and how it is stored,** and conversions between packages follow. No package
+  knows another, and `numeric` to `u64` has to be written.
+- **The same API serves the later goals:** pushdown to SQL is built and tested against evaluation in
+  memory; DataFusion fits behind it unchanged; files stream; psql and psycopg can send NQL to
+  `nq serve`.
+- **The language needed changes,** most of all that filters and aggregates skip null. They are listed
+  under [Recommended language changes](#recommended-language-changes).
+
+## A tour
+
+From `rust/`, `cargo build --release -p nq` and put `target/release` in `PATH`; then, in
+`rust/examples`, `./make-project.sh` and `sqlite3 shop.db < shop.sql`.
+
+```sh
+nq 'commits[:5].{short, summary, files: count(changes)}' ../..
+nq 'sort(group(flatten(commits.changes), by: {path}, into: {n: count(it)}), by: desc(n))[:10]' ../.. -t table
+nq schema shop.db
+nq 'customers.{name, spent: sum(flatten(orders.order_items.(quantity * product.price)))}' shop.db
+nq explain 'orders[status = "paid"].{id, who: customer.name}' shop.db
+nq 'it[level::text = "error"].{ts, msg}' app.ndjson
+nq 'group(it, by: {region}, into: {units: sum(units)})' sales.parquet -o by_region.csv
+nq 'recurse(it, f => f.entries)[extension = "rs"].path' fs:../crates/nq
+nq 'releases'                                       # a query named in nq.yaml, over git and JSON
+nq serve shop.db --listen 127.0.0.1:5433 &          # then: psql -h localhost -p 5433 -c 'customers.{name}'
+```
+
+The Docs and Tutorials pages of the site (`rust/guide/`) go through all of it; a test runs every
+example.
 
 ## Decisions
 
-Each records what was open, the options, the choice and why, and what depends
-on it. None is the owner's yet.
+For the owner to confirm, one by one. Each records what was open, the options, the choice and
+why. Only D12 is the owner's own.
 
 **D1. How a package gives data.** Options: a table scan API with a method per
 operator (DataFusion, Trino); a lazy value per row (an object that loads its
