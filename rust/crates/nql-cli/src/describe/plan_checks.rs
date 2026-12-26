@@ -13,8 +13,7 @@ use nql::plan::slots::slots;
 use nql::tooling::plan_graph;
 use nql::types::alignments::{alignments_of, first_lists};
 use nql::types::cardinality::{Alignment, Minted, Origin};
-use nql::types::element::Element;
-use nql::types::ty::relative_field_type;
+use nql::types::ty::{cardinality_of, element_kind, relative_field_type};
 
 /// Run every check on `built`, which was built from `source`.
 pub fn check_plan(source: &str, built: &Built) -> Result<(), String> {
@@ -52,7 +51,17 @@ fn check_graph_matches_text_plan(built: &Built) -> Result<(), String> {
         let id = node["id"].as_u64().expect("id");
         let (head, type_text) = line.rsplit_once(" : ").expect("a line has a type");
         let (_, expression) = head.split_once(" = ").expect("a line has an expression");
-        let kind = expression.split(' ').next().expect("a kind");
+        let mut kind = expression.split(' ').next().expect("a kind");
+        // The text spells a `cast_if` cast `cast?`; the graph says `cast` with
+        // `cast_if`.
+        if kind == "cast?" {
+            if node["cast_if"].as_bool() != Some(true) {
+                return Err(format!("graph node {id} is a `cast?` without cast_if"));
+            }
+            kind = "cast";
+        } else if kind == "cast" && node["cast_if"].as_bool() != Some(false) {
+            return Err(format!("graph node {id} is a `cast` with cast_if"));
+        }
         if node["kind"].as_str() != Some(kind) || node["type"].as_str() != Some(type_text) {
             return Err(format!(
                 "graph node {id} is {} : {} but the text plan says {kind} : {type_text}",
@@ -198,46 +207,46 @@ fn check_every_minted_alignment_is_introduced_by_exactly_one_node(
 /// The alignments `node` mints, and what it mints each as.
 fn minted_by(plan: &Plan, id: NodeId) -> Vec<(Alignment, Minted)> {
     let output_type = plan.ty(id);
+    let output_cardinality = cardinality_of(output_type);
     match plan.kind(id) {
         NodeKind::Filter { predicate, .. } => {
             // The filtered axis is the predicate's last.
-            let filtered = plan.ty(*predicate).cardinality.len() - 1;
+            let filtered = cardinality_of(plan.ty(*predicate)).len() - 1;
             vec![(
-                output_type.cardinality[filtered].alignment.clone(),
+                output_cardinality[filtered].alignment.clone(),
                 Minted::Rows,
             )]
         }
         NodeKind::Flatten { .. } => {
-            let last = output_type.cardinality.last().expect("a flatten is a list");
+            let last = output_cardinality.last().expect("a flatten is a list");
             vec![(last.alignment.clone(), Minted::Rows)]
         }
         NodeKind::ListLiteral { depth, .. } => {
             // Every axis past the context, those inside struct fields included.
-            let past_context = relative_field_type(output_type, &output_type.cardinality[..*depth]);
+            let past_context = relative_field_type(output_type, &output_cardinality[..*depth]);
             alignments_of(&past_context)
                 .into_iter()
                 .map(|alignment| (alignment, Minted::Literal))
                 .collect()
         }
         NodeKind::GroupBy { .. } => {
-            let Element::Struct(group_struct) = &output_type.element else {
-                panic!("a group's element is a struct");
-            };
+            let group_struct = element_kind(output_type)
+                .as_struct()
+                .expect("a group's element is a struct");
             let value_type = &group_struct.get_field("value").ty;
-            let groups = output_type.cardinality.last().expect("a group is a list");
+            let groups = output_cardinality.last().expect("a group is a list");
             vec![
                 (groups.alignment.clone(), Minted::Groups),
-                (value_type.cardinality[0].alignment.clone(), Minted::Value),
+                (cardinality_of(value_type)[0].alignment.clone(), Minted::Value),
             ]
         }
         NodeKind::Aggregate { .. } => {
             // The first list on each path into its result, each alignment once.
             let depth = plan.context_depth(id);
-            let output_per_row =
-                relative_field_type(output_type, &output_type.cardinality[..depth]);
+            let output_per_row = relative_field_type(output_type, &output_cardinality[..depth]);
             let mut picked: Vec<Alignment> = Vec::new();
             for first in first_lists(&output_per_row) {
-                let alignment = first.cardinality[0].alignment.clone();
+                let alignment = cardinality_of(&first)[0].alignment.clone();
                 if !picked.contains(&alignment) {
                     picked.push(alignment);
                 }

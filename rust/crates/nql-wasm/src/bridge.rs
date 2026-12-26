@@ -18,7 +18,7 @@ use nql::syntax::error_format::format_snippet;
 use nql::syntax::parser::parse;
 use nql::syntax::span::Span;
 use nql::tooling::{describe_schema, describe_type, plan_graph, typed_spans};
-use nql::types::element::Element;
+use nql::types::element::Kind;
 use nql::types::ty::NqlType;
 use nql::types::value::Value;
 use serde_json::Value as Json;
@@ -165,7 +165,7 @@ impl Bridge {
         let result_type = built.plan.ty(built.root);
         object([
             ("ok", Data::Bool(true)),
-            ("result", value_data(&value, result_type, 0)),
+            ("result", value_data(&value, result_type)),
             ("plan", Data::Text(plan)),
         ])
     }
@@ -252,36 +252,30 @@ fn from_json(json: &Json) -> Data {
     }
 }
 
-/// The value `value` has at `level` of `ty`, as data: a list for each axis
-/// from `level` on, then the element. Iterative over nothing: the depth is
-/// the type's, which the parser limits.
-fn value_data(value: &Value, ty: &NqlType, level: usize) -> Data {
-    if level < ty.cardinality.len() {
-        return match value {
-            Value::Null => Data::Null,
-            Value::List(items) => Data::List(
-                items
-                    .iter()
-                    .map(|item| value_data(item, ty, level + 1))
-                    .collect(),
-            ),
-            other => panic!("expected a list at level {level}, got {other:?}"),
-        };
-    }
-    match (value, &ty.element) {
+/// `value`, of type `ty`, as data. The depth is the type's, which the parser
+/// limits. A type is its text, as `to_json_value` writes it.
+fn value_data(value: &Value, ty: &NqlType) -> Data {
+    match (value, &ty.kind) {
         (Value::Null, _) => Data::Null,
-        (Value::Struct(values), Element::Struct(struct_type)) => Data::Object(
+        (Value::List(items), Kind::List(list)) => Data::List(
+            items
+                .iter()
+                .map(|item| value_data(item, &list.item))
+                .collect(),
+        ),
+        (Value::Struct(values), Kind::Struct(struct_type)) => Data::Object(
             struct_type
                 .fields
                 .iter()
                 .zip(values)
-                .map(|(field, value)| (field.name.clone(), value_data(value, &field.ty, 0)))
+                .map(|(field, value)| (field.name.clone(), value_data(value, &field.ty)))
                 .collect(),
         ),
         (Value::Bool(b), _) => Data::Bool(*b),
         (Value::Int(n), _) => Data::Int(*n),
         (Value::Float(x), _) => Data::Float(*x),
         (Value::Text(text), _) => Data::Text(text.to_string()),
+        (Value::Type(t), _) => Data::Text(t.to_string()),
         (other, _) => panic!("cannot write {other:?} as a result"),
     }
 }

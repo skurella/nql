@@ -34,9 +34,9 @@ use nql::syntax::error_format::format_error;
 use nql::syntax::parser::parse;
 use nql::syntax::pychar::py_repr_str;
 use nql::tooling::{plan_graph, typed_spans};
-use nql::types::element::Element;
+use nql::types::element::Kind;
 use nql::types::ty::NqlType;
-use nql::types::value::{format_float, Value};
+use nql::types::value::{format_float, TypeKind, TypeValue, Value};
 use serde_json::Value as Json;
 
 use crate::describe::{catalogs, functions, types};
@@ -326,31 +326,24 @@ pub fn outcome(catalog_name: &str, query: &str) -> Json {
 /// a list a list, `None`, `True`, `False`, floats by `repr`, text by `repr`.
 pub fn py_repr(value: &Value, ty: &NqlType) -> String {
     let mut out = String::new();
-    write_repr(&mut out, value, ty, 0);
+    write_repr(&mut out, value, ty);
     out
 }
 
-fn write_repr(out: &mut String, value: &Value, ty: &NqlType, level: usize) {
-    if level < ty.cardinality.len() {
-        match value {
-            Value::Null => out.push_str("None"),
-            Value::List(items) => {
-                out.push('[');
-                for (index, item) in items.iter().enumerate() {
-                    if index > 0 {
-                        out.push_str(", ");
-                    }
-                    write_repr(out, item, ty, level + 1);
-                }
-                out.push(']');
-            }
-            other => panic!("expected a list at level {level}, got {other:?}"),
-        }
-        return;
-    }
-    match (value, &ty.element) {
+fn write_repr(out: &mut String, value: &Value, ty: &NqlType) {
+    match (value, &ty.kind) {
         (Value::Null, _) => out.push_str("None"),
-        (Value::Struct(values), Element::Struct(struct_type)) => {
+        (Value::List(items), Kind::List(list)) => {
+            out.push('[');
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    out.push_str(", ");
+                }
+                write_repr(out, item, &list.item);
+            }
+            out.push(']');
+        }
+        (Value::Struct(values), Kind::Struct(struct_type)) => {
             out.push('{');
             for (index, (field, value)) in struct_type.fields.iter().zip(values).enumerate() {
                 if index > 0 {
@@ -358,7 +351,7 @@ fn write_repr(out: &mut String, value: &Value, ty: &NqlType, level: usize) {
                 }
                 out.push_str(&py_repr_str(&field.name));
                 out.push_str(": ");
-                write_repr(out, value, &field.ty, 0);
+                write_repr(out, value, &field.ty);
             }
             out.push('}');
         }
@@ -368,8 +361,26 @@ fn write_repr(out: &mut String, value: &Value, ty: &NqlType, level: usize) {
         }
         (Value::Float(x), _) => out.push_str(&format_float(*x)),
         (Value::Text(text), _) => out.push_str(&py_repr_str(text)),
+        (Value::Type(t), _) => write_type_repr(out, t),
         (other, _) => panic!("cannot write {other:?} as a Python repr"),
     }
+}
+
+/// Python's `repr` of a `TypeValue`.
+fn write_type_repr(out: &mut String, value: &TypeValue) {
+    out.push_str("TypeValue(kind=");
+    match &value.kind {
+        TypeKind::Primitive(p) => {
+            let _ = write!(out, "PrimitiveType(name={})", py_repr_str(p.name()));
+        }
+        TypeKind::List(item) => {
+            out.push_str("ListKind(item=");
+            write_type_repr(out, item);
+            out.push(')');
+        }
+    }
+    let optional = if value.optional { "True" } else { "False" };
+    let _ = write!(out, ", optional={optional})");
 }
 
 /// Python's `json.dumps(value, sort_keys=True)`: keys sorted by code point at
