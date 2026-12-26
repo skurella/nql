@@ -103,12 +103,10 @@ $ nq explain --follow 'group(it, by: {level}).{level, n: count(value)}' 'app.ndj
 gives    rows that come, change and go
 keeps    grows with the number of `level`  a running total, for count(value)
          grows with the number of `level`  the groups' keys, for group(it, by: {level})
-final    never: 'it' has no event time, so that nothing says when no more of its rows come: give it event_time and lateness
 follows  it as rows are appended; no rows are kept
 $ nq explain --follow 'it[level = "error"].msg' 'app.ndjson?infer=true'
 gives    rows that only come
 keeps    nothing
-final    each row as it comes
 follows  it as rows are appended; no rows are kept
 ```
 
