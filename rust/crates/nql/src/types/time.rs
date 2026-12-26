@@ -281,7 +281,7 @@ impl Timestamp {
             return 0;
         }
         let mut digits = 9;
-        while nanos % 10 == 0 {
+        while nanos.is_multiple_of(10) {
             nanos /= 10;
             digits -= 1;
         }
@@ -370,5 +370,216 @@ impl Timestamp {
             out.push('Z');
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(text: &str) -> Timestamp {
+        Timestamp::parse(text).unwrap_or_else(|| panic!("{text}")).0
+    }
+
+    // Expected days and weekdays from python3 `datetime`.
+    #[test]
+    fn dates_match_python() {
+        for (days, text, weekday) in [
+            (0, "1970-01-01", 4),
+            (-1, "1969-12-31", 3),
+            (59, "1970-03-01", 7),
+            (365, "1971-01-01", 5),
+            (10957, "2000-01-01", 6),
+            (19023, "2022-01-31", 1),
+            (-25567, "1900-01-01", 1),
+            (-141428, "1582-10-14", 4),
+            (-719162, "0001-01-01", 1),
+            (2932896, "9999-12-31", 5),
+            (11016, "2000-02-29", 2),
+        ] {
+            assert_eq!(parse_date(text), Some(days), "{text}");
+            assert_eq!(format_date(days), text);
+            assert_eq!(Timestamp::from_date(days).weekday(), weekday, "{text}");
+        }
+    }
+
+    #[test]
+    fn civil_round_trip() {
+        let mut previous = None;
+        for days in (-800_000i64..800_000)
+            .step_by(13)
+            .chain(-800..800)
+            .chain([i64::from(i32::MIN), i64::from(i32::MAX)])
+        {
+            let (year, month, day) = civil_from_days(days);
+            assert!((1..=12).contains(&month));
+            assert!((1..=days_in_month(year, month)).contains(&day));
+            assert_eq!(days_from_civil(year, month, day), days);
+            let text = format_date(days as i32);
+            assert_eq!(parse_date(&text), Some(days as i32), "{text}");
+        }
+        // Consecutive days are consecutive dates.
+        for days in -150_000..-140_000 {
+            let date = civil_from_days(days);
+            if let Some(previous) = previous {
+                assert!(date > previous);
+                assert!(date.2 == 1 || date.2 == previous.2 + 1);
+            }
+            previous = Some(date);
+        }
+    }
+
+    #[test]
+    fn years_outside_four_digits() {
+        assert_eq!(format_date(-719_163), "0000-12-31");
+        assert_eq!(format_date(-719_529), "-0001-12-31");
+        assert_eq!(format_date(2_932_897), "+10000-01-01");
+        assert_eq!(parse_date("-0001-12-31"), Some(-719_529));
+        assert_eq!(parse_date("+10000-01-01"), Some(2_932_897));
+        for secs in [i64::MIN, i64::MAX] {
+            let t = Timestamp { secs, nanos: 1 };
+            let _ = (
+                t.format(true),
+                t.year(),
+                t.weekday(),
+                t.date(),
+                t.to_micros(),
+            );
+            for unit in [
+                TimeUnit::Year,
+                TimeUnit::Week,
+                TimeUnit::Day,
+                TimeUnit::Minute,
+            ] {
+                let _ = t.truncate(unit);
+            }
+        }
+        assert_eq!(parse_date("+999999999999-01-01"), None);
+        assert_eq!(Timestamp::parse("+999999999999-01-01T00:00"), None);
+    }
+
+    #[test]
+    fn bad_dates() {
+        for text in [
+            "",
+            "2026-1-31",
+            "26-01-31",
+            "2026-00-01",
+            "2026-13-01",
+            "2026-01-00",
+            "2026-02-29",
+            "1900-02-29",
+            "2026-04-31",
+            "2026-01-31 ",
+            "2026/01/31",
+            "12026-01-01",
+        ] {
+            assert_eq!(parse_date(text), None, "{text:?}");
+        }
+    }
+
+    // Seconds from python3 `datetime.fromisoformat`.
+    #[test]
+    fn timestamps_match_python() {
+        for (text, secs, micros, offset) in [
+            ("2026-01-31T10:20:30.123Z", 1_769_854_830, 123_000, Some(0)),
+            ("1969-12-31 23:59:59.999999", -1, 999_999, None),
+            ("2000-02-29T00:00:00+02:00", 951_775_200, 0, Some(7200)),
+            ("2000-02-29T00:00+0200", 951_775_200, 0, Some(7200)),
+            ("2000-02-29 00:00+02", 951_775_200, 0, Some(7200)),
+            ("1900-03-01T12:34-05:30", -2_203_826_160, 0, Some(-19_800)),
+            ("0001-01-01", -62_135_596_800, 0, None),
+            ("9999-12-31T23:59:59Z", 253_402_300_799, 0, Some(0)),
+        ] {
+            let expected = Timestamp {
+                secs,
+                nanos: micros * 1000,
+            };
+            assert_eq!(Timestamp::parse(text), Some((expected, offset)), "{text}");
+        }
+    }
+
+    #[test]
+    fn bad_timestamps() {
+        for text in [
+            "2026-01-31T",
+            "2026-01-31T10",
+            "2026-01-31T24:00",
+            "2026-01-31T10:60",
+            "2026-01-31T10:20:60",
+            "2026-01-31T10:20:30.",
+            "2026-01-31T10:20:30.1234567890",
+            "2026-01-31T10:20.5",
+            "2026-01-31t10:20",
+            "2026-01-31T10:20+2",
+            "2026-01-31T10:20+02:",
+            "2026-01-31T10:20+020",
+            "2026-01-31T10:20Z ",
+            "2026-01-31Z",
+        ] {
+            assert_eq!(Timestamp::parse(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn format_shows_only_the_digits_needed() {
+        assert_eq!(at("2026-01-31 10:20").format(false), "2026-01-31T10:20:00");
+        assert_eq!(
+            at("2026-01-31T10:20:30.100Z").format(true),
+            "2026-01-31T10:20:30.1Z"
+        );
+        assert_eq!(
+            at("2026-01-31T10:20:30.000000001+01").format(true),
+            "2026-01-31T09:20:30.000000001Z"
+        );
+        assert_eq!(at("2026-01-31T10:20:30.5").fraction_digits(), 1);
+    }
+
+    #[test]
+    fn units_since_the_epoch() {
+        let t = Timestamp::from_micros(-1);
+        assert_eq!((t.secs, t.nanos), (-1, 999_999_000));
+        assert_eq!(t.to_micros(), Some(-1));
+        assert_eq!(Timestamp::from_millis(1500), at("1970-01-01T00:00:01.5"));
+        assert_eq!(Timestamp::from_nanos(-1).nanos, 999_999_999);
+        assert_eq!(Timestamp::new(0, NANOS), None);
+        assert_eq!(
+            Timestamp {
+                secs: i64::MAX,
+                nanos: 0
+            }
+            .to_micros(),
+            None
+        );
+        assert_eq!(
+            at("2026-01-31").checked_add_seconds(86_401),
+            Some(at("2026-02-01T00:00:01"))
+        );
+        assert!(at("2026-01-01") < at("2026-01-01T00:00:00.001"));
+    }
+
+    #[test]
+    fn parts_and_truncation() {
+        let t = at("2026-08-20T13:45:56.789");
+        assert_eq!((t.year(), t.month(), t.day()), (2026, 8, 20));
+        assert_eq!((t.hour(), t.minute(), t.second()), (13, 45, 56));
+        assert_eq!(t.weekday(), 4);
+        for (unit, expected) in [
+            (TimeUnit::Year, "2026-01-01T00:00:00"),
+            (TimeUnit::Quarter, "2026-07-01T00:00:00"),
+            (TimeUnit::Month, "2026-08-01T00:00:00"),
+            (TimeUnit::Week, "2026-08-17T00:00:00"),
+            (TimeUnit::Day, "2026-08-20T00:00:00"),
+            (TimeUnit::Hour, "2026-08-20T13:00:00"),
+            (TimeUnit::Minute, "2026-08-20T13:45:00"),
+            (TimeUnit::Second, "2026-08-20T13:45:56"),
+        ] {
+            assert_eq!(t.truncate(unit).format(false), expected, "{unit:?}");
+        }
+        // Before 1970, truncation still goes back.
+        assert_eq!(
+            at("1969-12-31T23:59:59.5").truncate(TimeUnit::Hour),
+            at("1969-12-31T23:00")
+        );
     }
 }

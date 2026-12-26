@@ -560,7 +560,7 @@ impl FromStr for Decimal {
             if digits.len() as i64 - scale > 39 {
                 return Err(ParseDecimalError::Range);
             }
-            digits.extend(std::iter::repeat('0').take((-scale) as usize));
+            digits.extend(std::iter::repeat_n('0', (-scale) as usize));
             scale = 0;
         }
         let coefficient = signed_text(negative, &digits).ok_or(ParseDecimalError::Range)?;
@@ -628,5 +628,331 @@ impl PartialOrd for Decimal {
 impl Hash for Decimal {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.split().hash(state);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::domain::tests::Rng;
+    use std::collections::hash_map::DefaultHasher;
+
+    const MAX: &str = "170141183460469231731687303715884105727";
+    const MIN: &str = "-170141183460469231731687303715884105728";
+
+    fn d(text: &str) -> Decimal {
+        text.parse().unwrap_or_else(|e| panic!("{text}: {e}"))
+    }
+
+    fn shown(result: Option<Decimal>) -> Option<String> {
+        result.map(|d| d.to_string())
+    }
+
+    fn hash(d: Decimal) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        d.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    #[test]
+    fn parse_and_display() {
+        let e38 = format!("1{}", "0".repeat(38));
+        let tiny = format!("0.{}1", "0".repeat(37));
+        let zeros = format!("0.1{}", "0".repeat(60));
+        let shortened = format!("0.1{}", "0".repeat(37));
+        let cases: &[(&str, &str)] = &[
+            ("0", "0"),
+            ("-0", "0"),
+            ("-0.00", "0.00"),
+            ("+12.50", "12.50"),
+            ("007", "7"),
+            ("1.", "1"),
+            (".5", "0.5"),
+            ("-.05", "-0.05"),
+            ("1e3", "1000"),
+            ("1.5E+3", "1500"),
+            ("1.50e1", "15.0"),
+            ("15e-3", "0.015"),
+            ("1e38", &e38),
+            ("1e-38", &tiny),
+            ("0e-99", "0.00000000000000000000000000000000000000"),
+            ("0e99999999999999999999", "0"),
+            (&zeros, &shortened),
+            (MAX, MAX),
+            (MIN, MIN),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(d(text).to_string(), *expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn parse_errors() {
+        for text in [
+            "", "-", ".", "e3", "1e", "1e+", "1.2.3", " 1", "1 ", "--1", "+-1", "1_000", "0x1",
+            "inf", "nan", "١",
+        ] {
+            assert_eq!(
+                text.parse::<Decimal>(),
+                Err(ParseDecimalError::Syntax),
+                "{text:?}"
+            );
+        }
+        let over_max = "170141183460469231731687303715884105728";
+        let forty = "1".repeat(40);
+        for text in [over_max, &forty, "1e39", "1e-39", "1e99999999999999999999"] {
+            assert_eq!(
+                text.parse::<Decimal>(),
+                Err(ParseDecimalError::Range),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn compare_and_hash_by_value() {
+        let ordered = [
+            MIN, "-10", "-1.5", "-1.2", "-1", "-0.9", "-0.5", "0", "1e-38", "0.2", "1.5", "1.51",
+            "2", "1e38", MAX,
+        ];
+        for (i, a) in ordered.iter().enumerate() {
+            for (j, b) in ordered.iter().enumerate() {
+                assert_eq!(d(a).cmp(&d(b)), i.cmp(&j), "{a} {b}");
+            }
+        }
+        for (a, b) in [("1.5", "1.50"), ("0", "-0.000"), ("100", "100.00")] {
+            assert_eq!(d(a), d(b));
+            assert_eq!(hash(d(a)), hash(d(b)));
+        }
+    }
+
+    #[test]
+    fn conversions() {
+        assert_eq!(d("12.00").to_i128(), Some(12));
+        assert_eq!(d("-12").to_i128(), Some(-12));
+        assert_eq!(d("12.5").to_i128(), None);
+        assert_eq!(Decimal::from_i128(i128::MIN).to_string(), MIN);
+        assert_eq!(d("0.1").to_f64(), 0.1);
+        assert_eq!(d("9007199254740993").to_f64(), 9007199254740992.0);
+        assert_eq!(d("1.50").digits(), 3);
+        assert_eq!(d("0.001").digits(), 1);
+        assert_eq!(d("0").digits(), 1);
+        assert_eq!(Decimal::from_parts(15, 1), Some(d("1.5")));
+        assert_eq!(Decimal::from_parts(1, 39), None);
+        assert_eq!((d("-1.50").coefficient(), d("-1.50").scale()), (-150, 2));
+    }
+
+    // Expected strings come from python3 `decimal.Decimal(repr(x))`.
+    #[test]
+    fn from_f64_is_the_shortest_decimal() {
+        let cases: &[(f64, &str)] = &[
+            (0.1, "0.1"),
+            (0.30000000000000004, "0.30000000000000004"),
+            (0.3333333333333333, "0.3333333333333333"),
+            (1e22, "10000000000000000000000"),
+            (1e23, "100000000000000000000000"),
+            (9.223372036854776e18, "9223372036854776000"),
+            (123456.789, "123456.789"),
+            (1e-7, "0.0000001"),
+            (-2.5, "-2.5"),
+            (100.0, "100.0"),
+        ];
+        for (x, expected) in cases {
+            assert_eq!(shown(Decimal::from_f64(*x)).as_deref(), Some(*expected));
+        }
+        for x in [f64::NAN, f64::INFINITY, 1e39, 1e-39, 5e-324, f64::MAX] {
+            assert_eq!(Decimal::from_f64(x), None, "{x:e}");
+        }
+    }
+
+    #[test]
+    fn rescale_and_round() {
+        assert_eq!(shown(d("1.5").rescale(3)), Some("1.500".into()));
+        assert_eq!(shown(d("1.500").rescale(1)), Some("1.5".into()));
+        assert_eq!(shown(d("1.25").rescale(1)), None);
+        assert_eq!(shown(d(MAX).rescale(1)), None);
+        assert_eq!(shown(d("1").rescale(39)), None);
+        // decimal.quantize with ROUND_HALF_EVEN.
+        for (text, scale, expected) in [
+            ("1.25", 1, "1.2"),
+            ("1.35", 1, "1.4"),
+            ("-1.25", 1, "-1.2"),
+            ("-1.251", 1, "-1.3"),
+            ("2.5", 0, "2"),
+            ("3.5", 0, "4"),
+            ("0.004", 2, "0.00"),
+            ("9.995", 2, "10.00"),
+            ("1.5", 4, "1.5"),
+        ] {
+            assert_eq!(d(text).round(scale).to_string(), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn add_sub_mul() {
+        for (a, op, b, expected) in [
+            ("0.1", '+', "0.2", Some("0.3")),
+            ("1.50", '+', "-1.5", Some("0.00")),
+            ("-3", '+', "1.25", Some("-1.75")),
+            ("1", '-', "0.001", Some("0.999")),
+            ("-1", '-', "-3", Some("2")),
+            ("1.5", '*', "1.5", Some("2.25")),
+            ("-1.50", '*', "2", Some("-3.00")),
+            (MAX, '+', "1", None),
+            (MIN, '-', "1", None),
+            (MIN, '+', MAX, Some("-1")),
+            (
+                MAX,
+                '*',
+                "-1",
+                Some("-170141183460469231731687303715884105727"),
+            ),
+            (MIN, '*', "-1", None),
+            (MAX, '*', MAX, None),
+            ("1e-20", '*', "1e-20", None),
+            // Trailing zeros go where the result would not fit with them.
+            (
+                "1e20",
+                '+',
+                "0.0000000000000000000",
+                Some("100000000000000000000.000000000000000000"),
+            ),
+            (
+                "0.00000000000000000010",
+                '*',
+                "0.0000000000000000010",
+                Some("0.00000000000000000000000000000000000010"),
+            ),
+        ] {
+            let result = match op {
+                '+' => d(a).checked_add(&d(b)),
+                '-' => d(a).checked_sub(&d(b)),
+                _ => d(a).checked_mul(&d(b)),
+            };
+            assert_eq!(shown(result).as_deref(), expected, "{a} {op} {b}");
+        }
+        assert_eq!(shown(d(MIN).checked_neg()), None);
+        assert_eq!(shown(d("1.5").checked_neg()), Some("-1.5".into()));
+    }
+
+    // Python's `//` and `%` on integers, scaled; `rem` as `Decimal % Decimal`.
+    #[test]
+    fn floor_div_modulo_and_rem() {
+        for (a, b, quotient, modulo, rem) in [
+            ("7", "2", "3", "1", "1"),
+            ("-7", "2", "-4", "1", "-1"),
+            ("7", "-2", "-4", "-1", "1"),
+            ("-7", "-2", "3", "-1", "-1"),
+            ("6", "-2", "-3", "0", "0"),
+            ("7.5", "2", "3", "1.5", "1.5"),
+            ("-7.5", "2", "-4", "0.5", "-1.5"),
+            ("1", "0.3", "3", "0.1", "0.1"),
+            ("-1", "0.3", "-4", "0.2", "-0.1"),
+        ] {
+            let (a, b) = (d(a), d(b));
+            assert_eq!(shown(a.checked_floor_div(&b)).as_deref(), Some(quotient));
+            assert_eq!(shown(a.checked_modulo(&b)).as_deref(), Some(modulo));
+            assert_eq!(shown(a.checked_rem(&b)).as_deref(), Some(rem));
+        }
+        let zero = d("0.00");
+        assert_eq!(d("1").checked_floor_div(&zero), None);
+        assert_eq!(d("1").checked_modulo(&zero), None);
+        assert_eq!(d("1").checked_rem(&zero), None);
+        assert_eq!(d("1").checked_div(&zero), None);
+        assert_eq!(d(MIN).checked_floor_div(&d("-1")), None);
+    }
+
+    // Inexact quotients come from python3 `decimal` with prec=28; exact ones
+    // with more digits are kept whole; scales stop at 38.
+    #[test]
+    fn division() {
+        for (a, b, expected) in [
+            ("1", "4", "0.25"),
+            ("1.00", "2", "0.50"),
+            ("6", "3", "2"),
+            ("0.00", "3", "0.00"),
+            ("1", "3", "0.3333333333333333333333333333"),
+            ("2", "3", "0.6666666666666666666666666667"),
+            ("-2", "3", "-0.6666666666666666666666666667"),
+            ("1", "7", "0.1428571428571428571428571429"),
+            ("22", "7", "3.142857142857142857142857143"),
+            ("100", "0.3", "333.3333333333333333333333333"),
+            ("1e37", "3", "3333333333333333333333333333000000000"),
+            ("123456789.123456789", "-0.000007", "-17636684160493.827"),
+            ("10", "1.5", "6.666666666666666666666666667"),
+            ("1", "1024", "0.0009765625"),
+            ("1", "6", "0.1666666666666666666666666667"),
+            ("7.5", "0.25", "30"),
+            (
+                "99999999999999999999999999999",
+                "1",
+                "99999999999999999999999999999",
+            ),
+            (MAX, "1", MAX),
+            (MIN, "1", MIN),
+            ("5", "9e30", "0.00000000000000000000000000000055555556"),
+            ("1e-38", "3", "0.00000000000000000000000000000000000000"),
+            ("2e-38", "3", "0.00000000000000000000000000000000000001"),
+        ] {
+            assert_eq!(
+                shown(d(a).checked_div(&d(b))).as_deref(),
+                Some(expected),
+                "{a} / {b}"
+            );
+        }
+        assert_eq!(shown(d(MAX).checked_div(&d("0.1"))), None);
+    }
+
+    fn random(rng: &mut Rng) -> Decimal {
+        let bits = rng.below(127) as u32;
+        let magnitude = ((u128::from(rng.next()) << 64) | u128::from(rng.next())) >> (127 - bits);
+        let magnitude = magnitude as i128 & i128::MAX;
+        let sign = if rng.below(2) == 0 { 1 } else { -1 };
+        Decimal::from_parts(sign * magnitude, rng.below(39) as u32).expect("a scale in range")
+    }
+
+    #[test]
+    fn text_round_trips() {
+        let mut rng = Rng(1);
+        for _ in 0..20_000 {
+            let a = random(&mut rng);
+            let back = d(&a.to_string());
+            assert_eq!(
+                (back.coefficient(), back.scale()),
+                (a.coefficient(), a.scale())
+            );
+        }
+    }
+
+    #[test]
+    fn add_and_sub_are_inverse() {
+        let mut rng = Rng(2);
+        let mut done = 0;
+        for _ in 0..20_000 {
+            let (a, b) = (random(&mut rng), random(&mut rng));
+            if let Some(sum) = a.checked_add(&b) {
+                done += 1;
+                assert_eq!(sum.checked_sub(&b), Some(a), "{a} + {b}");
+                assert_eq!(b.checked_add(&a), Some(sum));
+            }
+        }
+        assert!(done > 1000, "{done}");
+    }
+
+    #[test]
+    fn quotient_and_remainder_make_the_dividend() {
+        let mut rng = Rng(3);
+        let mut done = 0;
+        for _ in 0..20_000 {
+            let (a, b) = (random(&mut rng), random(&mut rng));
+            let (Some(q), Some(m)) = (a.checked_floor_div(&b), a.checked_modulo(&b)) else {
+                continue;
+            };
+            if let Some(back) = q.checked_mul(&b).and_then(|p| p.checked_add(&m)) {
+                done += 1;
+                assert_eq!(back, a, "{a} // {b}");
+            }
+        }
+        assert!(done > 1000, "{done}");
     }
 }
