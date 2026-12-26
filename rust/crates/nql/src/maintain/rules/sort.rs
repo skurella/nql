@@ -95,7 +95,10 @@ impl Rule for Sort {
     }
 
     fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
-        vec![("order", Kept::Keys(&self.order))]
+        vec![
+            ("order", Kept::Keys(&self.order)),
+            ("errors", self.errors.kept()),
+        ]
     }
 
     fn begin(&self) {

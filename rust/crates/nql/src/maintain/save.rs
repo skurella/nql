@@ -210,7 +210,7 @@ impl View {
         }
 
         for (node, key, value) in entries {
-            let key = Key::from_bytes(&key).ok_or_else(|| unfit(format!("a key of {node}")))?;
+            let key = Key::stored(&key);
             let bad = || unfit(format!("an entry of {node}"));
             if let Some(source) = node.strip_prefix('s') {
                 let (index, whole) = match source.strip_suffix(".whole") {

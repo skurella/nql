@@ -43,7 +43,7 @@ impl Errors {
                 return None;
             };
             let path = path.iter().map(|key| match key {
-                Value::Bytes(bytes) => Key::from_bytes(bytes),
+                Value::Bytes(bytes) => Some(Key::stored(bytes)),
                 _ => None,
             });
             self.0.insert(path.collect::<Option<_>>()?, message.clone());

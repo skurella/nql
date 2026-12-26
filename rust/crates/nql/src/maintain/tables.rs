@@ -200,7 +200,7 @@ impl Kept<'_> {
     /// Puts an entry back; None where `value` is none of this table's.
     pub fn load(&self, key: Key, value: Value) -> Option<()> {
         match (self, value) {
-            (Kept::Keys(table), Value::Bytes(bytes)) => table.insert(key, Key::from_bytes(&bytes)?),
+            (Kept::Keys(table), Value::Bytes(bytes)) => table.insert(key, Key::stored(&bytes)),
             (Kept::Values(table), value) => table.insert(key, value),
             (Kept::Counts(table), Value::Int(count)) => {
                 table.insert(key, usize::try_from(count).ok()?);

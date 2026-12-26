@@ -274,9 +274,9 @@ impl<'b> Reader<'b> {
         std::str::from_utf8(self.bytes()?).ok().map(Arc::from)
     }
 
+    /// A key as it was written: its bytes are not looked through.
     pub fn key(&mut self) -> Option<Key> {
-        let bytes = self.bytes()?;
-        Key::from_bytes(bytes)
+        self.bytes().map(Key::stored)
     }
 
     fn some_key(&mut self) -> Option<Option<Key>> {
@@ -331,7 +331,7 @@ impl<'b> Reader<'b> {
             9 => Value::Struct(self.several(Self::value)?),
             10 => Value::List(self.several(Self::value)?),
             11 => {
-                let found = self.key()?.decode().pop()?;
+                let found = Key::from_bytes(self.bytes()?)?.decode().pop()?;
                 matches!(found, Value::Type(_)).then_some(found)?
             }
             12 => {
