@@ -65,6 +65,7 @@ pub(crate) struct Step {
 }
 
 /// The state of a log at the last whole message.
+#[derive(Clone)]
 pub(crate) struct Replay {
     name: Arc<str>,
     /// The type of the value, and as the header writes it.
@@ -84,6 +85,8 @@ pub(crate) struct Replay {
     pub value: Option<Held>,
     /// A value whose parts are still coming: its message and rows so far.
     parts: Option<(u64, Rows)>,
+    /// Whoever reads holds the value: changes are only passed on.
+    pub changes_only: bool,
 }
 
 impl Replay {
@@ -101,6 +104,7 @@ impl Replay {
             time: None,
             value: None,
             parts: None,
+            changes_only: false,
         }
     }
 
@@ -157,6 +161,7 @@ impl Replay {
         }
         let before = self.value.clone();
         self.value = match (&change, &before) {
+            _ if self.changes_only => None,
             (Some(Change::Set(value)), _) => Some(value.clone()),
             (Some(change), Some(value)) => {
                 Some(apply(value, change).map_err(|e| fail(e.to_string()))?)

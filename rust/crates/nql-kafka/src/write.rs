@@ -119,7 +119,7 @@ impl Writer for TopicWriter {
         let key = self.key.as_ref();
         let key = key.map(|names| RecordKey::new(&row, names)).transpose()?;
         self.cluster
-            .ensure_topic(&self.topic, self.partitions, false)?;
+            .ensure_topic(&self.topic, self.partitions, false, false)?;
         let id = format!("nq-write.{}.{}", std::process::id(), unique());
         let sender = Sender::new(&self.cluster, Some(id.as_str()))?;
         sender.begin()?;
