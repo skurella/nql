@@ -4,7 +4,6 @@
 use std::path::Path;
 
 use nql::session::{Error, ErrorKind};
-use nql::syntax::error_format::format_snippet;
 use nql::syntax::span::Span;
 
 use crate::failure::Failure;
@@ -185,9 +184,8 @@ pub fn failure(workspace: &Workspace, query: &str, error: Error) -> Failure {
         message.push('\n');
         message.push_str(&note);
     }
-    if let (Some(span), Some(source)) = (error.span, &error.source) {
+    if let Some(snippet) = error.snippet() {
         message.push_str("\n\n");
-        let snippet = format_snippet(span, source);
         message.push_str(&snippet.replace(" (empty span)", ""));
     }
     if Path::new(query).is_file() {

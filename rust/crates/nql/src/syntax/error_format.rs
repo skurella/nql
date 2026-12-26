@@ -15,6 +15,11 @@ pub fn format_error(error: &NqlError, source: &str) -> String {
 /// Offsets count code points; lines split on `\n` only; a tab is shown as a
 /// space.
 pub fn format_snippet(span: Span, source: &str) -> String {
+    format_snippets(&[span], source)
+}
+
+/// `format_snippet` underlining each of `spans`, which do not overlap.
+pub fn format_snippets(spans: &[Span], source: &str) -> String {
     let source_lines: Vec<&str> = source.split('\n').collect();
     let width = source_lines.len().to_string().len();
     let gutter = " ".repeat(width);
@@ -27,23 +32,30 @@ pub fn format_snippet(span: Span, source: &str) -> String {
         let shown = text.replace('\t', " ");
         let line = format!("{number:>width$} | {shown}");
         lines.push(py_rstrip(&line).to_string());
-        if span.start == span.end {
-            if line_start <= span.start && span.start <= line_end {
-                lines.push(format!(
-                    "{gutter} | {}^{EMPTY_SPAN_NOTE}",
-                    " ".repeat(span.start - line_start)
-                ));
+        let mut marks: Vec<char> = Vec::new();
+        let mut empty = false;
+        for span in spans {
+            let (lo, hi) = if span.start == span.end {
+                if !(line_start <= span.start && span.start <= line_end) {
+                    continue;
+                }
+                empty = true;
+                (span.start, span.start + 1)
+            } else {
+                // The newline belongs to this line.
+                (span.start.max(line_start), span.end.min(line_end + 1))
+            };
+            if lo >= hi {
+                continue;
             }
-        } else {
-            let lo = span.start.max(line_start);
-            let hi = span.end.min(line_end + 1); // the newline belongs to this line
-            if lo < hi {
-                lines.push(format!(
-                    "{gutter} | {}{}",
-                    " ".repeat(lo - line_start),
-                    "^".repeat(hi - lo)
-                ));
-            }
+            let (from, to) = (lo - line_start, hi - line_start);
+            marks.resize(marks.len().max(to), ' ');
+            marks[from..to].fill('^');
+        }
+        if !marks.is_empty() {
+            let note = if empty { EMPTY_SPAN_NOTE } else { "" };
+            let marks: String = marks.into_iter().collect();
+            lines.push(format!("{gutter} | {marks}{note}"));
         }
         line_start = line_end + 1;
     }

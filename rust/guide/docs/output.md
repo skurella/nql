@@ -39,12 +39,10 @@ v1.0.1
 struct that is one of the values is printed as JSON, or in `table` as a compact
 form, on one line however long it is.
 
-CSV holds flat rows only. A query with a nested list is refused before it runs:
+A CSV cell holds one value. A nested list or struct is written into its cell as JSON text:
 
 ```console
-$ nq 'customers.{name, orders: orders.status}' shop.db -t csv
-error: CSV cannot hold field 'orders', a list(sqlite.text)
-CSV has one value per cell: pick scalar fields, or use -t ndjson
+$ nq 'customers[:2].{name, orders: orders.status}' shop.db -t csv
 ```
 
 A null is an empty field in CSV, and `-` in a table.

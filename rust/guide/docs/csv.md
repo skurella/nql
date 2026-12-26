@@ -83,8 +83,7 @@ $ nq 'count(it)' people.csv
 6
 ```
 
-A CSV cell holds one value, so a result with a nested list or struct is refused.
-A null is an empty field.
+A nested list or struct is written into its cell as JSON text. A null is an empty field.
 
 ## What is pushed down
 

@@ -1769,7 +1769,8 @@ impl<'a> Builder<'a> {
                         return Err(annotation_error(
                             format!("duplicate field {}", py_repr_str(&named.name)),
                             named.span,
-                        ));
+                        )
+                        .with_also(spans.get(&named.name).copied()));
                     }
                     let node = self.visit(&named.expr, &field_scope)?;
                     self.add_field(
