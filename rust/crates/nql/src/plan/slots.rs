@@ -48,7 +48,9 @@ pub fn slots(kind: &NodeKind) -> Vec<Slot> {
                 child: *child,
             })
             .collect(),
-        NodeKind::FieldAccess { producer, .. } => vec![slot("producer", *producer)],
+        NodeKind::FieldAccess { producer, .. } | NodeKind::Link { producer, .. } => {
+            vec![slot("producer", *producer)]
+        }
         NodeKind::Lift {
             producer, donor, ..
         } => vec![slot("producer", *producer), slot("donor", *donor)],

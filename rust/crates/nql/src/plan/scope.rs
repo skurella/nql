@@ -115,7 +115,10 @@ pub struct InputFrame {
 impl InputFrame {
     pub fn lookup(&self, plan: &Plan, name: &str) -> Option<Resolution> {
         match element_kind(plan.ty(self.input)) {
-            Kind::Struct(input_struct) if input_struct.has_field(name) => {
+            // A stored field, or a link.
+            Kind::Struct(input_struct)
+                if input_struct.has_field(name) || input_struct.link(name).is_some() =>
+            {
                 Some(Resolution::InputField {
                     producer: self.input,
                     field_name: name.to_string(),
@@ -313,10 +316,7 @@ pub fn resolve(
                 if catalog.contains(name) {
                     Some(Resolution::Table(name.to_string()))
                 } else {
-                    std::iter::once(PrimitiveType::bool())
-                        .chain(types.primitives().iter().cloned())
-                        .find(|primitive| primitive.name() == name)
-                        .map(Resolution::Type)
+                    types.named(name).map(Resolution::Type)
                 }
             }
         };

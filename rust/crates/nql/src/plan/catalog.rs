@@ -2,7 +2,10 @@
 //! catalog (primitives, conversions, literals).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
+use crate::package::Source;
+use crate::syntax::ast::Expression;
 use crate::types::element::{Kind, PrimitiveType, RESERVED_NAMES};
 use crate::types::ty::NqlType;
 use crate::types::value::{LiteralForm, Value};
@@ -56,6 +59,21 @@ pub trait TypeCatalog: Send + Sync {
     /// `Text`; a `bool` literal is the language's), whose value the parser
     /// read.
     fn literal(&self, form: LiteralForm, value: &Value) -> (NqlType, Value);
+
+    /// The type a query writes as `name`: `int`, `postgres.int4`, or a name a
+    /// session gave one.
+    fn named(&self, name: &str) -> Option<PrimitiveType> {
+        std::iter::once(PrimitiveType::bool())
+            .chain(self.primitives().iter().cloned())
+            .find(|primitive| primitive.qualified_name() == name)
+    }
+
+    /// Whether `name` is a package whose types are written `name.type`.
+    fn is_namespace(&self, name: &str) -> bool {
+        self.primitives()
+            .iter()
+            .any(|primitive| primitive.package() == Some(name))
+    }
 
     /// The conversion declared from `source` to `target`, implicit or not.
     fn conversion(&self, source: &PrimitiveType, target: &PrimitiveType) -> Option<Conversion> {
@@ -118,12 +136,14 @@ pub fn check_type_catalog(catalog: &dyn TypeCatalog) {
     }
 }
 
-/// The names the query can read, each with its type and value, in
-/// registration order.
+/// The names the query can read, in registration order: sources, each read
+/// when a query needs it, and named queries, each built where it is named.
 #[derive(Clone, Debug, Default)]
 pub struct SchemaCatalog {
     order: Vec<String>,
-    entries: HashMap<String, (NqlType, Value)>,
+    entries: HashMap<String, Source>,
+    queries: HashMap<String, Arc<Expression>>,
+    input: Option<String>,
 }
 
 impl SchemaCatalog {
@@ -131,27 +151,68 @@ impl SchemaCatalog {
         SchemaCatalog::default()
     }
 
+    /// Registers `name` with a value that is in memory.
+    pub fn register(&mut self, name: &str, ty: NqlType, value: Value) {
+        self.register_source(name, Source::value(ty, value));
+    }
+
     /// Registers `name`; registering a name again replaces its entry and
     /// keeps its position.
-    pub fn register(&mut self, name: &str, ty: NqlType, value: Value) {
-        if self.entries.insert(name.to_string(), (ty, value)).is_none() {
+    pub fn register_source(&mut self, name: &str, source: Source) {
+        self.queries.remove(name);
+        if self.entries.insert(name.to_string(), source).is_none() {
             self.order.push(name.to_string());
         }
     }
 
+    /// Registers `name` as a named query, replacing a source of that name.
+    pub fn register_query(&mut self, name: &str, query: Expression) {
+        if self.entries.remove(name).is_some() {
+            self.order.retain(|other| other != name);
+        }
+        self.queries.insert(name.to_string(), Arc::new(query));
+    }
+
+    /// Makes the source `name` the input: `it` at the root, and where it is
+    /// one struct, its fields and links as names too.
+    pub fn set_input(&mut self, name: &str) {
+        assert!(self.entries.contains_key(name), "no source {name:?}");
+        self.input = Some(name.to_string());
+    }
+
+    pub fn input(&self) -> Option<&str> {
+        self.input.as_deref()
+    }
+
     pub fn contains(&self, name: &str) -> bool {
-        self.entries.contains_key(name)
+        self.entries.contains_key(name) || self.queries.contains_key(name)
+    }
+
+    pub fn get_source(&self, name: &str) -> Option<&Source> {
+        self.entries.get(name)
+    }
+
+    pub fn get_query(&self, name: &str) -> Option<&Arc<Expression>> {
+        self.queries.get(name)
+    }
+
+    /// The names of the named queries, sorted.
+    pub fn query_names(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = self.queries.keys().map(String::as_str).collect();
+        names.sort_unstable();
+        names
     }
 
     pub fn get_type(&self, name: &str) -> Option<&NqlType> {
-        self.entries.get(name).map(|(ty, _)| ty)
+        self.entries.get(name).map(|source| &source.ty)
     }
 
+    /// The value of a source that is in memory.
     pub fn get_value(&self, name: &str) -> Option<&Value> {
-        self.entries.get(name).map(|(_, value)| value)
+        self.entries.get(name)?.reader.constant()
     }
 
-    /// The registered entry names, in registration order.
+    /// The registered sources' names, in registration order.
     pub fn names(&self) -> &[String] {
         &self.order
     }

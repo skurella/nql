@@ -2,7 +2,10 @@
 //! (`format_lqp`).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
+use crate::package::{Reader, Request};
+use crate::plan::catalog::SchemaCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::slots;
 use crate::types::cardinality::{Alignment, Axis};
@@ -104,11 +107,36 @@ impl Walker<String> for FormatWalker<'_> {
     }
 }
 
+/// What a read does beyond giving every row whole, as its reader says it;
+/// nothing for an empty request.
+fn request_text(request: &Request, reader: Option<&Arc<dyn Reader>>, by: &[String]) -> String {
+    if request.is_empty() {
+        return String::new();
+    }
+    let mut request = request.clone();
+    request.by = by.to_vec();
+    match reader {
+        Some(reader) => format!(" [{}]", reader.describe(&request)),
+        None => " [pushed down]".to_string(),
+    }
+}
+
 /// Serializes the plan below `root` to SSA-style text: one node per line,
 /// post-order depth first, shared nodes emitted once and referenced by `%N`
 /// elsewhere, where `N` is the node's position in the walk. Pass the
 /// `type_formatter` to share its alignment names with other output.
 pub fn format_lqp(plan: &Plan, root: NodeId, type_formatter: &mut TypeFormatter) -> String {
+    format_lqp_in(plan, root, type_formatter, None)
+}
+
+/// `format_lqp`, with the sources of `catalog` to say what a read does beyond
+/// reading every row whole.
+pub fn format_lqp_in(
+    plan: &Plan,
+    root: NodeId,
+    type_formatter: &mut TypeFormatter,
+    catalog: Option<&SchemaCatalog>,
+) -> String {
     let mut lines: Vec<String> = Vec::new();
     let mut numbered: HashMap<NodeId, usize> = HashMap::new();
     // Each frame is a node and the children of its slots not yet visited.
@@ -134,7 +162,7 @@ pub fn format_lqp(plan: &Plan, root: NodeId, type_formatter: &mut TypeFormatter)
         }
         let node = *node;
         stack.pop();
-        let line = format_node(plan, node, &numbered, type_formatter);
+        let line = format_node(plan, node, &numbered, type_formatter, catalog);
         numbered.insert(node, lines.len());
         lines.push(format!("%{} = {line}", lines.len()));
     }
@@ -149,13 +177,29 @@ fn format_node(
     id: NodeId,
     numbered: &HashMap<NodeId, usize>,
     type_formatter: &mut TypeFormatter,
+    catalog: Option<&SchemaCatalog>,
 ) -> String {
     let r = |child: &NodeId| format!("%{}", numbered[child]);
     let node = plan.node(id);
     let list = |children: &[NodeId]| children.iter().map(&r).collect::<Vec<_>>().join(", ");
     let expr = match &node.kind {
         NodeKind::Literal { value } => format!("literal {}", format_literal(value)),
-        NodeKind::Scan { key } => format!("scan \"{key}\""),
+        NodeKind::Scan { key, request } => {
+            let reader = catalog
+                .and_then(|catalog| catalog.get_source(key))
+                .map(|source| &source.reader);
+            format!("scan \"{key}\"{}", request_text(request, reader, &[]))
+        }
+        NodeKind::Link {
+            producer,
+            link,
+            request,
+        } => format!(
+            "link {} \"{}\"{}",
+            r(producer),
+            link.name,
+            request_text(request, Some(&link.reader), &link.to)
+        ),
         NodeKind::Struct { fields } => {
             let fields: Vec<String> = fields
                 .iter()

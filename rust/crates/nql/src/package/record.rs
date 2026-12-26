@@ -42,6 +42,16 @@ pub struct LinkDef {
     pub reader: Arc<dyn Reader>,
 }
 
+impl fmt::Debug for LinkDef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LinkDef")
+            .field("name", &self.name)
+            .field("on", &self.on)
+            .field("to", &self.to)
+            .finish_non_exhaustive()
+    }
+}
+
 /// The links of a struct type. Shared by the type's copies, and filled in after
 /// the type is made, so that a type can link to itself. Never entered when types
 /// are compared or walked.

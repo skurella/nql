@@ -8,14 +8,18 @@
 //! The builder runs it too, on a cast's target, so it is part of the planner.
 
 mod json;
+mod read;
+pub mod stream;
 
 #[cfg(test)]
 mod tests;
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::error::ExecutionError;
+use crate::package::Run;
 use crate::plan::catalog::{Conversion, SchemaCatalog};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::{post_order, slots};
@@ -60,6 +64,9 @@ pub struct Executor<'a> {
     catalog: &'a SchemaCatalog,
     checked: bool,
     known: HashMap<NodeId, Value>,
+    run: Run,
+    /// What this run has read whole, so that each source is read once.
+    reads: RefCell<read::ReadCache>,
 }
 
 impl<'a> Executor<'a> {
@@ -68,7 +75,15 @@ impl<'a> Executor<'a> {
             catalog,
             checked: false,
             known: HashMap::new(),
+            run: Run::new(),
+            reads: RefCell::default(),
         }
+    }
+
+    /// Reads as part of `run`, which may be cancelled.
+    pub fn in_run(mut self, run: Run) -> Executor<'a> {
+        self.run = run;
+        self
     }
 
     /// An executor that asserts, after each node, that its value conforms to
@@ -106,17 +121,31 @@ impl<'a> Executor<'a> {
             }
         };
         for id in reachable {
-            let value = self.eval(plan, id, &values);
-            if self.checked {
-                self.check(plan, id, &value);
-            }
-            values[id.index()] = Some(value);
+            self.eval_into(plan, id, &mut values)?;
         }
         let value = values[root.index()].take().expect("the root was evaluated");
         match first_error(&value) {
             Some(message) => Err(ExecutionError(message.to_string())),
             None => Ok(value),
         }
+    }
+
+    /// Evaluates the node `id`, whose children have values.
+    fn eval_into(
+        &self,
+        plan: &Plan,
+        id: NodeId,
+        values: &mut [Option<Value>],
+    ) -> Result<(), ExecutionError> {
+        if self.run.is_cancelled() {
+            return Err(ExecutionError("cancelled".to_string()));
+        }
+        let value = self.eval(plan, id, values)?;
+        if self.checked {
+            self.check(plan, id, &value);
+        }
+        values[id.index()] = Some(value);
+        Ok(())
     }
 
     #[cfg(feature = "std")]
@@ -146,7 +175,12 @@ impl<'a> Executor<'a> {
         reachable
     }
 
-    fn eval(&self, plan: &Plan, id: NodeId, values: &[Option<Value>]) -> Value {
+    fn eval(
+        &self,
+        plan: &Plan,
+        id: NodeId,
+        values: &[Option<Value>],
+    ) -> Result<Value, ExecutionError> {
         let child = |node: NodeId| -> &Value {
             values[node.index()]
                 .as_ref()
@@ -155,13 +189,20 @@ impl<'a> Executor<'a> {
         let node = plan.node(id);
         let depth_of = |node: NodeId| list_depth(plan.ty(node));
         let output_depth = list_depth(&node.output_type);
-        match &node.kind {
+        Ok(match &node.kind {
             NodeKind::Literal { value } => value.clone(),
-            NodeKind::Scan { key } => self
-                .catalog
-                .get_value(key)
-                .unwrap_or_else(|| panic!("no catalog entry {key:?}"))
-                .clone(),
+            NodeKind::Scan { key, request } => {
+                let source = self
+                    .catalog
+                    .get_source(key)
+                    .unwrap_or_else(|| panic!("no catalog entry {key:?}"));
+                self.scan(source, request)?
+            }
+            NodeKind::Link {
+                producer,
+                link,
+                request,
+            } => self.link(plan.ty(*producer), child(*producer), link, request)?,
             NodeKind::Struct { fields } => {
                 let columns: Vec<&Value> = fields.iter().map(|(_, f)| child(*f)).collect();
                 apply_per_row(output_depth, &columns, false, &mut |row| {
@@ -309,7 +350,7 @@ impl<'a> Executor<'a> {
                     _ => Value::Bool(true),
                 },
             ),
-        }
+        })
     }
 }
 
@@ -394,6 +435,7 @@ fn kind_name(kind: &NodeKind) -> &'static str {
         NodeKind::GroupBy { .. } => "GroupByNode",
         NodeKind::Flatten { .. } => "FlattenNode",
         NodeKind::Scan { .. } => "ScanNode",
+        NodeKind::Link { .. } => "LinkNode",
         NodeKind::Function { .. } => "FunctionNode",
         NodeKind::Aggregate { .. } => "AggregateNode",
         NodeKind::Cast { .. } => "CastNode",

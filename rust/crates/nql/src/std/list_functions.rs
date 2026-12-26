@@ -146,6 +146,9 @@ impl Function for GroupFunction {
                 } if field_name == name => {
                     projected_value(plan, *producer) == projected_value(plan, input_lqp)
                 }
+                NodeKind::Link { producer, link, .. } if link.name == *name => {
+                    projected_value(plan, *producer) == projected_value(plan, input_lqp)
+                }
                 _ => false,
             };
             if input_struct.has_field(name) && !is_element_field {
@@ -170,7 +173,7 @@ impl Function for GroupFunction {
             .collect();
         let value_type = NqlType::list(
             Alignment::minted(Minted::Value),
-            NqlType::structure(kept, false),
+            NqlType::new(input_struct.with_fields(kept), false),
             false,
         );
         // The groups partition the input's elements, once per row of the

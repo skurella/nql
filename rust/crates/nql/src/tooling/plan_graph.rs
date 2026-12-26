@@ -41,7 +41,8 @@ pub fn plan_graph(
         // The node's kind, and the detail some kinds show beside it.
         let (kind, detail): (&str, Option<String>) = match &node.kind {
             NodeKind::Literal { value } => ("literal", Some(format_literal(value))),
-            NodeKind::Scan { key } => ("scan", Some(key.clone())),
+            NodeKind::Scan { key, .. } => ("scan", Some(key.clone())),
+            NodeKind::Link { link, .. } => ("link", Some(link.name.clone())),
             NodeKind::Struct { .. } => ("struct", None),
             NodeKind::Projection { .. } => ("projection", None),
             NodeKind::ListLiteral { .. } => ("list_literal", None),

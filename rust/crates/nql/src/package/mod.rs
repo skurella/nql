@@ -148,6 +148,12 @@ pub trait Package: Send + Sync {
         self.types().into_iter().find(|t| t.name() == text)
     }
 
+    /// Whether this package opens `location`, for one whose scheme and
+    /// extension do not say: a directory that holds `.git`.
+    fn recognizes(&self, _location: &str) -> bool {
+        false
+    }
+
     /// Opens a source. It reads what it needs to know the type (a database's
     /// schema, a file's header), not the data.
     fn open(&self, _options: Options) -> Result<Source> {
@@ -211,6 +217,11 @@ pub trait Reader: Send + Sync {
 
     /// What a read does, in one line of the plan: the SQL, the file's path.
     fn describe(&self, request: &Request) -> String;
+
+    /// The value itself where it is already in memory (`Source::value`).
+    fn constant(&self) -> Option<&Value> {
+        None
+    }
 }
 
 /// One run of a query, given to every read in it.
@@ -282,5 +293,9 @@ impl Reader for Constant {
 
     fn describe(&self, _request: &Request) -> String {
         "a value in memory".to_string()
+    }
+
+    fn constant(&self) -> Option<&Value> {
+        Some(&self.0)
     }
 }
