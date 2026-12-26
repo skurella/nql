@@ -85,11 +85,7 @@ fn options() {
 fn broken_files_are_named() {
     let failure = |name: &str, content: &str| {
         let path = file(name, content);
-        package()
-            .open(Options::at(&path))
-            .err()
-            .expect("an error")
-            .0
+        package().open(Options::at(&path)).expect_err("an error").0
     };
     assert!(failure("e.csv", "a,b\n1,2\n3\n").ends_with("e.csv:3: 1 fields where 2 are expected"));
     assert!(failure("f.csv", "").ends_with("f.csv: is empty"));
