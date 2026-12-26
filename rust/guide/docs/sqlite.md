@@ -137,6 +137,25 @@ $ nq 'count(people)' copy.db
 `table` names the table, `mode` is `create` (default), `append` or `replace`.
 See [Output](output.md#databases). Nested values are written as JSON text.
 
+## Keep a table current
+
+A [view](views.md) can keep a table of a database file, row by row. A database file is not
+[followed](following.md#what-can-be-followed) itself: the view's query reads something that
+changes, such as a log.
+
+```console
+$ head -6 app.ndjson > live.ndjson
+$ nq run levels --once --config live.yaml
+levels: 2 rows, up to date
+levels: wrote 2 rows to levels of out/log.db
+$ nq 'it.levels.{level, n}' out/log.db
+[{"level": "error", "n": 1}, {"level": "info", "n": 5}]
+```
+
+The view is `{to: {package: sqlite, path: out/log.db, table: levels, key: [level]}}` in the
+examples' `live.yaml`. `key` names unique columns; without it `nq` adds a column `nq_id` that
+tells rows apart. `nq` writes only into a table it made, unless `replace: true`.
+
 ## Not supported
 
 - Only reading and creating tables. No updates or deletes.
