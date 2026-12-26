@@ -133,17 +133,10 @@ impl Builder<'_> {
                 return Ok(None);
             }
         }
-        let qualified = format!("{}.{}", package.name, member.name);
-        let Some(primitive) = self.type_catalog.named(&qualified) else {
-            return Err(annotation_error(
-                format!(
-                    "no type {} in package {}",
-                    py_repr_str(&member.name),
-                    py_repr_str(&package.name)
-                ),
-                member.span,
-            ));
-        };
+        let primitive = self
+            .type_catalog
+            .qualified(&package.name, &member.name)
+            .map_err(|message| annotation_error(message, member.span))?;
         let literal = self.type_literal(&primitive);
         // One per row of the context, as a type written by its bare name is.
         let lifted = self.lift_to_context(literal, 0, scope.context(), node.span);

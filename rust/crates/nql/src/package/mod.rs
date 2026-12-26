@@ -178,6 +178,13 @@ pub trait Package: Send + Sync {
         Vec::new()
     }
 
+    /// For a package whose sources bring types of their own, such as a
+    /// database's enums: what to say of where those are known, after "no type
+    /// 'x' in package 'p'".
+    fn source_types(&self) -> Option<&str> {
+        None
+    }
+
     /// The functions a query can call besides the standard ones, declared with
     /// [`function`]. A name that is taken is refused.
     fn functions(&self) -> Vec<ScalarFunction> {
@@ -362,6 +369,13 @@ pub trait Writer {
 
     /// Some of the rows of a list, or once with the one value of any other type.
     fn write(&mut self, rows: Vec<Value>) -> Result<()>;
+
+    /// The result is a list that is null, not an empty one: called once,
+    /// instead of `write`. Gives whether what is written says so; a format
+    /// with no null writes no rows, as of an empty list.
+    fn null(&mut self) -> Result<bool> {
+        Ok(false)
+    }
 
     /// Called once the query's rows are all read and its run has ended, so a
     /// writer into the database that was read can change what was read here.

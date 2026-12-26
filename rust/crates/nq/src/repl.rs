@@ -75,7 +75,10 @@ impl State {
                     print!("{text}");
                 } else {
                     let prepared = self.workspace.prepare(rest)?;
-                    print!("{}", schema::type_text(prepared.ty(), self.paint));
+                    print!(
+                        "{}",
+                        schema::type_text(&self.workspace.session, prepared.ty(), self.paint)
+                    );
                 }
             }
             ":type" | ":t" => {
@@ -83,7 +86,10 @@ impl State {
                     return Err(needs("a query"));
                 }
                 let prepared = self.workspace.prepare(rest)?;
-                print!("{}", schema::type_text(prepared.ty(), self.paint));
+                print!(
+                    "{}",
+                    schema::type_text(&self.workspace.session, prepared.ty(), self.paint)
+                );
             }
             ":explain" | ":e" => {
                 if rest.is_empty() {

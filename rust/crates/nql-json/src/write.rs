@@ -227,6 +227,8 @@ pub(crate) fn create(options: Options) -> Result<Box<dyn Writer>> {
         style,
         ty: None,
         rows: 0,
+        started: false,
+        null: false,
     }))
 }
 
@@ -265,6 +267,10 @@ struct JsonWriter {
     style: Style,
     ty: Option<NqlType>,
     rows: u64,
+    /// Whether the opening of a list is written, and whether the result is
+    /// the null list, which has none.
+    started: bool,
+    null: bool,
 }
 
 impl JsonWriter {
@@ -274,6 +280,18 @@ impl JsonWriter {
             .as_ref()
             .map_or("standard output", |(_, name)| name);
         PackageError::new(format!("writing {name}: {error}"))
+    }
+
+    /// Writes what comes before a list's first element, once.
+    fn start(&mut self) -> Result<()> {
+        if self.started || self.null {
+            return Ok(());
+        }
+        self.started = true;
+        if self.is_list() && !self.lines {
+            self.put("[")?;
+        }
+        Ok(())
     }
 
     fn put(&mut self, text: &str) -> Result<()> {
@@ -308,13 +326,21 @@ impl Writer for JsonWriter {
         self.ty = Some(ty.clone());
         let out = self.open().map_err(|e| self.failed(e))?;
         self.out = Some(out);
-        if self.is_list() && !self.lines {
-            self.put("[")?;
-        }
         Ok(())
     }
 
+    fn null(&mut self) -> Result<bool> {
+        // NDJSON has lines of elements, and none for null.
+        if self.lines {
+            return Ok(false);
+        }
+        self.put("null\n")?;
+        self.null = true;
+        Ok(true)
+    }
+
     fn write(&mut self, rows: Vec<Value>) -> Result<()> {
+        self.start()?;
         let list = self.is_list();
         let ty = self.ty.clone().expect("begin was called");
         let ty = match &ty.kind {
@@ -357,7 +383,8 @@ impl Writer for JsonWriter {
     }
 
     fn finish(&mut self) -> Result<Written> {
-        if self.is_list() && !self.lines {
+        self.start()?;
+        if self.is_list() && !self.lines && !self.null {
             let own_line = self.rows > 0 && self.style == Style::Pretty;
             self.put(if own_line { "\n]\n" } else { "]\n" })?;
         }

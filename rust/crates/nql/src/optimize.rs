@@ -14,9 +14,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::package::{Accept, Aggregation, Direction, Limit, LinkDef, Reader, Request, RowExpr};
-use crate::plan::catalog::{Conversion, SchemaCatalog};
+use crate::plan::catalog::SchemaCatalog;
 use crate::plan::keys;
-use crate::plan::lookup::{Lookup, LookupKey, LookupList};
+use crate::plan::lookup::{Converting, Lookup, LookupKey, LookupList};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::{Operation, SortKeys};
 use crate::plan::slots::{post_order, slots};
@@ -428,7 +428,7 @@ fn broadcast_list(plan: &Plan, node: NodeId, context: usize) -> Option<(LookupLi
 
 /// `node` without the conversions it applies to each value, those innermost
 /// first.
-fn unconverted(plan: &Plan, mut node: NodeId) -> (NodeId, Vec<Conversion>) {
+fn unconverted(plan: &Plan, mut node: NodeId) -> (NodeId, Vec<Converting>) {
     let mut conversions = Vec::new();
     while let NodeKind::Cast {
         operand,
@@ -437,11 +437,55 @@ fn unconverted(plan: &Plan, mut node: NodeId) -> (NodeId, Vec<Conversion>) {
         ..
     } = plan.kind(node)
     {
-        conversions.push(conversion.clone());
+        conversions.push(Converting {
+            conversion: conversion.clone(),
+            target: element_of(plan.ty(node)).clone(),
+        });
         node = *operand;
     }
     conversions.reverse();
     (node, conversions)
+}
+
+/// The field of an element of `list` that `node` is, with what converts it.
+/// Where the list is lifted to the rows, the casts may be of the list's own
+/// field, below a lift as the list's (`plan::lifts`).
+fn element_field(
+    plan: &Plan,
+    node: NodeId,
+    list: NodeId,
+    context: usize,
+) -> Option<(String, Vec<Converting>)> {
+    let (inner, mut conversions) = unconverted(plan, node);
+    match *plan.kind(inner) {
+        NodeKind::FieldAccess {
+            producer,
+            ref field_name,
+        } if producer == list => Some((field_name.clone(), conversions)),
+        NodeKind::Lift {
+            producer,
+            donor,
+            zip_depth: 0,
+            depth,
+        } if depth == context => {
+            let NodeKind::Lift {
+                producer: whole,
+                donor: rows,
+                zip_depth: 0,
+                depth: lifted,
+            } = *plan.kind(list)
+            else {
+                return None;
+            };
+            if donor != rows || lifted != depth {
+                return None;
+            }
+            let (name, mut first) = element_field(plan, producer, whole, context)?;
+            first.append(&mut conversions);
+            Some((name, first))
+        }
+        _ => None,
+    }
 }
 
 /// The condition `field of an element of `list` = a value per row`, if that is
@@ -467,16 +511,7 @@ fn lookup_key(plan: &Plan, mut node: NodeId, list: NodeId, context: usize) -> Op
     if signature.function.name != "=" {
         return None;
     }
-    let field = |side: NodeId| {
-        let (inner, conversions) = unconverted(plan, side);
-        match plan.kind(inner) {
-            NodeKind::FieldAccess {
-                producer,
-                field_name,
-            } if *producer == list => Some((field_name.clone(), conversions)),
-            _ => None,
-        }
-    };
+    let field = |side: NodeId| element_field(plan, side, list, context);
     let value = |side: NodeId| {
         let ty = primitive_of(plan.ty(side))?;
         let (mut inner, conversions) = unconverted(plan, side);

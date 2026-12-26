@@ -314,7 +314,7 @@ fn declared_types() {
         "s\", ty: NqlType { kind: Primitive(sqlite.text)",
         "e\", ty: NqlType { kind: Primitive(sqlite.text)",
         "v\", ty: NqlType { kind: Primitive(sqlite.text)",
-        "n\", ty: NqlType { kind: Primitive(sqlite.numeric(10,2))",
+        "n\", ty: NqlType { kind: Primitive(sqlite.`numeric(10,2)`)",
         "d\", ty: NqlType { kind: Primitive(sqlite.numeric)",
         "m\", ty: NqlType { kind: Primitive(sqlite.any)",
         "g\", ty: NqlType { kind: Primitive(sqlite.any)",

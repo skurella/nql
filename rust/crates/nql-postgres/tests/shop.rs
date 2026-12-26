@@ -108,7 +108,7 @@ fn every_type() {
     };
     let text = |s: &str| Value::Text(s.into());
     let decimal = |s: &str| Value::Decimal(s.parse().unwrap());
-    assert!(named("n2").contains("postgres.numeric(10,2)"));
+    assert!(named("n2").contains("postgres.`numeric(10,2)`"));
     assert!(named("pos").contains("postgres.int4"));
     assert!(!named("pos").ends_with('?'));
     assert!(named("money").contains("postgres.money"));
@@ -333,4 +333,34 @@ fn a_read_that_is_over_has_let_go_of_the_table() {
         times += usize::from(locked());
     }
     assert_eq!(times, 0, "times the table was still locked, of 60");
+}
+
+#[test]
+fn a_databases_enum_is_named_once_it_is_open() {
+    let setup = "CREATE TYPE mood AS ENUM ('happy', 'sad');
+                 CREATE TABLE t (m mood NOT NULL); INSERT INTO t VALUES ('happy');";
+    let Some(db) = TestDatabase::new("named", setup) else {
+        return;
+    };
+    let mut session = nql::session::Session::new().with(nql_postgres::package());
+    let query = "db.t.(m = \"happy\"::(postgres.mood))";
+    let error = session.parse_type("postgres.mood").unwrap_err();
+    assert!(
+        error.message.starts_with("no type 'mood'"),
+        "{}",
+        error.message
+    );
+    session
+        .open_location(Some("db"), &db.url, Options::new())
+        .unwrap();
+    let prepared = session.prepare(query).unwrap();
+    assert_eq!(
+        prepared.run().unwrap(),
+        Value::List(vec![Value::Bool(true)])
+    );
+    let row = session.parse_type("struct(m: postgres.mood)").unwrap();
+    assert_eq!(
+        nql::types::syntax::cast_target_syntax(&row),
+        "struct(m: postgres.mood)"
+    );
 }
