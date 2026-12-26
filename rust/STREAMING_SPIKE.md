@@ -81,6 +81,11 @@ can take its place.
 **S20. Lineage is what a lookup reads.** `nq why` traces the value at a path down the plan to source rows (*made of*) and names the
 fields that chose them (*chosen by*). Options were provenance carried by every row (cost for all, used by few) and none.
 
+**S21. `unique:` holds within a partition.** Options: over all partitions; within each. Chosen: the second, as for lateness. Which of two
+copies in different partitions comes first depends on how they were read, so a single run, a followed one and a restarted one could
+differ. A producer that sends again sends to the same partition where the record has a key. Lost: copies spread over partitions by
+a producer without keys. A null id is no copy of another null.
+
 ## Changes in queries
 
 The owner asked whether queries should be able to obtain and apply changes. Each need below was written both ways. `changes(x)` is
