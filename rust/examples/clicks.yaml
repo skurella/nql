@@ -1,0 +1,14 @@
+# nq.yaml for the page on event time: `nq … --config clicks.yaml`.
+sources:
+  clicks:
+    path: clicks.ndjson
+    type: "struct(id: int, user: text, ts: timestamp)"
+    event_time: ts
+    lateness: 1m
+    late: out/late.ndjson
+    max_ahead: 1h
+    unique: id
+  now: {package: clock, at: "2026-03-01T10:03:00Z"}
+queries:
+  per_minute: 'group(clicks, by: {minute: truncate(ts, "minute")}).{minute, ids: value.id}'
+  recent: 'clicks[ts > add(now, "-2 minutes")].id'

@@ -1,0 +1,116 @@
+---
+title: Event time
+summary: Say which field is a row's time and how late a row may be; windows are group keys.
+order: 26
+section: Keeping results current
+---
+
+# Event time
+
+Rows of a log do not arrive in the order they happened. What to do about that is a fact of the
+source, written in `nq.yaml`, never in a query. These are the examples' clicks, one of them
+late, one twice and one from 2030:
+
+```console
+$ cat clicks.ndjson
+{"id":1,"user":"ann","ts":"2026-03-01T10:00:05Z"}
+{"id":2,"user":"bob","ts":"2026-03-01T10:00:20Z"}
+{"id":3,"user":"ann","ts":"2026-03-01T10:01:10Z"}
+{"id":4,"user":"ann","ts":"2026-03-01T10:00:50Z"}
+{"id":4,"user":"ann","ts":"2026-03-01T10:00:50Z"}
+{"id":5,"user":"bob","ts":"2026-03-01T10:02:30Z"}
+{"id":6,"user":"bob","ts":"2026-03-01T10:00:30Z"}
+{"id":7,"user":"eve","ts":"2030-01-01T00:00:00Z"}
+{"id":8,"user":"ann","ts":"2026-03-01T10:03:00Z"}
+```
+
+```yaml
+# nq.yaml
+sources:
+  clicks:
+    path: clicks.ndjson
+    type: "struct(id: int, user: text, ts: timestamp)"
+    event_time: ts
+    lateness: 1m
+    late: out/late.ndjson
+    max_ahead: 1h
+    unique: id
+  now: {package: clock, at: "2026-03-01T10:03:00Z"}
+queries:
+  per_minute: 'group(clicks, by: {minute: truncate(ts, "minute")}).{minute, ids: value.id}'
+  recent: 'clicks[ts > add(now, "-2 minutes")].id'
+```
+
+```console
+$ nq per_minute --config clicks.yaml -t ndjson
+{"minute":"2026-03-01T10:00:00Z","ids":[1,2,4]}
+{"minute":"2026-03-01T10:01:00Z","ids":[3]}
+{"minute":"2026-03-01T10:02:00Z","ids":[5]}
+{"minute":"2026-03-01T10:03:00Z","ids":[8]}
+clicks: set aside 1 row late, 1 row ahead of the clock, 1 row seen before
+```
+
+Click 4 was 20 seconds behind the newest click and counts. Click 6 was two minutes behind, more
+than the `lateness`, and is not part of the source. It is in the file `late` names, with the row
+from the future:
+
+```console
+$ cat out/late.ndjson
+{"id": 6, "ts": "2026-03-01T10:00:30Z", "user": "bob"}
+{"id": 7, "ts": "2030-01-01T00:00:00Z", "user": "eve"}
+```
+
+The rules are the same whether a query runs once or is [followed](following.md), so both give
+the same result.
+
+| Fact | |
+| --- | --- |
+| `event_time` | the field that says when a row happened: a timestamp or date that is never null |
+| `lateness` | how far behind the newest row a row may be, as `30s` or `"5 minutes"` |
+| `late` | a file that late rows, and rows ahead of the clock, are appended to |
+| `max_ahead` | how far ahead of the clock a row may be |
+| `unique` | a field, or a list of fields, that names a row: a second copy is dropped |
+| `idle` | when following: a partition that gives nothing this long stops holding time back |
+| `changes: false` | read this source once, and follow only the others |
+
+`lateness` and `unique` need rows that only come, as a log's do; a table's rows can change, and
+they are refused there. With `unique` and no `lateness`, the ids of all rows are kept.
+
+`idle` needs `lateness`. Following a [Kafka](kafka.md) topic, the time of the source is the
+least of its partitions'; a quiet partition would hold it back for good.
+
+## Windows
+
+A window is a group key. `truncate` gives the start of the minute, the hour or
+`"5 minutes"` a time is in:
+
+```nql
+group(clicks, by: {user, start: truncate(ts, "5 minutes")}).{user, start, n: count(value)}
+```
+
+Windows that overlap, such as two minutes every minute, come from `windows`, which gives the
+starts of all that hold a time. Each row then belongs to several groups:
+
+```console
+$ nq 'group(flatten(clicks.(c => windows(c.ts, "2 minutes", "1 minute").(w => {w, id: c.id}))), by: {w}).{w, ids: value.id}' --config clicks.yaml -t ndjson
+{"w":"2026-03-01T09:59:00Z","ids":[1,2,4]}
+{"w":"2026-03-01T10:00:00Z","ids":[1,2,3,4]}
+{"w":"2026-03-01T10:01:00Z","ids":[3,5]}
+{"w":"2026-03-01T10:02:00Z","ids":[5,8]}
+{"w":"2026-03-01T10:03:00Z","ids":[8]}
+clicks: set aside 1 row late, 1 row ahead of the clock, 1 row seen before
+```
+
+For a pause that ends a window, see [sessions](../tutorials/stream-problems.md#sessions).
+
+## The clock
+
+A query reads nothing but its sources, so the time is one:
+`now: {package: clock, every: 1s}`. A followed query sees it move; a query that runs once reads
+it once. `at` fixes it, for a test:
+
+```console
+$ nq recent --config clicks.yaml
+[3, 5, 8]
+clicks: set aside 1 row late, 1 row ahead of the clock, 1 row seen before
+```
