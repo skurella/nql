@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use nql::package::path_of;
 use nql::package::prelude::*;
+use nql::package::{function, path_of};
 use nql::types::time::Timestamp;
 use serde::Deserialize;
 
@@ -39,6 +39,23 @@ impl Package for Fs {
         vec![kind_type()]
     }
 
+    fn functions(&self) -> Vec<ScalarFunction> {
+        let text = || PrimitiveType::new("text");
+        let parameters = [("path", text()), ("pattern", text())];
+        let glob = function("glob", &parameters, PrimitiveType::bool())
+            .doc(
+                "Whether a path matches a pattern of `*`, `**` and `?`.",
+                r#"glob("src/lib.rs", "*.rs")"#,
+            )
+            .kernel(|args| match args {
+                [Value::Text(path), Value::Text(pattern)] => {
+                    Ok(Value::Bool(matches(path, pattern)))
+                }
+                _ => Err("glob takes two texts".to_string()),
+            });
+        vec![glob]
+    }
+
     fn open(&self, options: Options, _context: &Context) -> Result<Source> {
         let FsOptions { location, path } = options.parse()?;
         let Some(place) = location.or(path) else {
@@ -54,6 +71,41 @@ impl Package for Fs {
         let row = row(&root, ".", &Request::default())?;
         Ok(Source::value(file_type(&Arc::new(root)), row))
     }
+}
+
+/// Whether `path` matches `pattern`: `*` is any characters but `/`, `**` any,
+/// `?` one but `/`. A pattern without a `/` is of the file's name alone.
+fn matches(path: &str, pattern: &str) -> bool {
+    let path = match pattern.contains('/') {
+        true => path,
+        false => path.rsplit('/').next().unwrap_or(path),
+    };
+    let path: Vec<char> = path.chars().collect();
+    // The ends of `path` that the pattern read so far can reach.
+    let mut ends = vec![false; path.len() + 1];
+    ends[0] = true;
+    let mut pattern = pattern.chars().peekable();
+    while let Some(c) = pattern.next() {
+        let any = c == '*' && pattern.next_if_eq(&'*').is_some();
+        let mut next = vec![false; path.len() + 1];
+        if c == '*' {
+            let mut open = false;
+            for end in 0..=path.len() {
+                if end > 0 && !any && path[end - 1] == '/' {
+                    open = false;
+                }
+                open |= ends[end];
+                next[end] = open;
+            }
+        } else {
+            for end in 1..=path.len() {
+                let one = c == path[end - 1] || (c == '?' && path[end - 1] != '/');
+                next[end] = ends[end - 1] && one;
+            }
+        }
+        ends = next;
+    }
+    ends[path.len()]
 }
 
 fn kind_type() -> PrimitiveType {
@@ -153,13 +205,6 @@ struct FsLink {
     what: What,
 }
 
-/// The `skip` and `take` of a request, on a list.
-fn window<T>(items: Vec<T>, request: &Request) -> impl Iterator<Item = T> {
-    let (skip, take) = request.limit.map_or((0, None), |l| (l.skip, l.take));
-    let take = take.map_or(usize::MAX, |n| n as usize);
-    items.into_iter().skip(skip as usize).take(take)
-}
-
 impl FsLink {
     /// The rows of the file at `path`.
     fn rows(&self, path: &str, request: &Request) -> Result<Vec<Value>> {
@@ -185,7 +230,7 @@ impl FsLink {
                     .collect::<std::io::Result<Vec<String>>>();
                 let mut names = names.map_err(reading)?;
                 names.sort();
-                let paths = window(names, request).map(|name| match path {
+                let paths = request.limited(names).map(|name| match path {
                     "." => name,
                     _ => format!("{path}/{name}"),
                 });
@@ -204,7 +249,7 @@ impl FsLink {
                     let number = Value::Int(i as i64 + 1);
                     Value::Struct(vec![number, Value::Text(line.into())])
                 });
-                Ok(window(lines.collect(), request).collect())
+                Ok(request.limited(lines).collect())
             }
         }
     }
@@ -228,11 +273,7 @@ impl Reader for FsLink {
 
     /// The fields used and a limit; a filter or an order is the plan's to do.
     fn accept(&self, request: &Request) -> Accept {
-        let only = request.by.is_empty()
-            && request.filter.is_empty()
-            && request.order.is_empty()
-            && request.aggregate.is_none();
-        match only {
+        match request.asks_only(&[Part::Limit, Part::Fields]) {
             true => Accept::Exactly,
             false => Accept::No,
         }

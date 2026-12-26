@@ -6,8 +6,10 @@ use std::sync::Arc;
 use super::error::{session_error, Error};
 use crate::package::{optional, Batch, Batches, Key, LinkDef, Links, Reader, Request, Run, Source};
 use crate::plan::catalog::SchemaCatalog;
+use crate::stdlib::derived::equatable;
 use crate::types::cardinality::Alignment;
 use crate::types::element::{FieldDef, Kind, ListType, StructType};
+use crate::types::syntax::type_syntax;
 use crate::types::ty::{element_of, list_depth, NqlType};
 use crate::types::value::Value;
 
@@ -266,6 +268,23 @@ pub(super) fn relate(
     }
     if let Some((field, _)) = on.iter().find(|(field, _)| !record.has_field(field)) {
         return Err(session_error(format!("{from} has no field {field:?}")));
+    }
+    // Keys of types that no value of the one equals one of the other would
+    // give no rows, silently.
+    for (own, other) in on {
+        let own_ty = &record.get_field(own).ty;
+        let other_ty = &row.get_field(other).ty;
+        let comparable = match (own_ty.kind.as_primitive(), other_ty.kind.as_primitive()) {
+            (Some(a), Some(b)) => equatable(a, b),
+            _ => false,
+        };
+        if !comparable {
+            return Err(session_error(format!(
+                "no common type for {from}.{own} ({}) and {to}.{other} ({})",
+                type_syntax(own_ty),
+                type_syntax(other_ty)
+            )));
+        }
     }
     let links = record.links.as_ref().expect("a record with links");
     let row_type = element_of(&target.ty).clone();

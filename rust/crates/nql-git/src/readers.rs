@@ -34,15 +34,13 @@ fn cancelled(run: &Run) -> Result<()> {
 
 /// Only the fields used, and a limit where the reader streams.
 fn accepts(request: &Request, limit: bool) -> Accept {
-    let plain = request.by.is_empty()
-        && request.filter.is_empty()
-        && request.order.is_empty()
-        && request.aggregate.is_none()
-        && (limit || request.limit.is_none());
-    if plain {
-        Accept::Exactly
-    } else {
-        Accept::No
+    let parts: &[Part] = match limit {
+        true => &[Part::Limit, Part::Fields],
+        false => &[Part::Fields],
+    };
+    match request.asks_only(parts) {
+        true => Accept::Exactly,
+        false => Accept::No,
     }
 }
 

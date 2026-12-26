@@ -68,10 +68,31 @@ impl Session {
         }
     }
 
-    pub fn with(mut self, package: impl Package + 'static) -> Session {
+    /// Adds a package, its types and its functions.
+    ///
+    /// # Panics
+    /// Where one of its functions has a name that is taken: see `try_with`.
+    pub fn with(self, package: impl Package + 'static) -> Session {
+        match self.try_with(package) {
+            Ok(session) => session,
+            Err(error) => panic!("{error}"),
+        }
+    }
+
+    pub fn try_with(mut self, package: impl Package + 'static) -> Result<Session, Error> {
+        for function in package.functions() {
+            if self.functions.function(&function.name).is_some() {
+                return Err(session_error(format!(
+                    "package '{}' adds the function '{}', which there is already",
+                    package.manifest().name,
+                    function.name
+                )));
+            }
+            Arc::make_mut(&mut self.functions).insert(Arc::new(function));
+        }
         self.types.add_package(&package);
         self.packages.push(Arc::new(package));
-        self
+        Ok(self)
     }
 
     /// Plans are run as built, with nothing pushed to readers.

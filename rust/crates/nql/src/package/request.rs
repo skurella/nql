@@ -53,12 +53,48 @@ impl Request {
         *self == Request::default()
     }
 
+    /// Whether it asks for nothing but `parts`: what a reader's `accept`
+    /// takes it by.
+    pub fn asks_only(&self, parts: &[Part]) -> bool {
+        let asked = [
+            (Part::By, !self.by.is_empty()),
+            (Part::Filter, !self.filter.is_empty()),
+            (Part::Order, !self.order.is_empty()),
+            (Part::Limit, self.limit.is_some()),
+            (Part::Aggregate, self.aggregate.is_some()),
+            (Part::Fields, self.fields.is_some()),
+        ];
+        asked
+            .iter()
+            .all(|(part, present)| !present || parts.contains(part))
+    }
+
+    /// The rows of one key that the limit takes: all of them without one.
+    pub fn limited<I: IntoIterator>(&self, rows: I) -> impl Iterator<Item = I::Item> {
+        let limit = self.limit.unwrap_or(Limit {
+            skip: 0,
+            take: None,
+        });
+        limit.apply(rows)
+    }
+
     /// Whether the plan uses the field `name`.
     pub fn uses(&self, name: &str) -> bool {
         self.fields
             .as_ref()
             .is_none_or(|fields| fields.iter().any(|f| f == name))
     }
+}
+
+/// A part of a `Request`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    By,
+    Filter,
+    Order,
+    Limit,
+    Aggregate,
+    Fields,
 }
 
 /// How much of a request a reader does itself: one verdict for the whole
@@ -90,6 +126,15 @@ pub struct Limit {
     pub skip: u64,
     /// None: all that are left.
     pub take: Option<u64>,
+}
+
+impl Limit {
+    /// The rows of one key that it takes.
+    pub fn apply<I: IntoIterator>(self, rows: I) -> impl Iterator<Item = I::Item> {
+        let count = |n: u64| usize::try_from(n).unwrap_or(usize::MAX);
+        let take = self.take.map_or(usize::MAX, count);
+        rows.into_iter().skip(count(self.skip)).take(take)
+    }
 }
 
 /// `sum(total)`: the function's name, and what it folds, None for `count`.

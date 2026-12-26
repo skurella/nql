@@ -1,6 +1,8 @@
 //! Rows on their way from a reader.
 
-use super::Result;
+use std::collections::HashMap;
+
+use super::{Limit, Result};
 use crate::types::value::Value;
 
 /// How many rows a reader that makes its own batches puts in one.
@@ -98,6 +100,42 @@ impl Batches {
                 }
             }
             (!batch.is_empty()).then(|| Ok(Batch::of_rows(batch)))
+        }))
+    }
+
+    /// The rows of each key that `limit` takes. A source's rows, of its one
+    /// key, are read no further than it needs.
+    pub fn limited(mut self, limit: Option<Limit>) -> Batches {
+        let Some(Limit { skip, take }) = limit else {
+            return self;
+        };
+        let end = take.map_or(u64::MAX, |take| skip.saturating_add(take));
+        // The rows seen of each key.
+        let mut seen: HashMap<usize, u64> = HashMap::new();
+        let mut done = take == Some(0);
+        Batches::new(std::iter::from_fn(move || {
+            if done {
+                return None;
+            }
+            let batch = match self.next()? {
+                Ok(batch) => batch,
+                Err(error) => return Some(Err(error)),
+            };
+            let keyed = batch.keys.is_some();
+            let rows: Vec<(usize, Value)> = batch
+                .into_keyed()
+                .filter(|(key, _)| {
+                    let count = seen.entry(*key).or_insert(0);
+                    *count += 1;
+                    *count > skip && *count <= end
+                })
+                .collect();
+            if !keyed {
+                done = seen.get(&0).is_some_and(|&count| count >= end);
+                let rows = rows.into_iter().map(|(_, row)| row).collect();
+                return Some(Ok(Batch::of_rows(rows)));
+            }
+            Some(Ok(Batch::keyed(rows)))
         }))
     }
 

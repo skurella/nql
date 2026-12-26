@@ -1004,3 +1004,34 @@ fn a_filter_by_an_outer_value_reads_by_key() {
         .explain();
     assert!(plan.contains("lookup %"), "{plan}");
 }
+
+#[test]
+fn relating_keys_of_unrelated_types_is_an_error() {
+    let mut session = shop(Mode::Honest, &Log::default());
+    let error = session
+        .relate("order", "named", "customers", &[("total", "name")])
+        .unwrap_err();
+    assert_eq!(
+        error.message,
+        "no common type for order.total (int) and customers.name (text)"
+    );
+}
+
+#[test]
+fn a_list_of_numbers_is_offered_a_limit() {
+    let log = Log::default();
+    let ty = list(int());
+    let rows = (0..10).map(Int).collect();
+    let mut session = Session::new();
+    session.bind(
+        "numbers",
+        Source::new(
+            ty.clone(),
+            Rows::new("numbers", &ty, rows, Mode::Honest, &log),
+        ),
+    );
+    let prepared = session.prepare("numbers[3:5]").unwrap();
+    let plan = prepared.explain();
+    assert!(plan.contains("limit 3 Some(2)"), "{plan}");
+    assert_eq!(result(&session, "numbers[3:5]"), "[3, 4]");
+}

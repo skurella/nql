@@ -258,6 +258,32 @@ $ nq explain 'entries[:2].name' fs:project
 read  entries of file: /examples/project, at most 2 each, names only
 ```
 
+## A function
+
+A query matches names with the standard text functions. A pattern such as
+`*.rs` is easier, so the package adds `glob`. `functions` declares it: its name,
+parameters, result and kernel.
+
+```rust ignore
+        let parameters = [("path", text()), ("pattern", text())];
+        let glob = function("glob", &parameters, PrimitiveType::bool())
+            .doc(
+                "Whether a path matches a pattern of `*`, `**` and `?`.",
+                r#"glob("src/lib.rs", "*.rs")"#,
+            )
+            .kernel(|args| match args {
+                [Value::Text(path), Value::Text(pattern)] => {
+                    Ok(Value::Bool(matches(path, pattern)))
+                }
+                _ => Err("glob takes two texts".to_string()),
+            });
+        vec![glob]
+```
+
+The kernel gets one value per parameter, never a null: a null argument gives null
+without a call. An `Err` is an error value in the result. A query then says
+`entries[glob(path, "*.md")].name`.
+
 ## Test it
 
 `nql::package::testing` reads a source and follows its links, and checks every

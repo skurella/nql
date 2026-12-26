@@ -10,6 +10,7 @@
 
 mod atomic;
 mod batch;
+mod function;
 mod options;
 mod record;
 mod request;
@@ -24,20 +25,23 @@ use std::sync::{Arc, Mutex};
 
 pub use atomic::AtomicFile;
 pub use batch::{Batch, Batches, BATCH_ROWS};
+pub use function::{function, FunctionBuilder};
 pub use options::{expand_environment, Options};
 pub use record::{field, list, optional, primitive, record, LinkDef, Links, Record};
-pub use request::{Accept, Aggregation, Direction, Limit, Request, RowExpr};
+pub use request::{Accept, Aggregation, Direction, Limit, Part, Request, RowExpr};
 
+pub use crate::plan::functions::ScalarFunction;
 use crate::types::element::PrimitiveType;
 use crate::types::ty::NqlType;
 use crate::types::value::Value;
 
 /// What a package author needs in scope.
 pub mod prelude {
+    pub use super::ScalarFunction;
     pub use super::{
         field, list, optional, primitive, record, Accept, AtomicFile, Batch, Batches, Context,
-        Direction, Key, Limit, Manifest, OptionDoc, Options, Package, PackageError, Reader, Record,
-        Request, Result, RowExpr, Run, Source, Writer, Written,
+        Direction, Key, Limit, Manifest, OptionDoc, Options, Package, PackageError, Part, Reader,
+        Record, Request, Result, RowExpr, Run, Source, Writer, Written,
     };
     pub use crate::types::domain::{Domain, Storage};
     pub use crate::types::element::{FieldDef, Kind, PrimitiveType, StructType};
@@ -173,6 +177,12 @@ pub trait Package: Send + Sync {
         Vec::new()
     }
 
+    /// The functions a query can call besides the standard ones, declared with
+    /// [`function`]. A name that is taken is refused.
+    fn functions(&self) -> Vec<ScalarFunction> {
+        Vec::new()
+    }
+
     /// The type written `text`, for types that take parameters:
     /// `numeric(10,2)`. A configuration names them.
     fn type_named(&self, text: &str) -> Option<PrimitiveType> {
@@ -258,6 +268,8 @@ pub trait Reader: Send + Sync {
     }
 
     /// What a read does, in one line of the plan: the SQL, the file's path.
+    /// The plan already says which source or link it is, before this, so it
+    /// need not be repeated.
     fn describe(&self, request: &Request) -> String;
 
     /// The value itself where it is already in memory (`Source::value`).

@@ -124,7 +124,7 @@ struct JsonReader {
 }
 
 impl Reader for JsonReader {
-    fn read(&self, _keys: &[Key], _request: &Request, run: &Run) -> Result<Batches> {
+    fn read(&self, _keys: &[Key], request: &Request, run: &Run) -> Result<Batches> {
         let mut rows = Rows::new(&self.input, self.input.read()?, self.framing);
         rows.follow = self.follow;
         let (row, fit, run) = (self.row.clone(), self.fit, run.clone());
@@ -161,10 +161,19 @@ impl Reader for JsonReader {
                 return failed.take().map(Err);
             }
             Some(Ok(Batch::of_rows(batch)))
-        })))
+        }))
+        .limited(request.limit))
     }
 
-    fn describe(&self, _request: &Request) -> String {
+    /// A limit, which ends the reading; rows keep the fields not used.
+    fn accept(&self, request: &Request) -> Accept {
+        match request.asks_only(&[Part::Limit, Part::Fields]) {
+            true => Accept::Exactly,
+            false => Accept::No,
+        }
+    }
+
+    fn describe(&self, request: &Request) -> String {
         let framing = match self.framing {
             Framing::Lines => "lines",
             Framing::Values => "values",
@@ -172,6 +181,8 @@ impl Reader for JsonReader {
             Framing::One => "document",
         };
         let follow = if self.follow { ", followed" } else { "" };
-        format!("json {} ({framing}{follow})", self.input.name)
+        let limit = request.limit.and_then(|limit| limit.take);
+        let limit = limit.map_or_else(String::new, |take| format!(", at most {take}"));
+        format!("json {} ({framing}{follow}){limit}", self.input.name)
     }
 }

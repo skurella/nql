@@ -52,6 +52,7 @@ its types and options, and makes instances: a `Source` for one database file, a
 pub trait Package: Send + Sync {
     fn manifest(&self) -> Manifest;
     fn types(&self) -> Vec<PrimitiveType>;
+    fn functions(&self) -> Vec<ScalarFunction>;
     fn type_named(&self, text: &str) -> Option<PrimitiveType>;
     fn recognizes(&self, _location: &str) -> bool;
     fn open(&self, _options: Options, _context: &Context) -> Result<Source>;
@@ -82,7 +83,29 @@ A session holds them:
 
 `nq` is such a session, with the packages of the repository.
 
-A package cannot add functions yet. Queries call the standard ones.
+## Functions
+
+A package can add functions, such as `glob(path, "*.rs")` of
+[nql-fs](../tutorials/write-a-package.md#a-function). `package::function` takes a
+name, the parameters and the result's type, and a kernel that gets one value per
+parameter:
+
+```rust
+use nql::package::function;
+use nql::package::prelude::*;
+
+let text = PrimitiveType::new("text");
+let shout = function("shout", &[("of", text.clone())], text)
+    .doc("The text in capitals.", r#"shout("hi")"#)
+    .kernel(|args| match args {
+        [Value::Text(of)] => Ok(Value::Text(of.to_uppercase().into())),
+        _ => Err("not a text".to_string()),
+    });
+```
+
+A null argument gives null without a call, and an `Err` is an error value. A
+`text` parameter also takes a package's text types. A name that a function
+already has is refused when the package is added.
 
 ## One Reader
 

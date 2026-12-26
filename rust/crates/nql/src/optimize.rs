@@ -93,8 +93,12 @@ struct Read {
     reader: Arc<dyn Reader>,
     by: Vec<String>,
     request: Request,
-    record: StructType,
-    /// Whether it gives a list per read, of structs that are not optional.
+    /// The record of its rows; None where they are not structs.
+    record: Option<StructType>,
+    /// Whether it gives a list per read, which can be sliced.
+    listed: bool,
+    /// Whether that list is of structs that are not optional, which can be
+    /// filtered, ordered and aggregated.
     rows: bool,
 }
 
@@ -118,15 +122,18 @@ impl Read {
             ),
             _ => return None,
         };
-        let Kind::Struct(record) = element_kind(&ty) else {
-            return None;
+        let record = match element_kind(&ty) {
+            Kind::Struct(record) => Some(record.clone()),
+            _ => None,
         };
-        let rows = list_depth(&ty) == 1 && !ty.optional && !element_of(&ty).optional;
+        let listed = list_depth(&ty) == 1 && !ty.optional;
+        let rows = listed && record.is_some() && !element_of(&ty).optional;
         let read = Read {
             reader,
             by,
             request: request.clone(),
-            record: record.clone(),
+            record,
+            listed,
             rows,
         };
         // A relational link whose reader does not take keys is paired from the
@@ -154,7 +161,8 @@ impl Read {
             reader,
             by: lookup.keys.iter().map(|k| k.field.clone()).collect(),
             request: lookup.request.clone(),
-            record: record.clone(),
+            record: Some(record.clone()),
+            listed: true,
             rows: true,
         })
     }
@@ -740,7 +748,7 @@ fn push_limit(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: NodeId
     let Some(read) = Read::of(plan, catalog, input) else {
         return;
     };
-    if !read.rows || list_depth(plan.ty(input)) != depth + 1 {
+    if !read.listed || list_depth(plan.ty(input)) != depth + 1 {
         return;
     }
     if read.request.limit.is_some() || read.request.aggregate.is_some() {
@@ -948,14 +956,16 @@ fn push_fields(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog) {
             continue;
         };
         // In the type's order, and only where some field is left out.
-        let kept: Vec<String> = read
-            .record
+        let Some(record) = &read.record else {
+            continue;
+        };
+        let kept: Vec<String> = record
             .fields
             .iter()
             .filter(|field| fields.contains(&field.name))
             .map(|field| field.name.clone())
             .collect();
-        if kept.len() == read.record.fields.len() {
+        if kept.len() == record.fields.len() {
             continue;
         }
         let mut request = read.request.clone();
