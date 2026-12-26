@@ -10,14 +10,16 @@ mod types;
 
 pub use decode::batch_to_rows;
 pub use encode::{rows_to_batch, schema_of};
+pub use ipc::Arrow;
+pub use parquet_file::Parquet;
 pub use types::type_of;
 
 /// The `arrow` package: the Arrow types, and Arrow IPC (Feather 2) files.
-pub fn package() -> ipc::Arrow {
-    ipc::Arrow
+pub fn package() -> Arrow {
+    Arrow
 }
 
 /// The `parquet` package.
-pub fn parquet() -> parquet_file::Parquet {
-    parquet_file::Parquet
+pub fn parquet() -> Parquet {
+    Parquet
 }
