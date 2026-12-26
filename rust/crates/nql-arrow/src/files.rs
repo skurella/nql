@@ -63,7 +63,9 @@ struct ReadOptions {
 fn one_path(location: Option<String>, path: Option<String>) -> Result<String> {
     match (location, path) {
         (Some(one), None) | (None, Some(one)) => Ok(one),
-        _ => Err(PackageError::new("options: give one of 'location' and 'path'")),
+        _ => Err(PackageError::new(
+            "options: give one of 'location' and 'path'",
+        )),
     }
 }
 
@@ -96,10 +98,7 @@ fn find(format: Format, text: &str) -> Result<Vec<PathBuf>> {
         return Ok(vec![path]);
     }
     if files.is_empty() {
-        return Err(PackageError(format!(
-            "{text}: no {} files",
-            format.name()
-        )));
+        return Err(PackageError(format!("{text}: no {} files", format.name())));
     }
     files.sort();
     Ok(files)
@@ -268,11 +267,19 @@ impl Scan {
             if taken < batch.num_rows() as u64 {
                 batch = batch.slice(skipped as usize, taken as usize);
             }
-            let columns = self.fields.iter().map(|field| {
-                let (index, arrow) = batch.schema_ref().column_with_name(&field.name)?;
-                Some(values(arrow, batch.column(index)))
-            });
-            let rows = transpose(columns.collect(), batch.num_rows());
+            let mut columns = Vec::with_capacity(self.fields.len());
+            for field in &self.fields {
+                let column = match batch.schema_ref().column_with_name(&field.name) {
+                    Some((index, arrow)) => Some(values(arrow, batch.column(index))),
+                    None if !self.columns.contains(&field.name) => None,
+                    None => {
+                        let gone = format!("column '{}' is gone since it was opened", field.name);
+                        return Err(failed(path, gone));
+                    }
+                };
+                columns.push(column);
+            }
+            let rows = transpose(columns, batch.num_rows());
             return Ok(Some(Batch::of_rows(rows)));
         }
     }
@@ -336,8 +343,7 @@ impl Reader for Files {
             notes.push(format!("{used} of {} columns", self.fields.len()));
         }
         for filter in &request.filter {
-            if self.format == Format::Parquet
-                && crate::parquet_file::can_skip(filter, &self.fields)
+            if self.format == Format::Parquet && crate::parquet_file::can_skip(filter, &self.fields)
             {
                 let written = filter.to_string();
                 let bare = written.strip_prefix('(').and_then(|w| w.strip_suffix(')'));

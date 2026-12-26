@@ -389,7 +389,7 @@ fn plain(array: &ArrayRef) -> Vec<Value> {
             let typed = array.as_fixed_size_list();
             let size = *size as usize;
             lists(typed, item, typed.values(), |i| {
-                (typed.value_offset_at(i) as usize, size)
+                (typed.value_offset_at(i), size)
             })
         }
         D::Map(entries, _) => {

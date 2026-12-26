@@ -138,7 +138,8 @@ pub(crate) fn parse(text: &str) -> Option<PrimitiveType> {
             return None;
         }
         let bytes = if precision <= 38 { 16 } else { 32 };
-        return (i16::from(scale) <= i16::from(precision)).then(|| decimal(precision, scale, bytes));
+        return (i16::from(scale) <= i16::from(precision))
+            .then(|| decimal(precision, scale, bytes));
     }
     if let Some(size) = arguments("fixed_binary(") {
         return size.parse().ok().map(fixed_binary);
@@ -191,14 +192,11 @@ pub(crate) fn is_json(field: &Field) -> bool {
 /// The NQL type of an Arrow field: optional where it is nullable.
 pub(crate) fn field_type(field: &Field) -> NqlType {
     let dynamic = || primitive(&PrimitiveType::new("dynamic"));
-    let mut ty = if is_json(field) {
-        dynamic()
-    } else {
-        match field.data_type() {
-            DataType::Null => return optional(dynamic()),
-            data_type => data_type_type(data_type),
-        }
-    };
+    // JSON has a null of its own, whatever the field says.
+    if is_json(field) || *field.data_type() == DataType::Null {
+        return optional(dynamic());
+    }
+    let mut ty = data_type_type(field.data_type());
     ty.optional = field.is_nullable();
     ty
 }

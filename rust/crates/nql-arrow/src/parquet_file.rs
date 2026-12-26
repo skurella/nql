@@ -1,6 +1,7 @@
 //! The `parquet` package: its files, and the row groups a filter can skip.
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::fs::File;
 use std::path::Path;
 
@@ -288,17 +289,26 @@ fn bounds(metadata: &ArrowReaderMetadata, column: &str) -> Option<Bounds> {
 
 /// Whether row group `group` may hold a row for which `expression` is true. A
 /// comparison with null is not true, so nulls never keep a group.
-fn may_match(expression: &RowExpr, group: usize, metadata: &ArrowReaderMetadata) -> bool {
+fn may_match<'a>(
+    expression: &'a RowExpr,
+    group: usize,
+    metadata: &ArrowReaderMetadata,
+    known: &mut HashMap<&'a str, Option<Bounds>>,
+) -> bool {
     if let Some((left, right)) = junction(expression, "and") {
-        return may_match(left, group, metadata) && may_match(right, group, metadata);
+        return may_match(left, group, metadata, known) && may_match(right, group, metadata, known);
     }
     if let Some((left, right)) = junction(expression, "or") {
-        return may_match(left, group, metadata) || may_match(right, group, metadata);
+        return may_match(left, group, metadata, known) || may_match(right, group, metadata, known);
     }
     let Some(comparison) = comparison(expression) else {
         return true;
     };
-    let Some(bounds) = bounds(metadata, comparison.column) else {
+    // Read once for all the groups.
+    let bounds = known
+        .entry(comparison.column)
+        .or_insert_with(|| bounds(metadata, comparison.column));
+    let Some(bounds) = bounds else {
         return true;
     };
     may_hold(
@@ -317,7 +327,12 @@ pub(crate) fn kept_groups(path: &Path, filter: &[RowExpr]) -> Result<Vec<usize>>
     let fields = crate::types::fields_of(&schema(path)?);
     let filter: Vec<&RowExpr> = filter.iter().filter(|f| can_skip(f, &fields)).collect();
     let groups = 0..metadata.metadata().num_row_groups();
+    let mut known = HashMap::new();
     Ok(groups
-        .filter(|&group| filter.iter().all(|f| may_match(f, group, &metadata)))
+        .filter(|&group| {
+            filter
+                .iter()
+                .all(|f| may_match(f, group, &metadata, &mut known))
+        })
         .collect())
 }

@@ -89,13 +89,11 @@ pub(crate) fn batches(path: &Path, columns: &[String]) -> Result<FileBatches> {
         .filter_map(|c| all.index_of(c).ok())
         .collect();
     let mut file = File::open(path).map_err(|e| failed(path, e))?;
-    Ok(
-        if is_file_format(&mut file).map_err(|e| failed(path, e))? {
-            let reader = FileReader::try_new(BufReader::new(file), Some(roots));
-            Box::new(reader.map_err(|e| failed(path, e))?)
-        } else {
-            let reader = StreamReader::try_new(BufReader::new(file), Some(roots));
-            Box::new(reader.map_err(|e| failed(path, e))?)
-        },
-    )
+    Ok(if is_file_format(&mut file).map_err(|e| failed(path, e))? {
+        let reader = FileReader::try_new(BufReader::new(file), Some(roots));
+        Box::new(reader.map_err(|e| failed(path, e))?)
+    } else {
+        let reader = StreamReader::try_new(BufReader::new(file), Some(roots));
+        Box::new(reader.map_err(|e| failed(path, e))?)
+    })
 }

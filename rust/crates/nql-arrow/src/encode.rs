@@ -56,13 +56,11 @@ pub(crate) fn check_type(ty: &NqlType, path: &str) -> Result<()> {
 /// The first column whose decimal scale its type does not give.
 fn unscaled(ty: &NqlType, path: &str) -> Option<String> {
     match &ty.kind {
-        Kind::Primitive(p) => matches!(p.domain(), Domain::Decimal { scale: None, .. })
-            .then(|| path.to_string()),
+        Kind::Primitive(p) => {
+            matches!(p.domain(), Domain::Decimal { scale: None, .. }).then(|| path.to_string())
+        }
         Kind::List(list) => unscaled(&list.item, path),
-        Kind::Struct(record) => record
-            .fields
-            .iter()
-            .find_map(|f| unscaled(&f.ty, &f.name)),
+        Kind::Struct(record) => record.fields.iter().find_map(|f| unscaled(&f.ty, &f.name)),
     }
 }
 
@@ -224,14 +222,8 @@ fn decimals(
     );
     // The coefficient at this scale.
     let coefficients = convert(values, path, &wanted, |v| {
-        let d = exact_decimal(v)?;
-        let coefficient = if scale >= 0 {
-            d.rescale(scale as u32)?.coefficient()
-        } else {
-            let unit = 10i128.checked_pow(u32::from(scale.unsigned_abs()))?;
-            let whole = d.to_i128()?;
-            (whole % unit == 0).then(|| whole / unit)?
-        };
+        // A scale is never negative: `decimal_type` gives none.
+        let coefficient = exact_decimal(v)?.rescale(scale as u32)?.coefficient();
         let held = 10u128
             .checked_pow(precision.into())
             .is_none_or(|limit| coefficient.unsigned_abs() < limit);
@@ -294,17 +286,6 @@ fn decimal_type(
     }
 }
 
-/// `arrow.decimal(10,-2)` names its negative scale, which its domain does not.
-fn negative_scale(primitive: &PrimitiveType) -> Option<(u8, i8)> {
-    let arguments = primitive
-        .qualified_name()
-        .strip_prefix("arrow.decimal(")?
-        .strip_suffix(')')?;
-    let (precision, scale) = arguments.split_once(',')?;
-    let scale: i8 = scale.parse().ok()?;
-    (scale < 0).then_some((precision.parse().ok()?, scale))
-}
-
 /// The Arrow type of a primitive's values.
 fn data_type_of(primitive: &PrimitiveType, values: &[&Value]) -> DataType {
     use DataType as D;
@@ -324,9 +305,6 @@ fn data_type_of(primitive: &PrimitiveType, values: &[&Value]) -> DataType {
             _ => D::Decimal128(38, 0),
         },
         Domain::Decimal { precision, scale } => {
-            if let Some((precision, scale)) = negative_scale(primitive) {
-                return D::Decimal128(precision.min(38), scale);
-            }
             let bytes = match storage {
                 Storage::Decimal { bytes } => *bytes,
                 _ => 16,
@@ -354,7 +332,11 @@ fn data_type_of(primitive: &PrimitiveType, values: &[&Value]) -> DataType {
     }
 }
 
-fn texts(values: &[&Value], path: &str, one: impl Fn(&Value) -> Option<String>) -> Result<ArrayRef> {
+fn texts(
+    values: &[&Value],
+    path: &str,
+    one: impl Fn(&Value) -> Option<String>,
+) -> Result<ArrayRef> {
     Ok(Arc::new(StringArray::from(convert(
         values, path, "a text", one,
     )?)))
@@ -447,10 +429,9 @@ fn scalars(
         D::Float64 => Arc::new(Float64Array::from(convert(
             values, path, "a number", float,
         )?)),
-        D::Decimal32(p, s)
-        | D::Decimal64(p, s)
-        | D::Decimal128(p, s)
-        | D::Decimal256(p, s) => decimals(values, path, &data_type, *p, *s)?,
+        D::Decimal32(p, s) | D::Decimal64(p, s) | D::Decimal128(p, s) | D::Decimal256(p, s) => {
+            decimals(values, path, &data_type, *p, *s)?
+        }
         D::Binary => {
             let out = convert(values, path, "bytes", |v| match v {
                 Value::Bytes(b) => Some(b.clone()),
@@ -583,9 +564,7 @@ fn build(
 }
 
 fn nulls(present: Vec<bool>) -> Option<NullBuffer> {
-    present
-        .contains(&false)
-        .then(|| NullBuffer::from(present))
+    present.contains(&false).then(|| NullBuffer::from(present))
 }
 
 /// A dynamic value as JSON; false for one that holds bytes or an error.
