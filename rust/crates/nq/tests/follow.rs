@@ -307,3 +307,79 @@ fn a_log_is_followed_across_a_restart_of_its_writer() {
     let logged = query(&dir, "it", "totals.changes");
     assert_eq!(logged, query(&dir, TOTALS, "app.ndjson"));
 }
+
+/// The most memory the process has had, in KiB.
+#[cfg(target_os = "linux")]
+fn peak(nq: &Nq) -> u64 {
+    let status = fs::read_to_string(format!("/proc/{}/status", nq.child.id())).expect("a status");
+    let line = status.lines().find(|line| line.starts_with("VmHWM:"));
+    let size = line.and_then(|line| line.split_whitespace().nth(1));
+    size.expect("a peak").parse().expect("a number")
+}
+
+/// Takes `count` lines of output.
+#[cfg(target_os = "linux")]
+fn take(lines: &Receiver<String>, count: usize) {
+    for _ in 0..count {
+        next(lines);
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn many(rows: usize) -> String {
+    (0..rows)
+        .map(|n| row("a", n as i64) + "\n")
+        .collect()
+}
+
+/// A filter and projection of a log holds no more for more rows.
+#[cfg(target_os = "linux")]
+const KEPT_NOTHING: &str = "it[n::int >= 0].{team, n}";
+
+/// The rows given before the memory is first looked at, and after.
+#[cfg(target_os = "linux")]
+const FIRST: usize = 50_000;
+#[cfg(target_os = "linux")]
+const MORE: usize = 200_000;
+
+#[cfg(target_os = "linux")]
+#[test]
+fn rows_of_a_file_pass_in_constant_memory() {
+    let dir = directory("memory_file");
+    fs::write(dir.join("app.ndjson"), many(FIRST)).expect("a file");
+    let args = ["--follow", KEPT_NOTHING, "app.ndjson", "-t", "ndjson"];
+    let mut nq = Nq::start(&dir, &args, Stdio::null());
+    let lines = nq.lines();
+    take(&lines, FIRST);
+    let first = peak(&nq);
+    let file = OpenOptions::new().append(true).open(dir.join("app.ndjson"));
+    let more = many(MORE);
+    file.expect("the file")
+        .write_all(more.as_bytes())
+        .expect("rows appended");
+    take(&lines, MORE);
+    let after = peak(&nq);
+    assert!(after < first + 30_000, "{first} KiB, then {after} KiB");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn rows_of_a_pipe_pass_in_constant_memory() {
+    let dir = directory("memory_pipe");
+    let args = ["--follow", KEPT_NOTHING, "-", "-t", "ndjson"];
+    let mut nq = Nq::start(&dir, &args, Stdio::piped());
+    let lines = nq.lines();
+    let mut input = nq.child.stdin.take().expect("piped");
+    input.write_all(many(FIRST).as_bytes()).expect("rows");
+    take(&lines, FIRST);
+    let first = peak(&nq);
+    let more = many(MORE);
+    let writer = thread::spawn(move || {
+        input.write_all(more.as_bytes()).expect("rows");
+        input
+    });
+    take(&lines, MORE);
+    let after = peak(&nq);
+    drop(writer.join().expect("written"));
+    assert!(after < first + 30_000, "{first} KiB, then {after} KiB");
+}

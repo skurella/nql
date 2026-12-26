@@ -327,7 +327,6 @@ impl Bulk {
                     | NodeKind::Lookup(_)
                     | NodeKind::Flatten { .. }
                     | NodeKind::Recurse { .. }
-                    | NodeKind::Dynamic(_)
             );
             // A node taken per row keeps nothing that rows add to.
             let keeps = order.contains(&node) && rules.get(node).keeping().is_some();
@@ -407,7 +406,9 @@ impl Bulk {
                 _ => false,
             }
         });
-        if !only_rows {
+        // One row costs less walked.
+        let count: usize = changes.iter().map(|(_, change)| count(change)).sum();
+        if !only_rows || (count == 1 && !first) {
             return Err(changes);
         }
         let mut came = Came::default();
@@ -613,5 +614,15 @@ impl Bulk {
             grouped.push(came);
         }
         grouped
+    }
+}
+
+/// About how many rows a change that only brings rows has.
+fn count(change: &SourceChange) -> usize {
+    match change {
+        SourceChange::Table(TableChange::Append { rows, .. }) => rows.len(),
+        SourceChange::Change(Change::List(list)) => list.entries().len(),
+        SourceChange::Value(Held::List(rows)) => rows.len(),
+        _ => 0,
     }
 }

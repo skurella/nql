@@ -105,6 +105,12 @@ fn some_row(step: i64) -> ListChange {
 }
 
 fn main() {
+    for query in [
+        "it[total > 10].{id, double: total * 2}",
+        "group(it, by: {k}).{k, n: count(value), t: sum(value.total)}",
+    ] {
+        appends(query);
+    }
     let group = "group(it, by: {k}).{k, n: count(value), t: sum(value.total)}";
     run(group, 100, some_row);
     run(group, 50_000, some_row);
@@ -133,4 +139,43 @@ fn main() {
             _ => panic!("a change"),
         }
     });
+}
+
+/// Rows appended one at a time, taken as columns and walked.
+fn appends(query: &str) {
+    let mut catalog = catalog(100);
+    catalog.set_input("it");
+    let ast = nql::syntax::parser::parse(query).expect("parses");
+    let functions = nql::stdlib::function_catalog();
+    let types = nql::stdlib::types::type_catalog();
+    let built = Builder::new(&catalog, &functions, &types)
+        .build(&ast)
+        .expect("builds");
+    for columns in [true, false] {
+        let options = ViewOptions {
+            whole: false,
+            moves: Some(Moves::Grows),
+            every_node: false,
+        };
+        let mut view = View::new(&built.plan, built.root, &catalog, options).expect("a view");
+        if !columns {
+            view.without_bulk();
+        }
+        let source = view.sources().next().expect("a source").id;
+        view.step(Vec::new()).expect("the first step");
+        let start = Instant::now();
+        for row in ROWS..ROWS + CHANGES {
+            let value = [row, row % 977, row % 100].map(|n| Held::Value(Value::Int(n)));
+            let entry = Entry::Insert {
+                place: None,
+                value: Held::Struct(value.to_vec().into()),
+            };
+            let change = ListChange::build(vec![(Key::index(row as usize), entry)]);
+            let change = SourceChange::Change(change.expect("a row"));
+            view.step(vec![(source, change)]).expect("a step");
+        }
+        let each = start.elapsed() / CHANGES as u32;
+        let way = if columns { "as columns" } else { "walked" };
+        println!("{query}: each row appended {each:?} {way}");
+    }
 }

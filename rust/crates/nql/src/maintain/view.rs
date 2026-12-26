@@ -78,6 +78,9 @@ pub struct StepResult {
     /// The result holds an error value: what one of them says. The step took
     /// effect; the next good one gives the change from what was given before.
     pub error: Option<ExecutionError>,
+    /// The rows that came to the result, where they are asked for as they are
+    /// ([`View::give_rows`]) and could be given without a change.
+    pub rows: Vec<Value>,
 }
 
 /// What rows did to the groups of the node `node`, whose members are not kept.
@@ -140,6 +143,10 @@ pub struct View {
     reads: Reads,
     /// How rows that only come are taken without a walk, where they can be.
     bulk: Option<Bulk>,
+    /// Whether rows that come to the result are given as rows.
+    as_rows: bool,
+    /// Those of the step that is being made.
+    came: Vec<Value>,
     pub(super) steps: u64,
     errors: Errors,
     /// The result's change since the last one given, while it is an error.
@@ -287,6 +294,8 @@ impl View {
 
         Ok(View {
             bulk,
+            as_rows: false,
+            came: Vec::new(),
             motions,
             options,
             reads,
@@ -324,6 +333,12 @@ impl View {
             self.failed = Some(error.clone());
         }
         result
+    }
+
+    /// Asks for the rows that come to the result, where it is a list whose
+    /// rows only come: a step then may give them as `rows` and no change.
+    pub fn give_rows(&mut self) {
+        self.as_rows = self.rows_only_come();
     }
 
     /// Keeps to the walk, for tests that compare the two.
@@ -535,6 +550,12 @@ impl View {
             let Some(Value::List(rows)) = computed.values[self.root.index()].take() else {
                 panic!("rows that are not a list");
             };
+            if self.as_rows {
+                self.came = rows;
+                let failed = look.failure.borrow_mut().take();
+                drop(look);
+                return self.close(failed, None);
+            }
             let rows = places.iter().cloned().zip(rows);
             let rows = rows.map(|(place, row)| (place, Held::new(row, element)));
             match first {
@@ -552,10 +573,20 @@ impl View {
         } else {
             made[self.root.index()].take()
         };
-        if let Some(error) = look.failure.borrow_mut().take() {
+        let failed = look.failure.borrow_mut().take();
+        drop(look);
+        self.close(failed, change)
+    }
+
+    /// Ends a step taken by columns, with the root's change.
+    fn close(
+        &mut self,
+        failed: Option<ExecutionError>,
+        change: Option<Change>,
+    ) -> Result<Option<Change>, ExecutionError> {
+        if let Some(error) = failed {
             return Err(error);
         }
-        drop(look);
         self.changes = vec![None; self.plan.len()];
         self.changes[self.root.index()] = change.clone();
         self.steps += 1;
@@ -660,11 +691,13 @@ impl View {
                 StepResult {
                     change: None,
                     error: Some(ExecutionError(message.to_string())),
+                    rows: Vec::new(),
                 }
             }
             None => StepResult {
                 change,
                 error: None,
+                rows: std::mem::take(&mut self.came),
             },
         }
     }

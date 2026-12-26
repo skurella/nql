@@ -28,6 +28,9 @@ const SLICE: Duration = Duration::from_millis(100);
 /// The commits that wait to be taken, and the most one step takes.
 const WAITING: usize = 16;
 const STEP: usize = 64;
+/// A step takes no more commits once it has this many rows: larger ones cost
+/// more per row, as they no longer fit the processor's caches.
+const ROWS: usize = 1000;
 
 /// What a step of a followed query gave.
 #[derive(Debug, Default)]
@@ -35,6 +38,9 @@ pub struct Moved {
     /// The change of the result since the last one given. The first one sets
     /// the whole value.
     pub change: Option<Change>,
+    /// Rows that came to the result, in place of a change, after
+    /// [`Following::give_rows`].
+    pub rows: Vec<Value>,
     /// Where every log is now, by the name of its first source; None where no
     /// step was made.
     pub positions: Option<Positions>,
@@ -84,12 +90,24 @@ pub struct Following {
     stop: Arc<AtomicBool>,
     run: Run,
     started: bool,
+    /// The view takes rows as they come, so the first ones are not gathered:
+    /// each batch is a step, and the whole value is given once all are in.
+    eager: bool,
     /// The latest of the commits heard since the last step.
     time: Option<Timestamp>,
 }
 
 /// A commit and the log's watermark after it.
 type Read = crate::package::Result<(Commit, Option<Timestamp>)>;
+
+/// About how many rows a change brings.
+fn count(change: &TableChange) -> usize {
+    match change {
+        TableChange::Append { rows, .. } => rows.len(),
+        TableChange::Rows(changes) => changes.len(),
+        TableChange::Clear | TableChange::Change(_) => 1,
+    }
+}
 
 /// Reads one log until it ends, fails or nobody listens.
 fn read_log(
@@ -168,19 +186,21 @@ impl Prepared {
     }
 
     /// `follow` for a caller that keeps the value itself, from the changes:
-    /// the whole value is not kept here.
+    /// the whole value is not kept here. Where the result's rows only come,
+    /// they are given as soon as they are read, not once all there are have
+    /// been.
     pub fn follow_replica(&self, run: Run) -> Result<Following, Error> {
-        self.following(run, false, false)
-    }
-
-    /// `follow_replica` where, if the result's rows only come, they are given
-    /// as soon as they are read and not once all there are have been.
-    pub fn follow_changes(&self, run: Run) -> Result<Following, Error> {
         self.following(run, false, true)
     }
 
     fn following(&self, run: Run, whole: bool, at_once: bool) -> Result<Following, Error> {
-        let view = self.view(whole)?;
+        // Where rows are taken as columns and do not add up in the view, the
+        // whole value can be asked for at the end of the first rows.
+        let mut view = self.view(true)?;
+        let eager = view.takes_columns() && !view.rows_only_come();
+        if !whole && !eager {
+            view = self.view(false)?;
+        }
 
         // The sources that change, by their log.
         let mut sources = Vec::new();
@@ -226,6 +246,7 @@ impl Prepared {
         // rows need be waited for.
         let grows = logs.iter().all(|(_, feed, ..)| feed.grows || feed.appends);
         let streams = at_once && grows && view.rows_only_come();
+        let eager = eager && grows && !whole;
 
         // A thread for each log.
         let (send, commits) = sync_channel(WAITING);
@@ -265,6 +286,7 @@ impl Prepared {
             stop,
             run,
             started: false,
+            eager,
             time: None,
         })
     }
@@ -286,6 +308,12 @@ impl Following {
         self.view.errors_stay()
     }
 
+    /// Asks for the rows that come, where the result's rows only come: they
+    /// are then given as `rows` and in no change, where that costs less.
+    pub fn give_rows(&mut self) {
+        self.view.give_rows();
+    }
+
     /// The last positions given are kept: the logs may forget up to them.
     pub fn stored(&self) {
         for log in &self.logs {
@@ -302,8 +330,8 @@ impl Following {
     pub fn next(&mut self, wait: Duration) -> Result<Moved, Error> {
         let until = Instant::now() + wait;
         let mut changes = Vec::new();
-        let mut taken = 0;
-        while taken < STEP {
+        let (mut taken, mut rows) = (0, 0);
+        while taken < STEP && rows < ROWS {
             if self.run.is_cancelled() {
                 return Err(Error::from(PackageError::cancelled()));
             }
@@ -322,6 +350,7 @@ impl Following {
                 Ok((log, commit)) => {
                     taken += 1;
                     let (commit, watermark) = commit?;
+                    rows += commit.changes.iter().map(|(_, c)| count(c)).sum::<usize>();
                     self.logs[log].watermark = watermark.or(self.logs[log].watermark);
                     self.hear(log, commit, &mut changes)?;
                 }
@@ -353,7 +382,7 @@ impl Following {
         for (table, change) in commit.changes {
             let source = &mut self.sources[log.tables[table]];
             let change = SourceChange::Table(change);
-            match self.started {
+            match self.started || self.eager {
                 true => changes.push((source.id, change)),
                 false => source.first.push(change),
             }
@@ -376,6 +405,32 @@ impl Following {
         let ended = self.logs.iter().all(|log| log.ended);
         let watermark = self.logs.iter().filter_map(|log| log.watermark).min();
         let caught_up = self.logs.iter().all(|log| log.caught_up || log.ended);
+        // Rows taken as they come make a step each time, and the value is
+        // given once all first rows are in.
+        if !self.started && self.eager {
+            let mut all = Vec::new();
+            for source in &mut self.sources {
+                let first = std::mem::take(&mut source.first);
+                all.extend(first.into_iter().map(|change| (source.id, change)));
+            }
+            all.append(&mut changes);
+            let stepped = match all.is_empty() {
+                true => None,
+                false => Some(self.view.step(all)?),
+            };
+            let error = stepped.and_then(|stepped| stepped.error);
+            if !self.logs.iter().all(|log| log.started) || error.is_some() {
+                return Ok(Moved {
+                    ended: ended && error.is_some(),
+                    error: error.map(Error::from),
+                    ..Moved::default()
+                });
+            }
+            self.started = true;
+            let change = Some(Change::Set(self.view.value()));
+            return Ok(self.moved(change, ended, caught_up, watermark, None));
+        }
+
         // The first step waits for all the first rows.
         if !self.started {
             if !self.logs.iter().all(|log| log.started) {
@@ -405,19 +460,35 @@ impl Following {
             });
         }
         let stepped = self.view.step(changes)?;
+        let error = stepped.error.map(Error::from);
+        let mut moved = self.moved(stepped.change, ended, caught_up, watermark, error);
+        moved.rows = stepped.rows;
+        Ok(moved)
+    }
+
+    /// What a step that was made gave.
+    fn moved(
+        &mut self,
+        change: Option<Change>,
+        ended: bool,
+        caught_up: bool,
+        watermark: Option<Timestamp>,
+        error: Option<Error>,
+    ) -> Moved {
         let positions = self.logs.iter().filter_map(|log| {
             let position = log.position.clone()?;
             Some((log.name.clone(), position))
         });
-        Ok(Moved {
-            change: stepped.change,
+        Moved {
+            change,
+            rows: Vec::new(),
             positions: Some(Value::Object(Arc::new(Object::from_pairs(positions)))),
             time: self.time.take(),
             caught_up,
             ended,
-            error: stepped.error.map(Error::from),
+            error,
             watermark,
-        })
+        }
     }
 }
 
