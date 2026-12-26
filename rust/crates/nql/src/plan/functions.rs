@@ -515,6 +515,15 @@ pub struct Doc {
     pub example: &'static str,
 }
 
+/// Which arguments a function's result never decreases in, the other
+/// arguments unchanged, in its signatures of `parameters` parameters: `-` is
+/// monotone as a subtraction and not as a negation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Monotone {
+    pub parameters: usize,
+    pub arguments: &'static [usize],
+}
+
 /// A function applied pointwise to single values, at most one of its arguments
 /// a list in each row of the context K, lifted as an operator's operand is.
 /// The operators other than `??` and `!` are scalar functions.
@@ -535,6 +544,7 @@ pub struct ScalarFunction {
     /// where nothing matches.
     pub optional_result: bool,
     pub check_literals: Option<LiteralCheck>,
+    pub monotone: Option<Monotone>,
     pub doc: Option<Doc>,
 }
 
@@ -553,6 +563,7 @@ impl ScalarFunction {
             alike: false,
             optional_result: false,
             check_literals: None,
+            monotone: None,
             doc: None,
         }
     }
@@ -792,6 +803,17 @@ impl ScalarSignature {
 
     pub fn signature(&self) -> &Signature<Kernel> {
         &self.signature
+    }
+
+    /// The arguments the result never decreases in, the others unchanged: for
+    /// a time it bounds, a planner knows what of the result is still to come.
+    pub fn monotone_in(&self) -> &'static [usize] {
+        match self.function.monotone {
+            Some(monotone) if monotone.parameters == self.signature.parameters.len() => {
+                monotone.arguments
+            }
+            _ => &[],
+        }
     }
 }
 

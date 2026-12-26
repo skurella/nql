@@ -31,6 +31,81 @@ pub enum TimeUnit {
     Second,
 }
 
+/// A length of time: a number of one unit, such as `5 minutes`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Period {
+    pub count: i64,
+    pub unit: TimeUnit,
+}
+
+/// How long a period is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Length {
+    /// Seconds: seconds, minutes, hours, days and weeks.
+    Seconds(i64),
+    /// Calendar months: months, quarters and years.
+    Months(i64),
+}
+
+impl TimeUnit {
+    const ALL: [(&'static str, TimeUnit); 8] = [
+        ("year", TimeUnit::Year),
+        ("quarter", TimeUnit::Quarter),
+        ("month", TimeUnit::Month),
+        ("week", TimeUnit::Week),
+        ("day", TimeUnit::Day),
+        ("hour", TimeUnit::Hour),
+        ("minute", TimeUnit::Minute),
+        ("second", TimeUnit::Second),
+    ];
+
+    /// The length of `count` of this unit; None past an `i64`.
+    fn times(self, count: i64) -> Option<Length> {
+        let seconds = |unit: i64| count.checked_mul(unit).map(Length::Seconds);
+        let months = |unit: i64| count.checked_mul(unit).map(Length::Months);
+        match self {
+            TimeUnit::Year => months(12),
+            TimeUnit::Quarter => months(3),
+            TimeUnit::Month => months(1),
+            TimeUnit::Week => seconds(7 * DAY),
+            TimeUnit::Day => seconds(DAY),
+            TimeUnit::Hour => seconds(3600),
+            TimeUnit::Minute => seconds(60),
+            TimeUnit::Second => seconds(1),
+        }
+    }
+}
+
+impl Period {
+    /// `minute`, `5 minutes`, `-1 day`: an optional number, then a unit,
+    /// singular or plural.
+    pub fn parse(text: &str) -> Result<Period, String> {
+        let words: Vec<&str> = text.split_ascii_whitespace().collect();
+        let (count, unit) = match words.as_slice() {
+            [unit] => (Some(1), *unit),
+            [count, unit] => (count.parse().ok(), *unit),
+            _ => (None, ""),
+        };
+        let singular = unit.strip_suffix('s').unwrap_or(unit);
+        let unit = TimeUnit::ALL.iter().find(|(name, _)| *name == singular);
+        match (count, unit) {
+            (Some(count), Some(&(_, unit))) => Ok(Period { count, unit }),
+            _ => {
+                let names: Vec<&str> = TimeUnit::ALL.iter().map(|(name, _)| *name).collect();
+                Err(format!(
+                    "unknown unit {text:?}: one of {}, alone or after a number, as \"5 minutes\"",
+                    names.join(", ")
+                ))
+            }
+        }
+    }
+
+    /// None past an `i64` of seconds or months.
+    pub fn length(&self) -> Option<Length> {
+        self.unit.times(self.count)
+    }
+}
+
 /// The days since 1970-01-01 of a date. `month` is 1 to 12; `day` may run
 /// past the month's end, and then counts on into the next.
 pub fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
@@ -248,23 +323,54 @@ impl Timestamp {
 
     /// The start of the `unit` this falls in. Saturates at the range's end.
     pub fn truncate(&self, unit: TimeUnit) -> Timestamp {
-        let secs = match unit {
-            TimeUnit::Second => self.secs,
-            TimeUnit::Minute => self.secs.saturating_sub(self.secs.rem_euclid(60)),
-            TimeUnit::Hour => self.secs.saturating_sub(self.secs.rem_euclid(3600)),
-            _ => {
+        self.floor(unit.times(1).expect("one unit"))
+    }
+
+    /// The start of the window of `length`, which is positive, that this
+    /// falls in. Windows are aligned to 1970-01-01T00:00, those of whole
+    /// weeks to the Monday before it. Saturates at the range's end.
+    pub fn floor(&self, length: Length) -> Timestamp {
+        let secs = match length {
+            Length::Seconds(length) => {
+                // 1969-12-29 was a Monday.
+                let week = length % (7 * DAY) == 0;
+                let origin = if week { -3 * DAY } else { 0 };
+                let into = (i128::from(self.secs) - i128::from(origin))
+                    .rem_euclid(i128::from(length)) as i64;
+                self.secs.saturating_sub(into)
+            }
+            Length::Months(length) => {
                 let (year, month, _) = civil_from_days(self.days());
-                let days = match unit {
-                    TimeUnit::Year => days_from_civil(year, 1, 1),
-                    TimeUnit::Quarter => days_from_civil(year, (month - 1) / 3 * 3 + 1, 1),
-                    TimeUnit::Month => days_from_civil(year, month, 1),
-                    TimeUnit::Week => self.days() - i64::from(self.weekday() - 1),
-                    _ => self.days(),
-                };
-                days.saturating_mul(DAY)
+                let months = (year - 1970) * 12 + i64::from(month) - 1;
+                let start = months - months.rem_euclid(length);
+                let year = 1970 + start.div_euclid(12);
+                let month = start.rem_euclid(12) as u32 + 1;
+                days_from_civil(year, month, 1).saturating_mul(DAY)
             }
         };
         Timestamp { secs, nanos: 0 }
+    }
+
+    /// This moved by `length`, either way. A day past the end of the month
+    /// arrived at is its last day. None past the range.
+    pub fn checked_add(&self, length: Length) -> Option<Timestamp> {
+        let months = match length {
+            Length::Seconds(seconds) => return self.checked_add_seconds(seconds),
+            Length::Months(months) => months,
+        };
+        let (year, month, day) = civil_from_days(self.days());
+        let total = (year * 12 + i64::from(month) - 1).checked_add(months)?;
+        let (year, month) = (total.div_euclid(12), total.rem_euclid(12) as u32 + 1);
+        // Past the dates of any `i32`.
+        if year.unsigned_abs() > 10_000_000 {
+            return None;
+        }
+        let day = day.min(days_in_month(year, month));
+        let days = days_from_civil(year, month, day);
+        Some(Timestamp {
+            secs: days * DAY + i64::from(self.second_of_day()),
+            nanos: self.nanos,
+        })
     }
 
     pub fn checked_add_seconds(&self, seconds: i64) -> Option<Timestamp> {
@@ -556,6 +662,47 @@ mod tests {
             Some(at("2026-02-01T00:00:01"))
         );
         assert!(at("2026-01-01") < at("2026-01-01T00:00:00.001"));
+    }
+
+    #[test]
+    fn periods() {
+        let period = |text| Period::parse(text).map(|p| (p.count, p.unit));
+        assert_eq!(period("minute"), Ok((1, TimeUnit::Minute)));
+        assert_eq!(period("minutes"), Ok((1, TimeUnit::Minute)));
+        assert_eq!(period("15 minutes"), Ok((15, TimeUnit::Minute)));
+        assert_eq!(period("-2 weeks"), Ok((-2, TimeUnit::Week)));
+        for bad in ["", "5", "5minutes", "five minutes", "1 2 days", "fortnight"] {
+            assert!(Period::parse(bad).is_err(), "{bad:?}");
+        }
+        assert_eq!(
+            Period::parse("9223372036854775807 days").unwrap().length(),
+            None
+        );
+    }
+
+    #[test]
+    fn windows_are_aligned() {
+        let t = at("2026-08-20T13:47:56.789");
+        for (length, expected) in [
+            ("5 minutes", "2026-08-20T13:45:00"),
+            ("15 minutes", "2026-08-20T13:45:00"),
+            ("2 hours", "2026-08-20T12:00:00"),
+            ("10 seconds", "2026-08-20T13:47:50"),
+            ("2 days", "2026-08-19T00:00:00"),
+            ("1 week", "2026-08-17T00:00:00"),
+            ("2 weeks", "2026-08-10T00:00:00"),
+            ("7 days", "2026-08-17T00:00:00"),
+            ("3 months", "2026-07-01T00:00:00"),
+            ("5 months", "2026-04-01T00:00:00"),
+            ("2 years", "2026-01-01T00:00:00"),
+        ] {
+            let length = Period::parse(length).unwrap().length().unwrap();
+            assert_eq!(t.floor(length).format(false), expected, "{length:?}");
+        }
+        let end = at("2026-01-31T10:00").checked_add(Length::Months(1));
+        assert_eq!(end, Some(at("2026-02-28T10:00")));
+        let before = at("1969-12-31T23:59").floor(Length::Seconds(600));
+        assert_eq!(before, at("1969-12-31T23:50"));
     }
 
     #[test]

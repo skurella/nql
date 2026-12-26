@@ -45,6 +45,7 @@ pub fn function_catalog() -> FunctionCatalog {
     for function in scalar {
         catalog.insert(function);
     }
+    catalog.insert(Arc::new(time_functions::WindowsFunction::new()));
     catalog.insert(Arc::new(text::SplitFunction::new()));
     catalog.insert(Arc::new(text::JoinFunction::new()));
     catalog.insert(Arc::new(sort::SortFunction::new()));

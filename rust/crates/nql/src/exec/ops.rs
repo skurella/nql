@@ -8,6 +8,7 @@ use std::sync::Arc;
 use super::{error_among, first_error};
 use crate::plan::ops::{Operation, SortKey, SortKeys};
 use crate::stdlib::text::slice_range;
+use crate::stdlib::time_functions::windows;
 use crate::types::order::compare;
 use crate::types::value::{Value, ValueKey};
 
@@ -46,6 +47,7 @@ pub fn apply(operation: &Operation, row: &[&Value]) -> Value {
                 distinct(both)
             }
         }
+        Operation::Windows => windows(row[0], row[1], row[2]),
         Operation::Direct { .. } => unreachable!("handled above"),
     }
 }
