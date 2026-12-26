@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use super::{error_among, first_error};
 use crate::plan::ops::{Operation, SortKey, SortKeys};
+use crate::stdlib::sessions::sessions;
 use crate::stdlib::text::slice_range;
 use crate::stdlib::time_functions::windows;
 use crate::types::order::compare;
@@ -49,6 +50,7 @@ pub fn apply(operation: &Operation, row: &[&Value]) -> Value {
             }
         }
         Operation::Windows => windows(row[0], row[1], row[2]),
+        Operation::Sessions { gap } => sessions(list(row[0]), list(row[1]), *gap),
         Operation::Direct { .. } => unreachable!("handled above"),
     }
 }

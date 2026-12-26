@@ -511,6 +511,7 @@ fn function_catalog_holds_every_function() {
             "round",
             "second",
             "seconds_between",
+            "sessions",
             "single",
             "slice",
             "sort",
