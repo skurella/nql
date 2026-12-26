@@ -244,7 +244,11 @@ fn split_and(plan: &Plan, node: NodeId, conjuncts: &mut Vec<NodeId>) {
         NodeKind::Function {
             signature,
             arguments,
-        } if signature.function.name == "and" => {
+        } if signature.function.name == "and"
+            // Of a null and a failing condition NQL says the error, and two
+            // conditions would drop the row instead.
+            && !arguments.iter().any(|&a| element_of(plan.ty(a)).optional) =>
+        {
             for argument in arguments {
                 split_and(plan, *argument, conjuncts);
             }

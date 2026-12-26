@@ -148,12 +148,6 @@ fn notes(workspace: &Workspace, query: &str, error: &Error) -> Vec<String> {
             notes.push(open);
         }
     }
-    if error
-        .message
-        .starts_with("filter predicate must be bool, not bool?")
-    {
-        notes.push("a test of an optional value is optional: (…) ?? false decides it".to_string());
-    }
     notes
 }
 

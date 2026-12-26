@@ -626,8 +626,10 @@ fn filter_row(elements: &Value, keeps: &Value) -> Value {
     let kept = elements
         .iter()
         .zip(keeps)
+        // A row whose condition is null is not kept.
         .filter(|(_, keep)| match keep {
             Value::Bool(keep) => *keep,
+            Value::Null => false,
             other => panic!("a filter predicate holds {other:?}"),
         })
         .map(|(element, _)| element.clone())

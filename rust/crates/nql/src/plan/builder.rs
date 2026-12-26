@@ -1475,12 +1475,6 @@ impl<'a> Builder<'a> {
                 node.expr.span(),
             ));
         }
-        if element_of(predicate_type).optional {
-            return Err(annotation_error(
-                "filter predicate must be bool, not bool?",
-                node.expr.span(),
-            ));
-        }
         // Output cardinality contract is documented on `NodeKind::Filter`.
         // The filter keeps the elements as they are, and the filtered list may
         // be null where the input's is.

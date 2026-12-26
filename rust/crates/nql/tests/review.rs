@@ -516,3 +516,28 @@ fn an_opaque_type_checks_its_texts_and_gives_them_one_form() {
         ],
     );
 }
+
+#[test]
+fn a_filter_skips_the_rows_whose_condition_is_null() {
+    check(
+        &[],
+        &[
+            ("marks[it > 2]", "[8]"),
+            ("marks[not (it > 2)]", "[2]"),
+            ("customers.orders[total > 15].id", "[[1],[],[4]]"),
+            ("customers.(orders[total > 15].id)", "[[1],[],[4]]"),
+            // One condition per row of the context.
+            ("marks.(x => xs[x > 2])", "[null,[3,1,2,1],[],null]"),
+            ("xs[marks[0] > 1]", "[]"),
+            // A dynamic value still needs a cast, which may be optional.
+            (
+                "[{f: true}::dynamic, {f: 1}::dynamic, {g: 1}::dynamic][f::?bool].f",
+                "[true]",
+            ),
+            (
+                "[{f: true}::dynamic][f]",
+                "annotation error: filter predicate is a dynamic value; cast it, e.g. f::bool",
+            ),
+        ],
+    );
+}

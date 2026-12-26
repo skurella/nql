@@ -639,10 +639,6 @@ fn check_filter(plan: &Plan, output_type: &NqlType, input: NodeId, predicate: No
         "FilterNode output list optional differs from its input's"
     );
     assert!(
-        !element_of(plan.ty(predicate)).optional,
-        "FilterNode predicate is optional"
-    );
-    assert!(
         output_cardinality[rows - 1].alignment.minted_as() == Some(Minted::Rows),
         "FilterNode output is not minted as rows"
     );
