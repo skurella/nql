@@ -46,6 +46,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::error::{ErrorKind, NqlError};
+use crate::optimize::Rewritten;
 use crate::package::{LinkDef, Request};
 use crate::plan::arguments::call_parameters;
 use crate::plan::catalog::{Conversion, SchemaCatalog, TypeCatalog};
@@ -131,9 +132,33 @@ pub struct Built {
     pub root: NodeId,
     built: HashMap<AstId, NodeId>,
     spans: Vec<Option<Span>>,
+    /// The equalities a rewrite made each `Match` from.
+    equalities: HashMap<NodeId, Vec<NodeId>>,
 }
 
 impl Built {
+    /// The plan as `rewritten`, a rewrite of this one, has it.
+    pub fn rewrite(&mut self, rewritten: Rewritten) {
+        let moved = |id: &NodeId| rewritten.moved[id.index()];
+        for id in self.built.values_mut() {
+            *id = moved(id);
+        }
+        self.spans = rewritten
+            .from
+            .iter()
+            .map(|from| self.spans.get(from.index()).copied().flatten())
+            .collect();
+        self.equalities = rewritten.equalities;
+        self.root = rewritten.root;
+        self.plan = rewritten.plan;
+    }
+
+    /// The equalities the `Match` node `node` was made from, if a rewrite of
+    /// this query made it.
+    pub fn equalities(&self, node: NodeId) -> &[NodeId] {
+        self.equalities.get(&node).map_or(&[], Vec::as_slice)
+    }
+
     /// The node built for an AST node (or a binder, or a given function
     /// argument's struct), lifted to its context.
     pub fn lqp_of(&self, id: AstId) -> NodeId {
@@ -216,6 +241,7 @@ impl<'a> Builder<'a> {
             root,
             built: self.built,
             spans: self.spans,
+            equalities: HashMap::new(),
         })
     }
 

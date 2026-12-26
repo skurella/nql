@@ -108,6 +108,21 @@ impl DynamicNode {
         }
     }
 
+    /// Replaces each node it reads by what `child` gives for it.
+    pub fn map_children(&mut self, child: &mut dyn FnMut(NodeId) -> NodeId) {
+        match self {
+            DynamicNode::Field { producer, .. } => *producer = child(*producer),
+            DynamicNode::Elements { input } => *input = child(*input),
+            DynamicNode::Collect { input, value } => {
+                *input = child(*input);
+                *value = child(*value);
+            }
+            DynamicNode::Cast { operand, .. }
+            | DynamicNode::Entries { operand }
+            | DynamicNode::KindOf { operand } => *operand = child(*operand),
+        }
+    }
+
     /// The nodes it reads, each with its role.
     pub fn children(&self) -> Vec<(&'static str, NodeId)> {
         match self {

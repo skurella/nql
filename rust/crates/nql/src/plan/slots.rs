@@ -58,6 +58,17 @@ pub fn slots(kind: &NodeKind) -> Vec<Slot> {
             vec![slot("input", *input), slot("predicate", *predicate)]
         }
         NodeKind::GroupBy { input, key } => vec![slot("input", *input), slot("key", *key)],
+        NodeKind::Match {
+            target, donor, on, ..
+        } => {
+            let mut slots = vec![slot("target", *target), slot("donor", *donor)];
+            for &(target_key, donor_key) in on {
+                slots.push(slot("target_key", target_key));
+                slots.push(slot("donor_key", donor_key));
+            }
+            slots
+        }
+        NodeKind::Target { .. } => Vec::new(),
         NodeKind::Flatten { input } => vec![slot("input", *input)],
         NodeKind::Function {
             signature,
@@ -118,6 +129,98 @@ pub fn slots(kind: &NodeKind) -> Vec<Slot> {
             slots
         }
     }
+}
+
+/// `kind` with each slot's child replaced by what `child` gives for it.
+pub fn map_children(kind: &NodeKind, child: &mut dyn FnMut(NodeId) -> NodeId) -> NodeKind {
+    let mut kind = kind.clone();
+    match &mut kind {
+        NodeKind::Literal { .. }
+        | NodeKind::Scan { .. }
+        | NodeKind::Target { .. }
+        | NodeKind::Placeholder => {}
+        NodeKind::Struct { fields } => {
+            for (_, value) in fields {
+                *value = child(*value);
+            }
+        }
+        NodeKind::Projection { input, value, .. } => {
+            *input = child(*input);
+            *value = child(*value);
+        }
+        NodeKind::ListLiteral {
+            elements: children, ..
+        }
+        | NodeKind::Function {
+            arguments: children,
+            ..
+        }
+        | NodeKind::StructType {
+            arguments: children,
+            ..
+        }
+        | NodeKind::Apply {
+            arguments: children,
+            ..
+        } => {
+            for node in children {
+                *node = child(*node);
+            }
+        }
+        NodeKind::FieldAccess { producer, .. } | NodeKind::Link { producer, .. } => {
+            *producer = child(*producer);
+        }
+        NodeKind::Lift {
+            producer, donor, ..
+        } => {
+            *producer = child(*producer);
+            *donor = child(*donor);
+        }
+        NodeKind::Filter { input, predicate } => {
+            *input = child(*input);
+            *predicate = child(*predicate);
+        }
+        NodeKind::GroupBy { input, key } => {
+            *input = child(*input);
+            *key = child(*key);
+        }
+        NodeKind::Match {
+            target, donor, on, ..
+        } => {
+            *target = child(*target);
+            *donor = child(*donor);
+            for (target_key, donor_key) in on {
+                *target_key = child(*target_key);
+                *donor_key = child(*donor_key);
+            }
+        }
+        NodeKind::Coalesce { value, fallback } => {
+            *value = child(*value);
+            *fallback = child(*fallback);
+        }
+        NodeKind::Dynamic(node) => node.map_children(child),
+        NodeKind::Flatten { input: operand }
+        | NodeKind::Cast { operand, .. }
+        | NodeKind::Aggregate { operand, .. }
+        | NodeKind::HasValue { operand } => *operand = child(*operand),
+        NodeKind::Recurse {
+            start,
+            frontier,
+            step,
+            candidates,
+            key,
+            max_depth,
+            ..
+        } => {
+            for node in [start, frontier, step, candidates] {
+                *node = child(*node);
+            }
+            for node in [key, max_depth].into_iter().flatten() {
+                *node = child(*node);
+            }
+        }
+    }
+    kind
 }
 
 /// The nodes reachable from `root`, children before parents, each once: a

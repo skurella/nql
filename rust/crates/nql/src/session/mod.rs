@@ -26,7 +26,7 @@ use types::{SessionTypes, TypeText};
 
 use crate::exec::stream::RowBatches;
 use crate::exec::Executor;
-use crate::optimize::push_down;
+use crate::optimize::{matches, push_down};
 use crate::package::{Context, Options, Package, PackageError, Run, Source, Writer, Written};
 use crate::plan::builder::{Builder, Built};
 use crate::plan::catalog::SchemaCatalog;
@@ -48,6 +48,7 @@ pub struct Session {
     functions: Arc<FunctionCatalog>,
     types: SessionTypes,
     pushes_down: bool,
+    matches: bool,
 }
 
 impl Default for Session {
@@ -65,6 +66,7 @@ impl Session {
             functions: Arc::new(crate::stdlib::function_catalog()),
             types: SessionTypes::new(),
             pushes_down: true,
+            matches: true,
         }
     }
 
@@ -77,6 +79,13 @@ impl Session {
     /// Plans are run as built, with nothing pushed to readers.
     pub fn without_pushdown(mut self) -> Session {
         self.pushes_down = false;
+        self
+    }
+
+    /// Filters by equality over a list repeated for each row are run as
+    /// filters, not as matches.
+    pub fn without_matches(mut self) -> Session {
+        self.matches = false;
         self
     }
 
@@ -263,6 +272,9 @@ impl Session {
         if self.pushes_down {
             push_down(&mut built.plan, built.root, &self.catalog);
         }
+        if self.matches {
+            built.rewrite(matches(&built.plan, built.root));
+        }
         Ok(Prepared {
             catalog: self.catalog.clone(),
             built,
@@ -322,9 +334,13 @@ impl Prepared {
 
     /// The plan in short: what is read, and what is left to do in memory.
     pub fn steps(&self) -> Vec<Step> {
-        steps::steps(&self.built.plan, self.built.root, &self.catalog, |node| {
-            self.built.source_span(node)
-        })
+        steps::steps(
+            &self.built.plan,
+            self.built.root,
+            &self.catalog,
+            |node| self.built.source_span(node),
+            |node| self.built.equalities(node).to_vec(),
+        )
     }
 
     /// The plan, with what each read asks of its reader: the file, the SQL.
@@ -425,6 +441,7 @@ fn field_of(plan: &Plan, node: NodeId, name: &str) -> Option<NodeId> {
         NodeKind::Projection { value, .. } => field_of(plan, *value, name),
         NodeKind::Filter { input, .. } => field_of(plan, *input, name),
         NodeKind::Lift { producer, .. } => field_of(plan, *producer, name),
+        NodeKind::Match { target, .. } => field_of(plan, *target, name),
         _ => None,
     }
 }

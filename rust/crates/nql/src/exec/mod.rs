@@ -9,6 +9,7 @@
 
 mod dynamic;
 mod json;
+mod matching;
 mod ops;
 mod read;
 mod recurse;
@@ -284,6 +285,22 @@ impl<'a> Executor<'a> {
                     &mut |row| filter_row(row[0], row[1]),
                 )
             }
+            NodeKind::Match {
+                target,
+                donor,
+                zip_depth,
+                depth,
+                on,
+                rows,
+            } => matching::eval(
+                (child(*target), child(*donor)),
+                (*zip_depth, *depth),
+                &on.iter()
+                    .map(|&(target, donor)| (child(target), child(donor)))
+                    .collect::<Vec<_>>(),
+                rows,
+            ),
+            NodeKind::Target { link } => self.target(link)?,
             NodeKind::GroupBy { input, key } => {
                 let kept = group_kept_fields(plan.ty(*input), &node.output_type);
                 apply_per_row(
@@ -468,6 +485,8 @@ fn kind_name(kind: &NodeKind) -> &'static str {
         NodeKind::FieldAccess { .. } => "FieldAccessNode",
         NodeKind::Lift { .. } => "LiftNode",
         NodeKind::Filter { .. } => "FilterNode",
+        NodeKind::Match { .. } => "MatchNode",
+        NodeKind::Target { .. } => "TargetNode",
         NodeKind::GroupBy { .. } => "GroupByNode",
         NodeKind::Flatten { .. } => "FlattenNode",
         NodeKind::Scan { .. } => "ScanNode",

@@ -1,4 +1,5 @@
-//! Pushing work down to readers: the only rewrite of a built plan. Each read
+//! Rewrites of a built plan: running filters by equality as matches
+//! (`matching`), and pushing work down to readers. Each read
 //! (a `Scan` or a `Link`) whose consumers are all known offers its reader, in
 //! turn, the conjuncts of a filter directly on it, the order of a sort by
 //! fields, a slice or index with constant bounds, an aggregate, and the fields
@@ -8,6 +9,10 @@
 //!
 //! A node is rewritten in place and keeps its type: the read takes the place
 //! of the filter or aggregate, and what it replaces becomes unreachable.
+
+mod matching;
+
+pub use matching::{links_as_matches, matches, Rewritten};
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
