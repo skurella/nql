@@ -41,7 +41,7 @@ not a condition:
 
 ```console
 $ nq 'customers[orders.status = "paid"].name' shop.db
-error: filter predicate has incompatible cardinality: it's a list for each element
+error: a filter's condition is one bool per element, but this is a list of them
 
 1 | customers[orders.status = "paid"].name
   |           ^^^^^^^^^^^^^^^^^^^^^^

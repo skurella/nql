@@ -25,6 +25,25 @@ fn list_levels(target: &TypeValue) -> usize {
     }
 }
 
+/// The fields a `group`'s `by: {a, b}` names, as a struct type's, each
+/// `text`, as keys often are.
+fn grouped_by(named: &[ast::NamedArgument]) -> Option<String> {
+    let by = named.iter().find(|argument| argument.name == "by")?;
+    let Expression::Struct(struct_) = &*by.expr else {
+        return None;
+    };
+    let fields = struct_.fields.iter().map(|field| match field {
+        Field::Named(field) => match &*field.expr {
+            Expression::NameRef(name) if name.name == field.name => {
+                Some(format!("{}: text", field.name))
+            }
+            _ => None,
+        },
+        Field::Star(_) => None,
+    });
+    Some(fields.collect::<Option<Vec<_>>>()?.join(", "))
+}
+
 /// The expression as the query writes it, for a name or a path of fields.
 fn written(expr: &Expression) -> Option<String> {
     match expr {
@@ -244,6 +263,7 @@ impl<'a> Builder<'a> {
         &self,
         function: &str,
         positional: &[&Expression],
+        named: &[ast::NamedArgument],
         error: NqlError,
         span: Span,
     ) -> NqlError {
@@ -301,11 +321,16 @@ impl<'a> Builder<'a> {
                         fitting.push(types[position]);
                     }
                 }
-                let target = fitting
-                    .iter()
-                    .find(|t| t.name() == "float")
-                    .or_else(|| fitting.first())
-                    .map_or("float".to_string(), |t| t.qualified_name().to_string());
+                // The one type that fits, `float` where only numbers do.
+                fitting.dedup();
+                let numbers = |t: &&PrimitiveType| matches!(t.name(), "int" | "float");
+                let target = match fitting.as_slice() {
+                    [only] => Some(only.qualified_name().to_string()),
+                    several if !several.is_empty() && several.iter().all(numbers) => {
+                        Some("float".to_string())
+                    }
+                    _ => None,
+                };
                 let kind = if function
                     .chars()
                     .all(|c| c.is_ascii_alphabetic() || c == '_')
@@ -318,18 +343,36 @@ impl<'a> Builder<'a> {
                 (kind, target)
             }
             None => {
+                // What the call alone says of its argument.
                 let target = match function {
-                    "any" | "all" => "list(bool)",
-                    "count" | "single" => "list(dynamic)",
-                    "group" => "list(struct(id: int))",
-                    "flatten" => "list(list(dynamic))",
-                    _ => "list(float)",
+                    "any" | "all" => Some("list(bool)".to_string()),
+                    "sum" | "avg" => Some("list(float)".to_string()),
+                    "count" | "single" => Some("list(dynamic)".to_string()),
+                    "flatten" => Some("list(list(dynamic))".to_string()),
+                    "group" => Some(match grouped_by(named) {
+                        Some(fields) => format!("list(struct({fields}))"),
+                        None => "list(…)".to_string(),
+                    }),
+                    "sort" | "distinct" | "union" | "union_all" | "min" | "max" | "asc"
+                    | "desc" => {
+                        // Another list the call gives says of what.
+                        let other = positional.iter().find_map(|e| {
+                            let ty = self.ty(built(e)?);
+                            let element = element_kind(ty).as_primitive()?;
+                            (!is_dynamic(ty)).then(|| element.qualified_name().to_string())
+                        });
+                        Some(format!("list({})", other.as_deref().unwrap_or("…")))
+                    }
+                    _ => None,
                 };
-                ("function", target.to_string())
+                ("function", target)
             }
         };
+        let cast = target.map_or_else(String::new, |target| {
+            format!("; cast it, e.g. {name}::{target}")
+        });
         annotation_error(
-            format!("{kind} '{function}' takes no dynamic value; cast it, e.g. {name}::{target}"),
+            format!("{kind} '{function}' takes no dynamic value{cast}"),
             span,
         )
     }

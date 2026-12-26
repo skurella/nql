@@ -66,6 +66,11 @@ impl fmt::Debug for LinkDef {
 pub struct Links(RwLock<Vec<Arc<LinkDef>>>);
 
 impl Links {
+    /// These links, for a struct that keeps some of a record's.
+    pub(crate) fn of(links: Vec<Arc<LinkDef>>) -> Links {
+        Links(RwLock::new(links))
+    }
+
     pub fn all(&self) -> Vec<Arc<LinkDef>> {
         self.0.read().expect("links").clone()
     }

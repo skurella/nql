@@ -585,3 +585,50 @@ fn a_cast_targets_names_are_types_whatever_fields_are_called() {
         ],
     );
 }
+
+#[test]
+fn a_message_says_what_a_field_written_before_is() {
+    check(
+        &[],
+        &[
+            (
+                "customers.{orders: count(orders), last: max(orders.total)}",
+                "annotation error: 'orders' is int here, the field written before it; it has \
+                 no field 'total'",
+            ),
+            (
+                "xs[[true]]",
+                "annotation error: a filter's condition is one bool per element, but this is a \
+                 list of them",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_cast_is_suggested_only_where_the_call_says_which() {
+    check(
+        &[],
+        &[
+            (
+                "group([{level: 1}::dynamic], by: {level})",
+                "annotation error: function 'group' takes no dynamic value; cast it, e.g. \
+                 x::list(struct(level: text))",
+            ),
+            (
+                "union_all([\"a\"], [1::dynamic])",
+                "annotation error: function 'union_all' takes no dynamic value; cast it, e.g. \
+                 x::list(text)",
+            ),
+            (
+                "max([1::dynamic])",
+                "annotation error: function 'max' takes no dynamic value; cast it, e.g. \
+                 x::list(…)",
+            ),
+            (
+                "1::dynamic = 1::dynamic",
+                "annotation error: operator '=' takes no dynamic value",
+            ),
+        ],
+    );
+}
