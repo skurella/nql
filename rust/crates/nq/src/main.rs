@@ -3,6 +3,7 @@
 mod args;
 mod catalog;
 mod config;
+mod explain;
 mod failure;
 mod inputs;
 mod layout;
@@ -11,6 +12,7 @@ mod refs;
 mod repl;
 mod report;
 mod schema;
+mod serve;
 mod shape;
 mod table;
 mod workspace;
@@ -114,6 +116,7 @@ fn run(mut args: Args) -> Result<()> {
         }
         Command::Schema => return schema(&args, color),
         Command::Repl => return repl::run(args),
+        Command::Serve => return serve::run(&args),
         Command::Query | Command::Explain => {}
     }
     if let Some(file) = &args.file {
@@ -133,7 +136,10 @@ fn run(mut args: Args) -> Result<()> {
     let planned = start.elapsed();
 
     if args.command == Command::Explain {
-        return emit(&prepared.explain_reads());
+        return emit(&match args.full {
+            true => prepared.explain(),
+            false => explain::explain(&prepared, &query, color),
+        });
     }
     if args.show_type {
         return emit(&schema::type_text(prepared.ty(), color));

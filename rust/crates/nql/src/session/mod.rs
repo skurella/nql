@@ -11,6 +11,7 @@
 mod error;
 mod relate;
 mod schema;
+mod steps;
 mod types;
 
 use std::path::Path;
@@ -18,6 +19,7 @@ use std::sync::Arc;
 
 pub use error::{Error, ErrorKind};
 pub use schema::Schema;
+pub use steps::Step;
 
 use error::session_error;
 use types::{SessionTypes, TypeText};
@@ -28,7 +30,7 @@ use crate::optimize::push_down;
 use crate::package::{Context, Options, Package, PackageError, Run, Source, Writer, Written};
 use crate::plan::builder::{Builder, Built};
 use crate::plan::catalog::SchemaCatalog;
-use crate::plan::format::{format_lqp_in, format_lqp_reads, TypeFormatter};
+use crate::plan::format::{format_lqp_in, TypeFormatter};
 use crate::plan::functions::FunctionCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::syntax::parser::parse;
@@ -318,23 +320,20 @@ impl Prepared {
         self.built.source_span(node)
     }
 
-    /// The plan, with what each read asks of its reader.
+    /// The plan in short: what is read, and what is left to do in memory.
+    pub fn steps(&self) -> Vec<Step> {
+        steps::steps(&self.built.plan, self.built.root, &self.catalog, |node| {
+            self.built.source_span(node)
+        })
+    }
+
+    /// The plan, with what each read asks of its reader: the file, the SQL.
     pub fn explain(&self) -> String {
         format_lqp_in(
             &self.built.plan,
             self.built.root,
             &mut TypeFormatter::new(),
             Some(&self.catalog),
-        )
-    }
-
-    /// `explain`, saying of every read what it does: the file or the SQL.
-    pub fn explain_reads(&self) -> String {
-        format_lqp_reads(
-            &self.built.plan,
-            self.built.root,
-            &mut TypeFormatter::new(),
-            &self.catalog,
         )
     }
 
