@@ -72,6 +72,8 @@ impl<T: Nql> Query<T> {
                 span: Some(prepared.field_span(&mismatch.field).unwrap_or(whole)),
                 message: mismatch.to_string(),
                 source: Some(text.to_string()),
+                names: Vec::new(),
+                note: None,
             })
         })?;
         Ok(Query { prepared, plan })
