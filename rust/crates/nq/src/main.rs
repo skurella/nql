@@ -49,7 +49,8 @@ fn paint(color: Color, terminal: bool) -> Paint {
     })
 }
 
-/// Whether the run is one Ctrl-C is the normal end of.
+/// Whether the run is one Ctrl-C is the normal end of, however long it takes
+/// to finish what it keeps.
 static FOLLOWING: AtomicBool = AtomicBool::new(false);
 
 /// The file being written.
@@ -81,27 +82,32 @@ fn abandon() -> ! {
     std::process::exit(130)
 }
 
-/// On Ctrl-C, ends following, or cancels `run`; where that does not end it, or
-/// nothing is running, ends the program.
+/// On Ctrl-C, cancels `run`; where that does not end it, or nothing is running,
+/// ends the program.
 fn interrupt(run: &Run) {
     static HANDLER: Once = Once::new();
     *INTERRUPTIBLE.lock().expect("the run") = Some(run.clone());
     HANDLER.call_once(|| {
         // Where it cannot be set, Ctrl-C ends the program as ever.
         let _ = ctrlc::set_handler(|| {
-            // What was followed is printed as it came.
-            if FOLLOWING.load(Ordering::Relaxed) {
-                std::process::exit(0);
-            }
             match &*INTERRUPTIBLE.lock().expect("the run") {
                 Some(run) if !run.is_cancelled() => run.cancel(),
                 _ => abandon(),
+            }
+            if FOLLOWING.load(Ordering::Relaxed) {
+                return;
             }
             // A read that waits for a pipe does not see that it is cancelled.
             std::thread::sleep(GRACE);
             abandon();
         });
     });
+}
+
+/// `interrupt` for a run that Ctrl-C is the normal end of.
+fn interrupt_following(run: &Run) {
+    FOLLOWING.store(true, Ordering::Relaxed);
+    interrupt(run);
 }
 
 /// Nothing is running that Ctrl-C would cancel.
@@ -241,8 +247,7 @@ fn schema(args: &Args, color: Paint) -> Result<()> {
 fn execute(args: &Args, workspace: &Workspace, prepared: &Prepared, color: Paint) -> Result<()> {
     let run = Run::new();
     if args.follow {
-        FOLLOWING.store(true, Ordering::Relaxed);
-        interrupt(&run);
+        interrupt_following(&run);
         return follow::follow(args, workspace, prepared, color, &run);
     }
     if let Some(output) = &args.output {

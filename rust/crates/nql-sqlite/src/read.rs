@@ -163,7 +163,17 @@ fn table(
     // The primary key, and the rowid: the order where there is no key, and
     // between the rows whose key is null, which SQLite allows.
     let row_order = (!info.view).then(|| {
-        let mut terms: Vec<String> = primary_key.iter().map(|c| quote(c)).collect();
+        // Texts by code point, as NQL orders them, whatever their collation.
+        let term = |name: &String| {
+            let declared = &rows.iter().find(|r| r.0 == *name).expect("a column").1;
+            match ColumnType::of_declared(declared) {
+                ColumnType::Text | ColumnType::Label | ColumnType::Any => {
+                    format!("{} COLLATE BINARY", quote(name))
+                }
+                _ => quote(name),
+            }
+        };
+        let mut terms: Vec<String> = primary_key.iter().map(term).collect();
         if !info.without_rowid {
             let taken = |alias: &str| rows.iter().any(|r| r.0.eq_ignore_ascii_case(alias));
             let alias = ["_rowid_", "rowid", "oid"].into_iter().find(|a| !taken(a));
