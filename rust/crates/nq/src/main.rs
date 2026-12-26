@@ -133,7 +133,7 @@ fn run(mut args: Args) -> Result<()> {
     let planned = start.elapsed();
 
     if args.command == Command::Explain {
-        return emit(&prepared.explain());
+        return emit(&prepared.explain_reads());
     }
     if args.show_type {
         return emit(&schema::type_text(prepared.ty(), color));

@@ -241,17 +241,17 @@ pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
                 _ => None,
             }),
             "The day a timestamp falls on.",
-            "date(created)",
+            "date(\"2026-03-05 14:30:00\"::timestamp)",
         ),
-        part!(year, "The year.", "year(created)"),
-        part!(quarter, "The quarter of the year, 1 to 4.", "quarter(created)"),
-        part!(month, "The month, 1 to 12.", "month(created)"),
-        part!(day, "The day of the month, from 1.", "day(created)"),
-        part!(hour, "The hour, 0 to 23.", "hour(created)"),
-        part!(minute, "The minute, 0 to 59.", "minute(created)"),
-        part!(second, "The second, 0 to 59.", "second(created)"),
-        part!(weekday, "The day of the week, 1 (Monday) to 7.", "weekday(created)"),
-        part!(epoch, "Seconds since 1970-01-01T00:00:00Z.", "epoch(created)"),
+        part!(year, "The year.", "year(\"2026-03-05 14:30:00\"::timestamp)"),
+        part!(quarter, "The quarter of the year, 1 to 4.", "quarter(\"2026-03-05 14:30:00\"::timestamp)"),
+        part!(month, "The month, 1 to 12.", "month(\"2026-03-05 14:30:00\"::timestamp)"),
+        part!(day, "The day of the month, from 1.", "day(\"2026-03-05 14:30:00\"::timestamp)"),
+        part!(hour, "The hour, 0 to 23.", "hour(\"2026-03-05 14:30:00\"::timestamp)"),
+        part!(minute, "The minute, 0 to 59.", "minute(\"2026-03-05 14:30:00\"::timestamp)"),
+        part!(second, "The second, 0 to 59.", "second(\"2026-03-05 14:30:00\"::timestamp)"),
+        part!(weekday, "The day of the week, 1 (Monday) to 7.", "weekday(\"2026-03-05 14:30:00\"::timestamp)"),
+        part!(epoch, "Seconds since 1970-01-01T00:00:00Z.", "epoch(\"2026-03-05 14:30:00\"::timestamp)"),
         declare(
             "truncate",
             vec![Signature::new(
@@ -268,19 +268,19 @@ pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
                 _ => None,
             }),
             "The start of the year, quarter, month, week, day, hour, minute or second the time is in.",
-            r#"truncate(created, "month")"#,
+            r#"truncate("2026-03-05 14:30:00"::timestamp, "month")"#,
         ),
         shift!(
             add_days,
             is_time,
             "The time a number of days later.",
-            "add_days(created, 7)"
+            "add_days(\"2026-03-05 14:30:00\"::timestamp, 7)"
         ),
         shift!(
             add_seconds,
             is_timestamp,
             "The timestamp a number of seconds later.",
-            "add_seconds(created, 3600)"
+            "add_seconds(\"2026-03-05 14:30:00\"::timestamp, 3600)"
         ),
         declare(
             "seconds_between",
@@ -298,7 +298,7 @@ pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
                 _ => None,
             }),
             "Whole seconds from the first time to the second.",
-            "seconds_between(created, shipped)",
+            "seconds_between(\"2026-03-05 14:30:00\"::timestamp, \"2026-03-06 09:00:00\"::timestamp)",
         ),
     ];
     for function in &mut functions {

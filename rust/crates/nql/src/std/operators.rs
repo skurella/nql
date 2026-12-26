@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use crate::plan::functions::{ScalarFunction, ScalarKernel, Signature};
+use crate::plan::functions::{Doc, ScalarFunction, ScalarKernel, Signature};
 use crate::types::element::PrimitiveType;
 use crate::types::value::{TypeKind, TypeValue, Value};
 
@@ -413,7 +413,7 @@ pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
     let mut minus = arithmetic!(sub_int, sub_float);
     minus.push(unary(int(), int(), kernel!(neg_int, 1)));
     minus.push(unary(float(), float(), kernel!(neg_float, 1)));
-    vec![
+    let functions = vec![
         function("+", arithmetic!(add_int, add_float), derived::add),
         function("-", minus, derived::sub),
         function("*", arithmetic!(mul_int, mul_float), derived::mul),
@@ -475,5 +475,38 @@ pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
                 kernel!(list_of, 1) as ScalarKernel,
             )],
         ),
-    ]
+    ];
+    functions
+        .into_iter()
+        .map(|mut function| {
+            let new = Arc::get_mut(&mut function).expect("just made");
+            new.doc = operator_doc(&new.name);
+            function
+        })
+        .collect()
+}
+
+/// What tooling lists an operator by.
+fn operator_doc(name: &str) -> Option<Doc> {
+    let (summary, example) = match name {
+        "+" => ("Addition.", "1 + 2"),
+        "-" => ("Subtraction, and negation.", "5 - 7"),
+        "*" => ("Multiplication.", "[1, 2].(it * 10)"),
+        "/" => ("Division; two ints give a float.", "7 / 2"),
+        "//" => ("Division rounded down.", "7 // 2"),
+        "%" => ("The remainder of //.", "7 % 3"),
+        "=" => ("Whether two values are equal.", "[1, 2, 3][it = 2]"),
+        "!=" => ("Whether two values differ.", "[1, 2, 3][it != 2]"),
+        "<" => ("Less than.", "[1, 2, 3][it < 2]"),
+        "<=" => ("Less than or equal.", "[1, 2, 3][it <= 2]"),
+        ">" => ("Greater than.", "[1, 2, 3][it > 2]"),
+        ">=" => ("Greater than or equal.", "[1, 2, 3][it >= 2]"),
+        "and" => ("True where both are.", "[1, 2, 3][it > 1 and it < 3]"),
+        "or" => ("True where either is.", "[1, 2, 3][it < 2 or it > 2]"),
+        "not" => ("The other truth value.", "[1, 2, 3][not (it = 2)]"),
+        "?" => ("The optional form of a type.", "1::int?"),
+        "list" => ("The type of a list of a type.", "[1, 2]::list(float)"),
+        _ => return None,
+    };
+    Some(Doc { summary, example })
 }

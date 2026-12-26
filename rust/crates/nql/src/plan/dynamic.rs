@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use crate::error::{ErrorKind, NqlError};
-use crate::plan::functions::{Call, Function, Parameter};
+use crate::plan::functions::{Call, Doc, Function, Parameter};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::cardinality::{Alignment, Axis, Minted};
 use crate::types::element::{FieldDef, Kind, PrimitiveType};
@@ -141,6 +141,21 @@ impl DynamicFunction {
 impl Function for DynamicFunction {
     fn name(&self) -> &str {
         self.name
+    }
+
+    fn doc(&self) -> Option<Doc> {
+        let (summary, example) = match self.name {
+            "entries" => (
+                "The keys and values of a dynamic object, as a list.",
+                "entries({a: 1, b: 2}::dynamic)",
+            ),
+            "kind" => (
+                "What a dynamic value is: int, text, list, object and so on.",
+                "kind(\"x\"::dynamic)",
+            ),
+            _ => return None,
+        };
+        Some(Doc { summary, example })
     }
 
     fn signatures_parameters(&self) -> Vec<&[Parameter]> {

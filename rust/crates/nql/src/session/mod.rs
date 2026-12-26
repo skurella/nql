@@ -28,7 +28,7 @@ use crate::optimize::push_down;
 use crate::package::{Context, Options, Package, PackageError, Run, Source, Writer, Written};
 use crate::plan::builder::{Builder, Built};
 use crate::plan::catalog::SchemaCatalog;
-use crate::plan::format::{format_lqp_in, TypeFormatter};
+use crate::plan::format::{format_lqp_in, format_lqp_reads, TypeFormatter};
 use crate::plan::functions::FunctionCatalog;
 use crate::syntax::parser::parse;
 use crate::types::element::PrimitiveType;
@@ -285,6 +285,16 @@ impl Prepared {
             self.built.root,
             &mut TypeFormatter::new(),
             Some(&self.catalog),
+        )
+    }
+
+    /// `explain`, saying of every read what it does: the file or the SQL.
+    pub fn explain_reads(&self) -> String {
+        format_lqp_reads(
+            &self.built.plan,
+            self.built.root,
+            &mut TypeFormatter::new(),
+            &self.catalog,
         )
     }
 

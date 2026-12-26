@@ -144,6 +144,26 @@ pub fn format_lqp_in(
     type_formatter: &mut TypeFormatter,
     catalog: Option<&SchemaCatalog>,
 ) -> String {
+    format_with(plan, root, type_formatter, catalog, false)
+}
+
+/// `format_lqp_in`, saying of every read what it does: the file or the SQL.
+pub fn format_lqp_reads(
+    plan: &Plan,
+    root: NodeId,
+    type_formatter: &mut TypeFormatter,
+    catalog: &SchemaCatalog,
+) -> String {
+    format_with(plan, root, type_formatter, Some(catalog), true)
+}
+
+fn format_with(
+    plan: &Plan,
+    root: NodeId,
+    type_formatter: &mut TypeFormatter,
+    catalog: Option<&SchemaCatalog>,
+    whole: bool,
+) -> String {
     let mut lines: Vec<String> = Vec::new();
     let mut numbered: HashMap<NodeId, usize> = HashMap::new();
     // Each frame is a node and the children of its slots not yet visited.
@@ -169,7 +189,7 @@ pub fn format_lqp_in(
         }
         let node = *node;
         stack.pop();
-        let line = format_node(plan, node, &numbered, type_formatter, catalog);
+        let line = format_node(plan, node, &numbered, type_formatter, catalog, whole);
         numbered.insert(node, lines.len());
         lines.push(format!("%{} = {line}", lines.len()));
     }
@@ -185,6 +205,7 @@ fn format_node(
     numbered: &HashMap<NodeId, usize>,
     type_formatter: &mut TypeFormatter,
     catalog: Option<&SchemaCatalog>,
+    whole: bool,
 ) -> String {
     let r = |child: &NodeId| format!("%{}", numbered[child]);
     let node = plan.node(id);
@@ -195,7 +216,7 @@ fn format_node(
             let reader = catalog
                 .and_then(|catalog| catalog.get_source(key))
                 .map(|source| &source.reader);
-            let text = request_text(request, reader, &[], catalog.is_some());
+            let text = request_text(request, reader, &[], whole);
             format!("scan \"{key}\"{text}")
         }
         NodeKind::Link {
@@ -206,7 +227,7 @@ fn format_node(
             "link {} \"{}\"{}",
             r(producer),
             link.name,
-            request_text(request, Some(&link.reader), &link.to, catalog.is_some())
+            request_text(request, Some(&link.reader), &link.to, whole)
         ),
         NodeKind::Struct { fields } => {
             let fields: Vec<String> = fields

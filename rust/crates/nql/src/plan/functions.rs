@@ -661,8 +661,8 @@ impl ScalarFunction {
             Err(why) => {
                 let names: Vec<&str> = types.iter().map(|t| t.qualified_name()).collect();
                 let names = names.join(" and ");
-                // Only the operators have no description.
-                let kind = if self.doc.is_some() {
+                let word = self.name.starts_with(|c: char| c.is_ascii_alphabetic());
+                let kind = if word && !matches!(self.name.as_str(), "and" | "or" | "not") {
                     "function"
                 } else {
                     "operator"
@@ -954,6 +954,21 @@ impl AggregateFunction {
 impl Function for AggregateFunction {
     fn name(&self) -> &str {
         self.aggregate.name()
+    }
+
+    fn doc(&self) -> Option<Doc> {
+        let (summary, example) = match self.name() {
+            "count" => ("The number of elements.", "count([10, 20, 30])"),
+            "sum" => ("The total of the numbers; 0 for none.", "sum([1, 2, 3])"),
+            "min" => ("The smallest; null for none.", "min([3, 1, 2])"),
+            "max" => ("The largest; null for none.", "max([3, 1, 2])"),
+            "avg" => ("The mean; null for none.", "avg([1, 2, 6])"),
+            "any" => ("Whether one of them is true.", "any([1, 2].(it > 1))"),
+            "all" => ("Whether all of them are true.", "all([1, 2].(it > 1))"),
+            "single" => ("The one element of a list that has one.", "single([7])"),
+            _ => return None,
+        };
+        Some(Doc { summary, example })
     }
 
     fn signatures_parameters(&self) -> Vec<&[Parameter]> {
