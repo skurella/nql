@@ -39,6 +39,7 @@ pub fn log() -> impl Fn(&str, Names) -> Feed {
         log: log.clone(),
         table: table.to_string(),
         grows: names == Names::Given,
+        appends: false,
         names,
     }
 }

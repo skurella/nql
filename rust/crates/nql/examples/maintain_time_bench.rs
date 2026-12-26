@@ -6,7 +6,7 @@
 use std::time::Instant;
 
 use nql::change::Held;
-use nql::maintain::{SourceChange, View};
+use nql::maintain::{Moves, SourceChange, View, ViewOptions};
 use nql::package::prelude::*;
 use nql::plan::builder::Builder;
 use nql::plan::catalog::SchemaCatalog;
@@ -44,7 +44,17 @@ fn main() {
         let built = Builder::new(&catalog, &functions, &types)
             .build(&ast)
             .expect("builds");
-        let mut view = View::new(&built.plan, built.root, &catalog).expect("a view");
+        let mut view = View::new(
+            &built.plan,
+            built.root,
+            &catalog,
+            ViewOptions {
+                whole: false,
+                moves: Some(Moves::Anything),
+                every_node: false,
+            },
+        )
+        .expect("a view");
         let now = view.sources().find(|s| s.name == "now").expect("now").id;
         let start = Instant::now();
         view.step(Vec::new()).expect("the first step");

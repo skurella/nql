@@ -5,6 +5,7 @@
 
 use super::{At, Look, Reads, Rule, SourceId, Updated, When};
 use crate::change::{Change, Held, Rows};
+use crate::maintain::motion::{per_row, Motion};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::slots;
 use crate::types::cardinality::Alignment;
@@ -110,6 +111,21 @@ fn applied_depth(plan: &Plan, node: NodeId) -> usize {
 }
 
 impl Rule for Default {
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        self.sources.is_empty().then(|| {
+            per_row(inputs, self.depth, &|row| {
+                let changes = row.iter().any(|input| input.changes());
+                Motion::shaped(&self.element, changes)
+            })
+        })
+    }
+
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        let stirs = inputs.iter().any(|input| input.stirs(self.depth));
+        let asked = needed || stirs || !self.sources.is_empty();
+        vec![asked; inputs.len()]
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }

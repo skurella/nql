@@ -5,7 +5,8 @@
 
 use super::{entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{diff, Change, Entry, Held, Key, Step};
-use crate::maintain::tables::{path_key, Table};
+use crate::maintain::motion::{erring, per_row, ListMotion, Motion};
+use crate::maintain::tables::{path_key, Kept, Table};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::ty::list_depth;
 use crate::types::value::Value;
@@ -168,6 +169,39 @@ impl Flatten {
 }
 
 impl Rule for Flatten {
+    /// The inner lists' elements as one list: an element comes between those
+    /// there are where an inner list gains one.
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.depth, &|row| {
+            let mut list = row[0].rows();
+            let mut replaced = row[0].replaced;
+            for _ in 1..self.axes {
+                let element = *list.element;
+                let inner = element.rows();
+                replaced |= element.replaced;
+                list = ListMotion {
+                    end: false,
+                    anywhere: list.anywhere || list.end || inner.anywhere || inner.end,
+                    go: list.go || inner.go || element.replaced,
+                    moves: list.moves || inner.moves,
+                    element: inner.element,
+                };
+            }
+            // A row that comes can bring an inner list that is an error.
+            let mut flat = erring(list, row);
+            flat.replaced |= replaced;
+            flat
+        }))
+    }
+
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        vec![needed || inputs[0].disturbs(self.depth)]
+    }
+
+    fn kept(&self) -> Kept {
+        self.errors.kept()
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }

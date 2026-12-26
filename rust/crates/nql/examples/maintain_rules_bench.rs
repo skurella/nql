@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use nql::change::{Change, Entry, Held, Key, ListChange};
 use nql::exec::Executor;
-use nql::maintain::{SourceChange, View};
+use nql::maintain::{Moves, SourceChange, View, ViewOptions};
 use nql::plan::builder::Builder;
 use nql::plan::catalog::SchemaCatalog;
 use nql::stdlib::corpus::load_catalog_text;
@@ -62,7 +62,17 @@ fn run(query: &str, keys: i64, change: impl Fn(i64) -> ListChange) {
     let batch = start.elapsed();
     result.expect("runs");
 
-    let mut view = View::new(&built.plan, built.root, &catalog).expect("a view");
+    let mut view = View::new(
+        &built.plan,
+        built.root,
+        &catalog,
+        ViewOptions {
+            whole: false,
+            moves: Some(Moves::Anything),
+            every_node: false,
+        },
+    )
+    .expect("a view");
     let source = view.sources().next().expect("a source").id;
     let start = Instant::now();
     view.step(Vec::new()).expect("the first step");

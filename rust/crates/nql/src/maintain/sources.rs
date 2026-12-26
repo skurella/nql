@@ -2,8 +2,9 @@
 
 use std::sync::Arc;
 
+use super::motion::Motion;
 use super::rows::{named, row_changes};
-use crate::change::{apply, diff, Change, Held, Rows};
+use crate::change::{apply, diff, Change, Entry, Held, Key, Rows};
 use crate::error::ExecutionError;
 use crate::exec::read::address;
 use crate::exec::Executor;
@@ -62,7 +63,7 @@ impl std::fmt::Debug for SourceChange {
 
 pub(super) struct SourceState {
     name: String,
-    ty: NqlType,
+    pub ty: NqlType,
     feed: Option<Feed>,
     /// The readers that read it, all of one table.
     readers: Vec<Arc<dyn Reader>>,
@@ -70,9 +71,50 @@ pub(super) struct SourceState {
     /// The value when the step started.
     pub before: Held,
     pub change: Option<Change>,
+    pub motion: Motion,
+    /// Its rows are dropped after each step: they only come, and nothing
+    /// asks for one again.
+    pub drops: bool,
+    /// The last place of a row that came, where rows only come after it.
+    last: Option<Key>,
 }
 
 impl SourceState {
+    pub fn reader(&self) -> &Arc<dyn Reader> {
+        &self.readers[0]
+    }
+
+    /// Refuses a change that the source's motion says cannot come, on which
+    /// what was dropped depends.
+    fn follow_motion(&mut self, change: &Change) -> Result<(), ExecutionError> {
+        let refuse = |what: &str| Err(ExecutionError(format!("source '{}': {what}", self.name)));
+        if !self.motion.changes() {
+            return refuse("changed, though nothing said it would");
+        }
+        if !self.motion.only_come() {
+            return Ok(());
+        }
+        let Change::List(list) = change else {
+            return refuse("its value is replaced, though its rows only come");
+        };
+        let grows = !self.motion.rows().anywhere;
+        let mut last = self.last.clone();
+        for (id, entry) in list.entries() {
+            let Entry::Insert { place, .. } = entry else {
+                return refuse("a row changes or goes, though its rows only come");
+            };
+            let place = place.as_ref().unwrap_or(id);
+            if grows && self.last.as_ref().is_some_and(|before| place <= before) {
+                return refuse("a row comes before the last, though it only grows");
+            }
+            if last.as_ref().is_none_or(|last| place > last) {
+                last = Some(place.clone());
+            }
+        }
+        self.last = last;
+        Ok(())
+    }
+
     pub fn info(&self, id: SourceId) -> SourceInfo<'_> {
         SourceInfo {
             id,
@@ -139,9 +181,13 @@ impl SourceState {
                 Some(Change::Set(Held::Value(Value::Null)))
             }
             SourceChange::Value(value) if first => {
+                self.last = last_place(&value);
                 self.value = value;
                 self.before = self.value.clone();
                 None
+            }
+            SourceChange::Value(_) if self.drops => {
+                return Err(self.error("given whole, though its rows only come".to_string()));
             }
             SourceChange::Value(value) => diff(&self.value, &value),
             SourceChange::Table(change) => {
@@ -154,12 +200,21 @@ impl SourceState {
         let Some(change) = change else {
             return Ok(());
         };
+        self.follow_motion(&change)?;
         self.value = apply(&self.value, &change).map_err(|e| self.error(e.to_string()))?;
         self.change = match self.change.take() {
             Some(earlier) => earlier.then(change),
             None => Some(change),
         };
         Ok(())
+    }
+}
+
+/// The last place of a list.
+fn last_place(value: &Held) -> Option<Key> {
+    match value {
+        Held::List(rows) => rows.last().map(|(_, place, _)| place),
+        _ => None,
     }
 }
 
@@ -195,6 +250,9 @@ impl Sources {
             value: nothing.clone(),
             before: nothing,
             change: None,
+            motion: Motion::leaf(false),
+            drops: false,
+            last: None,
         });
         SourceId(self.0.len() - 1)
     }
@@ -223,6 +281,7 @@ pub(super) fn take(
                 }
                 _ => state.read(catalog)?,
             };
+            state.last = last_place(&state.value);
         }
     }
     for state in sources.iter_mut() {

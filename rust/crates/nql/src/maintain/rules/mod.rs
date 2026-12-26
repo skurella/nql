@@ -93,8 +93,9 @@ mod structs;
 use std::collections::HashMap;
 
 use super::lookup::{absence, extend, navigate, rows, way, Look};
+use super::motion::{per_row, Motion};
 use super::sources::SourceId;
-use super::tables::When;
+use super::tables::{Kept, When};
 use super::walk::entry;
 use crate::change::{diff, Change, Entry, Held, Key, Rows, Step};
 use crate::plan::node::{NodeId, NodeKind, Plan};
@@ -173,6 +174,30 @@ pub(crate) trait Rule {
 
     /// A step starts: the tables as they are become `Before`.
     fn begin(&self) {}
+
+    /// What can happen to the node's value, from what can to each input's.
+    /// None: anything, where something can to what the node reads.
+    fn motion(&self, _inputs: &[&Motion]) -> Option<Motion> {
+        None
+    }
+
+    /// Which inputs are looked up beyond the rows a step brings, `needed`
+    /// saying whether this node is.
+    fn needs(&self, inputs: &[&Motion], _needed: bool) -> Vec<bool> {
+        vec![true; inputs.len()]
+    }
+
+    /// Told before the first step what can happen to its inputs and whether
+    /// the node is looked up, so as to keep less.
+    fn settle(&mut self, _inputs: &[&Motion], _needed: bool) {}
+
+    /// A step is over: what nothing will ask for again is dropped.
+    fn end(&self) {}
+
+    /// What it keeps.
+    fn kept(&self) -> Kept {
+        Kept::default()
+    }
 
     /// The value of a row. Not called where `forward` answers `Value` or
     /// `Shape` for the empty path.
@@ -348,6 +373,12 @@ pub(crate) fn first_absence(values: &[&Held]) -> Option<Value> {
     null
 }
 
+/// Whether nothing kept for a row of `K`, `depth` axes long, is asked for
+/// after its step: no input changes under a row that is there.
+pub(super) fn idle(inputs: &[&Motion], depth: usize, needed: bool) -> bool {
+    !needed && depth > 0 && !inputs.iter().any(|input| input.stirs(depth))
+}
+
 /// The ids and places of a value that is a list.
 fn listed(value: &Held) -> Vec<(Key, Key)> {
     match value {
@@ -360,6 +391,10 @@ fn listed(value: &Held) -> Vec<(Key, Key)> {
 pub(crate) struct Rules(pub Vec<Option<Box<dyn Rule>>>);
 
 impl Rules {
+    pub fn get_mut(&mut self, node: NodeId) -> Option<&mut Box<dyn Rule>> {
+        self.0[node.index()].as_mut()
+    }
+
     pub fn get(&self, node: NodeId) -> &dyn Rule {
         self.0[node.index()]
             .as_deref()

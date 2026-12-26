@@ -3,6 +3,7 @@
 
 use super::{diff, way, At, Look, Rule, SourceId, Updated, When};
 use crate::change::{Change, Held};
+use crate::maintain::motion::Motion;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::ty::list_depth;
 
@@ -31,6 +32,10 @@ impl Source {
 }
 
 impl Rule for Source {
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        vec![needed; inputs.len()]
+    }
+
     fn depth(&self) -> usize {
         0
     }
