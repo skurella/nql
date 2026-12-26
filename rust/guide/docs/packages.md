@@ -169,7 +169,7 @@ one per row. A database answers it with one query:
 
 ```console
 $ nq explain 'customers.{name, n: count(orders)}' shop.db
-read  customers: SELECT t."id" AS c0, t."name" AS c1 FROM "customers" AS t
+read  customers: SELECT t."id" AS c0, t."name" AS c1 FROM "customers" AS t ORDER BY t."id", t._rowid_
 read  orders of customers: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT nq_key, count(*) FROM (SELECT k.ord AS nq_key FROM k JOIN "orders" AS t ON t."customer_id" = k.k0) AS q GROUP BY nq_key
 ```
 

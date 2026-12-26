@@ -61,7 +61,7 @@ $ nq 'customers.{name, spent: sum(flatten(orders.order_items.(quantity * product
   {"name": "Ada Byron", "spent": 130.85},
   {"name": "Bruno Keller", "spent": 67.50},
   {"name": "Chiara Rossi", "spent": 106.45},
-  {"name": "Dmitri Volkov", "spent": 159},
+  {"name": "Dmitri Volkov", "spent": 159.00},
   {"name": "Élise Martin", "spent": 104.95},
   {"name": "Farid Haddad", "spent": 0}
 ]
@@ -156,7 +156,7 @@ $ nq 'group(order_items, by: {category: product.category}, into: {sales: sum(it.
 [
   {"category": "coffee", "sales": 236.25},
   {"category": "equipment", "sales": 271.00},
-  {"category": "tea", "sales": 61.5}
+  {"category": "tea", "sales": 61.50}
 ]
 ```
 

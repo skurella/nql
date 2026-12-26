@@ -19,9 +19,9 @@ $ nq 'sort(desc([3, 1, 2]))'
 ```console
 $ nq 'sort(products, by: desc(price))[:3].{name, price}' shop.db
 [
-  {"name": "Hand grinder", "price": 79},
-  {"name": "Moka pot", "price": 32},
-  {"name": "Espresso beans 1kg", "price": 18.5}
+  {"name": "Hand grinder", "price": 79.00},
+  {"name": "Moka pot", "price": 32.00},
+  {"name": "Espresso beans 1kg", "price": 18.50}
 ]
 ```
 
@@ -31,14 +31,14 @@ For more than one key, write a struct:
 $ nq 'sort(products, by: {category, price: desc(price)}).{category, name, price}' shop.db -t table
 category   name                price
 ─────────  ──────────────────  ─────
-coffee     Espresso beans 1kg   18.5
-coffee     Filter beans 1kg       16
+coffee     Espresso beans 1kg  18.50
+coffee     Filter beans 1kg    16.00
 coffee     Decaf beans 500g     9.75
-equipment  Hand grinder           79
-equipment  Moka pot               32
+equipment  Hand grinder        79.00
+equipment  Moka pot            32.00
 equipment  Paper filters        4.25
-tea        Green tea 100g        6.4
-tea        Earl Grey 100g        5.9
+tea        Green tea 100g       6.40
+tea        Earl Grey 100g       5.90
 ```
 
 Keys count in the order written: by category, then by price within it, highest first.

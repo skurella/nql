@@ -68,10 +68,7 @@ Dates are not inferred. Cast them where you need them:
 
 ```console
 $ nq 'sales[:2].(date::date)' sales.csv
-error: the cast's target is not a type
-
-1 | sales[:2].(date::date)
-  |                  ^^^^
+["2025-01-09", "2025-01-07"]
 ```
 
 There is no option to give column types. To fix a type, cast in the query, or

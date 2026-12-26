@@ -28,6 +28,7 @@ and anything that computes needs a cast. See [dynamic](dynamic.md).
 ```console
 $ nq 'it[amount > 5].id' events.json
 error: operator '>' takes no dynamic value; cast it, e.g. amount::float
+or give the input a type: INPUT?infer=true reads one from its rows
 
 1 | it[amount > 5].id
   |    ^^^^^^^^^^
