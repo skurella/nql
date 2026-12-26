@@ -3,7 +3,8 @@
 //! The integers and `f32` have types of the package, since no standard type has
 //! their values; `bool`, `f64`, `String`, [`Bytes`] and `SystemTime` are
 //! exactly `bool`, `float`, `text`, `bytes` and `timestamp`. Signed integers do
-//! arithmetic in `rust.i64`, unsigned ones in `rust.u64`.
+//! arithmetic in `rust.i64`, unsigned ones in `rust.u64`. `usize` and `isize`
+//! are the integers of the target's width.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -77,11 +78,20 @@ pub fn enumeration(name: &str, variants: &[&str]) -> NqlType {
     ))
 }
 
+#[cfg(not(target_pointer_width = "64"))]
+use std::primitive::{i32 as SignedWord, u32 as UnsignedWord};
+/// What `usize` and `isize` are, which have the values of the target's word.
+#[cfg(target_pointer_width = "64")]
+use std::primitive::{i64 as SignedWord, u64 as UnsignedWord};
+
+const UNSIGNED_WORD: &str = if usize::BITS == 64 { "u64" } else { "u32" };
+const SIGNED_WORD: &str = if usize::BITS == 64 { "i64" } else { "i32" };
+
 macro_rules! integers {
-    ($($rust:ident => $value:expr),*) => {$(
+    ($($rust:ident as $nql:expr => $value:expr),*) => {$(
         impl Nql for $rust {
             fn nql_type() -> NqlType {
-                primitive(&integer(stringify!($rust)))
+                primitive(&integer($nql))
             }
 
             fn to_value(&self) -> Value {
@@ -101,15 +111,17 @@ macro_rules! integers {
 }
 
 integers!(
-    i8 => |n| Value::Int(n.into()),
-    i16 => |n| Value::Int(n.into()),
-    i32 => |n| Value::Int(n.into()),
-    i64 => Value::Int,
-    u8 => |n| Value::Int(n.into()),
-    u16 => |n| Value::Int(n.into()),
-    u32 => |n| Value::Int(n.into()),
+    i8 as "i8" => |n| Value::Int(n.into()),
+    i16 as "i16" => |n| Value::Int(n.into()),
+    i32 as "i32" => |n| Value::Int(n.into()),
+    i64 as "i64" => Value::Int,
+    u8 as "u8" => |n| Value::Int(n.into()),
+    u16 as "u16" => |n| Value::Int(n.into()),
+    u32 as "u32" => |n| Value::Int(n.into()),
     // A type whose values go beyond `i64` holds them all as decimals.
-    u64 => |n| Value::Decimal(Decimal::from_i128(n.into()))
+    u64 as "u64" => |n| Value::Decimal(Decimal::from_i128(n.into())),
+    usize as UNSIGNED_WORD => |n| (n as UnsignedWord).to_value(),
+    isize as SIGNED_WORD => |n| (n as SignedWord).to_value()
 );
 
 impl Nql for bool {
