@@ -148,6 +148,9 @@ fn notes(workspace: &Workspace, query: &str, error: &Error) -> Vec<String> {
             notes.push(open);
         }
     }
+    if error.message.contains("takes no dynamic value") {
+        notes.push("or give the input a type: INPUT?infer=true reads one from its rows".into());
+    }
     if error
         .message
         .starts_with("filter predicate must be bool, not bool?")

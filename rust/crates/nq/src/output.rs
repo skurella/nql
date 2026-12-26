@@ -39,6 +39,16 @@ fn rows(ty: &NqlType) -> Rows<'_> {
     }
 }
 
+/// The value of a result that is not a list. Batches, so that a total over a
+/// source that streams holds one batch at a time.
+fn single(prepared: &Prepared, run: &Run) -> Result<Value> {
+    let mut batches = prepared.batches_in(run.clone());
+    let batch = batches
+        .next()
+        .expect("a value that is no list is one batch")?;
+    Ok(batch.into_iter().next().expect("one value"))
+}
+
 /// Calls `with` for each batch of the result.
 fn each(
     prepared: &Prepared,
@@ -51,7 +61,11 @@ fn each(
         }
         return Ok(());
     }
-    with(vec![prepared.run_in(run.clone())?])
+    // A list that may be null has no batch for null: it is run whole.
+    if matches!(prepared.ty().kind, Kind::List(_)) {
+        return with(vec![prepared.run_in(run.clone())?]);
+    }
+    with(vec![single(prepared, run)?])
 }
 
 /// A JSON array written as its elements come: on one line where that fits.
@@ -118,7 +132,11 @@ impl Array<'_> {
 fn json(prepared: &Prepared, paint: Paint, run: &Run, out: &mut dyn Write) -> Result<()> {
     let result = rows(prepared.ty());
     if !result.is_list {
-        let value = prepared.run_in(run.clone())?;
+        let mut value = Value::Null;
+        each(prepared, run, |batch| {
+            value = batch.into_iter().next().unwrap_or(Value::Null);
+            Ok(())
+        })?;
         let mut text = String::new();
         render(&tree(result.ty, &value), paint, 0, 0, 0, &mut text);
         writeln!(out, "{text}")?;
