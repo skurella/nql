@@ -21,7 +21,7 @@ use crate::refs::Refs;
 
 /// A session with every package of this repository.
 pub fn session() -> Session {
-    let session = Session::new()
+    with_features(Session::new())
         .with(nql_json::package())
         .with(nql_csv::package())
         .with(nql_arrow::parquet())
@@ -31,7 +31,11 @@ pub fn session() -> Session {
         .with(nql_git::package())
         .with(nql_changes::package())
         .with(nql::package::clock::package())
-        .with(nql_fs::package());
+        .with(nql_fs::package())
+}
+
+/// The packages a feature of the build leaves out.
+fn with_features(session: Session) -> Session {
     #[cfg(feature = "kafka")]
     let session = session.with(nql_kafka::package());
     session
