@@ -3,6 +3,8 @@
 
 #![allow(dead_code)]
 
+pub mod views;
+
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -171,4 +173,32 @@ pub fn appended(commits: &mut dyn Commits, rows: &mut BTreeMap<Id, Value>, count
 
 pub fn read(source: &Source) -> Vec<Value> {
     nql::package::testing::read(source).unwrap()
+}
+
+pub fn delete_topic(brokers: &str, topic: &str) {
+    let admin: rdkafka::admin::AdminClient<rdkafka::client::DefaultClientContext> =
+        rdkafka::ClientConfig::new()
+            .set("bootstrap.servers", brokers)
+            .create()
+            .unwrap();
+    futures_executor::block_on(admin.delete_topics(&[topic], &rdkafka::admin::AdminOptions::new()))
+        .unwrap();
+}
+
+pub fn create_named(brokers: &str, topic: &str, partitions: i32) {
+    use rdkafka::admin::*;
+    let admin: AdminClient<rdkafka::client::DefaultClientContext> = rdkafka::ClientConfig::new()
+        .set("bootstrap.servers", brokers)
+        .create()
+        .unwrap();
+    let new = NewTopic::new(topic, partitions, TopicReplication::Fixed(1));
+    for _ in 0..50 {
+        let made =
+            futures_executor::block_on(admin.create_topics([&new], &AdminOptions::new())).unwrap();
+        if made[0].is_ok() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    panic!("not made");
 }

@@ -53,26 +53,31 @@ fn single(prepared: &Prepared, run: &Run) -> Result<Value> {
 /// How long a followed log is waited for before whether to go on is looked at.
 const WAIT: Duration = Duration::from_millis(100);
 
+/// What following ends with where rows that were to come each after the last
+/// do not.
+const NOT_AT_THE_END: &str = "rows came before rows already given, as of a topic that got another \
+     partition while followed, and the query needs where its list ends: run it again";
+
 /// The rows that a change of a list brings, where its rows only come.
-fn come(change: Change) -> Vec<Value> {
-    match change {
+fn come(change: Change) -> Result<Vec<Value>> {
+    Ok(match change {
         Change::Set(Held::List(rows)) => rows.values().map(Held::to_value).collect(),
         Change::List(list) => {
-            let mut came: Vec<(Key, Held)> = list
+            let mut came = list
                 .into_entries()
                 .into_iter()
-                .filter_map(|(id, entry)| match entry {
-                    Entry::Insert { place, value } => Some((place.unwrap_or(id), value)),
-                    _ => None,
+                .map(|(id, entry)| match entry {
+                    Entry::Insert { place, value } => Ok((place.unwrap_or(id), value)),
+                    _ => Err(Failure::wrong(NOT_AT_THE_END)),
                 })
-                .collect();
+                .collect::<Result<Vec<(Key, Held)>>>()?;
             came.sort_by(|a, b| a.0.cmp(&b.0));
             came.into_iter()
                 .map(|(_, value)| value.to_value())
                 .collect()
         }
         other => panic!("rows that only come changed as {other:?}"),
-    }
+    })
 }
 
 /// Calls `with` for the rows a followed query gives, as they come.
@@ -83,7 +88,7 @@ fn each_followed(
     loop {
         let moved = following.next(WAIT)?;
         if let Some(change) = moved.change {
-            with(come(change))?;
+            with(come(change)?)?;
         }
         // Rows that only come are never taken back, so neither is an error.
         if let Some(error) = moved.error {

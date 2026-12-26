@@ -176,4 +176,19 @@ pub enum RowChange {
     },
     /// The row, or at least the fields that name it, the others null.
     Delete(Value),
+    /// The row as it now is, whether or not one of its name is there: of a log
+    /// that may give a change again, or whose first changes of a row are gone.
+    /// Only where [`Names::Fields`] name the rows.
+    Put {
+        /// The row before, where the log has it: where it had another name,
+        /// there is no row of that name now.
+        before: Option<Value>,
+        after: Value,
+        /// As in `Update`; where no row is there to have their values, they
+        /// are error values.
+        unchanged: Vec<usize>,
+    },
+    /// There is no row of this name now, whether or not there was one. As
+    /// `Delete`, at least the fields that name it.
+    Discard(Value),
 }

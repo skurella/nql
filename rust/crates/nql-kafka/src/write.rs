@@ -35,9 +35,9 @@ pub(crate) struct RecordKey {
 
 /// A record key of one value: a text as it is, anything else as JSON.
 pub(crate) fn bare_key(value: &Value, ty: &NqlType) -> Vec<u8> {
-    match value {
+    match told_apart(value) {
         Value::Text(text) => text.as_bytes().to_vec(),
-        other => to_json(ty, other, Style::Compact).into_bytes(),
+        other => to_json(ty, &other, Style::Compact).into_bytes(),
     }
 }
 
@@ -74,13 +74,25 @@ impl RecordKey {
     /// The key of a row: a JSON object of the key's fields, or a bare value.
     pub fn of(&self, row: &Value) -> Vec<u8> {
         let Value::Struct(fields) = row else {
-            return to_json(&self.ty, row, Style::Compact).into_bytes();
+            return to_json(&self.ty, &told_apart(row), Style::Compact).into_bytes();
         };
         if let (true, Kind::Struct(record)) = (self.bare, &self.ty.kind) {
             return bare_key(&fields[self.places[0]], &record.fields[0].ty);
         }
-        let key = self.places.iter().map(|&at| fields[at].clone()).collect();
-        to_json(&self.ty, &Value::Struct(key), Style::Compact).into_bytes()
+        let key = self.places.iter().map(|&at| told_apart(&fields[at]));
+        let key = Value::Struct(key.collect());
+        to_json(&self.ty, &key, Style::Compact).into_bytes()
+    }
+}
+
+/// `value` with each float that JSON has no number for written as its name:
+/// in a value each is null, but in a key they are rows of their own.
+pub(crate) fn told_apart(value: &Value) -> Value {
+    match value {
+        Value::Float(x) if !x.is_finite() => Value::Text(x.to_string().into()),
+        Value::List(items) => Value::List(items.iter().map(told_apart).collect()),
+        Value::Struct(fields) => Value::Struct(fields.iter().map(told_apart).collect()),
+        other => other.clone(),
     }
 }
 

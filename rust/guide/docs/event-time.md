@@ -60,6 +60,9 @@ $ cat late.ndjson
 {"id": 7, "ts": "2030-01-01T00:00:00Z", "user": "eve"}
 ```
 
+A late row is added to the file unless the file holds its line already, so that reading the
+source again, by another run or after a restart, does not repeat it.
+
 The rules are the same whether a query runs once or is [followed](following.md), so both give
 the same result.
 
@@ -69,12 +72,16 @@ the same result.
 | `lateness` | how far behind the newest row a row may be, as `30s` or `"5 minutes"` |
 | `late` | a file that late rows, and rows ahead of the clock, are appended to |
 | `max_ahead` | how far ahead of the clock a row may be |
-| `unique` | a field, or a list of fields, that names a row: a second copy is dropped |
+| `unique` | a field, or a list of fields, that names a row: a second copy in the same partition is dropped |
 | `idle` | when following: a partition that gives nothing this long stops holding time back |
 | `changes: false` | read this source once, and follow only the others |
 
 `lateness` and `unique` need rows that only come, as a log's do; a table's rows can change, and
 they are refused there. With `unique` and no `lateness`, the ids of all rows are kept.
+
+`unique` holds within a partition, as `lateness` does, so that which copy stays does not depend
+on which partition was read first: a producer that sends a row again sends it to the same
+partition where the record has a key. A row whose id holds a null is no copy of another.
 
 `idle` needs `lateness`. Following a [Kafka](kafka.md) topic, the time of the source is the
 least of its partitions'; a quiet partition would hold it back for good.

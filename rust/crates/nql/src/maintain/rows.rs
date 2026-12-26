@@ -29,35 +29,42 @@ pub(super) fn named(names: &Names, row: &NqlType, values: Vec<Value>) -> Result<
     Ok(rows)
 }
 
-/// Whether NQL has values of `ty` equal that are written in other ways: 1.0
-/// and 1.00, 0.0 and -0.0, `{}` and `{"a": null}`.
-fn equal_in_other_ways(ty: &NqlType) -> bool {
+/// Whether values of `ty` that are equal in NQL may be written in other ways
+/// that tell them apart: for a row that is its own name, 1.0 and 1.00, 0.0 and
+/// -0.0 or `{}` and `{"a": null}`. In a key, numbers that are equal are one, as
+/// they are to the databases that have keys; only dynamic values are not.
+fn told_apart_as_written(ty: &NqlType, in_key: bool) -> bool {
     match &ty.kind {
-        Kind::Primitive(p) => matches!(
-            p.domain(),
-            Domain::Decimal { .. } | Domain::Float { .. } | Domain::Dynamic
-        ),
-        Kind::Struct(record) => record.fields.iter().any(|f| equal_in_other_ways(&f.ty)),
-        Kind::List(list) => equal_in_other_ways(&list.item),
+        Kind::Primitive(p) => match p.domain() {
+            Domain::Dynamic => true,
+            Domain::Decimal { .. } | Domain::Float { .. } => !in_key,
+            _ => false,
+        },
+        Kind::Struct(record) => {
+            let mut fields = record.fields.iter();
+            fields.any(|f| told_apart_as_written(&f.ty, in_key))
+        }
+        Kind::List(list) => told_apart_as_written(&list.item, in_key),
     }
 }
 
 /// What begins the written form in an id.
 const WRITTEN: char = '\0';
 
-/// One component for a value of `ty` that tells it from all that are written
-/// otherwise: its key, and where keys may be equal also its written form.
-fn exact_key(ty: &NqlType, value: &Value) -> Key {
+/// One component for a value of `ty`: its key, and where that would take
+/// values for one that are not, also its written form.
+fn exact_key(ty: &NqlType, value: &Value, in_key: bool) -> Key {
     let key = Key::of_value(value);
-    if !equal_in_other_ways(ty) {
+    if !told_apart_as_written(ty, in_key) {
         return key;
     }
     let written = Value::Text(format!("{WRITTEN}{value:?}").into());
     Key::tuple(&[key, Key::of_value(&written)])
 }
 
-/// The id of a row named by the values of its `fields`: one component.
-fn fields_id(fields: &[String], row: &NqlType, value: &Value) -> Key {
+/// The id of a row of `row` that the values of its `fields` name: one
+/// component. For a source that reads a table as its log would be followed.
+pub fn fields_id(fields: &[String], row: &NqlType, value: &Value) -> Key {
     let record = struct_element(row);
     let Value::Struct(values) = value else {
         panic!("{value:?} is not a row");
@@ -66,7 +73,7 @@ fn fields_id(fields: &[String], row: &NqlType, value: &Value) -> Key {
         .iter()
         .map(|field| {
             let index = record.field_index(field).expect("a field of the key");
-            exact_key(&record.fields[index].ty, &values[index])
+            exact_key(&record.fields[index].ty, &values[index], true)
         })
         .collect();
     match parts.len() {
@@ -77,7 +84,7 @@ fn fields_id(fields: &[String], row: &NqlType, value: &Value) -> Key {
 
 /// The id of the `number`th of the rows written as `value`.
 fn numbered(row: &NqlType, value: &Value, number: usize) -> Key {
-    Key::tuple(&[exact_key(row, value), Key::index(number)])
+    Key::tuple(&[exact_key(row, value, false), Key::index(number)])
 }
 
 /// The number of the first of the equals of `value` whose id is not taken.
@@ -255,6 +262,26 @@ fn keyed(
             }
             batch.set(id, None);
         }
+        RowChange::Put {
+            before,
+            after,
+            unchanged,
+        } => {
+            let new = id(&after);
+            let old = before.as_ref().map(&id).filter(|old| *old != new);
+            // What was not sent is as the row of either name has it.
+            let moved = old.as_ref().and_then(|old| batch.get(old));
+            let kept = moved.or_else(|| batch.get(&new));
+            let after = match kept {
+                Some(kept) => carried(kept, after, &unchanged),
+                None => unsent(after, &unchanged),
+            };
+            if let Some(old) = old {
+                batch.set(old, None);
+            }
+            batch.set(new, Some(Held::new(after, row)));
+        }
+        RowChange::Discard(value) => batch.set(id(&value), None),
     }
     Ok(())
 }
@@ -269,6 +296,21 @@ fn carried(kept: &Held, after: Value, unchanged: &[usize]) -> Value {
     };
     for &field in unchanged {
         values[field] = kept[field].to_value();
+    }
+    Value::Struct(values)
+}
+
+/// `after` with an error value in each field that was not sent and that no row
+/// has.
+fn unsent(after: Value, unchanged: &[usize]) -> Value {
+    if unchanged.is_empty() {
+        return after;
+    }
+    let Value::Struct(mut values) = after else {
+        panic!("a row is a struct");
+    };
+    for &field in unchanged {
+        values[field] = Value::Error("not sent by the source".into());
     }
     Value::Struct(values)
 }
@@ -293,6 +335,11 @@ fn whole(batch: &mut Batch, table: &str, row: &NqlType, change: RowChange) -> Re
                 format!("table '{table}': an update without the row before, and no key")
             })?;
             (Some(before), Some(after), unchanged)
+        }
+        RowChange::Put { .. } | RowChange::Discard(_) => {
+            return Err(format!(
+                "table '{table}': a log that puts rows names them by fields"
+            ))
         }
     };
     let mut kept = None;

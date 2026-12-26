@@ -89,6 +89,21 @@ impl Table {
                 let at = self.find(row).unwrap_or_else(|| missing(row));
                 self.rows.remove(at);
             }
+            RowChange::Put { before, after, .. } => {
+                let old = before.as_ref().and_then(|row| self.find(row));
+                if let Some(at) = old {
+                    self.rows.remove(at);
+                }
+                match self.find(after) {
+                    Some(at) => self.rows[at] = after.clone(),
+                    None => self.rows.push(after.clone()),
+                }
+            }
+            RowChange::Discard(row) => {
+                if let Some(at) = self.find(row) {
+                    self.rows.remove(at);
+                }
+            }
         }
     }
 }

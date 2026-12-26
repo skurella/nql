@@ -1,7 +1,6 @@
 //! Debezium's change events: read as changes of a table's rows, and written.
 
-use std::collections::HashSet;
-
+use nql::maintain::fields_id;
 use nql::package::prelude::*;
 use nql::package::{Result, RowChange};
 use nql::types::element::Kind;
@@ -13,7 +12,9 @@ use crate::connect::decoded;
 /// What Debezium puts where an unchanged value was not sent.
 const UNAVAILABLE: &str = "__debezium_unavailable_value";
 
-/// What one event does to the table.
+/// What one event does to the table. Events come twice after a restart of the
+/// source, and a compacted topic keeps only a row's last, so each says how a
+/// row is now, whatever was there.
 pub(crate) enum Event {
     Row(RowChange),
     Clear,
@@ -27,6 +28,7 @@ pub(crate) struct Envelopes {
     pub key: Vec<String>,
     /// The places of the key's fields in a row.
     pub places: Vec<usize>,
+    row: NqlType,
     width: usize,
     envelope: NqlType,
     /// The record key: the key's fields, bare or in `payload`.
@@ -79,6 +81,7 @@ impl Envelopes {
             record_key: wrapped(key_fields),
             key,
             places,
+            row: row.clone(),
             envelope,
         })
     }
@@ -110,10 +113,9 @@ impl Envelopes {
         };
         let missing = || PackageError::new(format!("{at}: a '{op}' event without its row"));
         Ok(match &*op {
-            "c" | "r" => Event::Row(RowChange::Insert(after.ok_or_else(missing)?)),
-            "u" => {
+            "c" | "r" | "u" => {
                 let (after, unchanged) = complete(after.ok_or_else(missing)?, before.as_ref());
-                Event::Row(RowChange::Update {
+                Event::Row(RowChange::Put {
                     before,
                     after,
                     unchanged,
@@ -124,7 +126,7 @@ impl Envelopes {
                     Some(before) => before,
                     None => self.named(decoder, record, &at)?,
                 };
-                Event::Row(RowChange::Delete(old))
+                Event::Row(RowChange::Discard(old))
             }
             "t" => Event::Clear,
             "m" => Event::Nothing,
@@ -132,52 +134,9 @@ impl Envelopes {
         })
     }
 
-    /// The key of a row.
+    /// The id of a row, as a view that follows the table names it.
     pub fn key_of(&self, row: &Value) -> Id {
-        let Value::Struct(fields) = row else {
-            unreachable!("an event's row is a struct");
-        };
-        let values: Vec<&Value> = self.places.iter().map(|&at| &fields[at]).collect();
-        Id::of(&values)
-    }
-
-    /// The change as it is for a table that holds the rows of the keys `seen`.
-    /// Events come twice after a restart of the source, and a compacted topic
-    /// keeps only a row's last: a row that is there is updated, one that is not
-    /// is inserted, and one that is gone is not removed again.
-    pub fn fit(&self, change: RowChange, seen: &mut HashSet<Id>) -> Option<RowChange> {
-        Some(match change {
-            RowChange::Insert(row) => match seen.insert(self.key_of(&row)) {
-                true => RowChange::Insert(row),
-                false => RowChange::Update {
-                    before: None,
-                    after: row,
-                    unchanged: Vec::new(),
-                },
-            },
-            RowChange::Update {
-                before,
-                after,
-                unchanged,
-            } => {
-                let old = before.as_ref().map(|row| self.key_of(row));
-                let there = old.as_ref().is_some_and(|key| seen.remove(key));
-                let there = !seen.insert(self.key_of(&after)) || there;
-                match there {
-                    true => RowChange::Update {
-                        before: before.filter(|_| old.is_some()),
-                        after,
-                        unchanged,
-                    },
-                    false => RowChange::Insert(after),
-                }
-            }
-            RowChange::Delete(row) => {
-                return seen
-                    .remove(&self.key_of(&row))
-                    .then_some(RowChange::Delete(row))
-            }
-        })
+        fields_id(&self.key, &self.row, row)
     }
 
     /// A row of nothing but the fields the record's key names.
@@ -201,13 +160,26 @@ impl Envelopes {
     }
 }
 
+/// Whether a value is what stands for one that was not sent: the placeholder
+/// as a text, as bytes, as the one element of an array, as a key of a map, or
+/// in the error of a type that does not read it.
+fn unavailable(value: &Value) -> bool {
+    match value {
+        Value::Text(text) => &**text == UNAVAILABLE,
+        Value::Bytes(bytes) => &**bytes == UNAVAILABLE.as_bytes(),
+        Value::List(items) => matches!(items.as_slice(), [one] if unavailable(one)),
+        Value::Object(object) => object.iter().any(|(key, _)| key == UNAVAILABLE),
+        Value::Error(message) => message.contains(UNAVAILABLE),
+        _ => false,
+    }
+}
+
 /// `after` with what was not sent taken from `before`, and the places of the
 /// fields that `before` does not say either: they are as they were.
 fn complete(after: Value, before: Option<&Value>) -> (Value, Vec<usize>) {
     let Value::Struct(mut fields) = after else {
         return (after, Vec::new());
     };
-    let unavailable = |v: &Value| matches!(v, Value::Text(text) if &**text == UNAVAILABLE);
     let mut unchanged = Vec::new();
     for (place, value) in fields.iter_mut().enumerate() {
         if !unavailable(value) {
@@ -253,4 +225,30 @@ pub(crate) fn envelope(
         "{{\"before\":{before},\"after\":{after},\"op\":\"{op}\",\
          \"source\":{{\"name\":{name}}},\"ts_ms\":{millis}}}"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use nql::types::value::Object;
+
+    use super::*;
+
+    #[test]
+    fn the_placeholder_in_each_form() {
+        let text = Value::Text(UNAVAILABLE.into());
+        let map = Object::from_pairs([(UNAVAILABLE, text.clone())]);
+        for found in [
+            text.clone(),
+            Value::Bytes(UNAVAILABLE.as_bytes().into()),
+            Value::List(vec![text.clone()]),
+            Value::Object(Arc::new(map)),
+            Value::Error(format!("cannot cast {UNAVAILABLE} to date").into()),
+        ] {
+            assert!(unavailable(&found), "{found:?}");
+        }
+        assert!(!unavailable(&Value::List(vec![text.clone(), text])));
+        assert!(!unavailable(&Value::Null));
+    }
 }

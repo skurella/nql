@@ -91,6 +91,12 @@ impl Function for SessionsFunction {
             NodeKind::Literal { value } => duration_of(value).map_err(|e| fail(e, call))?,
             _ => return Err(fail("'gap' is a length of time written here".into(), call)),
         };
+        if gap < 0 {
+            return Err(fail(
+                "'gap' is a length of time that is not negative".into(),
+                call,
+            ));
+        }
 
         let at = call.apply_expression("at", input)?;
         let time = strip(call.plan().ty(at), depth + 1).clone();
