@@ -134,8 +134,10 @@ impl TopicReplica {
             1 => parts.remove(0),
             _ => Value::List(parts),
         };
-        // A tuple, as a partition and an offset, is written as a list.
+        // A tuple, as a partition and an offset, is written as a list; of one
+        // part, as a group's key, as that part.
         let key = match key {
+            Value::Struct(mut parts) if parts.len() == 1 => parts.remove(0),
             Value::Struct(parts) => Value::List(parts),
             one => one,
         };

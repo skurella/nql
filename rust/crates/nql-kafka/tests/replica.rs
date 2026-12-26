@@ -314,3 +314,30 @@ fn a_result_is_written_whole_or_not_at_all() {
         ["{\"id\":0}", "{\"id\":1}", "{\"id\":2}"]
     );
 }
+
+/// Without a field that names a row, the row's id is its record's key.
+#[test]
+fn ids_are_record_keys() {
+    let Some(brokers) = brokers() else { return };
+    let topic = unique("ids");
+    let ty = list_type();
+    let item = nql::types::ty::element_of(&ty);
+    let text = |t: &str| Id::of_value(&Value::Text(t.into()));
+    let ids = [
+        Id::tuple(&[text("a")]),
+        Id::tuple(&[text("b"), Id::of_value(&Value::Int(2))]),
+    ];
+    let held = Held::List(Rows::from_keyed(
+        ids.map(|id| (id.clone(), id, Held::new(row(1, 0), item))),
+    ));
+    let mut replica = keep(&brokers, &topic, "json");
+    let unnamed = Shape {
+        ty: ty.clone(),
+        key: None,
+        grows: false,
+    };
+    replica.begin(&unnamed).unwrap();
+    replica.reset(&held, &at(0)).unwrap();
+    let held = compacted(&brokers, &topic);
+    assert_eq!(held.keys().collect::<Vec<_>>(), ["\"a\"", "[\"b\",2]"]);
+}
