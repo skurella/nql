@@ -12,6 +12,7 @@ mod batch;
 mod options;
 mod record;
 mod request;
+pub mod testing;
 
 use std::fmt;
 use std::path::PathBuf;

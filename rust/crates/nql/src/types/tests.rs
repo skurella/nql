@@ -6,8 +6,8 @@ use super::element::{FieldDef, Kind, PrimitiveType};
 use super::syntax::type_syntax;
 use super::ty::{
     cardinality_of, common_type, effective_field_type, element_of, is_optional_at, list_depth,
-    outermost_optional_depth, present_at, relative_field_type, same_type, same_type_with,
-    struct_element, strip, wrap, NqlType,
+    outermost_optional_depth, present_at, relative_field_type, same_type, same_type_with, strip,
+    struct_element, wrap, NqlType,
 };
 
 fn prim(name: &str, optional: bool) -> NqlType {

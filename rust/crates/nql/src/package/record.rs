@@ -69,7 +69,9 @@ impl Links {
 impl fmt::Debug for Links {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let links = self.all();
-        f.debug_list().entries(links.iter().map(|l| &l.name)).finish()
+        f.debug_list()
+            .entries(links.iter().map(|l| &l.name))
+            .finish()
     }
 }
 

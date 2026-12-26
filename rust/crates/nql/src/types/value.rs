@@ -1,23 +1,34 @@
 //! Runtime values, literal forms, and the writers of floats and literals.
 
+use std::collections::HashMap;
 use std::fmt::Write;
 use std::sync::Arc;
 
+use super::decimal::Decimal;
 use super::element::PrimitiveType;
+use super::time::Timestamp;
 
 /// A value. A struct holds its fields' values in the order of its type's
-/// fields; field names come from the type.
+/// fields; field names come from the type. A `dynamic` value has `Object`s
+/// for its structs, so that it describes itself.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Null,
     Bool(bool),
     Int(i64),
     Float(f64),
+    Decimal(Decimal),
     Text(Arc<str>),
+    Bytes(Arc<[u8]>),
+    /// Days since 1970-01-01.
+    Date(i32),
+    Timestamp(Timestamp),
     Struct(Vec<Value>),
     List(Vec<Value>),
     /// A type as a value: what the name `int`, `int?` or `list(int)` gives.
     Type(Arc<TypeValue>),
+    /// A struct of a `dynamic` value.
+    Object(Arc<Object>),
     Error(Arc<str>),
 }
 
@@ -41,13 +52,58 @@ pub struct TypeValue {
 impl std::fmt::Display for TypeValue {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match &self.kind {
-            TypeKind::Primitive(p) => f.write_str(p.name())?,
+            TypeKind::Primitive(p) => f.write_str(p.qualified_name())?,
             TypeKind::List(item) => write!(f, "list({item})")?,
         }
         if self.optional {
             f.write_str("?")?;
         }
         Ok(())
+    }
+}
+
+/// Keys and their values, in order, each key once.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Object {
+    entries: Vec<(Arc<str>, Value)>,
+}
+
+impl Object {
+    /// The object of these pairs. A key written again takes the later value,
+    /// in the place it first had.
+    pub fn from_pairs<K: Into<Arc<str>>>(pairs: impl IntoIterator<Item = (K, Value)>) -> Object {
+        let mut places: HashMap<Arc<str>, usize> = HashMap::new();
+        let mut entries: Vec<(Arc<str>, Value)> = Vec::new();
+        for (key, value) in pairs {
+            let key: Arc<str> = key.into();
+            match places.get(&key) {
+                Some(&place) => entries[place].1 = value,
+                None => {
+                    places.insert(key.clone(), entries.len());
+                    entries.push((key, value));
+                }
+            }
+        }
+        Object { entries }
+    }
+
+    pub fn get(&self, key: &str) -> Option<&Value> {
+        self.entries
+            .iter()
+            .find(|(k, _)| &**k == key)
+            .map(|(_, value)| value)
+    }
+
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &Value)> {
+        self.entries.iter().map(|(key, value)| (&**key, value))
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
     }
 }
 
@@ -205,6 +261,28 @@ mod tests {
         for (x, expected) in cases {
             assert_eq!(format_float(*x), *expected, "{x:e}");
         }
+    }
+
+    #[test]
+    fn value_stays_small() {
+        assert!(std::mem::size_of::<Value>() <= 32);
+        assert!(std::mem::size_of::<Decimal>() <= 24);
+        assert_eq!(std::mem::align_of::<Decimal>(), 8);
+    }
+
+    #[test]
+    fn object_keeps_the_first_place_and_the_last_value() {
+        let object = Object::from_pairs([
+            ("a", Value::Int(1)),
+            ("b", Value::Int(2)),
+            ("a", Value::Int(3)),
+        ]);
+        let pairs: Vec<_> = object.iter().collect();
+        assert_eq!(pairs, [("a", &Value::Int(3)), ("b", &Value::Int(2))]);
+        assert_eq!(object.get("b"), Some(&Value::Int(2)));
+        assert_eq!(object.get("c"), None);
+        assert_eq!((object.len(), object.is_empty()), (2, false));
+        assert!(Object::default().is_empty());
     }
 
     #[test]
