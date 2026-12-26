@@ -235,6 +235,16 @@ copies in different partitions comes first depends on how they were read, so a s
 differ. A producer that sends again sends to the same partition where the record has a key. Lost: copies spread over partitions by
 a producer without keys. A null id is no copy of another null.
 
+**S22. A row without a readable event time is set aside,** as a late one is, counted and sent to `late:`. Options: the query's error
+where it reads the field; time standing still. A source with `event_time` says every row has one, and one that does not has no window
+to be in.
+
+**S23. `nq run` tries again.** Where a place or a source fails, its view starts again as a new run would, after a second, then longer up to a
+minute, saying so once. What waiting cannot help (a refused state, an error of the query that stays) ends that view, and the others go on.
+
+**S24. An error in a final row is reported and the row is left out;** the view goes on and `nq` ends with a failure. A final row is given once, so
+there is no later moment at which it could be put right.
+
 ## Changes in queries
 
 The owner asked whether queries should be able to obtain and apply changes. Each need below was written both ways. `changes(x)` is
@@ -304,7 +314,8 @@ Two things to settle in the language, not done here. Both were met while writing
 - **A topic or file of changes grows without end.** Nothing rewrites it from a new whole value.
 - **Postgres** rejects a table keyed by a text over about 2.7 KB, its limit for an index.
 - A plain `--follow` of a query that looks back in time (`rates` before a payment) keeps those rows for good; `--final` drops them.
-- Compressed CSV and JSON files are read once, not followed.
+- Compressed CSV and JSON files are read once, not followed. A CSV source cannot have an `event_time`: the package reads no timestamps and takes no `type:`.
+- `nq status` does not count the rows set aside.
 - No columnar form on the wire.
 
 ## Before building this for real
