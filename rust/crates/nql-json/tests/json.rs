@@ -400,6 +400,7 @@ fn streams_are_read_once_and_documents_again() {
         Options::new().with("infer", true),
         Options::new().with("infer", 1),
         Options::new().with("lines", true),
+        Options::new().with("follow", true),
         Options::new().with("type", "user"),
     ] {
         let source = stream("{\"id\":1}\n{\"id\":2}\n{\"id\":3}\n", options).unwrap();

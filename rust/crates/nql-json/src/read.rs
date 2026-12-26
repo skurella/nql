@@ -33,6 +33,8 @@ pub(crate) fn open(json: &Json, mut input: Input, options: ReadOptions) -> Resul
         None if by_extension || options.follow => Framing::Lines,
         None => detect(&input, extension.as_deref())?,
     };
+    // A stream's end is the writer closing it, so there is nothing to wait for.
+    let follow = options.follow && !input.is_stream();
     // A document is read more than once; a stream of rows only once.
     if input.is_stream() && matches!(framing, Framing::Array | Framing::One) {
         input = input.into_memory()?;
@@ -51,7 +53,7 @@ pub(crate) fn open(json: &Json, mut input: Input, options: ReadOptions) -> Resul
             (parse_type(text)?, Fit { strict: false })
         }
         (None, Some(rows)) => (
-            inferred(&input, framing, rows, options.follow)?,
+            inferred(&input, framing, rows, follow)?,
             Fit { strict: true },
         ),
         (None, None) => {
@@ -89,7 +91,7 @@ pub(crate) fn open(json: &Json, mut input: Input, options: ReadOptions) -> Resul
         framing,
         row,
         fit,
-        follow: options.follow,
+        follow,
     };
     Ok(Source::new(ty, reader))
 }
