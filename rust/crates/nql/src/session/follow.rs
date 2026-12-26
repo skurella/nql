@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use super::{session_error, Error, ErrorKind, Prepared};
 use crate::change::{Change, Held};
-use crate::maintain::{SourceChange, SourceId, View, ViewOptions};
+use crate::maintain::{SourceChange, SourceId, View, ViewOptions, Why};
 use crate::package::{
     Commit, Commits, Feed, PackageError, Positions, Run, Shape, TableChange, Wanted,
 };
@@ -147,13 +147,30 @@ impl Prepared {
 
     /// The view of the query as its sources' readers say they change.
     pub(super) fn view(&self, whole: bool) -> Result<View, Error> {
-        let (plan, root) = &self.as_built;
-        let options = ViewOptions {
+        self.view_with(ViewOptions {
             whole,
             moves: None,
             every_node: false,
-        };
+        })
+    }
+
+    fn view_with(&self, options: ViewOptions) -> Result<View, Error> {
+        let (plan, root) = &self.as_built;
         Ok(View::new(plan, *root, &self.catalog, options)?)
+    }
+
+    /// Why the value at `path` of the result is what it is: see
+    /// [`View::path`] for what a path is. The sources are read whole.
+    pub fn why(&self, path: &str) -> Result<Why, Error> {
+        // A view that keeps every source's rows, to read them again.
+        let mut view = self.view_with(ViewOptions {
+            whole: true,
+            moves: None,
+            every_node: true,
+        })?;
+        view.step(Vec::new())?;
+        let path = view.path(path)?;
+        Ok(view.why(&path))
     }
 
     /// Whether anything the query reads can change.

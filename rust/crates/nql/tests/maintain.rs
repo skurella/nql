@@ -736,3 +736,40 @@ fn a_second_row_of_a_key_is_an_error() {
         "source 'o': table 'o': a row of the key 7 is there"
     );
 }
+
+// --- Why ----------------------------------------------------------------------
+
+#[test]
+fn why_names_what_a_value_depends_on() {
+    let corpus: serde_json::Value = serde_json::from_str(CORPUS).unwrap();
+    let catalogs: Vec<(String, World)> = load_catalogs(CORPUS)
+        .iter()
+        .map(|(name, catalog)| (name.clone(), World::of(catalog)))
+        .collect();
+    let world = |name: &str| &catalogs.iter().find(|(n, _)| n == name).unwrap().1;
+    let mut queries = Vec::new();
+    for family in corpus["families"].as_array().unwrap() {
+        let catalog = family["catalog"].as_str().unwrap();
+        for query in family["queries"].as_array().unwrap() {
+            queries.push((world(catalog), query.as_str().unwrap().to_string()));
+        }
+    }
+    let shop = World::of(&shop());
+    let review = REVIEW.iter().chain(ORDERED);
+    queries.extend(review.map(|q| (&shop, q.to_string())));
+    let mut rng = maintaining::Rng::new(11);
+    let wanted = setting("NQL_MAINTAIN_GENERATED", 150);
+    let built = std::iter::repeat_with(|| generated::query(&mut rng))
+        .take(wanted * 20)
+        .filter(|query| shop.build(query).is_some())
+        .take(wanted);
+    queries.extend(built.map(|query| (&shop, query)));
+    // A value is what it is with every unnamed row gone, too, unless the query
+    // picks by position or compares a row with what other rows come to.
+    maintaining::why::check(&queries, |query| {
+        let others = [
+            "count(", "max(", "min(", "single(", "[0", "[1", "[-", "[:", "[limit",
+        ];
+        !others.iter().any(|other| query.contains(other))
+    });
+}

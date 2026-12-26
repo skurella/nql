@@ -64,6 +64,13 @@ impl Rule for Projection {
         ]
     }
 
+    fn chooses(&self) -> Vec<NodeId> {
+        match self.optional {
+            true => vec![self.inputs[1]],
+            false => Vec::new(),
+        }
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }

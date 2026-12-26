@@ -392,6 +392,12 @@ impl Rule for Matched {
         &self.inputs
     }
 
+    /// The keys of both sides.
+    fn chooses(&self) -> Vec<NodeId> {
+        let keys = self.inputs[1..].iter().chain(&self.outer[1..]);
+        keys.copied().collect()
+    }
+
     fn outer(&self) -> Option<(usize, &[NodeId])> {
         Some((self.zip_depth, &self.outer))
     }

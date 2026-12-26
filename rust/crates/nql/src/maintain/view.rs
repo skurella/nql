@@ -90,7 +90,7 @@ pub struct View {
     /// What can happen to each node's value.
     pub(super) motions: Vec<Motion>,
     pub(super) options: ViewOptions,
-    reads: Reads,
+    pub(super) reads: Reads,
     pub(super) steps: u64,
     pub(super) errors: Errors,
     /// The result's change since the last one given, while it is an error.

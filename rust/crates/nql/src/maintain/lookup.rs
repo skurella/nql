@@ -89,7 +89,7 @@ pub(crate) fn navigate<'v>(value: &'v Held, path: &[Step]) -> &'v Held {
 }
 
 /// Where a lookup of a node at a path goes.
-enum Resolved<'r> {
+pub(crate) enum Resolved<'r> {
     /// Above the rows of `K`.
     Above,
     /// A row whose inputs are a null or an error.
@@ -135,7 +135,7 @@ impl<'a> Look<'a> {
         self.sources[source.0].change.as_ref()
     }
 
-    fn resolve(&self, node: NodeId, path: &[Step], when: When) -> Resolved<'a> {
+    pub fn resolve(&self, node: NodeId, path: &[Step], when: When) -> Resolved<'a> {
         let rule = self.rule(node);
         let depth = rule.depth();
         if path.len() < depth {
