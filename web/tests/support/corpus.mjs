@@ -20,10 +20,10 @@ export const catalogJson = catalogTexts(corpusText);
 
 /** The name of the catalog (of `corpus.catalogs`) a family or equivalence list runs on. */
 export function catalogOf(name) {
-  if (name === "sample" || name === "university") return name;
+  if (name in corpus.catalogs) return name;
   const family = corpus.families.find((candidate) => candidate.name === name);
   if (family) return family.catalog;
-  if (name in corpus.equivalences) return "university";
+  if (name in corpus.equivalence_catalogs) return corpus.equivalence_catalogs[name];
   throw new Error(`no catalog for ${name}`);
 }
 

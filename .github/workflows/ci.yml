@@ -40,9 +40,13 @@ jobs:
             [ "$status" -le 1 ] || exit "$status"
             [ "$status" -eq 1 ] && echo true || echo false
           }
+          # The guide's Markdown (rust/guide/) is the site's Docs and Tutorials
+          # pages, so it is tested and deployed as code is.
           docs_only=$(only '\.md$')
+          if grep -qE '^rust/guide/(docs|tutorials)/' <<<"$files"; then docs_only=false; fi
           # A Python change that alters what a query shows updates the playground snapshot.
           python_only=$(only '^python/|\.md$|^web/tests/playground-snapshots\.test\.mjs\.snapshot$')
+          if grep -qE '^rust/guide/(docs|tutorials)/' <<<"$files"; then python_only=false; fi
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
           echo "python_only=$python_only" >> "$GITHUB_OUTPUT"
 

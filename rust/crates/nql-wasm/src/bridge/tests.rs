@@ -1,6 +1,11 @@
 use serde_json::{json, Value as Json};
 
-use super::{to_json, Bridge};
+use nql::types::element::PrimitiveType;
+use nql::types::time::Timestamp;
+use nql::types::ty::NqlType;
+use nql::types::value::{Object, Value};
+
+use super::{to_json, value_data, Bridge};
 
 fn catalog(name: &str) -> Bridge {
     let corpus: Json = serde_json::from_str(include_str!("../../../../corpus/corpus.json"))
@@ -112,4 +117,28 @@ fn the_schema_is_the_catalog_trees() {
 fn null_in_a_result_is_null() {
     let run = to_json(&sample().run("{a: 1, b: [1, 2]}.b"));
     assert_eq!(run["result"], json!([1, 2]));
+}
+
+#[test]
+fn values_js_does_not_hold_are_written_as_text() {
+    // No query on the sample catalog gives these: a package's source does.
+    let text = |name: &str, value: Value| {
+        let ty = NqlType::new(PrimitiveType::new(name), false);
+        to_json(&value_data(&value, &ty))
+    };
+    let decimal = "1.50".parse().expect("a decimal");
+    assert_eq!(text("decimal", Value::Decimal(decimal)), json!("1.50"));
+    assert_eq!(text("date", Value::Date(0)), json!("1970-01-01"));
+    let timestamp = Timestamp::from_millis(1500);
+    assert_eq!(
+        text("timestamp", Value::Timestamp(timestamp)),
+        json!(timestamp.format(true))
+    );
+    let bytes = Value::Bytes("h\u{e9}".as_bytes().into());
+    assert_eq!(text("bytes", bytes), json!("h\u{e9}"));
+    let entries = Object::from_pairs([("a", Value::Null), ("b", Value::Int(1))]);
+    assert_eq!(
+        text("dynamic", Value::Object(entries.into())),
+        json!({"a": null, "b": 1})
+    );
 }

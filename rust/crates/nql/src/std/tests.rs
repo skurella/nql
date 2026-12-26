@@ -14,6 +14,7 @@ use crate::plan::catalog::{check_type_catalog, TypeCatalog};
 use crate::plan::functions::{choose_signature, Function, NoSignature, ScalarFunction};
 use crate::types::cardinality::{Alignment, Origin};
 use crate::types::element::{FieldDef, Kind, PrimitiveType};
+use crate::types::time::Timestamp;
 use crate::types::ty::{cardinality_of, NqlType};
 use crate::types::value::{LiteralForm, Value};
 
@@ -146,7 +147,7 @@ fn int_to_float_rounds_to_nearest_even() {
     let conversion = types.conversion(&int(), &float()).unwrap();
     assert!(conversion.implicit);
     for (n, expected) in data::INT_TO_FLOAT {
-        let actual = (conversion.apply)(&Value::Int(*n)).unwrap();
+        let actual = conversion.apply(&Value::Int(*n)).unwrap();
         assert!(same_float(&actual, *expected), "float({n})");
     }
 }
@@ -404,7 +405,18 @@ fn default_type_catalog() {
     let types = type_catalog();
     check_type_catalog(&types);
     let names: Vec<&str> = types.primitives().iter().map(|p| p.name()).collect();
-    assert_eq!(names, ["int", "float", "text", "timestamp"]);
+    assert_eq!(
+        names,
+        [
+            "int",
+            "float",
+            "text",
+            "timestamp",
+            "bytes",
+            "decimal",
+            "date"
+        ]
+    );
     let (ty, value) = types.literal(LiteralForm::Int, &Value::Int(3));
     assert_eq!(ty, scalar("int", false));
     assert_eq!(value, Value::Int(3));
@@ -419,7 +431,8 @@ fn default_type_catalog() {
         .implicit_conversion(&Kind::primitive("float"), &Kind::primitive("int"))
         .is_none());
     assert!(!types.conversion(&float(), &int()).unwrap().implicit);
-    assert!(types.conversion(&text(), &int()).is_none());
+    // Not declared: it follows from the domains, and only a cast may use it.
+    assert!(!types.conversion(&text(), &int()).unwrap().implicit);
 }
 
 #[test]
@@ -539,7 +552,7 @@ fn explicit_conversions_as_pythons() {
     let types = type_catalog();
     let convert = |source: &PrimitiveType, target: &PrimitiveType, value: Value| {
         let conversion = types.conversion(source, target).expect("declared");
-        (conversion.apply)(&value)
+        conversion.apply(&value)
     };
     assert_eq!(
         convert(&float(), &int(), Value::Float(3.0)),
@@ -751,13 +764,13 @@ fn conforms_reports_what_does_not_fit() {
     assert!(conforms(&short, &ty)
         .unwrap()
         .starts_with("expected struct with"));
-    // An int is not a float, a timestamp is text, an element list may hold null where optional.
+    // An int is not a float, a text is not a timestamp, an element list may
+    // hold null where optional.
     assert!(conforms(&Value::Int(1), &scalar("float", false)).is_some());
+    let timestamp = scalar("timestamp", false);
+    assert!(conforms(&Value::Text("2020-01-01".into()), &timestamp).is_some());
     assert_eq!(
-        conforms(
-            &Value::Text("2020-01-01".into()),
-            &scalar("timestamp", false)
-        ),
+        conforms(&Value::Timestamp(Timestamp::from_date(0)), &timestamp),
         None
     );
     assert_eq!(conforms(&Value::Null, &scalar("int", true)), None);

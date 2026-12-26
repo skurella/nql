@@ -88,6 +88,51 @@ key. It is what SQL and files give, it streams, and the session builds the lists
 (`group.md`); a link that needs it goes too. `by: {customer}` groups by a link's
 row.
 
+**D17. Which type two types share.** Of the operands' types, and the types those
+widen to, the narrowest that all convert to implicitly; of equals a standard type,
+then by name, so `a + b` and `b + a` have one type. Types with nothing in common
+(`postgres.int8` and `rust.u64`, a decimal and a float) are an annotation error that says to
+cast one.
+
+**D18. Text and an enum or a date.** A text literal beside a date, a timestamp or
+an enum becomes one: `placed_at >= "2026-01-01"`. One that is not a value of the type
+is an annotation error, so `status = "shiped"` is caught.
+
+**D19. Order.** One order per type, for `<`, `min`, `max` and `sort`: numbers by value, text by
+code point, an enum as declared, null last. Types that only their package
+understands (uuid, interval) have none: as text, `"PT10S"` comes before `"PT9S"`.
+
+**D20. `[e]` is an index** when `e` is an integer that reads nothing of the element, and
+otherwise a filter. Out of range gives null, so `xs[0]` is optional. Negative
+indexes and slices are Python's.
+
+**D21. `distinct`, `union`, `union_all` are functions.** `union.md` has infix `T union S`; as
+functions they need no new syntax. `distinct` because `group` takes only structs.
+
+**D22. `recurse` runs its step once per level for the whole frontier,** so a link in
+the step is one read per level. Breadth first only; `traversal:` is not built.
+
+**D23. A dangling link.** `orders.customer` where no customer has that key: the link's type
+decides. A foreign key the database enforces gives an error value,
+`no 'customer' for customer_id = 7`; a link from the configuration is optional and gives null.
+
+**D24. Names of links from foreign keys.** `customer_id` gives `orders.customer`; the other way
+is the referencing table's name, `customers.orders`, or `messages_by_sender` where
+several keys lead there or the table refers to itself.
+
+**D25. SQLite's dates and booleans are dates and booleans.** SQLite stores text and integers and
+declares a column `DATE`; the package reads what was declared, and a value that is
+not one is an error value in its place.
+
+**D26. JSON lines without a type are `list(dynamic?)`.** Lines are read as a stream, so a
+`null` line cannot be excluded beforehand.
+
+**D27. `dynamic` is the language's, not the json package's.** Steps over it are part of the
+language, and Postgres's `jsonb` needs the same type.
+
+**D28. Pushing down a filter needs every condition expressible,** or none is pushed: a condition
+left behind might have failed on a row that the others drop.
+
 ## What writing the packages taught about the API
 
 Collected from each package's author as it was written.
@@ -97,3 +142,20 @@ Awkward: a type that links to itself is a reference cycle, so each `open` leaks
 its types and handles (the source should own the links); an optional list link
 cannot tell null from empty; `accept` gives one verdict for a whole request.
 libgit2's rename detection differs from git's in 4 of 400 commits, so git's was ported.
+
+**JSON, CSV, Rust.** Easy: options read into the package's own struct with
+unknown names refused; streams are iterators; `testing::read` checks every row
+against its type. Asked for, and added to the API: what the session knows
+(`Context`), a file written beside its target and renamed (`AtomicFile`), keys that hash
+(`ValueKey`), a cancelled read that is an error.
+
+**Arrow and Parquet.** The mapping by domain and storage writes any package's
+types: a `postgres.numeric(10,2)` is a `Decimal128(10,2)` with no code that knows
+both. Asked for: a verdict per part of a request; an order that a type may lack,
+as text order is wrong for durations (added: opaque types have none).
+
+**SQLite and Postgres.** Foreign keys as links needed no new API. Half the
+work is saying no: what SQL and NQL compute differently (NaN, collations, `char(n)`,
+overflow, division by zero, SQLite's typing) is refused, and a differential test
+over generated requests decides. Asked for: state that lives as long as a run (one
+snapshot for all reads of a query), and links that do not keep their target alive.

@@ -43,6 +43,14 @@ pins; it says so when one is missing. It runs automatically before `npm run dev`
 (`predev`, `pretest`) and before `next build` (`prebuild`, so `preview` and `deploy` too). After
 editing `lib/tourExamples.json` or a file under `rust/`, rerun it or restart `npm run dev`; the
 browser does not see the change until then.
+`stage-assets` also runs `scripts/stage-guide.mjs`, which turns the Markdown of
+`rust/guide/docs/` and `rust/guide/tutorials/` into `lib/.generated/guide.ts`, the data of the
+Docs and Tutorials pages (`components/GuideView.tsx`). It fails on a broken link or anchor, on bad
+frontmatter and on Markdown the pages cannot show (HTML, images, other code languages).
+`NQL_GUIDE_DIR=tests/fixtures/guide npm run stage-assets` builds the sample pages instead, which
+hold every element, to work on their look. The pages are built ahead; `cf-build` copies them into
+the assets (`opennextjs-cloudflare populateCache local`).
+
 `pretest` also runs `scripts/stage-test-assets.mjs`, which stages the Python implementation
 (`.generated/python`) for the tests that run it through Pyodide (`tests/support/pyodideBridge.mjs`,
 a devDependency): the playground snapshot (Python's output, committed) is compared with what the

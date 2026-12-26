@@ -148,7 +148,7 @@ describe("wasm", () => {
   // Values the snapshot text cannot tell apart, through the strict comparison.
   const STRICT_QUERIES = [
     { catalog: "sample", queries: ["1e999", "-1e999", "1e999 - 1e999", "-0.0", "9007199254740993 + 0", "{a: 1e999 - 1e999, b: -0.0}", "[1e999 - 1e999, -0.0, 1.5]"] },
-    { catalog: "CAST_QUERIES", queries: ["big", "{x: big, y: -0.0}", "[big, big]"] },
+    { catalog: "casts", queries: ["big", "{x: big, y: -0.0}", "[big, big]"] },
   ];
   for (const { catalog, queries } of STRICT_QUERIES) {
     test(`strict raw comparison: ${catalog}`, () => {
