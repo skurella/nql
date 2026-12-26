@@ -143,8 +143,9 @@ pub struct LinkName {
 ///   columns, the referenced table's name.
 /// - To many, on the referenced table: the referencing table's name
 ///   (`customers.orders`). Where a table has several foreign keys to the same
-///   table, `_by_` and the column without `_id` follow
-///   (`users.messages_by_sender`).
+///   table, or the key refers to its own table, `_by_` and the column without
+///   `_id` follow (`users.messages_by_sender`,
+///   `employees.employees_by_manager`).
 /// - A name that a column or an earlier link of the table has gets `_link`,
 ///   then `_link2`, `_link3`, …. The links to one are named first.
 pub fn link_names(schema: &Schema) -> Vec<LinkName> {
@@ -201,7 +202,7 @@ pub fn link_names(schema: &Schema) -> Vec<LinkName> {
         let table = &schema.tables[from];
         let same = keys.iter().filter(|k| k.0 == from && k.2 == to).count();
         let mut wanted = table.name.clone();
-        if same > 1 {
+        if same > 1 || from == to {
             let columns: Vec<&str> = table.foreign_keys[index]
                 .columns
                 .iter()

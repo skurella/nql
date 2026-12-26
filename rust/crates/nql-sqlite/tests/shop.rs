@@ -61,7 +61,7 @@ fn shop() {
     );
     assert_eq!(
         links(&employees.ty),
-        ["manager: [\"manager_id\"]", "employees: [\"id\"]"]
+        ["manager: [\"manager_id\"]", "employees_by_manager: [\"id\"]"]
     );
     for name in [
         "customers",

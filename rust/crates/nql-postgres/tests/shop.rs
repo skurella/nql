@@ -19,7 +19,7 @@ fn shop() {
     let employees = table(&database, "employees");
     assert_eq!(links(&customers), ["orders"]);
     assert_eq!(links(&orders), ["customer", "order_items"]);
-    assert_eq!(links(&employees), ["manager", "employees"]);
+    assert_eq!(links(&employees), ["manager", "employees_by_manager"]);
     for name in [
         "customers",
         "products",
