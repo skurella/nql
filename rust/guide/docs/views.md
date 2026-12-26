@@ -80,6 +80,24 @@ columns where the query carries through what names them, as a table's primary ke
 fields of a group's key: those are the table's primary key. Else `nq` adds a column `nq_id`, and
 `key:` names columns that are unique.
 
+## `final`
+
+`final: true` gives the place each row once, when nothing that can still come would change it,
+and then forgets what the row needed: the view's rows are only added. It suits a file of lines
+or a plain topic. It needs [event time](event-time.md#final-rows), and `nq run --once` leaves
+the rows that are still open for the next run.
+
+```yaml
+# nq.yaml
+sources:
+  clicks: {path: clicks.ndjson, type: "struct(user: text, ts: timestamp)", event_time: ts, lateness: 1m}
+views:
+  per_minute:
+    query: 'group(clicks, by: {minute: truncate(ts, "minute")}).{minute, n: count(value)}'
+    to: per_minute.ndjson
+    final: true
+```
+
 ## `every`
 
 A file that is written whole is written at most every second; `every: 10s` waits longer.

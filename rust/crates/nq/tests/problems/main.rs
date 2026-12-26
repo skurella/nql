@@ -332,7 +332,6 @@ problem!(takeover, TAKEOVER);
 problem!(documents, DOCUMENTS);
 
 #[test]
-#[ignore = "waits for `final: true`"]
 fn final_rows_once() {
     for problem in [WINDOWS, TOP, SLA, PAYMENTS, TAKEOVER] {
         only_final(&problem);
@@ -340,7 +339,7 @@ fn final_rows_once() {
 }
 
 #[test]
-#[ignore = "waits for `final: true` to know when a session closes"]
+#[ignore = "sessions are never final: a group by user alone does not close"]
 fn final_sessions_once() {
     only_final(&SESSIONS);
 }
