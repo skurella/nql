@@ -188,3 +188,38 @@ fn a_key_that_changes_partitions_ends_the_same_followed_or_not() {
     assert_eq!(one, Value::List(Vec::new()));
     assert_eq!(followed(&s, "t.id"), Ok(one));
 }
+
+/// The first four rows of a topic that gets another partition: they are not
+/// the first any more when a row comes to the old one.
+#[test]
+fn a_query_that_needs_the_end_of_a_list_says_so_when_a_partition_is_added() {
+    let Some(brokers) = brokers() else { return };
+    let topic = create(&brokers, "fx-end-in", 1);
+    produce(&brokers, &topic, ["1", "2"].map(|v| sent(0, v)));
+    let s = session(&brokers, &topic, &[("type", "int")]);
+    let sink = format!("kafka://{brokers}/{}", unique("fx-end-out"));
+    let options = Options::at(&sink);
+    let place = nql_kafka::package().keep(options).unwrap();
+    let prepared = s.prepare("t[:4]").unwrap();
+    let mut kept = prepared
+        .keep(Run::new(), nql::session::Keeping::new(place))
+        .unwrap();
+    for _ in 0..10 {
+        kept.next(NOW).unwrap();
+    }
+    add_partitions(&brokers, &topic, 2);
+    produce(&brokers, &topic, ["100", "101"].map(|v| sent(1, v)));
+    let started = std::time::Instant::now();
+    while started.elapsed() < Duration::from_secs(5) {
+        kept.next(NOW).unwrap();
+    }
+    produce(&brokers, &topic, ["3"].map(|v| sent(0, v)));
+    let started = std::time::Instant::now();
+    let error = loop {
+        match kept.next(NOW) {
+            Err(error) => break error.to_string(),
+            Ok(_) => assert!(started.elapsed() < Duration::from_secs(10), "no error"),
+        }
+    };
+    assert!(error.contains("needs where its list ends"), "{error}");
+}

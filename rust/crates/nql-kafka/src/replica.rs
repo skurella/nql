@@ -266,7 +266,13 @@ impl TopicReplica {
 
     /// Writes the rows a change brings, where rows only come.
     fn append(&mut self, change: &Change) -> Result<()> {
-        let refused = || PackageError::new("kafka: rows that only come have changed");
+        let refused = || {
+            PackageError::new(
+                "kafka: rows came before rows already written, as of a topic read that got \
+                 another partition, and the query needs where its list ends: start the view again \
+                 (--rebuild)",
+            )
+        };
         let Change::List(list) = change else {
             return Err(refused());
         };
