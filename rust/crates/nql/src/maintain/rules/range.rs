@@ -5,7 +5,8 @@
 
 use super::{entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
-use crate::maintain::tables::{path_key, Table};
+use crate::maintain::motion::{erring, per_row, ListMotion, Motion};
+use crate::maintain::tables::{path_key, Kept, Table};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::domain::Domain;
 use crate::types::ty::{element_of, list_depth};
@@ -25,6 +26,8 @@ pub(super) struct Range {
     /// The input, the compared value of each element, and the bound.
     inputs: [NodeId; 3],
     wanted: Wanted,
+    /// The bound never changes, so no element is passed and none is ordered.
+    fixed: bool,
     /// Row, then the value and the place: the element's id.
     order: Table<Key>,
     /// Row and place: the error the element's value is.
@@ -92,6 +95,7 @@ impl Range {
             depth,
             inputs: [input, value, bound],
             wanted,
+            fixed: false,
             order: Table::default(),
             errors: Table::default(),
         })
@@ -155,6 +159,7 @@ impl Range {
                     .insert(path_key(at.row).join(place), value.clone());
             }
             (Value::Error(_), false) => self.errors.remove(&path_key(at.row).join(place)),
+            _ if self.fixed => {}
             (_, true) => self
                 .order
                 .insert(self.indexed(at, &value, place), id.clone()),
@@ -198,6 +203,38 @@ fn flipped(wanted: Wanted) -> Wanted {
 }
 
 impl Rule for Range {
+    /// As a filter; rows come and go as the bound moves too.
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.depth, &|row| {
+            let input = row[0].rows();
+            let flips = row[1].rows().element.changes() || row[2].changes();
+            let list = ListMotion {
+                anywhere: input.anywhere || flips,
+                go: input.go || flips,
+                ..input
+            };
+            let mut kept = erring(list, &row[..2]);
+            kept.replaced |= row.iter().any(|input| input.replaced && !flips);
+            kept
+        }))
+    }
+
+    /// The elements are read where one can come back, or goes; the bound
+    /// always, to say which of those that come are kept.
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        let moving =
+            inputs.iter().any(|input| input.disturbs(self.depth)) || inputs[2].stirs(self.depth);
+        vec![needed || moving, needed || moving, true]
+    }
+
+    fn settle(&mut self, inputs: &[&Motion], _needed: bool) {
+        self.fixed = !inputs[2].changes();
+    }
+
+    fn kept(&self) -> Kept {
+        self.order.kept() + self.errors.kept()
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }

@@ -199,6 +199,7 @@ impl Reader for ChangesReader {
             table: self.0.name.to_string(),
             names: Names::Given,
             grows: self.0.raw,
+            appends: false,
         })
     }
 

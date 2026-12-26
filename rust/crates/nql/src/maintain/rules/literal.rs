@@ -2,10 +2,13 @@
 
 use super::{At, Look, Rule, Updated, When};
 use crate::change::{Change, Held};
+use crate::maintain::motion::Motion;
 use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::types::ty::NqlType;
 
 pub(super) struct Literal {
     value: Held,
+    ty: NqlType,
 }
 
 impl Literal {
@@ -15,11 +18,16 @@ impl Literal {
         };
         Literal {
             value: Held::new(value.clone(), plan.ty(node)),
+            ty: plan.ty(node).clone(),
         }
     }
 }
 
 impl Rule for Literal {
+    fn motion(&self, _inputs: &[&Motion]) -> Option<Motion> {
+        Some(Motion::still(&self.ty))
+    }
+
     fn depth(&self) -> usize {
         0
     }

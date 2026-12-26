@@ -1,11 +1,13 @@
 //! A query's result on standard output, in one of the formats.
 
 use std::io::{self, BufWriter, IsTerminal, Write};
+use std::time::Duration;
 
+use nql::change::{Change, Entry, Held, Key};
 use nql::package::list;
 use nql::package::prelude::*;
 use nql::plan::dynamic::dynamic_type;
-use nql::session::{Prepared, Session};
+use nql::session::{Following, Prepared, Session};
 use nql::types::element::Kind;
 use nql_json::{to_json, Style};
 
@@ -48,12 +50,68 @@ fn single(prepared: &Prepared, run: &Run) -> Result<Value> {
     Ok(batch.into_iter().next().expect("one value"))
 }
 
+/// How long a followed log is waited for before whether to go on is looked at.
+const WAIT: Duration = Duration::from_millis(100);
+
+/// The rows that a change of a list brings, where its rows only come.
+fn come(change: Change) -> Vec<Value> {
+    match change {
+        Change::Set(Held::List(rows)) => rows.values().map(Held::to_value).collect(),
+        Change::List(list) => {
+            let mut came: Vec<(Key, Held)> = list
+                .into_entries()
+                .into_iter()
+                .filter_map(|(id, entry)| match entry {
+                    Entry::Insert { place, value } => Some((place.unwrap_or(id), value)),
+                    _ => None,
+                })
+                .collect();
+            came.sort_by(|a, b| a.0.cmp(&b.0));
+            came.into_iter()
+                .map(|(_, value)| value.to_value())
+                .collect()
+        }
+        other => panic!("rows that only come changed as {other:?}"),
+    }
+}
+
+/// Calls `with` for the rows a followed query gives, as they come.
+fn each_followed(
+    following: &mut Following,
+    with: &mut dyn FnMut(Vec<Value>) -> Result<()>,
+) -> Result<()> {
+    loop {
+        let moved = following.next(WAIT)?;
+        if let Some(change) = moved.change {
+            with(come(change))?;
+        }
+        // Rows that only come are never taken back, so neither is an error.
+        if let Some(error) = moved.error {
+            return Err(error.into());
+        }
+        if moved.ended {
+            return Ok(());
+        }
+    }
+}
+
+/// Where the rows that are printed come from.
+pub enum From<'a> {
+    Run(&'a Run),
+    /// A followed query whose rows only come.
+    Followed(&'a mut Following),
+}
+
 /// Calls `with` for each batch of the result.
 fn each(
     prepared: &Prepared,
-    run: &Run,
+    from: From,
     mut with: impl FnMut(Vec<Value>) -> Result<()>,
 ) -> Result<()> {
+    let run = match from {
+        From::Run(run) => run,
+        From::Followed(following) => return each_followed(following, &mut with),
+    };
     if row_type(prepared.ty()).is_some() {
         for batch in prepared.batches_in(run.clone()) {
             with(batch?)?;
@@ -124,12 +182,12 @@ impl Array<'_> {
     }
 }
 
-fn json(prepared: &Prepared, paint: Paint, run: &Run, out: &mut dyn Write) -> Result<()> {
+fn json(prepared: &Prepared, paint: Paint, from: From, out: &mut dyn Write) -> Result<()> {
     let result = rows(prepared.ty());
     // A list that may be null has no rows for null, so JSON runs it whole.
-    if !result.is_list || prepared.ty().optional {
+    if let (From::Run(run), true) = (&from, !result.is_list || prepared.ty().optional) {
         let value = match result.is_list {
-            true => prepared.run_in(run.clone())?,
+            true => prepared.run_in((*run).clone())?,
             false => single(prepared, run)?,
         };
         let result = prepared.ty();
@@ -145,7 +203,7 @@ fn json(prepared: &Prepared, paint: Paint, run: &Run, out: &mut dyn Write) -> Re
         width: 0,
         open: false,
     };
-    each(prepared, run, |batch| {
+    each(prepared, from, |batch| {
         for row in batch {
             array.push(tree(result.ty, &row))?;
         }
@@ -156,9 +214,9 @@ fn json(prepared: &Prepared, paint: Paint, run: &Run, out: &mut dyn Write) -> Re
     Ok(())
 }
 
-fn ndjson(prepared: &Prepared, run: &Run, out: &mut dyn Write) -> Result<()> {
+fn ndjson(prepared: &Prepared, from: From, out: &mut dyn Write) -> Result<()> {
     let result = rows(prepared.ty());
-    each(prepared, run, |batch| {
+    each(prepared, from, |batch| {
         for row in batch {
             writeln!(out, "{}", to_json(result.ty, &row, Style::Compact))?;
         }
@@ -182,13 +240,13 @@ fn raw_value(ty: &NqlType, value: &Value) -> String {
     }
 }
 
-fn raw(prepared: &Prepared, run: &Run, terminal: bool, out: &mut dyn Write) -> Result<()> {
+fn raw(prepared: &Prepared, from: From, terminal: bool, out: &mut dyn Write) -> Result<()> {
     let shown = |text: String| match terminal {
         true => table::visible(&text),
         false => text,
     };
     let result = rows(prepared.ty());
-    each(prepared, run, |batch| {
+    each(prepared, from, |batch| {
         for row in batch {
             match &row {
                 // A list of its own, one element per line.
@@ -251,7 +309,7 @@ pub fn columns(ty: &NqlType, values: Vec<Value>) -> (NqlType, Vec<Value>) {
 fn collect(prepared: &Prepared, run: &Run) -> Result<(NqlType, Vec<Value>, bool)> {
     let result = rows(prepared.ty());
     let mut all = Vec::new();
-    each(prepared, run, |batch| {
+    each(prepared, From::Run(run), |batch| {
         all.extend(batch);
         Ok(())
     })?;
@@ -311,13 +369,13 @@ pub fn lines(
     out: &mut dyn Write,
 ) -> Result<()> {
     match format {
-        Format::Json => json(prepared, paint, run, out)?,
-        Format::Ndjson => ndjson(prepared, run, out)?,
-        Format::Raw => raw(prepared, run, terminal, out)?,
+        Format::Json => json(prepared, paint, From::Run(run), out)?,
+        Format::Ndjson => ndjson(prepared, From::Run(run), out)?,
+        Format::Raw => raw(prepared, From::Run(run), terminal, out)?,
         // A table's cells cannot show rows that are lists.
         Format::Table if matches!(rows(prepared.ty()).ty.kind, Kind::List(_)) => {
             eprintln!("note: the rows are lists, which a table cannot show; this is JSON");
-            json(prepared, paint, run, out)?;
+            json(prepared, paint, From::Run(run), out)?;
         }
         Format::Table => {
             let (ty, all, is_list) = collect(prepared, run)?;
@@ -336,6 +394,27 @@ fn note_null(prepared: &Prepared, run: &Run) -> Result<()> {
     if may_be_null && prepared.run_in(run.clone())? == Value::Null {
         eprintln!("note: the result is null, so there are no rows");
     }
+    Ok(())
+}
+
+/// Prints the rows of a followed query whose rows only come, as `ndjson`,
+/// `raw` or `json`.
+pub fn print_followed(
+    prepared: &Prepared,
+    following: &mut Following,
+    format: Format,
+    paint: Paint,
+) -> Result<()> {
+    let stdout = io::stdout();
+    let terminal = stdout.is_terminal();
+    let mut out = BufWriter::new(stdout.lock());
+    let from = From::Followed(following);
+    match format {
+        Format::Json => json(prepared, paint, from, &mut out)?,
+        Format::Raw => raw(prepared, from, terminal, &mut out)?,
+        _ => ndjson(prepared, from, &mut out)?,
+    }
+    out.flush()?;
     Ok(())
 }
 

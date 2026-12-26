@@ -2,6 +2,7 @@
 
 use super::{At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Held, Step};
+use crate::maintain::motion::Motion;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 
 pub(super) struct Direction {
@@ -24,6 +25,14 @@ impl Direction {
 }
 
 impl Rule for Direction {
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(inputs[0].clone())
+    }
+
+    fn needs(&self, _inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        vec![needed]
+    }
+
     fn depth(&self) -> usize {
         0
     }

@@ -142,6 +142,7 @@ impl Reader for Scripted {
             table: "events".to_string(),
             names: Names::Given,
             grows: self.partitions == 1,
+            appends: false,
         })
     }
 
@@ -446,6 +447,7 @@ impl Reader for Fed {
             table: "events".to_string(),
             names: Names::Given,
             grows: false,
+            appends: false,
         })
     }
 

@@ -66,9 +66,10 @@ pub fn follow(
         args.format,
         None | Some(Format::Ndjson | Format::Raw | Format::Json)
     );
-    if rows && !workspace.other_feeds && prepared.rows_only_come() {
+    if rows && prepared.rows_only_come() {
         let format = args.format.unwrap_or(Format::Ndjson);
-        let printed = output::print(&workspace.session, prepared, format, paint, run);
+        let mut following = prepared.follow_changes(run.clone())?;
+        let printed = output::print_followed(prepared, &mut following, format, paint);
         SetAside::default().say(prepared.set_aside());
         return match printed {
             // Ctrl-C is how following ends.

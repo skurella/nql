@@ -204,6 +204,7 @@ impl Reader for TableReader {
                 false => Names::Fields(self.key.clone()),
             },
             grows: false,
+            appends: false,
         })
     }
 

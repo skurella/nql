@@ -6,6 +6,8 @@ use super::ordered::{changed_ids, Failures};
 use super::{diff, extend, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Held, Key, Step};
 use crate::exec::cast_whole;
+use crate::maintain::motion::{erring, per_row, Motion};
+use crate::maintain::tables::Kept;
 use crate::plan::catalog::Conversion;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::element::Kind;
@@ -66,6 +68,22 @@ fn allows_more_nulls(source: &NqlType, target: &NqlType) -> bool {
 }
 
 impl Rule for Cast {
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        if !self.can_fail {
+            return Some(inputs[0].clone());
+        }
+        Some(per_row(inputs, self.depth, &|row| {
+            let mut operand = row[0].clone();
+            operand.replaced |= operand.changes();
+            operand
+        }))
+    }
+
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        let compares = self.can_fail && inputs[0].stirs(self.depth);
+        vec![needed || compares]
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }
@@ -182,6 +200,28 @@ impl ListCast {
 }
 
 impl Rule for ListCast {
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.depth, &|row| {
+            let mut list = row[0].rows();
+            list.element = Box::new(Motion::leaf(list.element.changes()));
+            let mut cast = erring(list, row);
+            cast.replaced |= row[0].replaced;
+            cast
+        }))
+    }
+
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        vec![needed || inputs[0].disturbs(self.depth)]
+    }
+
+    fn settle(&mut self, inputs: &[&Motion], _needed: bool) {
+        self.failures.least = !inputs[0].disturbs(self.depth);
+    }
+
+    fn kept(&self) -> Kept {
+        self.failures.kept()
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }

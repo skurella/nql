@@ -6,7 +6,7 @@
 use std::time::{Duration, Instant};
 
 use nql::exec::Executor;
-use nql::maintain::{SourceChange, SourceId, View};
+use nql::maintain::{Moves, SourceChange, SourceId, View, ViewOptions};
 use nql::package::prelude::*;
 use nql::package::testing::Tables;
 use nql::package::{RowChange, TableChange};
@@ -67,7 +67,17 @@ fn main() {
     let batch = start.elapsed();
     result.expect("runs");
 
-    let mut view = View::new(&built.plan, built.root, &catalog).expect("a view");
+    let mut view = View::new(
+        &built.plan,
+        built.root,
+        &catalog,
+        ViewOptions {
+            whole: false,
+            moves: Some(Moves::Anything),
+            every_node: false,
+        },
+    )
+    .expect("a view");
     let source = |view: &View, table: &str| {
         let mut sources = view.sources();
         let found = sources.find(|s| s.feed.expect("a feed").table == table);
