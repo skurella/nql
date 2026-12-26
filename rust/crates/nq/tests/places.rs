@@ -366,3 +366,27 @@ fn a_view_whose_server_drops_it_goes_on_from_its_state() {
     std::mem::drop(client);
     admin.batch_execute(&drop).expect("dropped");
 }
+
+#[test]
+fn a_view_writes_no_table_of_a_database_that_it_reads() {
+    let directory = directory("tables");
+    let connection = rusqlite::Connection::open(directory.join("shop.db")).expect("a file");
+    connection
+        .execute_batch(
+            "CREATE TABLE orders (id INTEGER PRIMARY KEY); INSERT INTO orders VALUES (1)",
+        )
+        .expect("a table");
+    write(
+        &directory,
+        "nq.yaml",
+        "sources:\n  shop: shop.db\nviews:\n  \
+         over: {query: 'shop.orders.{id}', to: 'sqlite:./shop.db?table=Orders'}\n  \
+         beside: {query: 'shop.orders.{id}', to: 'sqlite:shop.db?table=copy'}\n",
+    );
+    let (_, said) = nq(&directory, &["run", "--once"]);
+    assert!(
+        said.contains("over: reads the place it is kept in"),
+        "{said}"
+    );
+    assert!(said.contains("beside: 1 row, up to date"), "{said}");
+}
