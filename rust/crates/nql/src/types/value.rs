@@ -56,9 +56,11 @@ enum Form {
 }
 
 impl ValueKey {
-    /// Equal exactly for equal values of one type: structs compare field by
-    /// field, lists element by element in order, `0.0` and `-0.0` are equal,
-    /// and every NaN equals every NaN. What `group` groups by.
+    /// Equal exactly for equal values: structs compare field by field, lists
+    /// element by element in order, and every NaN equals every NaN. Numbers
+    /// compare by value however they are held, so that dynamic values `1` and
+    /// `1.0` are one, and in an object a null entry is as a missing one. What
+    /// `group`, `distinct` and `recurse` tell values apart by.
     pub fn exact(value: &Value) -> ValueKey {
         let keys = |items: &[Value]| items.iter().map(ValueKey::exact).collect();
         ValueKey(match value {
@@ -66,9 +68,16 @@ impl ValueKey {
             Value::Bool(b) => Form::Bool(*b),
             Value::Int(n) => Form::Int(*n),
             Value::Float(x) if x.is_nan() => Form::Float(f64::NAN.to_bits()),
-            Value::Float(x) if *x == 0.0 => Form::Float(0.0f64.to_bits()),
-            Value::Float(x) => Form::Float(x.to_bits()),
-            Value::Decimal(d) => Form::Decimal(*d),
+            // An integral float within `i64` is exactly that int; `-0.0` is 0.
+            Value::Float(x) if x.fract() == 0.0 && x.abs() < 9.2e18 => Form::Int(*x as i64),
+            Value::Float(x) => match Decimal::from_f64(*x) {
+                Some(d) => Form::Decimal(d.normalized()),
+                None => Form::Float(x.to_bits()),
+            },
+            Value::Decimal(d) => match d.to_i128().and_then(|n| i64::try_from(n).ok()) {
+                Some(n) => Form::Int(n),
+                None => Form::Decimal(d.normalized()),
+            },
             Value::Text(text) => Form::Text(text.clone()),
             Value::Bytes(bytes) => Form::Bytes(bytes.clone()),
             Value::Date(days) => Form::Date(*days),
@@ -76,6 +85,7 @@ impl ValueKey {
             Value::Object(object) => {
                 let mut entries: Vec<(Arc<str>, ValueKey)> = object
                     .iter()
+                    .filter(|(_, value)| !matches!(value, Value::Null))
                     .map(|(key, value)| (Arc::from(key), ValueKey::exact(value)))
                     .collect();
                 entries.sort_by(|a, b| a.0.cmp(&b.0));

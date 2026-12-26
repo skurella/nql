@@ -397,10 +397,8 @@ fn signature_for_messages() {
         "aggregate 'sum' takes a list of scalar elements, but each element here is a list; \
          flatten first: sum(flatten(...))"
     );
-    assert_eq!(
-        message("min", scalar("int", true)),
-        "aggregate 'min' takes a list of elements that are not optional"
-    );
+    // An element that may be null is skipped, not refused.
+    assert!(signature_for("min", &scalar("int", true)).is_ok());
     // A list of optional values is checked after the list check.
     assert_eq!(
         message("any", list_type("bool", true, 1)),

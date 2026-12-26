@@ -16,7 +16,7 @@ use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::syntax::span::Span;
 use crate::types::alignments::with_fresh_first_lists;
 use crate::types::cardinality::{prefix, same_cardinality, Cardinality, Minted};
-use crate::types::domain::Domain;
+use crate::types::domain::{holds, Domain};
 use crate::types::element::{Kind, PrimitiveType};
 use crate::types::syntax::type_syntax;
 use crate::types::ty::{
@@ -174,10 +174,27 @@ pub fn derived_from(
     signature: Option<Signature<ScalarKernel>>,
 ) -> Result<Signature<Kernel>, Underived> {
     let signature = signature.ok_or(Underived::NotTaken)?;
+    let kernel = signature.kernel;
+    let kernel = match signature.result.domain() {
+        // A kernel computes in `i128` or `i64`, past a narrower type's bounds.
+        domain @ Domain::Integer { .. } => {
+            let domain = domain.clone();
+            Kernel::new(move |operands| {
+                let value = kernel(operands)?;
+                let null = matches!(value, Value::Null);
+                if null || holds(&domain, &value) {
+                    Ok(value)
+                } else {
+                    Err("integer overflow".to_string())
+                }
+            })
+        }
+        _ => Kernel::new(kernel),
+    };
     Ok(Signature {
         parameters: signature.parameters,
         result: signature.result,
-        kernel: Kernel::new(signature.kernel),
+        kernel,
     })
 }
 
@@ -421,6 +438,17 @@ pub trait Call {
         span: Span,
     ) -> NodeId;
 
+    /// `node`, whose type past the context is to be `target`'s under its list
+    /// levels: converted where it is not (`derive::unified`); its source is
+    /// `span`.
+    fn coerce(&mut self, node: NodeId, target: &NqlType, span: Span) -> NodeId;
+
+    /// Starts a trial build, which `undo` forgets.
+    fn trial(&mut self);
+
+    /// Forgets all that was built since `trial`.
+    fn undo(&mut self);
+
     /// `operand` converted by `conversion`, a cast whose source is `span`.
     fn cast(&mut self, operand: NodeId, conversion: &Conversion, span: Span) -> NodeId;
 
@@ -437,6 +465,12 @@ pub trait Call {
         to: NodeId,
         it: Option<NodeId>,
     ) -> Result<NodeId, NqlError>;
+
+    /// Whether the call writes a struct literal for `name`.
+    fn argument_is_struct(&self, name: &str) -> bool {
+        let _ = name;
+        false
+    }
 
     /// The expression the call gives for `name`, which may start with a
     /// binder, built once per immediate element of `to` with the element's
@@ -701,7 +735,7 @@ impl ScalarFunction {
 fn retype_constants(
     call: &mut dyn Call,
     arguments: &mut [Argument],
-    texts: bool,
+    compared: bool,
 ) -> Result<(), NqlError> {
     for (index, other) in [(0, 1), (1, 0)] {
         let plan = call.plan();
@@ -722,14 +756,14 @@ fn retype_constants(
         let Some(constant) = constant_of(plan, arguments[index].node) else {
             continue;
         };
-        if !texts && matches!(constant, Constant::Text(_)) {
+        if !compared && matches!(constant, Constant::Text(_)) {
             continue;
         }
         let target = target.clone();
         let rows = constant_rows(plan, arguments[index].node);
         let span = arguments[index].span;
-        let retyped =
-            retyped(&constant, &target).map_err(|message| annotation_error(message, span))?;
+        let retyped = retyped(&constant, &target, compared)
+            .map_err(|message| annotation_error(message, span))?;
         if let Some((ty, value)) = retyped {
             arguments[index].node = call.literal(value, ty, rows, span);
             return Ok(());

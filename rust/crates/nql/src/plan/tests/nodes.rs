@@ -383,8 +383,7 @@ fn a_filtered_list_is_optional_where_the_inputs_is() {
 }
 
 #[test]
-#[should_panic(expected = "predicate is optional")]
-fn a_filters_predicate_is_present() {
+fn a_filters_predicate_may_be_null() {
     let a = rows();
     let c = minted(Minted::Rows);
     filter(
