@@ -288,3 +288,33 @@ fn the_reads_of_a_run_see_one_snapshot() {
         .batch_execute("SET lock_timeout = '2s'; DROP TABLE t")
         .unwrap();
 }
+
+#[test]
+fn a_databases_enum_is_named_once_it_is_open() {
+    let setup = "CREATE TYPE mood AS ENUM ('happy', 'sad');
+                 CREATE TABLE t (m mood NOT NULL); INSERT INTO t VALUES ('happy');";
+    let Some(db) = TestDatabase::new("named", setup) else {
+        return;
+    };
+    let mut session = nql::session::Session::new().with(nql_postgres::package());
+    let query = "db.t.(m = \"happy\"::(postgres.mood))";
+    let error = session.parse_type("postgres.mood").unwrap_err();
+    assert!(
+        error.message.starts_with("no type 'mood'"),
+        "{}",
+        error.message
+    );
+    session
+        .open_location(Some("db"), &db.url, Options::new())
+        .unwrap();
+    let prepared = session.prepare(query).unwrap();
+    assert_eq!(
+        prepared.run().unwrap(),
+        Value::List(vec![Value::Bool(true)])
+    );
+    let row = session.parse_type("struct(m: postgres.mood)").unwrap();
+    assert_eq!(
+        nql::types::syntax::cast_target_syntax(&row),
+        "struct(m: postgres.mood)"
+    );
+}
