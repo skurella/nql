@@ -50,7 +50,7 @@ files and results.
 | a `#[derive(Nql)]` enum with no data | one of its variant names |
 
 `i128`, `u128` and tuples have no NQL type. A struct that contains itself has
-none either: use a [link](packages.md#links).
+none either: use a [link](packages.md#keys-and-links).
 
 An integer keeps its own type, so arithmetic is done in `rust.i64` or
 `rust.u64`, and a `count` is an `int`. See [Types](types.md) for what converts
