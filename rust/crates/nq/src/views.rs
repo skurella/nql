@@ -1,5 +1,6 @@
 //! `nq run`: the views of `nq.yaml` kept current, each on a thread of its own.
 
+use std::collections::HashMap;
 use std::thread;
 
 use nql::package::{expand_environment, Run};
@@ -71,6 +72,19 @@ fn job(workspace: &mut Workspace, name: &str) -> Result<Job> {
     })
 }
 
+/// Notes what the view's place takes; an error where an earlier view took it.
+fn claim(job: Job, claimed: &mut HashMap<String, String>) -> Result<Job> {
+    for claim in job.keeper.claims() {
+        if let Some(other) = claimed.insert(claim.clone(), job.name.clone()) {
+            return Err(Failure::wrong(format!(
+                "views '{other}' and '{}' both take {claim}",
+                job.name
+            )));
+        }
+    }
+    Ok(job)
+}
+
 /// Says why a view failed; its exit code.
 fn report(name: &str, failure: &Failure) -> u8 {
     if !failure.message.is_empty() {
@@ -103,8 +117,9 @@ pub fn run(args: &Args) -> Result<()> {
     // Every view is prepared first; one that cannot be does not stop the rest.
     let mut jobs = Vec::new();
     let mut codes = Vec::new();
+    let mut claimed = HashMap::new();
     for name in &names {
-        match job(&mut workspace, name) {
+        match job(&mut workspace, name).and_then(|job| claim(job, &mut claimed)) {
             Ok(job) => jobs.push(job),
             Err(failure) => codes.push(report(name, &failure)),
         }

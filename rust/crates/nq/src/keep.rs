@@ -82,6 +82,11 @@ impl Keeper {
         })
     }
 
+    /// What the place takes for itself.
+    pub fn claims(&self) -> Vec<String> {
+        self.replica.claims()
+    }
+
     fn begin(&mut self, shape: &Shape) -> Result<()> {
         // What it holds already is replaced: nothing is saved to go on from.
         self.replica.begin(shape).map_err(failed)?;

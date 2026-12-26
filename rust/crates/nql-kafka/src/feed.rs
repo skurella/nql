@@ -110,6 +110,7 @@ impl TopicLog {
             log: self.clone(),
             decoder: Decoder::default(),
             tail,
+            told: HashSet::new(),
         })
     }
 }
@@ -137,6 +138,8 @@ pub(crate) struct TopicCommits {
     /// Of a table of change events: the keys of the rows that are there, where
     /// known.
     seen: Option<HashSet<Id>>,
+    /// The partitions a commit has said are there.
+    told: HashSet<i32>,
 }
 
 impl TopicCommits {
@@ -146,6 +149,22 @@ impl TopicCommits {
             .offsets()
             .map(|(id, at)| (id.to_string(), Value::Int(at)));
         Value::Object(Arc::new(Object::from_pairs(offsets)))
+    }
+
+    /// An append of no rows for each partition not yet heard of, so that one
+    /// with no rows holds the watermark back.
+    fn announce(&mut self) -> Vec<(usize, TableChange)> {
+        if self.log.events.is_some() {
+            return Vec::new();
+        }
+        let told = &mut self.told;
+        let new = self.tail.offsets().filter(|(id, _)| told.insert(*id));
+        new.map(|(id, _)| {
+            let part = i64::from(id);
+            let rows = Vec::new();
+            (0, TableChange::Append { part, rows })
+        })
+        .collect()
     }
 
     fn changes(
@@ -195,7 +214,7 @@ impl TopicCommits {
 impl Commits for TopicCommits {
     fn next(&mut self, wait: Duration) -> Result<Commit> {
         let taken = self.tail.take(wait, BATCH_ROWS)?;
-        let (changes, time) = match taken {
+        let (more, time) = match taken {
             None => (Vec::new(), None),
             Some((part, records)) => {
                 let times = records.iter().filter_map(|r| r.timestamp().to_millis());
@@ -203,6 +222,9 @@ impl Commits for TopicCommits {
                 (self.changes(part, &records)?, time)
             }
         };
+        // New partitions are said to be there before their rows.
+        let mut changes = self.announce();
+        changes.extend(more);
         Ok(Commit {
             changes,
             position: Some(self.position()),

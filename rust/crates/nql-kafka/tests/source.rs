@@ -168,7 +168,10 @@ fn transactions_new_partitions_and_retention() {
     let mut after = BTreeMap::new();
     let mut resumed = follow(&source(), Some(&position));
     for _ in 0..5 {
-        assert!(resumed.next(NOW).unwrap().changes.is_empty());
+        // Only that the partitions are there, if anything.
+        for (_, change) in resumed.next(NOW).unwrap().changes {
+            assert!(matches!(change, TableChange::Append { rows, .. } if rows.is_empty()));
+        }
     }
     writer.commit_transaction(wait).unwrap();
     appended(&mut *resumed, &mut after, 1);

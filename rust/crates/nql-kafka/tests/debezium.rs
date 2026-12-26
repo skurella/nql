@@ -170,3 +170,51 @@ fn events_that_repeat_or_are_missing() {
     };
     assert_eq!(unchanged, &[2]);
 }
+
+/// Dates, times and decimals as Debezium writes them by default for Postgres.
+#[test]
+fn a_schema_says_how_values_are_encoded() {
+    let Some(brokers) = brokers() else { return };
+    let topic = create(&brokers, "encoded", 1);
+    let field = |name: &str, logical: &str, more: &str| {
+        format!("{{\"field\":\"{name}\",\"type\":\"int64\",\"name\":\"{logical}\"{more}}}")
+    };
+    let fields = [
+        "{\"field\":\"id\",\"type\":\"int32\"}".to_string(),
+        field("at", "io.debezium.time.MicroTimestamp", ""),
+        field("day", "io.debezium.time.Date", ""),
+        field(
+            "total",
+            "org.apache.kafka.connect.data.Decimal",
+            ",\"parameters\":{\"scale\":\"2\"}",
+        ),
+    ]
+    .join(",");
+    let after = format!("{{\"type\":\"struct\",\"field\":\"after\",\"fields\":[{fields}]}}");
+    // -12.34 is the two bytes fb 2e.
+    let message = format!(
+        "{{\"schema\":{{\"type\":\"struct\",\"fields\":[{after}]}},\"payload\":{{\
+         \"after\":{{\"id\":1,\"at\":1767225600123456,\"day\":20454,\"total\":\"+y4=\"}},\
+         \"op\":\"c\"}}}}"
+    );
+    produce(&brokers, &topic, [sent(0, &message)]);
+    let ty = "struct(id: int, at: timestamp, day: date, total: decimal)";
+    let options = Options::new()
+        .with("format", "debezium")
+        .with("type", ty)
+        .with("key", "id");
+    let rows = read(&source(&brokers, &topic, options));
+    let shown = format!("{rows:?}");
+    let [Value::Struct(row)] = &rows[..] else {
+        panic!("{shown}");
+    };
+    let Value::Timestamp(at) = &row[1] else {
+        panic!("{shown}");
+    };
+    assert_eq!(at.format(false), "2026-01-01T00:00:00.123456");
+    assert_eq!(row[2], Value::Date(20454));
+    let Value::Decimal(total) = &row[3] else {
+        panic!("{shown}");
+    };
+    assert_eq!(total.to_string(), "-12.34");
+}
