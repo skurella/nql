@@ -1,0 +1,99 @@
+---
+title: CSV and TSV
+summary: Query delimited files, and write them.
+order: 31
+section: Sources
+---
+
+# CSV and TSV
+
+```console
+$ nq 'group(sales, by: {region}, into: {units: sum(units)})' sales.csv -t table
+region  units
+──────  ─────
+north     286
+south     273
+```
+
+`.csv` and `.tsv` files. The first line names the columns, and the types are
+inferred from the whole file.
+
+```console
+$ nq schema sales.csv
+it, sales: list(sales)
+
+sales
+  date       text
+  region     text
+  product    text
+  units      int
+  revenue    float
+```
+
+## Options
+
+| Option | |
+| --- | --- |
+| `header` | `false`: the first line is data, columns are `column1`, `column2`, … |
+| `delimiter` | one character; a comma, or a tab for `.tsv` |
+| `types` | `infer` (default) or `text` |
+
+```console
+$ printf 'a;b\n1;x\n2;\n' > semi.csv
+$ nq 'it' 'semi.csv?delimiter=;'
+[{"a": 1, "b": "x"}, {"a": 2, "b": null}]
+$ nq 'it[0]' sales.csv -O types=text
+{
+  "date": "2025-01-09",
+  "region": "north",
+  "product": "Green tea 100g",
+  "units": "15",
+  "revenue": "96.00"
+}
+```
+
+## Types
+
+| Column holds | NQL type |
+| --- | --- |
+| only whole numbers | `int`, or `decimal` if one passes 64 bits |
+| only numbers | `float` |
+| only `true` and `false` | `bool` |
+| numbers with leading zeros, such as `007` | `text` |
+| anything else, dates and times included | `text` |
+| an empty field somewhere | the same, optional (`?`) |
+
+Dates are not inferred. Cast them where you need them:
+
+```console
+$ nq 'sales[:2].(date::date)' sales.csv
+error: the cast's target is not a type
+
+1 | sales[:2].(date::date)
+  |                  ^^^^
+```
+
+There is no option to give column types. To fix a type, cast in the query, or
+name a query in [`nq.yaml`](config.md#queries).
+
+## Writing
+
+```console
+$ nq 'customers.{name, country}' shop.db -o people.csv
+wrote 6 rows to people.csv
+$ nq 'count(it)' people.csv
+6
+```
+
+A CSV cell holds one value, so a result with a nested list or struct is refused.
+A null is an empty field.
+
+## What is pushed down
+
+Nothing. The file is parsed line by line and NQL does the rest.
+
+## Not supported
+
+- Other quote characters, comment lines, multiple header lines.
+- A column with an empty name cannot be named in a query.
+- Every row must have as many fields as the first line.
