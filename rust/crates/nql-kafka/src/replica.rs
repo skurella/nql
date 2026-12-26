@@ -301,6 +301,13 @@ impl Replica for TopicReplica {
         ]
     }
 
+    /// An upsert topic writes a change from the rows it holds, which it has
+    /// only from the whole value.
+    fn holds_positions(&self, shape: &Shape) -> bool {
+        let list = rows_of(&shape.ty).0;
+        self.format == Format::Changes || (shape.grows && list)
+    }
+
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>> {
         let (list, row) = rows_of(&shape.ty);
         let changes = self.format == Format::Changes;

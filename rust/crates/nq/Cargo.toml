@@ -34,4 +34,5 @@ unicode-width = "0.2"
 
 [dev-dependencies]
 postgres = "0.19"
+rdkafka = { version = "0.40", default-features = false, features = ["libz", "zstd"] }
 rusqlite = { version = "0.32", features = ["bundled"] }

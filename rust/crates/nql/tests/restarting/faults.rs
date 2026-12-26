@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex};
 
 use nql::change::{apply, Change, Held};
 use nql::package::{PackageError, Positions, Replica, Result, Shape, Written};
-use nql::types::ty::NqlType;
 use nql::types::value::Value;
 
 /// How many points are passed before one fails, and every one after it.
@@ -78,7 +77,7 @@ impl Memory {
 }
 
 impl Replica for MemoryReplica {
-    fn holds_positions(&self, _ty: &NqlType) -> bool {
+    fn holds_positions(&self, _shape: &Shape) -> bool {
         !self.whole
     }
 

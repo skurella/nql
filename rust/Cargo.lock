@@ -1176,6 +1176,7 @@ dependencies = [
  "nql-serve",
  "nql-sqlite",
  "postgres",
+ "rdkafka",
  "rusqlite",
  "rustyline",
  "serde",

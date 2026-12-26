@@ -24,7 +24,8 @@ use super::{session_error, Error, Prepared};
 use crate::change::bytes::{decode, encode, Reader, Writer};
 use crate::change::{Change, Entry, Held, Key};
 use crate::maintain;
-use crate::package::{Positions, Replica, Run, StateStore, Written};
+use crate::package::{Positions, Replica, Run, Shape, StateStore, Written};
+use crate::types::element::Kind;
 use crate::types::time::Timestamp;
 use crate::types::value::{Object, Value};
 
@@ -258,7 +259,13 @@ impl Prepared {
         }
         // The whole value is kept only for a place that is written anew from
         // it after a restart.
-        let positioned = place.holds_positions(self.ty());
+        let list = matches!(self.ty().kind, Kind::List(_));
+        let shape = Shape {
+            ty: self.ty().clone(),
+            key: None,
+            grows: list && self.view(false)?.rows_only_come(),
+        };
+        let positioned = place.holds_positions(&shape);
         let mut view = self.view(state.is_some() && !positioned)?;
         let keeps = state.is_some();
         let reader = reader.as_deref().map(|reader| (reader, keeps));
