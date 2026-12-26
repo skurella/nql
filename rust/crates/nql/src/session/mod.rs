@@ -15,6 +15,7 @@ mod kept;
 mod relate;
 mod schema;
 mod standing;
+mod status;
 mod steps;
 mod types;
 
@@ -26,6 +27,7 @@ pub use follow::{Following, Moved};
 pub use kept::{Keeping, Kept};
 pub use schema::Schema;
 pub use standing::{Grows, Keeps, Source as FollowedSource, Standing};
+pub use status::{SourceStatus, Status, TableStatus};
 pub use steps::Step;
 
 use error::session_error;
@@ -36,6 +38,7 @@ use crate::exec::origin::Origin;
 use crate::exec::stream::RowBatches;
 use crate::exec::Executor;
 use crate::optimize::{lifted_out, matches, push_down};
+use crate::package::Log;
 use crate::package::{
     Context, Counts, Facts, Options, Package, PackageError, Run, Source, Writer, Written,
 };
@@ -44,6 +47,7 @@ use crate::plan::catalog::SchemaCatalog;
 use crate::plan::format::{format_lqp_in, TypeFormatter};
 use crate::plan::functions::FunctionCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::plan::slots::post_order;
 use crate::syntax::parser::parse;
 use crate::syntax::span::Span;
 use crate::types::element::{Kind, PrimitiveType};
@@ -157,18 +161,23 @@ impl Session {
             .iter()
             .find(|p| p.manifest().name == package_name)
             .ok_or_else(|| session_error(format!("no package {package_name:?}")))?;
-        let source = self.open_source(package.as_ref(), options)?;
+        let source = self.open_source(name, package.as_ref(), options)?;
         self.bind(name, source);
         Ok(())
     }
 
-    fn open_source(&self, package: &dyn Package, mut options: Options) -> Result<Source, Error> {
+    fn open_source(
+        &self,
+        name: &str,
+        package: &dyn Package,
+        mut options: Options,
+    ) -> Result<Source, Error> {
         let parse_type = |text: &str| {
             self.parse_type(text)
                 .map_err(|error| PackageError(error.message))
         };
         let facts = Facts::take(&mut options)?;
-        let source = package.open(options, &Context::new(&parse_type))?;
+        let source = package.open(options, &Context::new(&parse_type).named(name))?;
         Ok(facts.apply(source)?)
     }
 
@@ -234,7 +243,7 @@ impl Session {
             .expect("a package found by its location");
         let mut options = extra;
         options = options.with("location", location);
-        let source = self.open_source(package.as_ref(), options)?;
+        let source = self.open_source(name.unwrap_or("it"), package.as_ref(), options)?;
         match name {
             Some(name) => self.bind(name, source),
             None => self.bind_input(source),
@@ -411,6 +420,28 @@ pub struct Prepared {
 }
 
 impl Prepared {
+    /// The logs of the sources that change, each once.
+    pub fn logs(&self) -> Vec<Arc<dyn Log>> {
+        let mut logs: Vec<Arc<dyn Log>> = Vec::new();
+        let (plan, root) = &self.as_built;
+        for node in post_order(plan, *root) {
+            let reader = match plan.kind(node) {
+                NodeKind::Scan { key, .. } => self.catalog.get_source(key).map(|s| &s.reader),
+                NodeKind::Link { link, .. } => Some(&link.reader),
+                _ => None,
+            };
+            let Some(feed) = reader.and_then(|reader| reader.feed()) else {
+                continue;
+            };
+            let known =
+                |log: &Arc<dyn Log>| std::ptr::addr_eq(Arc::as_ptr(log), Arc::as_ptr(&feed.log));
+            if !logs.iter().any(known) {
+                logs.push(feed.log);
+            }
+        }
+        logs
+    }
+
     /// `error`, at the place in the query that made it, and in its row.
     fn placed(&self, error: ExecutionError, origin: Option<Origin>, unreadable: bool) -> Error {
         let mut placed = Error::from(error);

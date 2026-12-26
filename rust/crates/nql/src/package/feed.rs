@@ -56,8 +56,51 @@ pub trait Log: Send + Sync {
     /// it. Fails, saying so, where the log no longer goes back that far.
     fn open(&self, tables: &[Wanted], from: Option<&Value>, run: &Run) -> Result<Box<dyn Commits>>;
 
+    /// `open` for a reader that keeps a state: what a restart needs beside the
+    /// position may be given entry by entry ([`Commits::remembered`]) instead
+    /// of in it. `kept` is what was given so before `from`.
+    fn open_keeping(
+        &self,
+        tables: &[Wanted],
+        from: Option<&Value>,
+        _kept: Vec<(Value, Value)>,
+        run: &Run,
+    ) -> Result<Box<dyn Commits>> {
+        self.open(tables, from, run)
+    }
+
+    /// How far `from`, a position of these tables, is behind what there is
+    /// now, as `12 records`; None where it cannot be said cheaply.
+    fn behind(&self, _tables: &[Wanted], _from: &Value) -> Result<Option<String>> {
+        Ok(None)
+    }
+
+    /// `from` as a person is shown it: without what only the log reads.
+    fn shown(&self, from: &Value) -> Value {
+        from.clone()
+    }
+
     /// One line for `explain`.
     fn describe(&self) -> String;
+
+    /// The log as `reader`, a view's name, reads it, where the server keeps
+    /// something for each reader, as a replication slot. `keeps`: the reader
+    /// goes on after a restart. None: every reader reads it alike.
+    fn for_reader(&self, _reader: &str, _keeps: bool) -> Option<Arc<dyn Log>> {
+        None
+    }
+
+    /// The name of what the server keeps for the reader of this log until it
+    /// is told to forget, where it keeps anything.
+    fn holds(&self) -> Option<String> {
+        None
+    }
+
+    /// What the server keeps for readers of nq that nobody reads from now:
+    /// each as its name and what drops it.
+    fn left(&self) -> Result<Vec<(String, String)>> {
+        Ok(Vec::new())
+    }
 }
 
 /// The commits of an open log, in order.
@@ -71,6 +114,13 @@ pub trait Commits: Send {
     /// was opened for: none where nothing says so.
     fn watermark(&self) -> Option<Timestamp> {
         None
+    }
+
+    /// Of a log opened by [`Log::open_keeping`]: the entries to keep beside the
+    /// position that differ since this was last asked, up to the last commit;
+    /// None: the entry is gone.
+    fn remembered(&mut self) -> Vec<(Value, Option<Value>)> {
+        Vec::new()
     }
 
     /// Everything up to `position` is stored by whoever needs it: the log may

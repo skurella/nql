@@ -26,7 +26,7 @@ pub struct Following {
     pub publication: Option<String>,
 }
 
-pub fn open(url: &str, schema: &str, following: Following) -> Result<Source> {
+pub fn open(url: &str, schema: &str, following: Following, source: &str) -> Result<Source> {
     let mut client = crate::connect(url)?;
     let doing = format!("reading the schema '{schema}'");
     let found = client
@@ -49,6 +49,7 @@ pub fn open(url: &str, schema: &str, following: Following) -> Result<Source> {
         tables: tables.clone(),
         slot: following.slot,
         publication: following.publication,
+        source: source.to_string(),
     };
     let database = Postgres {
         url: url.to_string(),

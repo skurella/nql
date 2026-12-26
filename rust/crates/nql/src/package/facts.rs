@@ -345,6 +345,9 @@ struct Gate {
     /// The ids seen, each with its event time, and in that order too.
     seen: BTreeMap<Id, Option<Timestamp>>,
     by_time: BTreeSet<(Timestamp, Id)>,
+    /// Where the ids are kept entry by entry and not in the position: those
+    /// that came (with their time) or went since they were last asked for.
+    noted: Option<BTreeMap<Id, Option<Option<Timestamp>>>>,
 }
 
 enum Why {
@@ -354,6 +357,22 @@ enum Why {
 }
 
 impl Gate {
+    /// Takes in an id that was seen, written as its values and its time.
+    fn seen_at(&mut self, id: &Value, time: &Value) -> Result<()> {
+        let wrong = || PackageError::new("not an id of a source with facts");
+        let Value::List(id) = id else {
+            return Err(wrong());
+        };
+        let id = Id::of(&id.iter().collect::<Vec<_>>());
+        let time = match time {
+            Value::Text(text) => Some(Timestamp::parse(text).ok_or_else(wrong)?.0),
+            _ => None,
+        };
+        self.by_time.extend(time.map(|time| (time, id.clone())));
+        self.seen.insert(id, time);
+        Ok(())
+    }
+
     /// The watermark of one partition.
     fn of_part(&self, part: i64, lateness: Duration) -> Option<Timestamp> {
         let greatest = self.parts.get(&part).copied().flatten()?;
@@ -398,6 +417,9 @@ impl Gate {
             if let Some(time) = time.filter(|_| facts.lateness.is_some()) {
                 self.by_time.insert((time, id.clone()));
             }
+            if let Some(noted) = &mut self.noted {
+                noted.insert(id.clone(), Some(time));
+            }
             self.seen.insert(id, time);
         }
         None
@@ -436,6 +458,9 @@ impl Gate {
                 break;
             }
             let id = id.clone();
+            if let Some(noted) = &mut self.noted {
+                noted.insert(id.clone(), None);
+            }
             self.seen.remove(&id);
             self.by_time.pop_first();
         }
@@ -575,28 +600,91 @@ struct TimedLog {
     rules: Arc<Rules>,
 }
 
-impl Log for TimedLog {
-    fn open(&self, tables: &[Wanted], from: Option<&Value>, run: &Run) -> Result<Box<dyn Commits>> {
+impl TimedLog {
+    /// `kept`: with a state, the ids it holds.
+    fn timed(
+        &self,
+        tables: &[Wanted],
+        from: Option<&Value>,
+        kept: Option<Vec<(Value, Value)>>,
+        run: &Run,
+    ) -> Result<Box<dyn Commits>> {
         if tables.len() != 1 {
             return Err(PackageError::new("a log with facts is of one table"));
         }
-        let (gate, inner) = match from {
+        let (mut gate, inner) = match from {
             None => (Gate::default(), None),
             Some(position) => {
                 let (gate, inner) = restored(position)?;
                 (gate, Some(inner))
             }
         };
+        let inner = match &kept {
+            Some(_) => self
+                .inner
+                .open_keeping(tables, inner.as_ref(), Vec::new(), run)?,
+            None => self.inner.open(tables, inner.as_ref(), run)?,
+        };
+        if let Some(kept) = kept {
+            gate.noted = Some(BTreeMap::new());
+            for (id, time) in kept {
+                gate.seen_at(&id, &time)?;
+            }
+        }
         Ok(Box::new(TimedCommits {
-            inner: self.inner.open(tables, inner.as_ref(), run)?,
+            inner,
             rules: self.rules.clone(),
             gate,
             heard: BTreeMap::new(),
         }))
     }
+}
+
+impl Log for TimedLog {
+    fn open(&self, tables: &[Wanted], from: Option<&Value>, run: &Run) -> Result<Box<dyn Commits>> {
+        self.timed(tables, from, None, run)
+    }
+
+    fn open_keeping(
+        &self,
+        tables: &[Wanted],
+        from: Option<&Value>,
+        kept: Vec<(Value, Value)>,
+        run: &Run,
+    ) -> Result<Box<dyn Commits>> {
+        self.timed(tables, from, Some(kept), run)
+    }
 
     fn describe(&self) -> String {
         self.inner.describe()
+    }
+
+    fn for_reader(&self, reader: &str, keeps: bool) -> Option<Arc<dyn Log>> {
+        let inner = self.inner.for_reader(reader, keeps)?;
+        Some(Arc::new(TimedLog {
+            inner,
+            rules: self.rules.clone(),
+        }))
+    }
+
+    fn behind(&self, tables: &[Wanted], from: &Value) -> Result<Option<String>> {
+        let (_, inner) = restored(from)?;
+        self.inner.behind(tables, &inner)
+    }
+
+    fn shown(&self, from: &Value) -> Value {
+        match restored(from) {
+            Ok((_, inner)) => self.inner.shown(&inner),
+            Err(_) => from.clone(),
+        }
+    }
+
+    fn holds(&self) -> Option<String> {
+        self.inner.holds()
+    }
+
+    fn left(&self) -> Result<Vec<(String, String)>> {
+        self.inner.left()
     }
 }
 
@@ -651,6 +739,16 @@ impl Commits for TimedCommits {
         self.gate.reached
     }
 
+    fn remembered(&mut self) -> Vec<(Value, Option<Value>)> {
+        let Some(noted) = &mut self.gate.noted else {
+            return Vec::new();
+        };
+        let noted = std::mem::take(noted).into_iter();
+        noted
+            .map(|(id, time)| (Value::List(id.decode()), time.map(time_value)))
+            .collect()
+    }
+
     fn stored(&mut self, position: &Value) -> Result<()> {
         let (_, inner) = restored(position)?;
         self.inner.stored(&inner)
@@ -672,7 +770,8 @@ fn stored(gate: &Gate, at: Value) -> Value {
     let parts = gate.parts.iter();
     let parts = parts.map(|(&part, &time)| pair(Value::Int(part), time_value(time)));
     let idle = gate.idle.iter().map(|&part| Value::Int(part));
-    let seen = gate.seen.iter();
+    // Kept entry by entry, the ids are not in the position.
+    let seen = gate.seen.iter().filter(|_| gate.noted.is_none());
     let seen = seen.map(|(id, &time)| pair(Value::List(id.decode()), time_value(time)));
     let pairs = [
         ("at", at),
@@ -720,13 +819,8 @@ fn restored(position: &Value) -> Result<(Gate, Value)> {
         gate.idle.insert(*part);
     }
     for entry in list("seen")? {
-        let (Value::List(id), at) = pair(entry)? else {
-            return Err(wrong());
-        };
-        let id = Id::of(&id.iter().collect::<Vec<_>>());
-        let at = time(&at)?;
-        gate.by_time.extend(at.map(|at| (at, id.clone())));
-        gate.seen.insert(id, at);
+        let (id, at) = pair(entry)?;
+        gate.seen_at(&id, &at)?;
     }
     Ok((gate, object.get("at").ok_or_else(wrong)?.clone()))
 }

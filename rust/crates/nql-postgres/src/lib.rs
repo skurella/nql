@@ -118,7 +118,7 @@ impl Package for Postgres {
         Some("a database's own types, such as enums, are known only in a query that names it")
     }
 
-    fn open(&self, options: Options, _context: &Context) -> Result<Source> {
+    fn open(&self, options: Options, context: &Context) -> Result<Source> {
         let options: OpenOptions = options.parse()?;
         let url = url(options.location, options.url)?;
         let schema = options.schema.as_deref().unwrap_or("public");
@@ -126,7 +126,7 @@ impl Package for Postgres {
             slot: options.slot,
             publication: options.publication,
         };
-        read::open(&url, schema, following)
+        read::open(&url, schema, following, context.name)
     }
 
     fn create(&self, options: Options) -> Result<Box<dyn Writer>> {
