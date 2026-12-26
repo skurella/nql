@@ -104,6 +104,25 @@ fn group_change(look: &Look, node: NodeId, came: &[Grouped]) -> Option<Change> {
     ListChange::build(entries.collect())
 }
 
+/// What rows did to the lists of the groups' rows, which are not kept.
+fn lists_change(came: &[Grouped]) -> Option<Change> {
+    let entries = came.iter().filter_map(|came| {
+        let entry = match came.was {
+            Was::Not => Entry::Insert {
+                place: Some(came.place.clone()),
+                value: Held::List(Rows::from_keyed([])),
+            },
+            Was::There => return None,
+            Was::Elsewhere(_) => Entry::Update {
+                place: Some(came.place.clone()),
+                change: None,
+            },
+        };
+        Some((came.group.clone(), entry))
+    });
+    ListChange::build(entries.collect())
+}
+
 /// A query kept current.
 pub struct View {
     pub(super) plan: Plan,
@@ -413,6 +432,11 @@ impl View {
             }
         };
 
+        if came.places.is_empty() && !first {
+            let change = self.walk_step(Vec::new())?;
+            return Ok(self.given(change));
+        }
+
         // What the rules keep is made for no rows before the first are taken.
         let start = match first {
             true => {
@@ -472,6 +496,9 @@ impl View {
         }
         for (group, came) in bulk.plan.groups.iter().zip(&grouped) {
             made[group.node.index()] = group_change(&look, group.node, came);
+            for &node in &group.values {
+                made[node.index()] = lists_change(came);
+            }
             for &node in &group.aggregates {
                 made[node.index()] = self.aggregate_change(&look, node, came);
             }

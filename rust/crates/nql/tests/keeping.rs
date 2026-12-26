@@ -38,6 +38,19 @@ fn row(id: i64) -> [Value; 3] {
     ]
 }
 
+/// Queries whose rows are taken as columns, with no walk.
+const COLUMNS: &[&str] = &[
+    "it",
+    "it.{id, ms}",
+    "it[level = \"error\"].{id, double: ms * 2}",
+    "count(it)",
+    "{n: count(it), s: sum(it.ms), lo: min(it.ms), hi: max(it.ms), m: avg(it.ms)}",
+    "count(it[level = \"error\"])",
+    "group(it, by: {level}).{level, n: count(value), t: sum(value.ms), m: max(value.ms)}",
+    "group(it, by: {level}, into: {n: count(it), t: sum(ms)})",
+    "group(it, by: {level}).{k: level, share: sum(value.ms) / count(value)}",
+];
+
 /// The entries kept after `rows` rows have come, `at_once` in each step. The
 /// result is checked against the executor at the end.
 fn kept(query: &str, rows: i64, at_once: i64) -> usize {
@@ -54,6 +67,9 @@ fn kept(query: &str, rows: i64, at_once: i64) -> usize {
         every_node: false,
     };
     let mut view = View::new(&built.plan, built.root, &empty, options).expect("a view");
+    if COLUMNS.contains(&query) {
+        assert!(view.takes_columns(), "{query} takes no columns");
+    }
     let source = view.sources().next().expect("a source").id;
 
     let start = vec![(
@@ -158,4 +174,14 @@ fn what_is_kept_does_not_grow_with_the_log() {
 fn what_is_given_whole_is_kept() {
     let query = "sort(it, by: {ms})[1:3].id";
     assert!(kept(query, 600, 7) >= 600, "{query}");
+}
+
+#[test]
+fn batches_of_any_size_give_the_same() {
+    // Each result is checked against the executor.
+    for &query in COLUMNS {
+        for (rows, at_once) in [(5, 1), (20, 2), (2500, 1000)] {
+            kept(query, rows, at_once);
+        }
+    }
 }

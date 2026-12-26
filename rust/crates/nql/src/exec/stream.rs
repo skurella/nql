@@ -327,7 +327,10 @@ fn grouped_stage(
         | NodeKind::Match {
             zip_depth, depth, ..
         } => *zip_depth <= 1 && *depth >= 2,
-        _ => acts_per_row(plan, id, &as_batch),
+        _ => {
+            let batched = |node: &NodeId| as_batch.contains_key(node);
+            acts_per_row(plan, id, &batched, &batched)
+        }
     };
     (per_row && list_depth(plan.ty(id)) >= 2).then_some(Stage::Grouped(group))
 }
@@ -396,12 +399,15 @@ fn batch_stage(
             arguments,
             depth: 0,
         } if arguments.iter().all(batched) => Some(Stage::Sorted),
-        _ => acts_per_row(plan, id, stages).then_some(Stage::Batch),
+        _ => {
+            let varies = |node: &NodeId| stages.contains_key(node);
+            acts_per_row(plan, id, &batched, &varies).then_some(Stage::Batch)
+        }
     }
 }
 
 /// Whether the aggregate `id` can take its elements a part at a time.
-fn folds(plan: &Plan, id: NodeId) -> bool {
+pub(crate) fn folds(plan: &Plan, id: NodeId) -> bool {
     let NodeKind::Aggregate { signature, operand } = plan.kind(id) else {
         return false;
     };
@@ -415,9 +421,14 @@ fn folds(plan: &Plan, id: NodeId) -> bool {
 
 /// Whether the node `id`, which reads rows of the source, gives for each batch
 /// its part of what it gives for all of them: its first list is of those rows,
-/// and every list it pairs with them is of them too.
-fn acts_per_row(plan: &Plan, id: NodeId, stages: &HashMap<NodeId, Stage>) -> bool {
-    let batched = |node: &NodeId| stages.get(node) == Some(&Stage::Batch);
+/// and every list it pairs with them is of them too. `batched` says which
+/// nodes hold the rows, `varies` which are not the same for all.
+pub(crate) fn acts_per_row(
+    plan: &Plan,
+    id: NodeId,
+    batched: &dyn Fn(&NodeId) -> bool,
+    varies: &dyn Fn(&NodeId) -> bool,
+) -> bool {
     let all = |children: &[NodeId]| children.iter().all(batched);
     let depth = list_depth(plan.ty(id));
     if depth == 0 {
@@ -482,7 +493,7 @@ fn acts_per_row(plan: &Plan, id: NodeId, stages: &HashMap<NodeId, Stage>) -> boo
                 LookupList::Scan { .. } => None,
                 LookupList::Link { producer, .. } => Some(producer),
             };
-            batched(&lookup.rows) && !list.is_some_and(|node| stages.contains_key(node))
+            batched(&lookup.rows) && !list.is_some_and(varies)
         }
         NodeKind::StructType { .. }
         | NodeKind::Target { .. }
@@ -1131,73 +1142,4 @@ impl Iterator for RowBatches<'_> {
     fn next(&mut self) -> Option<Self::Item> {
         self.advance().transpose()
     }
-}
-
-/// How rows that come to one source, after or among those there are, go
-/// through a plan: what a view does with them without looking any row up.
-pub(crate) struct Appending {
-    /// The nodes that are the new rows.
-    pub drivers: Vec<NodeId>,
-    /// The nodes that no row changes.
-    pub fixed: Vec<NodeId>,
-    /// The nodes that give for the new rows their part of what they give for
-    /// all, in order.
-    pub rows: Vec<NodeId>,
-    /// The aggregates of the whole list.
-    pub folds: Vec<NodeId>,
-    pub groups: Vec<AppendingGroup>,
-    /// The nodes that run after, on what was folded and grouped, in order.
-    pub end: Vec<NodeId>,
-}
-
-/// A group of the new rows.
-pub(crate) struct AppendingGroup {
-    pub node: NodeId,
-    /// The nodes made of the groups, in order; reads of the key are also in
-    /// `end`.
-    pub nodes: Vec<NodeId>,
-    /// The aggregates of each group's rows.
-    pub aggregates: Vec<NodeId>,
-}
-
-/// How rows of the source `key` go through the plan, where each node takes them
-/// by itself, or folds or groups them: no slice, index or sort of them.
-pub(crate) fn appending(
-    catalog: &crate::plan::catalog::SchemaCatalog,
-    plan: &Plan,
-    root: NodeId,
-    key: &str,
-) -> Option<Appending> {
-    let executor = Executor::new(catalog);
-    let mut nodes = post_order(plan, root);
-    nodes.sort_unstable();
-    let driver = Driver::Scan {
-        key: key.to_string(),
-        request: Request::default(),
-    };
-    let analysis = analyze_from(&executor, plan, root, &nodes, driver)?;
-    let indexes = |&fold: &NodeId| matches!(plan.kind(fold), NodeKind::Apply { .. });
-    let takes = !analysis.limits.is_empty() || analysis.folds.iter().any(indexes);
-    if takes || !analysis.tops.is_empty() {
-        return None;
-    }
-    let drivers = analysis.drivers;
-    let mut rows = analysis.batch;
-    rows.retain(|node| !drivers.contains(node));
-    Some(Appending {
-        fixed: analysis.fixed,
-        rows,
-        folds: analysis.folds,
-        groups: analysis
-            .groups
-            .into_iter()
-            .map(|group| AppendingGroup {
-                node: group.node,
-                nodes: group.nodes,
-                aggregates: group.aggregates,
-            })
-            .collect(),
-        end: analysis.end,
-        drivers,
-    })
 }

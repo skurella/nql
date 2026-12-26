@@ -3,22 +3,246 @@
 //! what they give is handed to the rules that keep something. No walk and no
 //! lookup of a row. The nodes after those are walked as ever.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::motion::Motion;
 use super::rules::{Grouped, Reads, Rules};
 use super::sources::{SourceChange, SourceState};
 use crate::change::{Change, Entry, Held, Key};
-use crate::exec::stream::{appending, Appending};
+use crate::exec::stream::{acts_per_row, folds};
 use crate::exec::{first_error, Executor};
 use crate::package::TableChange;
 use crate::plan::catalog::SchemaCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::slots;
 use crate::types::element::Kind;
-use crate::types::ty::list_depth;
+use crate::types::ty::{is_optional_at, list_depth};
 use crate::types::value::{Value, ValueKey};
+
+/// How the rows that come go through the plan.
+#[derive(Default)]
+pub(super) struct Appending {
+    /// The nodes that are the new rows.
+    pub drivers: Vec<NodeId>,
+    /// The nodes that no row changes.
+    fixed: Vec<NodeId>,
+    /// The nodes that give for the new rows their part of what they give for
+    /// all, in order.
+    rows: Vec<NodeId>,
+    /// The aggregates of the whole list.
+    pub folds: Vec<NodeId>,
+    pub groups: Vec<AppendingGroup>,
+    /// The nodes that run after, on what was folded and grouped, in order.
+    pub end: Vec<NodeId>,
+}
+
+/// A group of the new rows.
+pub(super) struct AppendingGroup {
+    pub node: NodeId,
+    /// The nodes made of each group's rows, in order.
+    nodes: Vec<NodeId>,
+    /// The aggregates of each group's rows.
+    pub aggregates: Vec<NodeId>,
+    /// The reads of `value`, the groups' lists of rows.
+    pub values: Vec<NodeId>,
+}
+
+/// What a node is to the rows that come.
+#[derive(Clone, Copy, PartialEq)]
+enum Stage {
+    /// The same whatever comes.
+    Fixed,
+    /// A part per row.
+    Rows,
+    Group(usize),
+    /// The groups' keys, or read of them.
+    Key(usize),
+    /// A part per row of each group.
+    Members(usize),
+    /// Each group's key and rows together, which only says that it is there.
+    Carrier(usize),
+    /// Made of what rules keep.
+    After,
+}
+
+/// Each node's part in taking rows of the source that `drivers` read, where
+/// all can be taken: each node takes them by itself, folds or groups them, or
+/// reads only what those give.
+fn classify(plan: &Plan, root: NodeId, order: &[NodeId], drivers: &[NodeId]) -> Option<Appending> {
+    let mut found = Appending::default();
+    let mut stages: HashMap<NodeId, Stage> = HashMap::new();
+    for &id in order {
+        let children: Vec<Stage> = slots(plan.kind(id))
+            .iter()
+            .map(|slot| stages.get(&slot.child).copied().unwrap_or(Stage::Fixed))
+            .collect();
+        let stage = if drivers.contains(&id) {
+            found.drivers.push(id);
+            Stage::Rows
+        } else if children.iter().all(|stage| *stage == Stage::Fixed) {
+            found.fixed.push(id);
+            Stage::Fixed
+        } else {
+            stage(plan, id, &children, &stages, &mut found)?
+        };
+        stages.insert(id, stage);
+    }
+    // A group's members are kept for nothing else, so the result shows none.
+    let shows_members = matches!(
+        stages.get(&root),
+        Some(Stage::Group(_) | Stage::Members(_) | Stage::Carrier(_))
+    );
+    (!shows_members).then_some(found)
+}
+
+/// The stage of a node that reads something that rows change.
+fn stage(
+    plan: &Plan,
+    id: NodeId,
+    children: &[Stage],
+    stages: &HashMap<NodeId, Stage>,
+    found: &mut Appending,
+) -> Option<Stage> {
+    let is = |node: &NodeId, wanted: Stage| stages.get(node) == Some(&wanted);
+    let members = children.iter().find_map(|stage| match stage {
+        Stage::Members(group) => Some(*group),
+        _ => None,
+    });
+    let reads = |wanted: fn(&Stage) -> bool| children.iter().any(wanted);
+
+    // What is made of each group's rows.
+    if let Some(group) = members {
+        let own = [Stage::Fixed, Stage::Members(group), Stage::Key(group)];
+        if !children.iter().all(|stage| own.contains(stage)) {
+            return None;
+        }
+        return match plan.kind(id) {
+            NodeKind::Aggregate { operand, .. }
+                if plan.context_depth(id) == 1 && list_depth(plan.ty(id)) == 1 =>
+            {
+                let of_rows = is(operand, Stage::Members(group)) && folds(plan, id);
+                found.groups[group].aggregates.push(id);
+                found.end.retain(|node| *node != id);
+                of_rows.then_some(Stage::After)
+            }
+            // It is walked too: what reads its key is.
+            NodeKind::Struct { .. } if list_depth(plan.ty(id)) == 1 => {
+                found.groups[group].nodes.push(id);
+                found.end.push(id);
+                Some(Stage::Carrier(group))
+            }
+            _ => {
+                let same = |node: &NodeId| stages.contains_key(node) && !is(node, Stage::Fixed);
+                let fits = acts_per_row(plan, id, &same, &same) && list_depth(plan.ty(id)) >= 2;
+                found.groups[group].nodes.push(id);
+                fits.then_some(Stage::Members(group))
+            }
+        };
+    }
+
+    // The groups, their keys and whether they are there.
+    if reads(|stage| matches!(stage, Stage::Group(_) | Stage::Carrier(_))) {
+        return match plan.kind(id) {
+            NodeKind::FieldAccess {
+                producer,
+                field_name,
+            } => match stages.get(producer) {
+                Some(&Stage::Group(group)) if field_name == "key" => {
+                    found.groups[group].nodes.push(id);
+                    found.end.push(id);
+                    Some(Stage::Key(group))
+                }
+                Some(&Stage::Group(group)) if field_name == "value" => {
+                    found.groups[group].nodes.push(id);
+                    found.groups[group].values.push(id);
+                    Some(Stage::Members(group))
+                }
+                // A field of a carrier is what its struct was given.
+                Some(&Stage::Carrier(group)) => {
+                    let NodeKind::Struct { fields } = plan.kind(*producer) else {
+                        return None;
+                    };
+                    let (_, field) = fields.iter().find(|(name, _)| name == field_name)?;
+                    match stages.get(field) {
+                        Some(Stage::Key(_)) => {
+                            found.groups[group].nodes.push(id);
+                            found.end.push(id);
+                            Some(Stage::Key(group))
+                        }
+                        Some(Stage::Members(_)) => {
+                            found.groups[group].nodes.push(id);
+                            Some(Stage::Members(group))
+                        }
+                        _ => None,
+                    }
+                }
+                _ => None,
+            },
+            NodeKind::Projection { input, value, .. } => {
+                let grouped =
+                    matches!(stages.get(input), Some(Stage::Group(_) | Stage::Carrier(_)));
+                let made = matches!(
+                    stages.get(value),
+                    Some(Stage::After | Stage::Key(_) | Stage::Fixed)
+                );
+                // The groups are only asked whether they are there.
+                let there = grouped && !is_optional_at(plan.ty(*input), 1);
+                found.end.push(id);
+                (there && made).then_some(Stage::After)
+            }
+            _ => None,
+        };
+    }
+
+    // Rows of the source.
+    if reads(|stage| *stage == Stage::Rows) {
+        if children
+            .iter()
+            .any(|stage| !matches!(stage, Stage::Rows | Stage::Fixed))
+        {
+            return None;
+        }
+        let batched = |node: &NodeId| is(node, Stage::Rows);
+        let varies = |node: &NodeId| stages.get(node).is_some_and(|s| *s != Stage::Fixed);
+        return match plan.kind(id) {
+            NodeKind::Aggregate { operand, .. }
+                if plan.context_depth(id) == 0 && list_depth(plan.ty(id)) == 0 =>
+            {
+                found.folds.push(id);
+                (folds(plan, id) && batched(operand)).then_some(Stage::After)
+            }
+            NodeKind::GroupBy { input, key }
+                if list_depth(plan.ty(id)) == 1 && batched(input) && batched(key) =>
+            {
+                found.groups.push(AppendingGroup {
+                    node: id,
+                    nodes: Vec::new(),
+                    aggregates: Vec::new(),
+                    values: Vec::new(),
+                });
+                Some(Stage::Group(found.groups.len() - 1))
+            }
+            _ => {
+                found.rows.push(id);
+                acts_per_row(plan, id, &batched, &varies).then_some(Stage::Rows)
+            }
+        };
+    }
+
+    // What is made of folds and keys runs after.
+    found.end.push(id);
+    match plan.kind(id) {
+        NodeKind::FieldAccess { producer, .. } => match stages.get(producer) {
+            Some(&Stage::Key(group)) => {
+                found.groups[group].nodes.push(id);
+                Some(Stage::Key(group))
+            }
+            _ => Some(Stage::After),
+        },
+        _ => Some(Stage::After),
+    }
+}
 
 /// How one view takes rows that come.
 pub(super) struct Bulk {
@@ -76,17 +300,23 @@ impl Bulk {
         if changing.next().is_some() || !sources[source].drops {
             return None;
         }
-        let key = reads.sources.iter().find_map(|(&node, id)| {
-            let NodeKind::Scan { key, .. } = plan.kind(node) else {
-                return None;
-            };
-            (id.0 == source).then_some(key)
-        })?;
-        let appending = appending(catalog, plan, root, key)?;
+        let drivers: Vec<NodeId> = order
+            .iter()
+            .copied()
+            .filter(|node| reads.sources.get(node).is_some_and(|id| id.0 == source))
+            .collect();
+        // A list that is there: a null one has no rows to add to.
+        let scans = drivers.iter().all(|&node| {
+            let list = matches!(plan.ty(node).kind, Kind::List(_)) && !plan.ty(node).optional;
+            matches!(plan.kind(node), NodeKind::Scan { .. }) && list
+        });
+        if !scans {
+            return None;
+        }
+        let appending = classify(plan, root, order, &drivers)?;
 
         // What is computed per row: nothing that reads a target or a link, as
         // each batch would read it whole.
-        let drivers: HashSet<NodeId> = appending.drivers.iter().copied().collect();
         let per_row = appending.rows.iter().chain(&appending.fixed);
         let grouped = appending.groups.iter().flat_map(|group| &group.nodes);
         for &node in per_row.chain(grouped) {
@@ -99,7 +329,9 @@ impl Bulk {
                     | NodeKind::Recurse { .. }
                     | NodeKind::Dynamic(_)
             );
-            if !allowed {
+            // A node taken per row keeps nothing that rows add to.
+            let keeps = order.contains(&node) && rules.get(node).keeping().is_some();
+            if !allowed || keeps {
                 return None;
             }
         }
@@ -122,20 +354,7 @@ impl Bulk {
             }
         }
 
-        // What runs after reads no row: a group gives it its keys only.
-        let mut rows: HashSet<NodeId> = drivers.clone();
-        rows.extend(&appending.rows);
-        let ends: HashSet<NodeId> = appending.end.iter().copied().collect();
-        for group in &appending.groups {
-            let only = group.nodes.iter().filter(|node| !ends.contains(node));
-            rows.extend(only);
-        }
-        for &node in &appending.end {
-            if rules.get(node).inputs().iter().any(|i| rows.contains(i)) {
-                return None;
-            }
-        }
-        let gives_rows = rows.contains(&root);
+        let gives_rows = drivers.contains(&root) || appending.rows.contains(&root);
         if gives_rows {
             let list = matches!(plan.ty(root).kind, Kind::List(_));
             if !list || plan.ty(root).optional {
