@@ -1,23 +1,15 @@
 ---
-title: Types
-summary: How types from different packages work together.
+title: Types and values
+summary: Domains, storage, the values a reader gives and the helpers a package uses.
 order: 41
 section: Packages
-rust-crate: nql-rust
+rust-crate: nql-fs
 ---
 
-# Types
+# Types and values
 
-Each package brings its own types: `postgres.int4`, `sqlite.integer`,
-`arrow.utf8`, `rust.u64`. No package knows about another's, yet they work
-together:
-
-```console
-$ nq 'sum(sales.units) * s.products[0].price' sales.parquet s=shop.db
-10341.50
-```
-
-That is an `arrow.int64` times a `sqlite.numeric`.
+What a package author looks up. How the types convert to each other is in
+[Conversions](conversions.md).
 
 ## Domain and storage
 
@@ -33,141 +25,125 @@ The domain decides what converts to what and what a query may do. The storage is
 for writers that store in columns: a `postgres.numeric(10,2)` written to Parquet
 is a `Decimal128(10,2)`, with no code that knows both.
 
-## Conversions
+## Making a type
 
-From the domains alone:
-
-- every value of `a` is in `b`: the conversion is **implicit**;
-- only some are: it is **explicit**, `x::(b)`, and checked for each value;
-- none are: there is no conversion.
-
-| From → to | Conversion |
-| --- | --- |
-| `postgres.int4` → `int`, `postgres.int8` | implicit |
-| `postgres.int8` ↔ `rust.i64` | implicit, both ways |
-| `postgres.int8` → `rust.u64` | explicit: negative values fail |
-| `postgres.numeric` → `rust.u64` | explicit: fractions and negatives fail |
-| `postgres.numeric(10,2)` → `postgres.numeric` | implicit |
-| `postgres.numeric` → `postgres.numeric(10,2)` | explicit |
-| `int` → `float` | implicit, though large values round |
-| `float` → `int`, a decimal | explicit |
-| `text` ↔ `postgres.varchar` | implicit |
-| any scalar → `text` | explicit |
-| `text` → a number, a date, a uuid | explicit |
-| `date`, naive and zoned timestamps | explicit: midnight, UTC |
-| anything → `dynamic` | implicit |
-| `dynamic` → anything | explicit |
-| `int` → `postgres.uuid` | none |
-
-A cast never changes a value, except to a float:
-
-```console
-$ nq --no-config '70000::(postgres.int2)'
-error: cannot cast 70000 to postgres.int2
-
-1 | 70000::(postgres.int2)
-  | ^^^^^^^^^^^^^^^^^^^^^^
-$ nq --no-config '1.25::(postgres.numeric)'
-1.25
-$ nq --no-config '1.5::(postgres.int4)'
-error: cannot cast 1.5 to postgres.int4
-
-1 | 1.5::(postgres.int4)
-  | ^^^^^^^^^^^^^^^^^^^^
-```
-
-A package type is written in parentheses, `x::(postgres.int4)`. Over a list, cast
-each element, `orders.(customer_id::(postgres.int2))`, or name the list type.
-
-## A common type
-
-`+`, `??`, comparisons and list literals need one type for two. NQL takes the
-first of the operands' types, and of the types they widen to, that holds both.
-If none does, you cast.
-
-```console
-$ nq 'products[0].price * 1.5::float' shop.db
-error: sqlite.numeric(8,2) and float have no common type; cast one of them
-
-1 | products[0].price * 1.5::float
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-```
-
-Two integers or decimals compare by value, whatever their types. Two types with
-the same domain convert both ways.
-
-A list literal does not yet mix `int` and `float`: write `[1.0, 2.5]`.
-
-## Literals
-
-A literal is a domain of one value. It takes the type of the other side when that
-type holds it, so no cast is needed:
-
-```console
-$ nq 'products[price > 10].name' shop.db
-["Espresso beans 1kg", "Filter beans 1kg", "Moka pot", "Hand grinder"]
-$ nq 'products[0].price * 0.9' shop.db
-16.650
-```
-
-The same makes a text a date or an enum, and catches a typo:
-
-```console
-$ nq 'count(orders[placed_at >= "2025-03-01"])' shop.db
-5
-$ nq 'entries[kind = "folder"]' fs:project
-error: "folder" is not a value of fs.kind
-
-1 | entries[kind = "folder"]
-  |                ^^^^^^^^
-```
-
-## Widening
-
-Arithmetic and sums are done in a wider type, so that they do not overflow where
-the source would:
-
-```console
-$ nq --no-config --type '1::(postgres.int2) + 1::(postgres.int2)'
-int8
-$ nq --no-config '32767::(postgres.int2) + 1::(postgres.int2)'
-32768
-```
-
-To get back to the narrow type, cast.
-
-## Your program's types
-
-Reading into a Rust struct follows the same rule. A decimal does not fit a `u64`,
-so you write the cast, and it is checked for each value:
+A source without types of its own uses the standard ones,
+`PrimitiveType::new("int")`: `int`, `float`, `text`, `bool`, `bytes`, `decimal`,
+`date`, `timestamp` or `dynamic`. A source with its own types declares them:
 
 ```rust
-use nql_rust::{rows, session, Decimal, Nql, SessionExt};
+use nql::package::prelude::*;
 
-#[derive(Nql)]
-struct Order {
-    total: Decimal,
+fn int8() -> PrimitiveType {
+    let domain = Domain::Integer { min: i64::MIN.into(), max: i64::MAX.into() };
+    PrimitiveType::of_package("demo", "int8", domain, Storage::Int { bytes: 8 })
 }
 
-fn main() -> Result<(), nql_rust::Error> {
-    let mut nql = session();
-    let total = |t: &str| Order { total: t.parse().unwrap() };
-    nql.bind("orders", rows(&[total("12"), total("2.5")]));
+fn int4() -> PrimitiveType {
+    let domain = Domain::Integer { min: i32::MIN.into(), max: i32::MAX.into() };
+    let ty = PrimitiveType::of_package("demo", "int4", domain, Storage::Int { bytes: 4 });
+    // Arithmetic and sums of `int4` are done in `int8`.
+    ty.widening_to(&int8())
+}
 
-    assert!(nql.query::<u64>("orders.total").is_err());
-    let whole = "orders[total > 10].total::list(rust.u64)";
-    assert_eq!(nql.query::<u64>(whole)?, [12]);
+fn main() {
+    let column = optional(primitive(&int4()));
+    assert!(column.optional);
+}
+```
 
-    // `2.5` is not a `u64`: the query fails when it gets there.
-    assert!(nql.query::<u64>("orders.total::list(rust.u64)").is_err());
+`Package::types` lists the types a query can name, as `x::(demo.int4)`. A type
+with parameters, such as `numeric(10,2)`, is parsed by `Package::type_named`,
+which a configuration uses to name it. Its default finds a listed type by name.
+
+| `Domain` | Holds | `Value` a row gives |
+| --- | --- | --- |
+| `Bool` | true, false | `Bool` |
+| `Integer {min, max}` | whole numbers in the range | `Int`; a `Decimal` of scale 0 where the range passes `i64` |
+| `Decimal {precision, scale}` | decimals of up to 38 digits | `Decimal` |
+| `Float {bits}` | 32 or 64 bits, NaN and infinities | `Float` |
+| `Text {max_chars}` | text | `Text` |
+| `OneOf(texts)` | one of the texts, as an enum | `Text` |
+| `Opaque(name)` | values only your package understands | `Text` |
+| `Bytes {max_len}` | bytes | `Bytes` |
+| `Date` | a day | `Date`, days since 1970-01-01 |
+| `Timestamp {zoned, digits}` | an instant, `digits` of a second | `Timestamp`, `secs` and `nanos` since 1970 |
+| `Dynamic` | anything that describes itself | any value but `Struct`; an object is `Object` |
+| `Type` | a type as a value | `Type` |
+
+`Storage` is one of `Bool`, `Int`, `UInt`, `Float`, `Decimal` (each with a
+number of `bytes`), `Utf8`, `Bytes`, `FixedBytes(n)`, `Days`, `Instant` and
+`Dynamic`.
+
+A struct is `Value::Struct` of its stored fields in the type's order, and a list
+is `Value::List`. An optional value may be `Value::Null`. Any value may be
+`Value::Error("…")`, for one that its type cannot hold.
+
+## Rows
+
+| | For |
+| --- | --- |
+| `Batches::of_rows(rows)` | rows you have |
+| `Batches::keyed(rows)` | `(key index, row)` pairs of a link |
+| `Batches::from_rows(iterator)` | rows one at a time, batched for you |
+| `Batches::new(iterator)` | your own `Batch`es, one in memory at a time |
+
+```rust
+use nql::package::prelude::*;
+
+fn main() -> Result<()> {
+    let rows = (1..=10_000).map(|n| Ok(Value::Int(n)));
+    let batches = Batches::from_rows(rows);
+    assert_eq!(batches.collect_rows()?.len(), 10_000);
     Ok(())
 }
 ```
 
-## Names of your own
+A reader that matches keys to its rows uses `nql::types::value::ValueKey::matching`,
+a hashable form in which numbers that are equal are equal.
 
-A configuration can give a type a name, parameters and all:
-`types: {money: "postgres.numeric(10,2)"}`, then `x::money`. See
-[`nq.yaml`](config.md#types).
+An answer to `aggregate` is one row per key: a `Value::Struct` of one value for
+each aggregate, in the request's order. A key with no rows may be left out.
 
-`nq packages NAME` lists a package's types.
+## Opening and writing
+
+`Options::parse` reads what the user gave into your struct. Add
+`#[serde(deny_unknown_fields)]`, so that a misspelled option is an error.
+
+```rust
+use nql::package::prelude::*;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Read {
+    location: String,
+}
+
+fn main() -> Result<()> {
+    let Read { location } = Options::at("data.txt").parse()?;
+    assert_eq!(location, "data.txt");
+    assert!(Options::new().with("lcoation", "x").parse::<Read>().is_err());
+    Ok(())
+}
+```
+
+In `open`, `(context.parse_type)("list(struct(id: int))")` reads a type a user
+wrote, with the session's names.
+
+A writer of a file writes it through `AtomicFile`: a temporary file that replaces
+the target on `commit` and is removed if the query fails.
+
+```rust
+use std::io::Write;
+use nql::package::AtomicFile;
+
+fn main() -> std::io::Result<()> {
+    let target = std::env::temp_dir().join("nql-guide-atomic.txt");
+    let (atomic, mut file) = AtomicFile::create(&target)?;
+    file.write_all(b"done\n")?;
+    drop(file);
+    atomic.commit()?;
+    std::fs::remove_file(target)
+}
+```

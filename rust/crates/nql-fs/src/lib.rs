@@ -300,3 +300,7 @@ pub struct Tutorial;
 #[cfg(doctest)]
 #[doc = include_str!("../../../guide/docs/packages.md")]
 pub struct PackagesGuide;
+
+#[cfg(doctest)]
+#[doc = include_str!("../../../guide/docs/types.md")]
+pub struct TypesGuide;

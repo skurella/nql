@@ -1,31 +1,23 @@
 # Writing a package
 
-How the packages in `rust/crates/nql-*` are written. The design is
-[PACKAGES_PLAN.md](PACKAGES_PLAN.md); the API is `nql::package`
-(`crates/nql/src/package/`), read it first.
+The guide says how to write one:
 
-- A crate `nql-<name>` with a public `package()` that gives an `impl Package`, and
-  `use nql::package::prelude::*`. It depends on `nql` with a path and on as few
-  other crates as it can.
-- `open` reads what the type needs and no more; a type written in an option is read
-  with `context.parse_type`. A `Reader` is `Send + Sync`, gives its rows in batches
-  of about `BATCH_ROWS`, checks `run.is_cancelled()` between them, and ends a
-  cancelled read with `Err(PackageError::cancelled())`.
-- A relational reader matches keys to its rows by `value::ValueKey::matching`; a
-  writer of a file writes it through `AtomicFile`.
-- A struct's `Value::Struct` holds the stored fields in the type's order, and
-  nothing for its links.
-- A value's type comes from the source: a package's own primitive types,
-  `PrimitiveType::of_package("postgres", "int4", domain, storage)`, `widening_to`
-  a wider one where the source has it. Use a standard type (`PrimitiveType::new`:
-  `int`, `float`, `text`, `bool`, `bytes`, `decimal`, `date`, `timestamp`,
-  `dynamic`) only where the source has no type of its own (git, JSON).
-- A value that its type cannot hold is `Value::Error("…")` in its place, not a
-  failed read: only a query that needs it fails. A file that is missing or cannot
-  be parsed at all is a `PackageError` that names the file, and the line.
-- `accept` says `Exactly` only for what gives the same result as NQL in memory:
-  nulls, errors, order, text comparison.
-- Tests use `nql::package::testing::{read, follow}`, which check every row against
-  its type, on real files and databases, and compare with another tool where there
-  is one. Data varies: an empty list, a null, a long text, the ends of a domain.
+- [Write a package](guide/tutorials/write-a-package.md): a whole package, step by step.
+- [The package API](guide/docs/packages.md): sources, readers, links, requests, writers.
+- [Types and values](guide/docs/types.md): types, the `Value` each takes, batches, options,
+  files.
+
+The design is [PACKAGES_PLAN.md](PACKAGES_PLAN.md). Only for the packages of this
+repository, `rust/crates/nql-*`:
+
+- A crate `nql-<name>` with a public `package()`, using `nql::package::prelude::*`. It
+  depends on `nql` with a path and on as few other crates as it can.
+- A reader gives its rows in batches of about `BATCH_ROWS`, checks `run.is_cancelled()`
+  between them, and ends a cancelled read with `Err(PackageError::cancelled())`.
+- Use a standard type only where the source has no type of its own.
+- A file that is missing or cannot be parsed is a `PackageError` that names the file, and
+  the line.
+- Tests use `nql::package::testing::{read, follow}` on real files and databases, and
+  compare with another tool where there is one. Data varies: an empty list, a null, a
+  long text, the ends of a domain.
 - Comments say what and why in a line; no comment repeats the code.

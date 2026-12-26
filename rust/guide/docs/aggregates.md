@@ -81,6 +81,20 @@ error: function '*' cannot be applied between two lists; write it inside a value
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
+## distinct and union
+
+```console
+$ nq 'distinct(orders.status)' shop.db
+["shipped", "cancelled", "paid", "new"]
+$ nq 'union([1, 2, 2], [2, 3])'
+[1, 2, 3]
+$ nq 'union_all([1, 2], [2, 3])'
+[1, 2, 2, 3]
+```
+
+`distinct` keeps the first of each. `union` joins two lists and drops repeats, `union_all`
+keeps them. The two lists need the same type.
+
 ## Why counts stay right
 
 An order with three items and two shipments. First make the data:
@@ -165,8 +179,8 @@ $ nq 'group(order_items, by: {product.category}, into: {sales: sum(it.(quantity 
 
 `sum(quantity * product.price)` would fail here: both are lists.
 
-The groups come out in the order their first row was seen. Do not rely on it;
-[sort](sorting.md) the result when the order matters.
+The groups come out in the order their first row was seen. [Sort](sorting.md) the
+result for another order.
 
 Coming from SQL: there is no `HAVING`, filter the result of `group`. There is no `GROUP BY`
 on the side either, `group` is a function on a list, so you can use it inside `.{…}` to group

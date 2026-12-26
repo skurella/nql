@@ -109,6 +109,9 @@ error: cannot cast 40000 to postgres.int2
   | ^^^^^^^^^^^^^^^^^^^^^^
 ```
 
+Which types convert to which, and what two types have in common, is in
+[Conversions and common types](conversions.md).
+
 Numbers convert without losing anything, except to a float. A numeric type with a precision,
 such as `numeric(10,2)`, cannot be written in a query; give it a name under `types:` in
 [`nq.yaml`](config.md).

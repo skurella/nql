@@ -110,7 +110,44 @@ A **record** is a struct type with a name. It has stored fields, then links.
     );
 ```
 
+The names `string`, `int` and `time` are standard types:
+
+```rust ignore
+    let std = |name| primitive(&PrimitiveType::new(name));
+    let (string, int, time) = (std("text"), std("int"), std("timestamp"));
+```
+
+A line of a file is a struct with no name:
+
+```rust ignore
+    let line = vec![field("number", int), field("text", string.clone())];
+    let line = NqlType::structure(line, false);
+```
+
 A link names its type, the stored fields that are its **key**, and a reader.
+Ours is one struct for all four links, which says which one it is:
+
+```rust ignore
+enum What {
+    Entries,
+    Parent,
+    Text,
+    Lines,
+}
+
+struct FsLink {
+    root: Arc<PathBuf>,
+    what: What,
+}
+```
+
+```rust ignore
+    let reader = |what| FsLink {
+        root: root.clone(),
+        what,
+    };
+```
+
 Ours are all keyed by `path`. Because the record exists before its links, a link
 can lead back to it: `entries` is a list of files, and so `recurse` works.
 
@@ -130,7 +167,15 @@ The type says how many rows a key gives. `list(T)` is any number, `T?` is none o
 one, `T` is exactly one.
 
 `kind` has a type of our own: one of four texts. NQL then catches a typo before
-it reads anything.
+it reads anything. A query, or `nq.yaml`, can name the type as `fs.kind` only if
+the package lists it:
+
+```rust ignore
+    fn types(&self) -> Vec<PrimitiveType> {
+        vec![kind_type()]
+    }
+```
+
 
 ```rust ignore
 fn kind_type() -> PrimitiveType {

@@ -47,6 +47,26 @@ it, shop
 
 ## Inputs
 
+| An input is | such as |
+| --- | --- |
+| a file | `sales.csv`, `app.ndjson`, `shop.db` |
+| files by a glob | `'logs/*.ndjson'`, `'data/*.csv'`, `'parts/*.parquet'`, read as one list |
+| standard input | `-` |
+| a directory | a git repository (`.`), `fs:DIR` for its files, `parquet:DIR` |
+| a database's URL | `postgres://localhost/shop`, `sqlite:FILE` |
+
+Quote a glob, so that `nq` and not the shell expands it.
+
+```console no-run
+$ nq 'count(it)' 'logs/*.ndjson'
+```
+
+There is no reading over `http`. Download first and pipe it in:
+
+```console no-run
+$ curl -s https://example.com/issues.json | nq --no-config 'count(it)'
+```
+
 One unnamed input is `it`. Where it is one object, as a repository or a
 database, its fields are names too.
 
@@ -86,8 +106,8 @@ $ nq 'orders.id' orders.json
 ["A-1", "A-2", "A-3", "A-4"]
 ```
 
-`-` is standard input. With no input, what you pipe in is `it`; it is read only where the
-query names what nothing else has, and beside an `nq.yaml` only where it says `it`:
+`-` is standard input. Without an `nq.yaml`, piped input is `it` and its fields are names.
+With one, write `it`, or pass `-`:
 
 ```console
 $ echo '{"name": "Ada"}' | nq --no-config 'name'

@@ -132,8 +132,13 @@ The last is not an error: `status` is a text with a `CHECK`, not an enum.
 
 ## What the database does
 
-Filters, the columns used, sorts, slices, `count`, `sum` and the like run in
-Postgres, where SQL gives what NQL would. A link is one query for all rows.
+NQL asks for only the columns you use, one query per step for all rows. Pushed:
+comparisons on integers, texts and bools (`and`, `or` too), `contains`,
+`starts_with`, slices, `count`, `sum`, `min`, `max`, `avg` of integers, and a
+sort by integer or text columns. After a filter on a numeric, a date or a
+timestamp, NQL filters the rows again, so the `count` or slice that follows runs
+in `nq`. `avg` of a numeric, `group`, other sorts, a filter through a link and
+other functions run in `nq`; `nq explain` shows which.
 
 ```console
 $ nq explain 'orders[status = "paid"].{id, who: customer.name}' $SHOP_URL

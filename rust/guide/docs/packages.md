@@ -8,8 +8,8 @@ rust-crate: nql-fs
 
 # The package API
 
-A package teaches NQL to read or write something. Here is a whole one, a list of
-numbers:
+A package teaches NQL to read or write something. Here is the smallest source, a
+list of numbers:
 
 ```rust
 use nql::package::prelude::*;
@@ -42,10 +42,10 @@ then asks the reader for rows. The rest of the language is NQL's job.
 
 [Write a package](../tutorials/write-a-package.md) builds a complete one.
 
-## Package and instance
+## Package, source and writer
 
 A `Package` is the kind of thing: `sqlite`. There is one per program. It names
-its types and options, and makes instances: a `Source` for one database file, a
+its types and options, opens a `Source` for one database file and creates a
 `Writer` for one output file.
 
 ```rust ignore
@@ -130,8 +130,9 @@ one snapshot.
 
 ## Keys and links
 
-A **link** is a field of a record that is read only where a query names it. It has
-a type, the fields that make its key, and a reader.
+A **record** is a struct type with a name, which can have links. A **link** is a
+field of a record that is read only where a query names it. It has a type, the
+fields that make its key, and a reader.
 
 ```rust
 use nql::package::prelude::*;
@@ -202,7 +203,8 @@ Two SQL statements for six customers, not seven.
 
 A query that filters, sorts or counts could be answered with fewer rows. Before
 running, NQL offers each read a `Request`, and the reader says how much of it it
-does itself.
+does itself. NQL asks several times: with the filter first, then with the order,
+limit or aggregate added, and last with the fields.
 
 ```rust ignore
 pub struct Request {
@@ -228,7 +230,9 @@ pub enum Accept {
 | `Exactly` | the same result as NQL would give; it leaves the plan |
 
 The request is for each key by itself: a limit of 2 is two rows per key.
-`fields` are those the query uses; the others may be null.
+`fields` are those the query uses; the others may be null. `by` is set for a
+link made by `relate`: the fields of the target's rows that the keys hold. For
+your own link's reader, and for a source read whole, it is empty.
 
 `Exactly` means just what NQL would give on the whole rows: a filter drops a row
 whose condition is null, order is NQL's (nulls last ascending, text by code
@@ -237,6 +241,12 @@ point), and an error value stays an error. The verdict is for the whole request.
 request, answer `No` instead. If you cannot promise, answer `No`, and the query
 still works. `RowExpr` is a field, a literal or a call, with NQL's function
 names.
+
+A field may hold an error value where the data is not of its type. A reader that
+filters keeps the rows whose filtered fields hold errors and answers `AtLeast`, so
+that NQL sees the error. A reader accepts an order only by fields that hold none.
+`request.asks_only(&[Part::Limit, Part::Fields])` says that nothing else is asked,
+and `request.limited(rows)` applies the limit to one key's rows.
 
 Only rows that are structs are offered anything. `run.state(key, init)` keeps
 something for one run of a query, such as the transaction all reads of a
@@ -250,18 +260,13 @@ struct Naturals;
 
 impl Reader for Naturals {
     fn read(&self, _keys: &[Key], request: &Request, _run: &Run) -> Result<Batches> {
-        let take = request.limit.and_then(|l| l.take).unwrap_or(1000);
-        let skip = request.limit.map_or(0, |l| l.skip);
-        let row = |n| Value::Struct(vec![Value::Int(n as i64)]);
-        let rows = (skip..skip + take).map(row);
-        Ok(Batches::of_rows(rows.collect()))
+        let row = |n| Value::Struct(vec![Value::Int(n)]);
+        // The first 1000, and of those the ones the limit says.
+        Ok(Batches::of_rows(request.limited(0..1000).map(row).collect()))
     }
 
     fn accept(&self, request: &Request) -> Accept {
-        let only_limit = request.filter.is_empty()
-            && request.order.is_empty()
-            && request.aggregate.is_none();
-        match only_limit {
+        match request.asks_only(&[Part::Limit, Part::Fields]) {
             true => Accept::Exactly,
             false => Accept::No,
         }
@@ -342,3 +347,6 @@ file.
 
 `nql::package::testing` has `read` and `follow`. They call your reader the way
 NQL does and check every value against its type.
+
+The values, types and helpers you need to write one are listed in
+[Types and values](types.md).

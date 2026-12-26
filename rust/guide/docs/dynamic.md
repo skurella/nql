@@ -37,7 +37,8 @@ $ nq 'it.user.age' events.json
 ```
 
 A step on a dynamic value reads the field where there is an object and gives null everywhere
-else. Operators and aggregates refuse it:
+else. Operators and functions refuse it, except `??`, `has_value`, `count`, `distinct`,
+`single`, `union`, `union_all`, `kind` and `entries`:
 
 ```console
 $ nq 'it[amount > 5]' events.json
@@ -108,9 +109,10 @@ $ nq 'entries(it[0].user)' events.json
 [{"key": "name", "value": "Ann"}, {"key": "age", "value": 34}]
 ```
 
-`kind` says `object`, `list`, `text`, `int`, `float` or `bool`. `entries` turns an object
-into a list of keys and values, which is how to reach a key you cannot write as a name, such
-as `+1`:
+`kind` says `object`, `list`, `text`, `int`, `float`, `decimal` (an integer past 64 bits),
+`bool` or `date`, and null gives null. `entries` turns an object into a list of keys and
+values. A key that is not a word, such as `+1`, can also be written in backticks, as
+`` reactions.`+1` ``, or reached through `entries`:
 
 ```console
 $ nq 'it.{number, plus: entries(reactions)[key = "+1"].value}' issues.json

@@ -41,11 +41,11 @@ in row [2]
 ```
 
 The `amount` of one event is null and of another a list, and neither is a
-`float`. A cast does not skip them. Test the kind first:
+`float`. `::?float` gives null for them, and a filter drops those:
 
 ```console
-$ nq 'it[kind(amount) = "int"].{id, n: amount::int}' events.json
-[{"id": 1, "n": 10}]
+$ nq 'it[amount::?float > 5].id' events.json
+[1, 2]
 ```
 
 `nq schema` reads the file and lists what it holds, and how often:

@@ -102,6 +102,6 @@ large enough `units` are skipped. NQL filters the rows again.
 
 ## Not supported
 
-- A sort, `group` or aggregate is not pushed: NQL does it on the columns read.
+- A sort, `group` or aggregate is not pushed: NQL does it on the columns it reads.
 - Only a list can be written: `-o one.parquet` of a single struct is an error.
 - A directory is not split into columns by its path (no Hive partitions).
