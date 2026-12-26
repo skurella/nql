@@ -10,8 +10,8 @@ use crate::stdlib::function_catalog;
 use crate::stdlib::types::{int, text, type_catalog};
 use crate::syntax::parser::parse;
 use crate::tooling::{describe_schema, plan_graph, typed_spans};
-use crate::types::cardinality::{Alignment, Axis};
-use crate::types::element::{Element, FieldDef, StructType};
+use crate::types::cardinality::Alignment;
+use crate::types::element::FieldDef;
 use crate::types::ty::NqlType;
 use crate::types::value::Value;
 
@@ -19,12 +19,15 @@ fn catalog() -> SchemaCatalog {
     let mut catalog = SchemaCatalog::new();
     catalog.register(
         "xs",
-        NqlType::new(
-            Element::Struct(StructType::new(vec![
-                FieldDef::new("a", NqlType::primitive(&int(), false)),
-                FieldDef::new("b", NqlType::primitive(&text(), true)),
-            ])),
-            vec![Axis::new(Alignment::catalog("xs"), false)],
+        NqlType::list(
+            Alignment::catalog("xs"),
+            NqlType::structure(
+                vec![
+                    FieldDef::new("a", NqlType::primitive(&int(), false)),
+                    FieldDef::new("b", NqlType::primitive(&text(), true)),
+                ],
+                false,
+            ),
             false,
         ),
         Value::List(Vec::new()),
@@ -56,16 +59,17 @@ fn plan_graph_of_a_projection() {
     );
     let nodes = graph["nodes"].as_array().unwrap();
     let kinds: Vec<&str> = nodes.iter().map(|n| n["kind"].as_str().unwrap()).collect();
-    assert_eq!(kinds, ["scan", "field_access", "projection"]);
+    assert_eq!(kinds, ["scan", "field_access", "struct", "projection"]);
     assert_eq!(nodes[0]["detail"], "xs");
-    assert_eq!(nodes[2]["span"], json!({"start": 2, "end": 6}));
+    assert_eq!(nodes[3]["span"], json!({"start": 2, "end": 6}));
     // The projection's `input` edge is its shape; its field's is not.
     assert_eq!(
         graph["edges"],
         json!([
             {"source": 0, "target": 1, "role": "producer"},
-            {"source": 0, "target": 2, "role": "input", "shape": true},
             {"source": 1, "target": 2, "role": "a"},
+            {"source": 2, "target": 3, "role": "value"},
+            {"source": 0, "target": 3, "role": "input", "shape": true},
         ])
     );
     // A node's keys, in Python's order.

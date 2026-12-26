@@ -7,6 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use nql::plan::builder::Built;
+use nql::plan::dynamic::DynamicNode;
 use nql::plan::format::{format_lqp, TypeFormatter};
 use nql::plan::node::{NodeId, NodeKind, Plan};
 use nql::plan::slots::slots;
@@ -224,6 +225,20 @@ fn minted_by(plan: &Plan, id: NodeId) -> Vec<(Alignment, Minted)> {
             alignments_of(&past_context)
                 .into_iter()
                 .map(|alignment| (alignment, Minted::Literal))
+                .collect()
+        }
+        // A step's elements and an object's entries: the last axis; a cast
+        // from `dynamic`: the lists its operand does not have.
+        NodeKind::Dynamic(DynamicNode::Elements { .. } | DynamicNode::Entries { .. }) => {
+            let last = output_cardinality.last().expect("elements are a list");
+            vec![(last.alignment.clone(), Minted::Dynamic)]
+        }
+        NodeKind::Dynamic(DynamicNode::Cast { operand, .. }) => {
+            let had = alignments_of(plan.ty(*operand));
+            alignments_of(output_type)
+                .into_iter()
+                .filter(|alignment| !had.contains(alignment))
+                .map(|alignment| (alignment, Minted::Dynamic))
                 .collect()
         }
         NodeKind::GroupBy { .. } => {

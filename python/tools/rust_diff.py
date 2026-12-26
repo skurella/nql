@@ -75,25 +75,26 @@ def _flagging(apply: Any) -> Any:
 
 
 def install_oracle() -> None:
-    """Wraps the int kernels and the parser's int literal, in this process."""
-    from nql.functions import builtins
+    """Wraps the int kernels, conversions and the parser's int literal, in this
+    process."""
+    from nql.functions import default_catalog as functions
     from nql.planner import parser as parser_module
+    from nql.types import default_catalog as types
 
-    def wrap_signatures(signatures: Any) -> None:
-        for signature in signatures:
-            object.__setattr__(signature, "apply", _flagging(signature.apply))
+    def wrap(declarations: Any) -> None:
+        for declaration in declarations:
+            object.__setattr__(declaration, "apply", _flagging(declaration.apply))
 
-    for op in builtins.BINARY_OPS.values():
-        wrap_signatures(op.signatures)
-    for unary in builtins.UNARY_OPS.values():
-        wrap_signatures(unary.signatures)
-    for function in builtins.LIST_FUNCTIONS.values():
+    for function in functions.SCALAR_FUNCTIONS.values():
+        wrap(function.signatures)
+    for function in functions.LIST_FUNCTIONS.values():
         # Aggregates declared by signatures (sum, min, max, avg): the whole
         # list is the operand and the fold's result is checked, so `sum`
         # is flagged by its result (SPIKE.md decision 16), not per step.
         signatures = getattr(function, "signatures", None)
         if signatures is not None:
-            wrap_signatures(signatures)
+            wrap(signatures)
+    wrap(types.TYPE_CATALOG.conversions)
 
     transformer = parser_module._Transformer
     original = transformer.int_literal

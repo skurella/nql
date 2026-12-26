@@ -276,6 +276,16 @@ fn value_data(value: &Value, ty: &NqlType) -> Data {
         (Value::Float(x), _) => Data::Float(*x),
         (Value::Text(text), _) => Data::Text(text.to_string()),
         (Value::Type(t), _) => Data::Text(t.to_string()),
+        // Inside a `dynamic` value, which describes itself.
+        (Value::List(items), _) => {
+            Data::List(items.iter().map(|item| value_data(item, ty)).collect())
+        }
+        (Value::Object(object), _) => Data::Object(
+            object
+                .iter()
+                .map(|(key, value)| (key.to_string(), value_data(value, ty)))
+                .collect(),
+        ),
         (other, _) => panic!("cannot write {other:?} as a result"),
     }
 }

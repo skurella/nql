@@ -28,5 +28,8 @@ pub fn function_catalog() -> FunctionCatalog {
     catalog.insert(Arc::new(list_functions::GroupFunction::new()));
     catalog.insert(Arc::new(list_functions::FlattenFunction::new()));
     catalog.insert(Arc::new(list_functions::HasValueFunction::new()));
+    for function in crate::plan::dynamic::DynamicFunction::all() {
+        catalog.insert(function);
+    }
     catalog
 }

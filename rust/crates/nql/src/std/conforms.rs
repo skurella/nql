@@ -20,7 +20,9 @@ fn is_value_of(name: &str, value: &Value) -> bool {
         "int" => matches!(value, Value::Int(_)),
         "float" => matches!(value, Value::Float(_)),
         "bool" => matches!(value, Value::Bool(_)),
-        "text" | "timestamp" => matches!(value, Value::Text(_)),
+        "text" => matches!(value, Value::Text(_)),
+        "timestamp" => matches!(value, Value::Text(_) | Value::Timestamp(_)),
+        "dynamic" => !matches!(value, Value::Struct(_)),
         "type" => matches!(value, Value::Type(_)),
         other => panic!("no value class for primitive {other:?}"),
     }
