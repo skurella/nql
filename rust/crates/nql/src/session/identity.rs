@@ -2,6 +2,8 @@
 //! reads it. A state of another is refused, saying what differs.
 
 use super::Prepared;
+use crate::change::bytes::encode;
+use crate::error::ExecutionError;
 use crate::maintain::View;
 use crate::package::{redact, Request};
 use crate::types::syntax::type_syntax;
@@ -11,7 +13,11 @@ pub(super) type Identity = Vec<(String, String)>;
 
 /// `options` says what the sources are beyond their types; where it is empty,
 /// their readers do.
-pub(super) fn identity(prepared: &Prepared, view: &View, options: &[(String, String)]) -> Identity {
+pub(super) fn identity(
+    prepared: &Prepared,
+    view: &View,
+    options: &[(String, String)],
+) -> Result<Identity, ExecutionError> {
     let mut facts = vec![("query".to_string(), prepared.query.clone())];
     for source in view.sources() {
         let name = source.name;
@@ -23,6 +29,14 @@ pub(super) fn identity(prepared: &Prepared, view: &View, options: &[(String, Str
             facts.push((
                 format!("rows of the source '{name}'"),
                 format!("{:?}, only added: {}", feed.names, feed.grows),
+            ));
+        } else {
+            // It is not read again after a restart, so the state is of what it
+            // holds.
+            let held = view.read_source(source.id)?;
+            facts.push((
+                format!("contents of the source '{name}'"),
+                format!("{:016x}", hash(&encode(|w| w.held(&held)))),
             ));
         }
         if options.is_empty() {
@@ -36,7 +50,14 @@ pub(super) fn identity(prepared: &Prepared, view: &View, options: &[(String, Str
             .map(|(name, value)| (name.clone(), redact(value))),
     );
     facts.push(("plan".to_string(), view.plan_text()));
-    facts
+    Ok(facts)
+}
+
+/// FNV-1a: a hash that is the same in every build.
+fn hash(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
 }
 
 /// The first fact that differs, said; None where the two are the same.

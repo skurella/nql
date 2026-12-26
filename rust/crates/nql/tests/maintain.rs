@@ -7,8 +7,8 @@ mod maintaining;
 
 use std::sync::{Arc, Mutex};
 
-use maintaining::{fed, generated, run, Entry, Shared, Tally, World};
-use nql::maintain::{SourceChange, View};
+use maintaining::{fed, generated, run, Entry, Shared, Tally, World, MODES};
+use nql::maintain::{Moves, SourceChange, View, ViewOptions};
 use nql::optimize::{lifted_out, matches};
 use nql::package::prelude::*;
 use nql::package::{Names, RowChange, TableChange};
@@ -44,11 +44,18 @@ fn check(worlds: &[(&World, String)]) {
             continue;
         }
         tally.queries += 1;
-        for seed in 0..seeds as u64 {
-            tally.runs += 1;
-            if let Err(failure) = run(world, query, seed, steps, &mut tally) {
-                failures.push(failure);
-                break;
+        'modes: for mode in MODES {
+            // A table's changes come as its feed says; the other modes change
+            // values by hand.
+            if world.fed() && mode.moves != Moves::Anything {
+                continue;
+            }
+            for seed in 0..seeds as u64 {
+                tally.runs += 1;
+                if let Err(failure) = run(world, query, mode, seed, steps, &mut tally) {
+                    failures.push(failure);
+                    break 'modes;
+                }
             }
         }
     }
@@ -707,7 +714,12 @@ fn fed_queries() {
 fn a_second_row_of_a_key_is_an_error() {
     let world = fed_world(World::of(&shop()), &[("o", by_id())]);
     let built = world.build("o.id").unwrap();
-    let mut view = View::new(&built.plan, built.root, &world.catalog).unwrap();
+    let options = ViewOptions {
+        whole: true,
+        moves: None,
+        every_node: false,
+    };
+    let mut view = View::new(&built.plan, built.root, &world.catalog, options).unwrap();
     let source = view.sources().next().unwrap().id;
     let row = Value::Struct(vec![
         Value::Int(7),

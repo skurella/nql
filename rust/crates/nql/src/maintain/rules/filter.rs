@@ -2,9 +2,11 @@
 //! is an error the list is the first such, and the places of the errors are
 //! kept.
 
+use super::ordered::Failures;
 use super::{entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
-use crate::maintain::tables::{path_key, Kept, Table};
+use crate::maintain::motion::{erring, per_row, ListMotion, Motion};
+use crate::maintain::tables::{Kept, Saved};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::ty::list_depth;
 use crate::types::value::Value;
@@ -13,8 +15,8 @@ pub(super) struct Filter {
     depth: usize,
     /// The input, then the predicate.
     inputs: [NodeId; 2],
-    /// The row's path and the element's place: the predicate's error there.
-    errors: Table<Value>,
+    /// The predicate's errors, by the element's place.
+    errors: Failures,
 }
 
 impl Filter {
@@ -25,7 +27,7 @@ impl Filter {
         Filter {
             depth: list_depth(plan.ty(*predicate)) - 1,
             inputs: [*input, *predicate],
-            errors: Table::default(),
+            errors: Failures::default(),
         }
     }
 
@@ -40,8 +42,7 @@ impl Filter {
     }
 
     fn first_error(&self, at: At, when: When) -> Option<Value> {
-        let first = self.errors.first_under(when, &path_key(at.row));
-        first.map(|(_, error)| error)
+        self.errors.first(at, when)
     }
 
     /// Keeps the error of the element `id`, if its predicate is one.
@@ -51,12 +52,40 @@ impl Filter {
             return;
         };
         if let error @ Value::Error(_) = self.predicate(&row, id, look, When::After) {
-            self.errors.insert(path_key(at.row).join(&place), error);
+            self.errors.note(at, &place, error);
         }
     }
 }
 
 impl Rule for Filter {
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.depth, &|row| {
+            let (input, predicate) = (row[0].rows(), row[1].rows());
+            let flips = predicate.element.changes();
+            let list = ListMotion {
+                anywhere: input.anywhere || flips,
+                go: input.go || flips,
+                ..input
+            };
+            let mut kept = erring(list, row);
+            kept.replaced |= row.iter().any(|input| input.replaced);
+            kept
+        }))
+    }
+
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        let disturbed = inputs.iter().any(|input| input.disturbs(self.depth));
+        vec![needed || disturbed; 2]
+    }
+
+    fn settle(&mut self, inputs: &[&Motion], _needed: bool) {
+        self.errors.least = !inputs.iter().any(|input| input.disturbs(self.depth));
+    }
+
+    fn kept(&self) -> Kept {
+        self.errors.kept()
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }
@@ -77,8 +106,8 @@ impl Rule for Filter {
         true
     }
 
-    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
-        vec![("errors", Kept::Values(&self.errors))]
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        vec![("errors", self.errors.saved())]
     }
 
     fn begin(&self) {
@@ -148,8 +177,7 @@ impl Rule for Filter {
         };
         for ((_, place, _), keep) in input.iter().zip(predicate.values()) {
             if let Held::Value(error @ Value::Error(_)) = keep {
-                self.errors
-                    .insert(path_key(at.row).join(&place), error.clone());
+                self.errors.note(at, &place, error.clone());
             }
         }
     }
@@ -172,7 +200,7 @@ impl Rule for Filter {
         let row = way(at.row);
         for id in &touched {
             if let Some(place) = look.place(self.inputs[0], &row, id, When::Before) {
-                self.errors.remove(&path_key(at.row).join(&place));
+                self.errors.forget(at, &place);
             }
         }
         for id in &touched {
@@ -189,7 +217,7 @@ impl Rule for Filter {
     }
 
     fn remove(&self, at: At, _look: &Look) {
-        self.errors.remove_under(&path_key(at.row));
+        self.errors.remove(at);
     }
 
     fn element_change(

@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use super::{entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, ListChange, Step};
+use crate::maintain::motion::{per_row, spread, Motion};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 
 pub(super) struct Lift {
@@ -105,6 +106,30 @@ fn repeat(value: &Held, donor: &Held, levels: usize) -> Held {
 }
 
 impl Rule for Lift {
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.zip_depth, &|row| {
+            spread(row[1], self.levels, row[0])
+        }))
+    }
+
+    /// The producer is read for donor rows that come, and the donor's rows
+    /// where the producer changes.
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        let (producer, donor) = (inputs[0], inputs[1]);
+        let mut level = donor.clone();
+        for _ in 0..self.zip_depth {
+            level = *level.rows().element;
+        }
+        let mut gains = false;
+        for _ in 0..self.levels {
+            gains |= level.replaced || level.rows().comes();
+            level = *level.rows().element;
+        }
+        let under = self.zip_depth > 0 && donor.stirs(self.zip_depth);
+        let spreads = producer.stirs(self.zip_depth) || under;
+        vec![needed || gains, needed || spreads]
+    }
+
     fn depth(&self) -> usize {
         self.zip_depth
     }

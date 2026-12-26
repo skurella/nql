@@ -7,10 +7,13 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::ordered::{changed_ids, Failures};
-use super::{entry, extend, listed, navigate, rows, way, At, Forward, Look, Rule, Updated, When};
+use super::{
+    entry, extend, idle, listed, navigate, rows, way, At, Forward, Look, Rule, Updated, When,
+};
 use crate::change::{diff, Change, Entry, Held, Key, ListChange, Step};
 use crate::exec::{first_error, group_kept_fields};
-use crate::maintain::tables::{path_key, Kept, Table};
+use crate::maintain::motion::{erring, per_row, Inside, ListMotion, Motion};
+use crate::maintain::tables::{path_key, Kept, Saved, Table};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::element::Kind;
 use crate::types::ty::{list_depth, struct_element, NqlType};
@@ -36,6 +39,14 @@ pub(super) struct Group {
     order: Table<Key>,
     /// By the member's place.
     errors: Failures,
+    /// Only the groups are kept: their keys and places, not their members,
+    /// which are dropped after each step.
+    compact: bool,
+    /// The row's path and the group: its first member's place and its key,
+    /// where `compact`.
+    keys: Table<(Key, Held)>,
+    /// A row's groups are not touched after its step.
+    idle: bool,
     /// The members this step touched, by the row's path and the group.
     touched: RefCell<BTreeMap<Key, BTreeSet<Key>>>,
 }
@@ -63,8 +74,21 @@ impl Group {
             members: Table::default(),
             order: Table::default(),
             errors: Failures::default(),
+            compact: false,
+            keys: Table::default(),
+            idle: false,
             touched: RefCell::default(),
         }
+    }
+
+    /// What can happen to a member, from what can to an element of the input.
+    fn kept_motion(&self, element: &Motion) -> Motion {
+        let mut member = element.clone();
+        if let Inside::Struct(fields) = &element.inside {
+            let kept = self.kept.iter().map(|&i| fields[i].clone()).collect();
+            member.inside = Inside::Struct(kept);
+        }
+        member
     }
 
     /// The group of the member `id`, which is there, and its key's error.
@@ -74,11 +98,44 @@ impl Group {
         identify(&key)
     }
 
-    /// The place and id of the group's first member.
-    fn first(&self, at: At, group: &Key, when: When) -> Option<(Key, Key)> {
+    /// The place and id of the group's first member among those kept.
+    fn first_member(&self, at: At, group: &Key, when: When) -> Option<(Key, Key)> {
         let prefix = path_key(at.row).join(group);
         let (key, id) = self.members.first_under(when, &prefix)?;
         Some((key.strip_prefix(&prefix).expect("under the group"), id))
+    }
+
+    /// The group's place; None where it has no member.
+    fn first(&self, at: At, group: &Key, when: When) -> Option<Key> {
+        let member = self.first_member(at, group, when).map(|(place, _)| place);
+        let stored = self.keys.get(when, &path_key(at.row).join(group));
+        member
+            .into_iter()
+            .chain(stored.map(|(place, _)| place))
+            .min()
+    }
+
+    /// Keeps the key of the group where its first member is a new one.
+    fn note_key(&self, at: At, group: &Key, look: &Look) {
+        let Some((place, id)) = self.first_member(at, group, When::After) else {
+            return;
+        };
+        let path = path_key(at.row).join(group);
+        let stored = self.keys.get(When::After, &path);
+        if stored.is_none_or(|(first, _)| place < first) {
+            let key = self.key_of(at, &id, look, When::After);
+            self.keys.insert(path, (place, key));
+        }
+    }
+
+    /// The key that the member `id` shows.
+    fn key_of(&self, at: At, id: &Key, look: &Look, when: When) -> Held {
+        let element = extend(&way(at.row), &[Step::Id(id.clone())]);
+        let key = look.get(self.inputs[1], &element, when);
+        match self.key_has_list {
+            true => Held::new(key.to_value(), &self.key_type),
+            false => key,
+        }
     }
 
     /// The member `id`'s row in `value`.
@@ -94,13 +151,12 @@ impl Group {
 
     /// The group's key: its first member's.
     fn key(&self, at: At, group: &Key, look: &Look, when: When) -> Held {
-        let (_, id) = self.first(at, group, when).expect("a group with a member");
-        let element = extend(&way(at.row), &[Step::Id(id)]);
-        let key = look.get(self.inputs[1], &element, when);
-        match self.key_has_list {
-            true => Held::new(key.to_value(), &self.key_type),
-            false => key,
+        if self.compact {
+            let stored = self.keys.get(when, &path_key(at.row).join(group));
+            return stored.expect("a group with a key").1;
         }
+        let (_, id) = self.first_member(at, group, when).expect("a member");
+        self.key_of(at, &id, look, when)
     }
 
     fn member_ids(&self, at: At, group: &Key, when: When) -> Vec<(Key, Key)> {
@@ -162,6 +218,66 @@ fn identify(key: &Value) -> (Key, Option<Value>) {
 }
 
 impl Rule for Group {
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.depth, &|row| {
+            let (input, keys) = (row[0].rows(), row[1].rows());
+            let regroup = keys.element.changes();
+            let changes = input.comes() || input.go || input.moves || regroup;
+            // Another element can come to be a group's first.
+            let shifts = input.anywhere || input.go || input.moves || regroup;
+            let members = ListMotion {
+                end: input.end,
+                anywhere: input.anywhere || regroup,
+                go: input.go || regroup,
+                moves: input.moves,
+                element: Box::new(self.kept_motion(&input.element)),
+            };
+            let key = Motion::shaped(&self.key_type, shifts);
+            let group = Motion {
+                replaced: false,
+                fails: false,
+                inside: Inside::Struct(vec![key, Motion::list(members)]),
+            };
+            let groups = ListMotion {
+                end: input.end || (regroup && changes),
+                anywhere: input.anywhere || regroup,
+                go: input.go || regroup,
+                moves: shifts,
+                element: Box::new(group),
+            };
+            let mut grouped = erring(groups, row);
+            grouped.replaced |= row.iter().any(|input| input.replaced);
+            grouped
+        }))
+    }
+
+    fn needs(&self, _inputs: &[&Motion], _needed: bool) -> Vec<bool> {
+        vec![!self.compact; 2]
+    }
+
+    fn settle(&mut self, inputs: &[&Motion], needed: bool) {
+        let disturbed = inputs.iter().any(|input| input.disturbs(self.depth));
+        self.compact = !needed && !disturbed;
+        self.idle = idle(inputs, self.depth, needed);
+        self.errors.least = !disturbed;
+    }
+
+    fn end(&self) {
+        self.touched.borrow_mut().clear();
+        if self.compact {
+            self.members.clear();
+            // What says which groups there are, and their keys.
+            if self.idle {
+                self.order.clear();
+                self.keys.clear();
+            }
+        }
+    }
+
+    fn kept(&self) -> Kept {
+        self.members.kept() + self.order.kept() + self.keys.kept() + self.errors.kept()
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }
@@ -182,15 +298,17 @@ impl Rule for Group {
         true
     }
 
-    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
         vec![
-            ("members", Kept::Keys(&self.members)),
-            ("order", Kept::Keys(&self.order)),
-            ("errors", self.errors.kept()),
+            ("members", Saved::Keys(&self.members)),
+            ("order", Saved::Keys(&self.order)),
+            ("errors", self.errors.saved()),
+            ("keys", Saved::Helds(&self.keys)),
         ]
     }
 
     fn begin(&self) {
+        self.keys.begin();
         self.members.begin();
         self.order.begin();
         self.errors.begin();
@@ -218,8 +336,8 @@ impl Rule for Group {
         };
         let row = way(at.row);
         match (*field, inside) {
-            (KEY, inside) if !self.key_has_list => {
-                let (_, id) = self.first(at, group, when).expect("a group with a member");
+            (KEY, inside) if !self.key_has_list && !self.compact => {
+                let (_, id) = self.first_member(at, group, when).expect("a member");
                 let element = extend(&row, &[Step::Id(id)]);
                 Some(Forward::Value(self.inputs[1], extend(&element, inside)))
             }
@@ -273,7 +391,7 @@ impl Rule for Group {
 
     fn place(&self, at: At, rest: &[Step], id: &Key, look: &Look, when: When) -> Option<Key> {
         match rest {
-            [] => self.first(at, id, when).map(|(place, _)| place),
+            [] => self.first(at, id, when),
             [Step::Id(group), Step::Field(VALUE)] => {
                 let place = look.place(self.inputs[0], &way(at.row), id, when)?;
                 let key = path_key(at.row).join(group).join(&place);
@@ -304,7 +422,10 @@ impl Rule for Group {
             groups.insert(group);
         }
         for group in groups {
-            let (place, _) = self.first(at, &group, When::After).expect("a member");
+            if self.compact {
+                self.note_key(at, &group, look);
+            }
+            let place = self.first(at, &group, When::After).expect("a member");
             self.order.insert(prefix.join(&place), group);
         }
         look.row(self, at, When::After)
@@ -340,11 +461,18 @@ impl Rule for Group {
             groups.entry(group).or_default().insert(id.clone());
         }
 
+        // The keys of groups with a new first member.
+        if self.compact {
+            for group in groups.keys() {
+                self.note_key(at, group, look);
+            }
+        }
+
         // A group whose first member is another moves, comes or goes.
         let moved: Vec<(&Key, Option<Key>, Option<Key>)> = groups
             .keys()
             .filter_map(|group| {
-                let place = |when| self.first(at, group, when).map(|(place, _)| place);
+                let place = |when| self.first(at, group, when);
                 let (was, is) = (place(When::Before), place(When::After));
                 (was != is).then_some((group, was, is))
             })
@@ -372,6 +500,7 @@ impl Rule for Group {
     fn remove(&self, at: At, _look: &Look) {
         self.members.remove_under(&path_key(at.row));
         self.order.remove_under(&path_key(at.row));
+        self.keys.remove_under(&path_key(at.row));
         self.errors.remove(at);
     }
 

@@ -6,12 +6,15 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use super::ordered::changed_ids;
-use super::{diff, entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
+use super::per_row;
+use super::{diff, entry, extend, idle, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
-use crate::maintain::tables::{path_key, Kept, Table};
+use crate::maintain::motion::{Inside, ListMotion, Motion};
+use crate::maintain::tables::{path_key, Kept, Saved, Table};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::Operation;
 use crate::stdlib::text::slice_range;
+use crate::types::ty::{strip, NqlType};
 use crate::types::value::Value;
 
 /// The input's elements in place order, per row.
@@ -24,10 +27,10 @@ struct Positions {
 }
 
 impl Positions {
-    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
         vec![
-            ("order", Kept::Keys(&self.order)),
-            ("lengths", Kept::Counts(&self.lengths)),
+            ("order", Saved::Keys(&self.order)),
+            ("lengths", Saved::Counts(&self.lengths)),
         ]
     }
 
@@ -82,6 +85,68 @@ impl Positions {
         self.order.remove_under(&path_key(at.row));
         self.lengths.remove(&path_key(at.row));
     }
+
+    fn clear(&self) {
+        self.order.clear();
+        self.lengths.clear();
+    }
+
+    fn kept(&self) -> Kept {
+        self.order.kept() + self.lengths.kept()
+    }
+
+    /// Drops the elements of the row `prefix` outside `window`.
+    fn trim(&self, prefix: &Key, window: Trim) {
+        let Some(mut length) = self.lengths.get(When::After, prefix) else {
+            return;
+        };
+        let (kept, outside) = match window {
+            Trim::All => return,
+            Trim::First(kept) => (kept, kept),
+            Trim::Last(kept) => (kept, 0),
+        };
+        while length > kept {
+            let found = self.order.nth_under(When::After, prefix, outside, length);
+            self.order.remove(&found.expect("a position").0);
+            length -= 1;
+        }
+        match length {
+            0 => self.lengths.remove(prefix),
+            _ => self.lengths.insert(prefix.clone(), length),
+        }
+    }
+}
+
+/// Which of the input's elements a slice still needs after a step.
+#[derive(Clone, Copy, PartialEq)]
+enum Trim {
+    All,
+    /// The first this many: `xs[:n]` where no element goes.
+    First(usize),
+    /// The last this many: `xs[-n:]`.
+    Last(usize),
+}
+
+/// The value of a bound that is written in the query.
+pub(super) fn constant(plan: &Plan, node: NodeId) -> Option<i64> {
+    match plan.kind(node) {
+        NodeKind::Literal {
+            value: Value::Int(n),
+        } => Some(*n),
+        NodeKind::Lift { producer, .. } => constant(plan, *producer),
+        // As `-5`, a function of one written value.
+        NodeKind::Function {
+            signature,
+            arguments,
+        } if arguments.len() == 1 => {
+            let value = Value::Int(constant(plan, arguments[0])?);
+            match signature.signature().kernel.call(&[&value]) {
+                Ok(Value::Int(n)) => Some(n),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
 }
 
 /// The keys of the first and last element of a window that has one.
@@ -94,6 +159,14 @@ pub(super) struct Slice {
     from: bool,
     to: bool,
     positions: Positions,
+    /// The bounds written in the query.
+    constants: (Option<i64>, Option<i64>),
+    /// The window a slice can keep to, and whether it does.
+    trim: Trim,
+    /// Nothing is asked for after its step.
+    idle: bool,
+    /// The rows of this step, to trim after it.
+    rows: RefCell<Vec<Key>>,
     /// The windows found in this step.
     windows: RefCell<HashMap<(Key, When), Window>>,
 }
@@ -108,14 +181,46 @@ impl Slice {
         else {
             panic!("not a slice");
         };
+        let mut bounds = arguments[1..].iter().map(|&bound| constant(plan, bound));
+        let constants = (
+            from.then(|| bounds.next().expect("a lower bound"))
+                .flatten(),
+            to.then(|| bounds.next().expect("an upper bound")).flatten(),
+        );
         Slice {
             depth: *depth,
             inputs: arguments.clone(),
             from: *from,
             to: *to,
             positions: Positions::default(),
+            constants,
+            trim: Trim::All,
+            idle: false,
+            rows: RefCell::default(),
             windows: RefCell::default(),
         }
+    }
+
+    /// `[:n]`, or `[0:n]`.
+    fn first_of(&self) -> Option<usize> {
+        let from_start = !self.from || self.constants.0 == Some(0);
+        let to = self.constants.1.filter(|_| from_start)?;
+        usize::try_from(to).ok()
+    }
+
+    /// `[-n:]`.
+    fn last_of(&self) -> Option<usize> {
+        let from = self.constants.0.filter(|_| !self.to)?;
+        usize::try_from(from.checked_neg()?).ok().filter(|&n| n > 0)
+    }
+
+    /// Where `id` is in the window's own entries: what is kept of the input
+    /// need not hold the elements that left.
+    fn kept_place(&self, at: At, id: &Key, look: &Look, when: When) -> Option<Key> {
+        let (first, last) = self.window(at, look, when)?;
+        let entries = self.positions.order.between(when, &first, &last);
+        let (key, _) = entries.into_iter().find(|(_, other)| other == id)?;
+        key.strip_prefix(&path_key(at.row))
     }
 
     fn window(&self, at: At, look: &Look, when: When) -> Window {
@@ -124,15 +229,20 @@ impl Slice {
             return window.clone();
         }
         let row = way(at.row);
-        let mut bounds = self.inputs[1..].iter().map(|&bound| {
-            let value = look.get(bound, &row, when).to_value();
-            let Value::Int(bound) = value else {
-                panic!("a slice bound is {value:?}");
-            };
-            bound
-        });
-        let from = self.from.then(|| bounds.next().expect("a lower bound"));
-        let to = self.to.then(|| bounds.next().expect("an upper bound"));
+        // A written bound is not looked up, so that its node need not be.
+        let mut bounds = self.inputs[1..].iter();
+        let mut bound = |written: Option<i64>| {
+            let node = *bounds.next().expect("a bound");
+            written.unwrap_or_else(|| {
+                let value = look.get(node, &row, when).to_value();
+                let Value::Int(bound) = value else {
+                    panic!("a slice bound is {value:?}");
+                };
+                bound
+            })
+        };
+        let from = self.from.then(|| bound(self.constants.0));
+        let to = self.to.then(|| bound(self.constants.1));
         let (from, to) = slice_range(self.positions.length(at, when), from, to);
         let window = (from < to).then(|| {
             let key = |position| self.positions.at(at, position, when).expect("a position").0;
@@ -171,6 +281,91 @@ impl Slice {
 }
 
 impl Rule for Slice {
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.depth, &|row| {
+            let input = row[0].rows();
+            let bounds_change = row[1..].iter().any(|bound| bound.changes());
+            let changes = row.iter().any(|input| input.changes());
+            let list = if bounds_change {
+                ListMotion {
+                    end: true,
+                    anywhere: true,
+                    go: true,
+                    ..input
+                }
+            } else if self.first_of().is_some() {
+                // New rows fill the window and push others out; where rows
+                // go, others come in at its end.
+                ListMotion {
+                    end: input.end || input.go || input.moves,
+                    anywhere: input.anywhere || input.moves,
+                    go: input.go || input.anywhere || input.moves,
+                    ..input
+                }
+            } else if self.last_of().is_some() {
+                ListMotion {
+                    anywhere: input.anywhere || input.go || input.moves,
+                    go: input.comes() || input.go || input.moves,
+                    ..input
+                }
+            } else {
+                ListMotion {
+                    end: input.end && !self.to,
+                    anywhere: input.comes() || input.go || input.moves,
+                    go: input.comes() || input.go || input.moves,
+                    ..input
+                }
+            };
+            Motion {
+                replaced: row.iter().any(|input| input.replaced),
+                fails: changes && row.iter().any(|input| input.fails),
+                inside: Inside::List(list),
+            }
+        }))
+    }
+
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        let stirs = inputs.iter().any(|input| input.stirs(self.depth));
+        let mut needs = vec![needed || stirs; inputs.len()];
+        if self.trim != Trim::All {
+            needs[0] = false;
+        }
+        let from = self.from.then_some(self.constants.0);
+        let to = self.to.then_some(self.constants.1);
+        for (need, written) in needs[1..].iter_mut().zip(from.into_iter().chain(to)) {
+            *need &= written.is_none();
+        }
+        needs
+    }
+
+    fn settle(&mut self, inputs: &[&Motion], needed: bool) {
+        self.idle = idle(inputs, self.depth, needed);
+        let disturbed = inputs.iter().any(|input| input.disturbs(self.depth));
+        if needed || disturbed {
+            return;
+        }
+        if let Some(n) = self.first_of() {
+            self.trim = Trim::First(n);
+        } else if let Some(n) = self.last_of() {
+            self.trim = Trim::Last(n);
+        }
+    }
+
+    fn end(&self) {
+        let rows = std::mem::take(&mut *self.rows.borrow_mut());
+        if self.idle {
+            self.positions.clear();
+            return;
+        }
+        for row in rows {
+            self.positions.trim(&row, self.trim);
+        }
+    }
+
+    fn kept(&self) -> Kept {
+        self.positions.kept()
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }
@@ -191,7 +386,7 @@ impl Rule for Slice {
         true
     }
 
-    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
         self.positions.tables()
     }
 
@@ -236,6 +431,9 @@ impl Rule for Slice {
     }
 
     fn place(&self, at: At, _rest: &[Step], id: &Key, look: &Look, when: When) -> Option<Key> {
+        if self.trim != Trim::All {
+            return self.kept_place(at, id, look, when);
+        }
         let (first, last) = self.window(at, look, when)?;
         let place = look.place(self.inputs[0], &way(at.row), id, when)?;
         let key = path_key(at.row).join(&place);
@@ -244,6 +442,7 @@ impl Rule for Slice {
 
     fn insert(&self, at: At, look: &Look) -> Held {
         self.positions.insert(at, self.inputs[0], look);
+        self.rows.borrow_mut().push(path_key(at.row));
         self.forget(at);
         look.row(self, at, When::After)
     }
@@ -252,6 +451,7 @@ impl Rule for Slice {
         let mut touched = changed_ids(&changes[..1]);
         let before = self.window(at, look, When::Before);
         self.positions.update(at, self.inputs[0], &touched, look);
+        self.rows.borrow_mut().push(path_key(at.row));
         self.forget(at);
         let after = self.window(at, look, When::After);
         touched.extend(self.crossed(before, after));
@@ -283,6 +483,8 @@ pub(super) struct Pick {
     /// The input, then the index where it is not the first.
     inputs: Vec<NodeId>,
     positions: Positions,
+    element: NqlType,
+    idle: bool,
 }
 
 impl Pick {
@@ -297,6 +499,8 @@ impl Pick {
             depth: *depth,
             inputs: arguments.clone(),
             positions: Positions::default(),
+            element: strip(plan.ty(node), *depth).clone(),
+            idle: false,
         }
     }
 
@@ -320,6 +524,33 @@ impl Pick {
 }
 
 impl Rule for Pick {
+    /// Another element can come to be at the position.
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.depth, &|row| {
+            let changes = row.iter().any(|input| input.changes());
+            Motion::shaped(&self.element, changes)
+        }))
+    }
+
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        let stirs = inputs.iter().any(|input| input.stirs(self.depth));
+        vec![needed || stirs; inputs.len()]
+    }
+
+    fn settle(&mut self, inputs: &[&Motion], needed: bool) {
+        self.idle = idle(inputs, self.depth, needed);
+    }
+
+    fn end(&self) {
+        if self.idle {
+            self.positions.clear();
+        }
+    }
+
+    fn kept(&self) -> Kept {
+        self.positions.kept()
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }
@@ -340,7 +571,7 @@ impl Rule for Pick {
         true
     }
 
-    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
         self.positions.tables()
     }
 

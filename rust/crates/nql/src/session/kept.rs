@@ -222,9 +222,9 @@ impl Prepared {
         if each_commit {
             every = Duration::ZERO;
         }
-        let mut view = self.view()?;
+        let mut view = self.view(true)?;
         let Some(mut store) = state else {
-            let mut following = self.follow_view(view, run, None)?;
+            let mut following = self.follow_view(view, run, None, true)?;
             if each_commit {
                 following.every_commit();
             }
@@ -243,7 +243,7 @@ impl Prepared {
         };
 
         // What was saved, taken apart or thrown away.
-        let identity = identity(self, &view, &options);
+        let identity = identity(self, &view, &options)?;
         let mut entries = store.load()?;
         let found = entries
             .iter()
@@ -281,7 +281,7 @@ impl Prepared {
         let resume = meta.as_ref().map(|meta| Resume {
             positions: meta.positions.clone().unwrap_or(Value::Null),
         });
-        let mut following = self.follow_view(view, run, resume)?;
+        let mut following = self.follow_view(view, run, resume, true)?;
         if each_commit {
             following.every_commit();
         }

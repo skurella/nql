@@ -3,7 +3,7 @@
 
 use super::{At, Look, Rule, Updated, When};
 use crate::change::{Change, Held, Key};
-use crate::maintain::tables::{path_key, Kept, Table};
+use crate::maintain::tables::{path_key, Kept, Saved, Table};
 use crate::types::value::Value;
 
 /// The ids of the elements the list changes `changes` name, each once.
@@ -25,32 +25,54 @@ pub(super) fn changed_ids(changes: &[Option<&Change>]) -> Vec<Key> {
 /// The elements that make a row's list an error, by the row's path and then
 /// where the element is; the first of them is what the list is.
 #[derive(Default)]
-pub(super) struct Failures(Table<Value>);
+pub(super) struct Failures {
+    places: Table<Value>,
+    /// No element goes, so only the first error of a row is kept.
+    pub least: bool,
+}
 
 impl Failures {
-    pub fn kept(&self) -> Kept<'_> {
-        Kept::Values(&self.0)
+    pub fn saved(&self) -> Saved<'_> {
+        Saved::Values(&self.places)
     }
 
     pub fn begin(&self) {
-        self.0.begin();
+        self.places.begin();
     }
 
     pub fn first(&self, at: At, when: When) -> Option<Value> {
-        let first = self.0.first_under(when, &path_key(at.row));
+        let first = self.places.first_under(when, &path_key(at.row));
         first.map(|(_, error)| error)
     }
 
     pub fn note(&self, at: At, place: &Key, error: Value) {
-        self.0.insert(path_key(at.row).join(place), error);
+        let row = path_key(at.row);
+        let key = row.join(place);
+        if self.least {
+            if let Some((first, _)) = self.places.first_under(When::After, &row) {
+                if first < key {
+                    return;
+                }
+                self.places.remove(&first);
+            }
+        }
+        self.places.insert(key, error);
+    }
+
+    pub fn clear(&self) {
+        self.places.clear();
+    }
+
+    pub fn kept(&self) -> Kept {
+        self.places.kept()
     }
 
     pub fn forget(&self, at: At, place: &Key) {
-        self.0.remove(&path_key(at.row).join(place));
+        self.places.remove(&path_key(at.row).join(place));
     }
 
     pub fn remove(&self, at: At) {
-        self.0.remove_under(&path_key(at.row));
+        self.places.remove_under(&path_key(at.row));
     }
 
     /// The change of a row whose tables are up to date: of the error it is,

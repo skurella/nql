@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use super::{session_error, Error, ErrorKind, Prepared};
 use crate::change::{Change, Held};
-use crate::maintain::{SourceChange, SourceId, View};
+use crate::maintain::{SourceChange, SourceId, View, ViewOptions};
 use crate::package::{
     Commit, Commits, Feed, PackageError, Positions, Run, Shape, TableChange, Wanted,
 };
@@ -65,9 +65,6 @@ struct Heard {
     stored: Sender<Value>,
 }
 
-/// A source without a log, in a view that was loaded: read once more.
-struct Reread(SourceId);
-
 struct Followed {
     id: SourceId,
     /// A list, or what may be null: it has a value from the start.
@@ -91,8 +88,6 @@ pub struct Following {
     each_commit: bool,
     /// Gone on from a saved state: the view was loaded.
     resumed: bool,
-    /// What the first step of a loaded view reads again.
-    reread: Vec<Reread>,
     /// The latest of the commits heard since the last step.
     time: Option<Timestamp>,
 }
@@ -144,24 +139,21 @@ fn read_log(
 
 impl Prepared {
     /// Whether the rows of the result only come, each once and in order, so
-    /// that they can be passed on holding nothing: the result is a list read
-    /// batch by batch from the only source that changes, which only grows.
+    /// that they can be passed on holding nothing.
     pub fn rows_only_come(&self) -> bool {
-        let is_list = matches!(self.ty().kind, Kind::List(_)) && !self.ty().optional;
-        let Some(driver) = self.batches().rows().driver() else {
-            return false;
+        let list = matches!(self.ty().kind, Kind::List(_)) && !self.ty().optional;
+        list && self.view(false).is_ok_and(|view| view.rows_only_come())
+    }
+
+    /// The view of the query as its sources' readers say they change.
+    pub(super) fn view(&self, whole: bool) -> Result<View, Error> {
+        let (plan, root) = &self.as_built;
+        let options = ViewOptions {
+            whole,
+            moves: None,
+            every_node: false,
         };
-        let grows = driver.feed().is_some_and(|feed| feed.grows);
-        let (plan, root) = (&self.built.plan, self.built.root);
-        let others = post_order(plan, root)
-            .into_iter()
-            .filter_map(|node| match plan.kind(node) {
-                NodeKind::Scan { key, .. } => Some(&self.catalog.get_source(key)?.reader),
-                NodeKind::Link { link, .. } => Some(&link.reader),
-                _ => None,
-            });
-        let changing: Vec<_> = others.filter(|reader| reader.feed().is_some()).collect();
-        is_list && grows && changing.len() == 1
+        Ok(View::new(plan, *root, &self.catalog, options)?)
     }
 
     /// Whether anything the query reads can change.
@@ -182,14 +174,19 @@ impl Prepared {
     /// Follows the query: opens the log of every source that has one. Sources
     /// without are read once, by the first step. Cancelling `run` ends it.
     pub fn follow(&self, run: Run) -> Result<Following, Error> {
-        let view = self.view()?;
-        self.follow_view(view, run, None)
+        self.following(run, true)
     }
 
-    /// A view of the query that has not stepped.
-    pub(super) fn view(&self) -> Result<View, Error> {
-        let (plan, root) = &self.as_built;
-        Ok(View::new(plan, *root, &self.catalog)?)
+    /// `follow` for a caller who takes the changes and never asks for the
+    /// whole value, which then is not kept. Where the result's rows only come,
+    /// they are given as soon as they are read.
+    pub fn follow_changes(&self, run: Run) -> Result<Following, Error> {
+        self.following(run, false)
+    }
+
+    fn following(&self, run: Run, whole: bool) -> Result<Following, Error> {
+        let view = self.view(whole)?;
+        self.follow_view(view, run, None, whole)
     }
 
     /// Follows `view`, which is of this query and, with `resume`, loaded.
@@ -198,16 +195,13 @@ impl Prepared {
         view: View,
         run: Run,
         resume: Option<Resume>,
+        whole: bool,
     ) -> Result<Following, Error> {
         // The sources that change, by their log.
         let mut sources = Vec::new();
         let mut logs: Vec<(String, Feed, Vec<usize>, Vec<Wanted>)> = Vec::new();
-        let mut reread = Vec::new();
         for source in view.sources() {
             let Some(feed) = source.feed.cloned() else {
-                if resume.is_some() {
-                    reread.push(Reread(source.id));
-                }
                 continue;
             };
             let at = sources.len();
@@ -244,6 +238,11 @@ impl Prepared {
             ));
         }
 
+        // Where every log only grows and so does the result, no log's first
+        // rows need be waited for.
+        let grows = logs.iter().all(|(_, feed, ..)| feed.grows);
+        let streams = !whole && grows && view.rows_only_come();
+
         // A thread for each log.
         let (send, commits) = sync_channel(WAITING);
         let stop = Arc::new(AtomicBool::new(false));
@@ -275,7 +274,7 @@ impl Prepared {
                 watermark: None,
                 caught_up: false,
                 ended: false,
-                started: resumed,
+                started: streams || resumed,
                 stored,
             });
         }
@@ -283,7 +282,7 @@ impl Prepared {
         let shape = Shape {
             ty: self.ty().clone(),
             key: None,
-            grows: self.rows_only_come(),
+            grows: matches!(self.ty().kind, Kind::List(_)) && view.rows_only_come(),
         };
         Ok(Following {
             view,
@@ -296,7 +295,6 @@ impl Prepared {
             started: false,
             each_commit: false,
             resumed: resume.is_some(),
-            reread,
             time: None,
         })
     }
@@ -330,6 +328,11 @@ impl Following {
     /// The whole result now; None before the first step.
     pub fn value(&self) -> Option<Held> {
         self.started.then(|| self.view.value())
+    }
+
+    /// Whether an error in the result would never go again.
+    pub fn errors_stay(&self) -> bool {
+        self.view.errors_stay()
     }
 
     /// The last positions given are kept: the logs may forget up to them.
@@ -448,9 +451,6 @@ impl Following {
             for source in &mut self.sources {
                 let first = std::mem::take(&mut source.first);
                 changes.extend(first.into_iter().map(|change| (source.id, change)));
-            }
-            for Reread(id) in std::mem::take(&mut self.reread) {
-                changes.push((id, SourceChange::Value(self.view.read_source(id)?)));
             }
             self.started = true;
         } else if !heard {

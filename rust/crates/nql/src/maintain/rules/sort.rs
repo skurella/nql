@@ -6,7 +6,8 @@ use super::ordered::{changed_ids, Failures};
 use super::{entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
 use crate::exec::first_error;
-use crate::maintain::tables::{path_key, Kept, Table};
+use crate::maintain::motion::{erring, per_row, ListMotion, Motion};
+use crate::maintain::tables::{path_key, Kept, Saved, Table};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::{Operation, SortKeys};
 use crate::types::value::Value;
@@ -20,6 +21,8 @@ pub(super) struct Sort {
     order: Table<Key>,
     /// By the place the element had.
     errors: Failures,
+    /// The order is not asked for after its step.
+    idle: bool,
 }
 
 impl Sort {
@@ -38,6 +41,7 @@ impl Sort {
             keys: keys.clone(),
             order: Table::default(),
             errors: Failures::default(),
+            idle: false,
         }
     }
 
@@ -74,6 +78,43 @@ impl Sort {
 }
 
 impl Rule for Sort {
+    /// An element comes wherever its keys put it.
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.depth, &|row| {
+            let (input, keys) = (row[0].rows(), row[1].rows());
+            let list = ListMotion {
+                end: false,
+                anywhere: input.comes(),
+                moves: input.moves || keys.element.changes(),
+                ..input
+            };
+            let mut sorted = erring(list, row);
+            sorted.replaced |= row.iter().any(|input| input.replaced);
+            sorted
+        }))
+    }
+
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        let disturbed = inputs.iter().any(|input| input.disturbs(self.depth));
+        vec![needed || disturbed; 2]
+    }
+
+    fn settle(&mut self, inputs: &[&Motion], needed: bool) {
+        let disturbed = inputs.iter().any(|input| input.disturbs(self.depth));
+        self.idle = !needed && !disturbed;
+        self.errors.least = !disturbed;
+    }
+
+    fn end(&self) {
+        if self.idle {
+            self.order.clear();
+        }
+    }
+
+    fn kept(&self) -> Kept {
+        self.order.kept() + self.errors.kept()
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }
@@ -94,10 +135,10 @@ impl Rule for Sort {
         true
     }
 
-    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
         vec![
-            ("order", Kept::Keys(&self.order)),
-            ("errors", self.errors.kept()),
+            ("order", Saved::Keys(&self.order)),
+            ("errors", self.errors.saved()),
         ]
     }
 

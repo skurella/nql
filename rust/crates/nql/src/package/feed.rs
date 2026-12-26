@@ -25,6 +25,9 @@ pub struct Feed {
     /// Rows only ever come, each after those there are: a file, a topic of one
     /// partition.
     pub grows: bool,
+    /// Rows only ever come and never change, though not each after those
+    /// there are: a topic of several partitions.
+    pub appends: bool,
 }
 
 /// What names a row.

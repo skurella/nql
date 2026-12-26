@@ -2,11 +2,15 @@
 
 use super::{extend, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Held, Step};
+use crate::maintain::motion::{per_row, Motion};
 use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::types::ty::is_optional_at;
 use crate::types::value::Value;
 
 pub(super) struct Projection {
     depth: usize,
+    /// Whether a row of the input can be a null.
+    optional: bool,
     /// The value, then the input.
     inputs: [NodeId; 2],
 }
@@ -23,11 +27,15 @@ impl Projection {
         };
         Projection {
             depth: *depth,
+            optional: is_optional_at(plan.ty(*input), *depth),
             inputs: [*value, *input],
         }
     }
 
     fn is_null(&self, at: At, look: &Look, when: When) -> bool {
+        if !self.optional {
+            return false;
+        }
         matches!(
             look.absent(self.inputs[1], &way(at.row), when),
             Some(Value::Null)
@@ -36,6 +44,26 @@ impl Projection {
 }
 
 impl Rule for Projection {
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.depth, &|row| {
+            let (value, input) = (row[0], row[1]);
+            let mut value = value.clone();
+            value.replaced |= input.replaced;
+            value.fails |= input.fails;
+            value
+        }))
+    }
+
+    /// The input is only asked whether it is null, and only where it can be.
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        let stirs = inputs.iter().any(|input| input.stirs(self.depth));
+        let replaced = inputs[1].stirs(self.depth);
+        vec![
+            needed || (self.optional && replaced),
+            needed || (self.optional && stirs),
+        ]
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }

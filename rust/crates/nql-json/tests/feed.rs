@@ -132,14 +132,15 @@ fn a_file_truncated_and_grown_again_is_an_error() {
     let error = follow(&source, Some(&position)).err().unwrap();
     assert!(error.0.contains("truncated or replaced"), "{error}");
 
-    // Another file at the path, though the bytes before the place are alike.
+    // A copy, as one brought back from elsewhere, goes on.
     let mut commits = follow(&source, None).unwrap();
     let (_, position) = next(&mut *commits);
     let other = path.with_extension("new");
     std::fs::copy(&path, &other).unwrap();
     std::fs::rename(&other, &path).unwrap();
-    let error = follow(&source, Some(&position)).err().unwrap();
-    assert!(error.0.contains("truncated or replaced"), "{error}");
+    append(&path, "{\"id\":6}\n");
+    let mut resumed = follow(&source, Some(&position)).unwrap();
+    assert_eq!(next(&mut *resumed).0, ids(&[(27, "Int(6)")]));
 }
 
 #[test]

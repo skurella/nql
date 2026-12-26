@@ -1,8 +1,8 @@
 diff --git a/rust/Cargo.lock b/rust/Cargo.lock
-index 94d6901..b433538 100644
+index dd17808..c9c13f3 100644
 --- a/rust/Cargo.lock
 +++ b/rust/Cargo.lock
-@@ -601,6 +601,17 @@ version = "0.3.34"
+@@ -645,6 +645,17 @@ version = "0.3.34"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
  
@@ -20,15 +20,15 @@ index 94d6901..b433538 100644
  [[package]]
  name = "futures-sink"
  version = "0.3.34"
-@@ -1058,6 +1069,7 @@ dependencies = [
-  "nql-csv",
+@@ -1160,6 +1171,7 @@ dependencies = [
+  "nql-fs",
   "nql-git",
   "nql-json",
 + "nql-kafka",
   "nql-postgres",
   "nql-serve",
   "nql-sqlite",
-@@ -1147,6 +1159,19 @@ dependencies = [
+@@ -1259,6 +1271,19 @@ dependencies = [
   "serde_json",
  ]
  
@@ -48,7 +48,7 @@ index 94d6901..b433538 100644
  [[package]]
  name = "nql-postgres"
  version = "0.1.0"
-@@ -1263,6 +1288,28 @@ dependencies = [
+@@ -1375,6 +1400,28 @@ dependencies = [
   "libm",
  ]
  
@@ -77,7 +77,7 @@ index 94d6901..b433538 100644
  [[package]]
  name = "objc2"
  version = "0.6.5"
-@@ -1302,6 +1349,18 @@ version = "1.21.4"
+@@ -1414,6 +1461,18 @@ version = "1.21.4"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
  
@@ -96,7 +96,7 @@ index 94d6901..b433538 100644
  [[package]]
  name = "parking_lot"
  version = "0.12.5"
-@@ -1466,6 +1525,15 @@ version = "0.1.1"
+@@ -1578,6 +1637,15 @@ version = "0.1.1"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
  
@@ -112,7 +112,7 @@ index 94d6901..b433538 100644
  [[package]]
  name = "proc-macro2"
  version = "1.0.107"
-@@ -1532,6 +1600,37 @@ dependencies = [
+@@ -1644,6 +1712,37 @@ dependencies = [
   "rand_core 0.9.5",
  ]
  
@@ -150,7 +150,7 @@ index 94d6901..b433538 100644
  [[package]]
  name = "redox_syscall"
  version = "0.5.18"
-@@ -1949,6 +2048,36 @@ dependencies = [
+@@ -2061,6 +2160,36 @@ dependencies = [
   "tokio",
  ]
  
@@ -187,7 +187,7 @@ index 94d6901..b433538 100644
  [[package]]
  name = "twox-hash"
  version = "2.1.5"
-@@ -2233,6 +2362,15 @@ dependencies = [
+@@ -2345,6 +2474,15 @@ dependencies = [
   "windows-link 0.2.1",
  ]
  
@@ -204,7 +204,7 @@ index 94d6901..b433538 100644
  name = "wit-bindgen"
  version = "0.57.1"
 diff --git a/rust/crates/nq/Cargo.toml b/rust/crates/nq/Cargo.toml
-index dd46c86..c824354 100644
+index 52d4bd3..3d3cbfc 100644
 --- a/rust/crates/nq/Cargo.toml
 +++ b/rust/crates/nq/Cargo.toml
 @@ -4,6 +4,13 @@ version = "0.1.0"
@@ -221,8 +221,8 @@ index dd46c86..c824354 100644
  [dependencies]
  ctrlc = "3"
  indexmap = { version = "2.15.0", features = ["serde"] }
-@@ -13,6 +20,7 @@ nql-changes = { path = "../nql-changes" }
- nql-csv = { path = "../nql-csv" }
+@@ -14,6 +21,7 @@ nql-csv = { path = "../nql-csv" }
+ nql-fs = { path = "../nql-fs" }
  nql-git = { path = "../nql-git" }
  nql-json = { path = "../nql-json" }
 +nql-kafka = { path = "../nql-kafka", optional = true }
@@ -230,54 +230,65 @@ index dd46c86..c824354 100644
  nql-serve = { version = "0.1.0", path = "../nql-serve" }
  nql-sqlite = { path = "../nql-sqlite" }
 diff --git a/rust/crates/nq/src/workspace.rs b/rust/crates/nq/src/workspace.rs
-index fc04826..f7a63ea 100644
+index 29cc8e2..bac8af8 100644
 --- a/rust/crates/nq/src/workspace.rs
 +++ b/rust/crates/nq/src/workspace.rs
-@@ -19,7 +19,7 @@ use crate::refs::Refs;
+@@ -21,7 +21,7 @@ use crate::refs::Refs;
  
  /// A session with every package of this repository.
  pub fn session() -> Session {
 -    Session::new()
-+    let session = Session::new()
++    with_features(Session::new())
          .with(nql_json::package())
          .with(nql_csv::package())
          .with(nql_arrow::parquet())
-@@ -27,7 +27,10 @@ pub fn session() -> Session {
-         .with(nql_sqlite::package())
-         .with(nql_postgres::package())
-         .with(nql_git::package())
--        .with(nql_changes::package())
-+        .with(nql_changes::package());
+@@ -34,6 +34,13 @@ pub fn session() -> Session {
+         .with(nql_fs::package())
+ }
+ 
++/// The packages a feature of the build leaves out.
++fn with_features(session: Session) -> Session {
 +    #[cfg(feature = "kafka")]
 +    let session = session.with(nql_kafka::package());
 +    session
- }
- 
++}
++
  /// A failed input, where the query looks like the file that was meant.
-@@ -113,7 +116,7 @@ impl Workspace {
- 
-     fn open_target(&mut self, name: &str, target: Target) -> std::result::Result<(), Error> {
-         let mut options = target.options;
--        if self.follow && target.package == "json" {
-+        if self.follow && matches!(target.package.as_str(), "json" | "kafka") {
+ fn misplaced(mut failure: Failure, query: Option<&str>) -> Failure {
+     if let Some(query) = query.filter(|q| Path::new(q).is_file()) {
+@@ -88,7 +95,7 @@ pub struct Workspace {
+     has_inputs: bool,
+     follow: bool,
+     /// Whether a source that changes is one that following by its rows does
+-    /// not follow: any package but `json`.
++    /// not follow: any package but `json` and `kafka`.
+     pub other_feeds: bool,
+     /// How long opening sources took.
+     pub opening: Duration,
+@@ -164,7 +171,12 @@ impl Workspace {
+             location.is_some_and(|location| location.to_ascii_lowercase().ends_with(end))
+         };
+         let lines = !document(".json") && !document(".gz");
+-        if self.follow && target.package == "json" && lines {
++        let followed = match target.package.as_str() {
++            "json" => lines,
++            "kafka" => true,
++            _ => false,
++        };
++        if self.follow && followed {
              options = options.with("follow", true);
          }
          let packages = inputs::manifests(&self.session);
-diff --git a/rust/crates/nq/src/write.rs b/rust/crates/nq/src/write.rs
-index 390a724..e3addd6 100644
---- a/rust/crates/nq/src/write.rs
-+++ b/rust/crates/nq/src/write.rs
-@@ -51,6 +51,10 @@ fn target(workspace: &Workspace, args: &Args, output: &str) -> Result<Target> {
-                 .map_err(|_| no_writer(workspace, output))?,
-         },
-     };
-+    // Followed, a result never ends: a topic shows each record as it is sent.
-+    if args.follow && target.package == "kafka" {
-+        target.options = target.options.with("atomic", false);
-+    }
-     for (name, value) in &args.output_options {
-         target.options = option_value(target.options, name, value);
+@@ -179,7 +191,8 @@ impl Workspace {
+         }
+         self.session.open(name, &target.package, options)?;
+         let source = self.session.source(name).expect("just opened");
+-        self.other_feeds |= target.package != "json" && source.reader.feed().is_some();
++        let by_rows = matches!(target.package.as_str(), "json" | "kafka");
++        self.other_feeds |= !by_rows && source.reader.feed().is_some();
+         Ok(())
      }
+ 
 diff --git a/rust/crates/nql-changes/src/encoder.rs b/rust/crates/nql-changes/src/encoder.rs
 new file mode 100644
 index 0000000..9c4a805
@@ -606,11 +617,13 @@ index 0000000..9150785
 +}
 diff --git a/rust/crates/nql-kafka/src/debezium.rs b/rust/crates/nql-kafka/src/debezium.rs
 new file mode 100644
-index 0000000..13854f5
+index 0000000..ca88bd6
 --- /dev/null
 +++ b/rust/crates/nql-kafka/src/debezium.rs
-@@ -0,0 +1,190 @@
+@@ -0,0 +1,250 @@
 +//! Debezium's change events: read as changes of a table's rows, and written.
++
++use std::collections::HashSet;
 +
 +use nql::package::prelude::*;
 +use nql::package::{Result, RowChange};
@@ -718,8 +731,12 @@ index 0000000..13854f5
 +        Ok(match &*op {
 +            "c" | "r" => Event::Row(RowChange::Insert(after.ok_or_else(missing)?)),
 +            "u" => {
-+                let after = complete(after.ok_or_else(missing)?, before.as_ref());
-+                Event::Row(RowChange::Update { before, after })
++                let (after, unchanged) = complete(after.ok_or_else(missing)?, before.as_ref());
++                Event::Row(RowChange::Update {
++                    before,
++                    after,
++                    unchanged,
++                })
 +            }
 +            "d" => {
 +                let old = match before {
@@ -731,6 +748,54 @@ index 0000000..13854f5
 +            "t" => Event::Clear,
 +            "m" => Event::Nothing,
 +            other => return Err(PackageError::new(format!("{at}: an unknown op '{other}'"))),
++        })
++    }
++
++    /// The key of a row.
++    pub fn key_of(&self, row: &Value) -> Id {
++        let Value::Struct(fields) = row else {
++            unreachable!("an event's row is a struct");
++        };
++        let values: Vec<&Value> = self.places.iter().map(|&at| &fields[at]).collect();
++        Id::of(&values)
++    }
++
++    /// The change as it is for a table that holds the rows of the keys `seen`.
++    /// Events come twice after a restart of the source, and a compacted topic
++    /// keeps only a row's last: a row that is there is updated, one that is not
++    /// is inserted, and one that is gone is not removed again.
++    pub fn fit(&self, change: RowChange, seen: &mut HashSet<Id>) -> Option<RowChange> {
++        Some(match change {
++            RowChange::Insert(row) => match seen.insert(self.key_of(&row)) {
++                true => RowChange::Insert(row),
++                false => RowChange::Update {
++                    before: None,
++                    after: row,
++                    unchanged: Vec::new(),
++                },
++            },
++            RowChange::Update {
++                before,
++                after,
++                unchanged,
++            } => {
++                let old = before.as_ref().map(|row| self.key_of(row));
++                let there = old.as_ref().is_some_and(|key| seen.remove(key));
++                let there = !seen.insert(self.key_of(&after)) || there;
++                match there {
++                    true => RowChange::Update {
++                        before: before.filter(|_| old.is_some()),
++                        after,
++                        unchanged,
++                    },
++                    false => RowChange::Insert(after),
++                }
++            }
++            RowChange::Delete(row) => {
++                return seen
++                    .remove(&self.key_of(&row))
++                    .then_some(RowChange::Delete(row))
++            }
 +        })
 +    }
 +
@@ -753,21 +818,27 @@ index 0000000..13854f5
 +    }
 +}
 +
-+/// `after` with what was not sent taken from `before`.
-+fn complete(after: Value, before: Option<&Value>) -> Value {
++/// `after` with what was not sent taken from `before`, and the places of the
++/// fields that `before` does not say either: they are as they were.
++fn complete(after: Value, before: Option<&Value>) -> (Value, Vec<usize>) {
 +    let Value::Struct(mut fields) = after else {
-+        return after;
++        return (after, Vec::new());
 +    };
++    let unavailable = |v: &Value| matches!(v, Value::Text(text) if &**text == UNAVAILABLE);
++    let mut unchanged = Vec::new();
 +    for (place, value) in fields.iter_mut().enumerate() {
-+        if !matches!(value, Value::Text(text) if &**text == UNAVAILABLE) {
++        if !unavailable(value) {
 +            continue;
 +        }
 +        *value = match before {
-+            Some(Value::Struct(old)) if old[place] != *value => old[place].clone(),
-+            _ => Value::Error("not sent by the source".into()),
++            Some(Value::Struct(old)) if !unavailable(&old[place]) => old[place].clone(),
++            _ => {
++                unchanged.push(place);
++                Value::Null
++            }
 +        };
 +    }
-+    Value::Struct(fields)
++    (Value::Struct(fields), unchanged)
 +}
 +
 +/// The names of the fields of a record key that is a JSON object.
@@ -927,17 +998,19 @@ index 0000000..43495d5
 +}
 diff --git a/rust/crates/nql-kafka/src/feed.rs b/rust/crates/nql-kafka/src/feed.rs
 new file mode 100644
-index 0000000..7eb9583
+index 0000000..e5d1652
 --- /dev/null
 +++ b/rust/crates/nql-kafka/src/feed.rs
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,213 @@
 +//! A topic as a log: what is in it as changes, then what is appended.
 +
++use std::collections::HashSet;
 +use std::sync::Arc;
 +use std::time::Duration;
 +
 +use nql::package::prelude::*;
 +use nql::package::{Result, BATCH_ROWS};
++use nql::types::time::Timestamp;
 +use nql::types::value::Object;
 +use nql_json::Decoder;
 +use rdkafka::consumer::BaseConsumer;
@@ -1035,6 +1108,8 @@ index 0000000..7eb9583
 +            run.clone(),
 +        )?;
 +        Ok(TopicCommits {
++            // From the start, the keys that are there can be known.
++            seen: from.is_none().then(HashSet::new),
 +            log: self.clone(),
 +            decoder: Decoder::default(),
 +            tail,
@@ -1062,6 +1137,9 @@ index 0000000..7eb9583
 +    log: TopicLog,
 +    decoder: Decoder,
 +    tail: Tail,
++    /// Of a table of change events: the keys of the rows that are there, where
++    /// known.
++    seen: Option<HashSet<Id>>,
 +}
 +
 +impl TopicCommits {
@@ -1094,8 +1172,14 @@ index 0000000..7eb9583
 +        let mut rows = Vec::new();
 +        for record in records {
 +            match events.event(&mut self.decoder, record)? {
-+                Event::Row(change) => rows.push(change),
++                Event::Row(change) => match &mut self.seen {
++                    None => rows.push(change),
++                    Some(seen) => rows.extend(events.fit(change, seen)),
++                },
 +                Event::Clear => {
++                    if let Some(seen) = &mut self.seen {
++                        seen.clear();
++                    }
 +                    if !rows.is_empty() {
 +                        changes.push((0, TableChange::Rows(std::mem::take(&mut rows))));
 +                    }
@@ -1113,13 +1197,19 @@ index 0000000..7eb9583
 +
 +impl Commits for TopicCommits {
 +    fn next(&mut self, wait: Duration) -> Result<Commit> {
-+        let changes = match self.tail.take(wait, BATCH_ROWS)? {
-+            None => Vec::new(),
-+            Some((part, records)) => self.changes(part, &records)?,
++        let taken = self.tail.take(wait, BATCH_ROWS)?;
++        let (changes, time) = match taken {
++            None => (Vec::new(), None),
++            Some((part, records)) => {
++                let times = records.iter().filter_map(|r| r.timestamp().to_millis());
++                let time = times.max().map(Timestamp::from_millis);
++                (self.changes(part, &records)?, time)
++            }
 +        };
 +        Ok(Commit {
 +            changes,
 +            position: Some(self.position()),
++            time,
 +            caught_up: self.tail.caught_up(),
 +            ended: false,
 +        })
@@ -1127,10 +1217,10 @@ index 0000000..7eb9583
 +}
 diff --git a/rust/crates/nql-kafka/src/lib.rs b/rust/crates/nql-kafka/src/lib.rs
 new file mode 100644
-index 0000000..cee3ae4
+index 0000000..444d582
 --- /dev/null
 +++ b/rust/crates/nql-kafka/src/lib.rs
-@@ -0,0 +1,169 @@
+@@ -0,0 +1,165 @@
 +//! Kafka topics: sources that are read and followed, and places results go.
 +//!
 +//! A location is `kafka://BROKER[,BROKER]/TOPIC`. A topic read as `json` or
@@ -1273,10 +1363,6 @@ index 0000000..cee3ae4
 +            )
 +            .option("name", "keeping: what names the replica; default nq.TOPIC")
 +            .option("partitions", "writing: of a topic that is made; default 1")
-+            .option(
-+                "atomic",
-+                "writing: false sends each record as it comes, not all in one transaction",
-+            )
 +            .writes()
 +    }
 +
@@ -1302,10 +1388,10 @@ index 0000000..cee3ae4
 +}
 diff --git a/rust/crates/nql-kafka/src/progress.rs b/rust/crates/nql-kafka/src/progress.rs
 new file mode 100644
-index 0000000..85b925a
+index 0000000..5f1f2cb
 --- /dev/null
 +++ b/rust/crates/nql-kafka/src/progress.rs
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,235 @@
 +//! Producing records, with transactions, and reading back what a topic holds.
 +
 +use std::collections::HashMap;
@@ -1356,7 +1442,13 @@ index 0000000..85b925a
 +    pub fn new(cluster: &Cluster, transaction: Option<&str>) -> Result<Sender> {
 +        // A transaction that starts as the last one ends is asked for again
 +        // after the backoff.
-+        let mut options = cluster.options(&[("linger.ms", "5"), ("retry.backoff.ms", "5")]);
++        // A whole value is one transaction, so it may take longer than the
++        // client's minute.
++        let mut options = cluster.options(&[
++            ("linger.ms", "5"),
++            ("retry.backoff.ms", "5"),
++            ("transaction.timeout.ms", "300000"),
++        ]);
 +        // Keys go to the partitions Java clients would put them in.
 +        options
 +            .set("partitioner", "murmur2_random")
@@ -1537,10 +1629,10 @@ index 0000000..85b925a
 +}
 diff --git a/rust/crates/nql-kafka/src/read.rs b/rust/crates/nql-kafka/src/read.rs
 new file mode 100644
-index 0000000..4f20304
+index 0000000..1b34830
 --- /dev/null
 +++ b/rust/crates/nql-kafka/src/read.rs
-@@ -0,0 +1,388 @@
+@@ -0,0 +1,394 @@
 +//! Opening a topic and reading it once.
 +
 +use std::collections::{BTreeMap, VecDeque};
@@ -1894,13 +1986,7 @@ index 0000000..4f20304
 +
 +/// The table the change events give, its rows in the order of their keys.
 +fn table(log: &TopicLog, events: &Envelopes, run: &Run) -> Result<Vec<Value>> {
-+    let key_of = |row: &Value| {
-+        let Value::Struct(fields) = row else {
-+            unreachable!("an event's row is a struct");
-+        };
-+        let values: Vec<&Value> = events.places.iter().map(|&at| &fields[at]).collect();
-+        Id::of(&values)
-+    };
++    let key_of = |row: &Value| events.key_of(row);
 +    let mut rows = BTreeMap::new();
 +    let mut decoder = Decoder::default();
 +    let mut scan = Scan::new(log, run)?;
@@ -1914,9 +2000,21 @@ index 0000000..4f20304
 +                Event::Row(RowChange::Insert(row)) => {
 +                    rows.insert(key_of(&row), row);
 +                }
-+                Event::Row(RowChange::Update { before, after }) => {
-+                    if let Some(before) = before {
-+                        rows.remove(&key_of(&before));
++                Event::Row(RowChange::Update {
++                    before,
++                    mut after,
++                    unchanged,
++                }) => {
++                    let key = before.as_ref().map(key_of);
++                    let old = rows.remove(&key.unwrap_or_else(|| key_of(&after)));
++                    // What was not sent is as the row had it.
++                    if let Value::Struct(fields) = &mut after {
++                        for place in unchanged {
++                            fields[place] = match &old {
++                                Some(Value::Struct(old)) => old[place].clone(),
++                                _ => Value::Error("not sent by the source".into()),
++                            };
++                        }
 +                    }
 +                    rows.insert(key_of(&after), after);
 +                }
@@ -1931,10 +2029,10 @@ index 0000000..4f20304
 +}
 diff --git a/rust/crates/nql-kafka/src/replica.rs b/rust/crates/nql-kafka/src/replica.rs
 new file mode 100644
-index 0000000..fdf63b4
+index 0000000..debd4b7
 --- /dev/null
 +++ b/rust/crates/nql-kafka/src/replica.rs
-@@ -0,0 +1,362 @@
+@@ -0,0 +1,411 @@
 +//! A value kept current in a topic, exactly once.
 +//!
 +//! Each change and the positions it brings the value up to are one transaction:
@@ -1945,6 +2043,10 @@ index 0000000..fdf63b4
 +//! Rows that only come are records of their own. A value that changes is an
 +//! upsert topic: one key per row, its latest value, a tombstone once the row is
 +//! gone. Since a change names only what changed, the rows are held in memory.
++//!
++//! A replica that starts again is given the whole value (`reset`): it writes
++//! the records that differ from what the topic holds, and of rows that only
++//! come, those after the last one it wrote.
 +
 +use std::collections::{BTreeMap, HashMap};
 +use std::sync::Arc;
@@ -2004,8 +2106,8 @@ index 0000000..fdf63b4
 +}
 +
 +pub(crate) enum Mode {
-+    /// Rows only come.
-+    Append,
++    /// Rows only come: the place of the last one written.
++    Append(Option<Id>),
 +    Upsert(Upsert),
 +    Changes(Encoder),
 +}
@@ -2067,6 +2169,13 @@ index 0000000..fdf63b4
 +            1 => parts.remove(0),
 +            _ => Value::List(parts),
 +        };
++        // A tuple, as a partition and an offset, is written as a list; of one
++        // part, as a group's key, as that part.
++        let key = match key {
++            Value::Struct(mut parts) if parts.len() == 1 => parts.remove(0),
++            Value::Struct(parts) => Value::List(parts),
++            one => one,
++        };
 +        to_json(&dynamic(), &key, Style::Compact).into_bytes()
 +    }
 +
@@ -2118,8 +2227,15 @@ index 0000000..fdf63b4
 +            ("type", Value::Text(type_syntax(&open.ty).into())),
 +            ("at", at.clone()),
 +        ];
-+        if let Mode::Changes(encoder) = &open.mode {
-+            stored.push(("next", Value::Int(encoder.next_number() as i64)));
++        match &open.mode {
++            Mode::Changes(encoder) => {
++                stored.push(("next", Value::Int(encoder.next_number() as i64)));
++            }
++            Mode::Append(Some(last)) => {
++                let hex: String = last.as_bytes().iter().map(|b| format!("{b:02x}")).collect();
++                stored.push(("last", Value::Text(hex.into())));
++            }
++            _ => {}
 +        }
 +        let stored = to_json(&dynamic(), &object(stored), Style::Compact);
 +        let (key, value) = (Some(name.as_bytes()), Some(stored.as_bytes()));
@@ -2154,22 +2270,68 @@ index 0000000..fdf63b4
 +        Ok(())
 +    }
 +
++    /// Writes a row that has come, and notes its place.
++    fn come(&mut self, place: Id, row: &Value, snapshot: bool) -> Result<()> {
++        let key = self.open().key.as_ref().map(|key| key.of(row));
++        self.record(key.as_deref(), None, Some(row), snapshot)?;
++        self.open().mode = Mode::Append(Some(place));
++        Ok(())
++    }
++
 +    /// Writes the rows a change brings, where rows only come.
 +    fn append(&mut self, change: &Change) -> Result<()> {
 +        let refused = || PackageError::new("kafka: rows that only come have changed");
 +        let Change::List(list) = change else {
 +            return Err(refused());
 +        };
-+        for (_, entry) in list.entries() {
-+            let Entry::Insert { value, .. } = entry else {
++        for (id, entry) in list.entries() {
++            let Entry::Insert { value, place } = entry else {
 +                return Err(refused());
 +            };
-+            let row = value.to_value();
-+            let key = self.open().key.as_ref().map(|key| key.of(&row));
-+            self.record(key.as_deref(), None, Some(&row), false)?;
++            let place = place.clone().unwrap_or_else(|| id.clone());
++            self.come(place, &value.to_value(), false)?;
 +        }
 +        Ok(())
 +    }
++
++    /// Writes the rows of the whole value that are not yet in the topic: those
++    /// after the last one written.
++    fn catch_up(&mut self, value: &Held) -> Result<()> {
++        let Held::List(rows) = value else {
++            return Err(PackageError::new("kafka: rows that only come are a list"));
++        };
++        let Mode::Append(last) = &self.open().mode else {
++            unreachable!("asked in this mode");
++        };
++        let last = last.clone();
++        let written = |place: &Id| last.as_ref().is_some_and(|last| place <= last);
++        // Rows up to the last written, but not that one: not the same rows.
++        let found = rows
++            .iter()
++            .any(|(_, place, _)| Some(&place) == last.as_ref());
++        if !found && rows.iter().any(|(_, place, _)| written(&place)) {
++            return Err(PackageError::new(format!(
++                "kafka: the rows are not those the replica '{}' was written from; \
++                 give another 'name'",
++                self.name
++            )));
++        }
++        for (_, place, row) in rows.iter() {
++            if !written(&place) {
++                self.come(place, &row.to_value(), true)?;
++            }
++        }
++        Ok(())
++    }
++}
++
++/// The place written in hexadecimal.
++fn place_of(hex: &Value) -> Option<Id> {
++    let Value::Text(hex) = hex else {
++        return None;
++    };
++    let bytes = (0..hex.len() / 2).map(|at| u8::from_str_radix(&hex[2 * at..2 * at + 2], 16));
++    Id::from_bytes(&bytes.collect::<std::result::Result<Vec<u8>, _>>().ok()?)
 +}
 +
 +impl Replica for TopicReplica {
@@ -2202,6 +2364,7 @@ index 0000000..fdf63b4
 +
 +        let mut at = None;
 +        let mut next = None;
++        let mut last = None;
 +        if let Some(stored) = &stored {
 +            let is = |name: &str, text: &str| matches!(stored.get(name), Some(Value::Text(t)) if &**t == text);
 +            if !is("topic", &self.topic) || !is("type", &type_syntax(&shape.ty)) {
@@ -2213,6 +2376,7 @@ index 0000000..fdf63b4
 +            }
 +            at = stored.get("at").cloned();
 +            next = stored.get("next").cloned();
++            last = stored.get("last").cloned();
 +        }
 +
 +        let mode = if changes {
@@ -2231,7 +2395,7 @@ index 0000000..fdf63b4
 +            }
 +            Mode::Changes(encoder)
 +        } else if append {
-+            Mode::Append
++            Mode::Append(last.and_then(|hex| place_of(&hex)))
 +        } else {
 +            Mode::Upsert(Upsert::default())
 +        };
@@ -2247,13 +2411,6 @@ index 0000000..fdf63b4
 +        Ok(at)
 +    }
 +
-+    fn resume(&mut self, value: &Held, _at: &Positions) -> Result<()> {
-+        if let Mode::Upsert(_) = self.open().mode {
-+            self.index(value)?;
-+        }
-+        Ok(())
-+    }
-+
 +    fn reset(&mut self, value: &Held, at: &Positions) -> Result<()> {
 +        self.transaction(at, |replica| match &mut replica.open().mode {
 +            Mode::Changes(encoder) => {
@@ -2261,17 +2418,7 @@ index 0000000..fdf63b4
 +                replica.lines(lines)
 +            }
 +            Mode::Upsert(_) => replica.replace(value),
-+            Mode::Append => {
-+                let Held::List(rows) = value else {
-+                    return Err(PackageError::new("kafka: rows that only come are a list"));
-+                };
-+                for row in rows.values() {
-+                    let row = row.to_value();
-+                    let key = replica.open().key.as_ref().map(|key| key.of(&row));
-+                    replica.record(key.as_deref(), None, Some(&row), true)?;
-+                }
-+                Ok(())
-+            }
++            Mode::Append(_) => replica.catch_up(value),
 +        })
 +    }
 +
@@ -2285,7 +2432,7 @@ index 0000000..fdf63b4
 +                replica.lines(lines)
 +            }
 +            Mode::Upsert(_) => change.map_or(Ok(()), |change| replica.upsert(change)),
-+            Mode::Append => change.map_or(Ok(()), |change| replica.append(change)),
++            Mode::Append(_) => change.map_or(Ok(()), |change| replica.append(change)),
 +        })
 +    }
 +
@@ -2551,10 +2698,10 @@ index 0000000..6f3946c
 +}
 diff --git a/rust/crates/nql-kafka/src/upsert.rs b/rust/crates/nql-kafka/src/upsert.rs
 new file mode 100644
-index 0000000..055bc1b
+index 0000000..8b823c4
 --- /dev/null
 +++ b/rust/crates/nql-kafka/src/upsert.rs
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,155 @@
 +//! The rows an upsert topic holds: which record each is, and what a change
 +//! writes.
 +
@@ -2620,10 +2767,14 @@ index 0000000..055bc1b
 +        let mut old = contents(&self.cluster, &self.topic)?;
 +        for (key, row) in self.index(value)? {
 +            let held = old.remove(&key);
-+            let same = self.format == Format::Json && {
-+                let row = to_json(&self.open().row, &row, Style::Compact);
-+                held.as_deref() == Some(row.as_bytes())
-+            };
++            let json = to_json(&self.open().row, &row, Style::Compact);
++            let same = held.is_some_and(|held| match self.format {
++                Format::Debezium => {
++                    let after = format!("\"after\":{json},\"op\":");
++                    String::from_utf8_lossy(&held).contains(&after)
++                }
++                _ => held == json.as_bytes(),
++            });
 +            if !same {
 +                self.record(Some(&key), None, Some(&row), true)?;
 +            }
@@ -2642,9 +2793,10 @@ index 0000000..055bc1b
 +        let Mode::Upsert(upsert) = &mut open.mode else {
 +            unreachable!("asked in this mode");
 +        };
-+        let old = upsert.value.take().ok_or_else(|| {
-+            PackageError::new("kafka: the rows are not held: 'resume' was not called")
-+        })?;
++        let old = upsert
++            .value
++            .take()
++            .ok_or_else(|| PackageError::new("kafka: a change before the value"))?;
 +        let new = apply(&old, change).map_err(|e| PackageError::new(e.to_string()))?;
 +        let entries = match change {
 +            Change::List(list) if open.list => list.entries(),
@@ -2707,10 +2859,10 @@ index 0000000..055bc1b
 +}
 diff --git a/rust/crates/nql-kafka/src/write.rs b/rust/crates/nql-kafka/src/write.rs
 new file mode 100644
-index 0000000..65bfc9d
+index 0000000..2e758bb
 --- /dev/null
 +++ b/rust/crates/nql-kafka/src/write.rs
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,168 @@
 +//! A query's result written to a topic: each row one record.
 +
 +use std::collections::BTreeMap;
@@ -2733,7 +2885,6 @@ index 0000000..65bfc9d
 +    format: Option<Format>,
 +    key: Option<Fields>,
 +    partitions: Option<i32>,
-+    atomic: Option<bool>,
 +    #[serde(flatten)]
 +    unknown: BTreeMap<String, serde_json::Value>,
 +}
@@ -2791,7 +2942,6 @@ index 0000000..65bfc9d
 +    topic: String,
 +    key: Option<Vec<String>>,
 +    partitions: i32,
-+    atomic: bool,
 +    open: Option<Open>,
 +}
 +
@@ -2819,7 +2969,6 @@ index 0000000..65bfc9d
 +            topic,
 +            key: options.key.map(Fields::names),
 +            partitions: options.partitions.unwrap_or(1),
-+            atomic: options.atomic.unwrap_or(true),
 +            open: None,
 +        })
 +    }
@@ -2837,7 +2986,7 @@ index 0000000..65bfc9d
 +        self.cluster
 +            .ensure_topic(&self.topic, self.partitions, false)?;
 +        let id = format!("nq-write.{}.{}", std::process::id(), unique());
-+        let sender = Sender::new(&self.cluster, self.atomic.then_some(id.as_str()))?;
++        let sender = Sender::new(&self.cluster, Some(id.as_str()))?;
 +        sender.begin()?;
 +        self.open = Some(Open {
 +            sender,
@@ -3064,10 +3213,10 @@ index 0000000..5763ce4
 +}
 diff --git a/rust/crates/nql-kafka/tests/debezium.rs b/rust/crates/nql-kafka/tests/debezium.rs
 new file mode 100644
-index 0000000..af929c5
+index 0000000..392ab74
 --- /dev/null
 +++ b/rust/crates/nql-kafka/tests/debezium.rs
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,172 @@
 +mod common;
 +
 +use common::*;
@@ -3186,12 +3335,66 @@ index 0000000..af929c5
 +        _ => payload,
 +    })
 +}
++
++/// Events sent twice, or whose first a compaction has dropped.
++#[test]
++fn events_that_repeat_or_are_missing() {
++    let Some(brokers) = brokers() else { return };
++    let topic = create(&brokers, "again", 1);
++    let events = [
++        // Only a row's last event is left, an update.
++        event("null", &json(1, "ann", "null"), "u"),
++        event("null", &json(2, "bob", "null"), "c"),
++        event("null", &json(2, "bob", "null"), "c"),
++        // A delete of a row whose insert is gone.
++        event(&json(3, "cy", "null"), "null", "d"),
++        // Not sent, and no old row: as it was.
++        event(
++            "null",
++            &json(2, "bo", "\"__debezium_unavailable_value\""),
++            "u",
++        ),
++    ];
++    let records = events.iter().map(|value| Sent {
++        value: value.as_deref(),
++        ..sent(0, "")
++    });
++    produce(&brokers, &topic, records);
++    let options = Options::new()
++        .with("format", "debezium")
++        .with("type", ROW)
++        .with("key", "id");
++    let source = source(&brokers, &topic, options);
++    assert_eq!(read(&source), [row(1, "ann", None), row(2, "bo", None)]);
++
++    let mut commits = follow(&source, None);
++    let mut changes = Vec::new();
++    loop {
++        let commit = commits.next(NOW).unwrap();
++        assert!(commit.time.is_some() || commit.changes.is_empty());
++        for (_, change) in commit.changes {
++            let TableChange::Rows(rows) = change else {
++                panic!("{change:?}");
++            };
++            changes.extend(rows);
++        }
++        if commit.caught_up {
++            break;
++        }
++    }
++    let [RowChange::Insert(_), RowChange::Insert(_), RowChange::Update { .. }, RowChange::Update { unchanged, .. }] =
++        &changes[..]
++    else {
++        panic!("{changes:?}");
++    };
++    assert_eq!(unchanged, &[2]);
++}
 diff --git a/rust/crates/nql-kafka/tests/replica.rs b/rust/crates/nql-kafka/tests/replica.rs
 new file mode 100644
-index 0000000..6239f67
+index 0000000..4e8b823
 --- /dev/null
 +++ b/rust/crates/nql-kafka/tests/replica.rs
-@@ -0,0 +1,301 @@
+@@ -0,0 +1,343 @@
 +mod common;
 +
 +use std::collections::BTreeMap;
@@ -3266,6 +3469,15 @@ index 0000000..6239f67
 +    replica.apply(change.as_ref(), &at(k + 1)).unwrap();
 +}
 +
++fn records(brokers: &str, topic: &str) -> usize {
++    read(&source(
++        brokers,
++        topic,
++        Options::new().with("format", "text"),
++    ))
++    .len()
++}
++
 +/// What compaction would leave of a topic of one partition.
 +fn compacted(brokers: &str, topic: &str) -> BTreeMap<String, String> {
 +    let options = Options::new().with("format", "text").with("record", true);
@@ -3328,7 +3540,10 @@ index 0000000..6239f67
 +    let error = first.apply(change.as_ref(), &at(31)).unwrap_err();
 +    assert!(error.0.contains("another writer"), "{error}");
 +    assert_eq!(compacted(&brokers, &topic), expected(30));
-+    second.resume(&value(30), &positions).unwrap();
++    // The whole value again writes nothing the topic holds already.
++    let count = records(&brokers, &topic);
++    second.reset(&value(30), &positions).unwrap();
++    assert_eq!(records(&brokers, &topic), count);
 +    advance(&mut *second, 30);
 +    assert_eq!(compacted(&brokers, &topic), expected(31));
 +
@@ -3389,7 +3604,7 @@ index 0000000..6239f67
 +        eprintln!("killed {wait} ms after its first commit, at step {k}");
 +        // Records and positions agree.
 +        assert_eq!(compacted(&brokers, &topic), expected(k));
-+        replica.resume(&value(k), &at(k)).unwrap();
++        replica.reset(&value(k), &at(k)).unwrap();
 +        for k in k..k + 10 {
 +            advance(&mut *replica, k);
 +        }
@@ -3423,6 +3638,8 @@ index 0000000..6239f67
 +    assert_eq!(Value::List(written), rows(5).to_value());
 +    let mut again = keep(&brokers, &topic, "json");
 +    assert_eq!(step_of(&again.begin(&only_come).unwrap().unwrap()), 5);
++    // Rows that are there already are not written again.
++    again.reset(&rows(5), &at(5)).unwrap();
 +    let change = diff(&rows(5), &rows(6));
 +    again.apply(change.as_ref(), &at(6)).unwrap();
 +    let written = read(&source(&brokers, &topic, Options::new()));
@@ -3437,6 +3654,7 @@ index 0000000..6239f67
 +    replica.finish().unwrap();
 +    let mut replica = keep(&brokers, &log, "changes");
 +    assert_eq!(step_of(&replica.begin(&shape()).unwrap().unwrap()), 1);
++    replica.reset(&value(1), &at(1)).unwrap();
 +    advance(&mut *replica, 1);
 +    let options = Options::new().with("format", "text");
 +    let lines: String = read(&source(&brokers, &log, options))
@@ -3492,6 +3710,33 @@ index 0000000..6239f67
 +        held.keys().collect::<Vec<_>>(),
 +        ["{\"id\":0}", "{\"id\":1}", "{\"id\":2}"]
 +    );
++}
++
++/// Without a field that names a row, the row's id is its record's key.
++#[test]
++fn ids_are_record_keys() {
++    let Some(brokers) = brokers() else { return };
++    let topic = unique("ids");
++    let ty = list_type();
++    let item = nql::types::ty::element_of(&ty);
++    let text = |t: &str| Id::of_value(&Value::Text(t.into()));
++    let ids = [
++        Id::tuple(&[text("a")]),
++        Id::tuple(&[text("b"), Id::of_value(&Value::Int(2))]),
++    ];
++    let held = Held::List(Rows::from_keyed(
++        ids.map(|id| (id.clone(), id, Held::new(row(1, 0), item))),
++    ));
++    let mut replica = keep(&brokers, &topic, "json");
++    let unnamed = Shape {
++        ty: ty.clone(),
++        key: None,
++        grows: false,
++    };
++    replica.begin(&unnamed).unwrap();
++    replica.reset(&held, &at(0)).unwrap();
++    let held = compacted(&brokers, &topic);
++    assert_eq!(held.keys().collect::<Vec<_>>(), ["\"a\"", "[\"b\",2]"]);
 +}
 diff --git a/rust/crates/nql-kafka/tests/source.rs b/rust/crates/nql-kafka/tests/source.rs
 new file mode 100644
@@ -3763,72 +4008,3 @@ index 0000000..3414d37
 +    let missing = open(Options::at(&format!("kafka://{brokers}/no-such-topic")));
 +    assert!(missing.err().unwrap().0.contains("no topic"));
 +}
-diff --git a/rust/crates/nql/src/change/key.rs b/rust/crates/nql/src/change/key.rs
-index af66f96..64d3461 100644
---- a/rust/crates/nql/src/change/key.rs
-+++ b/rust/crates/nql/src/change/key.rs
-@@ -93,6 +93,17 @@ impl Key {
-         Key(out.into())
-     }
- 
-+    /// One component that holds the components of `parts`, as a struct's: keys
-+    /// of tuples order by their parts.
-+    pub fn tuple(parts: &[Key]) -> Key {
-+        let mut out = vec![STRUCT];
-+        for part in parts {
-+            out.extend_from_slice(&part.0);
-+        }
-+        out.push(END);
-+        Key(out.into())
-+    }
-+
-     /// This key's components, then `other`'s.
-     pub fn join(&self, other: &Key) -> Key {
-         Key([&*self.0, &*other.0].concat().into())
-diff --git a/rust/crates/nql/src/change/tests/keys.rs b/rust/crates/nql/src/change/tests/keys.rs
-index 1d5c5cb..3413bf1 100644
---- a/rust/crates/nql/src/change/tests/keys.rs
-+++ b/rust/crates/nql/src/change/tests/keys.rs
-@@ -260,3 +260,14 @@ impl FromIndex for Value {
-         }
-     }
- }
-+
-+#[test]
-+fn a_tuple_is_the_component_of_a_struct() {
-+    let tuple =
-+        |a: i64, b: i64| Key::tuple(&[Key::index(a as usize), Key::of_value(&Value::Int(b))]);
-+    let fields = Value::Struct(vec![Value::Int(1), Value::Int(300)]);
-+    assert_eq!(tuple(1, 300), Key::of_value(&fields));
-+    assert_eq!(tuple(1, 300).len(), 1);
-+    assert!(tuple(0, 9000) < tuple(1, 0));
-+    assert!(tuple(1, 255) < tuple(1, 256));
-+}
-diff --git a/rust/crates/nql/src/package/replica.rs b/rust/crates/nql/src/package/replica.rs
-index 968055a..fdf590d 100644
---- a/rust/crates/nql/src/package/replica.rs
-+++ b/rust/crates/nql/src/package/replica.rs
-@@ -22,14 +22,21 @@ pub struct Shape {
-     pub grows: bool,
- }
- 
--/// Where a value that changes is kept. `begin`, then `reset` and `apply`, then
--/// `finish`.
-+/// Where a value that changes is kept. `begin`, then `resume` or `reset`, then
-+/// `apply`, then `finish`.
- pub trait Replica: Send {
-     /// What it already holds, by the positions of its last commit; None:
-     /// nothing to go on from. An error where it cannot take a value of this
-     /// shape, or its changes, before anything runs.
-     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>>;
- 
-+    /// The value as the replica holds it at the positions `begin` gave: called
-+    /// before `apply` where `begin` gave positions, once the logs are read up to
-+    /// there. For a replica that needs the whole rows to apply a change.
-+    fn resume(&mut self, _value: &Held, _at: &Positions) -> Result<()> {
-+        Ok(())
-+    }
-+
-     /// The whole value anew.
-     fn reset(&mut self, value: &Held, at: &Positions) -> Result<()>;
- 

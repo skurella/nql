@@ -6,10 +6,13 @@
 use std::collections::BTreeSet;
 
 use super::ordered::{changed_ids, Failures};
-use super::{entry, extend, listed, navigate, rows, way, At, Forward, Look, Rule, Updated, When};
+use super::{
+    entry, extend, idle, listed, navigate, rows, way, At, Forward, Look, Rule, Updated, When,
+};
 use crate::change::{diff, Change, Entry, Held, Key, Step};
 use crate::exec::first_error;
-use crate::maintain::tables::{path_key, Kept, Table};
+use crate::maintain::motion::{erring, per_row, Inside, ListMotion, Motion};
+use crate::maintain::tables::{path_key, Kept, Saved, Table};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::ty::{strip, NqlType};
 use crate::types::value::Value;
@@ -74,6 +77,13 @@ pub(super) struct Distinct {
     order: Table<Key>,
     /// By where the occurrence is.
     errors: Failures,
+    /// Each element is kept once, and its occurrences dropped after each step.
+    compact: bool,
+    /// The row's path and the element: the first place and the value there,
+    /// where `compact`.
+    firsts: Table<(Key, Held)>,
+    /// A row's elements are not touched after its step.
+    idle: bool,
 }
 
 impl Distinct {
@@ -86,6 +96,9 @@ impl Distinct {
             occurrences: Table::default(),
             order: Table::default(),
             errors: Failures::default(),
+            compact: false,
+            firsts: Table::default(),
+            idle: false,
         }
     }
 
@@ -94,7 +107,28 @@ impl Distinct {
         look.get(self.inputs[side], &element, when).to_value()
     }
 
-    /// The first occurrence of the element: where it is, its side and its id.
+    /// Where the element first is; None where it is not there.
+    fn first_place(&self, at: At, element: &Key, when: When) -> Option<Key> {
+        let kept = self.first(at, element, when).map(|(place, ..)| place);
+        let stored = self.firsts.get(when, &path_key(at.row).join(element));
+        kept.into_iter().chain(stored.map(|(place, _)| place)).min()
+    }
+
+    /// Keeps the value of the element where its first occurrence is a new one.
+    fn note_first(&self, at: At, element: &Key, look: &Look) {
+        let Some((place, side, id)) = self.first(at, element, When::After) else {
+            return;
+        };
+        let path = path_key(at.row).join(element);
+        let stored = self.firsts.get(When::After, &path);
+        if stored.is_none_or(|(first, _)| place < first) {
+            let value = self.element_of(at, side, &id, look, When::After);
+            let value = Held::new(value, &self.element);
+            self.firsts.insert(path, (place, value));
+        }
+    }
+
+    /// The first occurrence among those kept: where it is, its side and its id.
     fn first(&self, at: At, element: &Key, when: When) -> Option<(Key, usize, Key)> {
         let prefix = path_key(at.row).join(element);
         let (key, id) = self.occurrences.first_under(when, &prefix)?;
@@ -104,6 +138,10 @@ impl Distinct {
     }
 
     fn element(&self, at: At, element: &Key, look: &Look, when: When) -> Held {
+        if self.compact {
+            let stored = self.firsts.get(when, &path_key(at.row).join(element));
+            return stored.expect("a first occurrence").1;
+        }
         let (_, side, id) = self.first(at, element, when).expect("an occurrence");
         Held::new(self.element_of(at, side, &id, look, when), &self.element)
     }
@@ -123,6 +161,55 @@ impl Distinct {
 }
 
 impl Rule for Distinct {
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.depth, &|row| {
+            let lists: Vec<ListMotion> = row.iter().map(|input| input.rows()).collect();
+            let changes = lists.iter().any(|list| list.element.changes());
+            let goes = lists.iter().any(|list| list.go);
+            let comes = lists.iter().any(ListMotion::comes);
+            let moves = lists.iter().any(|list| list.moves);
+            // What the first list gains is before all of the second.
+            let (first, rest) = lists.split_first().expect("a list");
+            let between = !rest.is_empty() && first.comes();
+            let moved = moves || goes || changes || between || first.anywhere;
+            let list = ListMotion {
+                end: lists.iter().any(|list| list.end),
+                anywhere: between || changes || lists.iter().any(|list| list.anywhere),
+                go: goes || changes,
+                moves: moved || lists.iter().any(|list| list.anywhere),
+                element: Box::new(Motion::shaped(&self.element, comes && moved)),
+            };
+            let mut kept = erring(list, row);
+            kept.replaced |= row.iter().any(|input| input.replaced);
+            kept
+        }))
+    }
+
+    fn needs(&self, inputs: &[&Motion], _needed: bool) -> Vec<bool> {
+        vec![!self.compact; inputs.len()]
+    }
+
+    fn settle(&mut self, inputs: &[&Motion], needed: bool) {
+        let disturbed = inputs.iter().any(|input| input.disturbs(self.depth));
+        self.compact = !needed && !disturbed;
+        self.idle = idle(inputs, self.depth, needed);
+        self.errors.least = !disturbed;
+    }
+
+    fn end(&self) {
+        if self.compact {
+            self.occurrences.clear();
+            self.order.clear();
+            if self.idle {
+                self.firsts.clear();
+            }
+        }
+    }
+
+    fn kept(&self) -> Kept {
+        self.occurrences.kept() + self.order.kept() + self.firsts.kept() + self.errors.kept()
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }
@@ -143,15 +230,17 @@ impl Rule for Distinct {
         true
     }
 
-    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
         vec![
-            ("occurrences", Kept::Keys(&self.occurrences)),
-            ("order", Kept::Keys(&self.order)),
-            ("errors", self.errors.kept()),
+            ("occurrences", Saved::Keys(&self.occurrences)),
+            ("order", Saved::Keys(&self.order)),
+            ("errors", self.errors.saved()),
+            ("firsts", Saved::Helds(&self.firsts)),
         ]
     }
 
     fn begin(&self) {
+        self.firsts.begin();
         self.occurrences.begin();
         self.order.begin();
         self.errors.begin();
@@ -201,7 +290,7 @@ impl Rule for Distinct {
 
     fn place(&self, at: At, rest: &[Step], id: &Key, look: &Look, when: When) -> Option<Key> {
         if rest.is_empty() {
-            return self.first(at, id, when).map(|(place, ..)| place);
+            return self.first_place(at, id, when);
         }
         match self.part(at, rest, look, when) {
             Held::List(rows) => rows.place(id),
@@ -220,9 +309,11 @@ impl Rule for Distinct {
             }
         }
         for element in elements {
-            let (place, ..) = self
-                .first(at, &element, When::After)
-                .expect("an occurrence");
+            if self.compact {
+                self.note_first(at, &element, look);
+            }
+            let place = self.first_place(at, &element, When::After);
+            let place = place.expect("an occurrence");
             self.order.insert(prefix.join(&place), element);
         }
         look.row(self, at, When::After)
@@ -261,11 +352,18 @@ impl Rule for Distinct {
             }
         }
 
+        // The values of elements with a new first occurrence.
+        if self.compact {
+            for element in &touched {
+                self.note_first(at, element, look);
+            }
+        }
+
         // An element whose first occurrence is another moves, comes or goes.
         let moved: Vec<(&Key, Option<Key>, Option<Key>)> = touched
             .iter()
             .filter_map(|element| {
-                let place = |when| self.first(at, element, when).map(|(place, ..)| place);
+                let place = |when| self.first_place(at, element, when);
                 let (was, is) = (place(When::Before), place(When::After));
                 (was != is).then_some((element, was, is))
             })
@@ -288,6 +386,7 @@ impl Rule for Distinct {
     fn remove(&self, at: At, _look: &Look) {
         self.occurrences.remove_under(&path_key(at.row));
         self.order.remove_under(&path_key(at.row));
+        self.firsts.remove_under(&path_key(at.row));
         self.errors.remove(at);
     }
 
@@ -309,6 +408,7 @@ pub(super) struct UnionAll {
     inputs: Vec<NodeId>,
     /// The row's path and the element's place: its id on its side.
     order: Table<Key>,
+    idle: bool,
 }
 
 impl UnionAll {
@@ -318,11 +418,51 @@ impl UnionAll {
             depth,
             inputs,
             order: Table::default(),
+            idle: false,
         }
     }
 }
 
 impl Rule for UnionAll {
+    /// The second list's elements are after all of the first's.
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.depth, &|row| {
+            let (a, b) = (row[0].rows(), row[1].rows());
+            let list = ListMotion {
+                end: b.end && !a.comes(),
+                anywhere: a.comes() || b.anywhere,
+                go: a.go || b.go,
+                moves: a.moves || b.moves,
+                element: Box::new(a.element.or(&b.element)),
+            };
+            Motion {
+                replaced: row.iter().any(|input| input.replaced),
+                fails: row.iter().any(|input| input.fails),
+                inside: Inside::List(list),
+            }
+        }))
+    }
+
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        let disturbed = inputs.iter().any(|input| input.disturbs(self.depth));
+        vec![needed || disturbed; inputs.len()]
+    }
+
+    fn settle(&mut self, inputs: &[&Motion], needed: bool) {
+        let disturbed = inputs.iter().any(|input| input.disturbs(self.depth));
+        self.idle = !needed && !disturbed;
+    }
+
+    fn end(&self) {
+        if self.idle {
+            self.order.clear();
+        }
+    }
+
+    fn kept(&self) -> Kept {
+        self.order.kept()
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }
@@ -343,8 +483,8 @@ impl Rule for UnionAll {
         true
     }
 
-    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
-        vec![("order", Kept::Keys(&self.order))]
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        vec![("order", Saved::Keys(&self.order))]
     }
 
     fn begin(&self) {

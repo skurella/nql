@@ -13,10 +13,12 @@ use std::collections::{BTreeSet, HashMap};
 use super::{absence, entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{diff, Change, Entry, Held, Key, Step};
 use crate::exec::read::missing;
-use crate::maintain::tables::{path_key, Kept, Table};
+use crate::maintain::motion::{spread, Inside, ListMotion, Motion};
+use crate::maintain::tables::{path_key, Kept, Saved, Table};
 use crate::plan::node::{MatchRows, NodeId, NodeKind, Plan};
 use crate::types::decimal::Decimal;
 use crate::types::time::Timestamp;
+use crate::types::ty::{strip, NqlType};
 use crate::types::value::Value;
 
 /// One key of one row.
@@ -95,6 +97,8 @@ pub(super) struct Matched {
     /// The target, then its keys.
     outer: Vec<NodeId>,
     kind: MatchRows,
+    /// The type of the node at one donor row.
+    element: NqlType,
     /// Row, key and place: the target row's id and place.
     target: Table<(Key, Key)>,
     /// Row and place, for a filter: a target row with an error in a key.
@@ -130,6 +134,7 @@ impl Matched {
             inputs,
             outer,
             kind: rows.clone(),
+            element: strip(plan.ty(node), *depth).clone(),
             target: Table::default(),
             errors: Table::default(),
             donors: Table::default(),
@@ -304,6 +309,55 @@ impl Matched {
 }
 
 impl Rule for Matched {
+    /// Rows of the output are the donor's, each with the target rows of its
+    /// key, which come, go and change as those do and as keys change.
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        if !inputs.iter().any(|input| input.changes()) {
+            return None;
+        }
+        let keys = self.inputs.len();
+        let (donor, target) = (inputs[0], inputs[keys]);
+        let mut under = target.clone();
+        for _ in 0..self.zip_depth {
+            under = *under.rows().element;
+        }
+        let rows = under.rows();
+        // Another target row, or none, can come to answer a donor's key.
+        let rekeyed = inputs[1..keys].iter().any(|key| key.stirs(self.depth))
+            || inputs[keys + 1..]
+                .iter()
+                .any(|key| key.disturbs(self.zip_depth));
+        let leaf = match &self.kind {
+            MatchRows::First(_) => Motion::anything(&self.element),
+            _ => Motion {
+                replaced: under.replaced || rekeyed,
+                fails: self.filters() && (rekeyed || donor.changes() || target.changes()),
+                inside: Inside::List(ListMotion {
+                    anywhere: rows.anywhere || rekeyed,
+                    go: rows.go || rekeyed,
+                    ..rows
+                }),
+            },
+        };
+        Some(spread(donor, self.depth, &leaf))
+    }
+
+    /// The donor's rows and keys are read where the target changes under them;
+    /// the target's where a donor row can come, and where a target row changes.
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        let keys = self.inputs.len();
+        let (donor, target) = (inputs[0], inputs[keys]);
+        let touched = target.stirs(self.zip_depth) || donor.disturbs(self.depth);
+        let comes = donor.changes() || target.disturbs(self.zip_depth);
+        (0..inputs.len())
+            .map(|at| needed || if at < keys { touched } else { comes })
+            .collect()
+    }
+
+    fn kept(&self) -> Kept {
+        self.target.kept() + self.errors.kept() + self.donors.kept() + self.keyless.kept()
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }
@@ -320,12 +374,12 @@ impl Rule for Matched {
         true
     }
 
-    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
         vec![
-            ("target", Kept::Pairs(&self.target)),
-            ("errors", Kept::Keys(&self.errors)),
-            ("donors", Kept::Marks(&self.donors)),
-            ("keyless", Kept::Flags(&self.keyless)),
+            ("target", Saved::Pairs(&self.target)),
+            ("errors", Saved::Keys(&self.errors)),
+            ("donors", Saved::Marks(&self.donors)),
+            ("keyless", Saved::Flags(&self.keyless)),
         ]
     }
 

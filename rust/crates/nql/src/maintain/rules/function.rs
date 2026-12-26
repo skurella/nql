@@ -3,6 +3,7 @@
 use super::{At, Look, Rule, Updated, When};
 use crate::change::{Change, Held};
 use crate::exec::attempt;
+use crate::maintain::motion::{per_row, Motion};
 use crate::plan::functions::ScalarSignature;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::ty::{list_depth, strip, NqlType};
@@ -35,6 +36,18 @@ impl Function {
 }
 
 impl Rule for Function {
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.depth, &|row| {
+            let changes = row.iter().any(|argument| argument.changes());
+            Motion::shaped(&self.element, changes)
+        }))
+    }
+
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        let stirs = inputs.iter().any(|input| input.stirs(self.depth));
+        vec![needed || stirs; inputs.len()]
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }

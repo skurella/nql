@@ -1,0 +1,1319 @@
+diff --git a/rust/crates/nq/src/explain.rs b/rust/crates/nq/src/explain.rs
+index fb5b3e0..eb1e62d 100644
+--- a/rust/crates/nq/src/explain.rs
++++ b/rust/crates/nq/src/explain.rs
+@@ -1,6 +1,8 @@
+ //! `nq explain`: what each source is asked, and what is done in memory.
+ 
+-use nql::session::{Prepared, Step};
++use nql::maintain::Gives;
++use nql::package::Names;
++use nql::session::{Grows, Prepared, Standing, Step};
+ use nql::syntax::span::Span;
+ use unicode_width::UnicodeWidthStr;
+ 
+@@ -62,3 +64,80 @@ pub fn explain(prepared: &Prepared, query: &str, paint: Paint) -> String {
+     }
+     out
+ }
++
++/// `explain --follow`: what following gives, keeps and computes again, and
++/// what it does with each source.
++pub fn follow(standing: &Standing, query: &str, paint: Paint) -> String {
++    let gives = match standing.gives {
++        Gives::RowsCome => "rows that only come",
++        Gives::RowsChange => "rows that come, change and go",
++        Gives::Value => "one value that changes",
++    };
++    let mut lines: Vec<(&str, String)> = vec![("gives", gives.to_string())];
++
++    // The worst first.
++    let mut keeps: Vec<(u8, String, String)> = standing
++        .keeps
++        .iter()
++        .map(|keeps| {
++            let (rank, grows) = match &keeps.grows {
++                Grows::WithInput => (0, "grows with the input".to_string()),
++                Grows::WithNumberOf(of) => {
++                    let of = text(query, *of);
++                    (1, format!("grows with the number of `{of}`"))
++                }
++                Grows::Bounded(None) => (2, "bounded".to_string()),
++                Grows::Bounded(Some(1)) => (2, "bounded: one entry".to_string()),
++                Grows::Bounded(Some(n)) => (2, format!("bounded: {n} entries")),
++            };
++            let mut what = keeps.what.to_string();
++            if keeps.span.is_some() {
++                what = format!("{what}, for {}", text(query, keeps.span));
++            }
++            (rank, grows, what)
++        })
++        .collect();
++    keeps.sort();
++    if keeps.is_empty() {
++        lines.push(("keeps", "nothing".to_string()));
++    }
++    let width = keeps.iter().map(|k| k.1.width()).max().unwrap_or(0);
++    for (index, (_, grows, what)) in keeps.into_iter().enumerate() {
++        let pad = " ".repeat(width - grows.width());
++        let verb = if index == 0 { "keeps" } else { "" };
++        lines.push((verb, format!("{grows}{pad}  {what}")));
++    }
++    for (index, span) in standing.again.iter().enumerate() {
++        let verb = if index == 0 { "computes again" } else { "" };
++        lines.push((verb, text(query, Some(*span))));
++    }
++    for source in &standing.sources {
++        let rows = match source.keeps_rows {
++            true => "its rows are kept",
++            false => "no rows are kept",
++        };
++        let how = match &source.follows {
++            None => format!("{}, read once", source.name),
++            Some(names) => {
++                let by = match names {
++                    Names::Given if source.grows => "as rows are appended".to_string(),
++                    Names::Given => "by the ids its log gives".to_string(),
++                    Names::Fields(fields) => format!("by its key {}", fields.join(", ")),
++                    Names::Whole => "by whole rows".to_string(),
++                };
++                format!("{} {by}; {rows}", source.name)
++            }
++        };
++        lines.push(("follows", how));
++    }
++
++    let width = lines.iter().map(|l| l.0.width()).max().unwrap_or(0);
++    let mut out = String::new();
++    for (verb, rest) in lines {
++        let pad = " ".repeat(width - verb.width());
++        let line = format!("{}{pad}  {rest}", paint.bold(verb));
++        out.push_str(line.trim_end());
++        out.push('\n');
++    }
++    out
++}
+diff --git a/rust/crates/nq/src/follow.rs b/rust/crates/nq/src/follow.rs
+index fad4241..912f682 100644
+--- a/rust/crates/nq/src/follow.rs
++++ b/rust/crates/nq/src/follow.rs
+@@ -66,10 +66,9 @@ pub fn follow(
+         args.format,
+         None | Some(Format::Ndjson | Format::Raw | Format::Json)
+     );
+-    if rows && prepared.rows_only_come() {
++    if rows && !workspace.other_feeds && prepared.rows_only_come() {
+         let format = args.format.unwrap_or(Format::Ndjson);
+-        let mut following = prepared.follow_changes(run.clone())?;
+-        return match output::print_followed(prepared, &mut following, format, paint) {
++        return match output::print(&workspace.session, prepared, format, paint, run) {
+             // Ctrl-C is how following ends.
+             Err(_) if run.is_cancelled() => Ok(()),
+             other => other,
+diff --git a/rust/crates/nq/src/keep.rs b/rust/crates/nq/src/keep.rs
+index eb9fac7..52abdd4 100644
+--- a/rust/crates/nq/src/keep.rs
++++ b/rust/crates/nq/src/keep.rs
+@@ -5,7 +5,7 @@ use std::io::Write;
+ use std::sync::Arc;
+ use std::time::Duration;
+ 
+-use nql::change::{Change, Held};
++use nql::change::{Change, Entry, Held};
+ use nql::package::{Options, Package, PackageError, Replica, Rewritten, Run, Shape, Written};
+ use nql::session::{Moved, Prepared};
+ use nql::types::value::{Object, Value};
+@@ -188,16 +188,16 @@ pub fn keep(
+         }
+         Ok(())
+     };
+-    let up_to_date = |value: Option<Held>| {
++    let up_to_date = |rows: Option<usize>| {
+         let Some(view) = view else {
+             return;
+         };
+-        say(match value {
+-            Some(Held::List(rows)) => {
+-                let s = if rows.len() == 1 { "" } else { "s" };
+-                format!("{view}: {} row{s}, up to date", counted(rows.len()))
++        say(match rows {
++            Some(rows) => {
++                let s = if rows == 1 { "" } else { "s" };
++                format!("{view}: {} row{s}, up to date", counted(rows))
+             }
+-            _ => format!("{view}: up to date"),
++            None => format!("{view}: up to date"),
+         });
+     };
+ 
+@@ -214,7 +214,10 @@ pub fn keep(
+             positions: Some(Value::Object(Arc::new(Object::from_pairs::<&str>([])))),
+             ..Moved::default()
+         })?;
+-        up_to_date(Some(value));
++        up_to_date(match value {
++            Held::List(rows) => Some(rows.len()),
++            _ => None,
++        });
+         return done(keeper);
+     }
+ 
+@@ -222,6 +225,8 @@ pub fn keep(
+     keeper.begin(following.shape())?;
+     let mut said = Said::default();
+     let (mut started, mut told) = (false, false);
++    // The rows of a result that is a list, counted from its changes.
++    let mut rows = None;
+     loop {
+         let moved = match following.next(WAIT) {
+             Ok(moved) => moved,
+@@ -241,11 +246,14 @@ pub fn keep(
+             Some(None) => told = false,
+             None => {}
+         }
++        if let Some(change) = &moved.change {
++            rows = count(rows, change);
++        }
+         if keeper.take(&moved)? {
+             following.stored();
+         }
+         if started && moved.caught_up && !told && said.0.is_none() {
+-            up_to_date(view.and_then(|_| following.value()));
++            up_to_date(rows);
+             told = true;
+         }
+         if moved.ended || (once && started && moved.caught_up) {
+@@ -255,3 +263,20 @@ pub fn keep(
+     done(keeper)?;
+     said.outcome()
+ }
++
++/// How many rows a list of `rows` has after `change`; None for no list.
++fn count(rows: Option<usize>, change: &Change) -> Option<usize> {
++    match change {
++        Change::Set(Held::List(all)) => Some(all.len()),
++        Change::List(list) => {
++            let entries = list.entries().iter();
++            let count = entries.fold(rows?, |count, (_, entry)| match entry {
++                Entry::Insert { .. } => count + 1,
++                Entry::Remove => count - 1,
++                Entry::Update { .. } => count,
++            });
++            Some(count)
++        }
++        _ => None,
++    }
++}
+diff --git a/rust/crates/nq/src/main.rs b/rust/crates/nq/src/main.rs
+index 0f1e762..86228d6 100644
+--- a/rust/crates/nq/src/main.rs
++++ b/rust/crates/nq/src/main.rs
+@@ -192,6 +192,10 @@ fn run(mut args: Args) -> Result<()> {
+     let prepared = workspace.prepare(&query)?;
+     let planned = start.elapsed();
+ 
++    if args.command == Command::Explain && args.follow {
++        let standing = prepared.standing()?;
++        return emit(&explain::follow(&standing, &query, color));
++    }
+     if args.command == Command::Explain {
+         return emit(&match args.full {
+             true => prepared.explain(),
+diff --git a/rust/crates/nq/src/output.rs b/rust/crates/nq/src/output.rs
+index ca07b9d..c74a13c 100644
+--- a/rust/crates/nq/src/output.rs
++++ b/rust/crates/nq/src/output.rs
+@@ -1,13 +1,11 @@
+ //! A query's result on standard output, in one of the formats.
+ 
+ use std::io::{self, BufWriter, IsTerminal, Write};
+-use std::time::Duration;
+ 
+-use nql::change::{Change, Entry, Held, Key};
+ use nql::package::list;
+ use nql::package::prelude::*;
+ use nql::plan::dynamic::dynamic_type;
+-use nql::session::{Following, Prepared, Session};
++use nql::session::{Prepared, Session};
+ use nql::types::element::Kind;
+ use nql_json::{to_json, Style};
+ 
+@@ -50,68 +48,12 @@ fn single(prepared: &Prepared, run: &Run) -> Result<Value> {
+     Ok(batch.into_iter().next().expect("one value"))
+ }
+ 
+-/// How long a followed log is waited for before whether to go on is looked at.
+-const WAIT: Duration = Duration::from_millis(100);
+-
+-/// The rows that a change of a list brings, where its rows only come.
+-fn come(change: Change) -> Vec<Value> {
+-    match change {
+-        Change::Set(Held::List(rows)) => rows.values().map(Held::to_value).collect(),
+-        Change::List(list) => {
+-            let mut came: Vec<(Key, Held)> = list
+-                .into_entries()
+-                .into_iter()
+-                .filter_map(|(id, entry)| match entry {
+-                    Entry::Insert { place, value } => Some((place.unwrap_or(id), value)),
+-                    _ => None,
+-                })
+-                .collect();
+-            came.sort_by(|a, b| a.0.cmp(&b.0));
+-            came.into_iter()
+-                .map(|(_, value)| value.to_value())
+-                .collect()
+-        }
+-        other => panic!("rows that only come changed as {other:?}"),
+-    }
+-}
+-
+-/// Calls `with` for the rows a followed query gives, as they come.
+-fn each_followed(
+-    following: &mut Following,
+-    with: &mut dyn FnMut(Vec<Value>) -> Result<()>,
+-) -> Result<()> {
+-    loop {
+-        let moved = following.next(WAIT)?;
+-        if let Some(change) = moved.change {
+-            with(come(change))?;
+-        }
+-        // Rows that only come are never taken back, so neither is an error.
+-        if let Some(error) = moved.error {
+-            return Err(error.into());
+-        }
+-        if moved.ended {
+-            return Ok(());
+-        }
+-    }
+-}
+-
+-/// Where the rows that are printed come from.
+-pub enum From<'a> {
+-    Run(&'a Run),
+-    /// A followed query whose rows only come.
+-    Followed(&'a mut Following),
+-}
+-
+ /// Calls `with` for each batch of the result.
+ fn each(
+     prepared: &Prepared,
+-    from: From,
++    run: &Run,
+     mut with: impl FnMut(Vec<Value>) -> Result<()>,
+ ) -> Result<()> {
+-    let run = match from {
+-        From::Run(run) => run,
+-        From::Followed(following) => return each_followed(following, &mut with),
+-    };
+     if row_type(prepared.ty()).is_some() {
+         for batch in prepared.batches_in(run.clone()) {
+             with(batch?)?;
+@@ -182,12 +124,12 @@ impl Array<'_> {
+     }
+ }
+ 
+-fn json(prepared: &Prepared, paint: Paint, from: From, out: &mut dyn Write) -> Result<()> {
++fn json(prepared: &Prepared, paint: Paint, run: &Run, out: &mut dyn Write) -> Result<()> {
+     let result = rows(prepared.ty());
+     // A list that may be null has no rows for null, so JSON runs it whole.
+-    if let (From::Run(run), true) = (&from, !result.is_list || prepared.ty().optional) {
++    if !result.is_list || prepared.ty().optional {
+         let value = match result.is_list {
+-            true => prepared.run_in((*run).clone())?,
++            true => prepared.run_in(run.clone())?,
+             false => single(prepared, run)?,
+         };
+         let result = prepared.ty();
+@@ -203,7 +145,7 @@ fn json(prepared: &Prepared, paint: Paint, from: From, out: &mut dyn Write) -> R
+         width: 0,
+         open: false,
+     };
+-    each(prepared, from, |batch| {
++    each(prepared, run, |batch| {
+         for row in batch {
+             array.push(tree(result.ty, &row))?;
+         }
+@@ -214,9 +156,9 @@ fn json(prepared: &Prepared, paint: Paint, from: From, out: &mut dyn Write) -> R
+     Ok(())
+ }
+ 
+-fn ndjson(prepared: &Prepared, from: From, out: &mut dyn Write) -> Result<()> {
++fn ndjson(prepared: &Prepared, run: &Run, out: &mut dyn Write) -> Result<()> {
+     let result = rows(prepared.ty());
+-    each(prepared, from, |batch| {
++    each(prepared, run, |batch| {
+         for row in batch {
+             writeln!(out, "{}", to_json(result.ty, &row, Style::Compact))?;
+         }
+@@ -240,13 +182,13 @@ fn raw_value(ty: &NqlType, value: &Value) -> String {
+     }
+ }
+ 
+-fn raw(prepared: &Prepared, from: From, terminal: bool, out: &mut dyn Write) -> Result<()> {
++fn raw(prepared: &Prepared, run: &Run, terminal: bool, out: &mut dyn Write) -> Result<()> {
+     let shown = |text: String| match terminal {
+         true => table::visible(&text),
+         false => text,
+     };
+     let result = rows(prepared.ty());
+-    each(prepared, from, |batch| {
++    each(prepared, run, |batch| {
+         for row in batch {
+             match &row {
+                 // A list of its own, one element per line.
+@@ -309,7 +251,7 @@ pub fn columns(ty: &NqlType, values: Vec<Value>) -> (NqlType, Vec<Value>) {
+ fn collect(prepared: &Prepared, run: &Run) -> Result<(NqlType, Vec<Value>, bool)> {
+     let result = rows(prepared.ty());
+     let mut all = Vec::new();
+-    each(prepared, From::Run(run), |batch| {
++    each(prepared, run, |batch| {
+         all.extend(batch);
+         Ok(())
+     })?;
+@@ -369,13 +311,13 @@ pub fn lines(
+     out: &mut dyn Write,
+ ) -> Result<()> {
+     match format {
+-        Format::Json => json(prepared, paint, From::Run(run), out)?,
+-        Format::Ndjson => ndjson(prepared, From::Run(run), out)?,
+-        Format::Raw => raw(prepared, From::Run(run), terminal, out)?,
++        Format::Json => json(prepared, paint, run, out)?,
++        Format::Ndjson => ndjson(prepared, run, out)?,
++        Format::Raw => raw(prepared, run, terminal, out)?,
+         // A table's cells cannot show rows that are lists.
+         Format::Table if matches!(rows(prepared.ty()).ty.kind, Kind::List(_)) => {
+             eprintln!("note: the rows are lists, which a table cannot show; this is JSON");
+-            json(prepared, paint, From::Run(run), out)?;
++            json(prepared, paint, run, out)?;
+         }
+         Format::Table => {
+             let (ty, all, is_list) = collect(prepared, run)?;
+@@ -397,27 +339,6 @@ fn note_null(prepared: &Prepared, run: &Run) -> Result<()> {
+     Ok(())
+ }
+ 
+-/// Prints the rows of a followed query whose rows only come, as `ndjson`,
+-/// `raw` or `json`.
+-pub fn print_followed(
+-    prepared: &Prepared,
+-    following: &mut Following,
+-    format: Format,
+-    paint: Paint,
+-) -> Result<()> {
+-    let stdout = io::stdout();
+-    let terminal = stdout.is_terminal();
+-    let mut out = BufWriter::new(stdout.lock());
+-    let from = From::Followed(following);
+-    match format {
+-        Format::Json => json(prepared, paint, from, &mut out)?,
+-        Format::Raw => raw(prepared, from, terminal, &mut out)?,
+-        _ => ndjson(prepared, from, &mut out)?,
+-    }
+-    out.flush()?;
+-    Ok(())
+-}
+-
+ /// Prints the result of `prepared` in `format`.
+ pub fn print(
+     session: &Session,
+diff --git a/rust/crates/nq/src/workspace.rs b/rust/crates/nq/src/workspace.rs
+index ce8a24a..29cc8e2 100644
+--- a/rust/crates/nq/src/workspace.rs
++++ b/rust/crates/nq/src/workspace.rs
+@@ -87,6 +87,9 @@ pub struct Workspace {
+     stdin_free: bool,
+     has_inputs: bool,
+     follow: bool,
++    /// Whether a source that changes is one that following by its rows does
++    /// not follow: any package but `json`.
++    pub other_feeds: bool,
+     /// How long opening sources took.
+     pub opening: Duration,
+ }
+@@ -114,6 +117,7 @@ impl Workspace {
+             stdin_free: true,
+             has_inputs: !args.inputs.is_empty(),
+             follow: args.follow || args.command == Command::Run,
++            other_feeds: false,
+             opening: Duration::ZERO,
+         };
+         if let Some(config) = &workspace.config {
+@@ -174,6 +178,8 @@ impl Workspace {
+             return Err(Error::new(ErrorKind::Session, message));
+         }
+         self.session.open(name, &target.package, options)?;
++        let source = self.session.source(name).expect("just opened");
++        self.other_feeds |= target.package != "json" && source.reader.feed().is_some();
+         Ok(())
+     }
+ 
+diff --git a/rust/crates/nql/src/maintain/analysis.rs b/rust/crates/nql/src/maintain/analysis.rs
+index e6acda4..2744677 100644
+--- a/rust/crates/nql/src/maintain/analysis.rs
++++ b/rust/crates/nql/src/maintain/analysis.rs
+@@ -46,9 +46,9 @@ pub(super) fn source_motion(
+         Some(Moves::Anything) => return Motion::anything(ty),
+         Some(only_come) => {
+             let grows = only_come == Moves::Grows;
+-            return match item {
+-                Some(item) => rows(grows, !grows, false, Motion::still(item)),
+-                None => Motion::still(ty),
++            return match &ty.kind {
++                Kind::List(list) => rows(grows, !grows, false, Motion::still(&list.item)),
++                _ => Motion::still(ty),
+             };
+         }
+         None => reader.feed(),
+@@ -140,7 +140,8 @@ pub(super) fn needs(
+     needed
+ }
+ 
+-/// A group has its keys whether or not it keeps its members.
++/// A group lists its groups and has their keys whether or not it keeps their
++/// members.
+ fn reads_group_key(plan: &Plan, node: NodeId) -> bool {
+     let NodeKind::FieldAccess {
+         producer,
+diff --git a/rust/crates/nql/src/maintain/explain.rs b/rust/crates/nql/src/maintain/explain.rs
+new file mode 100644
+index 0000000..2a13d36
+--- /dev/null
++++ b/rust/crates/nql/src/maintain/explain.rs
+@@ -0,0 +1,179 @@
++//! What a view does with what comes: what it gives, what it keeps and how
++//! that grows, what it computes again, and what it needs of each source. By
++//! the plan's nodes; `session` says it in the query's words.
++
++use super::motion::Motion;
++use super::rules::Keeping;
++use super::view::View;
++use crate::plan::node::{NodeId, NodeKind};
++use crate::plan::ops::Operation;
++use crate::types::element::Kind;
++use crate::types::ty::list_depth;
++
++/// What the changes of the result are.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Gives {
++    /// Rows that only come, and never change or go.
++    RowsCome,
++    /// Rows that come, change and go.
++    RowsChange,
++    /// One value that changes.
++    Value,
++}
++
++/// How the memory of something kept grows, the least first.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub enum Growth {
++    /// Not with what comes; to at most this many entries, where the query says.
++    Bounded(Option<usize>),
++    /// With the number of different values the node gives: a group's keys, or
++    /// what `distinct` is given.
++    Values(NodeId),
++    Input,
++}
++
++impl Growth {
++    fn worst(self, other: Growth) -> Growth {
++        let rank = |growth: &Growth| match growth {
++            Growth::Bounded(_) => 0,
++            Growth::Values(_) => 1,
++            Growth::Input => 2,
++        };
++        match rank(&other) > rank(&self) {
++            true => other,
++            false => self,
++        }
++    }
++}
++
++/// One thing a view keeps.
++#[derive(Clone, Debug)]
++pub struct Holds {
++    /// The node that keeps it.
++    pub node: NodeId,
++    pub what: &'static str,
++    pub growth: Growth,
++}
++
++/// What a view does, by its plan's nodes.
++#[derive(Clone, Debug)]
++pub struct Explained {
++    pub gives: Gives,
++    pub keeps: Vec<Holds>,
++    /// The nodes that are computed again from the whole of a list when
++    /// something in it changes.
++    pub again: Vec<NodeId>,
++    /// Each source's name, whether it changes, and whether its rows are kept.
++    pub sources: Vec<(String, bool, bool)>,
++}
++
++impl View {
++    pub fn explain(&self) -> Explained {
++        let motion = &self.motions[self.root.index()];
++        let list = matches!(self.plan.ty(self.root).kind, Kind::List(_));
++        let gives = match (list, motion.only_come()) {
++            (true, true) => Gives::RowsCome,
++            (true, false) => Gives::RowsChange,
++            (false, _) => Gives::Value,
++        };
++        let mut keeps = Vec::new();
++        let mut again = Vec::new();
++        for &node in &self.order {
++            let rule = self.rules.get(node);
++            let inputs = rule.inputs().iter();
++            let inputs: Vec<&Motion> = inputs.map(|i| &self.motions[i.index()]).collect();
++            if rule.computes_again(&inputs) {
++                again.push(node);
++            }
++            if let Some((what, keeping)) = rule.keeping() {
++                let growth = self.growth(node, keeping);
++                keeps.push(Holds { node, what, growth });
++            }
++        }
++        let sources = self.source_states().collect();
++        Explained {
++            gives,
++            keeps,
++            again,
++            sources,
++        }
++    }
++
++    /// How what `node` keeps grows.
++    fn growth(&self, node: NodeId, keeping: Keeping) -> Growth {
++        let rule = self.rules.get(node);
++        let depth = rule.depth();
++        let input = rule.inputs().first().copied();
++        // How many rows of K there are.
++        let rows = |input: NodeId| {
++            (0..depth).fold(Growth::Bounded(None), |all, level| {
++                all.worst(self.elements(input, level))
++            })
++        };
++        let Some(input) = input else {
++            return Growth::Input;
++        };
++        match keeping {
++            Keeping::One => match depth {
++                0 => Growth::Bounded(Some(1)),
++                _ => rows(input),
++            },
++            Keeping::AtMost(n) => match depth {
++                0 => Growth::Bounded(Some(n)),
++                _ => rows(input),
++            },
++            Keeping::Each(of) => rows(input).worst(Growth::Values(of)),
++            Keeping::Elements => rows(input).worst(self.elements(input, depth)),
++        }
++    }
++
++    /// How the number of elements of the lists `level` axes into the value of
++    /// `node` grows.
++    fn elements(&self, node: NodeId, level: usize) -> Growth {
++        if !self.motions[node.index()].stirs(0) {
++            return Growth::Bounded(None);
++        }
++        let depth = |node: NodeId| list_depth(self.plan.ty(node));
++        match self.plan.kind(node) {
++            NodeKind::Literal { .. } => Growth::Bounded(None),
++            NodeKind::GroupBy { input, key } => match level + 1 {
++                axes if axes == depth(node) => Growth::Values(*key),
++                axes if axes < depth(node) => self.elements(*input, level),
++                _ => Growth::Input,
++            },
++            NodeKind::Apply {
++                operation: Operation::Distinct | Operation::Union { all: false },
++                arguments,
++                depth: context,
++            } if level == *context => Growth::Values(arguments[0]),
++            NodeKind::Apply {
++                operation: Operation::Slice { .. },
++                arguments,
++                depth: context,
++            } if level == *context => match self.rules.get(node).window() {
++                Some(n) => Growth::Bounded(Some(n)),
++                None => self.elements(arguments[0], level),
++            },
++            NodeKind::FieldAccess { producer, .. } if level < depth(*producer) => {
++                self.elements(*producer, level)
++            }
++            NodeKind::Lift {
++                producer,
++                donor,
++                zip_depth,
++                depth: lifted,
++            } => match level {
++                _ if level < *zip_depth => self.elements(*producer, level),
++                _ if level < *lifted => self.elements(*donor, level),
++                _ => self.elements(*producer, level - lifted + zip_depth),
++            },
++            NodeKind::Projection { input, .. } if level < depth(*input) => {
++                self.elements(*input, level)
++            }
++            _ => match self.rules.get(node).inputs().first() {
++                Some(&input) if level < depth(input) => self.elements(input, level),
++                _ => Growth::Input,
++            },
++        }
++    }
++}
+diff --git a/rust/crates/nql/src/maintain/mod.rs b/rust/crates/nql/src/maintain/mod.rs
+index 4afb16f..58d670b 100644
+--- a/rust/crates/nql/src/maintain/mod.rs
++++ b/rust/crates/nql/src/maintain/mod.rs
+@@ -15,6 +15,7 @@
+ mod analysis;
+ mod check;
+ mod errors;
++mod explain;
+ mod lookup;
+ mod motion;
+ mod rules;
+@@ -24,5 +25,6 @@ mod walk;
+ 
+ pub use analysis::Moves;
+ pub use check::approximately;
++pub use explain::{Explained, Gives, Growth, Holds};
+ pub use motion::{Inside, ListMotion, Motion};
+ pub use view::{SourceChange, SourceId, SourceInfo, StepResult, View, ViewOptions};
+diff --git a/rust/crates/nql/src/maintain/rules/aggregate.rs b/rust/crates/nql/src/maintain/rules/aggregate.rs
+index 70eed95..42f9ff4 100644
+--- a/rust/crates/nql/src/maintain/rules/aggregate.rs
++++ b/rust/crates/nql/src/maintain/rules/aggregate.rs
+@@ -3,6 +3,7 @@
+ //! order.
+ 
+ use super::ordered::Failures;
++use super::Keeping;
+ use super::{extend, idle, way, At, Look, Rule, Updated, When};
+ use crate::change::{Change, Entry, Held, Key, Step};
+ use crate::maintain::motion::{per_row, Motion};
+@@ -91,6 +92,10 @@ struct Accumulated {
+ }
+ 
+ impl Rule for Accumulated {
++    fn keeping(&self) -> Option<(&'static str, Keeping)> {
++        (!self.idle).then_some(("a running total", Keeping::One))
++    }
++
+     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+         Some(per_row(inputs, self.depth, &|row| {
+             Motion::leaf(row[0].changes())
+@@ -261,6 +266,14 @@ impl Extreme {
+ }
+ 
+ impl Rule for Extreme {
++    fn keeping(&self) -> Option<(&'static str, Keeping)> {
++        match self.least {
++            _ if self.idle => None,
++            true => Some(("one value", Keeping::One)),
++            false => Some(("every value, in order", Keeping::Elements)),
++        }
++    }
++
+     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+         Some(per_row(inputs, self.depth, &|row| {
+             Motion::leaf(row[0].changes())
+diff --git a/rust/crates/nql/src/maintain/rules/cast.rs b/rust/crates/nql/src/maintain/rules/cast.rs
+index 1a4a1dd..3d326dd 100644
+--- a/rust/crates/nql/src/maintain/rules/cast.rs
++++ b/rust/crates/nql/src/maintain/rules/cast.rs
+@@ -3,6 +3,7 @@
+ //! A cast of a list with a conversion converts element by element.
+ 
+ use super::ordered::{changed_ids, Failures};
++use super::Keeping;
+ use super::{diff, extend, rows, way, At, Forward, Look, Rule, Updated, When};
+ use crate::change::{Change, Held, Key, Step};
+ use crate::exec::cast_whole;
+@@ -200,6 +201,10 @@ impl Rule for ListCast {
+         self.failures.least = !inputs[0].disturbs(self.depth);
+     }
+ 
++    fn keeping(&self) -> Option<(&'static str, Keeping)> {
++        None
++    }
++
+     fn kept(&self) -> Kept {
+         self.failures.kept()
+     }
+diff --git a/rust/crates/nql/src/maintain/rules/default.rs b/rust/crates/nql/src/maintain/rules/default.rs
+index c734f55..4cce801 100644
+--- a/rust/crates/nql/src/maintain/rules/default.rs
++++ b/rust/crates/nql/src/maintain/rules/default.rs
+@@ -76,6 +76,13 @@ fn applied_depth(plan: &Plan, node: NodeId) -> usize {
+ }
+ 
+ impl Rule for Default {
++    /// A list at a row that is there changes, or a source read besides does.
++    fn computes_again(&self, inputs: &[&Motion]) -> bool {
++        let lists = inputs.iter().zip(&self.input_types);
++        let mut changed = lists.filter(|(motion, _)| motion.stirs(self.depth));
++        changed.any(|(_, ty)| list_depth(ty) > 0) || !self.sources.is_empty()
++    }
++
+     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+         self.sources.is_empty().then(|| {
+             per_row(inputs, self.depth, &|row| {
+diff --git a/rust/crates/nql/src/maintain/rules/distinct.rs b/rust/crates/nql/src/maintain/rules/distinct.rs
+index 4c7d5db..c609d84 100644
+--- a/rust/crates/nql/src/maintain/rules/distinct.rs
++++ b/rust/crates/nql/src/maintain/rules/distinct.rs
+@@ -6,6 +6,7 @@
+ use std::collections::BTreeSet;
+ 
+ use super::ordered::{changed_ids, Failures};
++use super::Keeping;
+ use super::{
+     entry, extend, idle, listed, navigate, rows, way, At, Forward, Look, Rule, Updated, When,
+ };
+@@ -161,6 +162,14 @@ impl Distinct {
+ }
+ 
+ impl Rule for Distinct {
++    fn keeping(&self) -> Option<(&'static str, Keeping)> {
++        match self.compact {
++            _ if self.idle => None,
++            true => Some(("each value once", Keeping::Each(self.inputs[0]))),
++            false => Some(("every occurrence of each value", Keeping::Elements)),
++        }
++    }
++
+     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+         Some(per_row(inputs, self.depth, &|row| {
+             let lists: Vec<ListMotion> = row.iter().map(|input| input.rows()).collect();
+@@ -415,6 +424,10 @@ impl UnionAll {
+ }
+ 
+ impl Rule for UnionAll {
++    fn keeping(&self) -> Option<(&'static str, Keeping)> {
++        (!self.idle).then_some(("the order of both lists", Keeping::Elements))
++    }
++
+     /// The second list's elements are after all of the first's.
+     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+         Some(per_row(inputs, self.depth, &|row| {
+diff --git a/rust/crates/nql/src/maintain/rules/filter.rs b/rust/crates/nql/src/maintain/rules/filter.rs
+index d539749..67c5bb1 100644
+--- a/rust/crates/nql/src/maintain/rules/filter.rs
++++ b/rust/crates/nql/src/maintain/rules/filter.rs
+@@ -3,6 +3,7 @@
+ //! kept.
+ 
+ use super::ordered::Failures;
++use super::Keeping;
+ use super::{entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
+ use crate::change::{Change, Entry, Held, Key, Step};
+ use crate::maintain::motion::{erring, per_row, ListMotion, Motion};
+@@ -82,6 +83,10 @@ impl Rule for Filter {
+         self.errors.least = !inputs.iter().any(|input| input.disturbs(self.depth));
+     }
+ 
++    fn keeping(&self) -> Option<(&'static str, Keeping)> {
++        None
++    }
++
+     fn kept(&self) -> Kept {
+         self.errors.kept()
+     }
+diff --git a/rust/crates/nql/src/maintain/rules/group.rs b/rust/crates/nql/src/maintain/rules/group.rs
+index ccdf623..7397b2a 100644
+--- a/rust/crates/nql/src/maintain/rules/group.rs
++++ b/rust/crates/nql/src/maintain/rules/group.rs
+@@ -7,6 +7,7 @@ use std::cell::RefCell;
+ use std::collections::{BTreeMap, BTreeSet};
+ 
+ use super::ordered::{changed_ids, Failures};
++use super::Keeping;
+ use super::{
+     entry, extend, idle, listed, navigate, rows, way, At, Forward, Look, Rule, Updated, When,
+ };
+@@ -218,6 +219,14 @@ fn identify(key: &Value) -> (Key, Option<Value>) {
+ }
+ 
+ impl Rule for Group {
++    fn keeping(&self) -> Option<(&'static str, Keeping)> {
++        match self.compact {
++            _ if self.idle => None,
++            true => Some(("the groups' keys", Keeping::Each(self.inputs[1]))),
++            false => Some(("every group's members", Keeping::Elements)),
++        }
++    }
++
+     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+         Some(per_row(inputs, self.depth, &|row| {
+             let (input, keys) = (row[0].rows(), row[1].rows());
+@@ -266,8 +275,9 @@ impl Rule for Group {
+         self.touched.borrow_mut().clear();
+         if self.compact {
+             self.members.clear();
+-            self.order.clear();
++            // The groups stay listed, in order, and with their keys.
+             if self.idle {
++                self.order.clear();
+                 self.keys.clear();
+             }
+         }
+diff --git a/rust/crates/nql/src/maintain/rules/mod.rs b/rust/crates/nql/src/maintain/rules/mod.rs
+index a5580d7..904e86d 100644
+--- a/rust/crates/nql/src/maintain/rules/mod.rs
++++ b/rust/crates/nql/src/maintain/rules/mod.rs
+@@ -190,6 +190,23 @@ pub(crate) trait Rule {
+     /// A step is over: what nothing will ask for again is dropped.
+     fn end(&self) {}
+ 
++    /// What it keeps between steps as rows come, and in what words; None:
++    /// nothing, or only errors.
++    fn keeping(&self) -> Option<(&'static str, Keeping)> {
++        self.keeps().then_some(("its rows", Keeping::Elements))
++    }
++
++    /// How many elements a slice of a fixed length from an end has.
++    fn window(&self) -> Option<usize> {
++        None
++    }
++
++    /// Whether a change can cost computing again from the whole of a list,
++    /// given what can happen to each input.
++    fn computes_again(&self, _inputs: &[&Motion]) -> bool {
++        false
++    }
++
+     /// What it keeps.
+     fn kept(&self) -> Kept {
+         Kept::default()
+@@ -268,6 +285,19 @@ pub(super) fn idle(inputs: &[&Motion], depth: usize, needed: bool) -> bool {
+     !needed && depth > 0 && !inputs.iter().any(|input| input.stirs(depth))
+ }
+ 
++/// How much a rule keeps for each row of its `K`.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum Keeping {
++    /// A number or one value.
++    One,
++    /// At most this many elements.
++    AtMost(usize),
++    /// An entry for each different value of this node: a key, an element.
++    Each(NodeId),
++    /// An entry for each element.
++    Elements,
++}
++
+ /// The ids and places of a value that is a list.
+ fn listed(value: &Held) -> Vec<(Key, Key)> {
+     match value {
+diff --git a/rust/crates/nql/src/maintain/rules/slice.rs b/rust/crates/nql/src/maintain/rules/slice.rs
+index 3310bbb..d9f6291 100644
+--- a/rust/crates/nql/src/maintain/rules/slice.rs
++++ b/rust/crates/nql/src/maintain/rules/slice.rs
+@@ -7,6 +7,7 @@ use std::collections::HashMap;
+ 
+ use super::ordered::changed_ids;
+ use super::per_row;
++use super::Keeping;
+ use super::{diff, entry, extend, idle, rows, way, At, Forward, Look, Rule, Updated, When};
+ use crate::change::{Change, Entry, Held, Key, Step};
+ use crate::maintain::motion::{Inside, ListMotion, Motion};
+@@ -274,6 +275,21 @@ impl Slice {
+ }
+ 
+ impl Rule for Slice {
++    fn keeping(&self) -> Option<(&'static str, Keeping)> {
++        match self.trim {
++            _ if self.idle => None,
++            Trim::First(n) | Trim::Last(n) => Some(("the slice", Keeping::AtMost(n))),
++            Trim::All => Some(("every element's position", Keeping::Elements)),
++        }
++    }
++
++    fn window(&self) -> Option<usize> {
++        match self.trim {
++            Trim::First(n) | Trim::Last(n) => Some(n),
++            Trim::All => None,
++        }
++    }
++
+     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+         Some(per_row(inputs, self.depth, &|row| {
+             let input = row[0].rows();
+@@ -513,6 +529,10 @@ impl Pick {
+ }
+ 
+ impl Rule for Pick {
++    fn keeping(&self) -> Option<(&'static str, Keeping)> {
++        (!self.idle).then_some(("every element's position", Keeping::Elements))
++    }
++
+     /// Another element can come to be at the position.
+     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+         Some(per_row(inputs, self.depth, &|row| {
+diff --git a/rust/crates/nql/src/maintain/rules/sort.rs b/rust/crates/nql/src/maintain/rules/sort.rs
+index bffebec..6fb0697 100644
+--- a/rust/crates/nql/src/maintain/rules/sort.rs
++++ b/rust/crates/nql/src/maintain/rules/sort.rs
+@@ -3,6 +3,7 @@
+ //! that error.
+ 
+ use super::ordered::{changed_ids, Failures};
++use super::Keeping;
+ use super::{entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
+ use crate::change::{Change, Entry, Held, Key, Step};
+ use crate::exec::first_error;
+@@ -78,6 +79,10 @@ impl Sort {
+ }
+ 
+ impl Rule for Sort {
++    fn keeping(&self) -> Option<(&'static str, Keeping)> {
++        (!self.idle).then_some(("every element's place in the order", Keeping::Elements))
++    }
++
+     /// An element comes wherever its keys put it.
+     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+         Some(per_row(inputs, self.depth, &|row| {
+diff --git a/rust/crates/nql/src/maintain/view.rs b/rust/crates/nql/src/maintain/view.rs
+index 4b94fd9..77950eb 100644
+--- a/rust/crates/nql/src/maintain/view.rs
++++ b/rust/crates/nql/src/maintain/view.rs
+@@ -272,16 +272,11 @@ impl View {
+         result
+     }
+ 
+-    /// Whether the result is a list whose rows only come, each after those
+-    /// there are, and never change.
+-    pub fn rows_only_come(&self) -> bool {
+-        let motion = &self.motions[self.root.index()];
+-        motion.only_come() && !motion.rows().anywhere
+-    }
+-
+-    /// Whether an error in the result would never go again.
+-    pub fn errors_stay(&self) -> bool {
+-        self.motions[self.root.index()].only_come()
++    /// Each source's name, whether it changes, and whether its rows are kept.
++    pub(super) fn source_states(&self) -> impl Iterator<Item = (String, bool, bool)> + '_ {
++        self.sources
++            .iter()
++            .map(|state| (state.name.clone(), state.motion.changes(), !state.drops))
+     }
+ 
+     /// What each node keeps between steps, as entries and about how many
+diff --git a/rust/crates/nql/src/session/follow.rs b/rust/crates/nql/src/session/follow.rs
+index 432e52b..0d31e57 100644
+--- a/rust/crates/nql/src/session/follow.rs
++++ b/rust/crates/nql/src/session/follow.rs
+@@ -114,21 +114,24 @@ fn read_log(
+ 
+ impl Prepared {
+     /// Whether the rows of the result only come, each once and in order, so
+-    /// that they can be passed on holding nothing.
++    /// that they can be passed on holding nothing: the result is a list read
++    /// batch by batch from the only source that changes, which only grows.
+     pub fn rows_only_come(&self) -> bool {
+-        let list = matches!(self.ty().kind, Kind::List(_)) && !self.ty().optional;
+-        list && self.view(false).is_ok_and(|view| view.rows_only_come())
+-    }
+-
+-    /// The view of the query as its sources' readers say they change.
+-    pub(super) fn view(&self, whole: bool) -> Result<View, Error> {
+-        let (plan, root) = &self.as_built;
+-        let options = ViewOptions {
+-            whole,
+-            moves: None,
+-            every_node: false,
++        let is_list = matches!(self.ty().kind, Kind::List(_)) && !self.ty().optional;
++        let Some(driver) = self.batches().rows().driver() else {
++            return false;
+         };
+-        Ok(View::new(plan, *root, &self.catalog, options)?)
++        let grows = driver.feed().is_some_and(|feed| feed.grows);
++        let (plan, root) = (&self.built.plan, self.built.root);
++        let others = post_order(plan, root)
++            .into_iter()
++            .filter_map(|node| match plan.kind(node) {
++                NodeKind::Scan { key, .. } => Some(&self.catalog.get_source(key)?.reader),
++                NodeKind::Link { link, .. } => Some(&link.reader),
++                _ => None,
++            });
++        let changing: Vec<_> = others.filter(|reader| reader.feed().is_some()).collect();
++        is_list && grows && changing.len() == 1
+     }
+ 
+     /// Whether anything the query reads can change.
+@@ -146,21 +149,22 @@ impl Prepared {
+             })
+     }
+ 
++    /// The view that `follow` keeps current. Changes are all that is given,
++    /// so the whole result is not kept.
++    pub(super) fn view(&self) -> Result<View, Error> {
++        let (plan, root) = &self.as_built;
++        let options = ViewOptions {
++            whole: false,
++            moves: None,
++            every_node: false,
++        };
++        Ok(View::new(plan, *root, &self.catalog, options)?)
++    }
++
+     /// Follows the query: opens the log of every source that has one. Sources
+     /// without are read once, by the first step. Cancelling `run` ends it.
+     pub fn follow(&self, run: Run) -> Result<Following, Error> {
+-        self.following(run, true)
+-    }
+-
+-    /// `follow` for a caller who takes the changes and never asks for the
+-    /// whole value, which then is not kept. Where the result's rows only come,
+-    /// they are given as soon as they are read.
+-    pub fn follow_changes(&self, run: Run) -> Result<Following, Error> {
+-        self.following(run, false)
+-    }
+-
+-    fn following(&self, run: Run, whole: bool) -> Result<Following, Error> {
+-        let view = self.view(whole)?;
++        let view = self.view()?;
+ 
+         // The sources that change, by their log.
+         let mut sources = Vec::new();
+@@ -197,11 +201,6 @@ impl Prepared {
+             ));
+         }
+ 
+-        // Where every log only grows and so does the result, no log's first
+-        // rows need be waited for.
+-        let grows = logs.iter().all(|(_, feed, ..)| feed.grows);
+-        let streams = !whole && grows && view.rows_only_come();
+-
+         // A thread for each log.
+         let (send, commits) = sync_channel(WAITING);
+         let stop = Arc::new(AtomicBool::new(false));
+@@ -220,7 +219,7 @@ impl Prepared {
+                 position: None,
+                 caught_up: false,
+                 ended: false,
+-                started: streams,
++                started: false,
+                 stored,
+             });
+         }
+@@ -228,7 +227,7 @@ impl Prepared {
+         let shape = Shape {
+             ty: self.ty().clone(),
+             key: None,
+-            grows: matches!(self.ty().kind, Kind::List(_)) && view.rows_only_come(),
++            grows: self.rows_only_come(),
+         };
+         Ok(Following {
+             view,
+@@ -249,16 +248,6 @@ impl Following {
+         &self.shape
+     }
+ 
+-    /// The whole result now; None before the first step.
+-    pub fn value(&self) -> Option<Held> {
+-        self.started.then(|| self.view.value())
+-    }
+-
+-    /// Whether an error in the result would never go again.
+-    pub fn errors_stay(&self) -> bool {
+-        self.view.errors_stay()
+-    }
+-
+     /// The last positions given are kept: the logs may forget up to them.
+     pub fn stored(&self) {
+         for log in &self.logs {
+diff --git a/rust/crates/nql/src/session/mod.rs b/rust/crates/nql/src/session/mod.rs
+index d83ec87..38f0c4b 100644
+--- a/rust/crates/nql/src/session/mod.rs
++++ b/rust/crates/nql/src/session/mod.rs
+@@ -13,6 +13,7 @@ mod error;
+ mod follow;
+ mod relate;
+ mod schema;
++mod standing;
+ mod steps;
+ mod types;
+ 
+@@ -22,6 +23,7 @@ use std::sync::Arc;
+ pub use error::{Error, ErrorKind};
+ pub use follow::{Following, Moved};
+ pub use schema::Schema;
++pub use standing::{Grows, Keeps, Source as FollowedSource, Standing};
+ pub use steps::Step;
+ 
+ use error::session_error;
+@@ -290,6 +292,8 @@ impl Session {
+         let mut built = self.build(query)?;
+         // A view is made from the plan as built.
+         let as_built = (built.plan.clone(), built.root);
++        let ids = 0..built.plan.len();
++        let as_built_spans = ids.map(|id| built.source_span(NodeId(id as u32))).collect();
+         // Work that no row changes is done once, first, so that an aggregate
+         // over a whole source may then be pushed to it.
+         if self.lifts_out {
+@@ -305,6 +309,7 @@ impl Session {
+             catalog: self.catalog.clone(),
+             built,
+             as_built,
++            as_built_spans,
+         })
+     }
+ 
+@@ -344,6 +349,8 @@ pub struct Prepared {
+     built: Built,
+     /// The plan before any rewrite, and its root: what `follow` keeps current.
+     as_built: (Plan, NodeId),
++    /// Where the query wrote each node of that plan.
++    as_built_spans: Vec<Option<Span>>,
+ }
+ 
+ impl Prepared {
+diff --git a/rust/crates/nql/src/session/standing.rs b/rust/crates/nql/src/session/standing.rs
+new file mode 100644
+index 0000000..4701171
+--- /dev/null
++++ b/rust/crates/nql/src/session/standing.rs
+@@ -0,0 +1,103 @@
++//! What following a query takes, in the query's own words: the data behind
++//! `explain --follow`.
++
++use super::{session_error, Error, Prepared};
++use crate::maintain::{Gives, Growth};
++use crate::package::Names;
++use crate::plan::node::{NodeId, NodeKind};
++use crate::syntax::span::Span;
++
++/// What following a query does.
++#[derive(Clone, Debug)]
++pub struct Standing {
++    pub gives: Gives,
++    /// What is kept between changes; empty: nothing.
++    pub keeps: Vec<Keeps>,
++    /// Where the query asks for work that a change makes again from the whole
++    /// of a list.
++    pub again: Vec<Span>,
++    pub sources: Vec<Source>,
++}
++
++/// One thing kept.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Keeps {
++    pub grows: Grows,
++    pub what: &'static str,
++    /// The expression that causes it.
++    pub span: Option<Span>,
++}
++
++/// How the memory of something kept grows.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub enum Grows {
++    /// Not with what comes; to at most this many entries, where the query says.
++    Bounded(Option<usize>),
++    /// With the number of different values of the expression here.
++    WithNumberOf(Option<Span>),
++    WithInput,
++}
++
++/// What following does with one source.
++#[derive(Clone, Debug)]
++pub struct Source {
++    pub name: String,
++    /// How its changes name rows; None: it is read once.
++    pub follows: Option<Names>,
++    /// Rows only come, each after those there are.
++    pub grows: bool,
++    pub keeps_rows: bool,
++}
++
++impl Prepared {
++    /// What `follow` does with this query.
++    pub fn standing(&self) -> Result<Standing, Error> {
++        if !self.can_change() {
++            return Err(session_error(
++                "nothing this query reads can change: there is nothing to follow",
++            ));
++        }
++        let view = self.view()?;
++        let explained = view.explain();
++        let span = |node: NodeId| self.as_built_spans.get(node.index()).copied().flatten();
++        let grows = |growth: &Growth| match growth {
++            Growth::Bounded(most) => Grows::Bounded(*most),
++            Growth::Values(node) => Grows::WithNumberOf(span(self.shown_key(*node))),
++            Growth::Input => Grows::WithInput,
++        };
++
++        let mut keeps: Vec<Keeps> = Vec::new();
++        for held in &explained.keeps {
++            let one = Keeps {
++                grows: grows(&held.growth),
++                what: held.what,
++                span: span(held.node),
++            };
++            if !keeps.contains(&one) {
++                keeps.push(one);
++            }
++        }
++        let feeds: Vec<_> = view.sources().map(|source| source.reader.feed()).collect();
++        let sources = explained.sources.into_iter().zip(feeds);
++        let sources = sources.map(|((name, changes, keeps_rows), feed)| Source {
++            name,
++            grows: feed.as_ref().is_some_and(|feed| feed.grows),
++            follows: feed.filter(|_| changes).map(|feed| feed.names),
++            keeps_rows,
++        });
++        Ok(Standing {
++            gives: explained.gives,
++            keeps,
++            again: explained.again.into_iter().filter_map(span).collect(),
++            sources: sources.collect(),
++        })
++    }
++
++    /// The node to name a key by: of a key of one field, that field's value.
++    fn shown_key(&self, node: NodeId) -> NodeId {
++        match self.as_built.0.kind(node) {
++            NodeKind::Struct { fields } if fields.len() == 1 => fields[0].1,
++            _ => node,
++        }
++    }
++}
+diff --git a/rust/crates/nql/tests/following.rs b/rust/crates/nql/tests/following.rs
+index 63964e2..1c42065 100644
+--- a/rust/crates/nql/tests/following.rs
++++ b/rust/crates/nql/tests/following.rs
+@@ -102,7 +102,11 @@ fn commit(db: &Tables, next: &mut i64, rng: &mut Rng) {
+                     }
+                 }
+                 let before = (table == "tags").then(|| row.clone());
+-                RowChange::Update { before, after }
++                RowChange::Update {
++                    before,
++                    after,
++                    unchanged: Vec::new(),
++                }
+             }
+             _ => RowChange::Insert(fresh),
+         };
+@@ -205,8 +209,6 @@ fn what_is_given_is_what_a_run_gives() {
+                     false => (given.value(), run),
+                 };
+                 assert_eq!(given, run, "{query}, seed {seed}, step {step}");
+-                let whole = following.value().expect("a value").to_value();
+-                assert_eq!(sorted(whole), sorted(run), "{query}: value()");
+             }
+         }
+     }
+diff --git a/rust/crates/nql/tests/keeping.rs b/rust/crates/nql/tests/keeping.rs
+index 96a2171..d08c129 100644
+--- a/rust/crates/nql/tests/keeping.rs
++++ b/rust/crates/nql/tests/keeping.rs
+@@ -156,7 +156,6 @@ fn what_is_kept_does_not_grow_with_the_log() {
+ 
+ #[test]
+ fn what_is_given_whole_is_kept() {
+-    for query in ["sort(it, by: {ms})[1:3].id"] {
+-        assert!(kept(query, 600, 7) >= 600, "{query}");
+-    }
++    let query = "sort(it, by: {ms})[1:3].id";
++    assert!(kept(query, 600, 7) >= 600, "{query}");
+ }

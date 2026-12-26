@@ -3,9 +3,10 @@
 //! order.
 
 use super::ordered::Failures;
-use super::{extend, way, At, Look, Rule, Updated, When};
+use super::{extend, idle, way, At, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
-use crate::maintain::tables::{path_key, Kept, Table};
+use crate::maintain::motion::{per_row, Motion};
+use crate::maintain::tables::{path_key, Kept, Saved, Table};
 use crate::plan::functions::AggregateSignature;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::stdlib::accumulator::Accumulator;
@@ -43,6 +44,8 @@ pub(super) fn rule(plan: &Plan, node: NodeId) -> Box<dyn Rule> {
             greatest,
             ordered: Table::default(),
             errors: Failures::default(),
+            least: false,
+            idle: false,
         }),
         None => Box::new(Accumulated {
             depth,
@@ -50,6 +53,7 @@ pub(super) fn rule(plan: &Plan, node: NodeId) -> Box<dyn Rule> {
             empty: Accumulator::new(signature).expect("an aggregate with an accumulator"),
             counts: signature.declared_by.name() == "count",
             state: Table::default(),
+            idle: false,
         }),
     }
 }
@@ -82,9 +86,43 @@ struct Accumulated {
     counts: bool,
     /// By the row's path.
     state: Table<Accumulator>,
+    /// Nothing is asked for after its step.
+    idle: bool,
 }
 
 impl Rule for Accumulated {
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.depth, &|row| {
+            Motion::leaf(row[0].changes())
+        }))
+    }
+
+    /// The elements there were are read where one goes or changes; a count
+    /// reads none.
+    fn needs(&self, inputs: &[&Motion], _needed: bool) -> Vec<bool> {
+        let operand = inputs[0];
+        let counted = self.counts && self.depth == 0;
+        let asked = match counted {
+            true => operand.replaced,
+            false => operand.disturbs(self.depth),
+        };
+        vec![asked]
+    }
+
+    fn settle(&mut self, inputs: &[&Motion], needed: bool) {
+        self.idle = idle(inputs, self.depth, needed);
+    }
+
+    fn end(&self) {
+        if self.idle {
+            self.state.clear();
+        }
+    }
+
+    fn kept(&self) -> Kept {
+        self.state.kept()
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }
@@ -109,8 +147,8 @@ impl Rule for Accumulated {
         false
     }
 
-    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
-        vec![("state", Kept::Accumulators(&self.state, &self.empty))]
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        vec![("state", Saved::Accumulators(&self.state, &self.empty))]
     }
 
     fn begin(&self) {
@@ -179,6 +217,9 @@ struct Extreme {
     /// that the one picked comes first) and its place, which breaks ties.
     ordered: Table<Value>,
     errors: Failures,
+    /// No element goes, so only the one picked is kept.
+    least: bool,
+    idle: bool,
 }
 
 impl Extreme {
@@ -192,8 +233,21 @@ impl Extreme {
         match value {
             Value::Null => {}
             Value::Error(_) => self.errors.note(at, place, value),
-            value => self.ordered.insert(self.key(at, &value, place), value),
+            value => self.keep(at, self.key(at, &value, place), value),
         }
+    }
+
+    fn keep(&self, at: At, key: Key, value: Value) {
+        if self.least {
+            let row = path_key(at.row);
+            if let Some((first, _)) = self.ordered.first_under(When::After, &row) {
+                if first < key {
+                    return;
+                }
+                self.ordered.remove(&first);
+            }
+        }
+        self.ordered.insert(key, value);
     }
 
     /// Takes out the element `id` as it was.
@@ -211,6 +265,33 @@ impl Extreme {
 }
 
 impl Rule for Extreme {
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.depth, &|row| {
+            Motion::leaf(row[0].changes())
+        }))
+    }
+
+    fn needs(&self, inputs: &[&Motion], _needed: bool) -> Vec<bool> {
+        vec![inputs[0].disturbs(self.depth)]
+    }
+
+    fn settle(&mut self, inputs: &[&Motion], needed: bool) {
+        self.idle = idle(inputs, self.depth, needed);
+        self.least = !inputs[0].disturbs(self.depth);
+        self.errors.least = self.least;
+    }
+
+    fn end(&self) {
+        if self.idle {
+            self.ordered.clear();
+            self.errors.clear();
+        }
+    }
+
+    fn kept(&self) -> Kept {
+        self.ordered.kept() + self.errors.kept()
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }
@@ -235,10 +316,10 @@ impl Rule for Extreme {
         false
     }
 
-    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
         vec![
-            ("ordered", Kept::Values(&self.ordered)),
-            ("errors", self.errors.kept()),
+            ("ordered", Saved::Values(&self.ordered)),
+            ("errors", self.errors.saved()),
         ]
     }
 

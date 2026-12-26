@@ -9,6 +9,8 @@ use std::sync::Arc;
 use super::{absence, way, At, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
 use crate::exec::Executor;
+use crate::maintain::motion::{per_row, Motion};
+use crate::maintain::tables::{Kept, Size};
 use crate::package::{LinkDef, Request};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::cardinality::{Alignment, Minted};
@@ -143,6 +145,27 @@ impl Linked {
 }
 
 impl Rule for Linked {
+    /// The link's data does not change: its value does where the producer
+    /// does.
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.depth, &|row| {
+            Motion::shaped(&self.element, row[0].changes())
+        }))
+    }
+
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        vec![needed || inputs[0].disturbs(self.depth)]
+    }
+
+    fn kept(&self) -> Kept {
+        let read = self.read.borrow();
+        let sizes = read.iter().map(|(key, value)| key.bytes() + value.bytes());
+        Kept {
+            entries: read.len(),
+            bytes: sizes.sum(),
+        }
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }

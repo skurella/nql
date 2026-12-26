@@ -126,6 +126,7 @@ impl Reader for Now {
             table: "clock".to_string(),
             names: Names::Given,
             grows: false,
+            appends: false,
         })
     }
 

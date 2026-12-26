@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use nql::change::{apply, diff, Held, Key, Rows};
 use nql::error::ExecutionError;
 use nql::exec::Executor;
-use nql::maintain::{approximately, SourceChange, SourceId, StepResult, View};
+use nql::maintain::{approximately, Moves, SourceChange, SourceId, StepResult, View, ViewOptions};
 use nql::package::prelude::*;
 use nql::plan::builder::{Builder, Built};
 use nql::plan::catalog::SchemaCatalog;
@@ -107,6 +107,36 @@ pub struct Mutator<'p> {
 }
 
 impl Mutator<'_> {
+    /// `value`, a list, with new rows: after those there are, or anywhere.
+    fn append(&self, rng: &mut Rng, value: &Held, ty: &NqlType, moves: Moves) -> Held {
+        let (Kind::List(list), Held::List(rows)) = (&ty.kind, value) else {
+            return value.clone();
+        };
+        let mut rows = rows.clone();
+        for _ in 0..1 + rng.below(3) {
+            let Some(row) = self.fresh(rng, &list.item) else {
+                continue;
+            };
+            let last = rows.last().map(|(_, place, _)| place);
+            let last = last.map_or(0, |place| match place.decode().as_slice() {
+                [Value::Int(last)] => *last + 10,
+                other => panic!("a place {other:?}"),
+            });
+            let key = |n: i64| Key::of_value(&Value::Int(n));
+            let id = match moves {
+                Moves::Appends => loop {
+                    let id = key(rng.below(last as usize + 10) as i64);
+                    if rows.get(&id).is_none() && rows.occupant(&id).is_none() {
+                        break id;
+                    }
+                },
+                _ => key(last),
+            };
+            rows.insert(id.clone(), id, row);
+        }
+        Held::List(rows)
+    }
+
     /// A new value of `ty`.
     pub fn fresh(&self, rng: &mut Rng, ty: &NqlType) -> Option<Held> {
         if ty.optional && rng.one_in(4) {
@@ -256,6 +286,9 @@ pub fn held(value: &Value, ty: &NqlType, shape: Shape, top: bool) -> Held {
                 false => Rows::from_items(items),
             })
         }
+        (Kind::Primitive(p), Value::Int(n)) if p.qualified_name() == "float" => {
+            Held::Value(Value::Float(*n as f64))
+        }
         _ => Held::new(value.clone(), ty),
     }
 }
@@ -327,6 +360,42 @@ impl Entry {
     }
 }
 
+/// How a run changes the sources, and what it asks of the view.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mode {
+    /// How the sources change; the view is told so.
+    pub moves: Moves,
+    /// Every node is checked. Else only the result's changes are, and the view
+    /// keeps only what those need.
+    pub checked: bool,
+}
+
+pub const MODES: [Mode; 4] = [
+    Mode {
+        moves: Moves::Anything,
+        checked: true,
+    },
+    Mode {
+        moves: Moves::Grows,
+        checked: true,
+    },
+    Mode {
+        moves: Moves::Grows,
+        checked: false,
+    },
+    Mode {
+        moves: Moves::Appends,
+        checked: false,
+    },
+];
+
+impl World {
+    /// Whether a source of it is read from a log.
+    pub fn fed(&self) -> bool {
+        self.entries.iter().any(|entry| entry.feed().is_some())
+    }
+}
+
 /// What the runs did.
 #[derive(Default, Debug)]
 pub struct Tally {
@@ -339,10 +408,12 @@ pub struct Tally {
 
 /// The same view, saved and made anew from what was saved after every step: it
 /// gives what one that never stopped does.
-type NewView = fn(&Plan, NodeId, &SchemaCatalog) -> std::result::Result<View, ExecutionError>;
+type NewView =
+    fn(&Plan, NodeId, &SchemaCatalog, ViewOptions) -> std::result::Result<View, ExecutionError>;
 
 struct Restarted<'w> {
     new: NewView,
+    options: ViewOptions,
     built: &'w Built,
     catalog: &'w SchemaCatalog,
     view: View,
@@ -352,13 +423,15 @@ struct Restarted<'w> {
 impl<'w> Restarted<'w> {
     fn new(
         new: NewView,
+        options: ViewOptions,
         built: &'w Built,
         catalog: &'w SchemaCatalog,
     ) -> std::result::Result<Self, String> {
-        let mut view = new(&built.plan, built.root, catalog).map_err(|e| e.0)?;
+        let mut view = new(&built.plan, built.root, catalog, options).map_err(|e| e.0)?;
         view.note_changes();
         Ok(Restarted {
             new,
+            options,
             built,
             catalog,
             view,
@@ -391,7 +464,13 @@ impl<'w> Restarted<'w> {
             }
         }
         let new = self.new;
-        let mut view = new(&self.built.plan, self.built.root, self.catalog).map_err(|e| e.0)?;
+        let mut view = new(
+            &self.built.plan,
+            self.built.root,
+            self.catalog,
+            self.options,
+        )
+        .map_err(|e| e.0)?;
         let entries = self.saved.iter();
         view.load(entries.map(|((node, key), value)| (node.clone(), key.clone(), value.clone())))
             .map_err(|e| e.0)?;
@@ -405,13 +484,14 @@ impl<'w> Restarted<'w> {
 pub fn run(
     world: &World,
     query: &str,
+    mode: Mode,
     seed: u64,
     steps: usize,
     tally: &mut Tally,
 ) -> std::result::Result<(), String> {
     let mut log = Vec::new();
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        follow(world, query, seed, steps, tally, &mut log)
+        follow(world, query, mode, seed, steps, tally, &mut log)
     }));
     let failure = match outcome {
         Ok(Ok(())) => return Ok(()),
@@ -425,7 +505,7 @@ pub fn run(
     let last = log.join("\n");
     let clip = |text: &str| text.chars().take(1500).collect::<String>();
     Err(format!(
-        "query {query}\nseed {seed}\n{}\n{}",
+        "query {query}\nseed {seed}, {mode:?}\n{}\n{}",
         clip(&last),
         clip(&failure)
     ))
@@ -434,6 +514,7 @@ pub fn run(
 fn follow(
     world: &World,
     query: &str,
+    mode: Mode,
     seed: u64,
     steps: usize,
     tally: &mut Tally,
@@ -454,7 +535,21 @@ fn follow(
     let mut values: Vec<Held> = world
         .entries
         .iter()
-        .map(|e| held(&e.value, &e.ty, shape, true))
+        .map(|e| {
+            let value = held(&e.value, &e.ty, shape, true);
+            match (&value, mode.moves) {
+                (_, Moves::Anything) => value,
+                // A log may start with few rows, or none.
+                (Held::List(rows), _) => {
+                    let kept = Rng::new(seed ^ 0xF00D).below(rows.len() + 1);
+                    let rows = rows.iter().take(kept);
+                    Held::List(Rows::from_keyed(
+                        rows.map(|(id, place, value)| (id, place, value.clone())),
+                    ))
+                }
+                _ => value,
+            }
+        })
         .collect();
     let publish = |values: &[Held]| -> SchemaCatalog {
         let mut catalog = world.catalog.clone();
@@ -468,12 +563,20 @@ fn follow(
     };
     publish(&values);
 
+    // A view of logs can be told that no other source changes, as their
+    // readers say; then the test changes the logs only.
+    let frozen = world.fed() && seed % 2 == 1;
+    let options = ViewOptions {
+        whole: mode.checked,
+        moves: (!frozen).then_some(mode.moves),
+        every_node: mode.checked,
+    };
     // Odd pairs of seeds run the plan without the optional rewrites.
     let new: NewView = match (seed / 2) % 2 {
         0 => View::new,
         _ => View::as_built,
     };
-    let mut view = new(&built.plan, built.root, &world.catalog).map_err(|e| e.0)?;
+    let mut view = new(&built.plan, built.root, &world.catalog, options).map_err(|e| e.0)?;
     let sources: Vec<(SourceId, usize)> = view
         .sources()
         .map(|source| {
@@ -506,7 +609,7 @@ fn follow(
     // Fed sources start from their log's rows, or are read.
     let from_log = seed % 3 != 2;
 
-    let mut restarted = Restarted::new(new, &built, &world.catalog)?;
+    let mut restarted = Restarted::new(new, options, &built, &world.catalog)?;
     let ty = built.plan.ty(built.root);
     let mut result = Held::Value(Value::Null);
     for step in 0..=steps {
@@ -531,12 +634,19 @@ fn follow(
                         changes.push((id, SourceChange::Table(change)));
                         continue;
                     }
-                    let new = mutator.change(&mut rng, &values[entry], ty, true);
+                    if frozen {
+                        continue;
+                    }
+                    let new = match mode.moves {
+                        Moves::Anything => mutator.change(&mut rng, &values[entry], ty, true),
+                        moves => mutator.append(&mut rng, &values[entry], ty, moves),
+                    };
                     if let Some(change) = diff(&values[entry], &new) {
                         values[entry] =
                             apply(&values[entry], &change).map_err(|e| e.to_string())?;
                         // Now and then the whole value, for the view to compare.
-                        changes.push(match rng.one_in(6) {
+                        let whole = mode.moves == Moves::Anything;
+                        changes.push(match whole && rng.one_in(6) {
                             true => (id, SourceChange::Value(values[entry].clone())),
                             false => (id, SourceChange::Change(change)),
                         });
@@ -575,6 +685,9 @@ fn follow(
                     result.to_value()
                 ));
             }
+        }
+        if !mode.checked {
+            continue;
         }
         view.check_nodes()?;
 

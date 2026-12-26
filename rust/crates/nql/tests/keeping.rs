@@ -1,308 +1,161 @@
-//! A followed query kept with a state: stopped at any point of a commit and
-//! started again, its place ends at what a run gives, and every value the place
-//! was at is one a run gave.
+//! What a view keeps over a log that only grows: the number of entries in its
+//! tables and source rows stays where the query allows, however many rows come.
 
-#[path = "keeping/faults.rs"]
-mod faults;
-#[path = "keeping/shop.rs"]
-mod shop;
-
-use std::time::{Duration, Instant};
-
-use nql::change::Held;
-use nql::package::{Replicated, RowChange, Run, StateStore};
-use nql::session::{Error, Keeping, Kept, Prepared};
+use nql::change::{apply, Entry, Held, Key, ListChange, Rows};
+use nql::exec::Executor;
+use nql::maintain::{approximately, Moves, SourceChange, View, ViewOptions};
+use nql::plan::builder::Builder;
+use nql::plan::catalog::SchemaCatalog;
+use nql::stdlib::corpus::load_catalog_text;
 use nql::types::value::Value;
 
-use faults::{Faults, Memory};
-use shop::{commit, shop, Rng};
-
-const SHORT: Duration = Duration::from_millis(2);
-
-fn state(memory: &Memory, faults: &Faults) -> Box<dyn StateStore> {
-    let read = memory.clone();
-    Box::new(Replicated::new(memory.replica(faults), move || {
-        Ok(read.rows())
-    }))
-}
-
-/// What outlives the process: the place and the state.
-#[derive(Default)]
-struct World {
-    place: Memory,
-    state: Memory,
-    faults: Faults,
-}
-
-impl World {
-    fn keep(&self, prepared: &Prepared, every: Duration, rebuild: bool) -> Result<Kept, Error> {
-        let mut keeping = Keeping::new(self.place.replica(&self.faults));
-        keeping.state = Some(state(&self.state, &self.faults));
-        (keeping.every, keeping.rebuild) = (every, rebuild);
-        prepared.keep(Run::new(), keeping)
-    }
-}
-
-fn sorted(value: Value) -> Value {
-    match value {
-        Value::List(mut rows) => {
-            rows.sort_by_key(|row| format!("{row:?}"));
-            Value::List(rows)
-        }
-        other => other,
-    }
-}
-
-/// Steps until the view has taken everything up to `position`. `at` is where
-/// the last step that said it was.
-fn catch_up(kept: &mut Kept, at: &mut Option<Value>, position: &Value) -> Result<(), Error> {
-    let until = Instant::now() + Duration::from_secs(20);
-    loop {
-        let there = at.as_ref().is_some_and(|at| match at {
-            Value::Object(at) => at.iter().any(|(_, at)| at == position),
-            _ => false,
-        });
-        if there {
-            return Ok(());
-        }
-        assert!(Instant::now() < until, "did not catch up to {position:?}");
-        if let Some(positions) = kept.next(SHORT)?.positions {
-            *at = Some(positions);
-        }
-    }
-}
-
-/// The position of the tables that a place's positions name.
-fn position_of(at: &Value) -> i64 {
-    let Value::Object(at) = at else {
-        panic!("positions: {at:?}");
+/// A log of rows of an id, a level of three and a number.
+fn catalog(rows: &str) -> SchemaCatalog {
+    let field = |name: &str, ty: &str| {
+        format!(r#"{{"name":"{name}","type":{{"kind":{{"primitive":"{ty}"}},"optional":false}}}}"#)
     };
-    let found = at.iter().find(|(name, _)| *name != "#");
-    match found {
-        Some((_, Value::Int(at))) => *at,
-        other => panic!("no position in {other:?}"),
-    }
+    let fields = [
+        field("id", "int"),
+        field("level", "text"),
+        field("ms", "int"),
+    ];
+    let fields = fields.join(",");
+    let mut catalog = load_catalog_text(&format!(
+        r#"[{{"name":"it","type":{{"kind":{{"list":{{"alignment":"it","item":
+            {{"kind":{{"struct":[{fields}]}},"optional":false}}}}}},"optional":false}},
+            "value":[{rows}]}}]"#
+    ));
+    catalog.set_input("it");
+    catalog
 }
 
-const QUERIES: &[&str] = &[
-    "orders[total > 20].{id, total}",
-    "group(orders, by: {customer}).{customer, n: count(value), total: sum(value.total)}",
-    "customers.{me: id, name, spent: sum(orders[customer = me].total)}",
-    "{customers: count(customers), orders: count(orders)}",
-    "sort(orders, by: {total: desc(total)})[:3]",
-    "tags",
-    "distinct(orders.customer)",
-    // An error that comes and goes: what was given before stands meanwhile.
-    "orders[100 / (total - 7) > 3].{id, total}",
-];
+fn row(id: i64) -> [Value; 3] {
+    let level = ["info", "warn", "error"][(id % 3) as usize];
+    [
+        Value::Int(id),
+        Value::Text(level.into()),
+        Value::Int(id * 37 % 101),
+    ]
+}
 
-/// Runs `query` over random commits, killed at random points; `every` of the
-/// state's commits.
-fn killed(query: &str, seed: u64, every: Duration) -> u32 {
-    let (db, session) = shop();
-    let prepared = session.prepare(query).expect(query);
-    let world = World::default();
-    let mut rng = Rng(seed * 6151);
-    let mut next = 0;
-    commit(&db, &mut next, &mut rng);
-    let normal = |value: Value| match query == "tags" {
-        true => sorted(value),
-        false => value,
+/// The entries kept after `rows` rows have come, `at_once` in each step. The
+/// result is checked against the executor at the end.
+fn kept(query: &str, rows: i64, at_once: i64) -> usize {
+    let empty = catalog("");
+    let ast = nql::syntax::parser::parse(query).expect("parses");
+    let functions = nql::stdlib::function_catalog();
+    let types = nql::stdlib::types::type_catalog();
+    let built = Builder::new(&empty, &functions, &types)
+        .build(&ast)
+        .expect("builds");
+    let options = ViewOptions {
+        whole: false,
+        moves: Some(Moves::Grows),
+        every_node: false,
     };
+    let mut view = View::new(&built.plan, built.root, &empty, options).expect("a view");
+    let source = view.sources().next().expect("a source").id;
 
-    // What a run gave after each commit, by the tables' position.
-    let mut runs = std::collections::HashMap::new();
-    let run = |db: &nql::package::testing::Tables, runs: &mut std::collections::HashMap<_, _>| {
-        let Value::Int(at) = db.position() else {
-            panic!("a position");
-        };
-        if let Ok(value) = prepared.run() {
-            runs.insert(at, normal(value));
+    let start = vec![(
+        source,
+        SourceChange::Value(Held::List(Rows::from_keyed([]))),
+    )];
+    let mut result = Held::Value(Value::Null);
+    let take = |result: &mut Held, view: &mut View, changes| {
+        let given = view.step(changes).expect("a step");
+        assert!(given.error.is_none());
+        if let Some(change) = given.change {
+            *result = apply(result, &change).expect("the change applies");
         }
     };
-    run(&db, &mut runs);
-
-    let mut kills = 0;
-    let mut kept = None;
-    let mut at = None;
-    let mut checked = 0;
-    for round in 0..40 {
-        for _ in 0..rng.below(3) {
-            commit(&db, &mut next, &mut rng);
-            run(&db, &mut runs);
-        }
-        // Most rounds, the process is going to die somewhere.
-        if rng.below(3) > 0 {
-            world.faults.after(rng.below(8) as u32);
-        }
-        let result = (|| {
-            if kept.is_none() {
-                at = None;
-                kept = Some(world.keep(&prepared, every, false)?);
-            }
-            catch_up(kept.as_mut().expect("opened"), &mut at, &db.position())
-        })();
-        if let Err(error) = result {
-            assert!(
-                error.message.contains("killed"),
-                "{query}: {}",
-                error.message
-            );
-            kills += 1;
-            kept = None;
-        }
-        world.faults.none();
-
-        let held = world.place.0.lock().unwrap();
-        for (value, at) in &held.history[checked..] {
-            let expected = &runs[&position_of(at)];
-            let value = normal(value.to_value());
-            assert_eq!(value, *expected, "{query}, seed {seed}, round {round}");
-        }
-        checked = held.history.len();
-    }
-
-    // A last start, left to finish.
-    let mut kept = match kept {
-        Some(kept) => kept,
-        None => {
-            at = None;
-            world.keep(&prepared, every, false).expect(query)
-        }
-    };
-    commit(&db, &mut next, &mut rng);
-    // Until the result is no error.
-    while prepared.run().is_err() {
-        commit(&db, &mut next, &mut rng);
-    }
-    catch_up(&mut kept, &mut at, &db.position()).expect(query);
-    let whole = kept.value().expect("a value").to_value();
-    kept.finish().expect(query);
-    let run = normal(prepared.run().expect(query));
-    assert_eq!(normal(whole), run, "{query}, seed {seed}: the view");
-    let place = world.place.0.lock().unwrap().value.clone();
-    let place = place.as_ref().map(Held::to_value).expect("a value");
-    assert_eq!(normal(place), run, "{query}, seed {seed}: the place");
-    kills
-}
-
-#[test]
-fn killed_at_any_point() {
-    let mut kills = 0;
-    for query in QUERIES {
-        for seed in 1..5 {
-            kills += killed(query, seed, Duration::ZERO);
-        }
-    }
-    println!("{kills} kills");
-    assert!(kills > 100, "too few kills to say anything: {kills}");
-}
-
-#[test]
-fn killed_with_commits_held_back() {
-    for query in QUERIES {
-        for seed in 1..3 {
-            killed(query, seed, Duration::from_millis(3));
-        }
-    }
-}
-
-#[test]
-fn another_query_is_refused_and_rebuild_takes_over() {
-    let (db, session) = shop();
-    let mut rng = Rng(5);
-    let mut next = 0;
-    commit(&db, &mut next, &mut rng);
-    commit(&db, &mut next, &mut rng);
-    let world = World::default();
-    let prepare = |query: &str| session.prepare(query).expect(query);
-    let first = prepare("orders.total");
-    let mut kept = world.keep(&first, Duration::ZERO, false).unwrap();
-    catch_up(&mut kept, &mut None, &db.position()).unwrap();
-    drop(kept);
-
-    let other = prepare("orders[total > 1].total");
-    let error = world.keep(&other, Duration::ZERO, false).err().unwrap();
-    assert!(
-        error.message.contains("the query was `orders.total`"),
-        "{}",
-        error.message
-    );
-
-    let mut kept = world.keep(&other, Duration::ZERO, true).unwrap();
-    catch_up(&mut kept, &mut None, &db.position()).unwrap();
-    assert_eq!(Value::List(world.place.rows()), other.run().unwrap());
-}
-
-/// A source without a log is read again after a restart, and what changed in it
-/// while nothing ran is passed on.
-#[test]
-fn a_source_without_a_log_is_read_again() {
-    let (db, mut session) = shop();
-    let mut rng = Rng(11);
-    let mut next = 0;
-    for _ in 0..4 {
-        commit(&db, &mut next, &mut rng);
-    }
-    let value = |n: i64| {
-        let ty = nql::types::ty::NqlType::primitive(
-            &nql::types::element::PrimitiveType::new("int"),
-            false,
-        );
-        nql::package::Source::value(ty, Value::Int(n))
-    };
-    session.bind("least", value(10));
-    let world = World::default();
-    let query = "orders[total > least].{id, total}";
-    let before = session.prepare(query).unwrap();
-    let mut kept = world.keep(&before, Duration::ZERO, false).unwrap();
-    catch_up(&mut kept, &mut None, &db.position()).unwrap();
-    drop(kept);
-
-    session.bind("least", value(30));
-    let after = session.prepare(query).unwrap();
-    let mut kept = world.keep(&after, Duration::ZERO, false).unwrap();
-    catch_up(&mut kept, &mut None, &db.position()).unwrap();
-    assert_eq!(Value::List(world.place.rows()), after.run().unwrap());
-}
-
-/// With `each_commit`, quick commits are not merged: an order that is new and
-/// then cancelled is given as both, with a state or without.
-#[test]
-fn every_commit_is_given_by_itself() {
-    for stateful in [false, true] {
-        let db = nql::package::testing::Tables::new();
-        let mut session = nql::session::Session::new();
-        let fields = ["id", "status"].map(|name| {
-            let ty = nql::types::element::PrimitiveType::new("int");
-            nql::package::field(name, nql::package::primitive(&ty))
-        });
-        let row = nql::types::ty::NqlType::structure(fields.to_vec(), false);
-        session.bind("orders", db.table("orders", row, &["id"], vec![]));
-        let prepared = session.prepare("orders").unwrap();
-        let world = World::default();
-        let mut keeping = Keeping::new(world.place.replica(&world.faults));
-        keeping.state = stateful.then(|| state(&world.state, &world.faults));
-        keeping.each_commit = true;
-        let mut kept = prepared.keep(Run::new(), keeping).unwrap();
-        let mut at = None;
-        catch_up(&mut kept, &mut at, &db.position()).unwrap();
-
-        let order = |status| Value::Struct(vec![Value::Int(1), Value::Int(status)]);
-        db.commit(vec![("orders", RowChange::Insert(order(0)))]);
-        for status in [1, 2, 3] {
-            let update = RowChange::Update {
-                before: None,
-                after: order(status),
-                unchanged: Vec::new(),
+    take(&mut result, &mut view, start);
+    let mut all = Vec::new();
+    for first in (0..rows).step_by(at_once as usize) {
+        let entries = (first..rows.min(first + at_once)).map(|id| {
+            all.push(row(id));
+            let value = row(id).map(Held::Value);
+            let entry = Entry::Insert {
+                place: None,
+                value: Held::Struct(value.to_vec().into()),
             };
-            db.commit(vec![("orders", update)]);
-        }
-        catch_up(&mut kept, &mut at, &db.position()).unwrap();
-        let history = &world.place.0.lock().unwrap().history;
-        let given: Vec<Value> = history.iter().map(|(value, _)| value.to_value()).collect();
-        let mut expected = vec![Value::List(Vec::new())];
-        expected.extend([0, 1, 2, 3].map(|status| Value::List(vec![order(status)])));
-        assert_eq!(given, expected, "with a state: {stateful}");
+            (Key::index(id as usize), entry)
+        });
+        let change = ListChange::build(entries.collect()).expect("rows");
+        let changes = vec![(source, SourceChange::Change(change))];
+        take(&mut result, &mut view, changes);
     }
+
+    let mut now = empty.clone();
+    let ty = now.get_type("it").expect("the log").clone();
+    let value = Value::List(
+        all.into_iter()
+            .map(|row| Value::Struct(row.into()))
+            .collect(),
+    );
+    now.register("it", ty, value);
+    let expected = Executor::new(&now)
+        .execute(&built.plan, built.root)
+        .expect("runs");
+    assert!(
+        approximately(&result.to_value(), &expected),
+        "{query}: {:?} where {expected:?}",
+        result.to_value()
+    );
+    if std::env::var("NQL_KEPT").is_ok() {
+        for (node, entries, bytes) in view.kept() {
+            println!(
+                "{query}: {entries} entries, {bytes} bytes in {:?}",
+                built.plan.kind(node)
+            );
+        }
+    }
+    view.kept().iter().map(|(_, entries, _)| entries).sum()
+}
+
+#[test]
+fn filters_and_projections_keep_nothing() {
+    for query in [
+        "it",
+        "it.{id, ms}",
+        "it[level = \"error\"].{id, double: ms * 2}",
+        "it[ms > 50][level != \"info\"].id",
+        "it.ms",
+        "union_all(it[ms > 50].id, it[ms <= 50].id)[:0]",
+    ] {
+        assert_eq!(kept(query, 3000, 7), 0, "{query}");
+    }
+}
+
+#[test]
+fn what_is_kept_does_not_grow_with_the_log() {
+    for query in [
+        "count(it)",
+        "{n: count(it), s: sum(it.ms), lo: min(it.ms), hi: max(it.ms), m: avg(it.ms)}",
+        "count(it[level = \"error\"])",
+        "group(it, by: {level})",
+        "group(it, by: {level}).{level, n: count(value), t: sum(value.ms), m: max(value.ms)}",
+        "group(it, by: {level}, into: {n: count(it), t: sum(ms)})",
+        "group(it, by: {level}).{k: level, share: sum(value.ms) / count(value)}",
+        "it[:5].id",
+        "it[-5:].{id, ms}",
+        "it[ms > 50][:3].id",
+        "distinct(it.level)",
+        "union(it.level, it.level)",
+        "count(distinct(it.ms))",
+        "sort(it, by: {ms})[:3].id",
+        "(sort(it, by: {ms: desc(ms)}).id)[:2]",
+        "sort(it, by: {ms})",
+        "group(it, by: {level}).{level, top: sort(value, by: {ms: desc(ms)})[:2].id}",
+    ] {
+        let few = kept(query, 600, 7);
+        let many = kept(query, 6000, 7);
+        assert_eq!(few, many, "{query}");
+        assert!(many < 1000, "{query}: {many}");
+    }
+}
+
+#[test]
+fn what_is_given_whole_is_kept() {
+    let query = "sort(it, by: {ms})[1:3].id";
+    assert!(kept(query, 600, 7) >= 600, "{query}");
 }

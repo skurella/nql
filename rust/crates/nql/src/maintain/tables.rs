@@ -6,7 +6,8 @@ use std::collections::BTreeSet;
 
 use imbl::OrdMap;
 
-use crate::change::Key;
+use crate::change::bytes::{decode, encode, Reader};
+use crate::change::{Held, Key};
 use crate::stdlib::accumulator::Accumulator;
 use crate::types::value::Value;
 
@@ -144,6 +145,32 @@ impl<T: Clone> Table<T> {
         }
     }
 
+    /// Drops every entry, in both versions.
+    pub fn clear(&self) {
+        let mut versions = self.0.borrow_mut();
+        let gone: Vec<Key> = versions.now.keys().cloned().collect();
+        if let Some(noted) = &mut versions.noted {
+            noted.touched.extend(gone);
+        }
+        versions.before = OrdMap::new();
+        versions.now = OrdMap::new();
+    }
+
+    /// The entries it keeps now, and about how many bytes they are.
+    pub fn kept(&self) -> Kept
+    where
+        T: Size,
+    {
+        let versions = self.0.borrow();
+        let entries = versions.now.iter();
+        entries
+            .map(|(key, value)| Kept {
+                entries: 1,
+                bytes: key.bytes() + value.bytes(),
+            })
+            .fold(Kept::default(), |sum, one| sum + one)
+    }
+
     /// Drops every entry under `prefix`.
     pub fn remove_under(&self, prefix: &Key) {
         while let Some((key, _)) = self.first_under(When::After, prefix) {
@@ -162,7 +189,7 @@ impl<T: Clone> Versions<T> {
 
 /// One of a rule's tables, by what it holds: each entry is written and read as
 /// an nql value.
-pub(crate) enum Kept<'t> {
+pub(crate) enum Saved<'t> {
     Keys(&'t Table<Key>),
     Values(&'t Table<Value>),
     Counts(&'t Table<usize>),
@@ -171,6 +198,8 @@ pub(crate) enum Kept<'t> {
     /// Keys alone.
     Marks(&'t Table<()>),
     Flags(&'t Table<bool>),
+    /// A key and a value with its ids.
+    Helds(&'t Table<(Key, Held)>),
     /// With an accumulator of no elements, of which the others are.
     Accumulators(&'t Table<Accumulator>, &'t Accumulator),
 }
@@ -187,50 +216,62 @@ fn written<T: Clone>(table: &Table<T>, write: impl Fn(T) -> Value) -> Entries {
     changes.map(|(key, v)| (key, v.map(&write))).collect()
 }
 
-impl Kept<'_> {
+impl Saved<'_> {
     pub fn note(&self) {
         match self {
-            Kept::Keys(table) => table.note(),
-            Kept::Values(table) => table.note(),
-            Kept::Counts(table) => table.note(),
-            Kept::Pairs(table) => table.note(),
-            Kept::Marks(table) => table.note(),
-            Kept::Flags(table) => table.note(),
-            Kept::Accumulators(table, _) => table.note(),
+            Saved::Keys(table) => table.note(),
+            Saved::Values(table) => table.note(),
+            Saved::Counts(table) => table.note(),
+            Saved::Pairs(table) => table.note(),
+            Saved::Marks(table) => table.note(),
+            Saved::Flags(table) => table.note(),
+            Saved::Helds(table) => table.note(),
+            Saved::Accumulators(table, _) => table.note(),
         }
     }
 
     pub fn changes(&self) -> Entries {
         match self {
-            Kept::Keys(table) => written(table, |key| bytes_of(&key)),
-            Kept::Pairs(table) => written(table, |(a, b)| {
+            Saved::Keys(table) => written(table, |key| bytes_of(&key)),
+            Saved::Pairs(table) => written(table, |(a, b)| {
                 Value::Struct(vec![bytes_of(&a), bytes_of(&b)])
             }),
-            Kept::Marks(table) => written(table, |()| Value::Null),
-            Kept::Flags(table) => written(table, Value::Bool),
-            Kept::Values(table) => written(table, |value| value),
-            Kept::Counts(table) => written(table, |count| Value::Int(count as i64)),
-            Kept::Accumulators(table, _) => written(table, |a| a.to_value()),
+            Saved::Marks(table) => written(table, |()| Value::Null),
+            Saved::Flags(table) => written(table, Value::Bool),
+            Saved::Helds(table) => written(table, |(key, held)| {
+                let held = encode(|w| w.held(&held));
+                Value::Struct(vec![bytes_of(&key), Value::Bytes(held.into())])
+            }),
+            Saved::Values(table) => written(table, |value| value),
+            Saved::Counts(table) => written(table, |count| Value::Int(count as i64)),
+            Saved::Accumulators(table, _) => written(table, |a| a.to_value()),
         }
     }
 
     /// Puts an entry back; None where `value` is none of this table's.
     pub fn load(&self, key: Key, value: Value) -> Option<()> {
         match (self, value) {
-            (Kept::Keys(table), Value::Bytes(bytes)) => table.insert(key, Key::stored(&bytes)),
-            (Kept::Values(table), value) => table.insert(key, value),
-            (Kept::Pairs(table), Value::Struct(pair)) => match pair.as_slice() {
+            (Saved::Keys(table), Value::Bytes(bytes)) => table.insert(key, Key::stored(&bytes)),
+            (Saved::Values(table), value) => table.insert(key, value),
+            (Saved::Pairs(table), Value::Struct(pair)) => match pair.as_slice() {
                 [Value::Bytes(a), Value::Bytes(b)] => {
                     table.insert(key, (Key::stored(a), Key::stored(b)));
                 }
                 _ => return None,
             },
-            (Kept::Marks(table), Value::Null) => table.insert(key, ()),
-            (Kept::Flags(table), Value::Bool(flag)) => table.insert(key, flag),
-            (Kept::Counts(table), Value::Int(count)) => {
+            (Saved::Marks(table), Value::Null) => table.insert(key, ()),
+            (Saved::Flags(table), Value::Bool(flag)) => table.insert(key, flag),
+            (Saved::Helds(table), Value::Struct(pair)) => match pair.as_slice() {
+                [Value::Bytes(of), Value::Bytes(held)] => {
+                    let held = decode(held, Reader::held)?;
+                    table.insert(key, (Key::stored(of), held));
+                }
+                _ => return None,
+            },
+            (Saved::Counts(table), Value::Int(count)) => {
                 table.insert(key, usize::try_from(count).ok()?);
             }
-            (Kept::Accumulators(table, empty), value) => {
+            (Saved::Accumulators(table, empty), value) => {
                 table.insert(key, Accumulator::from_value(empty.signature(), &value)?);
             }
             _ => return None,
@@ -242,4 +283,98 @@ impl Kept<'_> {
 /// The ids of a path, joined into one key.
 pub(crate) fn path_key(ids: &[Key]) -> Key {
     ids.iter().fold(Key::empty(), |path, id| path.join(id))
+}
+
+/// How much is kept.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Kept {
+    pub entries: usize,
+    /// About the memory of the entries: their keys and values, without what
+    /// holds them.
+    pub bytes: usize,
+}
+
+impl std::ops::Add for Kept {
+    type Output = Kept;
+
+    fn add(self, other: Kept) -> Kept {
+        Kept {
+            entries: self.entries + other.entries,
+            bytes: self.bytes + other.bytes,
+        }
+    }
+}
+
+/// About how many bytes a value takes.
+pub(crate) trait Size {
+    fn bytes(&self) -> usize;
+}
+
+impl Size for Key {
+    fn bytes(&self) -> usize {
+        size_of::<Key>() + self.as_bytes().len()
+    }
+}
+
+impl Size for usize {
+    fn bytes(&self) -> usize {
+        size_of::<usize>()
+    }
+}
+
+impl Size for Value {
+    fn bytes(&self) -> usize {
+        let inside = match self {
+            Value::Text(text) => text.len(),
+            Value::Bytes(bytes) => bytes.len(),
+            Value::Error(message) => message.len(),
+            Value::Struct(values) | Value::List(values) => values.iter().map(Size::bytes).sum(),
+            Value::Object(object) => object
+                .iter()
+                .map(|(key, value)| key.len() + value.bytes())
+                .sum(),
+            _ => 0,
+        };
+        size_of::<Value>() + inside
+    }
+}
+
+impl Size for Held {
+    fn bytes(&self) -> usize {
+        match self {
+            Held::Value(value) => value.bytes(),
+            Held::Struct(fields) => fields.iter().map(Size::bytes).sum(),
+            Held::List(rows) => rows.values().map(Size::bytes).sum(),
+        }
+    }
+}
+
+impl Size for () {
+    fn bytes(&self) -> usize {
+        0
+    }
+}
+
+impl Size for bool {
+    fn bytes(&self) -> usize {
+        size_of::<bool>()
+    }
+}
+
+impl Size for (Key, Key) {
+    fn bytes(&self) -> usize {
+        self.0.bytes() + self.1.bytes()
+    }
+}
+
+impl Size for (Key, Held) {
+    fn bytes(&self) -> usize {
+        self.0.bytes() + self.1.bytes()
+    }
+}
+
+impl Size for Accumulator {
+    fn bytes(&self) -> usize {
+        size_of::<Accumulator>()
+    }
 }
