@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 use std::thread;
+use std::time::Duration;
 
 use nql::package::{expand_environment, Run};
 use nql::session::Prepared;
@@ -221,6 +222,34 @@ fn report(name: &str, failure: &Failure) -> u8 {
     failure.code
 }
 
+/// How long between two looks for what a view waits for.
+const RETRY: Duration = Duration::from_millis(200);
+
+/// What a source says where it is not there yet and may come: under `nq run`
+/// its views wait for it.
+const NOT_YET: &str = "no stream of changes there yet";
+
+/// Prepares a view; None where it waits for a source, which is said the first
+/// time.
+fn ready(
+    workspace: &mut Workspace,
+    name: &str,
+    args: &Args,
+    claimed: &mut HashMap<String, String>,
+    said: &mut HashSet<String>,
+) -> Option<std::result::Result<Job, u8>> {
+    match job(workspace, name, args.rebuild).and_then(|job| claim(job, claimed)) {
+        Ok(job) => Some(Ok(job)),
+        Err(failure) if !args.once && failure.message.contains(NOT_YET) => {
+            if said.insert(name.to_string()) {
+                eprintln!("{name}: waiting: {}", failure.message);
+            }
+            None
+        }
+        Err(failure) => Some(Err(report(name, &failure))),
+    }
+}
+
 pub fn run(args: &Args) -> Result<()> {
     let mut workspace = Workspace::new(args)?;
     let names = named(&workspace, &args.views)?;
@@ -230,22 +259,28 @@ pub fn run(args: &Args) -> Result<()> {
     let mut jobs = Vec::new();
     let mut codes = Vec::new();
     let mut claimed = HashMap::new();
+    let mut said = HashSet::new();
+    let mut waiting = Vec::new();
     for name in &names {
-        match job(&mut workspace, name, args.rebuild).and_then(|job| claim(job, &mut claimed)) {
-            Ok(job) => jobs.push(job),
-            Err(failure) => codes.push(report(name, &failure)),
+        match ready(&mut workspace, name, args, &mut claimed, &mut said) {
+            Some(Ok(job)) => jobs.push(job),
+            Some(Err(code)) => codes.push(code),
+            None => waiting.push(name.clone()),
         }
     }
 
-    for line in left_behind(&all_views, &jobs) {
-        eprintln!("{line}");
+    // Which readers are no view's is known only with every view prepared.
+    if waiting.is_empty() {
+        for line in left_behind(&all_views, &jobs) {
+            eprintln!("{line}");
+        }
     }
 
     let cancel = Run::new();
     crate::interrupt_following(&cancel);
     thread::scope(|scope| {
         let mut threads = Vec::new();
-        for job in jobs {
+        let start = |job: Job| {
             let (once, cancel) = (args.once, cancel.clone());
             let name = job.name.clone();
             // Queries are run by recursion.
@@ -263,8 +298,23 @@ pub fn run(args: &Args) -> Result<()> {
                 let kept = keep(&prepared, keeper, &cancel, once, Some(&name), final_rows);
                 kept.map_or_else(|failure| report(&name, &failure), |()| 0)
             });
-            threads.push((name, spawned));
+            (name, spawned)
+        };
+        threads.extend(jobs.into_iter().map(start));
+
+        // The views that wait start as what they read comes.
+        while !waiting.is_empty() && !cancel.is_cancelled() {
+            thread::sleep(RETRY);
+            waiting.retain(|name| {
+                match ready(&mut workspace, name, args, &mut claimed, &mut said) {
+                    Some(Ok(job)) => threads.push(start(job)),
+                    Some(Err(code)) => codes.push(code),
+                    None => return true,
+                }
+                false
+            });
         }
+
         for (name, spawned) in threads {
             let code = match spawned {
                 Ok(thread) => thread.join().unwrap_or(crate::failure::RUNNING),

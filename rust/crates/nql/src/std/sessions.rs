@@ -70,7 +70,10 @@ impl Function for SessionsFunction {
         let context = call.context();
         let depth = context.len();
         if list_depth(&input_type) != depth + 1 {
-            return Err(fail(singleton_message("sessions", &context), call));
+            return Err(fail(
+                singleton_message("sessions", &context, call.sibling_named("input")),
+                call,
+            ));
         }
 
         for name in ["at", "gap"] {

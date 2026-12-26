@@ -97,7 +97,7 @@ impl Function for GroupFunction {
         let context = call.context();
         if list_depth(&input_type) <= context.len() {
             return Err(annotation_error(
-                singleton_message("group", &context),
+                singleton_message("group", &context, call.sibling_named("input")),
                 call.span(),
             ));
         }

@@ -440,6 +440,11 @@ impl Prepared {
 }
 
 impl Kept {
+    /// Whether an error in the result would never go again.
+    pub fn errors_stay(&self) -> bool {
+        self.following.errors_stay()
+    }
+
     /// The rows of a result that is a list; None for another, and until it has
     /// been given.
     pub fn rows(&self) -> Option<usize> {

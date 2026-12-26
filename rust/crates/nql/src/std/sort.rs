@@ -61,7 +61,7 @@ fn list_argument(
     let context = call.context();
     if list_depth(call.plan().ty(node)) <= context.len() {
         return Err(annotation_error(
-            singleton_message(name, &context),
+            singleton_message(name, &context, call.sibling_named(parameter)),
             call.span(),
         ));
     }

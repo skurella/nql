@@ -89,6 +89,12 @@ fn said(name: &str, query: &str, status: &Status, file: Option<u64>) -> String {
         out.push_str("  of another query than nq.yaml says now: nq run --rebuild starts it over\n");
     }
 
+    if let Some(error) = &status.error {
+        out.push_str(&format!(
+            "  error: {error}\n  what was given before it stands\n"
+        ));
+    }
+
     for source in &status.sources {
         let at = source
             .position

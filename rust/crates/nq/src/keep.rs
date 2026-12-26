@@ -348,7 +348,9 @@ pub fn keep(
             up_to_date(kept.rows());
             told = true;
         }
-        if moved.ended || (once && started && moved.caught_up) {
+        // An error that can never go ends the following.
+        let failed = said.0.is_some() && kept.errors_stay();
+        if moved.ended || failed || (once && started && moved.caught_up) {
             break;
         }
     }

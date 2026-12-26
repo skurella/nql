@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
-use crate::error::{ErrorKind, NqlError};
+use crate::error::{shadowing, ErrorKind, NqlError};
 use crate::plan::catalog::{Conversion, TypeCatalog};
 use crate::plan::derive::{
     constant_of, constant_rows, implicitly, is_reference, retyped, Constant,
@@ -1073,9 +1073,7 @@ impl Function for AggregateFunction {
                 "aggregate '{name}' operand has nothing to fold beneath the enclosing context"
             );
             if let Some(sibling) = call.sibling_named("operand") {
-                message += &format!(
-                    "; '{sibling}' is the field written before it here, one value and not a list"
-                );
+                message += &shadowing(&sibling);
             }
             return Err(annotation_error(message, call.span()));
         }

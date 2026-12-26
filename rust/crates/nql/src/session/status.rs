@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::kept::{Meta, MEMORY, VIEW};
 use super::{session_error, Error, Prepared};
-use crate::maintain::{Stored, View};
+use crate::maintain::{saved_error, Stored, View};
 use crate::package::{Log, Wanted};
 use crate::plan::node::NodeId;
 use crate::syntax::span::Span;
@@ -46,6 +46,8 @@ pub struct Status {
     pub tables: Vec<TableStatus>,
     /// The state is of another query than this one.
     pub other_query: bool,
+    /// An error the result holds, where it does: what was given before stands.
+    pub error: Option<String>,
 }
 
 impl Prepared {
@@ -81,12 +83,17 @@ impl Prepared {
             })
             .collect();
 
+        let error = entries.iter().find(|(node, _, _)| node == "result.errors");
+        let error = error.map(|(_, _, value)| saved_error(value).ok_or_else(damaged));
+        let error = error.transpose()?.map(|message| message.to_string());
+
         Ok(Some(Status {
             written: meta.written,
             rows: meta.rows,
             sources: sources(&view, meta.positions.as_ref()),
             tables,
             other_query,
+            error,
         }))
     }
 

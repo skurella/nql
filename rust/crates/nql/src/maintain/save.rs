@@ -11,7 +11,9 @@
 //!   change that waits while it is one.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
+use super::errors::Errors;
 use super::sources::SourceId;
 use super::view::View;
 use crate::change::bytes::{self, decode, encode};
@@ -279,4 +281,11 @@ impl View {
     pub fn is_error(&self) -> bool {
         self.errors.first().is_some()
     }
+}
+
+/// One of the errors of a result, from its saved `result.errors` entry.
+pub fn saved_error(entry: &[u8]) -> Option<Arc<str>> {
+    let mut errors = Errors::default();
+    errors.load(&decode(entry, bytes::Reader::value)?)?;
+    errors.first().cloned()
 }

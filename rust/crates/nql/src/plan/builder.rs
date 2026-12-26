@@ -45,7 +45,7 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::error::{ErrorKind, NqlError};
+use crate::error::{shadowing, ErrorKind, NqlError};
 use crate::optimize::Rewritten;
 use crate::package::{LinkDef, Links, Request};
 use crate::plan::arguments::call_parameters;
@@ -476,6 +476,17 @@ impl<'a> Builder<'a> {
         annotation_error(message, field.span)
     }
 
+    /// `message`, saying where `operand` is a field written before it in the
+    /// struct that it is that.
+    fn of_sibling(&self, message: &str, operand: &Expression, scope: &Scope) -> String {
+        match operand {
+            Expression::NameRef(name) if is_sibling(&self.plan, scope, &name.name) => {
+                format!("{message}{}", shadowing(&name.name))
+            }
+            _ => message.to_string(),
+        }
+    }
+
     fn visit_dot_body(
         &mut self,
         node: &ast::Dot,
@@ -517,10 +528,9 @@ impl<'a> Builder<'a> {
 
         // The operand must be a list in each row of `K`.
         if list_depth(self.ty(operand)) <= context_depth {
-            let error = annotation_error(
-                "filter requires a list, but what it follows is a single value",
-                node.operand.span(),
-            );
+            let message = "filter requires a list, but what it follows is a single value";
+            let message = self.of_sibling(message, &node.operand, scope);
+            let error = annotation_error(message, node.operand.span());
             return Err(of_a_projection(error, &node.operand));
         }
 
@@ -632,10 +642,9 @@ impl<'a> Builder<'a> {
         let depth = scope.context().cardinality().len();
         let one_dynamic = self.is_one_dynamic(operand, scope);
         if list_depth(self.ty(operand)) <= depth && !one_dynamic {
-            let error = annotation_error(
-                "a slice requires a list, but what it follows is a single value",
-                node.operand.span(),
-            );
+            let message = "a slice requires a list, but what it follows is a single value";
+            let message = self.of_sibling(message, &node.operand, scope);
+            let error = annotation_error(message, node.operand.span());
             return Err(of_a_projection(error, &node.operand));
         }
 
