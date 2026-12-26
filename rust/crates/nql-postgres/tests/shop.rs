@@ -45,6 +45,7 @@ fn shop() {
             function: "count".into(),
             operand: None,
             ty: PrimitiveType::new("int"),
+            empty: Value::Null,
         }]),
         ..Request::default()
     };
@@ -199,16 +200,18 @@ fn rows_stream_from_a_cursor() {
     };
 
     // Two cursors at once, over one snapshot, with a statement between.
-    let mut first = read(&Run::new());
+    let run = Run::new();
+    let mut first = read(&run);
     assert_eq!(first.next().unwrap().unwrap().len(), 4096);
     db.client()
         .batch_execute("INSERT INTO t VALUES (10001)")
         .unwrap();
-    let second = read(&Run::new()).collect_rows().unwrap();
+    let second = read(&run).collect_rows().unwrap();
     assert_eq!(second.len(), 10_000);
     assert_eq!(locks(), 1);
     let rest: usize = first.map(|batch| batch.unwrap().len()).sum();
     assert_eq!(rest, 10_000 - 4096);
+    run.end();
     assert_eq!(locks(), 0);
 
     // Dropped halfway, and then cancelled.
@@ -226,6 +229,7 @@ fn rows_stream_from_a_cursor() {
     );
     assert!(cancelled.next().is_none());
     drop(cancelled);
+    run.end();
     assert_eq!(locks(), 0);
 }
 
@@ -254,4 +258,33 @@ fn a_table_is_replaced_by_a_query_of_itself() {
         .unwrap()
         .get(0);
     assert_eq!(count, 10_000);
+}
+
+#[test]
+fn the_reads_of_a_run_see_one_snapshot() {
+    let setup = "CREATE TABLE t (n int8 NOT NULL); INSERT INTO t VALUES (1), (2);";
+    let Some(db) = TestDatabase::new("snapshot", setup) else {
+        return;
+    };
+    let t = table(&db.open(), "t");
+    let count = |run: &Run| {
+        t.reader
+            .read(&[Vec::new()], &Request::default(), run)
+            .unwrap()
+            .collect_rows()
+            .unwrap()
+            .len()
+    };
+    let run = Run::new();
+    assert_eq!(count(&run), 2);
+    db.client()
+        .batch_execute("INSERT INTO t VALUES (3)")
+        .unwrap();
+    assert_eq!(count(&run), 2);
+    assert_eq!(count(&Run::new()), 3);
+    // The run's end lets go of its locks.
+    run.end();
+    db.client()
+        .batch_execute("SET lock_timeout = '2s'; DROP TABLE t")
+        .unwrap();
 }

@@ -592,11 +592,18 @@ fn push_aggregate(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: No
     }
 
     let mut request = read.request.clone();
+    let NodeKind::Aggregate { signature, .. } = plan.kind(id) else {
+        unreachable!("matched above");
+    };
+    let Ok(empty) = signature.kernel.call(&[]) else {
+        return;
+    };
     request.aggregate = Some(vec![Aggregation {
         name: function.clone(),
         function: Arc::from(function.as_str()),
         operand: field,
         ty,
+        empty,
     }]);
     if read.accept(&request) == Accept::Exactly {
         replace_with_read(plan, id, source, request);

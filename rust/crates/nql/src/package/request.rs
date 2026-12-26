@@ -39,13 +39,19 @@ impl Request {
     }
 }
 
-/// How much of a request a reader does itself.
+/// How much of a request a reader does itself: one verdict for the whole
+/// request. The planner asks with the filter alone first, then with what comes
+/// after it added.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Accept {
     /// None of it: the plan does it.
     No,
-    /// It gives at least the rows asked for, as a file whose parts are skipped by
-    /// their statistics does: the plan does it again.
+    /// It gives at least the rows the filter keeps, perhaps more, as a file
+    /// whose parts are skipped by their statistics does: the plan filters
+    /// again. Nothing that depends on which rows the filter keeps is pushed
+    /// after that (an order, a limit, an aggregate: the plan does them), so a
+    /// reader answers `AtLeast` only where the request holds none of them, and
+    /// otherwise `No`. `fields` may still be added.
     AtLeast,
     /// All of it.
     Exactly,
@@ -71,6 +77,8 @@ pub struct Aggregation {
     pub function: Arc<str>,
     pub operand: Option<RowExpr>,
     pub ty: PrimitiveType,
+    /// What it gives of no rows: 0 for `count` and `sum`, null for `min`.
+    pub empty: Value,
 }
 
 /// An expression over one row, made from the plan, in NQL's own function names.

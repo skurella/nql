@@ -899,3 +899,49 @@ fn a_table_of_a_database_streams() {
         }
     }
 }
+
+#[test]
+fn a_run_keeps_state_until_it_ends() {
+    struct Counted(Arc<std::sync::atomic::AtomicUsize>);
+    impl Drop for Counted {
+        fn drop(&mut self) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    let dropped = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let run = Run::new();
+    let first = run.state("a", || Ok(Counted(dropped.clone()))).unwrap();
+    let second = run
+        .clone()
+        .state::<Counted>("a", || panic!("made once"))
+        .unwrap();
+    assert!(Arc::ptr_eq(&first, &second));
+    assert!(run.state::<i64>("a", || Ok(1)).is_err());
+    drop((first, second));
+    assert_eq!(dropped.load(Ordering::SeqCst), 0);
+    run.end();
+    assert_eq!(dropped.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_relation_is_the_sessions_own() {
+    let customer = record("customer", vec![field("id", int())]);
+    let ty = list(customer.ty());
+    let source = || Source::value(ty.clone(), Value::List(vec![row(vec![Int(1)])]));
+    let session = |related: bool| {
+        let mut session = Session::new();
+        session.bind("customers", source());
+        if related {
+            session
+                .relate("customer", "same", "customers", &[("id", "id")])
+                .unwrap();
+        }
+        session
+    };
+    let with = session(true);
+    assert_eq!(result(&with, "customers.same.same.id"), "[[[1]]]");
+    assert!(with.schema().to_string().contains("-> same"));
+    let without = session(false);
+    assert!(without.prepare("customers.same").is_err());
+    assert!(customer.links().all().is_empty());
+}

@@ -6,8 +6,6 @@ use std::sync::Arc;
 use super::{apply_per_row, Executor};
 use crate::error::ExecutionError;
 use crate::package::{Accept, Aggregation, Key, LinkDef, PackageError, Reader, Request, Source};
-use crate::types::decimal::Decimal;
-use crate::types::domain::Domain;
 use crate::types::element::Kind;
 use crate::types::ty::{list_depth, struct_element, NqlType};
 use crate::types::value::{format_literal, Value, ValueKey};
@@ -311,19 +309,6 @@ fn aggregated(aggregations: &[Aggregation], rows: Vec<Value>) -> Value {
     match rows.into_iter().next() {
         Some(Value::Struct(values)) => values.into_iter().next().unwrap_or(Value::Null),
         Some(other) => other,
-        None => match &*aggregation.function {
-            "count" => Value::Int(0),
-            "sum" => match aggregation.ty.domain() {
-                Domain::Float { .. } => Value::Float(0.0),
-                Domain::Decimal { .. } => Value::Decimal(Decimal::from_i128(0)),
-                Domain::Integer { max, .. } if *max > i128::from(i64::MAX) => {
-                    Value::Decimal(Decimal::from_i128(0))
-                }
-                _ => Value::Int(0),
-            },
-            "any" => Value::Bool(false),
-            "all" => Value::Bool(true),
-            _ => Value::Null,
-        },
+        None => aggregation.empty.clone(),
     }
 }

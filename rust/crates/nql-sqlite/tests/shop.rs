@@ -97,6 +97,7 @@ fn shop() {
             function: "count".into(),
             operand: None,
             ty: PrimitiveType::new("int"),
+            empty: Value::Null,
         }]),
         ..Request::default()
     };
@@ -187,6 +188,7 @@ fn values_of_another_kind_are_errors_in_place() {
             function: "sum".into(),
             operand: Some(types.field(field)),
             ty: PrimitiveType::new("int"),
+            empty: Value::Null,
         }]),
         filter: vec![RowExpr::Call(
             "has_value".into(),
@@ -225,6 +227,7 @@ fn a_sum_past_64_bits_is_an_error_value() {
                 function: "sum".into(),
                 operand: Some(ColumnTypes::of(&t).field("n")),
                 ty: PrimitiveType::new("int"),
+                empty: Value::Null,
             }]),
             ..Request::default()
         };

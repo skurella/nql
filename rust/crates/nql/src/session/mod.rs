@@ -345,7 +345,7 @@ impl Prepared {
     pub fn run_in(&self, run: Run) -> Result<Value, Error> {
         // Where a slice needs only the start of a source, only that is read.
         let mut batches = self.batches_in(run.clone());
-        if batches.0.stops_early() {
+        if batches.rows().stops_early() {
             let is_list = matches!(self.ty().kind, Kind::List(_));
             let mut rows = Vec::new();
             for batch in &mut batches {
@@ -356,9 +356,11 @@ impl Prepared {
                 false => rows.pop().expect("one value"),
             });
         }
-        Ok(self
-            .executor(run)
-            .execute(&self.built.plan, self.built.root)?)
+        let value = self
+            .executor(run.clone())
+            .execute(&self.built.plan, self.built.root);
+        run.end();
+        Ok(value?)
     }
 
     /// The result's rows batch by batch: the root's rows where it is a list,
@@ -368,11 +370,15 @@ impl Prepared {
     }
 
     pub fn batches_in(&self, run: Run) -> Batched<'_> {
-        Batched(RowBatches::new(
-            self.executor(run),
+        let rows = RowBatches::new(
+            self.executor(run.clone()),
             &self.built.plan,
             self.built.root,
-        ))
+        );
+        Batched {
+            rows: Some(rows),
+            run,
+        }
     }
 
     /// Writes the result. The writer is told the type before anything runs,
@@ -414,13 +420,20 @@ fn field_of(plan: &Plan, node: NodeId, name: &str) -> Option<NodeId> {
     }
 }
 
-/// The batches of a run.
-pub struct Batched<'a>(RowBatches<'a>);
+/// The batches of a run, which ends when this is dropped.
+pub struct Batched<'a> {
+    rows: Option<RowBatches<'a>>,
+    run: Run,
+}
 
-impl Batched<'_> {
+impl<'a> Batched<'a> {
+    fn rows(&self) -> &RowBatches<'a> {
+        self.rows.as_ref().expect("held until dropped")
+    }
+
     /// Whether the plan runs batch by batch, holding one at a time.
     pub fn streams(&self) -> bool {
-        self.0.streams()
+        self.rows().streams()
     }
 }
 
@@ -428,6 +441,15 @@ impl Iterator for Batched<'_> {
     type Item = Result<Vec<Value>, Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        Some(self.0.next()?.map_err(Error::from))
+        let rows = self.rows.as_mut().expect("held until dropped");
+        Some(rows.next()?.map_err(Error::from))
+    }
+}
+
+impl Drop for Batched<'_> {
+    fn drop(&mut self) {
+        // What holds the run's state goes first.
+        self.rows = None;
+        self.run.end();
     }
 }

@@ -15,10 +15,12 @@ mod record;
 mod request;
 pub mod testing;
 
+use std::any::Any;
+use std::collections::HashMap;
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 pub use atomic::AtomicFile;
 pub use batch::{Batch, Batches, BATCH_ROWS};
@@ -261,9 +263,18 @@ pub trait Reader: Send + Sync {
 #[derive(Clone, Debug, Default)]
 pub struct Run(Arc<RunState>);
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct RunState {
     cancelled: AtomicBool,
+    values: Mutex<HashMap<String, Arc<dyn Any + Send + Sync>>>,
+}
+
+impl fmt::Debug for RunState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RunState")
+            .field("cancelled", &self.cancelled)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Run {
@@ -274,6 +285,36 @@ impl Run {
     /// Identifies the run, so that a reader can give all its reads one snapshot.
     pub fn id(&self) -> usize {
         Arc::as_ptr(&self.0) as usize
+    }
+
+    /// What the run keeps under `key`, made by `init` the first time: the
+    /// snapshot that all reads of a database see. Dropped when the run ends,
+    /// or when the last reader holding the `Arc` lets go of it. `init` may not
+    /// call `state`.
+    pub fn state<T: Any + Send + Sync>(
+        &self,
+        key: &str,
+        init: impl FnOnce() -> Result<T>,
+    ) -> Result<Arc<T>> {
+        let mut values = self.0.values.lock().expect("the run's state");
+        let value = match values.get(key) {
+            Some(value) => value.clone(),
+            None => {
+                let value: Arc<dyn Any + Send + Sync> = Arc::new(init()?);
+                values.insert(key.to_string(), value.clone());
+                value
+            }
+        };
+        value
+            .downcast()
+            .map_err(|_| PackageError(format!("run state '{key}' is of another type")))
+    }
+
+    /// The run is over: what it keeps is dropped. The session calls this once
+    /// a query's rows are read, before a writer finishes.
+    pub fn end(&self) {
+        let values = std::mem::take(&mut *self.0.values.lock().expect("the run's state"));
+        drop(values);
     }
 
     pub fn cancel(&self) {
@@ -295,6 +336,8 @@ pub trait Writer {
     /// Some of the rows of a list, or once with the one value of any other type.
     fn write(&mut self, rows: Vec<Value>) -> Result<()>;
 
+    /// Called once the query's rows are all read and its run has ended, so a
+    /// writer into the database that was read can change what was read here.
     fn finish(&mut self) -> Result<Written>;
 
     /// The query failed: leave nothing half-written.
