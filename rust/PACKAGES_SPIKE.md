@@ -245,7 +245,8 @@ an uppercase uuid equals the lowercase one.
 ## Recommended language changes
 
 Where the spike departs from what `main` does or specifies, on purpose. The owner allowed such
-changes without asking, to be listed here.
+changes without asking, to be listed here. (Sorting, slices, `recurse`, `dynamic` and casts from text are
+built as `main`'s pages plan them, apart from D21: `union` is a function.)
 
 | Change | `main` today | The spike | Why | What is lost |
 | --- | --- | --- | --- | --- |
@@ -255,9 +256,10 @@ changes without asking, to be listed here.
 | **Index and slice on `dynamic`** | not decided | `orders[0]` looks inside an array as other steps do | the first thing someone coming from jq types | nothing |
 | **A literal with a point is never an integer** | `n * 1.0` is a float | the same for every package's types | the type must not depend on the digits after the point | `quantity * 2.0` is a float where an integer could have held it |
 | **One order for each type** | `<` on numbers only | text, dates, bools and enums too, in the order `sort` uses | `min(orders.placed_at)`, `name < "M"` | nothing |
-| **A type name first in a cast's target** | a field hides the type: `{int: 1}.(2.0::int)` casts to the field, and `sales.(date::date)` with a column `date` fails (`casts.md`) | standard types, package namespaces and aliases resolve first, then the scope | tables have columns called `date`, `text` and `timestamp` everywhere | a field or binder cannot name the target of a cast when a type has its name |
+| **A type name first in a cast's target** | a field hides the type: `{int: 1}.(2.0::int)` and, with a column `date`, `sales.(date::date)` are errors (`casts.md`) | standard types, package namespaces and aliases resolve first, then the scope | tables have columns called `date`, `text` and `timestamp` everywhere | a field or binder cannot name the target of a cast when a type has its name |
 | **One common type for the reference's types too** | `[1, 2.5]` is an annotation error | `list(float)`, as `1 + 2.5` is a float; structs field by field, for `??`, `union` and `recurse` too | one rule wherever values meet | a list with an int and a float no longer says that they differ |
 | **A field path is named by its last step** | `{author.name}` is an error: "a field path `a.b` implies no name" (`structs.md`) | the field is `name`; so are `a.b.c`, `a.b[p]`, `a.b.{…}`, `a.b!` and a cast of a path; two fields of one name are a duplicate-field error that shows both | `commit.{short, author.name}` is what a newcomer writes, and `name: author.name` said it twice | the name `name` alone says less than `author_name` would; a clash is found only when the second path is added |
+| **Any text in backticks is a name** | a name is an ASCII word; a column `order id` or a JSON key `+1` cannot be written | `` it.`order id` ``, `` {`2x`: 1} ``, wherever a name may stand and never a keyword; what prints a name in NQL's syntax adds them | files and databases have such columns | the backtick, which nothing used |
 
 ## Suggested, not done
 
@@ -291,7 +293,6 @@ query asks what was meant; `=` would convert where nothing else does.
 | A `null` literal | `has_value(x)` to test for it; no way to write one |
 | A conditional (`if … then … else`) | `??`, and filters |
 | A filter after `.{…}` that applies to the list | `(xs.{…})[p]` |
-| Any text in backticks is a name (`` it.`order id` ``, `` {`2x`: 1} ``); a doubled backtick is a backtick, and an empty name is an error | A name is an ASCII word; a column such as `order id` or a JSON key `+1` cannot be written | Backticks wherever a name may stand, never a keyword; what writes a name in NQL's syntax adds them where needed | A tool that queries anything meets names it did not choose | The backtick is no longer free for other syntax |
 
 ## The nice-to-haves, tested
 
