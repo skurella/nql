@@ -78,13 +78,8 @@ fn next(commits: &mut dyn Commits) -> (Vec<(i64, String)>, Value) {
 
 /// The byte a position is at.
 fn byte(position: &Value) -> i64 {
-    let Value::Object(object) = position else {
-        panic!("{position:?}");
-    };
-    let Some(&Value::Int(byte)) = object.get("byte") else {
-        panic!("{position:?}");
-    };
-    byte
+    let byte = nql::package::Lines::byte_of(position);
+    i64::try_from(byte.unwrap_or_else(|| panic!("{position:?}"))).unwrap()
 }
 
 fn ids(rows: &[(i64, &str)]) -> Vec<(i64, String)> {
