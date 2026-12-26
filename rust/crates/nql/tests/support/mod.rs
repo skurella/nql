@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nql::package::prelude::*;
-use nql::package::{Aggregation, Key};
+use nql::package::{Aggregation, Direction, Key};
 use nql::types::element::StructType;
 use nql::types::ty::element_of;
 
@@ -102,6 +102,17 @@ impl Rows {
                     .all(|condition| self.eval(condition, row) == Value::Bool(true))
             });
         }
+        if self.mode == Mode::Honest {
+            rows.sort_by(|a, b| self.ordering(a, b, request));
+            if let Some(limit) = request.limit {
+                let take = limit.take.map_or(usize::MAX, |n| n as usize);
+                rows = rows
+                    .into_iter()
+                    .skip(limit.skip as usize)
+                    .take(take)
+                    .collect();
+            }
+        }
         if let Some(aggregations) = &request.aggregate {
             if rows.is_empty() {
                 return Vec::new();
@@ -123,6 +134,30 @@ impl Rows {
             }
         }
         rows
+    }
+
+    fn ordering(&self, a: &Value, b: &Value, request: &Request) -> std::cmp::Ordering {
+        use std::cmp::Ordering::*;
+        for (expr, direction) in &request.order {
+            let (a, b) = (self.eval(expr, a), self.eval(expr, b));
+            let nan = |v: &Value| matches!(v, Value::Float(x) if x.is_nan());
+            // Null is after every value, NaN after every other float.
+            let ordering = match (&a, &b) {
+                (Value::Null, Value::Null) => Equal,
+                (Value::Null, _) => Greater,
+                (_, Value::Null) => Less,
+                _ if nan(&a) || nan(&b) => nan(&a).cmp(&nan(&b)),
+                _ => compare(&a, &b).expect("comparable"),
+            };
+            let ordering = match direction {
+                Direction::Ascending => ordering,
+                Direction::Descending => ordering.reverse(),
+            };
+            if ordering != Equal {
+                return ordering;
+            }
+        }
+        Equal
     }
 
     fn fold(&self, aggregation: &Aggregation, rows: &[Value]) -> Value {
@@ -201,9 +236,6 @@ impl Reader for Rows {
             .lock()
             .unwrap()
             .push((self.name.clone(), keys.len(), request.clone()));
-        if let Some(limit) = request.limit {
-            panic!("no limit was accepted: {limit:?}");
-        }
         let rows: Vec<(usize, Value)> = keys
             .iter()
             .enumerate()
@@ -226,8 +258,9 @@ impl Reader for Rows {
     fn accept(&self, request: &Request) -> Accept {
         match self.mode {
             Mode::Nothing => Accept::No,
-            _ if request.order.len() + usize::from(request.limit.is_some()) > 0 => Accept::No,
             Mode::Honest => Accept::Exactly,
+            Mode::AtLeast if !request.order.is_empty() => Accept::No,
+            Mode::AtLeast if request.limit.is_some() => Accept::No,
             Mode::AtLeast if request.aggregate.is_some() => Accept::No,
             Mode::AtLeast if request.filter.is_empty() => Accept::Exactly,
             Mode::AtLeast => Accept::AtLeast,
@@ -241,6 +274,12 @@ impl Reader for Rows {
         }
         for condition in &request.filter {
             parts.push(format!("where {condition}"));
+        }
+        for (expr, direction) in &request.order {
+            parts.push(format!("order {expr} {direction:?}"));
+        }
+        if let Some(limit) = request.limit {
+            parts.push(format!("limit {} {:?}", limit.skip, limit.take));
         }
         for aggregation in request.aggregate.iter().flatten() {
             parts.push(aggregation.name.clone());

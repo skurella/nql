@@ -17,6 +17,9 @@ pub enum Operation {
     /// `xs[i]`, arguments the list and the index: the element, from the end
     /// where the index is negative, or null past either end.
     Index,
+    /// The first element of the list, or null: what `xs[i]` becomes where the
+    /// reader skips to it.
+    First,
     /// `xs[a:b]`, arguments the list, then `a` and `b` where written.
     Slice { from: bool, to: bool },
     /// `sort`, arguments the list and its keys, one per element: the `by:`
@@ -36,6 +39,7 @@ impl Operation {
             Operation::Split => "split",
             Operation::Join => "join",
             Operation::Index => "index",
+            Operation::First => "first",
             Operation::Slice { .. } => "slice",
             Operation::Sort { .. } => "sort",
             Operation::Direct { descending: true } => "desc",

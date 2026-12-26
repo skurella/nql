@@ -33,7 +33,7 @@ use crate::plan::functions::FunctionCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::syntax::parser::parse;
 use crate::syntax::span::Span;
-use crate::types::element::PrimitiveType;
+use crate::types::element::{Kind, PrimitiveType};
 use crate::types::ty::NqlType;
 use crate::types::value::Value;
 
@@ -320,6 +320,19 @@ impl Prepared {
 
     /// `run` as part of `run`, which may be cancelled.
     pub fn run_in(&self, run: Run) -> Result<Value, Error> {
+        // Where a slice needs only the start of a source, only that is read.
+        let mut batches = self.batches_in(run.clone());
+        if batches.0.stops_early() {
+            let is_list = matches!(self.ty().kind, Kind::List(_));
+            let mut rows = Vec::new();
+            for batch in &mut batches {
+                rows.extend(batch?);
+            }
+            return Ok(match is_list {
+                true => Value::List(rows),
+                false => rows.pop().expect("one value"),
+            });
+        }
         Ok(self
             .executor(run)
             .execute(&self.built.plan, self.built.root)?)

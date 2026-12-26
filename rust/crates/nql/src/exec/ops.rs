@@ -27,6 +27,7 @@ pub fn apply(operation: &Operation, row: &[&Value]) -> Value {
         Operation::Split => split(text(row[0]), text(row[1])),
         Operation::Join => join(list(row[0]), text(row[1])),
         Operation::Index => index(list(row[0]), int(row[1])),
+        Operation::First => index(list(row[0]), 0),
         Operation::Slice { from, to } => {
             let mut bounds = row[1..].iter().map(|bound| int(bound));
             let from = from.then(|| bounds.next().expect("a lower bound"));
