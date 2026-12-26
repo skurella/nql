@@ -23,7 +23,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 pub use error::{Error, ErrorKind};
-pub use follow::{Following, Moved};
+pub use follow::{Following, Moved, NOTHING_TO_FOLLOW};
 pub use kept::{Keeping, Kept};
 pub use schema::Schema;
 pub use standing::{Grows, Keeps, Source as FollowedSource, Standing};

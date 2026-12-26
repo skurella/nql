@@ -1,6 +1,7 @@
 //! What following a query takes, in the query's own words: the data behind
 //! `explain --follow`.
 
+use super::NOTHING_TO_FOLLOW;
 use super::{session_error, Error, Prepared};
 use crate::maintain::{Gives, Growth};
 use crate::package::Names;
@@ -53,9 +54,7 @@ impl Prepared {
     /// What `follow` does with this query.
     pub fn standing(&self) -> Result<Standing, Error> {
         if !self.can_change() {
-            return Err(session_error(
-                "nothing this query reads can change: there is nothing to follow",
-            ));
+            return Err(session_error(NOTHING_TO_FOLLOW));
         }
         let view = self.view(false)?;
         let explained = view.explain();

@@ -149,6 +149,9 @@ fn read_log(
     }
 }
 
+/// Why a query over inputs that stay as they are is not followed.
+pub const NOTHING_TO_FOLLOW: &str = "nothing this query reads can change: there is nothing to follow (files of JSON lines or CSV, pipes, change logs, Kafka topics, Postgres and the clock can be followed)";
+
 impl Prepared {
     /// Whether the rows of the result only come, each once and in order, so
     /// that they can be passed on holding nothing.
@@ -269,9 +272,7 @@ impl Prepared {
             }
         }
         if logs.is_empty() {
-            return Err(session_error(
-                "nothing this query reads can change: there is nothing to follow",
-            ));
+            return Err(session_error(NOTHING_TO_FOLLOW));
         }
 
         // Where every log only grows and so does the result, no log's first
