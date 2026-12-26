@@ -13,7 +13,7 @@ mod schema;
 mod write;
 
 pub use json::{json_text, json_value};
-pub use query::{Dialect, Parameter, Statement};
+pub use query::{located, Dialect, Parameter, Statement};
 pub use reader::{database, Connection, Rows};
 pub use replica::{
     fenced, Found, Kept, KeptTable, Row, Store, TableReplica, Update, Writes, ID, POSITIONS,

@@ -2,6 +2,7 @@
 
 use nql::package::prelude::*;
 use nql::package::BATCH_ROWS;
+use nql_sql::located;
 use postgres::Client;
 
 use super::position::{parse_lsn, Window};
@@ -84,7 +85,14 @@ impl Snapshot {
                 self.open = true;
             }
             let fetch = format!("FETCH {BATCH_ROWS} FROM nq_rows");
-            let rows = query(client, &fetch, &[], table.columns.len())?;
+            let mut rows = query(client, &fetch, &[], table.columns.len())?;
+            // An error value says where it is, as in a read.
+            for row in &mut rows {
+                for (value, column) in row.iter_mut().zip(&table.columns) {
+                    let place = || format!("{}.{}", table.name, column.name);
+                    *value = located(std::mem::replace(value, Value::Null), &place);
+                }
+            }
             let index = self.at;
             if rows.len() < BATCH_ROWS {
                 client.batch_execute("CLOSE nq_rows").map_err(failed)?;
