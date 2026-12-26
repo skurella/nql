@@ -104,5 +104,5 @@ No slot is named here, so this one starts over each time.
 When you are done with a slot, drop it: a slot that nobody reads holds back the server's log.
 
 ```console
-$ psql "$SHOP_URL" -qAtc "select pg_drop_replication_slot('nq_live_shop')"
+$ psql "$SHOP_URL" -qAtc "select pg_drop_replication_slot('nq_live_shop_customer_orders')"
 ```
