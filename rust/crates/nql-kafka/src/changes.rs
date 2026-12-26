@@ -200,7 +200,8 @@ impl Log for StreamLog {
         };
         let consumer = self.0.cluster.consumer()?;
         let (_, high) = self.0.cluster.watermarks(&consumer, &self.0.topic, 0)?;
-        Ok(Some(format!("{} records", (high - offset).max(0))))
+        // The marker that ends the last transaction read is still ahead.
+        Ok(Some(format!("{} records", (high - offset - 1).max(0))))
     }
 
     fn describe(&self) -> String {
