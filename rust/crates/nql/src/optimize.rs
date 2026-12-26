@@ -245,6 +245,7 @@ fn push_filter(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: NodeI
     // fail on a row that the others drop.
     let mut conjuncts = Vec::new();
     split_and(plan, predicate, &mut conjuncts);
+    let split = conjuncts.len() > 1;
     let Some(conditions) = conjuncts
         .into_iter()
         .map(|node| row_expr(plan, node, input))
@@ -253,6 +254,30 @@ fn push_filter(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: NodeI
         return;
     };
 
+    let (mut request, mut all_taken, mut answer) = offer(&read, conditions);
+    // Of a null and a failing condition `and` is the error, and two conditions
+    // would drop the row instead: unless the reader has no error to give
+    // (`Exactly`, all of them), it is offered such an `and` whole.
+    let exact = all_taken && answer == Accept::Exactly;
+    if split && !exact && splits_optional(plan, predicate) {
+        let Some(whole) = row_expr(plan, predicate, input) else {
+            return;
+        };
+        (request, all_taken, answer) = offer(&read, vec![whole]);
+    }
+    if request.filter == read.request.filter {
+        return;
+    }
+    if all_taken && answer == Accept::Exactly {
+        replace_with_read(plan, id, input, request);
+    } else {
+        set_request(&mut plan.nodes[input.index()].kind, request);
+    }
+}
+
+/// `read`'s request with those of `conditions` added that its reader takes,
+/// whether that is all of them, and its answer to the last it took.
+fn offer(read: &Read, conditions: Vec<RowExpr>) -> (Request, bool, Accept) {
     let mut request = read.request.clone();
     let mut all_taken = true;
     let mut answer = Accept::No;
@@ -266,13 +291,19 @@ fn push_filter(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: NodeI
             taken => answer = taken,
         }
     }
-    if request.filter == read.request.filter {
-        return;
-    }
-    if all_taken && answer == Accept::Exactly {
-        replace_with_read(plan, id, input, request);
-    } else {
-        set_request(&mut plan.nodes[input.index()].kind, request);
+    (request, all_taken, answer)
+}
+
+/// Whether `split_and` takes apart an `and` of an operand that may be null.
+fn splits_optional(plan: &Plan, node: NodeId) -> bool {
+    match plan.kind(node) {
+        NodeKind::Function {
+            signature,
+            arguments,
+        } if signature.function.name == "and" => arguments
+            .iter()
+            .any(|&a| element_of(plan.ty(a)).optional || splits_optional(plan, a)),
+        _ => false,
     }
 }
 
