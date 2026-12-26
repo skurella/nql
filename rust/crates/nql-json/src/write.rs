@@ -212,6 +212,24 @@ struct WriteOptions {
     compact: bool,
 }
 
+/// A file of lines that rows are appended to; None: the options name no file
+/// of lines that could be.
+pub(crate) fn keep(options: Options) -> Result<Option<Box<dyn Replica>>> {
+    let options: WriteOptions = options.parse()?;
+    let location = crate::location(options.location, options.path)?;
+    let Some(name) = location.filter(|l| l != "-") else {
+        return Ok(None);
+    };
+    let path = path_of(&name);
+    let extension = extension(&path);
+    let lines = options
+        .lines
+        .unwrap_or(matches!(extension.as_deref(), Some("ndjson" | "jsonl")));
+    let gzip = path.extension().is_some_and(|e| e == "gz");
+    let keeps = lines && !gzip;
+    Ok(keeps.then(|| Box::new(crate::keep::Lines::new(path, name)) as Box<dyn Replica>))
+}
+
 pub(crate) fn create(options: Options) -> Result<Box<dyn Writer>> {
     let options: WriteOptions = options.parse()?;
     let location = crate::location(options.location, options.path)?;

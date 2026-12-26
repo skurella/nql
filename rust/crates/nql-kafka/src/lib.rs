@@ -6,6 +6,7 @@
 //! offset of each partition: no consumer group is joined.
 
 mod client;
+mod connect;
 mod debezium;
 mod decode;
 mod feed;
@@ -133,7 +134,6 @@ impl Package for Kafka {
                 "key_type",
                 "reading with record: the key's type, as JSON; else text",
             )
-            .option("follow", "reading: wait for new records")
             .option(
                 "key",
                 "the fields that make a record's key; reading debezium, that name a row",

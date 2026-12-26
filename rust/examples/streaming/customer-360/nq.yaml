@@ -1,0 +1,14 @@
+sources:
+  customers:   changes:customers.changes
+  orders:      changes:orders.changes
+  order_items: changes:order_items.changes
+links:
+  customers.orders: {to: orders, on: {id: customer_id}}
+  orders.items: {to: order_items, on: {id: order_id}}
+queries:
+  customer_docs: |
+    customers.{id, name, email,
+      orders: orders.{id, status, items: items.{sku, qty, price}, total: sum(items.(qty * price))},
+      lifetime_value: sum(orders.total)}
+views:
+  customer_docs: {to: out.ndjson}

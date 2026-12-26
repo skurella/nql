@@ -95,8 +95,9 @@ use std::collections::HashMap;
 use super::lookup::{absence, extend, navigate, rows, way, Look};
 use super::motion::{per_row, Motion};
 use super::sources::SourceId;
-use super::tables::{Kept, When};
+use super::tables::{Kept, Saved, When};
 use super::walk::entry;
+use super::why::Behind;
 use crate::change::{diff, Change, Entry, Held, Key, Rows, Step};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::Operation;
@@ -143,6 +144,29 @@ pub(crate) trait Rule {
     /// above the rows.
     fn inputs(&self) -> &[NodeId];
 
+    /// The source whose value the node is, for a node that reads one.
+    fn source(&self) -> Option<SourceId> {
+        None
+    }
+
+    /// The nodes whose values say which elements its value has, and in what
+    /// order: what `why` names as having chosen them.
+    fn chooses(&self) -> Vec<NodeId> {
+        Vec::new()
+    }
+
+    /// What the value at `rest` inside a row's value, which is not forwarded,
+    /// is made of, for `why`: by default what it is computed from by default,
+    /// each input at the row. A rule that answers from a table says what is
+    /// behind the answer.
+    fn behind(&self, at: At, _rest: &[Step], _look: &Look) -> Vec<Behind> {
+        let row = way(at.row);
+        let inputs = self.inputs().iter();
+        inputs
+            .map(|&input| Behind::Value(input, row.clone()))
+            .collect()
+    }
+
     /// The sources it reads besides: a change of one touches every row.
     fn sources(&self) -> &[SourceId] {
         &[]
@@ -170,6 +194,12 @@ pub(crate) trait Rule {
     /// read by several ways computes it once.
     fn memoized(&self) -> bool {
         true
+    }
+
+    /// Its tables, each under a name that says what it holds: what a saved
+    /// view holds. Every rule that [`keeps`](Rule::keeps) gives all of them.
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        Vec::new()
     }
 
     /// A step starts: the tables as they are become `Before`.

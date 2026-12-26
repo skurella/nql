@@ -1,0 +1,4 @@
+{"nql":1,"stream":"customers","type":"list(struct(id: int, name: text, email: text))"}
+{"n":0,"at":{"customers":0},"set":[{"id":1,"name":"ann","email":"ann@example.com"},{"id":2,"name":"bob","email":"bob@example.com"},{"id":3,"name":"cy","email":"cy@example.com"},{"id":4,"name":"dee","email":"dee@example.com"}]}
+{"n":1,"at":{"customers":1},"change":{"each":[[1,{"in":{"name":{"set":"bobby"}}}]]}}
+{"n":2,"at":{"customers":2},"change":{"each":[[3,{"del":true}]]}}

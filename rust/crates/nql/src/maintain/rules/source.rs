@@ -48,6 +48,10 @@ impl Rule for Source {
         &self.sources
     }
 
+    fn source(&self) -> Option<SourceId> {
+        Some(self.source)
+    }
+
     fn memoized(&self) -> bool {
         false
     }

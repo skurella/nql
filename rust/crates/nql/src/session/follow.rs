@@ -5,6 +5,7 @@
 //! own, so that none waits for another. [`Following::next`] takes what has
 //! come as one step of the view; a commit is never split over two.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::sync::Arc;
@@ -13,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use super::{session_error, Error, ErrorKind, Prepared};
 use crate::change::{Change, Held};
-use crate::maintain::{SourceChange, SourceId, View, ViewOptions};
+use crate::maintain::{SourceChange, SourceId, View, ViewOptions, Why};
 use crate::package::{
     Commit, Commits, Feed, PackageError, Positions, Run, Shape, TableChange, Wanted,
 };
@@ -69,6 +70,8 @@ struct Heard {
     /// The first rows are all here.
     started: bool,
     stored: Sender<Value>,
+    /// Whether its log only adds rows.
+    grows: bool,
 }
 
 struct Followed {
@@ -93,12 +96,29 @@ pub struct Following {
     /// The view takes rows as they come, so the first ones are not gathered:
     /// each batch is a step, and the whole value is given once all are in.
     eager: bool,
+    /// One step for each commit that has changes.
+    each_commit: bool,
+    /// Gone on from a saved state: the view was loaded.
+    resumed: bool,
     /// The latest of the commits heard since the last step.
     time: Option<Timestamp>,
+    /// What the logs gave to be kept, by their names, not yet taken.
+    remembered: Vec<(String, Value, Option<Value>)>,
+}
+
+/// What a view that was loaded goes on from.
+pub(super) struct Resume {
+    /// Each log's saved position, by its name.
+    pub positions: Value,
+    /// What each log gave to be kept.
+    pub remembered: HashMap<String, Vec<(Value, Value)>>,
 }
 
 /// A commit and the log's watermark after it.
-type Read = crate::package::Result<(Commit, Option<Timestamp>)>;
+type Read = crate::package::Result<(Commit, Option<Timestamp>, Remembered)>;
+
+/// What a log gives to be kept beside its position: entries that differ.
+pub(super) type Remembered = Vec<(Value, Option<Value>)>;
 
 /// About how many rows a change brings.
 fn count(change: &TableChange) -> usize {
@@ -126,11 +146,15 @@ fn read_log(
             }
         }
         let commit = commits.next(SLICE);
-        let commit = commit.map(|commit| (commit, commits.watermark()));
+        let commit = commit.map(|commit| {
+            let watermark = commits.watermark();
+            (commit, watermark, commits.remembered())
+        });
         let (news, over) = match &commit {
-            Ok((commit, watermark)) => {
+            Ok((commit, watermark, remembered)) => {
                 let state = (commit.position.clone(), commit.caught_up, *watermark);
-                let news = !commit.changes.is_empty() || last.as_ref() != Some(&state);
+                let news = !commit.changes.is_empty() || !remembered.is_empty();
+                let news = news || last.as_ref() != Some(&state);
                 last = Some(state);
                 (news || commit.ended, commit.ended)
             }
@@ -155,13 +179,30 @@ impl Prepared {
 
     /// The view of the query as its sources' readers say they change.
     pub(super) fn view(&self, whole: bool) -> Result<View, Error> {
-        let (plan, root) = &self.as_built;
-        let options = ViewOptions {
+        self.view_with(ViewOptions {
             whole,
             moves: None,
             every_node: false,
-        };
+        })
+    }
+
+    fn view_with(&self, options: ViewOptions) -> Result<View, Error> {
+        let (plan, root) = &self.as_built;
         Ok(View::new(plan, *root, &self.catalog, options)?)
+    }
+
+    /// Why the value at `path` of the result is what it is: see
+    /// [`View::path`] for what a path is. The sources are read whole.
+    pub fn why(&self, path: &str) -> Result<Why, Error> {
+        // A view that keeps every source's rows, to read them again.
+        let mut view = self.view_with(ViewOptions {
+            whole: true,
+            moves: None,
+            every_node: true,
+        })?;
+        view.step(Vec::new())?;
+        let path = view.path(path)?;
+        Ok(view.why(&path))
     }
 
     /// Whether anything the query reads can change.
@@ -201,7 +242,21 @@ impl Prepared {
         if !whole && !eager {
             view = self.view(false)?;
         }
+        let mut following = self.follow_view(view, run, None, at_once, None, false)?;
+        following.eager = eager && !whole && following.logs.iter().all(|log| log.grows);
+        Ok(following)
+    }
 
+    /// Follows `view`, which is of this query and, with `resume`, loaded.
+    pub(super) fn follow_view(
+        &self,
+        view: View,
+        run: Run,
+        mut resume: Option<Resume>,
+        at_once: bool,
+        reader: Option<(&str, bool)>,
+        reader_keeps: bool,
+    ) -> Result<Following, Error> {
         // The sources that change, by their log.
         let mut sources = Vec::new();
         let mut logs: Vec<(String, Feed, Vec<usize>, Vec<Wanted>)> = Vec::new();
@@ -215,8 +270,9 @@ impl Prepared {
                 fields: None,
             };
             let is_list = matches!(source.ty.kind, Kind::List(_));
-            // No rows to begin with, so that the source is not read.
-            let first = match is_list {
+            // No rows to begin with, so that the source is not read; a view
+            // that was loaded holds its rows already.
+            let first = match is_list && resume.is_none() {
                 true => vec![SourceChange::Table(TableChange::Rows(Vec::new()))],
                 false => Vec::new(),
             };
@@ -246,14 +302,35 @@ impl Prepared {
         // rows need be waited for.
         let grows = logs.iter().all(|(_, feed, ..)| feed.grows || feed.appends);
         let streams = at_once && grows && view.rows_only_come();
-        let eager = eager && grows && !whole;
 
         // A thread for each log.
         let (send, commits) = sync_channel(WAITING);
         let stop = Arc::new(AtomicBool::new(false));
         let mut heard = Vec::new();
         for (index, (name, feed, tables, wanted)) in logs.into_iter().enumerate() {
-            let opened = feed.log.open(&wanted, None, &run)?;
+            let from = match &resume {
+                Some(Resume { positions, .. }) => {
+                    let found = match positions {
+                        Value::Object(positions) => positions.get(&name),
+                        _ => None,
+                    };
+                    let missing = || format!("the state has no position of {name} to go on from");
+                    Some(found.ok_or_else(|| session_error(missing()))?.clone())
+                }
+                None => None,
+            };
+            let (resumed, position) = (from.is_some(), from);
+            let grows = feed.grows || feed.appends;
+            let own = reader.and_then(|(reader, keeps)| feed.log.for_reader(reader, keeps));
+            let log = own.unwrap_or(feed.log);
+            // Only a reader that keeps a state can be given entries to keep.
+            let opened = match reader_keeps {
+                true => {
+                    let kept = resume.as_mut().and_then(|r| r.remembered.remove(&name));
+                    log.open_keeping(&wanted, position.as_ref(), kept.unwrap_or_default(), &run)?
+                }
+                false => log.open(&wanted, position.as_ref(), &run)?,
+            };
             let (stored, asked) = channel();
             let (send, stop) = (send.clone(), stop.clone());
             thread::Builder::new()
@@ -263,11 +340,12 @@ impl Prepared {
             heard.push(Heard {
                 name,
                 tables,
-                position: None,
+                position,
                 watermark: None,
                 caught_up: false,
                 ended: false,
-                started: streams,
+                started: streams || resumed,
+                grows,
                 stored,
             });
         }
@@ -286,8 +364,11 @@ impl Prepared {
             stop,
             run,
             started: false,
-            eager,
+            eager: false,
+            each_commit: false,
+            resumed: resume.is_some(),
             time: None,
+            remembered: Vec::new(),
         })
     }
 }
@@ -296,6 +377,29 @@ impl Following {
     /// What a replica of the result is told.
     pub fn shape(&self) -> &Shape {
         &self.shape
+    }
+
+    pub(super) fn take_remembered(&mut self) -> Vec<(String, Value, Option<Value>)> {
+        std::mem::take(&mut self.remembered)
+    }
+
+    pub(super) fn view_mut(&mut self) -> &mut View {
+        &mut self.view
+    }
+
+    /// Where every log is, by the name of its first source.
+    pub(super) fn positions(&self) -> Value {
+        let positions = self.logs.iter().filter_map(|log| {
+            let position = log.position.clone()?;
+            Some((log.name.clone(), position))
+        });
+        Value::Object(Arc::new(Object::from_pairs(positions)))
+    }
+
+    /// From now on a step takes at most one commit that has changes, so that
+    /// every state of a source's commits is given.
+    pub fn every_commit(&mut self) {
+        self.each_commit = true;
     }
 
     /// The whole result now; None before the first step. Only of `follow`.
@@ -349,10 +453,22 @@ impl Following {
             match next {
                 Ok((log, commit)) => {
                     taken += 1;
-                    let (commit, watermark) = commit?;
+                    let (commit, watermark, remembered) = commit?;
+                    let name = &self.logs[log].name;
+                    let remembered = remembered.into_iter();
+                    self.remembered
+                        .extend(remembered.map(|(key, value)| (name.clone(), key, value)));
                     rows += commit.changes.iter().map(|(_, c)| count(c)).sum::<usize>();
                     self.logs[log].watermark = watermark.or(self.logs[log].watermark);
+                    // The first rows are gathered whole: only what comes after
+                    // them is taken a commit at a time.
+                    let alone = self.each_commit
+                        && !commit.changes.is_empty()
+                        && (self.started || self.resumed);
                     self.hear(log, commit, &mut changes)?;
+                    if alone {
+                        break;
+                    }
                 }
                 Err(RecvTimeoutError::Timeout) => {
                     if taken > 0 || Instant::now() >= until {
@@ -436,7 +552,7 @@ impl Following {
             if !self.logs.iter().all(|log| log.started) {
                 return Ok(Moved::default());
             }
-            for log in &self.logs {
+            for log in self.logs.iter().filter(|_| !self.resumed) {
                 let lacks = |&at: &usize| {
                     let source = &self.sources[at];
                     !source.may_be_empty && source.first.is_empty()
@@ -475,14 +591,10 @@ impl Following {
         watermark: Option<Timestamp>,
         error: Option<Error>,
     ) -> Moved {
-        let positions = self.logs.iter().filter_map(|log| {
-            let position = log.position.clone()?;
-            Some((log.name.clone(), position))
-        });
         Moved {
             change,
             rows: Vec::new(),
-            positions: Some(Value::Object(Arc::new(Object::from_pairs(positions)))),
+            positions: Some(self.positions()),
             time: self.time.take(),
             caught_up,
             ended,

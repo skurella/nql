@@ -1,0 +1,16 @@
+sources:
+  clicks:
+    path: clicks.ndjson
+    type: "struct(user: text, url: text, ts: timestamp)"
+    event_time: ts
+    lateness: 5m
+queries:
+  sessions: |
+    flatten(group(clicks, by: {user}).(
+      sessions(value, at: ts, gap: "30 minutes").{user, start, end,
+        pages: count(value),
+        path: value.url,
+        purchased: any(value.url = "/checkout/done"),
+        abandoned: any(value.url = "/cart") and not any(value.url = "/checkout/done")}))
+views:
+  sessions: {to: out.ndjson}

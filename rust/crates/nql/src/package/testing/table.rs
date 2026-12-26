@@ -254,6 +254,15 @@ impl Log for Shared {
         }))
     }
 
+    fn behind(&self, _tables: &[Wanted], from: &Value) -> Result<Option<String>> {
+        let state = self.state.lock().expect("the tables");
+        let Value::Int(at) = from else {
+            return Ok(None);
+        };
+        let end = (state.forgotten + state.commits.len()) as i64;
+        Ok(Some(format!("{} commits", end - at)))
+    }
+
     fn describe(&self) -> String {
         "tables in memory".to_string()
     }

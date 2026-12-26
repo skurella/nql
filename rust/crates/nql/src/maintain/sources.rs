@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use super::motion::Motion;
 use super::rows::{named, row_changes};
+use super::save::Noted;
 use crate::change::{apply, diff, Change, Entry, Held, Key, Rows};
 use crate::error::ExecutionError;
 use crate::exec::read::address;
@@ -40,6 +41,7 @@ pub struct SourceInfo<'v> {
 /// source holds at the start, and `Table` what happens to it from no rows, so
 /// that it is not read; another `Change` changes what is read, and a source
 /// not given is read. So a fed source that is to start empty is given no rows.
+#[derive(Clone)]
 #[non_exhaustive]
 pub enum SourceChange {
     /// A change of its whole value.
@@ -64,6 +66,8 @@ impl std::fmt::Debug for SourceChange {
 pub(super) struct SourceState {
     pub name: String,
     pub ty: NqlType,
+    /// For saving: what of `value` differs from what was saved.
+    pub noted: Option<Noted>,
     feed: Option<Feed>,
     /// The readers that read it, all of one table.
     readers: Vec<Arc<dyn Reader>>,
@@ -160,7 +164,7 @@ impl SourceState {
     }
 
     /// What it holds before any row: no rows, or a null.
-    fn empty(&self) -> Held {
+    pub fn empty(&self) -> Held {
         match self.ty.kind {
             Kind::List(_) => Held::List(Rows::from_keyed([])),
             _ => Held::Value(Value::Null),
@@ -169,7 +173,7 @@ impl SourceState {
 
     /// What the source holds, read now; the rows of a fed one named as its
     /// feed says.
-    fn read(&self, catalog: &SchemaCatalog) -> Result<Held, ExecutionError> {
+    pub fn read(&self, catalog: &SchemaCatalog) -> Result<Held, ExecutionError> {
         let source = Source {
             ty: self.ty.clone(),
             reader: self.readers[0].clone(),
@@ -220,6 +224,9 @@ impl SourceState {
         };
         self.follow_motion(&change)?;
         self.value = apply(&self.value, &change).map_err(|e| self.error(e.to_string()))?;
+        if let Some(noted) = &mut self.noted {
+            noted.note(&change);
+        }
         self.change = match self.change.take() {
             Some(earlier) => earlier.then(change),
             None => Some(change),
@@ -268,6 +275,7 @@ impl Sources {
             value: nothing.clone(),
             before: nothing,
             change: None,
+            noted: None,
             motion: Motion::leaf(false),
             drops: false,
             last: None,

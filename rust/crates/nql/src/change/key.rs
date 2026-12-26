@@ -152,6 +152,12 @@ impl Key {
         super::decode::is_key(bytes).then(|| Key(bytes.into()))
     }
 
+    /// The key of bytes that were a key's, as stored: not looked through, since
+    /// a sort's keys are not ones [`from_bytes`](Key::from_bytes) takes.
+    pub(crate) fn stored(bytes: &[u8]) -> Key {
+        Key(bytes.into())
+    }
+
     /// The key split into keys of one component each.
     pub fn components(&self) -> Vec<Key> {
         let mut reader = Reader::new(&self.0);

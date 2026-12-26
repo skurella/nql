@@ -8,7 +8,7 @@ use super::{diff, extend, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Held, Key, Step};
 use crate::exec::cast_whole;
 use crate::maintain::motion::{erring, per_row, Motion};
-use crate::maintain::tables::Kept;
+use crate::maintain::tables::{Kept, Saved};
 use crate::plan::catalog::Conversion;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::element::Kind;
@@ -241,6 +241,10 @@ impl Rule for ListCast {
 
     fn keeps(&self) -> bool {
         true
+    }
+
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        vec![("failures", self.failures.saved())]
     }
 
     fn begin(&self) {

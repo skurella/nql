@@ -21,14 +21,18 @@ mod lookup;
 mod motion;
 mod rows;
 mod rules;
+mod save;
 mod sources;
 mod tables;
 mod view;
 mod walk;
+mod why;
 
 pub use analysis::Moves;
 pub use check::approximately;
 pub use explain::{Explained, Gives, Growth, Holds};
 pub use motion::{Inside, ListMotion, Motion};
+pub use save::{Entry, Stored};
 pub use sources::{SourceChange, SourceId, SourceInfo};
 pub use view::{StepResult, View, ViewOptions};
+pub use why::{id_text, Chosen, Used, UsedRow, Why};

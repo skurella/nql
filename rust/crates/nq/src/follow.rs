@@ -9,12 +9,14 @@ use nql::package::{Options, Run};
 use nql::session::Prepared;
 
 use crate::args::{Args, Format};
+use crate::config::Place;
 use crate::failure::{Failure, Result};
 use crate::inputs::Target;
-use crate::keep::{duration, keep, Keeper, Said, SetAside, EVERY};
+use crate::keep::{keep, Every, Keeper, Said, SetAside};
 use crate::layout::Paint;
 use crate::output;
 use crate::screen::{fit, Screen};
+use crate::state;
 use crate::workspace::Workspace;
 use crate::write;
 
@@ -52,12 +54,27 @@ pub fn follow(
     }
     if let Some(target) = place(workspace, args)? {
         let every = match &args.every {
-            Some(text) => duration(text)
-                .ok_or_else(|| Failure::wrong(format!("--every takes a time, as 1s: '{text}'")))?,
-            None => EVERY,
+            Some(text) => Some(Every::parse(text).ok_or_else(|| {
+                Failure::wrong(format!("--every takes a time, as 1s, or commit: '{text}'"))
+            })?),
+            None => None,
         };
+        let (every, each_commit) = Every::split(every);
         let package = write::package(workspace, &target)?;
-        let keeper = Keeper::new(package, target.options, every)?;
+        let rows = prepared.rows_only_come();
+        let mut keeper = Keeper::new(package, target.options, every, rows)?;
+        keeper.each_commit = each_commit;
+        if let Some(place) = &args.state {
+            // From the command line, so from here and not from `nq.yaml`.
+            let place = match std::path::absolute(place) {
+                Ok(path) if !place.contains("://") => path.display().to_string(),
+                _ => place.clone(),
+            };
+            let place = Place::Location(place);
+            keeper.state = Some(state::open(workspace, &place, "--state", 0, "follow")?);
+            keeper.rebuild = args.rebuild;
+            keeper.reader = Some("follow".to_string());
+        }
         return keep(prepared, keeper, run, false, None);
     }
 

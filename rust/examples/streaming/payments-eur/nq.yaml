@@ -1,0 +1,19 @@
+sources:
+  rates:
+    path: rates.ndjson
+    type: "struct(currency: text, rate: decimal, ts: timestamp)"
+    event_time: ts
+    lateness: 10s
+  payments:
+    path: payments.ndjson
+    type: "struct(id: int, currency: text, amount: decimal, ts: timestamp)"
+    event_time: ts
+    lateness: 1m
+queries:
+  # The newest rate that was valid when the payment was made; null where there was none.
+  payments_eur: |
+    payments.(p => p.{id, ts, currency, amount,
+      rate: sort(rates[currency = p.currency and ts <= p.ts], by: desc(ts))[0].rate,
+      eur: amount * rate})
+views:
+  payments_eur: {to: out.ndjson}

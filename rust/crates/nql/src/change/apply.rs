@@ -11,7 +11,7 @@ use super::{Change, Entry, ListChange};
 use crate::types::value::{Object, Value};
 
 /// One step of the way into a value.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Step {
     Field(u32),
     Key(Arc<str>),

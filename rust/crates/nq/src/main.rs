@@ -18,8 +18,11 @@ mod schema;
 mod screen;
 mod serve;
 mod shape;
+mod state;
+mod status;
 mod table;
 mod views;
+mod why;
 mod workspace;
 mod write;
 
@@ -171,7 +174,8 @@ fn run(mut args: Args) -> Result<()> {
         Command::Repl => return repl::run(args),
         Command::Serve => return serve::run(&args),
         Command::Run => return views::run(&args),
-        Command::Query | Command::Explain => {}
+        Command::Status => return status::status(&args),
+        Command::Query | Command::Explain | Command::Why => {}
     }
     if let Some(file) = &args.file {
         let query = std::fs::read_to_string(file)
@@ -195,9 +199,20 @@ fn run(mut args: Args) -> Result<()> {
 
     let start = Instant::now();
     let mut workspace = Workspace::new(&args)?;
+    // A query of the configuration is explained by what it says.
+    if args.command == Command::Explain {
+        let configured = workspace.config.as_ref();
+        if let Some(named) = configured.and_then(|c| c.queries.get(query.trim())) {
+            query = named.value.trim_end().to_string();
+        }
+    }
     let prepared = workspace.prepare(&query)?;
     let planned = start.elapsed();
 
+    if args.command == Command::Why {
+        let path = args.path.as_deref().unwrap_or_default();
+        return emit(&why::why(&prepared, &query, path, args.format, color)?);
+    }
     if args.command == Command::Explain && args.follow {
         let standing = prepared.standing()?;
         return emit(&explain::follow(&standing, &query, color));

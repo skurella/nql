@@ -145,6 +145,33 @@ $ nq 'count(it)' out/report.parquet
 
 See [Output](output.md#databases) for tables.
 
+## Views and state
+
+`views:` are queries that [`nq run`](views.md) keeps current, each with the place in `to:`, and
+`state:` is where they go on from after a restart.
+
+```yaml
+# nq.yaml
+sources:
+  log: {path: live.ndjson, type: "struct(level: text, msg: text)"}
+views:
+  levels: {query: "group(log, by: {level}).{level, n: count(value)}", to: out/levels.csv, every: 10s}
+state: out/state
+```
+
+## Facts of a source
+
+Some options say what a source's rows are, whichever package reads it: `event_time`,
+`lateness`, `late`, `max_ahead`, `unique`, `idle` and `changes`. See
+[Event time](event-time.md).
+
+```yaml
+# nq.yaml
+sources:
+  clicks: {path: clicks.ndjson, type: "struct(user: text, ts: timestamp)", event_time: ts, lateness: 30s}
+  now: {package: clock, every: 1s}
+```
+
 ## Environment variables
 
 `${NAME}` is a variable, and `${NAME:-other}` gives `other` where it is not set.

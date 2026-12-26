@@ -109,6 +109,8 @@ pub enum Default {
     /// The applied-to list as `value`, the `{value: it}` struct: group's
     /// `into:`.
     ItAsValue,
+    /// None: the call is refused without it.
+    Required,
 }
 
 /// A parameter of a function: its name, its type, how a call passes it and,
@@ -419,6 +421,13 @@ pub trait Call {
     /// Whether the call leaves out the argument for `name`, so that it takes
     /// the parameter's default.
     fn uses_default_argument(&self, name: &str) -> bool;
+
+    /// The name the call writes for `name`, where it is a field written
+    /// before the call in a struct around it.
+    fn sibling_named(&self, name: &str) -> Option<String> {
+        let _ = name;
+        None
+    }
 
     /// The argument the call gives for `name`, built in the call's scope.
     fn argument(&mut self, name: &str) -> Result<Argument, NqlError>;
@@ -1060,12 +1069,15 @@ impl Function for AggregateFunction {
         let operand_type = call.plan().ty(operand).clone();
         let cardinality = call.context();
         if list_depth(&operand_type) <= cardinality.len() {
-            return Err(annotation_error(
-                format!(
-                    "aggregate '{name}' operand has nothing to fold beneath the enclosing context"
-                ),
-                call.span(),
-            ));
+            let mut message = format!(
+                "aggregate '{name}' operand has nothing to fold beneath the enclosing context"
+            );
+            if let Some(sibling) = call.sibling_named("operand") {
+                message += &format!(
+                    "; '{sibling}' is the field written before it here, one value and not a list"
+                );
+            }
+            return Err(annotation_error(message, call.span()));
         }
 
         // The type of one element of the folded list.

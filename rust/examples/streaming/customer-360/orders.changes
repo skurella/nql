@@ -1,0 +1,5 @@
+{"nql":1,"stream":"orders","type":"list(struct(id: int, customer_id: int, status: text))"}
+{"n":0,"at":{"orders":0},"set":[{"id":10,"customer_id":1,"status":"paid"},{"id":11,"customer_id":1,"status":"shipped"},{"id":12,"customer_id":2,"status":"paid"},{"id":13,"customer_id":1,"status":"new"},{"id":14,"customer_id":3,"status":"new"}]}
+{"n":1,"at":{"orders":1},"change":{"each":[[2,{"in":{"customer_id":{"set":1}}}]]}}
+{"n":2,"at":{"orders":2},"change":{"each":[[5,{"add":{"id":15,"customer_id":3,"status":"new"}}]]}}
+{"n":3,"at":{"orders":3},"change":{"each":[[0,{"del":true}]]}}

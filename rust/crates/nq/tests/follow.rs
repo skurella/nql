@@ -327,9 +327,7 @@ fn take(lines: &Receiver<String>, count: usize) {
 
 #[cfg(target_os = "linux")]
 fn many(rows: usize) -> String {
-    (0..rows)
-        .map(|n| row("a", n as i64) + "\n")
-        .collect()
+    (0..rows).map(|n| row("a", n as i64) + "\n").collect()
 }
 
 /// A filter and projection of a log holds no more for more rows.

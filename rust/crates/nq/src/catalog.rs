@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use nql::package::{Manifest, Package, Run};
-use nql::plan::functions::{Function, Parameter, PassedBy};
+use nql::plan::functions::{Default as ArgumentDefault, Function, Parameter, PassedBy};
 use nql::session::Session;
 use unicode_width::UnicodeWidthStr;
 
@@ -126,7 +126,10 @@ fn parameter(parameter: &Parameter) -> String {
         PassedBy::Position => text,
         PassedBy::Name => {
             let example = parameter.example.unwrap_or("…");
-            format!("[{name}: {example}]")
+            match parameter.default {
+                Some(ArgumentDefault::Required) => format!("{name}: {example}"),
+                _ => format!("[{name}: {example}]"),
+            }
         }
     }
 }

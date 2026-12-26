@@ -1,0 +1,12 @@
+sources:
+  clicks:
+    path: clicks.ndjson
+    type: "struct(url: text, ts: timestamp)"
+    event_time: ts
+    lateness: 1m
+queries:
+  trending: |
+    group(clicks, by: {hour: truncate(ts, "hour")}).{hour,
+      top: sort(group(value, by: {url}).{url, n: count(value)}, by: {n: desc(n), url})[:10]}
+views:
+  trending: {to: out.ndjson}

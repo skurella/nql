@@ -8,6 +8,7 @@ use super::errors::Errors;
 use super::lookup::{way, Look};
 use super::motion::Motion;
 use super::rules::{rule_for, At, Grouped, Reads, Rules, Updated, Was};
+use super::save::Told;
 use super::sources::{self, SourceChange, SourceId, SourceInfo, SourceState, Sources};
 use super::tables::{Size, When};
 use super::walk::{Touched, Walk};
@@ -140,7 +141,7 @@ pub struct View {
     /// What can happen to each node's value.
     pub(super) motions: Vec<Motion>,
     pub(super) options: ViewOptions,
-    reads: Reads,
+    pub(super) reads: Reads,
     /// How rows that only come are taken without a walk, where they can be.
     bulk: Option<Bulk>,
     /// Whether rows that come to the result are given as rows.
@@ -148,9 +149,11 @@ pub struct View {
     /// Those of the step that is being made.
     came: Vec<Value>,
     pub(super) steps: u64,
-    errors: Errors,
+    pub(super) errors: Errors,
     /// The result's change since the last one given, while it is an error.
-    pending: Option<Change>,
+    pub(super) pending: Option<Change>,
+    /// What of those was last saved.
+    pub(super) told: Told,
     /// A read that failed, which ends the view.
     failed: Option<ExecutionError>,
 }
@@ -309,6 +312,7 @@ impl View {
             steps: 0,
             errors: Errors::default(),
             pending: None,
+            told: Told::default(),
             failed: None,
         })
     }

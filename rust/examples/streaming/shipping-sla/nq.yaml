@@ -1,0 +1,24 @@
+sources:
+  orders:
+    path: orders.ndjson
+    type: "struct(id: int, customer_id: int, warehouse: text, ts: timestamp)"
+    event_time: ts
+    lateness: 1h
+  shipments:
+    path: shipments.ndjson
+    type: "struct(order_id: int, ts: timestamp)"
+    event_time: ts
+    lateness: 1h
+queries:
+  # Every order with its shipments of the 24 hours after payment.
+  sla: |
+    orders.(o => o.{id, customer_id, warehouse, ts,
+      shipped: shipments[order_id = o.id and ts >= o.ts and ts < add(o.ts, "24 hours")]})
+  late_orders: |
+    sla[count(shipped) = 0].{id, customer_id, ts}
+  daily: |
+    group(sla.{warehouse, day: truncate(ts, "day"), on_time: count(shipped) > 0}, by: {warehouse, day})
+      .{warehouse, day, orders: count(value), on_time: count(value[on_time])}
+views:
+  late_orders: {to: late_orders.ndjson}
+  daily: {to: daily.ndjson}

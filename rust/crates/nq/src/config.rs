@@ -66,8 +66,12 @@ pub struct View {
     pub query: Option<String>,
     /// A location, options, or the name of a sink.
     pub to: Place,
-    /// How often a file that is written whole is written again.
+    /// How often a file that is written whole is written again, and with a
+    /// state the least time between two commits; `commit`: each commit of a
+    /// source is passed on by itself.
     pub every: Option<String>,
+    /// Where a restart goes on from, in place of the file's `state:`.
+    pub state: Option<Place>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -85,6 +89,8 @@ struct File {
     sinks: Option<IndexMap<String, Spanned<Place>>>,
     #[serde(default)]
     views: Option<IndexMap<String, Spanned<View>>>,
+    #[serde(default)]
+    state: Option<Spanned<Place>>,
 }
 
 /// One entry, with the line it is on.
@@ -106,6 +112,8 @@ pub struct Config {
     pub queries: IndexMap<String, Entry<String>>,
     pub sinks: IndexMap<String, Entry<Place>>,
     pub views: IndexMap<String, Entry<View>>,
+    /// Where the views' state is kept.
+    pub state: Option<Entry<Place>>,
 }
 
 fn entries<T>(map: Option<IndexMap<String, Spanned<T>>>) -> IndexMap<String, Entry<T>> {
@@ -172,6 +180,10 @@ impl Config {
             queries: entries(file.queries),
             sinks: entries(file.sinks),
             views: entries(file.views),
+            state: file.state.map(|spanned| Entry {
+                line: spanned.referenced.line(),
+                value: spanned.value,
+            }),
         })
     }
 
@@ -235,8 +247,9 @@ impl Config {
             }
             _ => (None, location),
         };
-        let relative = Path::new(path).is_relative();
-        if !relative {
+        // `changes:-` and `changes:` are standard input or output.
+        let standard = prefix.is_some() && matches!(path, "" | "-");
+        if standard || !Path::new(path).is_relative() {
             return location.to_string();
         }
         let joined: PathBuf = self.directory.join(path).components().collect();

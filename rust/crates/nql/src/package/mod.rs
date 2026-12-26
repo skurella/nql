@@ -23,6 +23,7 @@ mod options;
 mod record;
 mod replica;
 mod request;
+mod state;
 pub mod testing;
 
 use std::any::Any;
@@ -43,6 +44,7 @@ pub use options::{expand_environment, redact, Options};
 pub use record::{field, list, optional, primitive, record, LinkDef, Links, Record};
 pub use replica::{Positions, Replica, Rewritten, Shape};
 pub use request::{Accept, Aggregation, Direction, Limit, Part, Request, RowExpr};
+pub use state::{state_shape, Replicated, StateStore};
 
 pub use crate::plan::functions::ScalarFunction;
 use crate::types::element::PrimitiveType;
@@ -166,11 +168,22 @@ pub struct Context<'a> {
     /// Reads a type written in NQL, as `list(struct(id: int, user: dynamic))`,
     /// with the session's type names.
     pub parse_type: &'a dyn Fn(&str) -> Result<NqlType>,
+    /// The name the source is opened as; empty outside a session.
+    pub name: &'a str,
 }
 
 impl<'a> Context<'a> {
     pub fn new(parse_type: &'a dyn Fn(&str) -> Result<NqlType>) -> Context<'a> {
-        Context { parse_type }
+        Context {
+            parse_type,
+            name: "",
+        }
+    }
+
+    /// `new` for a source opened as `name`.
+    pub fn named(mut self, name: &'a str) -> Context<'a> {
+        self.name = name;
+        self
     }
 }
 
@@ -179,6 +192,7 @@ impl Context<'static> {
     pub fn none() -> Context<'static> {
         Context {
             parse_type: &|text| Err(PackageError(format!("no parser for the type {text:?}"))),
+            name: "",
         }
     }
 }

@@ -130,12 +130,20 @@ and infinities are `null`.
 
 ## Following
 
-```console no-run
-$ nq 'it[level::text = "error"].{ts, msg}' app.ndjson --follow
+`--follow` waits for appended lines of a `.ndjson` or `.jsonl` file, or of standard input. A
+filter or a projection prints rows as they arrive:
+
+```console
+$ timeout -s INT 1 nq --follow 'it[level::text = "error"].msg' app.ndjson
+"store unreadable"
+"store unreadable"
+"store unreadable"
+"store unreadable"
 ```
 
-Rows are printed as lines arrive, until Ctrl-C. Only filters and projections
-work. A query with a total is refused.
+A total or a group is a result that changes: see [Follow a query](following.md). The file must
+only grow: one that is truncated or replaced is an error. A JSON document and a `.gz` file are
+read once.
 
 ## What is pushed down
 

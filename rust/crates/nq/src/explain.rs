@@ -9,7 +9,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::layout::Paint;
 
 /// The text of `span` in the query, on one line and cut short.
-fn text(query: &str, span: Option<Span>) -> String {
+pub(crate) fn text(query: &str, span: Option<Span>) -> String {
     let Some(span) = span else {
         return String::new();
     };
@@ -111,6 +111,7 @@ pub fn follow(standing: &Standing, query: &str, paint: Paint) -> String {
         let verb = if index == 0 { "computes again" } else { "" };
         lines.push((verb, text(query, Some(*span))));
     }
+    let mut said = Vec::new();
     for source in &standing.sources {
         let rows = match source.keeps_rows {
             true => "its rows are kept",
@@ -128,7 +129,11 @@ pub fn follow(standing: &Standing, query: &str, paint: Paint) -> String {
                 format!("{} {by}; {rows}", source.name)
             }
         };
-        lines.push(("follows", how));
+        // A source the query reads several times is one that is followed.
+        if !said.contains(&how) {
+            said.push(how.clone());
+            lines.push(("follows", how));
+        }
     }
 
     let width = lines.iter().map(|l| l.0.width()).max().unwrap_or(0);

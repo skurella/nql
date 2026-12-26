@@ -8,6 +8,8 @@ use nql::types::element::Kind;
 use nql_json::Decoder;
 use rdkafka::message::Message;
 
+use crate::connect::decoded;
+
 /// What Debezium puts where an unchanged value was not sent.
 const UNAVAILABLE: &str = "__debezium_unavailable_value";
 
@@ -91,6 +93,8 @@ impl Envelopes {
         let Some(bytes) = record.payload() else {
             return Ok(Event::Nothing);
         };
+        let converted = decoded(bytes);
+        let bytes = converted.as_deref().unwrap_or(bytes);
         let value = decoder
             .decode(bytes, &self.envelope, &at)
             .map_err(PackageError::new)?;
@@ -181,6 +185,8 @@ impl Envelopes {
         let missing =
             || PackageError::new(format!("{at}: a delete that does not say of which row"));
         let bytes = record.key().ok_or_else(missing)?;
+        let converted = decoded(bytes);
+        let bytes = converted.as_deref().unwrap_or(bytes);
         let value = decoder
             .decode(bytes, &self.record_key, at)
             .map_err(PackageError::new)?;

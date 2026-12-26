@@ -3,7 +3,7 @@
 
 use super::{At, Look, Rule, Updated, When};
 use crate::change::{Change, Held, Key};
-use crate::maintain::tables::{path_key, Kept, Table};
+use crate::maintain::tables::{path_key, Kept, Saved, Table};
 use crate::types::value::Value;
 
 /// The ids of the elements the list changes `changes` name, each once.
@@ -32,6 +32,10 @@ pub(super) struct Failures {
 }
 
 impl Failures {
+    pub fn saved(&self) -> Saved<'_> {
+        Saved::Values(&self.places)
+    }
+
     pub fn begin(&self) {
         self.places.begin();
     }

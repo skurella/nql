@@ -11,7 +11,7 @@ use super::Keeping;
 use super::{diff, entry, extend, idle, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
 use crate::maintain::motion::{Inside, ListMotion, Motion};
-use crate::maintain::tables::{path_key, Kept, Table};
+use crate::maintain::tables::{path_key, Kept, Saved, Table};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::Operation;
 use crate::stdlib::text::slice_range;
@@ -28,6 +28,13 @@ struct Positions {
 }
 
 impl Positions {
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        vec![
+            ("order", Saved::Keys(&self.order)),
+            ("lengths", Saved::Counts(&self.lengths)),
+        ]
+    }
+
     fn begin(&self) {
         self.order.begin();
         self.lengths.begin();
@@ -383,6 +390,11 @@ impl Rule for Slice {
         &self.inputs
     }
 
+    /// The bounds.
+    fn chooses(&self) -> Vec<NodeId> {
+        self.inputs[1..].to_vec()
+    }
+
     fn rows_of(&self) -> &[usize] {
         &[0]
     }
@@ -393,6 +405,10 @@ impl Rule for Slice {
 
     fn keeps(&self) -> bool {
         true
+    }
+
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        self.positions.tables()
     }
 
     fn begin(&self) {
@@ -568,6 +584,11 @@ impl Rule for Pick {
         &self.inputs
     }
 
+    /// The bounds.
+    fn chooses(&self) -> Vec<NodeId> {
+        self.inputs[1..].to_vec()
+    }
+
     fn rows_of(&self) -> &[usize] {
         &[0]
     }
@@ -578,6 +599,10 @@ impl Rule for Pick {
 
     fn keeps(&self) -> bool {
         true
+    }
+
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        self.positions.tables()
     }
 
     fn begin(&self) {

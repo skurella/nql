@@ -1,0 +1,9 @@
+# nq.yaml for the tutorial on a shop that changes. `$SHOP_URL` is a database loaded
+# with shop.sql, on a server with wal_level = logical.
+sources:
+  shop: {package: postgres, url: "${SHOP_URL}", slot: nq_live_shop}
+queries:
+  customer_orders: 'shop.customers.{id, name, orders: orders.{id, status}}'
+views:
+  customer_orders: {to: {package: postgres, url: "${SHOP_URL}", table: customer_orders, key: [id]}}
+state: out/shop-state

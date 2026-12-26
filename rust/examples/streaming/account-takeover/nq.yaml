@@ -1,0 +1,16 @@
+sources:
+  logins:
+    path: logins.ndjson
+    type: "struct(user: text, ok: bool, ip: text, ts: timestamp)"
+    event_time: ts
+    lateness: 1m
+queries:
+  # Each successful login, with the failures since the last success within ten minutes.
+  takeovers: |
+    (logins[ok].(s => s.{user, at: ts,
+        since: max(logins[user = s.user and ok and ts < s.ts and ts >= add(s.ts, "-10 minutes")].ts)
+               ?? add(s.ts, "-10 minutes"),
+        fails: count(logins[user = s.user and not ok and ts >= since and ts < s.ts])}))
+    [fails >= 3].{user, at, fails}
+views:
+  takeovers: {to: out.ndjson}

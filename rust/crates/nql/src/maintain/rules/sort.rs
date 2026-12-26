@@ -8,7 +8,7 @@ use super::{entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
 use crate::exec::first_error;
 use crate::maintain::motion::{erring, per_row, ListMotion, Motion};
-use crate::maintain::tables::{path_key, Kept, Table};
+use crate::maintain::tables::{path_key, Kept, Saved, Table};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::{Operation, SortKeys};
 use crate::types::value::Value;
@@ -128,6 +128,10 @@ impl Rule for Sort {
         &self.inputs
     }
 
+    fn chooses(&self) -> Vec<NodeId> {
+        vec![self.inputs[1]]
+    }
+
     fn rows_of(&self) -> &[usize] {
         &[0, 1]
     }
@@ -138,6 +142,13 @@ impl Rule for Sort {
 
     fn keeps(&self) -> bool {
         true
+    }
+
+    fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
+        vec![
+            ("order", Saved::Keys(&self.order)),
+            ("errors", self.errors.saved()),
+        ]
     }
 
     fn begin(&self) {
