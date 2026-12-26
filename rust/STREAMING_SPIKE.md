@@ -34,7 +34,10 @@ per window, where a row can be in one view and missing from another. Lost: with 
 time in it; so set it long, or name two sources over one topic. A single run drops them too, deciding row by row
 against the row's own partition, so that both runs and replays agree.
 
-**S7. Changes are not first-class in queries.** To be tested against real queries.
+**S7. Changes are not first-class in queries; a log of them is a source.** Options: a function `changes(x)` that a query can
+apply to anything; a log of changes, written by configuration and read as an ordinary list. Tried on real queries, see
+[Changes in queries](#changes-in-queries). Chosen: the log. What changed depends on when following started and on how
+commits were gathered into steps, so `changes(x)` has no one answer for an input, and S1 would be lost for every query that uses it.
 
 **S8. The rules do not write changes; the engine does.** A rule names the ids it touched and answers whether each was and is
 there. From the review: five rules written the other way were wrong on ordinary queries.
@@ -53,6 +56,30 @@ sources and gives the same for the same input.
 **S13. The state is written before the output, with the output in it.** Options: replaying the logs up to where the output got
 (needs logs that can stop at an exact position); a two-phase commit, as Flink; storing the last change with the state.
 Chosen: the last. Output waits for the state, at most `every:`.
+
+## Changes in queries
+
+The owner asked whether queries should be able to obtain and apply changes. Each need below was written both ways. `changes(x)` is
+imagined: a list of `{op, id, before, after}`, a row per element of `x` that changed. The other way ran: a view writes its log,
+`views: {spend: {query: "shop.customers.{id, name, spent: sum(orders.total)}", to: spend.changes}}`, and a source reads it,
+`spend_log: {package: changes, path: spend.changes, raw: true}`.
+
+| Need | With `changes(x)` | With a log (ran) |
+| --- | --- | --- |
+| Orders that were cancelled | `changes(orders)[(before.status != "cancelled" and after.status = "cancelled") ?? false].{order: after.id}` | `orders_log[(before.status != "cancelled" and after.status = "cancelled") ?? false].{order: after.id, n}` |
+| A customer's spend passes 1000 | `changes(customers.{id, name, spent: sum(orders.total)})[(before.spent <= 1000 and after.spent > 1000) ?? false].{who: after.name}` | `spend_log[(before.spent <= 1000 and after.spent > 1000) ?? false].{who: after.name}` |
+| The history of each order | `group(changes(orders), by: {id}).{id, seen: value.{op, status: after.status}}` | `group(orders_log, by: {id}).{id, seen: value.{n, op, status: after.status}}` |
+| The table as it was at message 2 | cannot be said: nothing names a moment | `(group(orders_log[n <= 2], by: {id}).{id, last: value[-1]})[(last.op != "delete") ?? false].(last.after)` |
+| Apply changes someone else sends (a CDC topic) | `apply(topic)` | nothing: the source is read as the value it gives, `format: debezium` or package `changes`; or the query above |
+
+- **What `changes(x)` gains:** no log to name, and one query instead of a view and a query. That is its whole advantage: the
+  conditions read the same.
+- **What it costs:** in a single run it has no answer (everything is new, or nothing is). Followed, its answer depends on timing:
+  in the run above an order was inserted as `new` and cancelled moments later, and one step held both, so it was seen as inserted
+  `cancelled`. A restart would have to remember it. And every function would have to say what it does with a list that is
+  different each time it is read.
+- With a log, the moment is pinned down once: `every: commit` writes a message per commit, whoever reads the log gets the same answer
+  again, and the log is there for the audit that such queries usually are.
 
 ## Recommended language changes
 

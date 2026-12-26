@@ -76,15 +76,9 @@ impl Log for LineLog {
             }
         };
         if let Some(position) = from {
-            let offset = match position {
-                Value::Int(offset) => u64::try_from(*offset).ok(),
-                _ => None,
-            };
-            let offset = offset
-                .ok_or_else(|| PackageError::new(format!("{name}: not a position of a file")))?;
-            lines.start_at(offset)?;
+            lines.resume(position)?;
             let path = self.input.path().expect("a stream has no positions");
-            line = lines_before(path, offset)?;
+            line = lines_before(path, lines.offset())?;
         }
         Ok(Box::new(LineCommits {
             name,
@@ -158,7 +152,6 @@ impl Commits for LineCommits {
                 self.lines.wait(left.min(SLICE))?;
                 continue;
             }
-            let offset = i64::try_from(self.lines.offset()).expect("a file's offset");
             let caught_up = rows.len() < BATCH_ROWS;
             let changes = match rows.is_empty() {
                 true => Vec::new(),
@@ -166,7 +159,7 @@ impl Commits for LineCommits {
             };
             return Ok(Commit {
                 changes,
-                position: Some(Value::Int(offset)),
+                position: Some(self.lines.mark()),
                 time: None,
                 caught_up,
                 ended,

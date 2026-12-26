@@ -8,7 +8,6 @@
 //! let value = prepared.run()?;
 //! ```
 
-mod commits;
 mod error;
 mod follow;
 mod identity;
@@ -33,7 +32,9 @@ use types::{SessionTypes, TypeText};
 use crate::exec::stream::RowBatches;
 use crate::exec::Executor;
 use crate::optimize::{lifted_out, matches, push_down};
-use crate::package::{Context, Options, Package, PackageError, Run, Source, Writer, Written};
+use crate::package::{
+    Context, Counts, Facts, Options, Package, PackageError, Run, Source, Writer, Written,
+};
 use crate::plan::builder::{Builder, Built};
 use crate::plan::catalog::SchemaCatalog;
 use crate::plan::format::{format_lqp_in, TypeFormatter};
@@ -128,12 +129,20 @@ impl Session {
         Ok(())
     }
 
-    fn open_source(&self, package: &dyn Package, options: Options) -> Result<Source, Error> {
+    fn open_source(&self, package: &dyn Package, mut options: Options) -> Result<Source, Error> {
         let parse_type = |text: &str| {
             self.parse_type(text)
                 .map_err(|error| PackageError(error.message))
         };
-        Ok(package.open(options, &Context::new(&parse_type))?)
+        let facts = Facts::take(&mut options)?;
+        let source = package.open(options, &Context::new(&parse_type))?;
+        Ok(facts.apply(source)?)
+    }
+
+    /// What each source with facts has set aside so far, by its name: rows
+    /// late, ahead of the clock, or copies.
+    pub fn set_aside(&self) -> Vec<(String, Counts)> {
+        set_aside(&self.catalog)
     }
 
     /// The source bound as `name`.
@@ -331,6 +340,16 @@ impl Session {
     }
 }
 
+fn set_aside(catalog: &SchemaCatalog) -> Vec<(String, Counts)> {
+    let names = catalog.names().iter();
+    names
+        .filter_map(|name| {
+            let aside = catalog.get_source(name)?.reader.aside()?;
+            Some((name.clone(), aside.counts()))
+        })
+        .collect()
+}
+
 /// The source a session's queries read as `it`.
 #[derive(Debug)]
 pub struct Input<'a> {
@@ -386,6 +405,11 @@ impl Prepared {
             &mut TypeFormatter::new(),
             Some(&self.catalog),
         )
+    }
+
+    /// `Session::set_aside`, over the sources this query was planned on.
+    pub fn set_aside(&self) -> Vec<(String, Counts)> {
+        set_aside(&self.catalog)
     }
 
     fn executor(&self, run: Run) -> Executor<'_> {

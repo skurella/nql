@@ -129,7 +129,7 @@ pub fn run(args: &Args) -> Result<()> {
     }
 
     let cancel = Run::new();
-    crate::interrupt(&cancel);
+    crate::interrupt_following(&cancel);
     thread::scope(|scope| {
         let mut threads = Vec::new();
         for job in jobs {

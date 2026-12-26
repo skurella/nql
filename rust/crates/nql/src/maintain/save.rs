@@ -12,11 +12,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::view::{SourceId, SourceState, View};
+use super::sources::SourceId;
+use super::view::View;
 use crate::change::bytes::{self, decode, encode};
 use crate::change::{Change, Held, Key, Rows};
 use crate::error::ExecutionError;
-use crate::types::element::Kind;
+use crate::plan::format::{format_lqp, TypeFormatter};
+
+/// An entry as it is stored: its node, key and the bytes of its value.
+pub type Stored = (String, Vec<u8>, Vec<u8>);
 
 /// One entry that differs from the last save; no value: removed.
 #[derive(Clone, Debug, PartialEq)]
@@ -124,13 +128,6 @@ pub(super) struct Told {
     pending: Option<Vec<u8>>,
 }
 
-fn source_empty(state: &SourceState) -> Held {
-    match state.ty.kind {
-        Kind::List(_) => Held::List(Rows::from_keyed([])),
-        _ => Held::Value(crate::types::value::Value::Null),
-    }
-}
-
 fn unfit(what: impl std::fmt::Display) -> ExecutionError {
     ExecutionError(format!("the state does not fit the view: {what}"))
 }
@@ -143,7 +140,7 @@ impl View {
         for state in &mut self.sources {
             let all = self.steps == 0;
             let told = match all {
-                true => source_empty(state),
+                true => state.empty(),
                 false => state.value.clone(),
             };
             state.noted = Some(Noted::new(told, all));
@@ -197,7 +194,7 @@ impl View {
     /// same plan, in place of a first step: each entry's node, key and value.
     pub fn load(
         &mut self,
-        entries: impl IntoIterator<Item = (String, Vec<u8>, Vec<u8>)>,
+        entries: impl IntoIterator<Item = Stored>,
     ) -> Result<(), ExecutionError> {
         assert_eq!(self.steps, 0, "a view is loaded before its first step");
         let mut rows: Vec<Vec<(Key, Key, Held)>> =
@@ -252,7 +249,7 @@ impl View {
         for (index, (state, rows)) in self.sources.iter_mut().zip(rows).enumerate() {
             state.value = match wholes.remove(&index) {
                 Some(whole) => whole,
-                None => match source_empty(state) {
+                None => match state.empty() {
                     Held::List(_) => Held::List(Rows::from_keyed(rows)),
                     absent => absent,
                 },
@@ -263,15 +260,15 @@ impl View {
         Ok(())
     }
 
-    /// What the source `id` holds, as the view has it.
-    pub fn source_value(&self, id: SourceId) -> &Held {
-        &self.sources[id.0].value
+    /// The plan the view runs, as text: its nodes are those the entries name.
+    pub fn plan_text(&self) -> String {
+        format_lqp(&self.plan, self.root, &mut TypeFormatter::new())
     }
 
     /// Reads the source `id` whole, as the first step does: for one that has no
     /// log, in a view that was loaded.
     pub fn read_source(&self, id: SourceId) -> Result<Held, ExecutionError> {
-        self.read(&self.sources[id.0])
+        self.sources[id.0].read(&self.catalog)
     }
 
     /// Whether the result holds an error.

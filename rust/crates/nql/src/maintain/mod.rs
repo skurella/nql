@@ -15,12 +15,15 @@
 mod check;
 mod errors;
 mod lookup;
+mod rows;
 mod rules;
 mod save;
+mod sources;
 mod tables;
 mod view;
 mod walk;
 
 pub use check::approximately;
-pub use save::Entry;
-pub use view::{SourceChange, SourceId, SourceInfo, StepResult, View};
+pub use save::{Entry, Stored};
+pub use sources::{SourceChange, SourceId, SourceInfo};
+pub use view::{StepResult, View};

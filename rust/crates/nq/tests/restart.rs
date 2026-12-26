@@ -120,18 +120,31 @@ fn sorted(mut rows: Vec<String>) -> Vec<String> {
     rows
 }
 
-/// A log has one header, and its messages count up from 0.
+/// A log says one sequence: its messages count up from 0, and the header of
+/// each new writer names the message it goes on after.
 fn one_sequence(path: &Path) {
     let text = fs::read_to_string(path).expect("the log");
-    let mut next = 0;
-    for (number, line) in text.lines().enumerate() {
-        let line: serde_json::Value = serde_json::from_str(line).expect("a line of JSON");
-        if number == 0 {
-            assert!(line["stream"].is_string(), "{line}");
+    let lines: Vec<&str> = text.lines().collect();
+    let torn = |line: &str| line.starts_with('\u{18}');
+    let (mut stream, mut next) = (String::new(), 0);
+    for (number, line) in lines.iter().enumerate() {
+        // A line a stop cut short is marked by the one after it.
+        if torn(line) || lines.get(number + 1).is_some_and(|after| torn(after)) {
             continue;
         }
-        assert!(line.get("stream").is_none(), "a second header: {line}");
-        assert_eq!(line["n"], next, "{}: line {number}", path.display());
+        let line: serde_json::Value = serde_json::from_str(line).expect("a line of JSON");
+        let at = format!("{}: line {number}", path.display());
+        if let Some(new) = line["stream"].as_str() {
+            let last = (next > 0).then(|| (std::mem::take(&mut stream), next - 1));
+            stream = new.to_string();
+            let after = line.get("after").map(|after| {
+                let stream = after["stream"].as_str().expect("a stream");
+                (stream.to_string(), after["n"].as_u64().expect("a number"))
+            });
+            assert_eq!(after, last, "{at}");
+            continue;
+        }
+        assert_eq!(line["n"], next, "{at}");
         // A value in parts is one message.
         if line["more"] != true {
             next += 1;

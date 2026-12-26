@@ -166,12 +166,21 @@ pub(crate) enum Kept<'t> {
     Keys(&'t Table<Key>),
     Values(&'t Table<Value>),
     Counts(&'t Table<usize>),
+    /// Two keys: a row's id and place.
+    Pairs(&'t Table<(Key, Key)>),
+    /// Keys alone.
+    Marks(&'t Table<()>),
+    Flags(&'t Table<bool>),
     /// With an accumulator of no elements, of which the others are.
     Accumulators(&'t Table<Accumulator>, &'t Accumulator),
 }
 
 /// The entries of one table that differ; None: removed.
 pub(crate) type Entries = Vec<(Key, Option<Value>)>;
+
+fn bytes_of(key: &Key) -> Value {
+    Value::Bytes(key.as_bytes().into())
+}
 
 fn written<T: Clone>(table: &Table<T>, write: impl Fn(T) -> Value) -> Entries {
     let changes = table.changes().into_iter();
@@ -184,13 +193,21 @@ impl Kept<'_> {
             Kept::Keys(table) => table.note(),
             Kept::Values(table) => table.note(),
             Kept::Counts(table) => table.note(),
+            Kept::Pairs(table) => table.note(),
+            Kept::Marks(table) => table.note(),
+            Kept::Flags(table) => table.note(),
             Kept::Accumulators(table, _) => table.note(),
         }
     }
 
     pub fn changes(&self) -> Entries {
         match self {
-            Kept::Keys(table) => written(table, |key| Value::Bytes(key.as_bytes().into())),
+            Kept::Keys(table) => written(table, |key| bytes_of(&key)),
+            Kept::Pairs(table) => written(table, |(a, b)| {
+                Value::Struct(vec![bytes_of(&a), bytes_of(&b)])
+            }),
+            Kept::Marks(table) => written(table, |()| Value::Null),
+            Kept::Flags(table) => written(table, Value::Bool),
             Kept::Values(table) => written(table, |value| value),
             Kept::Counts(table) => written(table, |count| Value::Int(count as i64)),
             Kept::Accumulators(table, _) => written(table, |a| a.to_value()),
@@ -202,6 +219,14 @@ impl Kept<'_> {
         match (self, value) {
             (Kept::Keys(table), Value::Bytes(bytes)) => table.insert(key, Key::stored(&bytes)),
             (Kept::Values(table), value) => table.insert(key, value),
+            (Kept::Pairs(table), Value::Struct(pair)) => match pair.as_slice() {
+                [Value::Bytes(a), Value::Bytes(b)] => {
+                    table.insert(key, (Key::stored(a), Key::stored(b)));
+                }
+                _ => return None,
+            },
+            (Kept::Marks(table), Value::Null) => table.insert(key, ()),
+            (Kept::Flags(table), Value::Bool(flag)) => table.insert(key, flag),
             (Kept::Counts(table), Value::Int(count)) => {
                 table.insert(key, usize::try_from(count).ok()?);
             }

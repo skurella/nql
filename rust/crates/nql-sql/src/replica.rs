@@ -1,8 +1,9 @@
 //! A table kept equal to a value: what the writers of Postgres and SQLite
 //! share.
 //!
-//! Each row is found by the bytes of its id, held in the column [`ID`]; a key,
-//! where one is given, is only a unique index. The table `nq_positions` holds
+//! Each row is found by the bytes of its id, held in the column [`ID`], or for
+//! a long id by a hash of them; a key, where one is given, is only a unique
+//! index. The table `nq_positions` holds
 //! the positions the value is at and a number that each commit counts up, so
 //! that two processes cannot keep one table.
 //!
@@ -15,6 +16,7 @@ use nql::change::{apply, Change, Entry, Held, Key};
 use nql::package::prelude::*;
 use nql::types::element::Kind;
 use nql::types::ty::NqlType;
+use sha2::{Digest, Sha256};
 
 use crate::json::{json_text, json_value};
 use crate::write::ResultShape;
@@ -23,6 +25,23 @@ use crate::write::ResultShape;
 pub const ID: &str = "nq_id";
 /// The table of positions.
 pub const POSITIONS: &str = "nq_positions";
+
+/// The longest id that is held as it is: an index entry has a limit (2704
+/// bytes in Postgres), and a row's id may be all of the row.
+const LONGEST_ID: usize = 1024;
+/// What begins a hashed id. No key begins with it.
+const HASHED: u8 = 0xFF;
+
+/// What the column [`ID`] holds for the id `id`.
+fn stored_id(id: &Key) -> Vec<u8> {
+    let bytes = id.as_bytes();
+    if bytes.len() <= LONGEST_ID {
+        return bytes.to_vec();
+    }
+    let mut stored = vec![HASHED];
+    stored.extend_from_slice(&Sha256::digest(bytes));
+    stored
+}
 
 /// The columns of a kept table, and those of its key.
 #[derive(Clone, Debug)]
@@ -86,6 +105,9 @@ pub trait Store: Send {
     /// Moves `nq_positions` on and writes, all in one transaction. Fails where
     /// the number is not `from`: another process keeps the table.
     fn commit(&mut self, kept: &Kept) -> Result<()>;
+
+    /// The table's own name.
+    fn table(&self) -> &str;
 
     /// The table, for messages.
     fn name(&self) -> String;
@@ -276,7 +298,7 @@ impl State {
         match value {
             Held::List(rows) if self.list => {
                 for (id, _, row) in rows.iter() {
-                    self.insert(id.as_bytes(), row, out)?;
+                    self.insert(&stored_id(&id), row, out)?;
                 }
                 Ok(())
             }
@@ -298,7 +320,7 @@ impl State {
             Change::Set(value) => self.whole(value, out),
             Change::List(list) => {
                 for (id, entry) in list.entries() {
-                    let id = id.as_bytes();
+                    let id = &stored_id(id);
                     match entry {
                         Entry::Insert { value, .. } => self.insert(id, value, out)?,
                         Entry::Update {
@@ -336,6 +358,11 @@ impl Gathered {
 
 impl<S: Store> Replica for TableReplica<S> {
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>> {
+        if self.store.table().eq_ignore_ascii_case(POSITIONS) {
+            return Err(PackageError(format!(
+                "the table {POSITIONS} holds the positions of the kept tables: give another name"
+            )));
+        }
         let columns = ResultShape::new(&shape.ty)?.columns;
         if columns.iter().any(|c| c.0 == ID || c.0 == POSITIONS) {
             return Err(PackageError(format!(

@@ -23,6 +23,7 @@ use crate::change::bytes::{decode, encode, Reader, Writer};
 use crate::change::{Change, Held, Key};
 use crate::maintain::Entry;
 use crate::package::{Positions, Replica, Run, StateStore, Written};
+use crate::types::time::Timestamp;
 use crate::types::value::{Object, Value};
 
 /// The node of the state's entry that is about the whole view.
@@ -200,6 +201,8 @@ pub struct Kept {
     good: Option<Positions>,
     /// The place holds a value that changes apply to.
     ready: bool,
+    /// The latest time a source gave what has not been written yet.
+    time: Option<Timestamp>,
     /// A commit failed part of the way: nothing more is written.
     broken: bool,
 }
@@ -235,6 +238,7 @@ impl Prepared {
                 good: None,
                 ready: false,
                 broken: false,
+                time: None,
             });
         };
 
@@ -317,6 +321,7 @@ impl Prepared {
             good: meta_positions,
             ready,
             broken: false,
+            time: None,
         })
     }
 }
@@ -330,6 +335,7 @@ impl Kept {
     /// Takes a step, and writes what is due.
     pub fn next(&mut self, wait: Duration) -> Result<Moved, Error> {
         let moved = self.following.next(wait)?;
+        self.time = self.time.max(moved.time);
         let Some(saved) = &mut self.saved else {
             self.pass_on(&moved)?;
             self.place.idle()?;
@@ -361,6 +367,7 @@ impl Kept {
         let Some(at) = at else {
             return Ok(());
         };
+        self.place.at_time(moved.time);
         match &moved.change {
             Some(Change::Set(value)) if !self.ready => {
                 self.place.reset(value, at)?;
@@ -375,6 +382,7 @@ impl Kept {
 
     fn write(&mut self) -> Result<(), Error> {
         self.broken = true;
+        self.place.at_time(self.time.take());
         self.commit()?;
         self.broken = false;
         Ok(())

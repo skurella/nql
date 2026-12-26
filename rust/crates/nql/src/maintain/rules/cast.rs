@@ -10,7 +10,7 @@ use crate::maintain::tables::Kept;
 use crate::plan::catalog::Conversion;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::element::Kind;
-use crate::types::ty::{strip, NqlType};
+use crate::types::ty::{element_kind, same_kind, strip, NqlType};
 use crate::types::value::Value;
 
 pub(super) struct Cast {
@@ -43,6 +43,17 @@ impl Cast {
     }
 }
 
+/// Whether the cast `node`, without a conversion, gives its operand's values:
+/// not where structs take a common type, which changes them.
+pub(super) fn keeps_values(plan: &Plan, node: NodeId) -> bool {
+    let NodeKind::Cast { operand, depth, .. } = plan.kind(node) else {
+        return false;
+    };
+    let source = strip(plan.ty(*operand), *depth);
+    let target = strip(plan.ty(node), *depth);
+    same_kind(element_kind(source), element_kind(target))
+}
+
 /// Whether `source` may be a null, at the value or at a list level inside it,
 /// where `target` may not.
 fn allows_more_nulls(source: &NqlType, target: &NqlType) -> bool {
@@ -64,8 +75,15 @@ impl Rule for Cast {
         &self.inputs
     }
 
-    fn value(&self, at: At, look: &Look, when: When) -> Held {
-        let operand = look.get(self.inputs[0], &way(at.row), when);
+    fn columnar(&self) -> bool {
+        true
+    }
+
+    fn combine(&self, values: &[Held], _look: &Look, _when: When) -> Held {
+        let operand = values[0].clone();
+        if !self.can_fail {
+            return operand;
+        }
         let value = operand.to_value();
         let cast = cast_whole(&value, None, &self.target, self.cast_if);
         match cast == value {

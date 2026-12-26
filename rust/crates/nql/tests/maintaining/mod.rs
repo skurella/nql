@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+pub mod fed;
 pub mod generated;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -10,11 +11,13 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex};
 
 use nql::change::{apply, diff, Held, Key, Rows};
+use nql::error::ExecutionError;
 use nql::exec::Executor;
 use nql::maintain::{approximately, SourceChange, SourceId, StepResult, View};
 use nql::package::prelude::*;
 use nql::plan::builder::{Builder, Built};
 use nql::plan::catalog::SchemaCatalog;
+use nql::plan::node::{NodeId, Plan};
 use nql::types::element::Kind;
 use nql::types::ty::NqlType;
 
@@ -81,7 +84,9 @@ impl Pool {
         }
         Some(match name {
             "int" => Value::Int(*rng.pick(&[0, 1, 1, 2, 3, 5, 7, -2, 100])),
-            "float" => Value::Float(*rng.pick(&[0.0, -0.0, 0.1, 1.5, -2.0, 3.0, 1e9])),
+            "float" => {
+                Value::Float(*rng.pick(&[0.0, -0.0, 0.1, 1.0, 1.5, 2.0, -2.0, 3.0, 1e9, f64::NAN]))
+            }
             "bool" => Value::Bool(rng.one_in(2)),
             "text" => Value::Text((*rng.pick(&["", "a", "b", "x", "1", "12", "open"])).into()),
             _ => return own.map(|own| rng.pick(own).clone()),
@@ -96,14 +101,14 @@ pub struct Shape {
     pub keyed_inside: bool,
 }
 
-struct Mutator<'p> {
+pub struct Mutator<'p> {
     pool: &'p Pool,
     shape: Shape,
 }
 
 impl Mutator<'_> {
     /// A new value of `ty`.
-    fn fresh(&self, rng: &mut Rng, ty: &NqlType) -> Option<Held> {
+    pub fn fresh(&self, rng: &mut Rng, ty: &NqlType) -> Option<Held> {
         if ty.optional && rng.one_in(4) {
             return Some(Held::Value(Value::Null));
         }
@@ -136,7 +141,7 @@ impl Mutator<'_> {
     }
 
     /// `value`, of `ty`, changed somewhere.
-    fn change(&self, rng: &mut Rng, value: &Held, ty: &NqlType, top: bool) -> Held {
+    pub fn change(&self, rng: &mut Rng, value: &Held, ty: &NqlType, top: bool) -> Held {
         if rng.one_in(if top { 40 } else { 15 }) {
             if ty.optional && !value.is_null() && rng.one_in(2) {
                 return Held::Value(Value::Null);
@@ -257,7 +262,7 @@ pub fn held(value: &Value, ty: &NqlType, shape: Shape, top: bool) -> Held {
 
 /// A reader of a value that a test changes.
 #[derive(Clone)]
-pub struct Shared(pub Arc<Mutex<Value>>);
+pub struct Shared(pub Arc<Mutex<Value>>, pub Option<Feed>);
 
 impl Reader for Shared {
     fn read(&self, _keys: &[nql::package::Key], _: &Request, _: &Run) -> Result<Batches> {
@@ -269,6 +274,10 @@ impl Reader for Shared {
 
     fn describe(&self, _: &Request) -> String {
         "a test".to_string()
+    }
+
+    fn feed(&self) -> Option<Feed> {
+        self.1.clone()
     }
 }
 
@@ -312,6 +321,12 @@ impl World {
     }
 }
 
+impl Entry {
+    pub fn feed(&self) -> Option<Feed> {
+        self.shared.as_ref().and_then(|shared| shared.1.clone())
+    }
+}
+
 /// What the runs did.
 #[derive(Default, Debug)]
 pub struct Tally {
@@ -324,7 +339,10 @@ pub struct Tally {
 
 /// The same view, saved and made anew from what was saved after every step: it
 /// gives what one that never stopped does.
+type NewView = fn(&Plan, NodeId, &SchemaCatalog) -> std::result::Result<View, ExecutionError>;
+
 struct Restarted<'w> {
+    new: NewView,
     built: &'w Built,
     catalog: &'w SchemaCatalog,
     view: View,
@@ -332,10 +350,15 @@ struct Restarted<'w> {
 }
 
 impl<'w> Restarted<'w> {
-    fn new(built: &'w Built, catalog: &'w SchemaCatalog) -> std::result::Result<Self, String> {
-        let mut view = View::new(&built.plan, built.root, catalog).map_err(|e| e.0)?;
+    fn new(
+        new: NewView,
+        built: &'w Built,
+        catalog: &'w SchemaCatalog,
+    ) -> std::result::Result<Self, String> {
+        let mut view = new(&built.plan, built.root, catalog).map_err(|e| e.0)?;
         view.note_changes();
         Ok(Restarted {
+            new,
             built,
             catalog,
             view,
@@ -367,8 +390,8 @@ impl<'w> Restarted<'w> {
                 }
             }
         }
-        let mut view =
-            View::new(&self.built.plan, self.built.root, self.catalog).map_err(|e| e.0)?;
+        let new = self.new;
+        let mut view = new(&self.built.plan, self.built.root, self.catalog).map_err(|e| e.0)?;
         let entries = self.saved.iter();
         view.load(entries.map(|((node, key), value)| (node.clone(), key.clone(), value.clone())))
             .map_err(|e| e.0)?;
@@ -445,27 +468,55 @@ fn follow(
     };
     publish(&values);
 
-    let mut view = View::new(&built.plan, built.root, &world.catalog).map_err(|e| e.0)?;
+    // Odd pairs of seeds run the plan without the optional rewrites.
+    let new: NewView = match (seed / 2) % 2 {
+        0 => View::new,
+        _ => View::as_built,
+    };
+    let mut view = new(&built.plan, built.root, &world.catalog).map_err(|e| e.0)?;
     let sources: Vec<(SourceId, usize)> = view
         .sources()
         .map(|source| {
-            // A source read only through a to-one link has that link's name.
+            // A fed source is found by its table; a source read only through a
+            // to-one link has that link's name.
+            let name = source.feed.map_or(source.name, |feed| &feed.table);
             let entry = world
                 .entries
                 .iter()
-                .position(|e| e.name == source.name || e.name == format!("{}s", source.name));
+                .position(|e| e.name == name || e.name == format!("{name}s"));
             (source.id, entry.expect("a source of the world"))
         })
         .collect();
+    for (at, (_, entry)) in sources.iter().enumerate() {
+        let twice = sources[at + 1..].iter().any(|(_, other)| other == entry);
+        assert!(!twice, "one table is two sources");
+    }
+    // The rows of each fed source, as its table holds them.
+    let mut tables: Vec<Option<fed::Table>> = world
+        .entries
+        .iter()
+        .map(|entry| entry.feed().map(|feed| fed::Table::new(entry, feed)))
+        .collect();
+    for (value, table) in values.iter_mut().zip(&tables) {
+        if let Some(table) = table {
+            *value = table.value();
+        }
+    }
+    publish(&values);
+    // Fed sources start from their log's rows, or are read.
+    let from_log = seed % 3 != 2;
 
-    let mut restarted = Restarted::new(&built, &world.catalog)?;
+    let mut restarted = Restarted::new(new, &built, &world.catalog)?;
     let ty = built.plan.ty(built.root);
     let mut result = Held::Value(Value::Null);
     for step in 0..=steps {
         let changes = match step {
             0 => sources
                 .iter()
-                .map(|&(id, entry)| (id, SourceChange::Value(values[entry].clone())))
+                .filter_map(|&(id, entry)| match &tables[entry] {
+                    Some(table) => from_log.then(|| (id, table.start())),
+                    None => Some((id, SourceChange::Value(values[entry].clone()))),
+                })
                 .collect(),
             _ => {
                 let mut changes = Vec::new();
@@ -474,6 +525,12 @@ fn follow(
                         continue;
                     }
                     let ty = &world.entries[entry].ty;
+                    if let Some(table) = &mut tables[entry] {
+                        let change = table.change(&mut rng, &mutator);
+                        values[entry] = table.value();
+                        changes.push((id, SourceChange::Table(change)));
+                        continue;
+                    }
                     let new = mutator.change(&mut rng, &values[entry], ty, true);
                     if let Some(change) = diff(&values[entry], &new) {
                         values[entry] =

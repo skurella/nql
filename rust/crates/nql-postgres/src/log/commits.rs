@@ -1,7 +1,7 @@
 //! The commits of an open log: the first rows, then the transactions of the
 //! slot.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 use nql::package::prelude::*;
@@ -36,9 +36,13 @@ pub struct Stream {
     position: Position,
     /// What the slot is confirmed to.
     confirmed: u64,
-    /// The transactions taken after that: where each ends and its messages.
-    /// A read of the slot begins with them again.
-    unconfirmed: VecDeque<(u64, usize)>,
+    /// The transactions read that end after that, whether taken now or before:
+    /// the messages of each, by where it ends. A read of the slot begins with
+    /// them again.
+    unconfirmed: BTreeMap<u64, usize>,
+    /// Where the server's log was to go on when it had run far ahead of an
+    /// idle position: a place between two records.
+    boundary: Option<u64>,
     /// Up to where the server's log has been read.
     seen: u64,
     /// Whether the last read of the slot stopped short of its end.
@@ -61,7 +65,8 @@ impl Stream {
             seen: 0,
             more: false,
             position: from,
-            unconfirmed: VecDeque::new(),
+            unconfirmed: BTreeMap::new(),
+            boundary: None,
             relations: HashMap::new(),
             checked: HashSet::new(),
             ready: VecDeque::new(),
@@ -71,7 +76,7 @@ impl Stream {
     /// Reads the next transactions of the slot, the server's log being flushed
     /// to `flushed`.
     fn read(&mut self, client: &mut Client, tables: &[Followed], flushed: u64) -> Result<()> {
-        let again: usize = self.unconfirmed.iter().map(|t| t.1).sum();
+        let again: usize = self.unconfirmed.values().sum();
         let limit = i32::try_from(again + CHANGES).unwrap_or(i32::MAX);
         let slot = &self.slot;
         let rows = client
@@ -121,11 +126,15 @@ impl Stream {
                     let Some(done) = open.take() else {
                         continue;
                     };
+                    // Counted also where it was taken before, so that the next
+                    // read gets past it.
+                    if end > self.confirmed {
+                        self.unconfirmed.insert(end, done.messages);
+                    }
                     if end <= self.position.lsn {
                         continue;
                     }
                     self.position.lsn = end;
-                    self.unconfirmed.push_back((end, done.messages));
                     if done.changes.is_empty() {
                         continue;
                     }
@@ -155,17 +164,24 @@ impl Stream {
     }
 
     /// Moves an idle position on where the server's log has run far ahead with
-    /// nothing for these tables.
-    fn skip_idle(&mut self, flushed: u64) {
-        let in_window = self
-            .position
-            .window
-            .as_ref()
-            .is_some_and(|w| flushed < w.until);
-        let behind = flushed.saturating_sub(self.position.lsn) > IDLE_BYTES;
-        if behind && !self.more && !in_window {
+    /// nothing for these tables. It moves to where the log was to go on at
+    /// some time, once that is flushed and read: the flushed place itself may
+    /// be within a commit's record.
+    fn skip_idle(&mut self, flushed: u64, inserted: u64) {
+        let behind = |lsn: u64, from: u64| lsn.saturating_sub(from) > IDLE_BYTES;
+        if self.boundary.is_none() && behind(inserted, self.position.lsn) {
+            self.boundary = Some(inserted);
+        }
+        let read = |boundary: &u64| !self.more && flushed >= *boundary;
+        let Some(boundary) = self.boundary.filter(read) else {
+            return;
+        };
+        self.boundary = None;
+        let window = self.position.window.as_ref();
+        let in_window = window.is_some_and(|w| boundary < w.until);
+        if behind(boundary, self.position.lsn) && !in_window {
             self.position = Position {
-                lsn: flushed,
+                lsn: boundary,
                 window: None,
             };
         }
@@ -252,9 +268,7 @@ impl Stream {
             )
             .map_err(failed)?;
         self.confirmed = lsn;
-        while self.unconfirmed.front().is_some_and(|t| t.0 <= lsn) {
-            self.unconfirmed.pop_front();
-        }
+        self.unconfirmed = self.unconfirmed.split_off(&(lsn + 1));
         Ok(())
     }
 }
@@ -315,12 +329,19 @@ impl PgCommits {
         }
     }
 
-    fn flushed(&mut self) -> Result<u64> {
+    /// Where the server's log is flushed to, and where it goes on.
+    fn server_log(&mut self) -> Result<(u64, u64)> {
         let row = self
             .client
-            .query_one("SELECT pg_current_wal_flush_lsn()::text", &[])
+            .query_one(
+                "SELECT pg_current_wal_flush_lsn()::text, pg_current_wal_insert_lsn()::text",
+                &[],
+            )
             .map_err(failed)?;
-        parse_lsn(&row.get::<_, String>(0)).ok_or_else(|| PackageError::new("an lsn"))
+        let lsn = |i| parse_lsn(&row.get::<_, String>(i));
+        lsn(0)
+            .zip(lsn(1))
+            .ok_or_else(|| PackageError::new("an lsn"))
     }
 }
 
@@ -356,17 +377,17 @@ impl Commits for PgCommits {
                 }
                 return Ok(commit);
             }
-            let flushed = self.flushed()?;
+            let (flushed, inserted) = self.server_log()?;
             if flushed > self.stream.seen {
-                let was = self.stream.position.lsn;
                 self.stream.read(&mut self.client, &self.tables, flushed)?;
-                self.stream.skip_idle(flushed);
+                self.stream.skip_idle(flushed, inserted);
                 if self.stream.temporary && self.stream.ready.is_empty() {
                     let lsn = self.stream.position.lsn;
                     self.stream.confirm(&mut self.client, lsn)?;
                 }
-                let further = self.stream.more && self.stream.position.lsn != was;
-                if further || !self.stream.ready.is_empty() {
+                // A read that stopped short is followed by a longer one, however
+                // little time there is: what it held may all have been taken.
+                if self.stream.more || !self.stream.ready.is_empty() {
                     continue;
                 }
             }
@@ -388,5 +409,30 @@ impl Commits for PgCommits {
         }
         let lsn = Position::parse(position)?.lsn;
         self.stream.confirm(&mut self.client, lsn)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_idle_position_moves_to_a_place_between_records() {
+        let from = Position {
+            lsn: 100,
+            window: None,
+        };
+        let mut stream = Stream::new(String::new(), true, String::new(), from);
+        let far = 100 + 2 * IDLE_BYTES;
+        // Flushed to within a record that ends at `far`.
+        stream.skip_idle(far - 10, far);
+        assert_eq!(stream.position.lsn, 100);
+        // The log goes on; the position moves to where it was to go on then.
+        stream.skip_idle(far + 10, far + 20);
+        assert_eq!(stream.position.lsn, far);
+        // Not before a read has come to the end.
+        stream.more = true;
+        stream.skip_idle(2 * far, 2 * far);
+        assert_eq!(stream.position.lsn, far);
     }
 }

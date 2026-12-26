@@ -7,8 +7,9 @@ use nql::change::{apply, Change, Held, Key, Rows};
 use nql::package::prelude::*;
 use nql::package::{Lines, Result, Unpack};
 use nql::types::element::Kind;
+use nql::types::time::Timestamp;
 
-use crate::message::{merge, no_positions, Body, Line};
+use crate::message::{merge, no_positions, After, Body, Line, TORN};
 use crate::{decode, types};
 
 /// How long a wait goes on before the run is asked whether it is cancelled.
@@ -69,10 +70,17 @@ pub(crate) struct Replay {
     /// The type of the value, and as the header writes it.
     ty: NqlType,
     written: String,
+    /// The writer's run whose header was last.
     pub stream: String,
     /// The last message's.
     pub n: Option<u64>,
+    /// The stream of that message: with `n`, where the log was read to.
+    pub read_stream: String,
+    /// The logs that started before this one in the file.
+    pub restarts: u64,
     pub at: Value,
+    /// The last message's time.
+    pub time: Option<Timestamp>,
     pub value: Option<Held>,
     /// A value whose parts are still coming: its message and rows so far.
     parts: Option<(u64, Rows)>,
@@ -87,7 +95,10 @@ impl Replay {
             written,
             stream: String::new(),
             n: None,
+            read_stream: String::new(),
+            restarts: 0,
             at: no_positions(),
+            time: None,
             value: None,
             parts: None,
         }
@@ -97,20 +108,23 @@ impl Replay {
     pub fn line(&mut self, text: &[u8], number: u64) -> Result<Option<Step>> {
         let name = self.name.clone();
         let fail = |what: String| PackageError::new(format!("{name}:{number}: {what}"));
-        let (n, moved, body) = match Line::parse(text, &name, number)? {
-            Line::Header { stream, ty } => {
+        let (n, moved, time, body) = match Line::parse(text, &name, number)? {
+            Line::Header { stream, ty, after } => {
                 if types::write(&self.ty) != ty && self.written != ty {
                     return Err(fail(format!(
                         "the type changed from {} to {ty}",
                         self.written
                     )));
                 }
-                // A new writer: what there was is dropped.
-                (self.stream, self.n, self.value, self.parts) = (stream, None, None, None);
-                self.at = no_positions();
+                self.header(stream, after).map_err(fail)?;
                 return Ok(None);
             }
-            Line::Message { n, moved, body } => (n, moved, body),
+            Line::Message {
+                n,
+                moved,
+                time,
+                body,
+            } => (n, moved, time, body),
         };
 
         // Each message follows the last; the parts of one share their number.
@@ -151,7 +165,38 @@ impl Replay {
             (None, _) => before.clone(),
         };
         self.n = Some(n);
+        self.time = time;
+        self.read_stream.clone_from(&self.stream);
         Ok(Some(Step { before, change }))
+    }
+
+    /// A writer started: what there is stays where it goes on from the last
+    /// message read, and is dropped where it starts a log of its own.
+    fn header(&mut self, stream: String, after: Option<After>) -> std::result::Result<(), String> {
+        // A value whose parts stopped here was never whole.
+        self.parts = None;
+        let started = !self.stream.is_empty();
+        let previous = std::mem::replace(&mut self.stream, stream);
+        match after {
+            Some(after) if started => {
+                if after.stream != previous || Some(after.n) != self.n {
+                    return Err(format!(
+                        "goes on from message n={} of stream {}, which is not the last read: \
+                         messages were lost",
+                        after.n, after.stream
+                    ));
+                }
+            }
+            // The file starts here: its numbers go on, its value is to come.
+            Some(after) => self.n = Some(after.n),
+            None => {
+                self.restarts += u64::from(started);
+                (self.n, self.value, self.time) = (None, None, None);
+                self.at = no_positions();
+                self.read_stream.clear();
+            }
+        }
+        Ok(())
     }
 
     /// Adds a part to those of message `n`; the value, once whole.
@@ -217,7 +262,7 @@ impl Cursor {
     pub fn step(&mut self) -> Result<Option<Step>> {
         while let Some((_, text)) = self.lines.take()? {
             self.number += 1;
-            if text.is_empty() {
+            if text.is_empty() || text.last() == Some(&TORN) {
                 continue;
             }
             if let Some(step) = self.replay.line(text, self.number)? {

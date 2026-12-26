@@ -12,7 +12,7 @@ use crate::args::{Args, Format};
 use crate::config::Place;
 use crate::failure::{Failure, Result};
 use crate::inputs::Target;
-use crate::keep::{keep, Every, Keeper, Said};
+use crate::keep::{keep, Every, Keeper, Said, SetAside};
 use crate::layout::Paint;
 use crate::output;
 use crate::screen::{fit, Screen};
@@ -79,7 +79,9 @@ pub fn follow(
     );
     if rows && !workspace.other_feeds && prepared.rows_only_come() {
         let format = args.format.unwrap_or(Format::Ndjson);
-        return match output::print(&workspace.session, prepared, format, paint, run) {
+        let printed = output::print(&workspace.session, prepared, format, paint, run);
+        SetAside::default().say(prepared.set_aside());
+        return match printed {
             // Ctrl-C is how following ends.
             Err(_) if run.is_cancelled() => Ok(()),
             other => other,
@@ -158,6 +160,7 @@ fn redraw(prepared: &Prepared, paint: Paint, run: &Run) -> Result<()> {
         screen.clear()?;
         screen.write(&text(value, size().0))?;
     }
+    SetAside::default().say(prepared.set_aside());
     match failure {
         Some(error) => Err(error.into()),
         None => said.outcome(),

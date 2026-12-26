@@ -16,7 +16,7 @@ use crate::types::value::{Object, Value};
 /// The state of one view.
 pub trait StateStore: Send {
     /// Every entry there is: its node, key and value.
-    fn load(&mut self) -> Result<Vec<(String, Vec<u8>, Vec<u8>)>>;
+    fn load(&mut self) -> Result<Vec<maintain::Stored>>;
 
     /// Writes the entries that differ, after [`load`](StateStore::load): all of
     /// them or none. Fails where another writer has moved the state on since.
@@ -86,7 +86,7 @@ fn not_a_state() -> PackageError {
 }
 
 impl StateStore for Replicated {
-    fn load(&mut self) -> Result<Vec<(String, Vec<u8>, Vec<u8>)>> {
+    fn load(&mut self) -> Result<Vec<maintain::Stored>> {
         self.known.clear();
         let at = self.replica.begin(&state_shape())?;
         self.whole = at.is_some();

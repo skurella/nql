@@ -4,6 +4,7 @@
 mod codec;
 mod logs;
 mod research;
+mod writers;
 
 use std::path::PathBuf;
 use std::sync::Arc;

@@ -659,7 +659,18 @@ fn tables(client: &mut Client, schema: &str) -> std::result::Result<Vec<Table>, 
         };
         if row.get::<_, i8>(0) as u8 == b'p' {
             table.primary_key = row.get(3);
-            table.row_order = Some(table.primary_key.iter().map(|c| quote(c)).collect());
+            // Texts by code point, as NQL orders them, whatever their collation.
+            let term = |name: &String| {
+                let kind = table.column(name).map(|column| &column.ty.kind);
+                let domain = kind
+                    .and_then(|kind| kind.as_primitive())
+                    .map(|p| p.domain());
+                match domain {
+                    Some(Domain::Text { .. }) => format!("{} COLLATE \"C\"", quote(name)),
+                    _ => quote(name),
+                }
+            };
+            table.row_order = Some(table.primary_key.iter().map(term).collect());
         } else if let Some(referenced) = row.get::<_, Option<String>>(2) {
             // A key into another schema finds no table here.
             table.foreign_keys.push(ForeignKey {

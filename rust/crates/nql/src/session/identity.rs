@@ -4,7 +4,6 @@
 use super::Prepared;
 use crate::maintain::View;
 use crate::package::{redact, Request};
-use crate::plan::format::{format_lqp, TypeFormatter};
 use crate::types::syntax::type_syntax;
 
 /// Facts by name, in the order they are compared.
@@ -20,7 +19,7 @@ pub(super) fn identity(prepared: &Prepared, view: &View, options: &[(String, Str
             format!("type of the source '{name}'"),
             type_syntax(source.ty),
         ));
-        if let Some(feed) = source.reader.feed() {
+        if let Some(feed) = source.feed {
             facts.push((
                 format!("rows of the source '{name}'"),
                 format!("{:?}, only added: {}", feed.names, feed.grows),
@@ -36,9 +35,7 @@ pub(super) fn identity(prepared: &Prepared, view: &View, options: &[(String, Str
             .iter()
             .map(|(name, value)| (name.clone(), redact(value))),
     );
-    let (plan, root) = &prepared.as_built;
-    let plan = format_lqp(plan, *root, &mut TypeFormatter::new());
-    facts.push(("plan".to_string(), plan));
+    facts.push(("plan".to_string(), view.plan_text()));
     facts
 }
 

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use nql::package::{Manifest, Options};
+use nql::package::{Facts, Manifest, Options};
 use nql::session::Session;
 
 use crate::args::is_name;
@@ -64,9 +64,11 @@ fn query_string(location: &str, manifest: &Manifest) -> Result<(String, Vec<(Str
         return Ok((location.to_string(), Vec::new()));
     };
     let url = location.contains("://");
+    // Its own options, and the facts any source may be given.
     let documented = |name: &str| {
         let place = matches!(name, "location" | "path" | "url");
-        !place && manifest.options.iter().any(|o| o.name == name)
+        let fact = Facts::NAMES.contains(&name);
+        !place && (fact || manifest.options.iter().any(|o| o.name == name))
     };
     let mut taken = Vec::new();
     let mut kept = Vec::new();

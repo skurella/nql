@@ -11,14 +11,16 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::commits::Table;
 use super::{session_error, Error, ErrorKind, Prepared};
-use crate::change::{apply, Change, Held};
+use crate::change::{Change, Held};
 use crate::maintain::{SourceChange, SourceId, View};
-use crate::package::{Commit, Commits, Feed, PackageError, Positions, Run, Shape, Wanted};
+use crate::package::{
+    Commit, Commits, Feed, PackageError, Positions, Run, Shape, TableChange, Wanted,
+};
 use crate::plan::node::NodeKind;
 use crate::plan::slots::post_order;
 use crate::types::element::Kind;
+use crate::types::time::Timestamp;
 use crate::types::value::{Object, Value};
 
 /// How long a log is asked to wait before whether to go on is looked at.
@@ -36,12 +38,17 @@ pub struct Moved {
     /// Where every log is now, by the name of its first source; None where no
     /// step was made.
     pub positions: Option<Positions>,
+    /// The latest time a source gave the commits of this step.
+    pub time: Option<Timestamp>,
     /// Every log had nothing more.
     pub caught_up: bool,
     /// Nothing will come any more.
     pub ended: bool,
     /// The result is an error: what was given before stands.
     pub error: Option<Error>,
+    /// No row of a source with an event time comes before this any more: the
+    /// least of the logs that say so, once all that say so have.
+    pub watermark: Option<Timestamp>,
 }
 
 /// One open log, as far as its thread has been heard.
@@ -50,12 +57,11 @@ struct Heard {
     /// The sources of its tables, in the order it was opened for them.
     tables: Vec<usize>,
     position: Option<Value>,
+    watermark: Option<Timestamp>,
     caught_up: bool,
     ended: bool,
     /// The first rows are all here.
     started: bool,
-    /// Gone on from a saved position: what comes are changes.
-    resumed: bool,
     stored: Sender<Value>,
 }
 
@@ -64,9 +70,10 @@ struct Reread(SourceId);
 
 struct Followed {
     id: SourceId,
-    table: Table,
-    /// The value so far, while the first rows are gathered.
-    first: Held,
+    /// A list, or what may be null: it has a value from the start.
+    may_be_empty: bool,
+    /// The first rows, while they are gathered.
+    first: Vec<SourceChange>,
 }
 
 /// A query followed: its view and the logs it is fed from.
@@ -75,17 +82,19 @@ pub struct Following {
     shape: Shape,
     sources: Vec<Followed>,
     logs: Vec<Heard>,
-    commits: Receiver<(usize, crate::package::Result<Commit>)>,
+    commits: Receiver<(usize, Read)>,
     /// Told to the threads when this is dropped.
     stop: Arc<AtomicBool>,
     run: Run,
     started: bool,
     /// One step for each commit that has changes.
     each_commit: bool,
-    /// The changes of resumed logs that came before the first step.
-    early: Vec<(SourceId, SourceChange)>,
+    /// Gone on from a saved state: the view was loaded.
+    resumed: bool,
     /// What the first step of a loaded view reads again.
     reread: Vec<Reread>,
+    /// The latest of the commits heard since the last step.
+    time: Option<Timestamp>,
 }
 
 /// What a view that was loaded goes on from.
@@ -94,15 +103,18 @@ pub(super) struct Resume {
     pub positions: Value,
 }
 
+/// A commit and the log's watermark after it.
+type Read = crate::package::Result<(Commit, Option<Timestamp>)>;
+
 /// Reads one log until it ends, fails or nobody listens.
 fn read_log(
     index: usize,
     mut commits: Box<dyn Commits>,
-    send: SyncSender<(usize, crate::package::Result<Commit>)>,
+    send: SyncSender<(usize, Read)>,
     stored: Receiver<Value>,
     stop: Arc<AtomicBool>,
 ) {
-    let mut last: Option<(Option<Value>, bool)> = None;
+    let mut last: Option<(Option<Value>, bool, Option<Timestamp>)> = None;
     while !stop.load(Ordering::Relaxed) {
         if let Some(position) = stored.try_iter().last() {
             if let Err(error) = commits.stored(&position) {
@@ -111,9 +123,10 @@ fn read_log(
             }
         }
         let commit = commits.next(SLICE);
+        let commit = commit.map(|commit| (commit, commits.watermark()));
         let (news, over) = match &commit {
-            Ok(commit) => {
-                let state = (commit.position.clone(), commit.caught_up);
+            Ok((commit, watermark)) => {
+                let state = (commit.position.clone(), commit.caught_up, *watermark);
                 let news = !commit.changes.is_empty() || last.as_ref() != Some(&state);
                 last = Some(state);
                 (news || commit.ended, commit.ended)
@@ -191,25 +204,28 @@ impl Prepared {
         let mut logs: Vec<(String, Feed, Vec<usize>, Vec<Wanted>)> = Vec::new();
         let mut reread = Vec::new();
         for source in view.sources() {
-            let Some(feed) = source.reader.feed() else {
+            let Some(feed) = source.feed.cloned() else {
                 if resume.is_some() {
                     reread.push(Reread(source.id));
                 }
                 continue;
             };
-            let mut table = Table::new(source.ty.clone(), feed.names.clone());
-            if resume.is_some() {
-                table.resume(view.source_value(source.id));
-            }
             let at = sources.len();
             let wanted = Wanted {
                 table: feed.table.clone(),
                 fields: None,
             };
+            let is_list = matches!(source.ty.kind, Kind::List(_));
+            // No rows to begin with, so that the source is not read; a view
+            // that was loaded holds its rows already.
+            let first = match is_list && resume.is_none() {
+                true => vec![SourceChange::Table(TableChange::Rows(Vec::new()))],
+                false => Vec::new(),
+            };
             sources.push(Followed {
                 id: source.id,
-                first: table.empty(),
-                table,
+                may_be_empty: is_list || source.ty.optional,
+                first,
             });
             let same = |log: &(String, Feed, Vec<usize>, Vec<Wanted>)| {
                 std::ptr::addr_eq(Arc::as_ptr(&log.1.log), Arc::as_ptr(&feed.log))
@@ -233,11 +249,17 @@ impl Prepared {
         let stop = Arc::new(AtomicBool::new(false));
         let mut heard = Vec::new();
         for (index, (name, feed, tables, wanted)) in logs.into_iter().enumerate() {
-            // Without a saved position the rows are read again, and compared.
-            let from = resume.as_ref().and_then(|resume| match &resume.positions {
-                Value::Object(positions) => positions.get(&name),
-                _ => None,
-            });
+            let from = match &resume {
+                Some(Resume { positions }) => {
+                    let found = match positions {
+                        Value::Object(positions) => positions.get(&name),
+                        _ => None,
+                    };
+                    let missing = || format!("the state has no position of {name} to go on from");
+                    Some(found.ok_or_else(|| session_error(missing()))?)
+                }
+                None => None,
+            };
             let opened = feed.log.open(&wanted, from, &run)?;
             let (resumed, position) = (from.is_some(), from.cloned());
             let (stored, asked) = channel();
@@ -250,10 +272,10 @@ impl Prepared {
                 name,
                 tables,
                 position,
+                watermark: None,
                 caught_up: false,
                 ended: false,
                 started: resumed,
-                resumed,
                 stored,
             });
         }
@@ -273,8 +295,9 @@ impl Prepared {
             run,
             started: false,
             each_commit: false,
-            early: Vec::new(),
+            resumed: resume.is_some(),
             reread,
+            time: None,
         })
     }
 }
@@ -344,12 +367,13 @@ impl Following {
             match next {
                 Ok((log, commit)) => {
                     taken += 1;
-                    let commit = commit?;
+                    let (commit, watermark) = commit?;
+                    self.logs[log].watermark = watermark.or(self.logs[log].watermark);
                     // The first rows are gathered whole: only what comes after
                     // them is taken a commit at a time.
                     let alone = self.each_commit
                         && !commit.changes.is_empty()
-                        && (self.started || self.logs[log].resumed);
+                        && (self.started || self.resumed);
                     self.hear(log, commit, &mut changes)?;
                     if alone {
                         break;
@@ -382,23 +406,13 @@ impl Following {
         let log = &mut self.logs[index];
         for (table, change) in commit.changes {
             let source = &mut self.sources[log.tables[table]];
-            let Some(change) = source.table.change(change)? else {
-                continue;
-            };
-            if self.started {
-                changes.push((source.id, change));
-                continue;
+            let change = SourceChange::Table(change);
+            match self.started {
+                true => changes.push((source.id, change)),
+                false => source.first.push(change),
             }
-            if log.resumed {
-                self.early.push((source.id, change));
-                continue;
-            }
-            source.first = match change {
-                SourceChange::Value(value) => value,
-                SourceChange::Change(change) => apply(&source.first, &change)
-                    .map_err(|e| Error::new(ErrorKind::Execution, e.to_string()))?,
-            };
         }
+        self.time = self.time.max(commit.time);
         log.caught_up = commit.caught_up;
         log.ended = commit.ended;
         log.started |= commit.ended || (commit.caught_up && commit.position.is_some());
@@ -414,29 +428,26 @@ impl Following {
         heard: bool,
     ) -> Result<Moved, Error> {
         let ended = self.logs.iter().all(|log| log.ended);
+        let watermark = self.logs.iter().filter_map(|log| log.watermark).min();
         let caught_up = self.logs.iter().all(|log| log.caught_up || log.ended);
         // The first step waits for all the first rows.
         if !self.started {
             if !self.logs.iter().all(|log| log.started) {
                 return Ok(Moved::default());
             }
-            for log in self.logs.iter().filter(|log| !log.resumed) {
+            for log in self.logs.iter().filter(|_| !self.resumed) {
                 let lacks = |&at: &usize| {
                     let source = &self.sources[at];
-                    source.table.lacks(&source.first)
+                    !source.may_be_empty && source.first.is_empty()
                 };
                 if log.tables.iter().any(lacks) {
                     let message = format!("{}: ended before it gave a value", log.name);
                     return Err(Error::new(ErrorKind::Package, message));
                 }
             }
-            changes = std::mem::take(&mut self.early);
-            for log in self.logs.iter().filter(|log| !log.resumed) {
-                for &at in &log.tables {
-                    let source = &mut self.sources[at];
-                    let first = std::mem::replace(&mut source.first, source.table.empty());
-                    changes.push((source.id, SourceChange::Value(first)));
-                }
+            for source in &mut self.sources {
+                let first = std::mem::take(&mut source.first);
+                changes.extend(first.into_iter().map(|change| (source.id, change)));
             }
             for Reread(id) in std::mem::take(&mut self.reread) {
                 changes.push((id, SourceChange::Value(self.view.read_source(id)?)));
@@ -446,6 +457,7 @@ impl Following {
             return Ok(Moved {
                 caught_up,
                 ended,
+                watermark,
                 ..Moved::default()
             });
         }
@@ -453,9 +465,11 @@ impl Following {
         Ok(Moved {
             change: stepped.change,
             positions: Some(self.positions()),
+            time: self.time.take(),
             caught_up,
             ended,
             error: stepped.error.map(Error::from),
+            watermark,
         })
     }
 }

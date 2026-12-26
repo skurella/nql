@@ -7,9 +7,14 @@ mod maintaining;
 
 use std::sync::{Arc, Mutex};
 
-use maintaining::{generated, run, Entry, Shared, Tally, World};
+use maintaining::{fed, generated, run, Entry, Shared, Tally, World};
+use nql::maintain::{SourceChange, View};
+use nql::optimize::{lifted_out, matches};
 use nql::package::prelude::*;
+use nql::package::{Names, RowChange, TableChange};
 use nql::plan::catalog::SchemaCatalog;
+use nql::plan::node::NodeKind;
+use nql::plan::slots::post_order;
 use nql::stdlib::corpus::{load_catalog_text, load_catalogs};
 
 const CORPUS: &str = include_str!("../../../corpus/corpus.json");
@@ -169,6 +174,18 @@ fn shop() -> SchemaCatalog {
 }
 
 const REVIEW: &[&str] = &[
+    // Comparisons with a value of the row, which the filter keeps in order.
+    "o[total < limit].id",
+    "o[limit <= total].{id, total}",
+    "o[total >= limit + 1][cid > 0].id",
+    "o[status > \"done\"].id",
+    "xs[it <= limit]",
+    "c.orders[total > limit].oid",
+    "c.{me: id, big: o[total > me].id}",
+    "c.{me: id, near: orders[oid < me * 5].{oid, total}}",
+    "o[10 // (cid - 1) > limit].id",
+    "o[total > 10 // (limit - 5)].id",
+    "count(o[total > max(xs)])",
     "c.{id, m: group(sort(orders, by: {k: desc(total)})[0].lines.{v: it}, by: {v})}",
     "o.{me: id, k: cid, sib: o[cid = k].id}",
     "c.{me: id, all: o}",
@@ -409,7 +426,9 @@ impl Reader for Initials {
 
 /// A database with two tables and a relation between them, and a catalog entry
 /// with a link to each.
-fn linked() -> World {
+/// With `feeds`, the tables have logs, and the relation from an order to its
+/// customer reads through a reader of its own.
+fn linked(feeds: bool) -> World {
     let int = |n| Value::Int(n);
     let customer = |id, name: &str| Value::Struct(vec![int(id), Value::Text(name.into())]);
     let order = |id, cid, total| Value::Struct(vec![int(id), int(cid), int(total)]);
@@ -434,8 +453,12 @@ fn linked() -> World {
             field("total", int_type()),
         ],
     );
-    let shared = |rows: &[Value]| Shared(Arc::new(Mutex::new(Value::List(rows.to_vec()))));
-    let (customer_rows, order_rows) = (shared(&customers), shared(&orders));
+    let feed = fed::log();
+    let shared = |name: &str, rows: &[Value]| {
+        let feed = feeds.then(|| feed(name, Names::Fields(vec!["id".to_string()])));
+        Shared(Arc::new(Mutex::new(Value::List(rows.to_vec()))), feed)
+    };
+    let (customer_rows, order_rows) = (shared("customers", &customers), shared("orders", &orders));
     let customer_source = Source::new(list(customers_record.ty()), customer_rows.clone());
     let order_source = Source::new(list(orders_record.ty()), order_rows.clone());
     customers_record.relate(
@@ -450,10 +473,15 @@ fn linked() -> World {
         &["name"],
         Initials,
     );
+    // The same table read by another reader, where a feed says it is.
+    let second = match feeds {
+        true => Source::new(customer_source.ty.clone(), customer_rows.clone()),
+        false => customer_source.clone(),
+    };
     orders_record.relate(
         "customer",
         optional(customers_record.ty()),
-        &customer_source,
+        &second,
         &[("cid", "id")],
     );
 
@@ -514,7 +542,185 @@ const LINKED: &[&str] = &[
 
 #[test]
 fn linked_queries() {
-    let world = linked();
-    let queries: Vec<(&World, String)> = LINKED.iter().map(|q| (&world, q.to_string())).collect();
+    for world in [linked(false), linked(true)] {
+        let queries: Vec<(&World, String)> =
+            LINKED.iter().map(|q| (&world, q.to_string())).collect();
+        check(&queries);
+    }
+}
+
+// --- Fed tables, matches and flatten ------------------------------------------
+
+/// `world` with the sources named read from a log.
+fn fed_world(mut world: World, names: &[(&str, Names)]) -> World {
+    let feed = fed::log();
+    for entry in &mut world.entries {
+        let Some((_, names)) = names.iter().find(|(name, _)| *name == entry.name) else {
+            continue;
+        };
+        let rows = Arc::new(Mutex::new(entry.value.clone()));
+        let shared = Shared(rows, Some(feed(&entry.name, names.clone())));
+        let source = Source::new(entry.ty.clone(), shared.clone());
+        world.catalog.register_source(&entry.name, source);
+        entry.shared = Some(shared);
+    }
+    world
+}
+
+fn by_id() -> Names {
+    Names::Fields(vec!["id".to_string()])
+}
+
+/// Rows with keys that are null, NaN, floats and repeated.
+fn keys() -> SchemaCatalog {
+    let int = || scalar_json("int", false);
+    let maybe = || scalar_json("int", true);
+    let float = || scalar_json("float", false);
+    let item = struct_json(&[("n", int()), ("k", maybe()), ("f", float())], false);
+    let parent = struct_json(
+        &[
+            ("id", int()),
+            ("k", maybe()),
+            ("f", float()),
+            ("items", list_json("items", item)),
+        ],
+        false,
+    );
+    let target = struct_json(
+        &[
+            ("id", int()),
+            ("k", maybe()),
+            ("f", float()),
+            ("name", scalar_json("text", false)),
+        ],
+        false,
+    );
+    let entries = [
+        entry_json(
+            "p",
+            list_json("p", parent),
+            r#"[
+              {"id":1,"k":1,"f":{"float":1.0},"items":[
+                {"n":1,"k":1,"f":{"float":1.0}},{"n":2,"k":null,"f":{"float":"nan"}},
+                {"n":3,"k":1,"f":{"float":2.5}}]},
+              {"id":2,"k":null,"f":{"float":"nan"},"items":[]},
+              {"id":3,"k":2,"f":{"float":2.0},"items":[{"n":1,"k":2,"f":{"float":2.0}}]}]"#,
+        ),
+        entry_json(
+            "t",
+            list_json("t", target),
+            r#"[{"id":1,"k":1,"f":{"float":1.0},"name":"a"},
+                {"id":2,"k":null,"f":{"float":"nan"},"name":"b"},
+                {"id":3,"k":1,"f":{"float":2.0},"name":"a"},
+                {"id":4,"k":2,"f":{"float":2.5},"name":"c"}]"#,
+        ),
+    ];
+    load_catalog_text(&format!("[{}]", entries.join(",")))
+}
+
+const KEYS: &[&str] = &[
+    "p.{me: id, a: k, m: t[(k = a) ?? false]}",
+    "p.{me: k, m: t[(k = me) ?? false].{id, name}}",
+    "p.{me: f, m: t[f = me].id}",
+    "p.{me: id, a: k, m: t[(k = a) ?? false and id > me].name}",
+    "p.{me: id, m: t[id = me and f > 0.0].id}",
+    "p.{me: id, m: t[k::int = me].id}",
+    "p.{me: id, m: t[10 // (id - 2) = me].id}",
+    "p.{me: f, m: t[(id / (k ?? 0))::int = me].id}",
+    "p.{me: id, n: count(t[(k = me) ?? false])}",
+    "p.{me: id, c: k, first: t[(k = c) ?? false][0].name}",
+    "p.{me: id, a: f, m: t[f = a and id = me]}",
+    "p[id > 1].{me: id, m: t[id = me]}",
+    "t.{me: k, same: t[(k = me) ?? false].id}",
+    "p.{x: items.{v: n, peers: items[n = v].f}}",
+    "p.{x: items.{v: f, peers: items[f = v].n}}",
+    "p.{x: items.{v: k, peers: items[(k = v) ?? false]}}",
+    "p.{x: items.{v: n, m: t[id = v].name}}",
+    "p.{me: id, x: items.{v: n, peers: items[n = v and n < me].n}}",
+    "flatten(p.items)",
+    "flatten(p.items).{n, k}",
+    "count(flatten(p.items))",
+    "p.{id, all: flatten(items.{two: [n, k ?? 0]}.two)}",
+    "flatten(p.{xs: items.{y: [n, n + 1]}.y}.xs)",
+    "flatten(p.items.{x: [n][it / (n - 2) > 0]}.x)",
+    "flatten(p.{x: items.n[it / (it - 3) > 0]}.x)",
+    "flatten(p[id != 2].items).f",
+    "p.{me: id, m: flatten(t[(k = me) ?? false].{l: [id, k]}.l)}",
+    "{a: flatten(p.items), b: p.{me: id, m: t[id = me]}}",
+];
+
+#[test]
+fn matched_keys() {
+    let plain = World::of(&keys());
+    let fed = fed_world(World::of(&keys()), &[("p", by_id()), ("t", by_id())]);
+    let mut queries = Vec::new();
+    for world in [&plain, &fed] {
+        queries.extend(KEYS.iter().map(|q| (world, q.to_string())));
+    }
     check(&queries);
+}
+
+/// The queries above do reach a match of each kind of depth.
+#[test]
+fn matched_keys_zip() {
+    let world = World::of(&keys());
+    let mut depths = std::collections::BTreeSet::new();
+    for query in KEYS {
+        let Some(built) = world.build(query) else {
+            continue;
+        };
+        let out = lifted_out(&built.plan, built.root);
+        let made = matches(&out.plan, out.root);
+        for id in post_order(&made.plan, made.root) {
+            if let NodeKind::Match {
+                zip_depth, depth, ..
+            } = made.plan.kind(id)
+            {
+                depths.insert((*zip_depth, *depth));
+            }
+        }
+    }
+    assert!(depths.contains(&(0, 1)), "{depths:?}");
+    assert!(depths.iter().any(|&(zip, _)| zip > 0), "{depths:?}");
+}
+
+#[test]
+fn fed_queries() {
+    let keyed = fed_world(World::of(&shop()), &[("c", by_id()), ("o", by_id())]);
+    let whole = fed_world(
+        World::of(&shop()),
+        &[("c", Names::Whole), ("o", Names::Whole)],
+    );
+    let grown = fed_world(
+        World::of(&shop()),
+        &[("c", Names::Given), ("o", Names::Given)],
+    );
+    let mut queries = Vec::new();
+    for world in [&keyed, &whole, &grown] {
+        queries.extend(REVIEW.iter().map(|q| (world, q.to_string())));
+    }
+    check(&queries);
+}
+
+/// A log that says a row is there twice ends the view, naming the table.
+#[test]
+fn a_second_row_of_a_key_is_an_error() {
+    let world = fed_world(World::of(&shop()), &[("o", by_id())]);
+    let built = world.build("o.id").unwrap();
+    let mut view = View::new(&built.plan, built.root, &world.catalog).unwrap();
+    let source = view.sources().next().unwrap().id;
+    let row = Value::Struct(vec![
+        Value::Int(7),
+        Value::Int(1),
+        Value::Int(2),
+        Value::Text("open".into()),
+        Value::Float(0.0),
+    ]);
+    let twice = vec![RowChange::Insert(row.clone()), RowChange::Insert(row)];
+    let change = SourceChange::Table(TableChange::Rows(twice));
+    let error = view.step(vec![(source, change)]).unwrap_err();
+    assert_eq!(
+        error.0,
+        "source 'o': table 'o': a row of the key 7 is there"
+    );
 }

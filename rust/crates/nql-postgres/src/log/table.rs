@@ -1,10 +1,9 @@
 //! One followed table: what the catalogs say of it, and its row changes from
 //! the cells of a message.
 
-use nql::change::Key as Id;
 use nql::package::prelude::*;
 use nql::types::ty::NqlType;
-use nql_sql::quote;
+use nql_sql::{located, quote};
 use postgres::types::Type;
 use postgres::Client;
 
@@ -29,6 +28,8 @@ pub struct Column {
     pub pg: Type,
     type_oid: u32,
     modifier: i32,
+    /// Between the elements of its text, where it is an array.
+    separator: u8,
     /// The expression a snapshot reads it with.
     pub select: String,
     /// Whether the rows are to hold its value.
@@ -111,7 +112,11 @@ pub fn describe(client: &mut Client, table: &nql_sql::Table, wanted: &Wanted) ->
     // The columns, with the types the server gives them.
     let attributes = client
         .query(
-            "SELECT attname::text, atttypid, atttypmod, attgenerated::text FROM pg_attribute \
+            "SELECT attname::text, atttypid, atttypmod, attgenerated::text, \
+             coalesce((SELECT e.typdelim::text FROM pg_type t \
+                       JOIN pg_type a ON a.oid = coalesce(nullif(t.typbasetype, 0), t.oid) \
+                       JOIN pg_type e ON e.oid = a.typelem WHERE t.oid = atttypid), ',') \
+             FROM pg_attribute \
              WHERE attrelid = $1 AND attnum > 0 AND NOT attisdropped ORDER BY attnum",
             &[&oid],
         )
@@ -150,6 +155,7 @@ pub fn describe(client: &mut Client, table: &nql_sql::Table, wanted: &Wanted) ->
             pg: statement.columns()[place].type_().clone(),
             type_oid: attribute.get(1),
             modifier: attribute.get(2),
+            separator: attribute.get::<_, String>(4).bytes().next().unwrap_or(b','),
             select: match used {
                 true => column.sql.select.replace("{}", &list[place]),
                 false => "NULL".to_string(),
@@ -229,8 +235,12 @@ impl Followed {
         let known = before.as_deref().map(|row| (row, full));
         let (after, unchanged) = self.row(new, known, false)?;
         let moved = before.as_ref().is_some_and(|before| {
-            let id = |row: &[Value]| Id::of(&self.key.iter().map(|&k| &row[k]).collect::<Vec<_>>());
-            !self.key.is_empty() && id(before) != id(&after)
+            // As written: 1.0 and 1.00 are two names.
+            let name = |row: &[Value]| {
+                let parts: Vec<&Value> = self.key.iter().map(|&k| &row[k]).collect();
+                format!("{parts:?}")
+            };
+            !self.key.is_empty() && name(before) != name(&after)
         });
         if moved && unchanged.is_empty() {
             let delete = RowChange::Delete(Value::Struct(before.expect("a moved row")));
@@ -285,7 +295,10 @@ impl Followed {
                 continue;
             }
             row.push(match cell {
-                Cell::Text(bytes) => text::value(&column.pg, &column.ty, bytes),
+                Cell::Text(bytes) => {
+                    let value = text::value(&column.pg, &column.ty, column.separator, bytes);
+                    located(value, &|| format!("{}.{}", self.name, column.name))
+                }
                 Cell::Null => {
                     let required = !column.ty.optional && !key_only;
                     if required {

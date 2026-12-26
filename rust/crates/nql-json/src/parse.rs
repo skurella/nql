@@ -84,6 +84,8 @@ pub(crate) struct Parser<'a> {
     bytes: &'a [u8],
     pos: usize,
     depth: u32,
+    /// The deepest it may go.
+    max_depth: u32,
     name: &'a str,
     /// A position and its line, from which other lines are counted.
     mark: (usize, u64),
@@ -100,6 +102,7 @@ impl<'a> Parser<'a> {
             bytes: text.as_bytes(),
             pos: 0,
             depth: 0,
+            max_depth: MAX_DEPTH,
             name,
             mark: (0, line),
             indent: 0,
@@ -200,8 +203,8 @@ impl<'a> Parser<'a> {
 
     fn descend(&mut self) -> Result<(), Fail> {
         self.depth += 1;
-        if self.depth > MAX_DEPTH {
-            return self.fail(format!("nested deeper than {MAX_DEPTH} levels"));
+        if self.depth > self.max_depth {
+            return self.fail(format!("nested deeper than {} levels", self.max_depth));
         }
         Ok(())
     }

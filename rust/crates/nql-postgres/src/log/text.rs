@@ -7,7 +7,7 @@ use nql::types::time::{days_from_civil, Timestamp};
 use nql::types::ty::NqlType;
 use postgres::types::{Kind as PgKind, Type};
 
-use crate::decode::{error, json};
+use crate::decode::{error, json, many_dimensions, not_a, LONG_NUMBER, NOT_UTF8};
 
 /// The settings of a session whose texts `value` reads.
 pub const SETTINGS: &str =
@@ -15,14 +15,14 @@ pub const SETTINGS: &str =
      SET extra_float_digits = 1";
 
 /// The value of `text`, the output of the type `pg`, which `ty` is in NQL.
-pub fn value(pg: &Type, ty: &NqlType, text: &[u8]) -> Value {
+pub fn value(pg: &Type, ty: &NqlType, separator: u8, text: &[u8]) -> Value {
     if let PgKind::Domain(base) = pg.kind() {
-        return value(base, ty, text);
+        return value(base, ty, separator, text);
     }
     match &ty.kind {
         Kind::Struct(record) => composite(pg, record, text),
         Kind::List(list) => match pg.kind() {
-            PgKind::Array(item) => array(item, &list.item, text),
+            PgKind::Array(item) => array(item, &list.item, separator, text),
             _ => error("a list of a type that is not an array"),
         },
         Kind::Primitive(p) => primitive_value(pg, p, text),
@@ -34,7 +34,7 @@ fn primitive_value(pg: &Type, ty: &PrimitiveType, text: &[u8]) -> Value {
         return json(text);
     }
     let Ok(text) = std::str::from_utf8(text) else {
-        return error("a text that is not UTF-8");
+        return not_a(NOT_UTF8.0, NOT_UTF8.1);
     };
     let unread = || error(format!("the {} {text}", ty.name()));
     match ty.domain() {
@@ -50,11 +50,11 @@ fn primitive_value(pg: &Type, ty: &PrimitiveType, text: &[u8]) -> Value {
             None => unread(),
         },
         Domain::Date => match text {
-            "infinity" | "-infinity" => error(format!("the date {text}")),
+            "infinity" | "-infinity" => not_a(text, "date"),
             _ => date(text).map_or_else(unread, Value::Date),
         },
         Domain::Timestamp { .. } => match text {
-            "infinity" | "-infinity" => error(format!("the timestamp {text}")),
+            "infinity" | "-infinity" => not_a(text, "timestamp"),
             _ => timestamp(text).map_or_else(unread, Value::Timestamp),
         },
         // The cast to text, which the reader reads by, gives an address its
@@ -70,11 +70,11 @@ fn primitive_value(pg: &Type, ty: &PrimitiveType, text: &[u8]) -> Value {
 /// As the binary form is read: at most 38 digits.
 fn numeric(text: &str) -> Value {
     if matches!(text, "NaN" | "Infinity" | "-Infinity") {
-        return error(format!("the numeric {text}"));
+        return not_a(text, "numeric");
     }
     match text.parse::<Decimal>() {
         Ok(d) if d.digits() <= 38 && d.scale() <= 38 => Value::Decimal(d),
-        _ => error("a numeric of more than 38 digits"),
+        _ => not_a(LONG_NUMBER.0, LONG_NUMBER.1),
     }
 }
 
@@ -119,17 +119,18 @@ fn timestamp(text: &str) -> Option<Timestamp> {
     Some(Timestamp::parse(&iso(text)?)?.0)
 }
 
-/// `{1,NULL,"a \"b\""}`: the elements of an array of one dimension.
-fn array(item: &Type, ty: &NqlType, text: &[u8]) -> Value {
+/// `{1,NULL,"a \"b\""}`: the elements of an array of one dimension, between
+/// the separator of their type: `,`, but `;` for a `box`.
+fn array(item: &Type, ty: &NqlType, separator: u8, text: &[u8]) -> Value {
     // Bounds other than 1 come first: `[0:1]={…}`.
     let start = match text.first() {
         Some(b'[') => text.iter().position(|b| *b == b'=').map_or(0, |at| at + 1),
         _ => 0,
     };
     let text = &text[start..];
-    let dimensions = text.iter().take_while(|b| **b == b'{').count();
-    if dimensions > 1 {
-        return error(format!("an array of {dimensions} dimensions"));
+    let depth = text.iter().take_while(|b| **b == b'{').count();
+    if depth > 1 {
+        return many_dimensions(depth);
     }
     let Some(inner) = text.strip_prefix(b"{").and_then(|t| t.strip_suffix(b"}")) else {
         return error("an array that cannot be read");
@@ -137,10 +138,10 @@ fn array(item: &Type, ty: &NqlType, text: &[u8]) -> Value {
     if inner.is_empty() {
         return Value::List(Vec::new());
     }
-    let elements = split(inner, b',').into_iter().map(|part| match part {
+    let elements = split(inner, separator).into_iter().map(|part| match part {
         // NULL without quotes is null.
         (part, false) if part.eq_ignore_ascii_case(b"NULL") => Value::Null,
-        (part, _) => value(item, ty, &part),
+        (part, _) => value(item, ty, b',', &part),
     });
     Value::List(elements.collect())
 }
@@ -162,7 +163,7 @@ fn composite(pg: &Type, record: &nql::types::element::StructType, text: &[u8]) -
         values
             .map(|((part, pg), field)| match part {
                 (part, false) if part.is_empty() => Value::Null,
-                (part, _) => value(pg.type_(), &field.ty, &part),
+                (part, _) => value(pg.type_(), &field.ty, b',', &part),
             })
             .collect(),
     )

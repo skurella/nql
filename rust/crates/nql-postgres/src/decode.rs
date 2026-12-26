@@ -63,10 +63,23 @@ pub(crate) fn error(message: impl Into<String>) -> Value {
     Value::Error(message.into().into())
 }
 
+/// What a value that NQL's types do not hold is read as, from the binary form
+/// and from the text one alike: it is part of a row's id.
+pub(crate) fn not_a(found: &str, ty: &str) -> Value {
+    error(format!("{found} is not a {ty}"))
+}
+
+pub(crate) const NOT_UTF8: (&str, &str) = ("a text that is not UTF-8", "text");
+pub(crate) const LONG_NUMBER: (&str, &str) = ("a number of more than 38 digits", "numeric");
+
+pub(crate) fn many_dimensions(n: usize) -> Value {
+    error(format!("an array of {n} dimensions is not a list"))
+}
+
 fn text(raw: &[u8]) -> Value {
     match std::str::from_utf8(raw) {
         Ok(text) => Value::Text(text.into()),
-        Err(_) => error("a text that is not UTF-8 is not a text"),
+        Err(_) => not_a(NOT_UTF8.0, NOT_UTF8.1),
     }
 }
 
@@ -102,15 +115,15 @@ pub fn decode(ty: &Type, raw: Option<&[u8]>) -> Value {
         Type::NUMERIC => numeric(raw),
         Type::BYTEA => Value::Bytes(raw.into()),
         Type::DATE => match bytes.int4() {
-            i32::MAX => error("infinity is not a date"),
-            i32::MIN => error("-infinity is not a date"),
+            i32::MAX => not_a("infinity", "date"),
+            i32::MIN => not_a("-infinity", "date"),
             days => days
                 .checked_add(EPOCH_DAYS)
-                .map_or_else(|| error("a date out of range is not a date"), Value::Date),
+                .map_or_else(|| not_a("a date out of range", "date"), Value::Date),
         },
         Type::TIMESTAMP | Type::TIMESTAMPTZ => match i64::from_be_bytes(bytes.array()) {
-            i64::MAX => error("infinity is not a timestamp"),
-            i64::MIN => error("-infinity is not a timestamp"),
+            i64::MAX => not_a("infinity", "timestamp"),
+            i64::MIN => not_a("-infinity", "timestamp"),
             micros => {
                 let mut t = Timestamp::from_micros(micros);
                 t.secs += EPOCH_SECONDS;
@@ -145,7 +158,7 @@ fn array(item: &Type, raw: &[u8]) -> Value {
             let items = (0..length).map(|_| decode(item, bytes.field()));
             Value::List(items.collect())
         }
-        n => error(format!("an array of {n} dimensions is not a list")),
+        n => many_dimensions(n as usize),
     }
 }
 
@@ -158,9 +171,9 @@ fn numeric(raw: &[u8]) -> Value {
     let scale = bytes.int2() as u16 as usize;
     match sign {
         0 | 0x4000 => {}
-        0xC000 => return error("NaN is not a numeric"),
-        0xD000 => return error("Infinity is not a numeric"),
-        _ => return error("-Infinity is not a numeric"),
+        0xC000 => return not_a("NaN", "numeric"),
+        0xD000 => return not_a("Infinity", "numeric"),
+        _ => return not_a("-Infinity", "numeric"),
     }
     let digits: Vec<i16> = (0..count).map(|_| bytes.int2()).collect();
     let digit = |i: i32| {
@@ -170,7 +183,7 @@ fn numeric(raw: &[u8]) -> Value {
             .copied()
             .unwrap_or(0)
     };
-    let too_long = || error("a number of more than 38 digits is not a numeric");
+    let too_long = || not_a(LONG_NUMBER.0, LONG_NUMBER.1);
     if weight > 10 || scale > 38 {
         return too_long();
     }

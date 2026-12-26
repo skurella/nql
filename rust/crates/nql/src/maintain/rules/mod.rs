@@ -75,12 +75,16 @@ mod default;
 mod direction;
 mod distinct;
 mod filter;
+mod flatten;
 mod function;
 mod group;
 mod lift;
+mod linked;
 mod literal;
+mod matched;
 mod ordered;
 mod projection;
+mod range;
 mod slice;
 mod sort;
 mod source;
@@ -89,10 +93,10 @@ mod structs;
 use std::collections::HashMap;
 
 use super::lookup::{absence, extend, navigate, rows, way, Look};
+use super::sources::SourceId;
 use super::tables::{Kept, When};
-use super::view::SourceId;
 use super::walk::entry;
-use crate::change::{diff, Change, Entry, Held, Key, Step};
+use crate::change::{diff, Change, Entry, Held, Key, Rows, Step};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::Operation;
 use crate::types::value::Value;
@@ -178,7 +182,54 @@ pub(crate) trait Rule {
 
     /// The value of a row. Not called where `forward` answers `Value` or
     /// `Shape` for the empty path.
-    fn value(&self, at: At, look: &Look, when: When) -> Held;
+    fn value(&self, at: At, look: &Look, when: When) -> Held {
+        let row = way(at.row);
+        let inputs = self.inputs().iter();
+        let values: Vec<Held> = inputs.map(|&input| look.get(input, &row, when)).collect();
+        self.combine(&values, look, when)
+    }
+
+    /// Whether a row's value is made of the inputs' values at the row alone,
+    /// so that the values of many rows are made from the inputs' whole lists,
+    /// without a lookup per row.
+    fn columnar(&self) -> bool {
+        false
+    }
+
+    /// A row's value from the inputs' values there, for a columnar rule.
+    fn combine(&self, _values: &[Held], _look: &Look, _when: When) -> Held {
+        unreachable!("a rule has `value`, or is columnar and has `combine`")
+    }
+
+    /// The values of the rows `levels` axes above those of `K`, from the
+    /// inputs' values there.
+    fn columns(&self, values: Vec<Held>, levels: usize, look: &Look, when: When) -> Held {
+        let values: Vec<&Held> = values.iter().collect();
+        zip(self, &values, levels, look, when)
+    }
+
+    /// Inputs that have only the first so many axes of `K`, such as a match's
+    /// target. A change of one at such a row is given to `outer_update`, which
+    /// says which rows under it are touched.
+    fn outer(&self) -> Option<(usize, &[NodeId])> {
+        None
+    }
+
+    /// A row of the outer inputs' axes is new: before the rows under it.
+    fn outer_insert(&self, _at: At, _look: &Look) {}
+
+    /// Such a row is gone, after the rows under it.
+    fn outer_remove(&self, _at: At) {}
+
+    /// The outer inputs changed at this row: the paths, from it, of the rows of
+    /// `K` that may differ. `update` is given these changes after the inputs'.
+    fn outer_update(&self, _at: At, _changes: &[Option<&Change>], _look: &Look) -> Vec<Vec<Key>> {
+        Vec::new()
+    }
+
+    /// Before the node's walk in a step, with each input's whole change, or
+    /// none in the first: for what is done once for all rows.
+    fn prepare(&self, _look: &Look, _changes: Option<&[Option<&Change>]>) {}
 
     /// The node whose value this one shows at `rest` inside the row's value.
     fn forward(&self, _at: At, _rest: &[Step], _look: &Look, _when: When) -> Option<Forward> {
@@ -217,6 +268,11 @@ pub(crate) trait Rule {
         look.get(at.node, &way(at.row), When::After)
     }
 
+    /// `insert` in the first step, which does not use the value.
+    fn keep(&self, at: At, look: &Look) {
+        self.insert(at, look);
+    }
+
     /// Each input's change at the row, at least one of them or of a source.
     fn update(&self, at: At, changes: &[Option<&Change>], look: &Look) -> Updated;
 
@@ -241,6 +297,61 @@ pub(crate) trait Rule {
             }
         }
     }
+}
+
+/// The values of the rows `levels` above those `rule` combines, from its
+/// inputs' there: a null or an error among them is that of all rows under it,
+/// and the ids and places are the first input's.
+fn zip<R: Rule + ?Sized>(
+    rule: &R,
+    values: &[&Held],
+    levels: usize,
+    look: &Look,
+    when: When,
+) -> Held {
+    if levels > 0 || rule.skips_absent() {
+        if let Some(value) = first_absence(values) {
+            return Held::Value(value);
+        }
+    }
+    if levels == 0 {
+        let values: Vec<Held> = values.iter().map(|&v| v.clone()).collect();
+        return rule.combine(&values, look, when);
+    }
+    let lists: Vec<&Rows> = values
+        .iter()
+        .map(|value| match value {
+            Held::List(rows) => rows,
+            other => panic!("rows of {other:?}"),
+        })
+        .collect();
+    let mut items: Vec<_> = lists.iter().map(|list| list.values()).collect();
+    let mut row = |_| {
+        let row: Vec<&Held> = items
+            .iter_mut()
+            .map(|list| list.next().expect("lists that pair"))
+            .collect();
+        zip(rule, &row, levels - 1, look, when)
+    };
+    // Where the ids are the indexes, none are made.
+    if lists[0].is_indexed() {
+        return Held::List(Rows::from_items((0..lists[0].len()).map(row).collect()));
+    }
+    let elements = lists[0].iter().map(|(id, place, _)| (id, place, row(0)));
+    Held::List(rows(elements.collect()))
+}
+
+/// The first error among `values`, else a null.
+pub(crate) fn first_absence(values: &[&Held]) -> Option<Value> {
+    let mut null = None;
+    for value in values {
+        match absence(value) {
+            Some(Value::Null) => null = Some(Value::Null),
+            Some(error) => return Some(error),
+            None => {}
+        }
+    }
+    null
 }
 
 /// The ids and places of a value that is a list.
@@ -284,8 +395,16 @@ pub(crate) fn rule_for(plan: &Plan, node: NodeId, reads: &Reads) -> Box<dyn Rule
         NodeKind::ListLiteral { .. } => Box::new(structs::ListLiteral::new(plan, node)),
         NodeKind::Projection { .. } => Box::new(projection::Projection::new(plan, node)),
         NodeKind::FieldAccess { .. } => Box::new(access::Access::new(plan, node)),
-        NodeKind::Filter { .. } => Box::new(filter::Filter::new(plan, node)),
+        NodeKind::Filter { .. } => match range::Range::new(plan, node) {
+            Some(range) => Box::new(range),
+            None => Box::new(filter::Filter::new(plan, node)),
+        },
         NodeKind::Lift { .. } => Box::new(lift::Lift::new(plan, node)),
+        NodeKind::Match { .. } => Box::new(matched::Matched::new(plan, node)),
+        NodeKind::Flatten { .. } => Box::new(flatten::Flatten::new(plan, node)),
+        NodeKind::Link { link, .. } if link.to.is_empty() => {
+            Box::new(linked::Linked::new(plan, node))
+        }
         NodeKind::GroupBy { .. } => Box::new(group::Group::new(plan, node)),
         NodeKind::Aggregate { signature, .. } if aggregate::kept(signature) => {
             aggregate::rule(plan, node)
@@ -317,7 +436,7 @@ pub(crate) fn rule_for(plan: &Plan, node: NodeId, reads: &Reads) -> Box<dyn Rule
         } => Box::new(direction::Direction::new(plan, node)),
         NodeKind::Cast {
             conversion: None, ..
-        } => Box::new(cast::Cast::new(plan, node)),
+        } if cast::keeps_values(plan, node) => Box::new(cast::Cast::new(plan, node)),
         _ => match cast::ListCast::new(plan, node) {
             Some(cast) => Box::new(cast),
             None => Box::new(default::Default::new(plan, node, reads)),
