@@ -265,7 +265,6 @@ fn run(session: &Session, query: &str) -> (Value, String) {
 }
 
 #[test]
-#[ignore = "needs operators on package types (branch core-functions); run with --ignored once merged"]
 fn both_databases_give_the_same_results() {
     let path = sqlite_file();
     let mut locations = vec![path.to_str().unwrap().to_string()];
