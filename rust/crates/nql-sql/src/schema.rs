@@ -59,9 +59,10 @@ pub enum SqlKind {
         max: i64,
     },
     Float,
-    /// `bounded`: at most 38 digits, so that it converts to a float.
+    /// The most digits of a value, where the column bounds them; then it
+    /// converts to a float.
     Decimal {
-        bounded: bool,
+        precision: Option<u32>,
     },
     Text,
     /// A type of listed texts, ordered as listed: `equality` and `order` give

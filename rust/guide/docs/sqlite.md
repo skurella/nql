@@ -113,7 +113,7 @@ pushes filters, sorts, slices and aggregates where SQL means the same as NQL.
 
 ```console
 $ nq explain 'orders[status = "paid"].id' shop.db
-read    orders: SELECT t."id" AS c0, t."status" AS c1 FROM "orders" AS t WHERE (((t."status" COLLATE BINARY = ?1)) OR nql_error_text(t."status")) ORDER BY t."id", t._rowid_
+read    orders: SELECT t."id" AS c0, t."status" AS c1 FROM "orders" AS t WHERE ((t."status" COLLATE BINARY = ?1) OR nql_error_text(t."status")) ORDER BY t."id", t._rowid_
 filter  status = "paid"
 $ nq explain 'customers.{name, n: count(orders)}' shop.db
 read  customers: SELECT t."id" AS c0, t."name" AS c1 FROM "customers" AS t ORDER BY t."id", t._rowid_

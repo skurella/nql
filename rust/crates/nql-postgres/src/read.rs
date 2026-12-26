@@ -384,7 +384,7 @@ impl Catalog {
                     _ => None,
                 };
                 let bounded = precision.is_some();
-                let mut sql = plain(SqlKind::Decimal { bounded }, "numeric");
+                let mut sql = plain(SqlKind::Decimal { precision }, "numeric");
                 // What `decode` reads as an error, exactly.
                 sql.wrong = Some(if bounded {
                     "{} = 'NaN'::numeric".to_string()

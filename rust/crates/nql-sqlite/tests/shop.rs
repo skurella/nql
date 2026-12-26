@@ -204,8 +204,8 @@ fn values_of_another_kind_are_errors_in_place() {
         request.filter.clear();
         request
     };
-    // Without the filter, the nullable operand is not known to be present.
-    assert_eq!(t.reader.accept(&whole("n")), Accept::No);
+    // Without the filter the sum is taken, and says that there was one.
+    assert_eq!(t.reader.accept(&whole("n")), Accept::Exactly);
 }
 
 #[test]
