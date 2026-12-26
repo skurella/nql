@@ -258,7 +258,7 @@ mod tests {
     fn what_does_not_fit_breaks_only_as_far_as_needed() {
         let row = Node::Object(vec![("n".into(), number(1))]);
         let node = Node::List(vec![row; 11]);
-        let expected = format!("[\n{}\n]", vec!["  {\"n\": 1}"; 11].join(",\n"));
+        let expected = format!("[\n{}\n]", ["  {\"n\": 1}"; 11].join(",\n"));
         assert_eq!(text(&node), expected);
     }
 }

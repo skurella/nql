@@ -70,7 +70,7 @@ impl State {
                     for failure in self.workspace.open_all() {
                         eprintln!("error: {}", failure.message);
                     }
-                    let text = schema::describe(&self.workspace.session, self.paint)?;
+                    let text = schema::describe(&self.workspace.session, &[], self.paint)?;
                     print!("{text}");
                 } else {
                     let prepared = self.workspace.prepare(rest)?;

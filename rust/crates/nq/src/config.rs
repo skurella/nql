@@ -4,7 +4,9 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
-use serde::Deserialize;
+use serde::de::value::MapAccessDeserializer;
+use serde::de::{MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
 use serde_saphyr::Spanned;
 
 use crate::failure::{Failure, Result};
@@ -12,11 +14,34 @@ use crate::failure::{Failure, Result};
 pub const FILE: &str = "nq.yaml";
 
 /// A source or a sink: a location, or options by name.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(untagged)]
+#[derive(Clone, Debug)]
 pub enum Place {
     Location(String),
     Options(IndexMap<String, serde_json::Value>),
+}
+
+impl<'de> Deserialize<'de> for Place {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Place, D::Error> {
+        struct Either;
+
+        impl<'de> Visitor<'de> for Either {
+            type Value = Place;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a location, or options by name such as {package: git, path: .}")
+            }
+
+            fn visit_str<E>(self, location: &str) -> std::result::Result<Place, E> {
+                Ok(Place::Location(location.to_string()))
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> std::result::Result<Place, A::Error> {
+                IndexMap::deserialize(MapAccessDeserializer::new(map)).map(Place::Options)
+            }
+        }
+
+        deserializer.deserialize_any(Either)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -74,6 +99,25 @@ fn entries<T>(map: Option<IndexMap<String, Spanned<T>>>) -> IndexMap<String, Ent
         .collect()
 }
 
+/// `nq.yaml:3: …` with the line, for a file that does not read.
+fn unreadable(name: &str, text: &str, error: &serde_saphyr::Error) -> Failure {
+    let shown = error.without_snippet().to_string();
+    let Some(location) = error.location() else {
+        return Failure::source(format!("{name}: {shown}"));
+    };
+    // The message says where itself, which the start of ours says.
+    let place = format!("line {} column {}: ", location.line(), location.column());
+    let shown = shown.trim_start_matches("error: ").replace(&place, "");
+    let end = format!(" at line {}, column {}", location.line(), location.column());
+    let shown = shown.replace(&end, "");
+    let line = usize::try_from(location.line()).unwrap_or(0);
+    let source = text.lines().nth(line.saturating_sub(1)).unwrap_or_default();
+    Failure::source(format!(
+        "{name}:{line}: {}\n\n{line} | {source}",
+        shown.trim_end()
+    ))
+}
+
 impl Config {
     /// `nq.yaml` in `from` or the nearest directory above it.
     pub fn discover(from: &Path) -> Option<PathBuf> {
@@ -91,8 +135,8 @@ impl Config {
             .to_string();
         let text = std::fs::read_to_string(path)
             .map_err(|error| Failure::source(format!("{name}: {error}")))?;
-        let file: Option<File> = serde_saphyr::from_str(&text)
-            .map_err(|error| Failure::source(format!("{name}: {error}")))?;
+        let file: Option<File> =
+            serde_saphyr::from_str(&text).map_err(|error| unreadable(&name, &text, &error))?;
         let file = file.unwrap_or_default();
         let directory = path.parent().unwrap_or(Path::new("."));
         let directory = match directory.as_os_str().is_empty() {

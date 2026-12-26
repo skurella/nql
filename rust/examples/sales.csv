@@ -1,0 +1,58 @@
+date,region,product,units,revenue
+2025-01-09,north,Green tea 100g,15,96.00
+2025-01-07,north,Green tea 100g,19,121.60
+2025-01-09,north,Filter beans 1kg,17,272.00
+2025-01-08,south,Espresso beans 1kg,15,277.50
+2025-01-10,south,Filter beans 1kg,3,48.00
+2025-01-16,north,Green tea 100g,13,83.20
+2025-01-17,north,Green tea 100g,6,38.40
+2025-01-13,south,Green tea 100g,3,19.20
+2025-01-14,south,Espresso beans 1kg,7,129.50
+2025-01-23,north,Hand grinder,11,869.00
+2025-01-24,north,Green tea 100g,7,44.80
+2025-01-20,south,Moka pot,16,512.00
+2025-01-22,south,Espresso beans 1kg,15,277.50
+2025-01-29,north,Green tea 100g,3,19.20
+2025-01-31,north,Moka pot,8,256.00
+2025-01-27,north,Moka pot,1,32.00
+2025-01-29,south,Hand grinder,4,316.00
+2025-01-27,south,Hand grinder,3,237.00
+2025-02-03,north,Filter beans 1kg,7,112.00
+2025-02-06,north,Hand grinder,13,1027.00
+2025-02-04,south,Espresso beans 1kg,19,351.50
+2025-02-03,south,Moka pot,11,352.00
+2025-02-03,south,Moka pot,11,352.00
+2025-02-11,north,Espresso beans 1kg,5,92.50
+2025-02-10,north,Espresso beans 1kg,1,18.50
+2025-02-11,north,Hand grinder,16,1264.00
+2025-02-11,south,Hand grinder,17,1343.00
+2025-02-13,south,Filter beans 1kg,14,224.00
+2025-02-18,north,Hand grinder,14,1106.00
+2025-02-21,north,Espresso beans 1kg,9,166.50
+2025-02-18,south,Espresso beans 1kg,7,129.50
+2025-02-17,south,Hand grinder,19,1501.00
+2025-02-18,south,Espresso beans 1kg,5,92.50
+2025-02-28,north,Moka pot,1,32.00
+2025-02-27,north,Moka pot,10,320.00
+2025-02-24,north,Espresso beans 1kg,3,55.50
+2025-02-24,south,Green tea 100g,8,51.20
+2025-02-26,south,Green tea 100g,12,76.80
+2025-03-06,north,Filter beans 1kg,19,304.00
+2025-03-06,north,Green tea 100g,5,32.00
+2025-03-05,north,Filter beans 1kg,5,80.00
+2025-03-04,south,Green tea 100g,8,51.20
+2025-03-04,south,Filter beans 1kg,18,288.00
+2025-03-13,north,Hand grinder,3,237.00
+2025-03-10,north,Espresso beans 1kg,4,74.00
+2025-03-12,north,Espresso beans 1kg,17,314.50
+2025-03-13,south,Hand grinder,9,711.00
+2025-03-12,south,Green tea 100g,16,102.40
+2025-03-18,north,Espresso beans 1kg,5,92.50
+2025-03-21,north,Hand grinder,18,1422.00
+2025-03-18,south,Moka pot,7,224.00
+2025-03-19,south,Espresso beans 1kg,3,55.50
+2025-03-24,north,Hand grinder,8,632.00
+2025-03-26,north,Espresso beans 1kg,6,111.00
+2025-03-28,north,Moka pot,17,544.00
+2025-03-25,south,Espresso beans 1kg,12,222.00
+2025-03-28,south,Hand grinder,11,869.00

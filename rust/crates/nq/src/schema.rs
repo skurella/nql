@@ -14,14 +14,19 @@ use crate::failure::Result;
 use crate::layout::Paint;
 use crate::shape::{self, Shape};
 
+/// The widest an unnamed struct is written out in place.
+const INLINE: usize = 60;
+
 /// The records named so far, each under its label.
 #[derive(Default)]
 pub struct Records {
     labels: HashMap<usize, String>,
     taken: HashMap<String, usize>,
     queue: VecDeque<(String, StructType)>,
-    /// Whether package types are written with their package.
-    pub qualified: bool,
+    /// The labels given to long unnamed structs, by their members.
+    unnamed: HashMap<String, String>,
+    /// What a long unnamed struct would be called here.
+    hint: String,
 }
 
 impl Records {
@@ -45,38 +50,69 @@ impl Records {
         Some(label)
     }
 
+    /// An unnamed struct written out; a long one is named and shown once
+    /// below, after the name it was found under.
+    fn anonymous(&mut self, record: &StructType) -> String {
+        let hint = self.hint.clone();
+        let fields: Vec<String> = self
+            .members(record)
+            .into_iter()
+            .map(|(name, _, ty)| format!("{name}: {ty}"))
+            .collect();
+        let text = format!("{{{}}}", fields.join(", "));
+        if text.width() <= INLINE || hint.is_empty() {
+            return text;
+        }
+        if let Some(label) = self.unnamed.get(&text) {
+            return label.clone();
+        }
+        let count = self.taken.entry(hint.clone()).or_insert(0);
+        *count += 1;
+        let label = match count {
+            1 => hint,
+            n => format!("{hint}#{n}"),
+        };
+        self.unnamed.insert(text, label.clone());
+        self.queue.push_back((label.clone(), record.clone()));
+        label
+    }
+
     /// The fields and links of `record`: name, whether it is a link, type.
     fn members(&mut self, record: &StructType) -> Vec<(String, bool, String)> {
         let mut members: Vec<(String, bool, String)> = record
             .fields
             .iter()
-            .map(|field| (field.name.clone(), false, self.ty(&field.ty)))
+            .map(|field| {
+                (
+                    field.name.clone(),
+                    false,
+                    self.hinted(&field.name, &field.ty),
+                )
+            })
             .collect();
         for link in record.links.iter().flat_map(|links| links.all()) {
             if record.link(&link.name).is_some() {
-                members.push((link.name.clone(), true, self.ty(&link.ty)));
+                members.push((link.name.clone(), true, self.hinted(&link.name, &link.ty)));
             }
         }
         members
     }
 
+    /// `ty`, found under `name`.
+    pub fn hinted(&mut self, name: &str, ty: &NqlType) -> String {
+        let outer = std::mem::replace(&mut self.hint, name.to_string());
+        let text = self.ty(ty);
+        self.hint = outer;
+        text
+    }
+
     pub fn ty(&mut self, ty: &NqlType) -> String {
         let mut text = match &ty.kind {
-            Kind::Primitive(p) => match self.qualified {
-                true => p.qualified_name().to_string(),
-                false => p.name().to_string(),
-            },
+            Kind::Primitive(p) => p.name().to_string(),
             Kind::List(list) => format!("list({})", self.ty(&list.item)),
             Kind::Struct(record) => match self.label(record) {
                 Some(label) => label,
-                None => {
-                    let fields: Vec<String> = self
-                        .members(record)
-                        .into_iter()
-                        .map(|(name, _, ty)| format!("{name}: {ty}"))
-                        .collect();
-                    format!("{{{}}}", fields.join(", "))
-                }
+                None => self.anonymous(record),
             },
         };
         if ty.optional {
@@ -181,11 +217,12 @@ fn roots(session: &Session) -> Vec<Root> {
     roots
 }
 
-/// Everything the session has.
-pub fn describe(session: &Session, paint: Paint) -> Result<String> {
+/// What the session has: the roots named in `only`, or where that is empty all.
+pub fn describe(session: &Session, only: &[String], paint: Paint) -> Result<String> {
     let mut records = Records::default();
     let mut out = String::new();
-    for root in roots(session) {
+    let shown = |root: &Root| only.is_empty() || root.names.iter().any(|n| only.contains(n));
+    for root in roots(session).into_iter().filter(shown) {
         if !out.is_empty() {
             out.push('\n');
         }
@@ -198,7 +235,8 @@ pub fn describe(session: &Session, paint: Paint) -> Result<String> {
                 out.push_str(&records.block(record, paint));
             }
             Ok(ty) => {
-                out.push_str(&format!("{names}: {}\n", records.ty(ty)));
+                let name = root.names.last().expect("a name");
+                out.push_str(&format!("{names}: {}\n", records.hinted(name, ty)));
                 let sample = match &root.source {
                     Some(source) => shape::sample(source),
                     None => Ok(None),
@@ -218,11 +256,8 @@ pub fn describe(session: &Session, paint: Paint) -> Result<String> {
 
 /// A type, and the records it names.
 pub fn type_text(ty: &NqlType, paint: Paint) -> String {
-    let mut records = Records {
-        qualified: false,
-        ..Records::default()
-    };
-    let mut out = records.ty(ty);
+    let mut records = Records::default();
+    let mut out = records.hinted("row", ty);
     out.push('\n');
     // The records the type itself names, not all they lead to.
     let named: Vec<(String, StructType)> = records.queue.drain(..).collect();

@@ -152,10 +152,13 @@ fn run(mut args: Args) -> Result<()> {
 }
 
 fn schema(args: &Args, color: Paint) -> Result<()> {
-    // `nq schema .` names inputs only.
     let mut workspace = Workspace::new(args)?;
-    let failures = workspace.open_all();
-    let text = schema::describe(&workspace.session, color)?;
+    // With inputs, only they are shown; without, all there is.
+    let (failures, only) = match args.inputs.is_empty() {
+        true => (workspace.open_all(), Vec::new()),
+        false => (workspace.link_inputs(), workspace.bound.clone()),
+    };
+    let text = schema::describe(&workspace.session, &only, color)?;
     if text.is_empty() && failures.is_empty() {
         return Err(Failure::wrong(
             "nothing to show: name an input, as nq schema . , or write an nq.yaml",

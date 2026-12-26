@@ -28,8 +28,8 @@ pub struct Error {
     pub span: Option<Span>,
     pub source: Option<String>,
     /// Where a name was not found, those that are there.
-    pub names: Vec<String>,
-    pub note: Option<String>,
+    pub names: Box<[String]>,
+    pub note: Option<Box<str>>,
 }
 
 impl Error {
@@ -39,7 +39,7 @@ impl Error {
             message: message.into(),
             span: None,
             source: None,
-            names: Vec::new(),
+            names: Box::default(),
             note: None,
         }
     }
@@ -56,8 +56,8 @@ impl Error {
             message: error.message,
             span: Some(error.span),
             source: Some(source.to_string()),
-            names: error.names,
-            note: error.note,
+            names: error.names.into(),
+            note: error.note.map(Into::into),
         }
     }
 
