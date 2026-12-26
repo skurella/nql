@@ -7,3 +7,10 @@ license.workspace = true
 [dependencies]
 nql = { path = "../nql" }
 serde_json = "1.0.157"
+
+# The end-to-end tests run a session over both databases.
+[dev-dependencies]
+nql-postgres = { path = "../nql-postgres" }
+nql-sqlite = { path = "../nql-sqlite" }
+postgres = "0.19"
+rusqlite = { version = "0.32", features = ["bundled"] }

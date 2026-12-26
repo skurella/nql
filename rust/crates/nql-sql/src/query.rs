@@ -184,6 +184,12 @@ impl Query<'_> {
             .collect()
     }
 
+    /// For each column of the table, whether a read of rows selects it.
+    pub(crate) fn shape(&self) -> Vec<bool> {
+        let columns = self.table.columns.iter();
+        columns.map(|c| self.request.uses(&c.name)).collect()
+    }
+
     /// One row of a statement's result, as the request gives it, with the
     /// index of its key.
     pub(crate) fn row(&self, row: Vec<Value>) -> (usize, Value) {
@@ -530,6 +536,13 @@ impl Query<'_> {
             return Some(());
         };
         let sql = builder.expression(operand)?;
+        let flagged = |name: &str| {
+            let column = self.table.column(name);
+            column.is_some_and(|c| c.sql.wrong_is_exact)
+        };
+        if !operand.fields().into_iter().all(flagged) {
+            return None;
+        }
         // SQL leaves nulls out, which NQL has no rule for: the operand must
         // be present, by its type or by the filter.
         let present = !sql.nullable
@@ -740,6 +753,13 @@ fn postgres_text(kind: &SqlKind, value: &Value) -> Option<String> {
     })
 }
 
+/// A date as SQLite's own functions write it.
+fn sqlite_date(days: i32) -> Option<String> {
+    let text = text_form(&Value::Date(days), &Domain::Date);
+    let plain = text.len() == 10 && !text.starts_with(['-', '+']);
+    plain.then_some(text)
+}
+
 /// `value` as SQLite is given it, or None where it has no value that compares
 /// the same.
 fn sqlite_value(value: &Value) -> Option<Value> {
@@ -877,11 +897,15 @@ impl<'a> Builder<'a> {
         };
         let sql = match self.dialect {
             Dialect::Sqlite => {
-                if matches!(kind, SqlKind::Date | SqlKind::Timestamp { .. }) {
-                    return None;
-                }
                 let bound = match value {
                     Value::Null => Value::Null,
+                    // As the columns are compared: ISO texts, years of four
+                    // digits, a space before the time.
+                    Value::Date(days) => Value::Text(sqlite_date(days)?.into()),
+                    Value::Timestamp(t) => {
+                        sqlite_date(i32::try_from(t.days()).ok()?)?;
+                        Value::Text(t.format(false).replace('T', " ").into())
+                    }
                     ref present => sqlite_value(present)?,
                 };
                 self.bind(Parameter::One(bound))

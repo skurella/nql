@@ -105,8 +105,43 @@ fn insert(random: &mut Random, table: &str, loose: bool, wrong: bool, rows: usiz
             values.push(odd(random, n));
             let b = random.of(&["0", "1", "NULL"]);
             values.push(odd(random, b));
-            let d = random.of(&["'2024-01-05'", "'2023-12-31'", "'2024-01-05 10:00'", "NULL"]);
-            values.push(odd(random, d));
+            let d = random.of(&["'2024-01-05'", "'2023-12-31'", "'1969-07-20'", "NULL"]);
+            let d = if wrong && random.next(6) == 0 {
+                random.of(&[
+                    "'2024-01-05 10:00'",
+                    "'2023-02-30'",
+                    "'now'",
+                    "2024",
+                    "2460000.5",
+                ])
+            } else {
+                odd(random, d)
+            };
+            values.push(d);
+            let at = random.of(&[
+                "'2024-01-05 00:00:00'",
+                "'2024-01-05T00:00:00'",
+                "'2024-01-05 10:30:00'",
+                "'2023-12-31T23:59:59'",
+                "'2024-01-05 10:30'",
+                "'2024-01-05'",
+                "'2024-01-05T10:30:00Z'",
+                "'2024-01-05 10:30:00.25'",
+                "'2024-01-05 12:30:00+02:00'",
+                "NULL",
+            ]);
+            let at = if wrong && random.next(6) == 0 {
+                random.of(&[
+                    "'2023-02-30 10:00:00'",
+                    "'now'",
+                    "'soon'",
+                    "1700000000",
+                    "2460000.5",
+                ])
+            } else {
+                at
+            };
+            values.push(at);
         }
         sql.push_str(&format!(
             "INSERT INTO {table} VALUES ({});\n",
@@ -124,7 +159,7 @@ fn sqlite_agrees_with_memory() {
     let strict = "(id INTEGER PRIMARY KEY, grp INTEGER, i INTEGER, f REAL, t TEXT NOT NULL, \
                   tn TEXT, ci TEXT COLLATE NOCASE, by BLOB) STRICT";
     let loose = "(id INTEGER PRIMARY KEY, grp INTEGER, i INTEGER, f REAL, t VARCHAR(9) NOT NULL, \
-                 tn TEXT, ci TEXT COLLATE NOCASE, by BLOB, n NUMERIC, b BOOLEAN, d DATE)";
+                 tn TEXT, ci TEXT COLLATE NOCASE, by BLOB, n NUMERIC, b BOOLEAN, d DATE, at DATETIME)";
     let sql = format!(
         "CREATE TABLE strict {strict};\nCREATE TABLE clean {loose};\nCREATE TABLE messy {loose};\n\
          CREATE INDEX clean_grp ON clean (grp);\n{}{}{}",
@@ -145,7 +180,12 @@ fn sqlite_agrees_with_memory() {
             ty: link.ty.clone(),
             reader: link.reader.clone(),
         };
-        let tally = reference::run(&table, &["grp", "t", "i", "id"], seed * 7919, 4000);
+        let tally = reference::run(
+            &table,
+            &["grp", "t", "i", "id", "d", "at", "b"],
+            seed * 7919,
+            4000,
+        );
         assert!(tally.exactly > 500, "{name}: {tally:?}");
         assert!(tally.aggregates > 100, "{name}: {tally:?}");
         assert!(tally.keyed > 200, "{name}: {tally:?}");

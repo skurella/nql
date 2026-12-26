@@ -1,14 +1,14 @@
 //! Reading a database: its schema from the catalogs, and its rows.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use nql::package::prelude::*;
 use nql::package::BATCH_ROWS;
 use nql::types::ty::NqlType;
 use nql_sql::{
-    Column, Connection, Dialect, ForeignKey, Parameter, Schema, SqlColumn, SqlKind, Statement,
-    Table,
+    Column, Connection, Dialect, ForeignKey, Parameter, Rows, Schema, SqlColumn, SqlKind,
+    Statement, Table,
 };
 use postgres::fallible_iterator::FallibleIterator;
 use postgres::types::ToSql;
@@ -28,13 +28,111 @@ pub fn open(url: &str, schema: &str) -> Result<Source> {
         .map_err(|e| PackageError(message(e)).while_(&doing))?
         .get::<_, String>(0);
     let database = Postgres {
-        client: Mutex::new(client),
+        session: Arc::new(Mutex::new(Session {
+            client,
+            cursors: 0,
+            named: 0,
+            transaction: 0,
+        })),
     };
     Ok(nql_sql::database(&name, Schema { tables }, database))
 }
 
 struct Postgres {
-    client: Mutex<Client>,
+    session: Arc<Mutex<Session>>,
+}
+
+/// The connection and the cursors open on it. They live in one transaction,
+/// begun for the first and ended with the last; it sees one snapshot, which
+/// the other statements run meanwhile share.
+struct Session {
+    client: Client,
+    cursors: usize,
+    /// How many cursors there have been, to name the next.
+    named: u64,
+    /// Counts the transactions, so that a cursor of one that is over does not
+    /// end a later one.
+    transaction: u64,
+}
+
+impl Session {
+    /// Ends the transaction, whose cursors are done or lost.
+    fn end(&mut self, how: &str) {
+        self.cursors = 0;
+        self.transaction += 1;
+        // Where this fails the connection is lost, as the next statement says.
+        let _ = self.client.batch_execute(how);
+    }
+
+    fn query(
+        &mut self,
+        sql: &str,
+        parameters: &[Parameter],
+        width: usize,
+    ) -> Result<Vec<Vec<Value>>> {
+        let rows = query(&mut self.client, sql, parameters, width);
+        // A failed statement ends its transaction.
+        if rows.is_err() && self.cursors > 0 {
+            self.end("ROLLBACK");
+        }
+        rows
+    }
+
+    fn declare(&mut self, statement: &Statement) -> Result<String> {
+        if self.cursors == 0 {
+            self.client
+                .batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+                .map_err(|e| PackageError(message(e)))?;
+        }
+        self.cursors += 1;
+        self.named += 1;
+        let name = format!("nql_{}", self.named);
+        let sql = format!("DECLARE {name} NO SCROLL CURSOR FOR {}", statement.sql);
+        if let Err(error) = query(&mut self.client, &sql, &statement.parameters, 0) {
+            self.end("ROLLBACK");
+            return Err(error);
+        }
+        Ok(name)
+    }
+}
+
+/// The first `width` columns of the rows of `sql`.
+fn query(
+    client: &mut Client,
+    sql: &str,
+    parameters: &[Parameter],
+    width: usize,
+) -> Result<Vec<Vec<Value>>> {
+    let error = |e| PackageError(message(e));
+    let one: Vec<Option<String>> = parameters
+        .iter()
+        .map(|p| match p {
+            Parameter::One(Value::Text(text)) => Some(text.to_string()),
+            _ => None,
+        })
+        .collect();
+    let parameters: Vec<&(dyn ToSql + Sync)> = parameters
+        .iter()
+        .zip(&one)
+        .map(|(p, one)| match p {
+            Parameter::Many(texts) => texts as &(dyn ToSql + Sync),
+            Parameter::One(_) => one as &(dyn ToSql + Sync),
+        })
+        .collect();
+    let mut found = client.query_raw(sql, parameters).map_err(error)?;
+    let mut rows = Vec::new();
+    while let Some(row) = found.next().map_err(error)? {
+        let values = row
+            .columns()
+            .iter()
+            .take(width)
+            .enumerate()
+            .map(|(i, column)| Ok(decode(column.type_(), row.try_get::<_, Raw>(i)?.0)))
+            .collect::<std::result::Result<Vec<_>, postgres::Error>>()
+            .map_err(error)?;
+        rows.push(values);
+    }
+    Ok(rows)
 }
 
 impl Connection for Postgres {
@@ -42,48 +140,93 @@ impl Connection for Postgres {
         Dialect::Postgres
     }
 
-    /// Each statement sees the database as it is when it starts. A snapshot
-    /// for the whole run would need to know when the run ends: an open
-    /// transaction keeps its locks, which block `DROP TABLE`, until then.
+    /// A statement on its own sees the database as it is when it starts. A
+    /// snapshot for the whole run would need to know when the run ends: an
+    /// open transaction keeps its locks, which block `DROP TABLE`, until then.
     fn fetch(&self, statement: &Statement, run: &Run) -> Result<Vec<Vec<Value>>> {
-        let error = |e| PackageError(message(e));
-        let one: Vec<Option<String>> = statement
-            .parameters
-            .iter()
-            .map(|p| match p {
-                Parameter::One(Value::Text(text)) => Some(text.to_string()),
-                _ => None,
-            })
-            .collect();
-        let parameters: Vec<&(dyn ToSql + Sync)> = statement
-            .parameters
-            .iter()
-            .zip(&one)
-            .map(|(p, one)| match p {
-                Parameter::Many(texts) => texts as &(dyn ToSql + Sync),
-                Parameter::One(_) => one as &(dyn ToSql + Sync),
-            })
-            .collect();
-        let mut client = self.client.lock().expect("the connection");
-        let mut found = client
-            .query_raw(statement.sql.as_str(), parameters)
-            .map_err(error)?;
-        let mut rows = Vec::new();
-        while let Some(row) = found.next().map_err(error)? {
-            if rows.len() % BATCH_ROWS == 0 && run.is_cancelled() {
-                return Err(PackageError::new("cancelled"));
-            }
-            let values = row
-                .columns()
-                .iter()
-                .take(statement.columns.len())
-                .enumerate()
-                .map(|(i, column)| Ok(decode(column.type_(), row.try_get::<_, Raw>(i)?.0)))
-                .collect::<std::result::Result<Vec<_>, postgres::Error>>()
-                .map_err(error)?;
-            rows.push(values);
+        if run.is_cancelled() {
+            return Err(PackageError::cancelled());
         }
-        Ok(rows)
+        let mut session = self.session.lock().expect("the connection");
+        let width = statement.columns.len();
+        session.query(&statement.sql, &statement.parameters, width)
+    }
+
+    fn stream(&self, statement: Statement, _run: &Run) -> Result<Rows> {
+        let mut session = self.session.lock().expect("the connection");
+        let name = session.declare(&statement)?;
+        Ok(Box::new(Cursor {
+            session: self.session.clone(),
+            transaction: session.transaction,
+            name,
+            width: statement.columns.len(),
+            open: true,
+        }))
+    }
+}
+
+/// The rows of a cursor, fetched as they are asked for. Dropping it closes it.
+struct Cursor {
+    session: Arc<Mutex<Session>>,
+    transaction: u64,
+    name: String,
+    width: usize,
+    open: bool,
+}
+
+impl Cursor {
+    fn close(&mut self) {
+        if !std::mem::replace(&mut self.open, false) {
+            return;
+        }
+        // A poisoned lock: a panic is already on its way.
+        let Ok(mut session) = self.session.lock() else {
+            return;
+        };
+        if session.transaction != self.transaction {
+            return;
+        }
+        session.cursors -= 1;
+        if session.cursors == 0 {
+            session.end("COMMIT");
+        } else {
+            let close = format!("CLOSE {}", self.name);
+            if session.client.batch_execute(&close).is_err() {
+                session.end("ROLLBACK");
+            }
+        }
+    }
+}
+
+impl Iterator for Cursor {
+    type Item = Result<Vec<Vec<Value>>>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if !self.open {
+            return None;
+        }
+        let fetch = format!("FETCH {BATCH_ROWS} FROM {}", self.name);
+        let rows = {
+            let mut session = self.session.lock().expect("the connection");
+            session.query(&fetch, &[], self.width)
+        };
+        let last = match &rows {
+            Ok(rows) => rows.len() < BATCH_ROWS,
+            Err(_) => true,
+        };
+        if last {
+            self.close();
+        }
+        match rows {
+            Ok(rows) if rows.is_empty() => None,
+            rows => Some(rows),
+        }
+    }
+}
+
+impl Drop for Cursor {
+    fn drop(&mut self) {
+        self.close();
     }
 }
 
@@ -136,6 +279,7 @@ fn with(kind: SqlKind, operand: &str, key: Option<(&str, &str)>) -> SqlColumn {
         key: key.map(|(operand, ty)| (operand.to_string(), ty.to_string())),
         null_test: true,
         wrong: None,
+        wrong_is_exact: true,
     }
 }
 
