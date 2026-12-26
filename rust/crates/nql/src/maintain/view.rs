@@ -13,9 +13,9 @@ use super::motion::Motion;
 use super::rules::{rule_for, Reads, Rules};
 use super::save::Told;
 use super::sources::{self, SourceChange, SourceId, SourceInfo, SourceState, Sources};
-use super::tables::{Size, When};
+use super::tables::{path_key, Size, When};
 use super::walk::{Touched, Walk};
-use crate::change::{Change, Held, Rows};
+use crate::change::{Change, Held, Key, Rows};
 use crate::error::ExecutionError;
 use crate::exec::recurse::placeholders;
 use crate::optimize::{lifted_out, links_as_matches, matches, Rewritten};
@@ -145,9 +145,15 @@ impl View {
             moves: None,
             every_node: false,
         };
-        // Rows also leave, when nothing needs them.
-        let mut leaving = vec![until.anchor];
-        leaving.extend(until.matched.iter().map(|m| m.source));
+        // Where the rows are groups of one source's, a group that closes is
+        // forgotten, so that rows only come as before and totals are kept in
+        // place of rows. Otherwise rows leave the view when nothing needs
+        // them.
+        let mut leaving = Vec::new();
+        if !until.forgets() {
+            leaving.push(until.anchor);
+            leaving.extend(until.matched.iter().map(|m| m.source));
+        }
         let watched = until.groups.map(|(group, ..)| group);
         let view = View::of((plan, root, from), catalog, options, watched, &leaving)?;
         Ok(Closing::new(view, until))
@@ -366,6 +372,41 @@ impl View {
         assert!(self.steps > 0, "a view has no value before its first step");
         let look = self.look();
         look.get(self.root, &way(&[]), When::After)
+    }
+
+    /// Drops everything kept for the group `id` of the node `group`, at no
+    /// `K`, without computing a change.
+    #[cfg(feature = "std")]
+    pub(super) fn forget(&mut self, group: NodeId, id: &Key) {
+        let prefix = path_key(std::slice::from_ref(id));
+        let look = Look::new(&self.plan, &self.catalog, &self.rules, &self.sources);
+        self.rules.get(group).forget(id, &look);
+        for &node in &self.order {
+            let rule = self.rules.get(node);
+            if rule.depth() == 0 {
+                continue;
+            }
+            for (_, table) in rule.tables() {
+                table.forget(&prefix);
+            }
+        }
+    }
+
+    /// Whether the rows of the source are dropped after each step.
+    #[cfg(feature = "std")]
+    pub(super) fn drops(&self, source: SourceId) -> bool {
+        self.sources[source.0].drops
+    }
+
+    /// Takes the rows `ids` from a source, without a change of the result:
+    /// for rows that nothing will look up again.
+    #[cfg(feature = "std")]
+    pub(super) fn forget_rows(
+        &mut self,
+        source: SourceId,
+        ids: Vec<Key>,
+    ) -> Result<(), ExecutionError> {
+        self.sources[source.0].forget(ids)
     }
 
     pub(super) fn look(&self) -> Look<'_> {

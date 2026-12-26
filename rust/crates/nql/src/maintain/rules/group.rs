@@ -26,6 +26,7 @@ const KEY: u32 = 0;
 const VALUE: u32 = 1;
 
 pub(super) struct Group {
+    node: NodeId,
     depth: usize,
     /// The input, then the key.
     inputs: [NodeId; 2],
@@ -68,6 +69,7 @@ impl Group {
         };
         let key_type = struct_element(plan.ty(node)).get_field("key").ty.clone();
         Group {
+            node,
             depth: list_depth(plan.ty(node)) - 1,
             inputs: [*input, *key],
             kept: group_kept_fields(plan.ty(*input), plan.ty(node)),
@@ -532,6 +534,18 @@ impl Rule for Group {
         }
         drop(kept);
         self.errors.updated(self, at, look, before, touched)
+    }
+
+    fn forget(&self, group: &Key, _look: &Look) {
+        let at = At {
+            node: self.node,
+            row: &[],
+        };
+        if let Some(place) = self.first(at, group, When::After) {
+            self.order.remove(&place);
+        }
+        self.members.remove_under(group);
+        self.keys.remove(group);
     }
 
     fn remove(&self, at: At, _look: &Look) {

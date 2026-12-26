@@ -57,6 +57,14 @@ pub struct Until {
     pub matched: Vec<Matched>,
 }
 
+impl Until {
+    /// Whether closing can forget groups: every row is in a group of one
+    /// source's rows, and no other source's rows are looked at.
+    pub(super) fn forgets(&self) -> bool {
+        self.groups.is_some() && self.matched.is_empty()
+    }
+}
+
 /// Why no row would ever be final, and the node to blame.
 #[derive(Clone, Debug)]
 pub struct Never {

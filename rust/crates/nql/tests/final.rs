@@ -452,3 +452,27 @@ fn final_rows_saved_and_loaded_at_every_step_are_each_given_once() {
     println!("{all} starts");
     assert!(all > 500);
 }
+
+#[test]
+fn an_open_window_keeps_totals_and_no_rows() {
+    let query = r#"group(orders, by: {h: truncate(ts, "1 hour")}).{h, n: count(value), s: sum(value.v), top: max(value.v)}"#;
+    let kept = |count: i64| {
+        let mut logs = logs(4, count);
+        for log in &mut logs {
+            // All within one hour.
+            let rows = log.rows.iter().map(|sent| Sent {
+                at: sent.at % 1000,
+                ..*sent
+            });
+            log.rows = Arc::new(rows.collect());
+        }
+        let session = session(&logs, 2000);
+        let prepared = session.prepare(query).unwrap();
+        let following = prepared.follow_final(Run::new()).unwrap();
+        let (given, most, _) = followed(following);
+        assert_eq!(sorted(given), sorted(prepared.run().unwrap()));
+        most
+    };
+    let (few, many) = (kept(100), kept(3000));
+    assert!(many < 40, "{few} entries, then {many}");
+}

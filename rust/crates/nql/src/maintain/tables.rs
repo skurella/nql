@@ -248,6 +248,20 @@ impl Saved<'_> {
         }
     }
 
+    /// Drops every entry under `prefix`, a row of `K`, without a change.
+    pub fn forget(&self, prefix: &Key) {
+        match self {
+            Saved::Keys(table) => table.remove_under(prefix),
+            Saved::Values(table) => table.remove_under(prefix),
+            Saved::Counts(table) => table.remove_under(prefix),
+            Saved::Pairs(table) => table.remove_under(prefix),
+            Saved::Marks(table) => table.remove_under(prefix),
+            Saved::Flags(table) => table.remove_under(prefix),
+            Saved::Helds(table) => table.remove_under(prefix),
+            Saved::Accumulators(table, _) => table.remove_under(prefix),
+        }
+    }
+
     /// Puts an entry back; None where `value` is none of this table's.
     pub fn load(&self, key: Key, value: Value) -> Option<()> {
         match (self, value) {

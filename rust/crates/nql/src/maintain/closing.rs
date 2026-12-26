@@ -250,6 +250,7 @@ impl Closing {
         let Some(source) = self.timed.get(&id) else {
             return;
         };
+        let dropped = self.view.drops(id);
         let mut going = Vec::new();
         let mut waits = Vec::new();
         let mut late = 0;
@@ -265,7 +266,8 @@ impl Closing {
                 late += u64::from(source.anchor);
                 return false;
             }
-            if let Some(goes) = goes {
+            // Rows that are dropped after the step need not be kept track of.
+            if let Some(goes) = goes.filter(|_| !dropped) {
                 going.push((goes, key.clone()));
             }
             if source.anchor && self.until.groups.is_none() {
@@ -344,12 +346,18 @@ impl Closing {
                 "final rows: {what} as rows that nothing needs left"
             )))
         };
+        let forgets = self.until.forgets();
         let rows = &self.waiting.rows;
         let is_given = |id: &Key| self.waiting.given.get(When::After, id).is_some();
         let mut came = Vec::new();
         match change {
             Change::List(list) => {
                 for (id, entry) in list.entries() {
+                    // A group forgotten goes from nowhere.
+                    if forgets && matches!(entry, Entry::Remove) {
+                        rows.remove(id);
+                        continue;
+                    }
                     if leaving && !is_given(id) {
                         return broken("a row not given yet changed");
                     }
@@ -371,7 +379,7 @@ impl Closing {
                         }
                         Entry::Update { place, change } => {
                             let Some((was, mut value)) = rows.get(When::After, id) else {
-                                return broken("a row changed that is not there");
+                                return broken("a row given already, or none, changed");
                             };
                             if let Some(change) = change {
                                 value = apply(&value, change)
@@ -406,6 +414,12 @@ impl Closing {
             let Some(wait) = self.wait(&id) else {
                 return broken("a row came that nothing says the end of");
             };
+            // Of a group that was closed already: it has been given.
+            if forgets && wait <= self.passed {
+                rows.remove(&id);
+                self.late += 1;
+                continue;
+            }
             self.queue.insert((wait, place, id));
         }
         Ok(())
@@ -459,9 +473,22 @@ impl Closing {
             let Some((_, row)) = self.waiting.rows.get(When::After, &id) else {
                 continue;
             };
-            if self.waiting.given.get(When::After, &id).is_none() {
+            if self.until.forgets() {
+                self.waiting.rows.remove(&id);
+                ready.push(row);
+            } else if self.waiting.given.get(When::After, &id).is_none() {
                 self.waiting.given.insert(id, ());
                 ready.push(row);
+            }
+        }
+
+        // The groups that are closed are forgotten.
+        if let (true, Some((group, ..))) = (self.until.forgets(), self.until.groups) {
+            for (id, wait) in all(&self.waiting.waits) {
+                if waiting(&wait).is_some_and(|wait| wait <= self.passed) {
+                    self.view.forget(group, &id);
+                    self.waiting.waits.remove(&id);
+                }
             }
         }
 
@@ -478,7 +505,10 @@ impl Closing {
                 entries.push((key, Entry::Remove));
             }
             entries.sort_by(|a, b| a.0.cmp(&b.0));
-            if let Some(change) = ListChange::build(entries) {
+            if self.until.forgets() {
+                let ids = entries.into_iter().map(|(id, _)| id).collect();
+                self.view.forget_rows(id, ids)?;
+            } else if let Some(change) = ListChange::build(entries) {
                 gone.push((id, SourceChange::Change(change)));
             }
         }

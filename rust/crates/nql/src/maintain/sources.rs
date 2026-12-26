@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::motion::Motion;
 use super::rows::{named, row_changes};
 use super::save::Noted;
-use crate::change::{apply, diff, Change, Entry, Held, Key, Rows};
+use crate::change::{apply, diff, Change, Entry, Held, Key, ListChange, Rows};
 use crate::error::ExecutionError;
 use crate::exec::read::address;
 use crate::exec::Executor;
@@ -116,6 +116,25 @@ impl SourceState {
             }
         }
         self.last = last;
+        Ok(())
+    }
+
+    /// Takes rows out without a change.
+    pub fn forget(&mut self, ids: Vec<Key>) -> Result<(), ExecutionError> {
+        let Held::List(rows) = &self.value else {
+            return Ok(());
+        };
+        let ids = ids.into_iter().filter(|id| rows.get(id).is_some());
+        let mut entries: Vec<(Key, Entry)> = ids.map(|id| (id, Entry::Remove)).collect();
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        let Some(change) = ListChange::build(entries) else {
+            return Ok(());
+        };
+        self.value = apply(&self.value, &change).map_err(|e| self.error(e.to_string()))?;
+        self.before = self.value.clone();
+        if let Some(noted) = &mut self.noted {
+            noted.note(&change);
+        }
         Ok(())
     }
 
