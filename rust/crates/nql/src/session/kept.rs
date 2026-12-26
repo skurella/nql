@@ -196,6 +196,8 @@ pub struct Kept {
     good: Option<Positions>,
     /// The place holds a value that changes apply to.
     ready: bool,
+    /// A commit failed part of the way: nothing more is written.
+    broken: bool,
 }
 
 impl Prepared {
@@ -221,6 +223,7 @@ impl Prepared {
                 buffered: None,
                 good: None,
                 ready: false,
+                broken: false,
             });
         };
 
@@ -299,6 +302,7 @@ impl Prepared {
             buffered: None,
             good: meta_positions,
             ready,
+            broken: false,
         })
     }
 }
@@ -331,7 +335,7 @@ impl Kept {
             };
         }
         if due {
-            self.commit()?;
+            self.write()?;
         }
         self.place.idle()?;
         Ok(moved)
@@ -352,6 +356,13 @@ impl Kept {
             _ => return Ok(()),
         }
         self.following.stored();
+        Ok(())
+    }
+
+    fn write(&mut self) -> Result<(), Error> {
+        self.broken = true;
+        self.commit()?;
+        self.broken = false;
         Ok(())
     }
 
@@ -431,8 +442,9 @@ impl Kept {
 
     /// Writes what is held back, the state's and the place's.
     pub fn finish(mut self) -> Result<Option<Written>, Error> {
-        if self.saved.as_ref().is_some_and(|saved| saved.behind) {
-            self.commit()?;
+        let behind = self.saved.as_ref().is_some_and(|saved| saved.behind);
+        if behind && !self.broken {
+            self.write()?;
         }
         if !self.ready {
             return Ok(None);

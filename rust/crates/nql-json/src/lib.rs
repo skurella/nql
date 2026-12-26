@@ -3,6 +3,7 @@
 mod feed;
 mod infer;
 mod input;
+mod keep;
 mod parse;
 mod read;
 mod write;
@@ -124,5 +125,11 @@ impl Package for Json {
 
     fn create(&self, options: Options) -> Result<Box<dyn Writer>> {
         write::create(options)
+    }
+
+    fn keep(&self, options: Options) -> Result<Box<dyn Replica>> {
+        write::keep(options)?.ok_or_else(|| {
+            PackageError::new("package 'json' does not keep values current")
+        })
     }
 }

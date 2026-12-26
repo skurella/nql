@@ -9,7 +9,8 @@ use crate::args::Args;
 use crate::config::Place;
 use crate::failure::{Failure, Result};
 use crate::inputs::Target;
-use crate::keep::{duration, keep, Keeper, EVERY};
+use crate::keep::{duration, keep, Keeper};
+use crate::state;
 use crate::workspace::Workspace;
 use crate::write;
 
@@ -35,15 +36,22 @@ fn target(workspace: &Workspace, key: &str, line: u64, to: &Place) -> Result<Tar
     workspace.place(key, line, to)
 }
 
-fn job(workspace: &mut Workspace, name: &str) -> Result<Job> {
+fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
     let config = workspace.config.as_ref().expect("views are configured");
     let entry = &config.views[name];
     let (line, key) = (entry.line, format!("views.{name}"));
     let to = entry.value.to.clone();
     let every = match &entry.value.every {
-        Some(text) => duration(text)
-            .ok_or_else(|| config.fail(line, &key, format!("every: a time as 1s, not '{text}'")))?,
-        None => EVERY,
+        Some(text) => Some(duration(text).ok_or_else(|| {
+            config.fail(line, &key, format!("every: a time as 1s, not '{text}'"))
+        })?),
+        None => None,
+    };
+    // Its own `state:`, or the file's.
+    let state = match (&entry.value.state, &config.state) {
+        (Some(place), _) => Some((place.clone(), format!("{key}.state"), line)),
+        (None, Some(all)) => Some((all.value.clone(), "state".to_string(), all.line)),
+        (None, None) => None,
     };
 
     // The query: one of `queries`, or written here.
@@ -60,10 +68,19 @@ fn job(workspace: &mut Workspace, name: &str) -> Result<Job> {
 
     let target = target(workspace, &key, line, &to)?;
     let package = write::package(workspace, &target)?;
-    let keeper = Keeper::new(package, target.options, every).map_err(|mut failure| {
-        failure.message = format!("to: {}", failure.message);
-        failure
-    })?;
+    let rows = prepared.rows_only_come();
+    let mut keeper =
+        Keeper::new(package, target.options, every, rows).map_err(|mut failure| {
+            failure.message = format!("to: {}", failure.message);
+            failure
+        })?;
+    if let Some((place, key, line)) = state {
+        if prepared.can_change() {
+            keeper.state = Some(state::open(workspace, &place, &key, line, name)?);
+            keeper.facts = state::source_facts(workspace, &query);
+        }
+    }
+    keeper.rebuild = rebuild;
     Ok(Job {
         name: name.to_string(),
         prepared,
@@ -104,7 +121,7 @@ pub fn run(args: &Args) -> Result<()> {
     let mut jobs = Vec::new();
     let mut codes = Vec::new();
     for name in &names {
-        match job(&mut workspace, name) {
+        match job(&mut workspace, name, args.rebuild) {
             Ok(job) => jobs.push(job),
             Err(failure) => codes.push(report(name, &failure)),
         }
