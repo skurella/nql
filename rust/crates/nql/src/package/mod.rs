@@ -10,6 +10,7 @@
 
 mod atomic;
 mod batch;
+pub mod clock;
 mod options;
 mod record;
 mod request;
