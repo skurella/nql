@@ -1,12 +1,161 @@
 # Streaming spike
 
-The report of the streaming spike: what was built, the numbered decisions for the owner
-to confirm, and what was found. The design is [STREAMING_PLAN.md](STREAMING_PLAN.md). The
-branch starts from `packages-spike` at c022035.
+The report of the streaming spike: what runs, the answers to the questions it was given, the numbered
+decisions for the owner to confirm, and what was found. The design is [STREAMING_PLAN.md](STREAMING_PLAN.md),
+the engine [STREAMING_ENGINE.md](STREAMING_ENGINE.md), and the prior art, reviews and measurements are in
+[streaming-research/](streaming-research/).
+
+## In short
+
+- **Any query can be kept current, and the language did not change for it.** The result is always what the query gives on the
+  input so far. A window is a `group` key, a stream join is a filter or a link. What is late, what is final and where
+  state lives are configuration.
+- **A change is a tree with the shape of the value.** Every element of a list has an id at run time (a primary
+  key, an offset in a file, a group's key), so one quantity deep in a customer's document is one short path.
+- **The plan is the same LQP, with a second evaluator.** After rewrites that single runs gain from too. A rule that is missing
+  costs time, never correctness: the node is computed again for the row that was touched.
+- **Changes travel** as numbered lines of JSON, by file, pipe or Kafka topic. Another process applies them and holds the
+  same value.
+- **A view goes on after `kill -9`** with nothing lost and nothing twice, over files, Postgres and Kafka.
+- **It is a spike.** [What I would change before building it for real](#before-building-this-for-real) is the part to argue about.
+
+## A tour
+
+A log that grows. Rows that only come are printed as they come; a result that changes redraws on a terminal:
+
+```sh
+nq --follow 'it[level::text = "error"].{ts, msg}' app.ndjson
+nq --follow 'group(it.{level: level::text}, by: {level}).{level, n: count(value)}' app.ndjson
+```
+
+A database, by logical replication; the changes go to a second process, which queries the value they make:
+
+```sh
+nq --follow 'customers.{id, name, spent: sum(orders.total)}' postgres://localhost/shop -t changes \
+  | ssh other nq --follow 'it[spent > 500]' changes:-
+```
+
+What it will cost, asked before it runs:
+
+```console
+$ nq explain --follow 'sort(it, by: desc(ts::int))[:10].msg' app.ndjson
+gives    rows that come, change and go
+keeps    bounded: 10 entries  the slice, for [:10]
+follows  it as rows are appended; no rows are kept
+```
+
+Views, in `nq.yaml`, kept by `nq run`. This is the demo (`examples/streaming/live`), over a Postgres and a Kafka topic at once:
+
+```yaml
+sources:
+  shop: {package: postgres, location: "postgres://localhost/shop", slot: nq_live}
+  clicks:
+    location: kafka://localhost:9092/clicks
+    type: "struct(id: int, user: int, page: text, at: timestamp)"
+    event_time: at        # when a row happened
+    lateness: 1m          # how far behind the newest it may be
+    unique: id            # a record sent twice counts once
+links:
+  shop.customers.clicks: {to: clicks, on: {id: user}}
+queries:
+  live: |
+    shop.customers.{id, name,
+      spent: sum(orders.total),
+      orders: orders.{id, total, status},
+      visits: count(clicks),
+      last_pages: sort(clicks, by: desc(at))[:3].page}
+views:
+  live: {to: {location: "kafka://localhost:9092/live", format: changes}}
+state: .nq/state
+```
+
+A second `nq run` reads that topic and keeps a SQLite table and a file of alerts. Both are killed at random moments while a writer
+goes on; at the end both hold what a single run gives.
+
+Windows, and rows given once. `final` needs no clock and no trigger, only the source's event time:
+
+```yaml
+queries:
+  per_window: |
+    group(clicks, by: {user, start: truncate(ts, "5 minutes")})
+      .{user, start, n: count(value), revenue: sum(value.price)}
+views:
+  per_window: {to: out.ndjson, final: true}
+```
+
+A query that can never give a final row is refused before it runs:
+
+```console
+$ nq --follow --final 'group(it.{level: level::text}, by: {level}).{level, n: count(value)}' app.ndjson
+error: no row of this result is ever final: 'it' has no event time, so that nothing says when no more of its rows come: give it event_time and lateness
+
+1 | group(it.{level: level::text}, by: {level}).{level, n: count(value)}
+  |       ^^
+```
+
+Where a number comes from:
+
+```console
+$ nq why customer_docs '[0].lifetime_value'
+71.4   lifetime_value: customer_docs
+made of
+  orders  2 rows
+          0  {"id":11,"customer_id":1,"status":"shipped"}
+          2  {"id":13,"customer_id":1,"status":"new"}
+  items   4 rows  price, qty, sku
+          …
+chosen by
+  customers  id
+  orders     customer_id, id
+  items      order_id
+```
+
+Seven problems of the kind stream processors are sold for (clicks per window, top pages, sessions, shipping deadlines,
+payments at the rate of the moment, account takeover, a customer's document from CDC) are in
+[examples/streaming](examples/streaming/) with their data. The one thing they needed that NQL lacked was `sessions`. The pages: in the guide *Following*,
+*Views*, *Event time*, *Logs of changes*, *Kafka*; tutorials *A live log*, *A live shop*, *Stream problems*.
+
+## The ten questions
+
+**1. What is a change to each kind of value?** A primitive is set; a struct has changes per field; a list has entries by
+id: insert, remove, update, move. Nested lists nest. A link has none: it is not part of the value.
+A list without a key still has ids: the byte offset of a line, (partition, offset) of a record, and for
+a table without a primary key the row's values and a number among equals. Order is a **place** kept beside the id, a string of bytes
+that sorts as the values do, so `sort` gives places and no index ever shifts. The laws (apply after apply is
+apply of the two composed; the inverse undoes; `diff` then `apply` gives the target) are property tests in `nql::change`.
+
+**2. How are changes stored compactly?** An append is its rows and nothing else: inside, columns (Arrow-like batches run through the
+single-run executor); on the wire, an `append` with the rows' ids left out where they follow. An update names a
+path and the new value. The columnar form is designed ([changes.md](streaming-research/changes.md), one table per list level) and **not built** for the wire.
+
+**3. How is lineage carried?** A change carries positions per source (offset, LSN, partition offsets) and the time of the commit. A restart reads
+on from them, a reader refuses a gap. Input rows are not carried: `nq why` finds them by the lookups the engine already makes (S20).
+
+**4. First-class or internal?** Internal, and a log of changes is a source (S7, and [both ways written out](#changes-in-queries)).
+
+**5. What goes over the wire?** A header with the type and a stream id, the value, then numbered changes. Debezium events and Postgres' `pgoutput` are
+read as sources; NQL's changes are richer (nested), so writing plain Debezium for a nested result means one message per top row.
+
+**6. Which queries stream?** All of them are right. What differs is what is kept and what is computed again, and `nq explain --follow` says so for each part. Not cheap yet:
+`recurse`, and functions with no rule of their own.
+
+**7. Time and completeness?** Event time, lateness, idleness and duplicates are facts of a source (S6). A window is a group key (S14): `truncate`,
+overlapping `windows`, `sessions`. The planner knows which functions never go backwards, so it works out by itself when a row is final. The clock is a source (S10).
+
+**8. How does the plan express it?** The same LQP and a second evaluator (S5). Per node: what its change is, what it keeps, what it looks up;
+the table is in [STREAMING_PLAN.md](STREAMING_PLAN.md#what-each-node-does).
+
+**9. Where does state live?** In memory, as persistent tables; with `state:`, in one SQLite file per view (S19). What is kept is one flat keyed list,
+so any package that keeps a keyed list can hold it. State is written before the output, with the output in it (S13), which is what makes
+restarts exact without a two-phase commit.
+
+**10. What must the package API gain?** Three traits. `Log` opens at a position and gives commits; `Commits` waits for the next and is told what is
+stored; `Replica` keeps a value: takes a change and positions, both or neither. A source adds `feed()` to its `Reader`; a place adds `keep()`.
+Authors give rows (insert, update, delete), never trees. Six packages do it: files of lines, `changes`, `kafka`, `postgres`, `sqlite`, `clock`.
 
 ## Decisions
 
-Each records what was open, the options, the choice and why, and what depends on it. None is
+The branch starts from `packages-spike` at c022035 and holds it up to 6df3e72. Each decision records what was open, the options, the choice and why, and what depends on it. None is
 the owner's yet.
 
 **S1. What a query over a changing input means.** Options: a stream of results with its own
@@ -115,3 +264,63 @@ imagined: a list of `{op, id, before, after}`, a row per element of `x` that cha
 | Change | Before | The spike | Why | What is lost |
 | --- | --- | --- | --- | --- |
 | **A sum of floats does not depend on order** | added left to right: `sum([1e16, 1.0, -1e16])` is `0.0` | the exact sum, rounded once: `1.0`, as Python's `math.fsum` | the same rows give the same sum in any order, in batches, in parallel, and after rows leave | a few more operations per float |
+
+One change of meaning, and additions to the library. None is syntax.
+
+| Addition | What it is for |
+| --- | --- |
+| `truncate(ts, "5 minutes")` | takes a multiple, so that a window of any length is a group key |
+| `windows(ts, "2 minutes", "1 minute")` | the starts of all windows that hold a time, for windows that overlap |
+| `sessions(xs, at: ts, gap: "30 minutes")` | rows of one visit, split at a pause |
+| `add(ts, "24 hours")` | a time and a duration, which bounds a join in time so that it can close |
+| **functions say whether they are monotone** | a fact of a declaration; it is what lets the planner find when a row is final |
+
+Two things to settle in the language, not done here. Both were met while writing joins:
+
+- **`payments.{id, n: count(rates[currency = currency])}` compares a rate's currency with itself.** Every payment gets all 21 rates and
+  nothing is said. What is meant is `payments.(p => {id: p.id, n: count(rates[currency = p.currency])})`, which gives 6, 1 and 1 for the first three.
+  Every join written as a filter is one forgotten `p.` away from this. My proposal: a comparison of a name with itself is an error.
+- **`xs.{…}[cond]` filters inside each row, not the list.** `(xs.{…})[cond]` is what is nearly always meant. NQL says so in an error where a
+  row is a struct, and it is still the first thing one writes.
+
+## Bugs found in existing code
+
+| Bug | State |
+| --- | --- |
+| Sorting by a Postgres enum, pushed to SQL, ordered by its text: `enum('small', 'large')` gave large, small | reported early; fixed in `packages-spike` |
+| Tables were not read in primary key order, though D29 says so | done here |
+| Text keys were ordered by the database's collation, not by code point as NQL's own `sort` | done here, `COLLATE "C"` |
+| A decimal sum failed when a running total overflowed though the sum fits; a float sum gave `inf` for `1e308 + 1e308 - 1e308` | gone with exact sums |
+| `type:` could not read some types `nq` prints, such as column names with spaces and Postgres enums | names are fixed here |
+| `rows_stream_from_a_thread` of nql-sqlite fails now and then: "database is locked" | open; 1 in 8 on the base commit |
+| `cargo clippy -p nql --no-default-features` does not build: `exec` uses `stdlib` | open |
+
+## Known gaps
+
+- **The first run over a table or a join goes row by row,** not through columns: only rows that come and need not be kept do.
+- **`recurse`** and functions without a rule are computed again whole for each touched row. Right, and as slow as a single run.
+- **Final rows** are given by the whole row: a nested `group` or `sort` inside a row that is still open waits with it.
+- **Kafka** over TLS and with Avro or a schema registry is untested; only a local broker was tried.
+- **A topic or file of changes grows without end.** Nothing rewrites it from a new whole value.
+- **Postgres** rejects a table keyed by a text over about 2.7 KB, its limit for an index.
+- A plain `--follow` of a query that looks back in time (`rates` before a payment) keeps those rows for good; `--final` drops them.
+- Compressed CSV and JSON files are read once, not followed.
+- No columnar form on the wire.
+
+## Before building this for real
+
+1. **One executor, not two.** The spike's second evaluator has a rule per node beside the executor's own code. The bulk path shows the way out:
+   rows that come are run by the executor itself, as columns, and the rule only merges what it gives. Extend that to matches and
+   tables with keys, and a rule shrinks to *how two results combine*. This is also where the speed is.
+2. **Make ids part of the plan.** Which node decides the ids of an alignment is worked out by the engine from the node's kind. It is a fact
+   of the plan, as cardinality is: put it on the alignment, and `lqp.md` can state it as an invariant.
+3. **Settle the package traits with a third party in mind.** `Log`, `Commits` and `Replica` grew by what each package needed
+   (`for_reader`, `open_keeping`, `holds`, `left`, `remembered`). Some of it is Postgres' slots leaking. Write one more source from
+   outside (MySQL's binlog, S3 listings) before freezing them.
+4. **Keep the oracle test, and port it first.** "Apply the output's change and get what a single run gives, at every node, for random changes" found
+   nearly every engine bug. The bugs it could not see were at the edges: positions, restarts, brokers. Those need the kill tests, and
+   the engine's guarantees should be written down as invariants beside them.
+5. **State behind the engine, not beside it.** State is loaded whole at start and all of it lives in memory. The tables are already
+   ordered by bytes, so one can sit on RocksDB or SQLite and read what a step touches. That is the step to views larger than memory.
+6. **Many views over one source.** Each view reads its own slot or consumer and keeps its own rows. One log read once, with shared tables, is what a
+   server would do. The plan already names equal parts; the sharing is not built.
