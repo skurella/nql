@@ -65,15 +65,16 @@ $ nq 'count(s.customers) + count(p.commits)' s=shop.db p=project
 19
 ```
 
-A stem wins over a field of the same name. In `orders.json`, `orders` is the
-whole document, and the field is `it.orders`:
+A stem never takes the place of a field. In `orders.json`, `orders` is the
+field, and the whole document is `it`:
 
 ```console
-$ nq 'it.orders.id' orders.json
+$ nq 'orders.id' orders.json
 ["A-1", "A-2", "A-3", "A-4"]
 ```
 
-`-` is standard input. With no input and no `nq.yaml`, what you pipe in is `it`:
+`-` is standard input. With no input, what you pipe in is `it`; it is read only where the
+query names what nothing else has:
 
 ```console
 $ echo '{"name": "Ada"}' | nq --no-config 'name'
@@ -152,7 +153,7 @@ products
   id             integer
   name           text
   category       text
-  price          numeric
+  price          numeric(8,2)
   order_items  → list(order_items)
 $ nq schema app.ndjson
 it, app: list(dynamic)
@@ -215,10 +216,10 @@ left to do in memory. `--full` shows the whole plan, with every type.
 
 ```console
 $ nq explain 'orders[status = "paid"].{id, total: sum(order_items.(quantity * product.price))}' shop.db
-read       orders: SELECT t."id" AS c0, t."status" AS c1 FROM "orders" AS t WHERE (((t."status" COLLATE BINARY = ?1)) OR typeof(t."status") NOT IN ('text', 'null'))
+read       orders: SELECT t."id" AS c0, t."status" AS c1 FROM "orders" AS t WHERE (((t."status" COLLATE BINARY = ?1)) OR nql_error_text(t."status")) ORDER BY t."id", t._rowid_
 filter     status = "paid"
-read       order_items of orders: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT k.ord AS nq_key, t."product_id" AS c0, t."quantity" AS c1 FROM k JOIN "order_items" AS t ON t."order_id" = k.k0
-read       product of order_items: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT k.ord AS nq_key, t."price" AS c0 FROM k JOIN "products" AS t ON t."id" = k.k0
+read       order_items of orders: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT k.ord AS nq_key, t."product_id" AS c0, t."quantity" AS c1 FROM k JOIN "order_items" AS t ON t."order_id" = k.k0 ORDER BY k.ord, t."order_id", t."product_id", t._rowid_
+read       product of order_items: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT k.ord AS nq_key, t."price" AS c0 FROM k JOIN "products" AS t ON t."id" = k.k0 ORDER BY k.ord, t."id", t._rowid_
 compute    quantity * product.price
 aggregate  sum(order_items.(quantity * product.price))
 ```

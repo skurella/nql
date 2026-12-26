@@ -83,7 +83,7 @@ For SQLite and Postgres, `table` names the table.
 
 ```console
 $ nq 'customers.{name, country}' shop.db -o 'copy.db?table=people'
-wrote 6 rows to copy.db
+wrote 6 rows to people in copy.db
 $ nq 'count(people)' copy.db
 6
 ```
@@ -98,9 +98,9 @@ $ nq 'count(people)' copy.db
 
 ```console
 $ nq 'customers.{name, country}' shop.db -o 'copy.db?table=people'
-error: writing table 'people' of copy.db: table "people" already exists in  CREATE TABLE "people" ("name" TEXT NOT NULL, "country" TEXT NOT NULL) at offset 14
+error: writing table 'people' of copy.db: it is there already; say copy.db?table=people&mode=append or copy.db?table=people&mode=replace
 $ nq 'customers.{name, country}' shop.db -o 'copy.db?table=people&mode=append'
-wrote 6 rows to copy.db
+wrote 6 rows to people in copy.db
 $ nq 'count(people)' copy.db
 12
 ```

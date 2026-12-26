@@ -80,7 +80,7 @@ After `.{…}` there is one value per element, so wrap it before filtering:
 
 ```console
 $ nq '(products.{name, gross: price * 1.2})[gross > 30]' shop.db
-[{"name": "Moka pot", "gross": 38.4}, {"name": "Hand grinder", "gross": 94.8}]
+[{"name": "Moka pot", "gross": 38.400}, {"name": "Hand grinder", "gross": 94.800}]
 ```
 
 ## Index
