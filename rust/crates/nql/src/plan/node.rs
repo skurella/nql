@@ -8,6 +8,7 @@ use crate::package::{LinkDef, Request};
 use crate::plan::catalog::Conversion;
 use crate::plan::dynamic::DynamicNode;
 use crate::plan::functions::{AggregateSignature, ScalarSignature};
+use crate::plan::lookup::Lookup;
 use crate::plan::ops::{check_apply, Operation};
 use crate::plan::slots::slots;
 use crate::types::alignments::{alignments_of, first_lists, with_fresh_first_lists};
@@ -135,6 +136,8 @@ pub enum NodeKind {
         cast_if: bool,
         depth: usize,
     },
+    /// The elements of one list, per row, whose fields equal the row's keys.
+    Lookup(Box<Lookup>),
     /// `value ?? fallback`.
     Coalesce { value: NodeId, fallback: NodeId },
     /// `has_value(operand)`.
@@ -293,6 +296,12 @@ fn check_node(plan: &Plan, kind: &NodeKind, output_type: &NqlType) {
         NodeKind::GroupBy { input, key } => check_group_by(plan, output_type, *input, *key),
         NodeKind::Flatten { input } => check_flatten(plan, output_type, *input),
         NodeKind::Scan { .. } => {}
+        NodeKind::Lookup(lookup) => {
+            assert!(
+                list_depth(output_type) == lookup.context + 1,
+                "LookupNode gives one list per row"
+            );
+        }
         NodeKind::Link {
             producer,
             link,

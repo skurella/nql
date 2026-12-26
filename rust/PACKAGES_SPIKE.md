@@ -1,15 +1,52 @@
 # Packages spike
 
-The report of the packages spike: what was built, the numbered decisions for
-the owner to confirm, and what was found. The design is
-[PACKAGES_PLAN.md](PACKAGES_PLAN.md). The branch starts from the Rust spike
-([SPIKE.md](SPIKE.md)) and merges `explicit-casts` (763f9c6), and with it
-`main` at 421bec8.
+The report of the packages spike. The design is [PACKAGES_PLAN.md](PACKAGES_PLAN.md) with
+[PACKAGES_LANGUAGE.md](PACKAGES_LANGUAGE.md) and [PACKAGES_NQ.md](PACKAGES_NQ.md); how to write a
+package is in [PACKAGE_AUTHORS.md](PACKAGE_AUTHORS.md) and the tutorial
+[Write a package](guide/tutorials/write-a-package.md). The branch starts from the Rust spike
+([SPIKE.md](SPIKE.md)) and merges `explicit-casts` (763f9c6), and with it `main` at 421bec8.
+
+## In short
+
+- **`nq` queries a git repository, SQLite, Postgres, JSON, NDJSON, CSV, Parquet, Arrow and the file
+  system,** several in one query, and writes to all of them but git and the file system. Relations are
+  fields: no query needs a join that a foreign key already describes.
+- **The package API is one interface for data, `Reader`: given keys, give rows.** A type's links
+  (`commit.parents`, `orders.customer`) are readers too, read only where a query names them and for all
+  rows at once. A package for a new source is one file ([`nql-fs`](crates/nql-fs/src/lib.rs)).
+- **Types say what they hold and how it is stored,** and conversions between packages follow. No package
+  knows another, and `numeric` to `u64` has to be written.
+- **The same API serves the later goals:** pushdown to SQL is built and tested against evaluation in
+  memory; DataFusion fits behind it unchanged; files stream; psql and psycopg can send NQL to
+  `nq serve`.
+- **The language needed changes,** most of all that filters and aggregates skip null. They are listed
+  under [Recommended language changes](#recommended-language-changes).
+
+## A tour
+
+From `rust/`, `cargo build --release -p nq` and put `target/release` in `PATH`; then, in
+`rust/examples`, `./make-project.sh` and `sqlite3 shop.db < shop.sql`.
+
+```sh
+nq 'commits[:5].{short, summary, files: count(changes)}' ../..
+nq 'sort(group(flatten(commits.changes), by: {path}, into: {n: count(it)}), by: desc(n))[:10]' ../.. -t table
+nq schema shop.db
+nq 'customers.{name, spent: sum(flatten(orders.order_items.(quantity * product.price)))}' shop.db
+nq explain 'orders[status = "paid"].{id, who: customer.name}' shop.db
+nq 'it[level::text = "error"].{ts, msg}' app.ndjson
+nq 'group(it, by: {region}, into: {units: sum(units)})' sales.parquet -o by_region.csv
+nq 'recurse(it, f => f.entries)[extension = "rs"].path' fs:../crates/nq
+nq 'releases'                                       # a query named in nq.yaml, over git and JSON
+nq serve shop.db --listen 127.0.0.1:5433 &          # then: psql -h localhost -p 5433 -c 'customers.{name}'
+```
+
+The Docs and Tutorials pages of the site (`rust/guide/`) go through all of it; a test runs every
+example.
 
 ## Decisions
 
-Each records what was open, the options, the choice and why, and what depends
-on it. None is the owner's yet.
+For the owner to confirm, one by one. Each records what was open, the options, the choice and
+why. Only D12 is the owner's own.
 
 **D1. How a package gives data.** Options: a table scan API with a method per
 operator (DataFusion, Trino); a lazy value per row (an object that loads its
@@ -193,10 +230,10 @@ build, on a loaded 4-core machine, so ranges:
 
 | Query | NQL in memory | NQL with DataFusion | DataFusion alone | duckdb alone |
 | --- | --- | --- | --- | --- |
-| `sum` | 1.4–1.7 s | 27–35 ms | 10–20 ms | 17–26 ms |
-| a filtered `count` | 2.6–3.1 s | 20–30 ms | 11–31 ms | 27–45 ms |
+| `sum` | 1.4–1.7 s | 10–35 ms | 10–20 ms | 17–26 ms |
+| a filtered `count` | 2.6–3.1 s | 10–30 ms | 11–31 ms | 27–45 ms |
 | two filtered columns, 45k rows | 2.3–2.9 s | 120–305 ms | 69–190 ms | 127–160 ms |
-| top 10, asked of the reader directly | 14–21 s | 134–185 ms | 62–222 ms | 107–139 ms |
+| top 10 | 14–21 s | 92 ms (one run) | 62–222 ms | 107–139 ms |
 | `group` with aggregates, written by hand as one subplan | 5.5–6.5 s | 133–228 ms | | |
 
 616 generated and hand-written queries equal the in-memory results. Getting there took work that a

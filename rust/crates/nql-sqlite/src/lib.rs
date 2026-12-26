@@ -1,5 +1,6 @@
 //! SQLite files as sources and as places to write to, over `rusqlite`.
 
+mod functions;
 mod read;
 mod types;
 mod write;

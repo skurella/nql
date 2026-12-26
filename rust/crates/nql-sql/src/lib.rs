@@ -11,7 +11,7 @@ mod reader;
 mod schema;
 mod write;
 
-pub use json::json_text;
+pub use json::{json_text, json_value};
 pub use query::{Dialect, Parameter, Statement};
 pub use reader::{database, Connection, Rows};
 pub use schema::{link_names, Column, ForeignKey, LinkName, Schema, SqlColumn, SqlKind, Table};

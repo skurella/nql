@@ -5,7 +5,6 @@ use std::error::Error;
 use nql::package::prelude::*;
 use nql::types::decimal::Decimal;
 use nql::types::time::Timestamp;
-use nql::types::value::Object;
 use postgres::types::{FromSql, Kind, Type};
 
 /// The bytes of a column of any type; None for null.
@@ -67,7 +66,7 @@ fn error(message: impl Into<String>) -> Value {
 fn text(raw: &[u8]) -> Value {
     match std::str::from_utf8(raw) {
         Ok(text) => Value::Text(text.into()),
-        Err(_) => error("a text that is not UTF-8"),
+        Err(_) => error("a text that is not UTF-8 is not a text"),
     }
 }
 
@@ -103,15 +102,15 @@ pub fn decode(ty: &Type, raw: Option<&[u8]>) -> Value {
         Type::NUMERIC => numeric(raw),
         Type::BYTEA => Value::Bytes(raw.into()),
         Type::DATE => match bytes.int4() {
-            i32::MAX => error("the date infinity"),
-            i32::MIN => error("the date -infinity"),
+            i32::MAX => error("infinity is not a date"),
+            i32::MIN => error("-infinity is not a date"),
             days => days
                 .checked_add(EPOCH_DAYS)
-                .map_or_else(|| error("a date out of range"), Value::Date),
+                .map_or_else(|| error("a date out of range is not a date"), Value::Date),
         },
         Type::TIMESTAMP | Type::TIMESTAMPTZ => match i64::from_be_bytes(bytes.array()) {
-            i64::MAX => error("the timestamp infinity"),
-            i64::MIN => error("the timestamp -infinity"),
+            i64::MAX => error("infinity is not a timestamp"),
+            i64::MIN => error("-infinity is not a timestamp"),
             micros => {
                 let mut t = Timestamp::from_micros(micros);
                 t.secs += EPOCH_SECONDS;
@@ -146,7 +145,7 @@ fn array(item: &Type, raw: &[u8]) -> Value {
             let items = (0..length).map(|_| decode(item, bytes.field()));
             Value::List(items.collect())
         }
-        n => error(format!("an array of {n} dimensions")),
+        n => error(format!("an array of {n} dimensions is not a list")),
     }
 }
 
@@ -159,9 +158,9 @@ fn numeric(raw: &[u8]) -> Value {
     let scale = bytes.int2() as u16 as usize;
     match sign {
         0 | 0x4000 => {}
-        0xC000 => return error("the numeric NaN"),
-        0xD000 => return error("the numeric Infinity"),
-        _ => return error("the numeric -Infinity"),
+        0xC000 => return error("NaN is not a numeric"),
+        0xD000 => return error("Infinity is not a numeric"),
+        _ => return error("-Infinity is not a numeric"),
     }
     let digits: Vec<i16> = (0..count).map(|_| bytes.int2()).collect();
     let digit = |i: i32| {
@@ -171,7 +170,7 @@ fn numeric(raw: &[u8]) -> Value {
             .copied()
             .unwrap_or(0)
     };
-    let too_long = || error("a numeric of more than 38 digits");
+    let too_long = || error("a number of more than 38 digits is not a numeric");
     if weight > 10 || scale > 38 {
         return too_long();
     }
@@ -197,28 +196,5 @@ fn numeric(raw: &[u8]) -> Value {
 }
 
 fn json(raw: &[u8]) -> Value {
-    match serde_json::from_slice(raw) {
-        Ok(value) => dynamic(value),
-        Err(e) => error(format!("JSON that cannot be read: {e}")),
-    }
-}
-
-fn dynamic(value: serde_json::Value) -> Value {
-    use serde_json::Value as Json;
-    match value {
-        Json::Null => Value::Null,
-        Json::Bool(b) => Value::Bool(b),
-        Json::Number(n) => match (n.as_i64(), n.as_u64(), n.as_f64()) {
-            (Some(n), _, _) => Value::Int(n),
-            (None, Some(n), _) => Value::Decimal(Decimal::from_i128(n.into())),
-            (None, None, Some(x)) => Value::Float(x),
-            _ => error(format!("the number {n}")),
-        },
-        Json::String(s) => Value::Text(s.into()),
-        Json::Array(items) => Value::List(items.into_iter().map(dynamic).collect()),
-        Json::Object(entries) => {
-            let pairs = entries.into_iter().map(|(k, v)| (k, dynamic(v)));
-            Value::Object(std::sync::Arc::new(Object::from_pairs(pairs)))
-        }
-    }
+    nql_sql::json_value(raw).unwrap_or_else(|e| error(format!("JSON that cannot be read: {e}")))
 }

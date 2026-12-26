@@ -9,6 +9,7 @@
 
 mod dynamic;
 mod json;
+mod lookup;
 mod ops;
 mod read;
 mod recurse;
@@ -216,6 +217,7 @@ impl<'a> Executor<'a> {
                 link,
                 request,
             } => self.link(plan.ty(*producer), child(*producer), link, request)?,
+            NodeKind::Lookup(lookup) => self.lookup(plan, id, lookup, values)?,
             NodeKind::Struct { fields } => {
                 let columns: Vec<&Value> = fields.iter().map(|(_, f)| child(*f)).collect();
                 apply_per_row(output_depth, &columns, false, &mut |row| {
@@ -509,6 +511,7 @@ fn kind_name(kind: &NodeKind) -> &'static str {
         NodeKind::Flatten { .. } => "FlattenNode",
         NodeKind::Scan { .. } => "ScanNode",
         NodeKind::Link { .. } => "LinkNode",
+        NodeKind::Lookup(_) => "LookupNode",
         NodeKind::Function { .. } => "FunctionNode",
         NodeKind::Aggregate { .. } => "AggregateNode",
         NodeKind::Cast { .. } => "CastNode",

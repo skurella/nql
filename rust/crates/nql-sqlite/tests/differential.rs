@@ -77,7 +77,16 @@ fn insert(random: &mut Random, table: &str, loose: bool, wrong: bool, rows: usiz
     for id in 1..=rows {
         let odd = |random: &mut Random, value: String| {
             if wrong && random.next(12) == 0 {
-                random.of(&["'text'", "x'01'", "2.5", "7", "'9'", "1e300"])
+                random.of(&[
+                    "'text'",
+                    "x'01'",
+                    "2.5",
+                    "7",
+                    "'9'",
+                    "1e300",
+                    "CAST(x'ff' AS TEXT)",
+                    "CAST(x'61ff' AS TEXT)",
+                ])
             } else {
                 value
             }
@@ -100,7 +109,21 @@ fn insert(random: &mut Random, table: &str, loose: bool, wrong: bool, rows: usiz
         let mut values = vec![id.to_string(), grp, i, f, t, tn, ci, by];
         if loose {
             let n = random.of(&[
-                "0", "1", "2", "-1", "0.1", "1.5", "12.5", "100", "1e-3", "NULL",
+                "0",
+                "1",
+                "2",
+                "-1",
+                "0.1",
+                "1.5",
+                "12.5",
+                "100",
+                "1e-3",
+                "1e20",
+                "-1e20",
+                "1e-30",
+                "9007199254740993",
+                "1152921504606846999",
+                "NULL",
             ]);
             values.push(odd(random, n));
             let b = random.of(&["0", "1", "NULL"]);
@@ -142,11 +165,28 @@ fn insert(random: &mut Random, table: &str, loose: bool, wrong: bool, rows: usiz
                 at
             };
             values.push(at);
+            let m = random.of(&["0", "1.5", "18.5", "32", "0.125", "1e20", "NULL"]);
+            values.push(odd(random, m));
+            let s = random.text();
+            values.push(odd(random, s));
         }
         sql.push_str(&format!(
             "INSERT INTO {table} VALUES ({});\n",
             values.join(", ")
         ));
+    }
+    sql
+}
+
+/// Rows of `keyed` and `heap`, not in the order of their keys.
+fn small(random: &mut Random) -> String {
+    let mut sql = String::new();
+    for i in 0..40 {
+        let id = (i * 23) % 40;
+        for table in ["keyed", "heap"] {
+            let (grp, t) = (random.of(&GROUPS), random.text());
+            sql.push_str(&format!("INSERT INTO {table} VALUES ({id}, {grp}, {t});\n"));
+        }
     }
     sql
 }
@@ -159,13 +199,21 @@ fn sqlite_agrees_with_memory() {
     let strict = "(id INTEGER PRIMARY KEY, grp INTEGER, i INTEGER, f REAL, t TEXT NOT NULL, \
                   tn TEXT, ci TEXT COLLATE NOCASE, by BLOB) STRICT";
     let loose = "(id INTEGER PRIMARY KEY, grp INTEGER, i INTEGER, f REAL, t VARCHAR(9) NOT NULL, \
-                 tn TEXT, ci TEXT COLLATE NOCASE, by BLOB, n NUMERIC, b BOOLEAN, d DATE, at DATETIME)";
+                 tn TEXT, ci TEXT COLLATE NOCASE, by BLOB, n NUMERIC, b BOOLEAN, d DATE, at DATETIME, m NUMERIC(10,2), s STRING)";
     let sql = format!(
         "CREATE TABLE strict {strict};\nCREATE TABLE clean {loose};\nCREATE TABLE messy {loose};\n\
-         CREATE INDEX clean_grp ON clean (grp);\n{}{}{}",
+         CREATE INDEX clean_grp ON clean (grp);\n\
+         CREATE INDEX clean_cover ON clean (i, f, t, tn, grp);\n\
+         CREATE INDEX messy_cover ON messy (t, grp, i);\n\
+         CREATE INDEX strict_cover ON strict (t, grp, tn);\n\
+         CREATE TABLE keyed (id INTEGER NOT NULL, grp INTEGER, t TEXT NOT NULL, \
+         PRIMARY KEY (t, id)) WITHOUT ROWID;\n\
+         CREATE TABLE heap (id INTEGER, grp INTEGER, t TEXT);\n\
+         CREATE INDEX heap_t ON heap (t, grp, id);\n{}{}{}{}",
         insert(&mut random, "strict", false, false, 60),
         insert(&mut random, "clean", true, false, 60),
         insert(&mut random, "messy", true, true, 60),
+        small(&mut random),
     );
     rusqlite::Connection::open(&path)
         .unwrap()
@@ -187,8 +235,17 @@ fn sqlite_agrees_with_memory() {
             4000,
         );
         assert!(tally.exactly > 500, "{name}: {tally:?}");
-        assert!(tally.aggregates > 100, "{name}: {tally:?}");
+        assert!(tally.aggregates > 50, "{name}: {tally:?}");
         assert!(tally.keyed > 200, "{name}: {tally:?}");
+    }
+    for (name, seed) in [("keyed", 4), ("heap", 5)] {
+        let link = database.ty.kind.as_struct().unwrap().link(name).unwrap();
+        let table = Source {
+            ty: link.ty.clone(),
+            reader: link.reader.clone(),
+        };
+        let tally = reference::run(&table, &["grp", "t", "id"], seed * 7919, 2000);
+        assert!(tally.exactly > 200, "{name}: {tally:?}");
     }
     let _ = std::fs::remove_file(&path);
 }

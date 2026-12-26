@@ -48,6 +48,11 @@ pub fn slots(kind: &NodeKind) -> Vec<Slot> {
                 child: *child,
             })
             .collect(),
+        NodeKind::Lookup(lookup) => lookup
+            .children()
+            .into_iter()
+            .map(|(attribute, child)| slot(attribute, child))
+            .collect(),
         NodeKind::FieldAccess { producer, .. } | NodeKind::Link { producer, .. } => {
             vec![slot("producer", *producer)]
         }

@@ -1,0 +1,321 @@
+---
+title: The package API
+summary: How a file format, a database or your own program gives data to NQL.
+order: 40
+section: Packages
+rust-crate: nql-fs
+---
+
+# The package API
+
+A package teaches NQL to read or write something. Here is a whole one, a list of
+numbers:
+
+```rust
+use nql::package::prelude::*;
+use nql::session::Session;
+
+struct Numbers;
+
+impl Reader for Numbers {
+    fn read(&self, _keys: &[Key], _request: &Request, _run: &Run) -> Result<Batches> {
+        Ok(Batches::of_rows((1..=5).map(Value::Int).collect()))
+    }
+
+    fn describe(&self, _request: &Request) -> String {
+        "the numbers 1 to 5".to_string()
+    }
+}
+
+fn main() -> std::result::Result<(), nql::session::Error> {
+    let mut session = Session::new();
+    let ty = list(primitive(&PrimitiveType::new("int")));
+    session.bind("numbers", Source::new(ty, Numbers));
+    let sum = session.prepare("sum(numbers[it % 2 = 1])")?.run()?;
+    assert_eq!(sum, Value::Int(9));
+    Ok(())
+}
+```
+
+A **source** is a type and a **reader**. NQL checks the query against the type,
+then asks the reader for rows. The rest of the language is NQL's job.
+
+[Write a package](../tutorials/write-a-package.md) builds a complete one.
+
+## Package and instance
+
+A `Package` is the kind of thing: `sqlite`. There is one per program. It names
+its types and options, and makes instances: a `Source` for one database file, a
+`Writer` for one output file.
+
+```rust ignore
+pub trait Package: Send + Sync {
+    fn manifest(&self) -> Manifest;
+    fn types(&self) -> Vec<PrimitiveType>;
+    fn type_named(&self, text: &str) -> Option<PrimitiveType>;
+    fn recognizes(&self, _location: &str) -> bool;
+    fn open(&self, _options: Options, _context: &Context) -> Result<Source>;
+    fn create(&self, _options: Options) -> Result<Box<dyn Writer>>;
+}
+
+pub struct Source {
+    pub ty: NqlType,
+    pub reader: Arc<dyn Reader>,
+}
+```
+
+All but `manifest` have a default. `open` reads only what the type needs: a
+schema, a header. `Options` are what a user gave, and `parse` reads them into your
+own struct.
+
+A session holds them:
+
+| Method | Does |
+| --- | --- |
+| `Session::new().with(package)` | adds a package |
+| `open(name, package, options)` | opens a source by package name |
+| `open_location(name, location, options)` | picks the package by scheme, extension or `recognizes` |
+| `bind(name, source)` | names a source you made |
+| `relate(from, name, to, on)` | declares a link between sources |
+| `define(name, query)` | names a query |
+| `prepare(query)` | types and plans: `ty()`, `explain()`, `run()`, `write_to()` |
+
+`nq` is such a session, with the packages of the repository.
+
+A package cannot add functions yet. Queries call the standard ones.
+
+## One Reader
+
+```rust ignore
+pub trait Reader: Send + Sync {
+    fn read(&self, keys: &[Key], request: &Request, run: &Run) -> Result<Batches>;
+    fn accept(&self, _request: &Request) -> Accept;
+    fn describe(&self, request: &Request) -> String;
+}
+
+pub type Key = Vec<Value>;
+```
+
+`read` gives the rows **of each key**. A source is read with one empty key. A
+link is read with the values of some fields of its row. There is nothing else to
+implement, for a file, a database or a function of your program.
+
+Rows come in **batches**, an iterator, so a reader of a large file holds one at a
+time. A row carries the index of its key. A `Run` says whether the query was
+cancelled, and identifies it, so that a database reader can give all its reads
+one snapshot.
+
+## Keys and links
+
+A **link** is a field of a record that is read only where a query names it. It has
+a type, the fields that make its key, and a reader.
+
+```rust
+use nql::package::prelude::*;
+use nql::session::Session;
+
+/// For each number given as a key, its divisors.
+struct Divisors;
+
+impl Reader for Divisors {
+    fn read(&self, keys: &[Key], _request: &Request, _run: &Run) -> Result<Batches> {
+        let mut rows = Vec::new();
+        for (index, key) in keys.iter().enumerate() {
+            let [Value::Int(n)] = key.as_slice() else {
+                return Err(PackageError::new("not a number"));
+            };
+            let divisors = (1..=*n).filter(|d| n % d == 0);
+            rows.extend(divisors.map(|d| (index, Value::Int(d))));
+        }
+        Ok(Batches::keyed(rows))
+    }
+
+    fn describe(&self, _request: &Request) -> String {
+        "divisors".to_string()
+    }
+}
+
+fn main() -> std::result::Result<(), nql::session::Error> {
+    let int = primitive(&PrimitiveType::new("int"));
+    let number = record("number", vec![field("n", int.clone())]);
+    number.link("divisors", list(int), &["n"], Divisors);
+
+    let rows = [6, 6, 7].map(|n| Value::Struct(vec![Value::Int(n)]));
+    let mut session = Session::new();
+    let ty = list(number.ty());
+    session.bind("numbers", Source::value(ty, Value::List(rows.to_vec())));
+    let counts = session.prepare("numbers.(count(divisors))")?.run()?;
+    assert_eq!(counts, Value::List([4, 4, 2].map(Value::Int).to_vec()));
+    Ok(())
+}
+```
+
+`divisors` was asked for keys 6 and 7, once each, in one call. A row's struct
+holds its stored fields only, not its links.
+
+The type of a link says how many rows each key gives: `list(T)` any number, `T?`
+none or one, `T` one. A link may lead back to its own record, so
+`parents` of a commit is a link. `*` and the output of a query leave links out.
+
+A link need not be code of yours. `session.relate` (or `links` in
+[`nq.yaml`](config.md#links)) pairs the fields of two sources, of any packages.
+The session reads the target and matches the rows, or, where the target's reader
+accepts `by`, asks it for just those keys.
+
+## Bulk reads
+
+The executor works on all rows at once, so a link is one read per query step, not
+one per row. A database answers it with one query:
+
+```console
+$ nq explain 'customers.{name, n: count(orders)}' shop.db
+read  customers: SELECT t."id" AS c0, t."name" AS c1 FROM "customers" AS t
+read  orders of customers: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT nq_key, count(*) FROM (SELECT k.ord AS nq_key FROM k JOIN "orders" AS t ON t."customer_id" = k.k0) AS q GROUP BY nq_key
+```
+
+Two SQL statements for six customers, not seven.
+
+## Requests and accept
+
+A query that filters, sorts or counts could be answered with fewer rows. Before
+running, NQL offers each read a `Request`, and the reader says how much of it it
+does itself.
+
+```rust ignore
+pub struct Request {
+    pub by: Vec<String>,
+    pub filter: Vec<RowExpr>,
+    pub order: Vec<(RowExpr, Direction)>,
+    pub limit: Option<Limit>,
+    pub aggregate: Option<Vec<Aggregation>>,
+    pub fields: Option<Vec<String>>,
+}
+
+pub enum Accept {
+    No,
+    AtLeast,
+    Exactly,
+}
+```
+
+| Answer | Meaning |
+| --- | --- |
+| `No` | NQL does it |
+| `AtLeast` | you get at least those rows; NQL filters them again |
+| `Exactly` | the same result as NQL would give; it leaves the plan |
+
+The request is for each key by itself: a limit of 2 is two rows per key.
+`fields` are those the query uses; the others may be null.
+
+`Exactly` means just what NQL would give on the whole rows: a filter drops a row
+whose condition is null, order is NQL's (nulls last ascending, text by code
+point), and an error value stays an error. The verdict is for the whole request.
+`AtLeast` is only for a filter: with an order, a limit or an aggregate in the
+request, answer `No` instead. If you cannot promise, answer `No`, and the query
+still works. `RowExpr` is a field, a literal or a call, with NQL's function
+names.
+
+Only rows that are structs are offered anything. `run.state(key, init)` keeps
+something for one run of a query, such as the transaction all reads of a
+database see.
+
+```rust
+use nql::package::prelude::*;
+use nql::session::Session;
+
+struct Naturals;
+
+impl Reader for Naturals {
+    fn read(&self, _keys: &[Key], request: &Request, _run: &Run) -> Result<Batches> {
+        let take = request.limit.and_then(|l| l.take).unwrap_or(1000);
+        let skip = request.limit.map_or(0, |l| l.skip);
+        let row = |n| Value::Struct(vec![Value::Int(n as i64)]);
+        let rows = (skip..skip + take).map(row);
+        Ok(Batches::of_rows(rows.collect()))
+    }
+
+    fn accept(&self, request: &Request) -> Accept {
+        let only_limit = request.filter.is_empty()
+            && request.order.is_empty()
+            && request.aggregate.is_none();
+        match only_limit {
+            true => Accept::Exactly,
+            false => Accept::No,
+        }
+    }
+
+    fn describe(&self, request: &Request) -> String {
+        format!("naturals, {:?}", request.limit)
+    }
+}
+
+fn main() -> std::result::Result<(), nql::session::Error> {
+    let mut session = Session::new();
+    let n = field("n", primitive(&PrimitiveType::new("int")));
+    let ty = list(record("natural", vec![n]).ty());
+    session.bind("naturals", Source::new(ty, Naturals));
+    let query = session.prepare("naturals[2:5].n")?;
+    assert!(query.explain().contains("take: Some(3)"));
+    assert_eq!(query.run()?, Value::List([2, 3, 4].map(Value::Int).to_vec()));
+    Ok(())
+}
+```
+
+## Writers
+
+A writer takes a query's result. It is told the type first, so it can refuse, as
+CSV refuses a nested list, before anything runs. Then batches of rows, then
+`finish`, or `abort` when the query failed.
+
+```rust ignore
+pub trait Writer {
+    fn begin(&mut self, ty: &NqlType) -> Result<()>;
+    fn write(&mut self, rows: Vec<Value>) -> Result<()>;
+    fn finish(&mut self) -> Result<Written>;
+    fn abort(&mut self);
+}
+```
+
+```rust
+use nql::package::prelude::*;
+use nql::session::Session;
+
+#[derive(Default)]
+struct Count(u64);
+
+impl Writer for Count {
+    fn begin(&mut self, _ty: &NqlType) -> Result<()> {
+        Ok(())
+    }
+
+    fn write(&mut self, rows: Vec<Value>) -> Result<()> {
+        self.0 += rows.len() as u64;
+        Ok(())
+    }
+
+    fn finish(&mut self) -> Result<Written> {
+        Ok(Written { rows: self.0, to: None })
+    }
+}
+
+fn main() -> std::result::Result<(), nql::session::Error> {
+    let query = Session::new().prepare("[1, 2, 3][it > 1]")?;
+    assert_eq!(query.write_to(&mut Count::default())?.rows, 2);
+    Ok(())
+}
+```
+
+A file writer writes through `AtomicFile`, so that a failed query leaves no half
+file.
+
+## Errors
+
+| | Ends the query? | For |
+| --- | --- | --- |
+| `Err(PackageError)` | yes | a missing file, a broken line, a refused connection |
+| `Value::Error("…")` in a row | only if the result needs it | one value its type cannot hold |
+
+## Test your package
+
+`nql::package::testing` has `read` and `follow`. They call your reader the way
+NQL does and check every value against its type.
