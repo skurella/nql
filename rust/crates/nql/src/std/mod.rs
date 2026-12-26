@@ -10,7 +10,8 @@ pub mod list_functions;
 pub mod numbers;
 pub mod operators;
 pub mod recurse;
-pub mod sort;
+pub mod sessions;
+mod sort;
 pub mod text;
 pub mod time_functions;
 pub mod types;
@@ -53,6 +54,7 @@ pub fn function_catalog() -> FunctionCatalog {
         catalog.insert(Arc::new(sort::DirectionFunction::new(descending)));
     }
     catalog.insert(Arc::new(sort::DistinctFunction::new()));
+    catalog.insert(Arc::new(sessions::SessionsFunction::new()));
     for all in [false, true] {
         catalog.insert(Arc::new(sort::UnionFunction::new(all)));
     }

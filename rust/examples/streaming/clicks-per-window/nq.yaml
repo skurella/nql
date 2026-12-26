@@ -1,0 +1,12 @@
+sources:
+  clicks:
+    path: clicks.ndjson
+    type: "struct(user: text, url: text, price: int, ts: timestamp)"
+    event_time: ts
+    lateness: 30s
+queries:
+  per_window: |
+    group(clicks, by: {user, start: truncate(ts, "5 minutes")})
+      .{user, start, n: count(value), revenue: sum(value.price)}
+views:
+  per_window: {to: out.ndjson}

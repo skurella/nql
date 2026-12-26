@@ -34,6 +34,9 @@ pub enum Operation {
     /// `windows(time, size, every)`: the starts of the windows that hold the
     /// time.
     Windows,
+    /// `sessions(xs, at:, gap:)`, arguments the list and each element's time;
+    /// the gap in seconds.
+    Sessions { gap: i64 },
 }
 
 /// What an operation's list of times says of one of its arguments: every
@@ -68,6 +71,7 @@ impl Operation {
             Operation::Union { all: false } => "union",
             Operation::Union { all: true } => "union_all",
             Operation::Windows => "windows",
+            Operation::Sessions { .. } => "sessions",
         }
     }
 }

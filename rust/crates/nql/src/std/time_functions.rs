@@ -98,7 +98,7 @@ fn window_of(value: &Value) -> Result<Length, String> {
 
 /// The length a time is moved by: a month has no one length, so that moving by
 /// months would not keep times in their order.
-fn duration_of(value: &Value) -> Result<i64, String> {
+pub(crate) fn duration_of(value: &Value) -> Result<i64, String> {
     match length_of(value)? {
         Length::Seconds(seconds) => Ok(seconds),
         Length::Months(_) => Err(format!(
