@@ -260,3 +260,32 @@ impl FromIndex for Value {
         }
     }
 }
+
+#[test]
+fn a_tuple_is_one_component_ordered_part_by_part() {
+    let part = |n: i64| Key::of_value(&Value::Int(n));
+    let tuples = [
+        Key::tuple(&[]),
+        Key::tuple(&[part(1)]),
+        Key::tuple(&[part(1), part(0)]),
+        Key::tuple(&[part(1), part(2)]),
+        Key::tuple(&[part(2)]),
+        Key::tuple(&[Key::tuple(&[part(2), part(1)]), part(0)]),
+    ];
+    assert!(tuples.windows(2).all(|pair| pair[0] < pair[1]));
+    for tuple in &tuples {
+        assert_eq!(tuple.len(), 1);
+        let joined = tuple.join(&part(7));
+        assert_eq!(joined.components(), vec![tuple.clone(), part(7)]);
+    }
+    assert_eq!(
+        tuples[3].decode(),
+        vec![Value::Struct(vec![Value::Int(1), Value::Int(2)])]
+    );
+    let descending = Key::ordered(&Value::Int(3), &Order::Value, true);
+    let tuple = Key::tuple(&[descending, part(4)]);
+    assert_eq!(
+        tuple.decode(),
+        vec![Value::Struct(vec![Value::Int(3), Value::Int(4)])]
+    );
+}

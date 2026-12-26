@@ -104,11 +104,14 @@ impl<'a> Reader<'a> {
     fn sequence(&mut self) -> Vec<Value> {
         let mut items = Vec::new();
         loop {
-            let tag = self.byte();
-            if tag == END {
+            // An item of a tuple may be descending where the tuple is not.
+            let outer = self.flip;
+            if self.bytes[self.position] ^ outer == END {
+                self.position += 1;
                 return items;
             }
-            items.push(self.value(tag));
+            items.push(self.component());
+            self.flip = outer;
         }
     }
 
