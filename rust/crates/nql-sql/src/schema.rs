@@ -88,6 +88,9 @@ pub struct SqlColumn {
     /// True where the stored value is read as an error value; None where no
     /// stored value is.
     pub wrong: Option<String>,
+    /// Whether `wrong` is true of nothing else: an aggregate, which says that
+    /// there was an error value, needs it.
+    pub wrong_is_exact: bool,
 }
 
 impl SqlColumn {
@@ -101,6 +104,7 @@ impl SqlColumn {
             key: None,
             null_test: false,
             wrong: None,
+            wrong_is_exact: true,
         }
     }
 
@@ -114,6 +118,7 @@ impl SqlColumn {
             key: Some(("{}".to_string(), key.to_string())),
             null_test: true,
             wrong: None,
+            wrong_is_exact: true,
         }
     }
 }

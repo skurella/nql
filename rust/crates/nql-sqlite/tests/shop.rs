@@ -328,3 +328,41 @@ fn a_run_sees_one_snapshot() {
     assert_eq!(count(&run), 0);
     assert_eq!(count(&Run::new()), 1);
 }
+
+#[test]
+fn booleans_dates_and_datetimes() {
+    let path = file(
+        "times",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, b BOOLEAN, d DATE, at DATETIME);
+         INSERT INTO t VALUES (1, 1, '2024-02-29', '2024-02-29 13:00:00');
+         INSERT INTO t VALUES (2, 0, '2024-03-01', '2024-02-29T13:00:00.5Z');
+         INSERT INTO t VALUES (3, 2, 2460000.5, 1700000000);
+         INSERT INTO t VALUES (4, 'yes', 'soon', '2024-02-30 10:00:00');",
+    );
+    let database = open(&path);
+    let rows = read(&table(&database, "t")).unwrap();
+    let cell = |row: usize, column: usize| {
+        let Value::Struct(values) = &rows[row] else {
+            panic!("a struct")
+        };
+        values[column].clone()
+    };
+    assert_eq!(cell(0, 1), Value::Bool(true));
+    assert_eq!(cell(0, 2), Value::Date(19782));
+    assert!(matches!(cell(1, 3), Value::Timestamp(t) if t.nanos == 500_000_000));
+    let message = |row: usize, column: usize| match cell(row, column) {
+        Value::Error(message) => message.to_string(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(message(2, 1), "a bool column holds the integer 2");
+    assert_eq!(
+        message(2, 2),
+        "a sqlite.date column holds the real 2460000.5"
+    );
+    assert_eq!(
+        message(2, 3),
+        "a sqlite.datetime column holds the integer 1700000000"
+    );
+    assert_eq!(message(3, 2), "a sqlite.date column holds the text 'soon'");
+    assert!(message(3, 3).contains("'2024-02-30 10:00:00'"));
+}

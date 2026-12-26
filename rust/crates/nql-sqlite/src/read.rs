@@ -5,6 +5,8 @@ use std::sync::Mutex;
 
 use nql::package::prelude::*;
 use nql::types::decimal::Decimal;
+use nql::types::time::{parse_date, Timestamp};
+use nql::types::value::format_float;
 use nql_sql::{
     Column, Connection, Dialect, ForeignKey, Parameter, Schema, SqlColumn, SqlKind, Statement,
     Table,
@@ -208,11 +210,13 @@ fn column(ty: ColumnType, typed: bool, view: bool, utf8: bool) -> SqlColumn {
             },
             "INTEGER",
         ),
-        T::Boolean => SqlColumn::plain(SqlKind::Int { min: 0, max: 1 }, "INTEGER"),
+        T::Boolean => SqlColumn::plain(SqlKind::Bool, "INTEGER"),
         T::Real => SqlColumn::plain(SqlKind::Float, "REAL"),
         T::Numeric => SqlColumn::plain(SqlKind::Decimal { bounded: true }, "NUMERIC"),
         T::Blob => SqlColumn::plain(SqlKind::Bytes, "BLOB"),
-        T::Text | T::Date | T::Datetime => SqlColumn::plain(SqlKind::Text, "TEXT"),
+        T::Text => SqlColumn::plain(SqlKind::Text, "TEXT"),
+        T::Date => SqlColumn::plain(SqlKind::Date, "TEXT"),
+        T::Datetime => SqlColumn::plain(SqlKind::Timestamp { zoned: false }, "TEXT"),
         T::Any => {
             let mut sql = SqlColumn::read_only();
             sql.null_test = true;
@@ -221,23 +225,35 @@ fn column(ty: ColumnType, typed: bool, view: bool, utf8: bool) -> SqlColumn {
     };
     if matches!(sql.kind, SqlKind::Text) {
         // The column may declare another collation.
-        let operand = match ty {
-            // NUMERIC affinity would turn the text '2024' into a number; `+`
-            // takes the affinity away.
-            T::Date | T::Datetime => "+{} COLLATE BINARY",
-            _ => "{} COLLATE BINARY",
-        };
+        let operand = "{} COLLATE BINARY";
         sql.equality = Some(operand.to_string());
         // BINARY compares bytes, which in UTF-16 is not by code point.
         sql.order = utf8.then(|| operand.to_string());
         sql.key = Some((operand.to_string(), "TEXT".to_string()));
     }
+    // NUMERIC affinity would turn a text such as '2024' into a number; `+`
+    // takes the affinity away. Texts of a date are in time order, and those of
+    // a time once `T` and the space are one.
+    let operand = match ty {
+        T::Date => Some("+{} COLLATE BINARY"),
+        T::Datetime => Some("replace({}, 'T', ' ') COLLATE BINARY"),
+        _ => None,
+    };
+    if let Some(operand) = operand {
+        sql.equality = Some(operand.to_string());
+        sql.order = Some(operand.to_string());
+    }
+    // Datetimes written otherwise (a fraction, `Z`) are read, but compare as
+    // texts otherwise than as times: they are found as wrong values are.
+    sql.wrong_is_exact = ty != T::Datetime;
     // A float key is not equal to itself as NQL has it; a date's affinity
     // would match keys that its values do not equal.
     if view || matches!(ty, T::Real | T::Date | T::Datetime) {
         sql.key = None;
     }
-    if !typed {
+    if typed {
+        sql.wrong_is_exact = true;
+    } else {
         sql.wrong = Some(wrong(ty).to_string());
     }
     sql
@@ -256,21 +272,22 @@ fn wrong(ty: ColumnType) -> &'static str {
              OR {} <= -9007199254740992 OR ({} <> 0 AND {} < 1e-20 AND {} > -1e-20)"
         }
         T::Blob => "typeof({}) NOT IN ('blob', 'null')",
-        T::Text | T::Date | T::Datetime => "typeof({}) NOT IN ('text', 'null')",
+        T::Text => "typeof({}) NOT IN ('text', 'null')",
+        // `date` and `datetime` give back only what they were given in their
+        // own form, of a day that there is.
+        T::Date => "typeof({}) NOT IN ('text', 'null') OR date({}) IS NOT {}",
+        T::Datetime => {
+            "typeof({}) NOT IN ('text', 'null') OR datetime({}) IS NOT replace({}, 'T', ' ')"
+        }
         T::Any => "0",
     }
 }
 
 /// A stored value as its column's type holds it.
 fn value(value: ValueRef<'_>, ty: &PrimitiveType) -> Value {
-    let kind = match value {
-        ValueRef::Null => return Value::Null,
-        ValueRef::Integer(_) => "an integer",
-        ValueRef::Real(_) => "a real",
-        ValueRef::Text(_) => "a text",
-        ValueRef::Blob(_) => "a blob",
-    };
     let held = match (ty.domain(), value) {
+        (_, ValueRef::Null) => Some(Value::Null),
+        (Domain::Bool, ValueRef::Integer(n @ (0 | 1))) => Some(Value::Bool(n == 1)),
         (Domain::Integer { min, max }, ValueRef::Integer(n)) => {
             (*min..=*max).contains(&n.into()).then_some(Value::Int(n))
         }
@@ -278,23 +295,45 @@ fn value(value: ValueRef<'_>, ty: &PrimitiveType) -> Value {
         (Domain::Float { .. }, ValueRef::Integer(n)) => {
             (n as f64 as i128 == i128::from(n)).then_some(Value::Float(n as f64))
         }
-        (Domain::Text { .. }, ValueRef::Text(text)) => std::str::from_utf8(text)
-            .ok()
-            .map(|t| Value::Text(t.into())),
+        (Domain::Text { .. }, ValueRef::Text(text)) => utf8(text).map(|t| Value::Text(t.into())),
+        // `YYYY-MM-DD`, and nothing else.
+        (Domain::Date, ValueRef::Text(text)) => utf8(text)
+            .filter(|t| t.len() == 10 && !t.starts_with(['-', '+']))
+            .and_then(parse_date)
+            .map(Value::Date),
+        (Domain::Timestamp { .. }, ValueRef::Text(text)) => utf8(text)
+            .and_then(Timestamp::parse)
+            .map(|(t, _)| Value::Timestamp(t)),
         (Domain::Bytes { .. }, ValueRef::Blob(bytes)) => Some(Value::Bytes(bytes.into())),
         (Domain::Decimal { .. }, ValueRef::Integer(n)) => Some(Value::Decimal(n.into())),
         (Domain::Decimal { .. }, ValueRef::Real(x)) => Decimal::from_f64(x).map(Value::Decimal),
         (Domain::Dynamic, ValueRef::Integer(n)) => Some(Value::Int(n)),
         (Domain::Dynamic, ValueRef::Real(x)) => Some(Value::Float(x)),
-        (Domain::Dynamic, ValueRef::Text(text)) => std::str::from_utf8(text)
-            .ok()
-            .map(|t| Value::Text(t.into())),
+        (Domain::Dynamic, ValueRef::Text(text)) => utf8(text).map(|t| Value::Text(t.into())),
         (Domain::Dynamic, ValueRef::Blob(bytes)) => Some(Value::Bytes(bytes.into())),
         _ => None,
     };
     held.unwrap_or_else(|| {
-        Value::Error(format!("sqlite.{} column holds {kind} that it cannot", ty.name()).into())
+        let found = match value {
+            ValueRef::Null => "a null".to_string(),
+            ValueRef::Integer(n) => format!("the integer {n}"),
+            ValueRef::Real(x) => format!("the real {}", format_float(x)),
+            ValueRef::Text(text) => match utf8(text) {
+                Some(text) => {
+                    let start: String = text.chars().take(40).collect();
+                    format!("the text '{start}'")
+                }
+                None => "a text that is not UTF-8".to_string(),
+            },
+            ValueRef::Blob(bytes) => format!("a blob of {} bytes", bytes.len()),
+        };
+        let column = ty.qualified_name();
+        Value::Error(format!("a {column} column holds {found}").into())
     })
+}
+
+fn utf8(bytes: &[u8]) -> Option<&str> {
+    std::str::from_utf8(bytes).ok()
 }
 
 struct Sqlite {

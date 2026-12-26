@@ -136,6 +136,7 @@ fn with(kind: SqlKind, operand: &str, key: Option<(&str, &str)>) -> SqlColumn {
         key: key.map(|(operand, ty)| (operand.to_string(), ty.to_string())),
         null_test: true,
         wrong: None,
+        wrong_is_exact: true,
     }
 }
 
