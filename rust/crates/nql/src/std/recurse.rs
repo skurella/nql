@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use crate::error::{ErrorKind, NqlError};
+use crate::plan::derive::unified;
 use crate::plan::functions::{Call, Doc, Function, Parameter, PassedBy};
 use crate::plan::node::{NodeId, NodeKind};
 use crate::stdlib::text::is_int;
@@ -12,8 +13,8 @@ use crate::types::cardinality::{Alignment, Axis, Cardinality, Minted};
 use crate::types::element::Kind;
 use crate::types::syntax::type_syntax;
 use crate::types::ty::{
-    cardinality_of, common_type, element_kind, element_of, is_optional_at, list_depth,
-    same_type_with, strip, wrap, NqlType,
+    cardinality_of, element_kind, element_of, is_optional_at, list_depth, same_type_with, strip,
+    wrap, NqlType,
 };
 
 fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {
@@ -86,27 +87,46 @@ impl Function for RecurseFunction {
             ));
         }
         let is_list = list_depth(&start_type) > depth;
-        let element = present(strip(&start_type, list_depth(&start_type)));
+        // The lists inside an element are gathered level by level, so their
+        // alignments are the result's own.
+        let own = |ty: &NqlType| unified(std::slice::from_ref(ty), Minted::Rows).expect("one type");
+        let mut element = own(&present(strip(&start_type, list_depth(&start_type))));
+        let mut start = start;
 
-        // The step, built once per element of a level.
-        let frontier_type = level(&context, &element, false);
-        let frontier = call.add(NodeKind::Placeholder, frontier_type);
-        call.set_span(frontier, call.span());
-        let step = call.apply_expression("step", frontier)?;
-        let step_type = call.plan().ty(step).clone();
+        // The step, built once per element of a level. Where it gives a type
+        // the start's elements widen to, both take that type and the step is
+        // built again.
+        let mut widened = false;
+        let (frontier, step, step_type) = loop {
+            call.trial();
+            let frontier_type = level(&context, &element, false);
+            let frontier = call.add(NodeKind::Placeholder, frontier_type);
+            call.set_span(frontier, call.span());
+            let step = call.apply_expression("step", frontier)?;
+            let step_type = call.plan().ty(step).clone();
+            let given = present(strip(&step_type, list_depth(&step_type)));
+            let common = unified(&[element.clone(), given], Minted::Rows);
+            let wider = common.filter(|c| !same_type_with(c, &element, false, false));
+            let Some(wider) = wider.filter(|_| !widened) else {
+                break (frontier, step, step_type);
+            };
+            widened = true;
+            call.undo();
+            element = own(&present(&wider));
+        };
+        if widened {
+            start = call.coerce(start, &element, call.span());
+        }
         let given = present(strip(&step_type, list_depth(&step_type)));
-        let same_shape = list_depth(&step_type) <= depth + 2;
-        // What the step gives must do as an element: the same type, apart
-        // from a `?` the start's type has and the step's lacks.
-        let fits = same_type_with(&given, &element, true, true)
-            || common_type(&[element.clone(), given.clone()], Minted::Rows)
-                .is_some_and(|common| same_type_with(&common, &element, false, true));
-        if !same_shape {
+        if list_depth(&step_type) > depth + 2 {
             return Err(annotation_error(
                 "recurse's step gives an element or a list of them, not a list of lists",
                 call.span(),
             ));
         }
+        // What the step gives must do as an element.
+        let fits = unified(&[element.clone(), given.clone()], Minted::Rows)
+            .is_some_and(|common| same_type_with(&common, &element, false, false));
         if !fits {
             return Err(annotation_error(
                 format!(
@@ -117,13 +137,10 @@ impl Function for RecurseFunction {
                 call.span(),
             ));
         }
-        if !same_type_with(&given, &element, true, false) {
-            return Err(annotation_error(
-                "recurse's step gives elements whose lists are aligned differently from \
-                 start's",
-                call.span(),
-            ));
-        }
+        let step = match same_type_with(&given, &element, false, false) {
+            true => step,
+            false => call.coerce(step, &element, call.span()),
+        };
 
         // The key, built once per candidate element.
         let candidate_type = level(&context, &element, false);

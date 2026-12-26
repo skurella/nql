@@ -176,7 +176,8 @@ pub fn functions(session: &Session, name: Option<&str>, paint: Paint) -> Result<
         return Ok(out);
     };
     let Some(function) = all.get(name) else {
-        let names: Vec<String> = all.keys().cloned().collect();
+        let named = all.keys().filter(|n| !is_operator(n));
+        let names: Vec<String> = named.cloned().collect();
         return Err(Failure::wrong(format!(
             "no function '{name}'\nfunctions: {}",
             crate::report::list(name, &names)

@@ -215,6 +215,8 @@ changes without asking, to be listed here.
 | **Index and slice on `dynamic`** | not decided | `orders[0]` looks inside an array as other steps do | the first thing someone coming from jq types | nothing |
 | **A literal with a point is never an integer** | `n * 1.0` is a float | the same for every package's types | the type must not depend on the digits after the point | `quantity * 2.0` is a float where an integer could have held it |
 | **One order for each type** | `<` on numbers only | text, dates, bools and enums too, in the order `sort` uses | `min(orders.placed_at)`, `name < "M"` | nothing |
+| **A type name first in a cast's target** | a field hides the type: `{int: 1}.(2.0::int)` casts to the field, and `sales.(date::date)` with a column `date` fails (`casts.md`) | standard types, package namespaces and aliases resolve first, then the scope | tables have columns called `date`, `text` and `timestamp` everywhere | a field or binder cannot name the target of a cast when a type has its name |
+| **One common type for the reference's types too** | `[1, 2.5]` is an annotation error | `list(float)`, as `1 + 2.5` is a float; structs field by field, for `??`, `union` and `recurse` too | one rule wherever values meet | a list with an int and a float no longer says that they differ |
 
 ## The nice-to-haves, tested
 
@@ -228,10 +230,10 @@ build, on a loaded 4-core machine, so ranges:
 
 | Query | NQL in memory | NQL with DataFusion | DataFusion alone | duckdb alone |
 | --- | --- | --- | --- | --- |
-| `sum` | 1.4–1.7 s | 27–35 ms | 10–20 ms | 17–26 ms |
-| a filtered `count` | 2.6–3.1 s | 20–30 ms | 11–31 ms | 27–45 ms |
+| `sum` | 1.4–1.7 s | 10–35 ms | 10–20 ms | 17–26 ms |
+| a filtered `count` | 2.6–3.1 s | 10–30 ms | 11–31 ms | 27–45 ms |
 | two filtered columns, 45k rows | 2.3–2.9 s | 120–305 ms | 69–190 ms | 127–160 ms |
-| top 10, asked of the reader directly | 14–21 s | 134–185 ms | 62–222 ms | 107–139 ms |
+| top 10 | 14–21 s | 92 ms (one run) | 62–222 ms | 107–139 ms |
 | `group` with aggregates, written by hand as one subplan | 5.5–6.5 s | 133–228 ms | | |
 
 616 generated and hand-written queries equal the in-memory results. Getting there took work that a

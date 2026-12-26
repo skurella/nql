@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use crate::package::Request;
 use crate::plan::catalog::SchemaCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::plan::ops::Operation;
 use crate::plan::slots::{post_order, slots};
 use crate::syntax::span::Span;
 use crate::types::element::Kind;
@@ -102,7 +103,14 @@ pub(super) fn steps(
             NodeKind::Aggregate { .. } => steps.push(memory("aggregate", id)),
             NodeKind::Flatten { .. } => steps.push(memory("flatten", id)),
             NodeKind::Recurse { .. } => steps.push(memory("recurse", id)),
-            NodeKind::Apply { operation, .. } => steps.push(memory(operation.name(), id)),
+            NodeKind::Apply { operation, .. } => {
+                // `xs[0]` that a reader skips to is still an index to its writer.
+                let verb = match operation {
+                    Operation::First => "index",
+                    operation => operation.name(),
+                };
+                steps.push(memory(verb, id))
+            }
             kind if computes(kind) && !inner.contains_key(&id) => steps.push(memory("compute", id)),
             _ => {}
         }

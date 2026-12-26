@@ -6,7 +6,6 @@ use std::sync::Arc;
 use nql::package::prelude::*;
 use nql::package::Result;
 use nql::types::decimal::Decimal;
-use nql::types::domain::convert;
 use serde::Deserialize;
 
 use crate::{Layout, Place};
@@ -310,5 +309,5 @@ fn value(ty: &NqlType, text: &str) -> std::result::Result<Value, String> {
     if *primitive.domain() == Domain::text() {
         return Ok(text);
     }
-    convert(&text, &Domain::text(), primitive.domain(), primitive.name())
+    primitive.read(&text, &Domain::text())
 }

@@ -80,17 +80,16 @@ fn data(test: &str) -> PathBuf {
 }
 
 fn session(package: &str, path: &Path) -> Session {
-    let mut session = Session::new().with(nql_datafusion::package());
-    let options = Options::at(path.to_str().unwrap());
+    let mut session = Session::new()
+        .with(nql_arrow::package())
+        .with(nql_arrow::parquet())
+        .with(nql_datafusion::package());
     if package == "datafusion" {
         let source = nql_datafusion::open_table(path.to_str().unwrap()).unwrap();
         session.bind("t", source);
     } else {
-        let mut files = nql_arrow::parquet()
-            .open(options, &Context::none())
-            .unwrap();
-        files.ty = nql_datafusion::with_standard_types("t", &files).unwrap();
-        session.bind("t", files);
+        let options = Options::at(path.to_str().unwrap());
+        session.open("t", package, options).unwrap();
     }
     session
 }
@@ -304,12 +303,14 @@ fn order_limit_and_keys_give_what_memory_gives() {
         function: "count".into(),
         operand: None,
         ty: PrimitiveType::new("int"),
+        empty: Value::Int(0),
     };
     let sum = Aggregation {
         name: "sum".into(),
         function: "sum".into(),
         operand: Some(field("big")),
         ty: PrimitiveType::new("int"),
+        empty: Value::Int(0),
     };
     for aggregate in [count, sum] {
         let query = match &*aggregate.function {

@@ -4,6 +4,7 @@
 //! the parser limits to `MAX_DEPTH`.
 
 use crate::syntax::span::Span;
+use crate::types::decimal::Decimal;
 use crate::types::value::{LiteralForm, Value};
 
 /// The reserved name of the innermost bound input.
@@ -34,6 +35,9 @@ pub struct Literal {
     pub depth: u32,
     pub value: Value,
     pub form: LiteralForm,
+    /// A float literal's value as written, where a decimal holds it: `value`
+    /// is the nearest float.
+    pub exact: Option<Decimal>,
 }
 
 impl Literal {
@@ -44,6 +48,7 @@ impl Literal {
             depth: 1,
             value,
             form,
+            exact: None,
         }
     }
 }

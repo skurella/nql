@@ -193,7 +193,7 @@ fn filters_combine_and_are_described() {
     );
     assert!(count(vec![call("or", vec![low.clone(), high.clone()])]) < 128);
     assert!(count(vec![call("and", vec![low.clone(), high.clone()])]) <= 32);
-    // A limit is left to the plan where there is a filter.
+    // A limit after a filter that only skips is left to the plan.
     let limited = Request {
         filter: vec![high.clone()],
         limit: Some(Limit {
@@ -202,8 +202,7 @@ fn filters_combine_and_are_described() {
         }),
         ..Request::default()
     };
-    assert_eq!(source.reader.accept(&limited), Accept::AtLeast);
-    assert_eq!(request(&source, &limited).len(), count(vec![high.clone()]));
+    assert_eq!(source.reader.accept(&limited), Accept::No);
     let unsupported = Request {
         filter: vec![call("!=", vec![field("int"), literal(1)])],
         ..Request::default()

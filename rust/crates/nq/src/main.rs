@@ -144,7 +144,7 @@ fn run(mut args: Args) -> Result<()> {
     if args.show_type {
         return emit(&schema::type_text(prepared.ty(), color));
     }
-    let outcome = execute(&args, &workspace, &prepared, color);
+    execute(&args, &workspace, &prepared, color)?;
     if args.time {
         let ms = |d: Duration| d.as_secs_f64() * 1000.0;
         eprintln!(
@@ -154,7 +154,7 @@ fn run(mut args: Args) -> Result<()> {
             ms(start.elapsed() - planned),
         );
     }
-    outcome
+    Ok(())
 }
 
 fn schema(args: &Args, color: Paint) -> Result<()> {

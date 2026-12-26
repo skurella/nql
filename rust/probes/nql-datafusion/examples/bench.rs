@@ -31,18 +31,13 @@ fn timed<T>(mut run: impl FnMut() -> T) -> (Duration, T) {
 }
 
 fn session(package: &str, path: &str) -> Session {
-    let mut session = Session::new().with(nql_datafusion::package());
-    if package == "datafusion" {
-        session
-            .open("events", package, Options::at(path))
-            .expect("opens");
-    } else {
-        let mut files = nql_arrow::parquet()
-            .open(Options::at(path), &Context::none())
-            .expect("opens");
-        files.ty = nql_datafusion::with_standard_types("events", &files).expect("a table");
-        session.bind("events", files);
-    }
+    let mut session = Session::new()
+        .with(nql_arrow::package())
+        .with(nql_arrow::parquet())
+        .with(nql_datafusion::package());
+    session
+        .open("events", package, Options::at(path))
+        .expect("opens");
     session
 }
 

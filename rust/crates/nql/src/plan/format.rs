@@ -197,11 +197,17 @@ fn format_node(
             producer,
             link,
             request,
-        } => format!("link {} \"{}\"{}", r(producer), link.name, {
-            // Without a catalog, only what was pushed is said.
-            let whole = request.is_empty() && catalog.is_none();
-            request_text(request, (!whole).then_some(&link.reader), &link.to)
-        }),
+        } => format!(
+            "link {} \"{}\"{}",
+            r(producer),
+            link.name,
+            request_text(
+                request,
+                // Without a catalog, only what was pushed is said.
+                Some(&link.reader).filter(|_| catalog.is_some() || !request.is_empty()),
+                &link.to
+            )
+        ),
         NodeKind::Lookup(lookup) => {
             let source = match &lookup.list {
                 LookupList::Node(node) => r(node),
@@ -229,9 +235,7 @@ fn format_node(
                 true => {
                     let by: Vec<String> = lookup.keys.iter().map(|k| k.field.clone()).collect();
                     let request = &lookup.request;
-                    // Without a catalog, only what was pushed is said.
-                    let whole = request.is_empty() && catalog.is_none();
-                    request_text(request, reader.filter(|_| !whole), &by)
+                    request_text(request, reader.filter(|_| catalog.is_some()), &by)
                 }
                 false => String::new(),
             };

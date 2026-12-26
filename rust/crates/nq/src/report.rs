@@ -105,10 +105,15 @@ fn notes(workspace: &Workspace, query: &str, error: &Error) -> Vec<String> {
             }
         }
         if names.is_empty() {
-            notes.push("nothing is open: name an input after the query".to_string());
+            notes.push(
+                "nothing is open: name an input after the query, - for standard input".to_string(),
+            );
         } else {
             let label = if scope { "names here" } else { "fields here" };
             notes.push(format!("{label}: {}", list(name, &names)));
+        }
+        if scope && workspace.has_inputs() && is_piped() {
+            notes.push("standard input is read where it is an input, written -".to_string());
         }
         if scope && workspace.session.functions().function(name).is_some() {
             notes.push(format!("'{name}' is a function, called as {name}(…)"));
@@ -148,11 +153,8 @@ fn notes(workspace: &Workspace, query: &str, error: &Error) -> Vec<String> {
             notes.push(open);
         }
     }
-    if error
-        .message
-        .starts_with("filter predicate must be bool, not bool?")
-    {
-        notes.push("a test of an optional value is optional: (…) ?? false decides it".to_string());
+    if error.message.contains("takes no dynamic value") {
+        notes.push("or give the input a type: INPUT?infer=true reads one from its rows".into());
     }
     notes
 }
@@ -197,4 +199,15 @@ pub fn failure(workspace: &Workspace, query: &str, error: Error) -> Failure {
         code: Failure::code_of(&error),
         message,
     }
+}
+
+/// Whether another command's output is piped in.
+fn is_piped() -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::FileTypeExt;
+        std::fs::metadata("/dev/stdin").is_ok_and(|m| m.file_type().is_fifo())
+    }
+    #[cfg(not(unix))]
+    false
 }

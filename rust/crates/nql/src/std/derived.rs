@@ -47,7 +47,7 @@ fn is_bool(ty: &PrimitiveType) -> bool {
 }
 
 fn is_ordered(ty: &PrimitiveType) -> bool {
-    is_number(ty) || is_text(ty) || is_time(ty)
+    is_number(ty) || is_text(ty) || is_time(ty) || is_bool(ty)
 }
 
 // --- Values ----------------------------------------------------------------------
@@ -140,6 +140,7 @@ fn numbers<'t>(
 fn arithmetic(
     types: &[&PrimitiveType],
     exactly: fn(&Decimal, &Decimal) -> Option<Decimal>,
+    rounding: fn(&Decimal, &Decimal) -> Option<Decimal>,
     floating: fn(f64, f64) -> f64,
     by_zero: Option<&'static str>,
 ) -> Derived {
@@ -156,23 +157,44 @@ fn arithmetic(
         if is_float(&ty) {
             return Ok(inexact(floating(to_float(a), to_float(b)), &ty));
         }
-        exact(exactly(&to_decimal(a), &to_decimal(b)), &ty)
+        // A decimal result may be rounded; an integer's may not.
+        let decimals = matches!(ty.domain(), Domain::Decimal { .. });
+        let apply = if decimals { rounding } else { exactly };
+        exact(apply(&to_decimal(a), &to_decimal(b)), &ty)
     });
     binary(types, result, kernel)
 }
 
 pub fn add(types: &[&PrimitiveType]) -> Derived {
-    arithmetic(types, Decimal::checked_add, |a, b| a + b, None)
+    arithmetic(
+        types,
+        Decimal::checked_add,
+        Decimal::rounded_add,
+        |a, b| a + b,
+        None,
+    )
 }
 
 pub fn mul(types: &[&PrimitiveType]) -> Derived {
-    arithmetic(types, Decimal::checked_mul, |a, b| a * b, None)
+    arithmetic(
+        types,
+        Decimal::checked_mul,
+        Decimal::rounded_mul,
+        |a, b| a * b,
+        None,
+    )
 }
 
 /// Subtraction, and negation with one operand.
 pub fn sub(types: &[&PrimitiveType]) -> Derived {
     let [a] = types else {
-        return arithmetic(types, Decimal::checked_sub, |a, b| a - b, None);
+        return arithmetic(
+            types,
+            Decimal::checked_sub,
+            Decimal::rounded_sub,
+            |a, b| a - b,
+            None,
+        );
     };
     if !is_number(a) {
         return Err(Underived::NotTaken);
@@ -192,6 +214,7 @@ pub fn floor_div(types: &[&PrimitiveType]) -> Derived {
     arithmetic(
         types,
         Decimal::checked_floor_div,
+        Decimal::checked_floor_div,
         |a, b| ((a - float_mod(a, b)) / b).round(),
         Some(DIVISION_BY_ZERO),
     )
@@ -200,6 +223,7 @@ pub fn floor_div(types: &[&PrimitiveType]) -> Derived {
 pub fn modulo(types: &[&PrimitiveType]) -> Derived {
     arithmetic(
         types,
+        Decimal::checked_modulo,
         Decimal::checked_modulo,
         float_mod,
         Some(MODULO_BY_ZERO),
@@ -254,6 +278,10 @@ fn comparison(
             false => Underived::NotTaken,
         });
     }
+    // A date, a naive and a zoned timestamp are compared after a cast.
+    if is_time(a) && is_time(b) && common_primitive(&[a, b]).is_none() {
+        return Err(Underived::NoCommonType);
+    }
     let order = order_between(a, b);
     let kernel = Kernel::new(move |operands: &[&Value]| {
         let (a, b) = (operands[0], operands[1]);
@@ -275,9 +303,9 @@ pub(crate) fn equatable(a: &PrimitiveType, b: &PrimitiveType) -> bool {
     family || one
 }
 
-/// `< <= > >=` take two numbers, texts or times.
+/// `< <= > >=` take two numbers, texts, times or bools.
 fn comparable(a: &PrimitiveType, b: &PrimitiveType) -> bool {
-    [is_number, is_text, is_time]
+    [is_number, is_text, is_time, is_bool]
         .iter()
         .any(|of| of(a) && of(b))
 }
@@ -344,7 +372,7 @@ fn float_total(values: &[Value]) -> f64 {
 fn exact_total(values: &[Value]) -> Option<Decimal> {
     values
         .iter()
-        .try_fold(Decimal::ZERO, |total, v| total.checked_add(&to_decimal(v)))
+        .try_fold(Decimal::ZERO, |total, v| total.rounded_add(&to_decimal(v)))
 }
 
 /// A sum and count of numbers taken a part at a time, which gives what `sum`
@@ -368,17 +396,20 @@ impl Default for Total {
 }
 
 impl Total {
+    /// Adds the elements that are present: a null one is left out.
     pub fn add(&mut self, values: &[Value]) {
-        self.count += values.len();
         // Left to right, one addition at a time, as the sum of them all is.
-        if values.iter().any(|v| matches!(v, Value::Float(_))) {
-            self.float = values
-                .iter()
-                .fold(self.float, |total, v| total + to_float(v));
-        } else {
-            self.exact = values.iter().fold(self.exact, |total, v| {
-                total.and_then(|total| total.checked_add(&to_decimal(v)))
-            });
+        for value in values {
+            match value {
+                Value::Null => continue,
+                Value::Float(x) => self.float += x,
+                _ => {
+                    self.exact = self
+                        .exact
+                        .and_then(|total| total.rounded_add(&to_decimal(value)));
+                }
+            }
+            self.count += 1;
         }
     }
 

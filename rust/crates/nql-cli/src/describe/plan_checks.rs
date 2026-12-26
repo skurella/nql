@@ -193,6 +193,21 @@ fn check_every_minted_alignment_is_introduced_by_exactly_one_node(
             }
         }
     }
+    // A conversion of structs to a common type gives the lists inside them
+    // that type's alignments, which both sides of `??` then share.
+    for node in nodes {
+        if matches!(
+            plan.kind(*node),
+            NodeKind::Cast {
+                conversion: None,
+                ..
+            }
+        ) {
+            for alignment in alignments_of(plan.ty(*node)) {
+                minters.entry(alignment).or_insert(*node);
+            }
+        }
+    }
     for node in nodes {
         for alignment in alignments_of(plan.ty(*node)) {
             if matches!(alignment.origin, Origin::Minted(_)) && !minters.contains_key(&alignment) {
