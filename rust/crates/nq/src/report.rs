@@ -1,7 +1,6 @@
 //! A query's error: the fact, what is there instead, and the query with the
 //! place underlined.
 
-use std::io::IsTerminal;
 use std::path::Path;
 
 use nql::session::{Error, ErrorKind};
@@ -113,7 +112,7 @@ fn notes(workspace: &Workspace, query: &str, error: &Error) -> Vec<String> {
             let label = if scope { "names here" } else { "fields here" };
             notes.push(format!("{label}: {}", list(name, &names)));
         }
-        if scope && workspace.has_inputs() && !std::io::stdin().is_terminal() {
+        if scope && workspace.has_inputs() && is_piped() {
             notes.push("standard input is read where it is an input, written -".to_string());
         }
         if scope && workspace.session.functions().function(name).is_some() {
@@ -200,4 +199,15 @@ pub fn failure(workspace: &Workspace, query: &str, error: Error) -> Failure {
         code: Failure::code_of(&error),
         message,
     }
+}
+
+/// Whether another command's output is piped in.
+fn is_piped() -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::FileTypeExt;
+        std::fs::metadata("/dev/stdin").is_ok_and(|m| m.file_type().is_fifo())
+    }
+    #[cfg(not(unix))]
+    false
 }
