@@ -20,6 +20,7 @@ use crate::package::{
 use crate::plan::node::NodeKind;
 use crate::plan::slots::post_order;
 use crate::types::element::Kind;
+use crate::types::time::Timestamp;
 use crate::types::value::{Object, Value};
 
 /// How long a log is asked to wait before whether to go on is looked at.
@@ -43,6 +44,9 @@ pub struct Moved {
     pub ended: bool,
     /// The result is an error: what was given before stands.
     pub error: Option<Error>,
+    /// No row of a source with an event time comes before this any more: the
+    /// least of the logs that say so, once all that say so have.
+    pub watermark: Option<Timestamp>,
 }
 
 /// One open log, as far as its thread has been heard.
@@ -51,6 +55,7 @@ struct Heard {
     /// The sources of its tables, in the order it was opened for them.
     tables: Vec<usize>,
     position: Option<Value>,
+    watermark: Option<Timestamp>,
     caught_up: bool,
     ended: bool,
     /// The first rows are all here.
@@ -72,22 +77,25 @@ pub struct Following {
     shape: Shape,
     sources: Vec<Followed>,
     logs: Vec<Heard>,
-    commits: Receiver<(usize, crate::package::Result<Commit>)>,
+    commits: Receiver<(usize, Read)>,
     /// Told to the threads when this is dropped.
     stop: Arc<AtomicBool>,
     run: Run,
     started: bool,
 }
 
+/// A commit and the log's watermark after it.
+type Read = crate::package::Result<(Commit, Option<Timestamp>)>;
+
 /// Reads one log until it ends, fails or nobody listens.
 fn read_log(
     index: usize,
     mut commits: Box<dyn Commits>,
-    send: SyncSender<(usize, crate::package::Result<Commit>)>,
+    send: SyncSender<(usize, Read)>,
     stored: Receiver<Value>,
     stop: Arc<AtomicBool>,
 ) {
-    let mut last: Option<(Option<Value>, bool)> = None;
+    let mut last: Option<(Option<Value>, bool, Option<Timestamp>)> = None;
     while !stop.load(Ordering::Relaxed) {
         if let Some(position) = stored.try_iter().last() {
             if let Err(error) = commits.stored(&position) {
@@ -96,9 +104,10 @@ fn read_log(
             }
         }
         let commit = commits.next(SLICE);
+        let commit = commit.map(|commit| (commit, commits.watermark()));
         let (news, over) = match &commit {
-            Ok(commit) => {
-                let state = (commit.position.clone(), commit.caught_up);
+            Ok((commit, watermark)) => {
+                let state = (commit.position.clone(), commit.caught_up, *watermark);
                 let news = !commit.changes.is_empty() || last.as_ref() != Some(&state);
                 last = Some(state);
                 (news || commit.ended, commit.ended)
@@ -213,6 +222,7 @@ impl Prepared {
                 name,
                 tables,
                 position: None,
+                watermark: None,
                 caught_up: false,
                 ended: false,
                 started: false,
@@ -284,7 +294,9 @@ impl Following {
             match next {
                 Ok((log, commit)) => {
                     taken += 1;
-                    self.hear(log, commit?, &mut changes)?;
+                    let (commit, watermark) = commit?;
+                    self.logs[log].watermark = watermark.or(self.logs[log].watermark);
+                    self.hear(log, commit, &mut changes)?;
                 }
                 Err(RecvTimeoutError::Timeout) => {
                     if taken > 0 || Instant::now() >= until {
@@ -334,6 +346,7 @@ impl Following {
         heard: bool,
     ) -> Result<Moved, Error> {
         let ended = self.logs.iter().all(|log| log.ended);
+        let watermark = self.logs.iter().filter_map(|log| log.watermark).min();
         let caught_up = self.logs.iter().all(|log| log.caught_up || log.ended);
         // The first step waits for all the first rows.
         if !self.started {
@@ -359,6 +372,7 @@ impl Following {
             return Ok(Moved {
                 caught_up,
                 ended,
+                watermark,
                 ..Moved::default()
             });
         }
@@ -373,6 +387,7 @@ impl Following {
             caught_up,
             ended,
             error: stepped.error.map(Error::from),
+            watermark,
         })
     }
 }

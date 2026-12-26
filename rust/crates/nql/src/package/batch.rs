@@ -13,12 +13,18 @@ pub struct Batch {
     rows: Vec<Value>,
     /// The index of each row's key; None: all are of the first key.
     keys: Option<Vec<u32>>,
+    /// The partition the rows are of, for a source that has several.
+    part: i64,
 }
 
 impl Batch {
     /// Rows of the one key a source is read with.
     pub fn of_rows(rows: Vec<Value>) -> Batch {
-        Batch { rows, keys: None }
+        Batch {
+            rows,
+            keys: None,
+            part: 0,
+        }
     }
 
     /// Rows, each with the index of its key among those asked for.
@@ -30,7 +36,21 @@ impl Batch {
         Batch {
             rows,
             keys: Some(keys),
+            part: 0,
         }
+    }
+
+    /// Rows of the partition `part`, in the order they came there.
+    pub fn of_partition(part: i64, rows: Vec<Value>) -> Batch {
+        Batch {
+            rows,
+            keys: None,
+            part,
+        }
+    }
+
+    pub fn part(&self) -> i64 {
+        self.part
     }
 
     pub fn len(&self) -> usize {

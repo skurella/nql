@@ -1,0 +1,726 @@
+//! Facts of a source that its package knows nothing of: which field is the
+//! event time, how late a row may be, which rows are copies, and whether it is
+//! followed. A source with facts is a wrapper around the package's own.
+//!
+//! **Late.** Each partition has a watermark, the greatest event time seen in it
+//! less the lateness. A row before its own partition's watermark, as it was
+//! before the row, is late: it is not part of the source, in one run as in a
+//! followed one, since it is decided row by row from the partition alone. The
+//! source's watermark is the least of its partitions'; with `idle`, a partition
+//! quiet that long stops counting, and with all quiet the watermark follows the
+//! clock less the lateness. What `idle` decided is part of the position.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::OpenOptions;
+use std::io::Write as _;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use super::{
+    Accept, Batch, Batches, Commit, Commits, Feed, Key, Log, Options, PackageError, Reader,
+    Request, Result, Run, Source, TableChange, Wanted,
+};
+use crate::change::Key as Id;
+use crate::exec::format_result_json;
+use crate::types::element::Kind;
+use crate::types::time::Timestamp;
+use crate::types::ty::{strip, NqlType};
+use crate::types::value::{Object, Value};
+
+/// The time now, which a test can set.
+pub type Clock = Arc<dyn Fn() -> Timestamp + Send + Sync>;
+
+/// The facts given of one source.
+#[derive(Clone)]
+pub struct Facts {
+    event_time: Option<String>,
+    lateness: Option<Duration>,
+    late: Option<PathBuf>,
+    idle: Option<Duration>,
+    max_ahead: Option<Duration>,
+    unique: Vec<String>,
+    changes: bool,
+    clock: Clock,
+}
+
+/// How many rows were set aside, and why.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    pub late: u64,
+    /// Further ahead of the clock than `max_ahead`.
+    pub ahead: u64,
+    /// Copies by `unique`.
+    pub copies: u64,
+}
+
+/// What a source with facts has set aside, in all its reads.
+#[derive(Default)]
+pub struct Aside {
+    late: AtomicU64,
+    ahead: AtomicU64,
+    copies: AtomicU64,
+    /// Whether the ids of all rows are kept: `unique` with nothing to forget
+    /// them by.
+    keeps_all: bool,
+}
+
+impl Aside {
+    pub fn counts(&self) -> Counts {
+        Counts {
+            late: self.late.load(Ordering::Relaxed),
+            ahead: self.ahead.load(Ordering::Relaxed),
+            copies: self.copies.load(Ordering::Relaxed),
+        }
+    }
+
+    /// Whether the memory `unique` takes grows with every row.
+    pub fn keeps_all_ids(&self) -> bool {
+        self.keeps_all
+    }
+}
+
+fn now() -> Timestamp {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    let since = since.unwrap_or_default();
+    Timestamp {
+        secs: i64::try_from(since.as_secs()).unwrap_or(i64::MAX),
+        nanos: since.subsec_nanos(),
+    }
+}
+
+/// `time` moved `by` back, or forward.
+fn shifted(time: Timestamp, by: Duration, back: bool) -> Timestamp {
+    let sign = if back { -1 } else { 1 };
+    let secs = sign * i64::try_from(by.as_secs()).unwrap_or(i64::MAX);
+    let nanos = i64::from(time.nanos) + i64::from(sign as i32) * i64::from(by.subsec_nanos());
+    Timestamp {
+        secs: time
+            .secs
+            .saturating_add(secs)
+            .saturating_add(nanos.div_euclid(1_000_000_000)),
+        nanos: nanos.rem_euclid(1_000_000_000) as u32,
+    }
+}
+
+impl Facts {
+    /// The options that are facts, of any package.
+    pub const NAMES: [&'static str; 7] = [
+        "event_time",
+        "lateness",
+        "late",
+        "idle",
+        "max_ahead",
+        "unique",
+        "changes",
+    ];
+
+    /// Takes the facts out of `options`, leaving the package's own.
+    pub fn take(options: &mut Options) -> Result<Facts> {
+        let mut duration = |name: &str, zero: bool| -> Result<Option<Duration>> {
+            let Some(value) = options.remove(name) else {
+                return Ok(None);
+            };
+            let written = value.as_str().and_then(length);
+            match written.filter(|d| zero || !d.is_zero()) {
+                Some(length) => Ok(Some(length)),
+                None => Err(PackageError(format!(
+                    "{name}: {value} is no length of time, as 30s or \"5 minutes\""
+                ))),
+            }
+        };
+        let lateness = duration("lateness", true)?;
+        let idle = duration("idle", false)?;
+        let max_ahead = duration("max_ahead", true)?;
+        let mut text = |name: &str| -> Result<Option<String>> {
+            match options.remove(name) {
+                None => Ok(None),
+                Some(serde_json::Value::String(text)) => Ok(Some(text)),
+                Some(other) => Err(PackageError(format!("{name}: {other} is no text"))),
+            }
+        };
+        let event_time = text("event_time")?;
+        let late = text("late")?.map(|path| super::path_of(&path));
+        let unique = match options.remove("unique") {
+            None => Vec::new(),
+            Some(serde_json::Value::String(field)) => vec![field],
+            Some(value) => serde_json::from_value(value.clone()).map_err(|_| {
+                PackageError(format!("unique: {value} is no field or list of fields"))
+            })?,
+        };
+        let changes = match options.remove("changes") {
+            None => true,
+            Some(serde_json::Value::Bool(changes)) => changes,
+            Some(other) => return Err(PackageError(format!("changes: {other} is no bool"))),
+        };
+        Ok(Facts {
+            event_time,
+            lateness,
+            late,
+            idle,
+            max_ahead,
+            unique,
+            changes,
+            clock: Arc::new(now),
+        })
+    }
+
+    /// These facts by another clock.
+    pub fn with_clock(mut self, clock: Clock) -> Facts {
+        self.clock = clock;
+        self
+    }
+
+    /// Whether any fact decides which rows are the source's.
+    fn decides(&self) -> bool {
+        let limits = self.lateness.is_some() || self.max_ahead.is_some();
+        limits || !self.unique.is_empty()
+    }
+
+    /// `source` with these facts, checked against its type and reader.
+    pub fn apply(self, source: Source) -> Result<Source> {
+        // What a fact needs beside it.
+        let needs = [
+            (
+                self.lateness.is_some(),
+                "lateness",
+                "event_time",
+                self.event_time.is_some(),
+            ),
+            (
+                self.max_ahead.is_some(),
+                "max_ahead",
+                "event_time",
+                self.event_time.is_some(),
+            ),
+            (
+                self.idle.is_some(),
+                "idle",
+                "lateness",
+                self.lateness.is_some(),
+            ),
+            (
+                self.late.is_some(),
+                "late",
+                "lateness or max_ahead",
+                self.lateness.is_some() || self.max_ahead.is_some(),
+            ),
+        ];
+        for (given, fact, other, there) in needs {
+            if given && !there {
+                return Err(PackageError(format!("{fact} needs {other}")));
+            }
+        }
+
+        if self.event_time.is_none() && !self.decides() {
+            return match self.changes {
+                true => Ok(source),
+                false => Ok(Source::new(source.ty, ReadOnce(source.reader))),
+            };
+        }
+        let row = match &source.ty.kind {
+            Kind::List(_) => strip(&source.ty, 1).clone(),
+            _ => {
+                return Err(PackageError::new(
+                    "facts of rows need a source that is a list",
+                ))
+            }
+        };
+        let field = |fact: &str, name: &str| -> Result<(usize, NqlType)> {
+            let found = row.kind.as_struct().and_then(|record| {
+                let index = record.field_index(name)?;
+                Some((index, record.fields[index].ty.clone()))
+            });
+            found.ok_or_else(|| PackageError(format!("{fact}: the rows have no field '{name}'")))
+        };
+        let event_time = match &self.event_time {
+            None => None,
+            Some(name) => {
+                let (index, ty) = field("event_time", name)?;
+                let time = ty.kind.as_primitive().is_some_and(|p| {
+                    matches!(
+                        p.domain(),
+                        crate::types::domain::Domain::Date
+                            | crate::types::domain::Domain::Timestamp { .. }
+                    )
+                });
+                if !time || ty.optional {
+                    return Err(PackageError(format!(
+                        "event_time: '{name}' must be a date or a timestamp that is never null"
+                    )));
+                }
+                Some(index)
+            }
+        };
+        let unique = self
+            .unique
+            .iter()
+            .map(|name| Ok(field("unique", name)?.0))
+            .collect::<Result<Vec<usize>>>()?;
+        if self.decides() && !source.reader.arrives() {
+            return Err(PackageError::new(
+                "lateness, max_ahead and unique need rows that only come, in an order: \
+                 this source's rows can change",
+            ));
+        }
+        let keeps_all = !unique.is_empty() && (event_time.is_none() || self.lateness.is_none());
+        let rules = Rules {
+            event_time,
+            unique,
+            row,
+            facts: self,
+            aside: Arc::new(Aside {
+                keeps_all,
+                ..Aside::default()
+            }),
+        };
+        Ok(Source::new(
+            source.ty,
+            Timed {
+                inner: source.reader,
+                rules: Arc::new(rules),
+            },
+        ))
+    }
+}
+
+/// `500ms`, `30s`, `1m`, `2h`, `1d`, or `5 minutes`.
+fn length(text: &str) -> Option<Duration> {
+    let digits = text.len() - text.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let (count, unit) = text.split_at(digits);
+    let count: u64 = count.parse().ok()?;
+    let millis: u64 = match unit.trim() {
+        "ms" => 1,
+        "s" | "second" | "seconds" => 1_000,
+        "m" | "minute" | "minutes" => 60_000,
+        "h" | "hour" | "hours" => 3_600_000,
+        "d" | "day" | "days" => 86_400_000,
+        "week" | "weeks" => 604_800_000,
+        _ => return None,
+    };
+    Some(Duration::from_millis(count.checked_mul(millis)?))
+}
+
+/// A source that is read and not followed.
+struct ReadOnce(Arc<dyn Reader>);
+
+impl Reader for ReadOnce {
+    fn read(&self, keys: &[Key], request: &Request, run: &Run) -> Result<Batches> {
+        self.0.read(keys, request, run)
+    }
+
+    fn accept(&self, request: &Request) -> Accept {
+        self.0.accept(request)
+    }
+
+    fn describe(&self, request: &Request) -> String {
+        format!("{}, read once", self.0.describe(request))
+    }
+}
+
+struct Rules {
+    event_time: Option<usize>,
+    unique: Vec<usize>,
+    row: NqlType,
+    facts: Facts,
+    aside: Arc<Aside>,
+}
+
+/// What has been seen of a source's rows, in one read or one following.
+#[derive(Clone, Default)]
+struct Gate {
+    /// Each partition's greatest event time.
+    parts: BTreeMap<i64, Option<Timestamp>>,
+    /// The partitions that do not count, having been quiet.
+    idle: BTreeSet<i64>,
+    /// The greatest watermark the source has had.
+    reached: Option<Timestamp>,
+    /// The ids seen, each with its event time, and in that order too.
+    seen: BTreeMap<Id, Option<Timestamp>>,
+    by_time: BTreeSet<(Timestamp, Id)>,
+}
+
+enum Why {
+    Late,
+    Ahead,
+    Copy,
+}
+
+impl Gate {
+    /// The watermark of one partition.
+    fn of_part(&self, part: i64, lateness: Duration) -> Option<Timestamp> {
+        let greatest = self.parts.get(&part).copied().flatten()?;
+        Some(shifted(greatest, lateness, true))
+    }
+
+    /// Decides one row of `part`, and notes it.
+    fn admit(&mut self, rules: &Rules, part: i64, row: &Value, now: Timestamp) -> Option<Why> {
+        let facts = &rules.facts;
+        let Value::Struct(fields) = row else {
+            return None;
+        };
+        let time = rules.event_time.and_then(|at| match &fields[at] {
+            Value::Timestamp(time) => Some(*time),
+            Value::Date(days) => Some(Timestamp::from_date(*days)),
+            // A field that is not as its type says is the query's error.
+            _ => None,
+        });
+        if let (Some(time), Some(ahead)) = (time, facts.max_ahead) {
+            if time > shifted(now, ahead, false) {
+                return Some(Why::Ahead);
+            }
+        }
+        if let (Some(time), Some(lateness)) = (time, facts.lateness) {
+            let own = self.of_part(part, lateness);
+            // Where a partition can stop counting, what the source has passed
+            // without it binds it when it comes back.
+            let passed = facts.idle.and(self.reached);
+            if own.max(passed).is_some_and(|limit| time < limit) {
+                return Some(Why::Late);
+            }
+        }
+        let greatest = self.parts.entry(part).or_default();
+        *greatest = (*greatest).max(time);
+        self.idle.remove(&part);
+        if !rules.unique.is_empty() {
+            let values: Vec<&Value> = rules.unique.iter().map(|&at| &fields[at]).collect();
+            let id = Id::of(&values);
+            if self.seen.contains_key(&id) {
+                return Some(Why::Copy);
+            }
+            if let Some(time) = time.filter(|_| facts.lateness.is_some()) {
+                self.by_time.insert((time, id.clone()));
+            }
+            self.seen.insert(id, time);
+        }
+        None
+    }
+
+    /// The least of the partitions' watermarks, of those that count; None
+    /// where one of them has no row yet.
+    fn least(&self, lateness: Duration) -> Option<Timestamp> {
+        let mut active = self.parts.keys().filter(|part| !self.idle.contains(part));
+        let first = self.of_part(*active.next()?, lateness)?;
+        active.try_fold(first, |least, &part| {
+            Some(least.min(self.of_part(part, lateness)?))
+        })
+    }
+
+    /// Moves the source's watermark on, and forgets the ids of rows a copy of
+    /// which would be late anyway.
+    fn advance(&mut self, rules: &Rules, now: Timestamp) {
+        let Some(lateness) = rules.facts.lateness else {
+            return;
+        };
+        let least = self.least(lateness);
+        self.reached = self.reached.max(least);
+        // With every partition quiet, the clock moves it, by whole seconds.
+        if !self.parts.is_empty() && self.parts.keys().all(|p| self.idle.contains(p)) {
+            let by_clock = shifted(now, lateness, true);
+            let by_clock = Timestamp {
+                nanos: 0,
+                ..by_clock
+            };
+            self.reached = self.reached.max(Some(by_clock));
+        }
+        let Some(passed) = least else { return };
+        while let Some((time, id)) = self.by_time.first() {
+            if *time >= passed {
+                break;
+            }
+            let id = id.clone();
+            self.seen.remove(&id);
+            self.by_time.pop_first();
+        }
+    }
+}
+
+impl Rules {
+    /// The rows of `part` that are the source's; the others are counted, and
+    /// the late ones written where `late` says.
+    fn filter(
+        &self,
+        gate: &mut Gate,
+        part: i64,
+        rows: Vec<Value>,
+        keep: &mut dyn FnMut(usize),
+    ) -> Result<()> {
+        let now = (self.facts.clock)();
+        let mut set_aside = Vec::new();
+        for (index, row) in rows.into_iter().enumerate() {
+            let counter = match gate.admit(self, part, &row, now) {
+                None => {
+                    keep(index);
+                    continue;
+                }
+                Some(Why::Late) => &self.aside.late,
+                Some(Why::Ahead) => &self.aside.ahead,
+                Some(Why::Copy) => {
+                    self.aside.copies.fetch_add(1, Ordering::Relaxed);
+                    continue;
+                }
+            };
+            counter.fetch_add(1, Ordering::Relaxed);
+            set_aside.push(row);
+        }
+        self.write_late(&set_aside)
+    }
+
+    fn write_late(&self, rows: &[Value]) -> Result<()> {
+        let Some(path) = self.facts.late.as_ref().filter(|_| !rows.is_empty()) else {
+            return Ok(());
+        };
+        let fail = |e: std::io::Error| PackageError(format!("late: {}: {e}", path.display()));
+        let mut lines = String::new();
+        for row in rows {
+            // One line: the writer's newlines are only between parts.
+            let pretty = format_result_json(row, &self.row);
+            for part in pretty.lines().map(str::trim_start) {
+                lines.push_str(part);
+                if part.ends_with(',') {
+                    lines.push(' ');
+                }
+            }
+            lines.push('\n');
+        }
+        let file = OpenOptions::new().create(true).append(true).open(path);
+        file.map_err(fail)?
+            .write_all(lines.as_bytes())
+            .map_err(fail)
+    }
+
+    /// The rows of `rows` that are the source's.
+    fn kept<T>(
+        &self,
+        gate: &mut Gate,
+        part: i64,
+        rows: Vec<T>,
+        value: fn(&T) -> Value,
+    ) -> Result<Vec<T>> {
+        let values = rows.iter().map(value).collect();
+        let mut kept = Vec::new();
+        self.filter(gate, part, values, &mut |index| kept.push(index))?;
+        let mut kept = kept.into_iter().peekable();
+        let rows = rows.into_iter().enumerate();
+        Ok(rows
+            .filter_map(|(index, row)| kept.next_if_eq(&index).map(|_| row))
+            .collect())
+    }
+}
+
+/// The package's reader, giving only the rows that are the source's.
+struct Timed {
+    inner: Arc<dyn Reader>,
+    rules: Arc<Rules>,
+}
+
+impl Reader for Timed {
+    fn read(&self, keys: &[Key], request: &Request, run: &Run) -> Result<Batches> {
+        let batches = self.inner.read(keys, request, run)?;
+        if !self.rules.facts.decides() {
+            return Ok(batches);
+        }
+        let rules = self.rules.clone();
+        let mut gate = Gate::default();
+        Ok(Batches::new(batches.map(move |batch| {
+            let batch = batch?;
+            let part = batch.part();
+            let rows = rules.kept(&mut gate, part, batch.into_rows(), Value::clone)?;
+            Ok(Batch::of_partition(part, rows))
+        })))
+    }
+
+    fn accept(&self, request: &Request) -> Accept {
+        // A filter or a limit done by the reader would change what is seen.
+        match self.rules.facts.decides() {
+            true => Accept::No,
+            false => self.inner.accept(request),
+        }
+    }
+
+    fn describe(&self, request: &Request) -> String {
+        self.inner.describe(request)
+    }
+
+    fn feed(&self) -> Option<Feed> {
+        let feed = self.inner.feed().filter(|_| self.rules.facts.changes)?;
+        if !self.rules.facts.decides() {
+            return Some(feed);
+        }
+        Some(Feed {
+            log: Arc::new(TimedLog {
+                inner: feed.log,
+                rules: self.rules.clone(),
+            }),
+            ..feed
+        })
+    }
+
+    fn aside(&self) -> Option<Arc<Aside>> {
+        self.rules.facts.decides().then(|| self.rules.aside.clone())
+    }
+}
+
+/// The package's log of one table, with the rows that are not the source's
+/// taken out, and the source's watermark.
+struct TimedLog {
+    inner: Arc<dyn Log>,
+    rules: Arc<Rules>,
+}
+
+impl Log for TimedLog {
+    fn open(&self, tables: &[Wanted], from: Option<&Value>, run: &Run) -> Result<Box<dyn Commits>> {
+        if tables.len() != 1 {
+            return Err(PackageError::new("a log with facts is of one table"));
+        }
+        let (gate, inner) = match from {
+            None => (Gate::default(), None),
+            Some(position) => {
+                let (gate, inner) = restored(position)?;
+                (gate, Some(inner))
+            }
+        };
+        Ok(Box::new(TimedCommits {
+            inner: self.inner.open(tables, inner.as_ref(), run)?,
+            rules: self.rules.clone(),
+            gate,
+            heard: BTreeMap::new(),
+        }))
+    }
+
+    fn describe(&self) -> String {
+        self.inner.describe()
+    }
+}
+
+struct TimedCommits {
+    inner: Box<dyn Commits>,
+    rules: Arc<Rules>,
+    gate: Gate,
+    /// When each partition last gave a row, or was first seen.
+    heard: BTreeMap<i64, Timestamp>,
+}
+
+impl Commits for TimedCommits {
+    fn next(&mut self, wait: Duration) -> Result<Commit> {
+        let mut commit = self.inner.next(wait)?;
+        let now = (self.rules.facts.clock)();
+        let mut changes = Vec::new();
+        for (table, change) in commit.changes {
+            let TableChange::Append { part, rows } = change else {
+                return Err(PackageError::new(
+                    "rows of a source with facts changed, which they do not allow",
+                ));
+            };
+            // An append of no rows says a partition is there.
+            self.gate.parts.entry(part).or_default();
+            if !rows.is_empty() {
+                self.heard.insert(part, now);
+            }
+            let rows = self
+                .rules
+                .kept(&mut self.gate, part, rows, |(_, row)| row.clone())?;
+            if !rows.is_empty() {
+                changes.push((table, TableChange::Append { part, rows }));
+            }
+        }
+        commit.changes = changes;
+
+        // A quiet partition stops counting, once all there was is read.
+        if let (Some(idle), true) = (self.rules.facts.idle, commit.caught_up) {
+            for &part in self.gate.parts.keys() {
+                let heard = *self.heard.entry(part).or_insert(now);
+                if now >= shifted(heard, idle, false) {
+                    self.gate.idle.insert(part);
+                }
+            }
+        }
+        self.gate.advance(&self.rules, now);
+        commit.position = commit.position.map(|at| stored(&self.gate, at));
+        Ok(commit)
+    }
+
+    fn watermark(&self) -> Option<Timestamp> {
+        self.gate.reached
+    }
+
+    fn stored(&mut self, position: &Value) -> Result<()> {
+        let (_, inner) = restored(position)?;
+        self.inner.stored(&inner)
+    }
+}
+
+// --- The position -------------------------------------------------------------
+
+fn time_value(time: Option<Timestamp>) -> Value {
+    match time {
+        Some(time) => Value::Text(time.format(true).into()),
+        None => Value::Bool(false),
+    }
+}
+
+/// The position to go on from: the log's, and what was decided.
+fn stored(gate: &Gate, at: Value) -> Value {
+    let pair = |a: Value, b: Value| Value::List(vec![a, b]);
+    let parts = gate.parts.iter();
+    let parts = parts.map(|(&part, &time)| pair(Value::Int(part), time_value(time)));
+    let idle = gate.idle.iter().map(|&part| Value::Int(part));
+    let seen = gate.seen.iter();
+    let seen = seen.map(|(id, &time)| pair(Value::List(id.decode()), time_value(time)));
+    let pairs = [
+        ("at", at),
+        ("parts", Value::List(parts.collect())),
+        ("idle", Value::List(idle.collect())),
+        ("reached", time_value(gate.reached)),
+        ("seen", Value::List(seen.collect())),
+    ];
+    Value::Object(Arc::new(Object::from_pairs(pairs)))
+}
+
+fn restored(position: &Value) -> Result<(Gate, Value)> {
+    let wrong = || PackageError::new("not a position of a source with facts");
+    let Value::Object(object) = position else {
+        return Err(wrong());
+    };
+    let list = |name: &str| match object.get(name) {
+        Some(Value::List(items)) => Ok(items),
+        _ => Err(wrong()),
+    };
+    let time = |value: &Value| -> Result<Option<Timestamp>> {
+        match value {
+            Value::Text(text) => Ok(Some(Timestamp::parse(text).ok_or_else(wrong)?.0)),
+            _ => Ok(None),
+        }
+    };
+    let pair = |value: &Value| match value {
+        Value::List(pair) if pair.len() == 2 => Ok((pair[0].clone(), pair[1].clone())),
+        _ => Err(wrong()),
+    };
+    let mut gate = Gate {
+        reached: time(object.get("reached").ok_or_else(wrong)?)?,
+        ..Gate::default()
+    };
+    for entry in list("parts")? {
+        let (Value::Int(part), greatest) = pair(entry)? else {
+            return Err(wrong());
+        };
+        gate.parts.insert(part, time(&greatest)?);
+    }
+    for part in list("idle")? {
+        let Value::Int(part) = part else {
+            return Err(wrong());
+        };
+        gate.idle.insert(*part);
+    }
+    for entry in list("seen")? {
+        let (Value::List(id), at) = pair(entry)? else {
+            return Err(wrong());
+        };
+        let id = Id::of(&id.iter().collect::<Vec<_>>());
+        let at = time(&at)?;
+        gate.by_time.extend(at.map(|at| (at, id.clone())));
+        gate.seen.insert(id, at);
+    }
+    Ok((gate, object.get("at").ok_or_else(wrong)?.clone()))
+}

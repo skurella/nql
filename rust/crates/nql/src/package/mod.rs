@@ -14,6 +14,7 @@
 mod atomic;
 mod batch;
 pub mod clock;
+mod facts;
 mod feed;
 mod lines;
 mod options;
@@ -32,6 +33,7 @@ use std::sync::{Arc, Mutex};
 pub use crate::change::{Change, Held, Key as Id};
 pub use atomic::AtomicFile;
 pub use batch::{Batch, Batches, BATCH_ROWS};
+pub use facts::{Aside, Clock, Counts, Facts};
 pub use feed::{Commit, Commits, Feed, Log, Names, RowChange, TableChange, Wanted};
 pub use lines::{Lines, Unpack};
 pub use options::{expand_environment, redact, Options};
@@ -282,6 +284,17 @@ pub trait Reader: Send + Sync {
 
     /// Where the changes of its rows come from; None: they are read once.
     fn feed(&self) -> Option<Feed> {
+        None
+    }
+
+    /// Whether its rows have an order they came in, and only come: what
+    /// lateness can be judged by. A table's rows do not.
+    fn arrives(&self) -> bool {
+        self.feed().is_none_or(|feed| feed.grows)
+    }
+
+    /// What was set aside of its rows, where the source has facts that do.
+    fn aside(&self) -> Option<Arc<Aside>> {
         None
     }
 
