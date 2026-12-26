@@ -75,7 +75,7 @@ $ nq 'it.levels.{level, n}' out/log.db
 | `kafka://host:9092/topic` | a [topic](kafka.md#keep-a-topic-current) |
 | `out/x.changes`, or `changes:-` for standard output | a [log of changes](change-logs.md) |
 
-Two views cannot be kept in one file, table or topic. A table's rows are told apart by their own
+`nq run` makes a directory a file needs and is not there, saying so. Two views cannot be kept in one file, table or topic. A table's rows are told apart by their own
 columns where the query carries through what names them, as a table's primary key or all the
 fields of a group's key: those are the table's primary key. Else `nq` adds a column `nq_id`, and
 `key:` names columns that are unique.
