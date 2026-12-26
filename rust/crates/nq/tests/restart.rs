@@ -418,3 +418,35 @@ fn follow_with_a_state_goes_on() {
         }
     }
 }
+
+/// `nq status` reads the states: before anything ran, and while sources have
+/// more than the views have read.
+#[test]
+fn status_says_where_the_views_are() {
+    let directory = directory("status");
+    configure(&directory, ".nq/state", false);
+    append(
+        &directory,
+        "customers.ndjson",
+        "{\"id\":1,\"name\":\"ann\"}\n",
+    );
+    append(&directory, "orders.ndjson", "");
+    let status = |view: &str| {
+        let output = nq(&directory, &["status", view]);
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).expect("text")
+    };
+    assert_eq!(status("grouped_table"), "grouped_table: no state yet\n");
+    assert!(nq(&directory, &["run", "--once"]).status.success());
+    let line = "{\"id\":1,\"customer\":1,\"total\":30,\"at\":\"2026-01-01T00:00:00Z\"}\n";
+    append(&directory, "orders.ndjson", line);
+    let said = status("grouped_table");
+    let behind = format!("source orders: at 0, {} bytes behind", line.len());
+    assert!(said.contains(&behind), "{said}");
+    assert!(said.contains("positions and what the view is"), "{said}");
+    assert!(nq(&directory, &["run", "--once"]).status.success());
+    let said = status("grouped_table");
+    assert!(said.contains(", 1 row\n"), "{said}");
+    assert!(said.contains(", 0 bytes behind"), "{said}");
+    assert!(said.contains("`group(orders, by: {customer})`"), "{said}");
+}

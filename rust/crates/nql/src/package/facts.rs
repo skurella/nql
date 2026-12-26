@@ -667,6 +667,18 @@ impl Log for TimedLog {
         }))
     }
 
+    fn behind(&self, tables: &[Wanted], from: &Value) -> Result<Option<String>> {
+        let (_, inner) = restored(from)?;
+        self.inner.behind(tables, &inner)
+    }
+
+    fn shown(&self, from: &Value) -> Value {
+        match restored(from) {
+            Ok((_, inner)) => self.inner.shown(&inner),
+            Err(_) => from.clone(),
+        }
+    }
+
     fn holds(&self) -> Option<String> {
         self.inner.holds()
     }

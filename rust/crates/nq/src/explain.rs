@@ -9,7 +9,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::layout::Paint;
 
 /// The text of `span` in the query, on one line and cut short.
-fn text(query: &str, span: Option<Span>) -> String {
+pub fn text(query: &str, span: Option<Span>) -> String {
     let Some(span) = span else {
         return String::new();
     };

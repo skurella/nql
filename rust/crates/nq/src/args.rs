@@ -11,6 +11,7 @@ usage:
   nq schema [INPUT…]              what there is to query: names, fields, links
   nq explain QUERY [INPUT…]       the plan, with what each source is asked to do
   nq run [VIEW…]                  keep the views of nq.yaml current
+  nq status [VIEW…]               where the views' states are, and what they hold
   nq packages [NAME]              the packages, their options and types
   nq functions [NAME]             the functions, each with an example
   nq serve [INPUT…]               answer queries over the Postgres protocol
@@ -60,6 +61,7 @@ pub enum Command {
     Functions,
     Repl,
     Run,
+    Status,
     Help,
     Version,
 }
@@ -319,6 +321,7 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
         Some("help") => Command::Help,
         Some("serve") => Command::Serve,
         Some("run") => Command::Run,
+        Some("status") => Command::Status,
         None if args.file.is_none() => Command::Repl,
         _ => Command::Query,
     };
@@ -335,9 +338,11 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
             first += 1;
         }
     }
-    if args.command == Command::Run {
+    if matches!(args.command, Command::Run | Command::Status) {
         if !args.inputs.is_empty() || !options.is_empty() || args.query.is_some() {
-            return Err(Failure::wrong("nq run takes the names of views"));
+            return Err(Failure::wrong(
+                "nq run and nq status take the names of views",
+            ));
         }
         let extra = args.output.is_some() || args.format.is_some() || args.file.is_some();
         if extra || args.follow {

@@ -162,6 +162,20 @@ impl Log for PgLog {
             .collect())
     }
 
+    fn behind(&self, _tables: &[Wanted], from: &Value) -> Result<Option<String>> {
+        let at = position::format_lsn(Position::parse(from)?.lsn);
+        let mut client = crate::connect(&self.url)?;
+        let bytes: i64 = client
+            .query_one(
+                "SELECT greatest(pg_wal_lsn_diff(pg_current_wal_lsn(), $1::text::pg_lsn), \
+                 0)::bigint",
+                &[&at],
+            )
+            .map_err(|e| PackageError(message(e)))?
+            .get(0);
+        Ok(Some(format!("{bytes} bytes of the server's WAL")))
+    }
+
     fn describe(&self) -> String {
         let slot = match &self.slot {
             Some(slot) => format!("slot {slot}"),

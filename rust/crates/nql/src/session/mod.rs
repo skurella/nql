@@ -15,6 +15,7 @@ mod kept;
 mod relate;
 mod schema;
 mod standing;
+mod status;
 mod steps;
 mod types;
 
@@ -26,6 +27,7 @@ pub use follow::{Following, Moved};
 pub use kept::{Keeping, Kept};
 pub use schema::Schema;
 pub use standing::{Grows, Keeps, Source as FollowedSource, Standing};
+pub use status::{SourceStatus, Status, TableStatus};
 pub use steps::Step;
 
 use error::session_error;

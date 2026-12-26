@@ -123,6 +123,15 @@ impl Log for TopicLog {
         Ok(Box::new(self.follow(from, run)?))
     }
 
+    fn behind(&self, _tables: &[Wanted], from: &Value) -> Result<Option<String>> {
+        let consumer = self.cluster.consumer()?;
+        let mut records = 0;
+        for (_, at, end) in self.offsets(&consumer, Some(from))? {
+            records += (end - at).max(0);
+        }
+        Ok(Some(format!("{records} records")))
+    }
+
     fn describe(&self) -> String {
         format!(
             "the topic {} of {}",

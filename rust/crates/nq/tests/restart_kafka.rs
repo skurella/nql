@@ -262,4 +262,13 @@ fn killed_over_a_topic() {
 
     let table = rows(&directory, &["it.totals.{*}", "views.db", "-t", "ndjson"]);
     assert_eq!(table, expected, "the table");
+
+    input.grow(&mut rng);
+    let output = Command::new(NQ)
+        .args(["status", "table"])
+        .current_dir(&directory)
+        .output()
+        .expect("nq runs");
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(said.contains(" records behind"), "{said}");
 }

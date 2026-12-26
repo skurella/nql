@@ -31,9 +31,9 @@ use crate::types::value::{Object, Value};
 
 /// What the node of an entry that a log gave to be kept starts with; the log's
 /// name follows.
-const MEMORY: &str = "memory.";
+pub(super) const MEMORY: &str = "memory.";
 /// The node of the state's entry that is about the whole view.
-const VIEW: &str = "view";
+pub(super) const VIEW: &str = "view";
 /// The key of a place's position that no source has: it tells one commit from
 /// every other.
 const COMMIT: &str = "#";
@@ -83,16 +83,18 @@ struct Given {
 
 /// The state's entry about the whole view.
 #[derive(Clone, Default)]
-struct Meta {
-    identity: Identity,
+pub(super) struct Meta {
+    pub(super) identity: Identity,
     /// Where every log is, as the view holds it.
-    positions: Option<Positions>,
+    pub(super) positions: Option<Positions>,
     given: Given,
     /// Names the state, and counts what the place was given.
     name: String,
     count: u64,
     /// The rows of a result that is a list.
-    rows: Option<usize>,
+    pub(super) rows: Option<usize>,
+    /// When the state was last written.
+    pub(super) written: Option<Timestamp>,
 }
 
 fn some(w: &mut Writer, value: Option<&Value>) {
@@ -137,10 +139,11 @@ impl Meta {
             w.bytes(self.name.as_bytes());
             w.number(self.count);
             w.number(self.rows.map_or(0, |rows| rows as u64 + 1));
+            some(w, self.written.map(Value::Timestamp).as_ref());
         })
     }
 
-    fn read(bytes: &[u8]) -> Option<Meta> {
+    pub(super) fn read(bytes: &[u8]) -> Option<Meta> {
         decode(bytes, |r| {
             let count = r.number()?;
             let identity = (0..count).map(|_| Some((text(r)?, text(r)?)));
@@ -163,6 +166,10 @@ impl Meta {
                 name: text(r)?,
                 count: r.number()?,
                 rows: usize::try_from(r.number()?).ok()?.checked_sub(1),
+                written: match option(r)? {
+                    Some(Value::Timestamp(written)) => Some(written),
+                    _ => None,
+                },
             })
         })
     }
@@ -198,6 +205,14 @@ fn count(rows: Option<usize>, change: &Change) -> Option<usize> {
             })
         }
         _ => None,
+    }
+}
+
+fn now() -> Timestamp {
+    let since = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
+    Timestamp {
+        secs: i64::try_from(since.as_secs()).unwrap_or(i64::MAX),
+        nanos: since.subsec_nanos(),
     }
 }
 
@@ -521,6 +536,7 @@ impl Kept {
         }
         meta.positions = Some(positions);
         meta.rows = self.rows;
+        meta.written = Some(now());
 
         let mut entries = view.changes();
         // What the logs gave to be kept, the last of each key.

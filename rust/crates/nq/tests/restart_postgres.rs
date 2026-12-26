@@ -262,6 +262,9 @@ fn killed_over_a_slot() {
         change(&database, &mut rng, &mut next);
     }
     check(&directory, &database);
+    let status = nq(&directory, &["status"]);
+    let said = String::from_utf8_lossy(&status.stdout);
+    assert!(said.contains("bytes of the server's WAL behind"), "{said}");
     let slots = &database.slots;
     let expected = [format!("{slots}_grouped"), format!("{slots}_kept")];
     assert_eq!(database.slot_names(), expected);

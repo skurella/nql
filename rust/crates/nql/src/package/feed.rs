@@ -69,6 +69,17 @@ pub trait Log: Send + Sync {
         self.open(tables, from, run)
     }
 
+    /// How far `from`, a position of these tables, is behind what there is
+    /// now, as `12 records`; None where it cannot be said cheaply.
+    fn behind(&self, _tables: &[Wanted], _from: &Value) -> Result<Option<String>> {
+        Ok(None)
+    }
+
+    /// `from` as a person is shown it: without what only the log reads.
+    fn shown(&self, from: &Value) -> Value {
+        from.clone()
+    }
+
     /// One line for `explain`.
     fn describe(&self) -> String;
 

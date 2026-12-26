@@ -19,6 +19,7 @@ mod screen;
 mod serve;
 mod shape;
 mod state;
+mod status;
 mod table;
 mod views;
 mod workspace;
@@ -172,6 +173,7 @@ fn run(mut args: Args) -> Result<()> {
         Command::Repl => return repl::run(args),
         Command::Serve => return serve::run(&args),
         Command::Run => return views::run(&args),
+        Command::Status => return status::status(&args),
         Command::Query | Command::Explain => {}
     }
     if let Some(file) = &args.file {
