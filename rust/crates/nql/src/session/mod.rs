@@ -22,7 +22,7 @@ use std::sync::Arc;
 pub use error::{Error, ErrorKind};
 pub use follow::{Following, Moved};
 pub use schema::Schema;
-pub use standing::{Grows, Keeps, Source as FollowedSource, Standing};
+pub use standing::{FinalRows, Grows, Keeps, Source as FollowedSource, Standing, Waits, WaitsFor};
 pub use steps::Step;
 
 use error::session_error;

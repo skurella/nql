@@ -18,6 +18,7 @@ struct Job {
     name: String,
     prepared: Prepared,
     keeper: Keeper,
+    final_rows: bool,
 }
 
 /// The place of `to`: a sink of that name, or a place as it is written.
@@ -56,7 +57,12 @@ fn job(workspace: &mut Workspace, name: &str) -> Result<Job> {
             return Err(config.fail(line, &key, message));
         }
     };
+    let final_rows = entry.value.final_rows;
     let prepared = workspace.prepare(&query)?;
+    // Refused before anything runs.
+    if final_rows {
+        prepared.check_final()?;
+    }
 
     let target = target(workspace, &key, line, &to)?;
     let package = write::package(workspace, &target)?;
@@ -68,6 +74,7 @@ fn job(workspace: &mut Workspace, name: &str) -> Result<Job> {
         name: name.to_string(),
         prepared,
         keeper,
+        final_rows,
     })
 }
 
@@ -126,8 +133,9 @@ pub fn run(args: &Args) -> Result<()> {
                     name,
                     prepared,
                     keeper,
+                    final_rows,
                 } = job;
-                let kept = keep(&prepared, keeper, &cancel, once, Some(&name));
+                let kept = keep(&prepared, keeper, &cancel, once, Some(&name), final_rows);
                 kept.map_or_else(|failure| report(&name, &failure), |()| 0)
             });
             threads.push((name, spawned));

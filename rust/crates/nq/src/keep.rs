@@ -210,6 +210,7 @@ pub fn keep(
     run: &Run,
     once: bool,
     view: Option<&str>,
+    final_rows: bool,
 ) -> Result<()> {
     let line = |text: &str| match view {
         Some(view) => format!("{view}: {text}"),
@@ -257,7 +258,10 @@ pub fn keep(
         return done(keeper);
     }
 
-    let mut following = prepared.follow(run.clone())?;
+    let mut following = match final_rows {
+        true => prepared.follow_final(run.clone())?,
+        false => prepared.follow(run.clone())?,
+    };
     keeper.begin(following.shape())?;
     let mut said = Said::default();
     let (mut started, mut told) = (false, false);

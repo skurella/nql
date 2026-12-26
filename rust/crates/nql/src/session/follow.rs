@@ -13,9 +13,9 @@ use std::time::{Duration, Instant};
 
 use super::{session_error, Error, ErrorKind, Prepared};
 use crate::change::Change;
-use crate::error::{ErrorKind as QueryErrorKind, ExecutionError, NqlError};
+use crate::error::ExecutionError;
 use crate::maintain::{
-    Closing, Finality, Never, Passed, SourceChange, SourceId, SourceInfo, View, ViewOptions,
+    Closing, Finality, Passed, SourceChange, SourceId, SourceInfo, View, ViewOptions,
 };
 use crate::package::{
     Commit, Commits, Feed, PackageError, Positions, Run, Shape, TableChange, Wanted,
@@ -81,7 +81,7 @@ enum Engine {
     /// The result as it is now.
     Current(View),
     /// Each row once, when it is final.
-    Final(Closing),
+    Final(Box<Closing>),
 }
 
 impl Engine {
@@ -221,25 +221,16 @@ impl Prepared {
             Finality::Watermark(until) => {
                 let (plan, root) = &self.as_built;
                 let closing = View::closing(plan, *root, &self.catalog, until)?;
-                self.following(Engine::Final(closing), true, run)
+                self.following(Engine::Final(Box::new(closing)), true, run)
             }
-            Finality::Never(never) => Err(self.never_final(never)),
-        }
-    }
-
-    fn never_final(&self, never: Never) -> Error {
-        let why = format!("no row of this result is ever final: {}", never.why);
-        match self
-            .as_built_spans
-            .get(never.node.index())
-            .copied()
-            .flatten()
-        {
-            Some(span) => {
-                let error = NqlError::new(QueryErrorKind::Annotation, why, span);
-                Error::of_query(error, &self.query)
+            Finality::Never(never) => {
+                let span = self
+                    .as_built_spans
+                    .get(never.node.index())
+                    .copied()
+                    .flatten();
+                Err(self.never_final(never.why, span))
             }
-            None => session_error(why),
         }
     }
 

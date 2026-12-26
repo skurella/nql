@@ -68,6 +68,9 @@ pub struct View {
     pub to: Place,
     /// How often a file that is written whole is written again.
     pub every: Option<String>,
+    /// Each row once, when it can no longer change.
+    #[serde(default, rename = "final")]
+    pub final_rows: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]

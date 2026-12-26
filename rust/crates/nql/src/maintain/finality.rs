@@ -6,11 +6,14 @@
 //! by a window of its event time. Rows of another source that changes are read
 //! through a match whose event times are bounded against the anchor's.
 
+use std::collections::BTreeSet;
+
 use super::motion::Motion;
 use super::sources::SourceId;
 use super::view::View;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::Operation;
+use crate::plan::slots::slots;
 use crate::stdlib::time_functions::{duration_of, window_of};
 use crate::types::element::Kind;
 use crate::types::time::Length;
@@ -497,7 +500,8 @@ impl Analysis<'_> {
                 let time = self.event_time(anchor).map_or("ts", |(field, _)| field);
                 let why = format!(
                     "the list of '{name}' rows never closes, as a later row can still match: \
-                     bound it, as {field} < add_seconds({time}, 3600) with the {time} of the row"
+                     bound it by the row's time, as {field} < add_seconds(t, 3600) where \
+                     t: {time} is a field of the row"
                 );
                 return Err(Never { why, node });
             };
@@ -505,6 +509,86 @@ impl Analysis<'_> {
             found.push(matched);
         }
         Ok(found)
+    }
+
+    /// Whether the rows are one per group, of which only the key and the first
+    /// member are read, over rows that only come, each after those there are:
+    /// a group's row is then as it stays when its first member comes.
+    fn first_of_groups(&self) -> bool {
+        let changing = self.view.sources.iter().filter(|s| s.motion.changes());
+        let [source] = changing.collect::<Vec<_>>()[..] else {
+            return false;
+        };
+        let rows = source.motion.rows();
+        if rows.anywhere || rows.go || rows.moves || rows.element.changes() {
+            return false;
+        }
+        let mut groups = false;
+        // The members of a group, and structs that hold them.
+        let mut members = BTreeSet::new();
+        let mut holds = BTreeSet::new();
+        for &node in &self.view.order {
+            let kind = self.plan.kind(node);
+            let children: Vec<NodeId> = slots(kind).iter().map(|slot| slot.child).collect();
+            match kind {
+                NodeKind::GroupBy { input, key } => {
+                    if members.contains(input) || members.contains(key) {
+                        return false;
+                    }
+                    groups = true;
+                    holds.insert(node);
+                }
+                NodeKind::FieldAccess {
+                    producer,
+                    field_name,
+                } => {
+                    let field = self.field_node(*producer, field_name);
+                    let value = field_name == "value" && holds.contains(producer);
+                    let of_members = members.contains(producer);
+                    if value || of_members || field.is_some_and(|f| members.contains(&f)) {
+                        members.insert(node);
+                    }
+                }
+                NodeKind::Apply {
+                    operation: Operation::Index,
+                    arguments,
+                    ..
+                } if members.contains(&arguments[0]) => {
+                    if self.constant(arguments[1]) != Some(Value::Int(0)) {
+                        return false;
+                    }
+                }
+                NodeKind::Apply {
+                    operation: Operation::First,
+                    ..
+                } => {}
+                NodeKind::Struct { .. } => {
+                    let held = |c: &NodeId| members.contains(c) || holds.contains(c);
+                    if children.iter().any(held) {
+                        holds.insert(node);
+                    }
+                }
+                // The donor gives only its rows, which are the groups'.
+                NodeKind::Lift { producer, .. } => {
+                    if members.contains(producer) || holds.contains(producer) {
+                        return false;
+                    }
+                }
+                NodeKind::Projection { value, .. } => {
+                    if members.contains(value) || holds.contains(value) {
+                        return false;
+                    }
+                }
+                _ => {
+                    let held = |c: &NodeId| members.contains(c) || holds.contains(c);
+                    if children.iter().any(held) {
+                        return false;
+                    }
+                }
+            }
+        }
+        let root = self.view.root;
+        groups && !members.contains(&root) && !holds.contains(&root)
     }
 
     fn finality(&self) -> Result<Finality, Never> {
@@ -516,7 +600,8 @@ impl Analysis<'_> {
         }
         let motion: &Motion = &self.view.motions[root.index()];
         let still = !motion.changes();
-        if still || (motion.only_come() && !motion.rows().anywhere) {
+        let come = motion.only_come() && !motion.rows().anywhere;
+        if still || come || self.first_of_groups() {
             return Ok(Finality::Arrival);
         }
         let axes = self.axes()?;
@@ -553,6 +638,24 @@ impl Analysis<'_> {
 }
 
 impl View {
+    /// The node of the plan given that says which window a row of a result of
+    /// groups is in.
+    pub(crate) fn window_node(&self, until: &Until) -> Option<NodeId> {
+        let (group, field, ..) = until.groups?;
+        let NodeKind::GroupBy { key, .. } = self.plan.kind(group) else {
+            return None;
+        };
+        let NodeKind::Struct { fields } = self.plan.kind(*key) else {
+            return None;
+        };
+        Some(self.from[fields[field].1.index()])
+    }
+
+    /// The name of a source.
+    pub(crate) fn source_name(&self, source: SourceId) -> &str {
+        &self.sources[source.0].name
+    }
+
     /// When the rows of the result are final.
     pub fn finality(&self) -> Finality {
         let analysis = Analysis {

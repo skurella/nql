@@ -326,3 +326,70 @@ fn what_is_kept_for_final_rows_does_not_grow_with_the_logs() {
         assert!(many <= few * 2 + 20, "{query}: {few} entries, then {many}");
     }
 }
+
+/// What the refusal says, and the text it underlines.
+fn refused(session: &Session, query: &str) -> (String, String) {
+    let prepared = session.prepare(query).expect(query);
+    let error = prepared.follow_final(Run::new()).err().expect(query);
+    let span = error.span.expect("a place to blame");
+    (error.message, query[span.start..span.end].to_string())
+}
+
+#[test]
+fn a_result_no_row_of_which_is_ever_final_is_refused() {
+    let two = logs(3, 20);
+    assert!(two[0].partitions > 1, "several partitions");
+    let session = session(&two, 0);
+    let cases = [
+        (
+            "group(orders, by: {h: hour(ts)}).{h, n: count(value)}",
+            "hour(ts) comes again",
+            "hour(ts)",
+        ),
+        (
+            "group(orders, by: {v}).{v, n: count(value)}",
+            "a group by this never closes",
+            "{v}",
+        ),
+        ("count(orders)", "one value", "count(orders)"),
+        (
+            "group(orders, by: {v}).(value[0])",
+            "a group by this never closes",
+            "{v}",
+        ),
+        (
+            "(orders.{o: id, t: ts, paid: payments[v = o and ts >= t]}).{o, n: count(paid)}",
+            "the list of 'payments' rows never closes",
+            "payments[v = o and ts >= t]",
+        ),
+        (
+            r#"group(orders, by: {m: truncate(ts, "1 minute")}).{m, all: count(orders)}"#,
+            "one value over all rows",
+            "count(orders)",
+        ),
+    ];
+    for (query, says, blames) in cases {
+        let (message, blamed) = refused(&session, query);
+        assert!(message.contains(says), "{query}: {message}");
+        assert!(
+            blamed.contains(blames) || blames.contains(&blamed),
+            "{query}: {blamed:?}"
+        );
+    }
+}
+
+#[test]
+fn the_first_of_rows_that_come_in_order_is_final_at_once() {
+    let mut one = logs(5, 30);
+    for log in &mut one {
+        log.partitions = 1;
+        let rows = log.rows.iter().map(|sent| Sent { part: 0, ..*sent });
+        log.rows = Arc::new(rows.collect());
+    }
+    let session = session(&one, 0);
+    let query = "group(orders, by: {v}).(value[0])";
+    let prepared = session.prepare(query).unwrap();
+    let following = prepared.follow_final(Run::new()).unwrap();
+    let (given, ..) = followed(following);
+    assert_eq!(sorted(given), sorted(prepared.run().unwrap()));
+}
