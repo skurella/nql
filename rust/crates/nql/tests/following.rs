@@ -209,8 +209,6 @@ fn what_is_given_is_what_a_run_gives() {
                     false => (given.value(), run),
                 };
                 assert_eq!(given, run, "{query}, seed {seed}, step {step}");
-                let whole = following.value().expect("a value").to_value();
-                assert_eq!(sorted(whole), sorted(run), "{query}: value()");
             }
         }
     }

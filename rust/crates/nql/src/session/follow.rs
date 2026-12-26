@@ -12,7 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::{session_error, Error, ErrorKind, Prepared};
-use crate::change::{Change, Held};
+use crate::change::Change;
 use crate::maintain::{SourceChange, SourceId, View, ViewOptions};
 use crate::package::{
     Commit, Commits, Feed, PackageError, Positions, Run, Shape, TableChange, Wanted,
@@ -129,21 +129,24 @@ fn read_log(
 
 impl Prepared {
     /// Whether the rows of the result only come, each once and in order, so
-    /// that they can be passed on holding nothing.
+    /// that they can be passed on holding nothing: the result is a list read
+    /// batch by batch from the only source that changes, which only grows.
     pub fn rows_only_come(&self) -> bool {
-        let list = matches!(self.ty().kind, Kind::List(_)) && !self.ty().optional;
-        list && self.view(false).is_ok_and(|view| view.rows_only_come())
-    }
-
-    /// The view of the query as its sources' readers say they change.
-    pub(super) fn view(&self, whole: bool) -> Result<View, Error> {
-        let (plan, root) = &self.as_built;
-        let options = ViewOptions {
-            whole,
-            moves: None,
-            every_node: false,
+        let is_list = matches!(self.ty().kind, Kind::List(_)) && !self.ty().optional;
+        let Some(driver) = self.batches().rows().driver() else {
+            return false;
         };
-        Ok(View::new(plan, *root, &self.catalog, options)?)
+        let grows = driver.feed().is_some_and(|feed| feed.grows);
+        let (plan, root) = (&self.built.plan, self.built.root);
+        let others = post_order(plan, root)
+            .into_iter()
+            .filter_map(|node| match plan.kind(node) {
+                NodeKind::Scan { key, .. } => Some(&self.catalog.get_source(key)?.reader),
+                NodeKind::Link { link, .. } => Some(&link.reader),
+                _ => None,
+            });
+        let changing: Vec<_> = others.filter(|reader| reader.feed().is_some()).collect();
+        is_list && grows && changing.len() == 1
     }
 
     /// Whether anything the query reads can change.
@@ -161,21 +164,22 @@ impl Prepared {
             })
     }
 
+    /// The view that `follow` keeps current. Changes are all that is given,
+    /// so the whole result is not kept.
+    pub(super) fn view(&self) -> Result<View, Error> {
+        let (plan, root) = &self.as_built;
+        let options = ViewOptions {
+            whole: false,
+            moves: None,
+            every_node: false,
+        };
+        Ok(View::new(plan, *root, &self.catalog, options)?)
+    }
+
     /// Follows the query: opens the log of every source that has one. Sources
     /// without are read once, by the first step. Cancelling `run` ends it.
     pub fn follow(&self, run: Run) -> Result<Following, Error> {
-        self.following(run, true)
-    }
-
-    /// `follow` for a caller who takes the changes and never asks for the
-    /// whole value, which then is not kept. Where the result's rows only come,
-    /// they are given as soon as they are read.
-    pub fn follow_changes(&self, run: Run) -> Result<Following, Error> {
-        self.following(run, false)
-    }
-
-    fn following(&self, run: Run, whole: bool) -> Result<Following, Error> {
-        let view = self.view(whole)?;
+        let view = self.view()?;
 
         // The sources that change, by their log.
         let mut sources = Vec::new();
@@ -217,11 +221,6 @@ impl Prepared {
             ));
         }
 
-        // Where every log only grows and so does the result, no log's first
-        // rows need be waited for.
-        let grows = logs.iter().all(|(_, feed, ..)| feed.grows);
-        let streams = !whole && grows && view.rows_only_come();
-
         // A thread for each log.
         let (send, commits) = sync_channel(WAITING);
         let stop = Arc::new(AtomicBool::new(false));
@@ -241,7 +240,7 @@ impl Prepared {
                 watermark: None,
                 caught_up: false,
                 ended: false,
-                started: streams,
+                started: false,
                 stored,
             });
         }
@@ -249,7 +248,7 @@ impl Prepared {
         let shape = Shape {
             ty: self.ty().clone(),
             key: None,
-            grows: matches!(self.ty().kind, Kind::List(_)) && view.rows_only_come(),
+            grows: self.rows_only_come(),
         };
         Ok(Following {
             view,
@@ -269,16 +268,6 @@ impl Following {
     /// What a replica of the result is told.
     pub fn shape(&self) -> &Shape {
         &self.shape
-    }
-
-    /// The whole result now; None before the first step.
-    pub fn value(&self) -> Option<Held> {
-        self.started.then(|| self.view.value())
-    }
-
-    /// Whether an error in the result would never go again.
-    pub fn errors_stay(&self) -> bool {
-        self.view.errors_stay()
     }
 
     /// The last positions given are kept: the logs may forget up to them.

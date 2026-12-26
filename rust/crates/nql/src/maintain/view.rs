@@ -271,16 +271,11 @@ impl View {
         result
     }
 
-    /// Whether the result is a list whose rows only come, each after those
-    /// there are, and never change.
-    pub fn rows_only_come(&self) -> bool {
-        let motion = &self.motions[self.root.index()];
-        motion.only_come() && !motion.rows().anywhere
-    }
-
-    /// Whether an error in the result would never go again.
-    pub fn errors_stay(&self) -> bool {
-        self.motions[self.root.index()].only_come()
+    /// Each source's name, whether it changes, and whether its rows are kept.
+    pub(super) fn source_states(&self) -> impl Iterator<Item = (String, bool, bool)> + '_ {
+        self.sources
+            .iter()
+            .map(|state| (state.name.clone(), state.motion.changes(), !state.drops))
     }
 
     /// What each node keeps between steps, as entries and about how many

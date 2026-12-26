@@ -194,6 +194,23 @@ pub(crate) trait Rule {
     /// A step is over: what nothing will ask for again is dropped.
     fn end(&self) {}
 
+    /// What it keeps between steps as rows come, and in what words; None:
+    /// nothing, or only errors.
+    fn keeping(&self) -> Option<(&'static str, Keeping)> {
+        self.keeps().then_some(("its rows", Keeping::Elements))
+    }
+
+    /// How many elements a slice of a fixed length from an end has.
+    fn window(&self) -> Option<usize> {
+        None
+    }
+
+    /// Whether a change can cost computing again from the whole of a list,
+    /// given what can happen to each input.
+    fn computes_again(&self, _inputs: &[&Motion]) -> bool {
+        false
+    }
+
     /// What it keeps.
     fn kept(&self) -> Kept {
         Kept::default()
@@ -377,6 +394,19 @@ pub(crate) fn first_absence(values: &[&Held]) -> Option<Value> {
 /// after its step: no input changes under a row that is there.
 pub(super) fn idle(inputs: &[&Motion], depth: usize, needed: bool) -> bool {
     !needed && depth > 0 && !inputs.iter().any(|input| input.stirs(depth))
+}
+
+/// How much a rule keeps for each row of its `K`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Keeping {
+    /// A number or one value.
+    One,
+    /// At most this many elements.
+    AtMost(usize),
+    /// An entry for each different value of this node: a key, an element.
+    Each(NodeId),
+    /// An entry for each element.
+    Elements,
 }
 
 /// The ids and places of a value that is a list.

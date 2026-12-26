@@ -111,6 +111,13 @@ fn applied_depth(plan: &Plan, node: NodeId) -> usize {
 }
 
 impl Rule for Default {
+    /// A list at a row that is there changes, or a source read besides does.
+    fn computes_again(&self, inputs: &[&Motion]) -> bool {
+        let lists = inputs.iter().zip(&self.input_types);
+        let mut changed = lists.filter(|(motion, _)| motion.stirs(self.depth));
+        changed.any(|(_, ty)| list_depth(ty) > 0) || !self.sources.is_empty()
+    }
+
     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
         self.sources.is_empty().then(|| {
             per_row(inputs, self.depth, &|row| {

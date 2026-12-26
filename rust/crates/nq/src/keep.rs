@@ -5,7 +5,7 @@ use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
-use nql::change::{Change, Held};
+use nql::change::{Change, Entry, Held};
 use nql::package::{
     Counts, Options, Package, PackageError, Replica, Rewritten, Run, Shape, Written,
 };
@@ -224,16 +224,16 @@ pub fn keep(
         }
         Ok(())
     };
-    let up_to_date = |value: Option<Held>| {
+    let up_to_date = |rows: Option<usize>| {
         let Some(view) = view else {
             return;
         };
-        say(match value {
-            Some(Held::List(rows)) => {
-                let s = if rows.len() == 1 { "" } else { "s" };
-                format!("{view}: {} row{s}, up to date", counted(rows.len()))
+        say(match rows {
+            Some(rows) => {
+                let s = if rows == 1 { "" } else { "s" };
+                format!("{view}: {} row{s}, up to date", counted(rows))
             }
-            _ => format!("{view}: up to date"),
+            None => format!("{view}: up to date"),
         });
     };
 
@@ -250,7 +250,10 @@ pub fn keep(
             positions: Some(Value::Object(Arc::new(Object::from_pairs::<&str>([])))),
             ..Moved::default()
         })?;
-        up_to_date(Some(value));
+        up_to_date(match value {
+            Held::List(rows) => Some(rows.len()),
+            _ => None,
+        });
         return done(keeper);
     }
 
@@ -259,6 +262,8 @@ pub fn keep(
     let mut said = Said::default();
     let (mut started, mut told) = (false, false);
     let mut aside = SetAside::default();
+    // The rows of a result that is a list, counted from its changes.
+    let mut rows = None;
     loop {
         let moved = match following.next(WAIT) {
             Ok(moved) => moved,
@@ -281,11 +286,14 @@ pub fn keep(
         if moved.caught_up {
             aside.say(prepared.set_aside());
         }
+        if let Some(change) = &moved.change {
+            rows = count(rows, change);
+        }
         if keeper.take(&moved)? {
             following.stored();
         }
         if started && moved.caught_up && !told && said.0.is_none() {
-            up_to_date(view.and_then(|_| following.value()));
+            up_to_date(rows);
             told = true;
         }
         if moved.ended || (once && started && moved.caught_up) {
@@ -295,4 +303,21 @@ pub fn keep(
     aside.say(prepared.set_aside());
     done(keeper)?;
     said.outcome()
+}
+
+/// How many rows a list of `rows` has after `change`; None for no list.
+fn count(rows: Option<usize>, change: &Change) -> Option<usize> {
+    match change {
+        Change::Set(Held::List(all)) => Some(all.len()),
+        Change::List(list) => {
+            let entries = list.entries().iter();
+            let count = entries.fold(rows?, |count, (_, entry)| match entry {
+                Entry::Insert { .. } => count + 1,
+                Entry::Remove => count - 1,
+                Entry::Update { .. } => count,
+            });
+            Some(count)
+        }
+        _ => None,
+    }
 }
