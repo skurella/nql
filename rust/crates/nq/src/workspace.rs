@@ -21,7 +21,7 @@ use crate::refs::Refs;
 
 /// A session with every package of this repository.
 pub fn session() -> Session {
-    Session::new()
+    with_features(Session::new())
         .with(nql_json::package())
         .with(nql_csv::package())
         .with(nql_arrow::parquet())
@@ -32,6 +32,13 @@ pub fn session() -> Session {
         .with(nql_changes::package())
         .with(nql::package::clock::package())
         .with(nql_fs::package())
+}
+
+/// The packages a feature of the build leaves out.
+fn with_features(session: Session) -> Session {
+    #[cfg(feature = "kafka")]
+    let session = session.with(nql_kafka::package());
+    session
 }
 
 /// A failed input, where the query looks like the file that was meant.
@@ -160,7 +167,12 @@ impl Workspace {
             location.is_some_and(|location| location.to_ascii_lowercase().ends_with(end))
         };
         let lines = !document(".json") && !document(".gz");
-        if self.follow && target.package == "json" && lines {
+        let followed = match target.package.as_str() {
+            "json" => lines,
+            "kafka" => true,
+            _ => false,
+        };
+        if self.follow && followed {
             options = options.with("follow", true);
         }
         let packages = inputs::manifests(&self.session);
