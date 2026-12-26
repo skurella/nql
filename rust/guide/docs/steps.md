@@ -59,8 +59,7 @@ This has a catch. A field hides anything of the same name, links included:
 
 ```console
 $ nq 'customers.{name, orders: count(orders), last: max(orders.placed_at)}' shop.db
-error: cannot access field on non-struct type
-'.placed_at' is read from a list(int)
+error: 'orders' is int here, the field written before it; it has no field 'placed_at'
 
 1 | customers.{name, orders: count(orders), last: max(orders.placed_at)}
   |                                                   ^^^^^^^^^^^^^^^^
