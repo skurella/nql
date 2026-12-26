@@ -3800,210 +3800,194 @@
   }
  ],
  "equivalences": {
-  "pipe_equivalences": {
-   "catalog": "university",
-   "kind": "TYPE_PLAN_AND_RESULT",
-   "pairs": [
-    [
-     "students | group(it, by: {cohort}) | count(it)",
-     "count(group(students, by: {cohort}))"
-    ],
-    [
-     "count(students | it)",
-     "count(students)"
-    ],
-    [
-     "group(students, by: {c: cohort | it})",
-     "group(students, by: {c: cohort})"
-    ],
-    [
-     "courses.{x: lectures | title}",
-     "courses.{x: title}"
-    ],
-    [
-     "students[it | it.cohort > 2023]",
-     "students[it.cohort > 2023]"
-    ],
-    [
-     "students.{x: it | it.name}",
-     "students.{x: it.name}"
-    ],
-    [
-     "(students | it).{name}",
-     "students.{name}"
-    ],
-    [
-     "courses.{x: {a: title} | it}",
-     "courses.{x: {a: title}}"
-    ],
-    [
-     "courses.{x: lectures | ls => {a: count(ls)}}",
-     "courses.{x: {a: count(lectures)}}"
-    ],
-    [
-     "courses.{n: lectures | count(it) + count(labs)}",
-     "courses.{n: count(lectures) + count(labs)}"
-    ],
-    [
-     "courses.{x: lectures | it[week > 1]}",
-     "courses.{x: lectures[week > 1]}"
-    ],
-    [
-     "courses.{x: lectures | group(it, by: {week})}",
-     "courses.{x: group(lectures, by: {week})}"
-    ],
-    [
-     "students | count(it) > 1 or false",
-     "count(students) > 1 or false"
-    ],
-    [
-     "students | count(it)",
-     "count(students)"
-    ],
-    [
-     "courses.lectures | count(it)",
-     "count(courses.lectures)"
-    ],
-    [
-     "courses.{n: lectures | count(it)}",
-     "courses.{n: count(lectures)}"
-    ],
-    [
-     "students | group(it, by: {cohort})",
-     "group(students, by: {cohort})"
-    ],
-    [
-     "students | group(it)",
-     "group(students)"
-    ],
-    [
-     "degrees[years | count(it) > 0]",
-     "degrees[count(years) > 0]"
-    ],
-    [
-     "42 | it + 1",
-     "42 + 1"
-    ],
-    [
-     "term.weeks | it * 2",
-     "term.weeks * 2"
-    ],
-    [
-     "students | it.{s: it, n: name}",
-     "students.{s: it, n: name}"
-    ],
-    [
-     "count(courses | it.lectures.week)",
-     "count(courses.lectures.week)"
-    ]
+  "pipe_equivalences": [
+   [
+    "students | group(it, by: {cohort}) | count(it)",
+    "count(group(students, by: {cohort}))"
+   ],
+   [
+    "count(students | it)",
+    "count(students)"
+   ],
+   [
+    "group(students, by: {c: cohort | it})",
+    "group(students, by: {c: cohort})"
+   ],
+   [
+    "courses.{x: lectures | title}",
+    "courses.{x: title}"
+   ],
+   [
+    "students[it | it.cohort > 2023]",
+    "students[it.cohort > 2023]"
+   ],
+   [
+    "students.{x: it | it.name}",
+    "students.{x: it.name}"
+   ],
+   [
+    "(students | it).{name}",
+    "students.{name}"
+   ],
+   [
+    "courses.{x: {a: title} | it}",
+    "courses.{x: {a: title}}"
+   ],
+   [
+    "courses.{x: lectures | ls => {a: count(ls)}}",
+    "courses.{x: {a: count(lectures)}}"
+   ],
+   [
+    "courses.{n: lectures | count(it) + count(labs)}",
+    "courses.{n: count(lectures) + count(labs)}"
+   ],
+   [
+    "courses.{x: lectures | it[week > 1]}",
+    "courses.{x: lectures[week > 1]}"
+   ],
+   [
+    "courses.{x: lectures | group(it, by: {week})}",
+    "courses.{x: group(lectures, by: {week})}"
+   ],
+   [
+    "students | count(it) > 1 or false",
+    "count(students) > 1 or false"
+   ],
+   [
+    "students | count(it)",
+    "count(students)"
+   ],
+   [
+    "courses.lectures | count(it)",
+    "count(courses.lectures)"
+   ],
+   [
+    "courses.{n: lectures | count(it)}",
+    "courses.{n: count(lectures)}"
+   ],
+   [
+    "students | group(it, by: {cohort})",
+    "group(students, by: {cohort})"
+   ],
+   [
+    "students | group(it)",
+    "group(students)"
+   ],
+   [
+    "degrees[years | count(it) > 0]",
+    "degrees[count(years) > 0]"
+   ],
+   [
+    "42 | it + 1",
+    "42 + 1"
+   ],
+   [
+    "term.weeks | it * 2",
+    "term.weeks * 2"
+   ],
+   [
+    "students | it.{s: it, n: name}",
+    "students.{s: it, n: name}"
+   ],
+   [
+    "count(courses | it.lectures.week)",
+    "count(courses.lectures.week)"
    ]
-  },
-  "pipe_result_equivalences": {
-   "catalog": "university",
-   "kind": "TYPE_AND_RESULT",
-   "pairs": [
-    [
-     "term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}",
-     "{a: term.name, w: term.weeks, d: term.weeks * 2}"
-    ]
+  ],
+  "pipe_result_equivalences": [
+   [
+    "term | t => {a: t.name, w: t.weeks, d: t.weeks * 2}",
+    "{a: term.name, w: term.weeks, d: term.weeks * 2}"
    ]
-  },
-  "group_into_projection_equivalences": {
-   "catalog": "university",
-   "kind": "TYPE_AND_RESULT",
-   "pairs": [
-    [
-     "group(results, by: {student_name}, into: {n: count(it), total: sum(it.grade)})",
-     "group(results, by: {student_name}).{student_name, n: count(value), total: sum(value.grade)}"
-    ],
-    [
-     "group(results, by: {passed: grade >= 90}, into: {who: it.student_name})",
-     "group(results, by: {passed: grade >= 90}).{passed, who: value.student_name}"
-    ],
-    [
-     "group(students.{cohort}, into: {n: count(it)})",
-     "group(students.{cohort}).{cohort, n: count(value)}"
-    ],
-    [
-     "group(staff, by: {}, into: {n: count(it)})",
-     "group(staff, by: {}).{n: count(value)}"
-    ],
-    [
-     "group(results, by: {student_name}, into: {})",
-     "group(results, by: {student_name}).{student_name}"
-    ],
-    [
-     "group(results, by: {student_name}, into: {who: it.{s: student_name}})",
-     "group(results, by: {student_name}).{student_name, who: value.{s: student_name}}"
-    ],
-    [
-     "courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}",
-     "courses.{weeks: group(lectures, by: {late: week > 1}).{late, t: value.title}}"
-    ],
-    [
-     "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
-     "group(results, by: {student_name}).{student_name, x: value.{d: grade - avg(value.grade)}}"
-    ]
+  ],
+  "group_into_projection_equivalences": [
+   [
+    "group(results, by: {student_name}, into: {n: count(it), total: sum(it.grade)})",
+    "group(results, by: {student_name}).{student_name, n: count(value), total: sum(value.grade)}"
+   ],
+   [
+    "group(results, by: {passed: grade >= 90}, into: {who: it.student_name})",
+    "group(results, by: {passed: grade >= 90}).{passed, who: value.student_name}"
+   ],
+   [
+    "group(students.{cohort}, into: {n: count(it)})",
+    "group(students.{cohort}).{cohort, n: count(value)}"
+   ],
+   [
+    "group(staff, by: {}, into: {n: count(it)})",
+    "group(staff, by: {}).{n: count(value)}"
+   ],
+   [
+    "group(results, by: {student_name}, into: {})",
+    "group(results, by: {student_name}).{student_name}"
+   ],
+   [
+    "group(results, by: {student_name}, into: {who: it.{s: student_name}})",
+    "group(results, by: {student_name}).{student_name, who: value.{s: student_name}}"
+   ],
+   [
+    "courses.{weeks: group(lectures, by: {late: week > 1}, into: {t: title})}",
+    "courses.{weeks: group(lectures, by: {late: week > 1}).{late, t: value.title}}"
+   ],
+   [
+    "group(results, by: {student_name}, into: {g => x: g.{d: grade - avg(g.grade)}})",
+    "group(results, by: {student_name}).{student_name, x: value.{d: grade - avg(value.grade)}}"
    ]
-  },
-  "group_into_default_equivalences": {
-   "catalog": "university",
-   "kind": "TYPE_AND_RESULT",
-   "pairs": [
-    [
-     "group(results, by: {student_name}, into: {value: it})",
-     "group(results, by: {student_name})"
-    ],
-    [
-     "group(staff, into: {value: it})",
-     "group(staff)"
-    ],
-    [
-     "courses.{x: group(lectures, by: {late: week > 1}, into: {value: it})}",
-     "courses.{x: group(lectures, by: {late: week > 1})}"
-    ]
+  ],
+  "group_into_default_equivalences": [
+   [
+    "group(results, by: {student_name}, into: {value: it})",
+    "group(results, by: {student_name})"
+   ],
+   [
+    "group(staff, into: {value: it})",
+    "group(staff)"
+   ],
+   [
+    "courses.{x: group(lectures, by: {late: week > 1}, into: {value: it})}",
+    "courses.{x: group(lectures, by: {late: week > 1})}"
    ]
-  },
-  "binder_equivalences": {
-   "catalog": "university",
-   "kind": "TYPE_PLAN_AND_RESULT",
-   "pairs": [
-    [
-     "group(results, by: {student_name}, into: {g => n: count(g)})",
-     "group(results, by: {student_name}, into: {n: count(it)})"
-    ],
-    [
-     "group(results, by: {student_name}, into: {g => n: count(g), m: max(g.grade)})",
-     "group(results, by: {student_name}, into: {n: count(it), m: max(it.grade)})"
-    ],
-    [
-     "group(results, by: {r => k: r.grade})",
-     "group(results, by: {k: it.grade})"
-    ],
-    [
-     "courses.{c => x: c.title}",
-     "courses.{x: it.title}"
-    ]
+  ],
+  "binder_equivalences": [
+   [
+    "group(results, by: {student_name}, into: {g => n: count(g)})",
+    "group(results, by: {student_name}, into: {n: count(it)})"
+   ],
+   [
+    "group(results, by: {student_name}, into: {g => n: count(g), m: max(g.grade)})",
+    "group(results, by: {student_name}, into: {n: count(it), m: max(it.grade)})"
+   ],
+   [
+    "group(results, by: {r => k: r.grade})",
+    "group(results, by: {k: it.grade})"
+   ],
+   [
+    "courses.{c => x: c.title}",
+    "courses.{x: it.title}"
    ]
-  },
-  "resolving_optional_equivalences": {
-   "catalog": "optional",
-   "kind": "TYPE_AND_RESULT",
-   "pairs": [
-    [
-     "people[has_value(age)].age!",
-     "people[has_value(age)].(age!)"
-    ],
-    [
-     "has_value(people.age)",
-     "people.(has_value(age))"
-    ],
-    [
-     "people.age ?? -1",
-     "people.(age ?? -1)"
-    ]
+  ],
+  "resolving_optional_equivalences": [
+   [
+    "people[has_value(age)].age!",
+    "people[has_value(age)].(age!)"
+   ],
+   [
+    "has_value(people.age)",
+    "people.(has_value(age))"
+   ],
+   [
+    "people.age ?? -1",
+    "people.(age ?? -1)"
    ]
-  }
+  ]
+ },
+ "equivalence_catalogs": {
+  "pipe_equivalences": "university",
+  "pipe_result_equivalences": "university",
+  "group_into_projection_equivalences": "university",
+  "group_into_default_equivalences": "university",
+  "binder_equivalences": "university",
+  "resolving_optional_equivalences": "optional"
  },
  "order": [
   "values",

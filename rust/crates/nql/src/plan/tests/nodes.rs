@@ -1,32 +1,35 @@
 //! The checks each node makes on construction: valid nodes build, and each
-//! check fires on a broken node.
+//! check fires on a broken node. A scan has no checks, so it stands for any
+//! input of a given type.
 
 use super::*;
-use crate::plan::node::aggregate_context_depth;
-use crate::types::cardinality::Minted;
+use crate::plan::functions::ScalarSignature;
+use crate::plan::node::{aggregate_context_depth, NodeId, NodeKind, Plan};
+use crate::stdlib::aggregates::aggregates;
+use crate::stdlib::function_catalog;
+use crate::stdlib::types::type_catalog;
+use crate::types::ty::cardinality_of;
+use crate::types::value::{TypeKind, TypeValue};
 
-fn xs_plan() -> (Plan, Alignment, NodeId) {
-    let xs = Alignment::catalog("xs");
+fn scan(plan: &mut Plan, ty: NqlType) -> NodeId {
+    plan.add(NodeKind::Scan { key: "x".into() }, ty)
+}
+
+/// A plan with one scan of each type.
+fn scans<const N: usize>(types: [NqlType; N]) -> (Plan, [NodeId; N]) {
     let mut plan = Plan::new();
-    let scan = plan.add(NodeKind::Scan { key: "xs".into() }, list("int", &[&xs]));
-    (plan, xs, scan)
+    let ids = types.map(|ty| scan(&mut plan, ty));
+    (plan, ids)
 }
 
-fn literal(plan: &mut Plan, value: i64) -> NodeId {
-    plan.add(
-        NodeKind::Literal {
-            value: Value::Int(value),
-        },
-        scalar("int"),
-    )
+fn rows() -> Alignment {
+    Alignment::catalog("rows")
 }
 
-fn with_optional_list(name: &str, a: &Alignment) -> NqlType {
-    NqlType::new(
-        Element::primitive(name),
-        vec![Axis::new(a.clone(), true)],
-        false,
-    )
+#[test]
+#[should_panic(expected = "which is not in the plan")]
+fn a_node_reads_only_nodes_of_its_plan() {
+    Plan::new().add(NodeKind::Flatten { input: NodeId(7) }, scalar("int"));
 }
 
 // --- Literal ----------------------------------------------------------------------
@@ -34,1448 +37,749 @@ fn with_optional_list(name: &str, a: &Alignment) -> NqlType {
 #[test]
 #[should_panic(expected = "LiteralNode output is optional")]
 fn literal_output_is_not_optional() {
+    let value = Value::Int(1);
+    Plan::new().add(NodeKind::Literal { value }, optional("int"));
+}
+
+fn int_type_value() -> Value {
+    Value::Type(std::sync::Arc::new(TypeValue {
+        kind: TypeKind::Primitive(prim("int")),
+        optional: false,
+    }))
+}
+
+#[test]
+fn a_type_is_a_literal_of_type_type() {
+    let value = int_type_value();
+    Plan::new().add(NodeKind::Literal { value }, scalar("type"));
+}
+
+#[test]
+#[should_panic(expected = "does not have type")]
+fn a_type_literal_has_type_type() {
+    let value = int_type_value();
+    Plan::new().add(NodeKind::Literal { value }, scalar("int"));
+}
+
+// --- Struct -----------------------------------------------------------------------
+
+#[test]
+#[should_panic(expected = "a struct without fields is one struct")]
+fn a_struct_without_fields_is_one_struct() {
     Plan::new().add(
-        NodeKind::Literal {
-            value: Value::Int(1),
-        },
-        optional_scalar("int"),
+        NodeKind::Struct { fields: vec![] },
+        at(&[&rows()], strukt(&[])),
     );
 }
 
 #[test]
-#[should_panic(expected = "which is not in the plan")]
-fn a_node_reads_only_nodes_of_its_plan() {
-    let mut plan = Plan::new();
-    plan.add(NodeKind::Flatten { input: NodeId(7) }, scalar("int"));
+#[should_panic(expected = "StructNode output struct is optional")]
+fn a_struct_is_present() {
+    let ty = NqlType::structure(vec![], true);
+    Plan::new().add(NodeKind::Struct { fields: vec![] }, ty);
+}
+
+#[test]
+#[should_panic(expected = "StructNode field \"n\"")]
+fn struct_fields_start_with_the_output_cardinality() {
+    let a = rows();
+    let (mut plan, [one]) = scans([scalar("int")]);
+    plan.add(
+        NodeKind::Struct {
+            fields: vec![("n".into(), one)],
+        },
+        at(&[&a], strukt(&[("n", scalar("int"))])),
+    );
 }
 
 // --- Projection -------------------------------------------------------------------
 
-#[test]
-fn projection_builds_in_both_shapes() {
-    let (mut plan, xs, scan) = xs_plan();
-    let one = literal(&mut plan, 1);
+fn project(input: NqlType, value: NqlType, depth: usize, output: NqlType) {
+    let (mut plan, [input, value]) = scans([input, value]);
     plan.add(
         NodeKind::Projection {
-            fields: vec![("n".into(), one)],
-            input: None,
+            input,
+            value,
+            depth,
         },
-        strukt(&[("n", scalar("int"))], vec![]),
-    );
-    // A projection without fields may read an input with more axes.
-    let inner = Alignment::catalog("xs.inner");
-    let nested = plan.add(
-        NodeKind::Scan {
-            key: "nested".into(),
-        },
-        list("int", &[&xs, &inner]),
-    );
-    plan.add(
-        NodeKind::Projection {
-            fields: vec![],
-            input: Some(nested),
-        },
-        strukt(&[], axes(&[&xs])),
-    );
-    plan.add(
-        NodeKind::Projection {
-            fields: vec![("x".into(), scan)],
-            input: Some(scan),
-        },
-        strukt(&[("x", list("int", &[&xs]))], axes(&[&xs])),
+        output,
     );
 }
 
 #[test]
-#[should_panic(expected = "a projection with table output")]
-fn projection_with_table_output_needs_an_input() {
-    let (mut plan, xs, _) = xs_plan();
-    plan.add(
-        NodeKind::Projection {
-            fields: vec![],
-            input: None,
-        },
-        strukt(&[], axes(&[&xs])),
+fn a_projection_has_its_values_type() {
+    let a = rows();
+    project(
+        list("int", &[&a]),
+        list("text", &[&a]),
+        1,
+        list("text", &[&a]),
     );
 }
 
 #[test]
-#[should_panic(expected = "a projection with single-struct output takes no input")]
-fn projection_with_single_output_takes_no_input() {
-    let (mut plan, _, scan) = xs_plan();
-    plan.add(
-        NodeKind::Projection {
-            fields: vec![],
-            input: Some(scan),
-        },
-        strukt(&[], vec![]),
-    );
+fn a_projection_of_optional_rows_is_optional_there() {
+    let a = rows();
+    let input = at(&[&a], optional("int"));
+    let output = at(&[&a], optional("text"));
+    project(input, list("text", &[&a]), 1, output);
 }
 
 #[test]
-#[should_panic(expected = "ProjectionNode input")]
-fn projection_with_fields_has_its_inputs_cardinality() {
-    let (mut plan, xs, scan) = xs_plan();
-    let inner = Alignment::catalog("inner");
-    let one = plan.add(
-        NodeKind::Scan { key: "ys".into() },
-        list("int", &[&xs, &inner]),
-    );
-    plan.add(
-        NodeKind::Projection {
-            fields: vec![("a".into(), one)],
-            input: Some(scan),
-        },
-        strukt(&[("a", scalar("int"))], axes(&[&xs, &inner])),
-    );
+#[should_panic(expected = "made optional where its input is")]
+fn a_projection_cannot_drop_its_inputs_optional() {
+    let a = rows();
+    let input = at(&[&a], optional("int"));
+    project(input, list("text", &[&a]), 1, list("text", &[&a]));
 }
 
 #[test]
-#[should_panic(expected = "ProjectionNode output struct is optional")]
-fn projection_output_is_not_optional() {
-    let mut ty = strukt(&[], vec![]);
-    ty.optional = true;
-    Plan::new().add(
-        NodeKind::Projection {
-            fields: vec![],
-            input: None,
-        },
-        ty,
-    );
+#[should_panic(expected = "is past its input's cardinality")]
+fn a_projection_depth_is_one_of_its_inputs_levels() {
+    project(scalar("int"), scalar("int"), 1, scalar("int"));
 }
 
 #[test]
-#[should_panic(expected = "ProjectionNode field \"n\"")]
-fn projection_fields_start_with_the_output_cardinality() {
-    let (mut plan, xs, scan) = xs_plan();
-    let one = literal(&mut plan, 1);
-    plan.add(
-        NodeKind::Projection {
-            fields: vec![("n".into(), one)],
-            input: Some(scan),
-        },
-        strukt(&[("n", scalar("int"))], axes(&[&xs])),
-    );
+#[should_panic(expected = "does not start with its input's")]
+fn a_projections_value_is_one_per_row() {
+    let a = rows();
+    project(list("int", &[&a]), scalar("int"), 1, scalar("int"));
 }
 
 // --- ListLiteral ------------------------------------------------------------------
 
-#[test]
-fn list_literal_builds() {
+fn list_literal(elements: &[NqlType], depth: usize, output: NqlType) {
     let mut plan = Plan::new();
-    let one = literal(&mut plan, 1);
-    let two = literal(&mut plan, 2);
-    let minted = Alignment::minted(Minted::Literal);
-    plan.add(
-        NodeKind::ListLiteral {
-            elements: vec![one, two],
-            depth: 0,
-        },
-        list("int", &[&minted]),
+    let elements = elements
+        .iter()
+        .map(|ty| scan(&mut plan, ty.clone()))
+        .collect();
+    plan.add(NodeKind::ListLiteral { elements, depth }, output);
+}
+
+#[test]
+fn a_list_literal_mints_its_axis() {
+    let a = minted(Minted::Literal);
+    list_literal(
+        &[scalar("int"), optional("int")],
+        0,
+        at(&[&a], optional("int")),
     );
 }
 
 #[test]
-#[should_panic(expected = "ListLiteralNode has no elements")]
-fn list_literal_has_elements() {
-    let minted = Alignment::minted(Minted::Literal);
-    Plan::new().add(
-        NodeKind::ListLiteral {
-            elements: vec![],
-            depth: 0,
-        },
-        list("int", &[&minted]),
-    );
+#[should_panic(expected = "has no elements")]
+fn a_list_literal_has_elements() {
+    let a = minted(Minted::Literal);
+    list_literal(&[], 0, list("int", &[&a]));
 }
 
 #[test]
-#[should_panic(expected = "ListLiteralNode depth 1 leaves no list axis")]
-fn list_literal_depth_leaves_a_list_axis() {
-    let mut plan = Plan::new();
-    let one = literal(&mut plan, 1);
-    let minted = Alignment::minted(Minted::Literal);
-    plan.add(
-        NodeKind::ListLiteral {
-            elements: vec![one],
-            depth: 1,
-        },
-        list("int", &[&minted]),
-    );
+#[should_panic(expected = "leaves no list axis")]
+fn a_list_literals_depth_leaves_its_axis() {
+    list_literal(&[scalar("int")], 0, scalar("int"));
 }
 
 #[test]
-#[should_panic(expected = "ListLiteralNode elements have no common type")]
-fn list_literal_elements_have_a_common_type() {
-    let mut plan = Plan::new();
-    let one = literal(&mut plan, 1);
-    let text = plan.add(
-        NodeKind::Literal {
-            value: Value::Text("a".into()),
-        },
-        scalar("text"),
-    );
-    let minted = Alignment::minted(Minted::Literal);
-    plan.add(
-        NodeKind::ListLiteral {
-            elements: vec![one, text],
-            depth: 0,
-        },
-        list("int", &[&minted]),
-    );
+#[should_panic(expected = "have no common type")]
+fn a_list_literals_elements_have_a_common_type() {
+    let a = minted(Minted::Literal);
+    list_literal(&[scalar("int"), scalar("text")], 0, list("int", &[&a]));
 }
 
 #[test]
-#[should_panic(expected = "ListLiteralNode axis is not minted as literal")]
-fn list_literal_axis_is_minted_as_literal() {
-    let mut plan = Plan::new();
-    let one = literal(&mut plan, 1);
-    let minted = Alignment::minted(Minted::Rows);
-    plan.add(
-        NodeKind::ListLiteral {
-            elements: vec![one],
-            depth: 0,
-        },
-        list("int", &[&minted]),
-    );
+#[should_panic(expected = "is not its elements' common type")]
+fn a_list_literal_holds_the_common_type() {
+    let a = minted(Minted::Literal);
+    list_literal(&[optional("int")], 0, list("int", &[&a]));
 }
 
 #[test]
-#[should_panic(expected = "ListLiteralNode does not mint a fresh alignment")]
-fn list_literal_alignment_is_fresh() {
-    let mut plan = Plan::new();
-    let minted = Alignment::minted(Minted::Literal);
-    // An element already at the alignment the node would mint.
-    let element = plan.add(NodeKind::Scan { key: "xs".into() }, list("int", &[&minted]));
-    let inner = Alignment::minted(Minted::Literal);
-    // [[...]]: the element is a list, so the output has two axes past K.
-    plan.add(
-        NodeKind::ListLiteral {
-            elements: vec![element],
-            depth: 0,
-        },
-        list("int", &[&minted, &inner]),
-    );
+#[should_panic(expected = "list is optional")]
+fn a_list_literals_list_is_present() {
+    let a = minted(Minted::Literal);
+    list_literal(&[scalar("int")], 0, maybe_list(&a, scalar("int")));
 }
 
 #[test]
-#[should_panic(expected = "ListLiteralNode list is optional")]
-fn list_literal_list_is_present() {
-    let mut plan = Plan::new();
-    let one = literal(&mut plan, 1);
-    let minted = Alignment::minted(Minted::Literal);
-    plan.add(
-        NodeKind::ListLiteral {
-            elements: vec![one],
-            depth: 0,
-        },
-        with_optional_list("int", &minted),
-    );
-}
-
-// --- FieldAccess ------------------------------------------------------------------
-
-fn rows_plan() -> (Plan, Alignment, NodeId) {
-    let rows = Alignment::catalog("rows");
-    let mut plan = Plan::new();
-    let ty = strukt(
-        &[("a", scalar("int")), ("b", scalar("text"))],
-        axes(&[&rows]),
-    );
-    let scan = plan.add(NodeKind::Scan { key: "rows".into() }, ty);
-    (plan, rows, scan)
-}
-
-#[test]
-fn field_access_builds_and_reads_an_optional_struct() {
-    let (mut plan, rows, scan) = rows_plan();
-    plan.add(
-        NodeKind::FieldAccess {
-            producer: scan,
-            field_name: "a".into(),
-        },
-        list("int", &[&rows]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "FieldAccessNode output is not the effective type of field \"b\"")]
-fn field_access_has_the_fields_effective_type() {
-    let (mut plan, rows, scan) = rows_plan();
-    plan.add(
-        NodeKind::FieldAccess {
-            producer: scan,
-            field_name: "b".into(),
-        },
-        list("int", &[&rows]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "FieldAccessNode producer is not a struct")]
-fn field_access_producer_is_a_struct() {
-    let (mut plan, xs, scan) = xs_plan();
-    plan.add(
-        NodeKind::FieldAccess {
-            producer: scan,
-            field_name: "a".into(),
-        },
-        list("int", &[&xs]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "FieldAccessNode output")]
-fn field_access_output_starts_with_the_producers_cardinality() {
-    let (mut plan, _, scan) = rows_plan();
-    plan.add(
-        NodeKind::FieldAccess {
-            producer: scan,
-            field_name: "a".into(),
-        },
-        scalar("int"),
-    );
-}
-
-// --- Lift -------------------------------------------------------------------------
-
-#[test]
-fn lift_builds() {
-    let (mut plan, xs, scan) = xs_plan();
-    let one = literal(&mut plan, 1);
-    plan.add(
-        NodeKind::Lift {
-            producer: one,
-            donor: scan,
-            zip_depth: 0,
-        },
-        list("int", &[&xs]),
-    );
-    // Zipped on the first level, broadcast over the donor's second.
-    let inner = Alignment::catalog("xs.inner");
-    let donor = plan.add(
-        NodeKind::Scan { key: "n".into() },
-        list("int", &[&xs, &inner]),
-    );
-    plan.add(
-        NodeKind::Lift {
-            producer: scan,
-            donor,
-            zip_depth: 1,
-        },
-        list("int", &[&xs, &inner]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "zip_depth 1 leaves no donor level")]
-fn lift_zip_depth_leaves_a_donor_level() {
-    let (mut plan, xs, scan) = xs_plan();
-    let one = literal(&mut plan, 1);
-    plan.add(
-        NodeKind::Lift {
-            producer: one,
-            donor: scan,
-            zip_depth: 1,
-        },
-        list("int", &[&xs]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "differ in their first 1 levels")]
-fn lift_zips_equal_levels() {
-    let (mut plan, xs, _) = xs_plan();
-    let ys = Alignment::catalog("ys");
-    let other = plan.add(NodeKind::Scan { key: "ys".into() }, list("int", &[&ys]));
-    let donor = plan.add(NodeKind::Scan { key: "n".into() }, list("int", &[&xs, &ys]));
-    plan.add(
-        NodeKind::Lift {
-            producer: other,
-            donor,
-            zip_depth: 1,
-        },
-        list("int", &[&xs, &ys]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "LiftNode output")]
-fn lift_output_is_the_donor_then_the_rest_of_the_producer() {
-    let (mut plan, _, scan) = xs_plan();
-    let one = literal(&mut plan, 1);
-    plan.add(
-        NodeKind::Lift {
-            producer: one,
-            donor: scan,
-            zip_depth: 0,
-        },
-        scalar("int"),
-    );
-}
-
-#[test]
-#[should_panic(expected = "LiftNode output element optional differs from its producer's")]
-fn lift_keeps_the_producers_optional() {
-    let (mut plan, xs, scan) = xs_plan();
-    let one = literal(&mut plan, 1);
-    let mut output = list("int", &[&xs]);
-    output.optional = true;
-    plan.add(
-        NodeKind::Lift {
-            producer: one,
-            donor: scan,
-            zip_depth: 0,
-        },
-        output,
-    );
-}
-
-// --- Filter -----------------------------------------------------------------------
-
-fn filter_plan() -> (Plan, Alignment, NodeId, NodeId) {
-    let (mut plan, xs, scan) = xs_plan();
-    let predicate = plan.add(NodeKind::Scan { key: "keep".into() }, list("bool", &[&xs]));
-    (plan, xs, scan, predicate)
-}
-
-#[test]
-fn filter_builds_and_mints_rows() {
-    let (mut plan, _, scan, predicate) = filter_plan();
-    let rows = Alignment::minted(Minted::Rows);
-    plan.add(
-        NodeKind::Filter {
-            input: scan,
-            predicate,
-        },
-        list("int", &[&rows]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "FilterNode input has empty cardinality")]
-fn filter_input_is_a_list() {
-    let (mut plan, _, _, predicate) = filter_plan();
-    let one = literal(&mut plan, 1);
-    plan.add(
-        NodeKind::Filter {
-            input: one,
-            predicate,
-        },
-        scalar("int"),
-    );
-}
-
-#[test]
-#[should_panic(expected = "FilterNode predicate has empty cardinality")]
-fn filter_predicate_is_a_list() {
-    let (mut plan, xs, scan, _) = filter_plan();
-    let flag = plan.add(
-        NodeKind::Literal {
-            value: Value::Bool(true),
-        },
-        scalar("bool"),
-    );
-    plan.add(
-        NodeKind::Filter {
-            input: scan,
-            predicate: flag,
-        },
-        list("int", &[&xs]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "does not start input")]
-fn filter_predicate_starts_the_input() {
-    let (mut plan, _, scan, _) = filter_plan();
-    let ys = Alignment::catalog("ys");
-    let predicate = plan.add(
-        NodeKind::Scan {
-            key: "other".into(),
-        },
-        list("bool", &[&ys]),
-    );
-    let rows = Alignment::minted(Minted::Rows);
-    plan.add(
-        NodeKind::Filter {
-            input: scan,
-            predicate,
-        },
-        list("int", &[&rows]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "does not mint a fresh alignment for axis 0")]
-fn filter_alignment_is_fresh() {
-    let (mut plan, xs, scan, predicate) = filter_plan();
-    plan.add(
-        NodeKind::Filter {
-            input: scan,
-            predicate,
-        },
-        list("int", &[&xs]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "FilterNode predicate is optional")]
-fn filter_predicate_is_present() {
-    let (mut plan, xs, scan, _) = filter_plan();
-    let mut ty = list("bool", &[&xs]);
-    ty.optional = true;
-    let predicate = plan.add(
-        NodeKind::Scan {
-            key: "maybe".into(),
-        },
-        ty,
-    );
-    let rows = Alignment::minted(Minted::Rows);
-    plan.add(
-        NodeKind::Filter {
-            input: scan,
-            predicate,
-        },
-        list("int", &[&rows]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "FilterNode output is not minted as rows")]
-fn filter_alignment_is_minted_as_rows() {
-    let (mut plan, _, scan, predicate) = filter_plan();
-    let other = Alignment::minted(Minted::Groups);
-    plan.add(
-        NodeKind::Filter {
-            input: scan,
-            predicate,
-        },
-        list("int", &[&other]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "FilterNode output list optional differs from its input's")]
-fn filter_keeps_the_filtered_lists_optional() {
-    let (mut plan, _, scan, predicate) = filter_plan();
-    let rows = Alignment::minted(Minted::Rows);
-    plan.add(
-        NodeKind::Filter {
-            input: scan,
-            predicate,
-        },
-        with_optional_list("int", &rows),
-    );
-}
-
-// --- GroupBy ----------------------------------------------------------------------
-
-fn group_types(students: &Alignment) -> (NqlType, NqlType, NqlType) {
-    let input = strukt(
-        &[("name", scalar("text")), ("cohort", scalar("int"))],
-        axes(&[students]),
-    );
-    let key = strukt(&[("cohort", scalar("int"))], axes(&[students]));
-    let value = strukt(
-        &[("name", scalar("text"))],
-        axes(&[&Alignment::minted(Minted::Value)]),
-    );
-    let output = strukt(
-        &[
-            ("key", strukt(&[("cohort", scalar("int"))], vec![])),
-            ("value", value.clone()),
-        ],
-        axes(&[&Alignment::minted(Minted::Groups)]),
-    );
-    (input, key, output)
-}
-
-fn group_plan() -> (Plan, NodeId, NodeId, NqlType) {
-    let students = Alignment::catalog("students");
-    let (input_type, key_type, output) = group_types(&students);
-    let mut plan = Plan::new();
-    let input = plan.add(
-        NodeKind::Scan {
-            key: "students".into(),
-        },
-        input_type,
-    );
-    let key = plan.add(
-        NodeKind::Projection {
-            fields: vec![],
-            input: Some(input),
-        },
-        key_type,
-    );
-    (plan, input, key, output)
-}
-
-#[test]
-fn group_by_builds() {
-    let (mut plan, input, key, output) = group_plan();
-    plan.add(NodeKind::GroupBy { input, key }, output);
-}
-
-#[test]
-#[should_panic(expected = "GroupByNode output fields")]
-fn group_by_output_has_key_and_value() {
-    let (mut plan, input, key, _) = group_plan();
-    let groups = Alignment::minted(Minted::Groups);
-    let output = strukt(&[("key", scalar("int"))], axes(&[&groups]));
-    plan.add(NodeKind::GroupBy { input, key }, output);
-}
-
-#[test]
-#[should_panic(expected = "GroupByNode groups are not minted as groups")]
-fn group_by_groups_are_minted_as_groups() {
-    let (mut plan, input, key, output) = group_plan();
-    let mut output = output;
-    output.cardinality = axes(&[&Alignment::minted(Minted::Rows)]);
-    plan.add(NodeKind::GroupBy { input, key }, output);
-}
-
-#[test]
-#[should_panic(expected = "GroupByNode output value has fields its input does not")]
-fn group_by_value_fields_are_the_inputs() {
-    let (mut plan, input, key, _) = group_plan();
-    let value = strukt(
-        &[("extra", scalar("int"))],
-        axes(&[&Alignment::minted(Minted::Value)]),
-    );
-    let output = strukt(
-        &[
-            ("key", strukt(&[("cohort", scalar("int"))], vec![])),
-            ("value", value),
-        ],
-        axes(&[&Alignment::minted(Minted::Groups)]),
-    );
-    plan.add(NodeKind::GroupBy { input, key }, output);
-}
-
-#[test]
-#[should_panic(expected = "GroupByNode value is not minted as a value")]
-fn group_by_value_is_minted_as_a_value() {
-    let (mut plan, input, key, _) = group_plan();
-    let value = strukt(
-        &[("name", scalar("text"))],
-        axes(&[&Alignment::minted(Minted::Rows)]),
-    );
-    let output = strukt(
-        &[
-            ("key", strukt(&[("cohort", scalar("int"))], vec![])),
-            ("value", value),
-        ],
-        axes(&[&Alignment::minted(Minted::Groups)]),
-    );
-    plan.add(NodeKind::GroupBy { input, key }, output);
-}
-
-#[test]
-#[should_panic(expected = "GroupByNode input is an optional list or has optional elements")]
-fn group_by_input_is_not_optional() {
-    let students = Alignment::catalog("students");
-    let (_, key_type, output) = group_types(&students);
-    let mut plan = Plan::new();
-    let mut input_type = strukt(
-        &[("name", scalar("text")), ("cohort", scalar("int"))],
-        axes(&[&students]),
-    );
-    input_type.optional = true;
-    let input = plan.add(
-        NodeKind::Scan {
-            key: "students".into(),
-        },
-        input_type,
-    );
-    let key = plan.add(
-        NodeKind::Projection {
-            fields: vec![],
-            input: Some(input),
-        },
-        key_type,
-    );
-    plan.add(NodeKind::GroupBy { input, key }, output);
-}
-
-#[test]
-#[should_panic(expected = "GroupByNode key at")]
-fn group_by_key_is_at_the_inputs_cardinality() {
-    let (mut plan, input, _, output) = group_plan();
-    let key = plan.add(
-        NodeKind::Literal {
-            value: Value::Int(1),
-        },
-        scalar("int"),
-    );
-    plan.add(NodeKind::GroupBy { input, key }, output);
-}
-
-// --- Flatten ----------------------------------------------------------------------
-
-fn nested_plan() -> (Plan, Alignment, Alignment, NodeId) {
-    let outer = Alignment::catalog("degrees");
-    let inner = Alignment::catalog("degrees.years");
-    let mut plan = Plan::new();
-    let scan = plan.add(
-        NodeKind::Scan { key: "ys".into() },
-        list("int", &[&outer, &inner]),
-    );
-    (plan, outer, inner, scan)
-}
-
-#[test]
-fn flatten_builds() {
-    let (mut plan, _, _, scan) = nested_plan();
-    let rows = Alignment::minted(Minted::Rows);
-    plan.add(NodeKind::Flatten { input: scan }, list("int", &[&rows]));
-}
-
-#[test]
-#[should_panic(expected = "FlattenNode input")]
-fn flatten_needs_two_axes_past_its_context() {
-    let (mut plan, _, _, _) = nested_plan();
-    let rows = Alignment::minted(Minted::Rows);
-    let flat = plan.add(NodeKind::Scan { key: "xs".into() }, list("int", &[&rows]));
-    let again = Alignment::minted(Minted::Rows);
-    plan.add(NodeKind::Flatten { input: flat }, list("int", &[&again]));
-}
-
-#[test]
-#[should_panic(expected = "FlattenNode output is not minted as rows")]
-fn flatten_is_minted_as_rows() {
-    let (mut plan, _, _, scan) = nested_plan();
-    let other = Alignment::minted(Minted::Groups);
-    plan.add(NodeKind::Flatten { input: scan }, list("int", &[&other]));
+#[should_panic(expected = "not minted as literal")]
+fn a_list_literals_axis_is_minted_as_literal() {
+    list_literal(&[scalar("int")], 0, list("int", &[&rows()]));
 }
 
 #[test]
 #[should_panic(expected = "does not mint a fresh alignment")]
-fn flatten_alignment_is_fresh() {
-    let (mut plan, outer, _, scan) = nested_plan();
-    plan.add(NodeKind::Flatten { input: scan }, list("int", &[&outer]));
+fn a_list_literal_does_not_reuse_an_elements_alignment() {
+    let a = minted(Minted::Literal);
+    let b = minted(Minted::Literal);
+    list_literal(&[list("int", &[&a])], 0, list("int", &[&a, &b]));
+}
+
+// --- FieldAccess ------------------------------------------------------------------
+
+fn field_access(producer: NqlType, output: NqlType) {
+    let (mut plan, [producer]) = scans([producer]);
+    plan.add(
+        NodeKind::FieldAccess {
+            producer,
+            field_name: "f".into(),
+        },
+        output,
+    );
 }
 
 #[test]
-#[should_panic(expected = "FlattenNode output element optional differs from its input's")]
-fn flatten_keeps_the_element_optional() {
-    let (mut plan, _, _, scan) = nested_plan();
-    let rows = Alignment::minted(Minted::Rows);
-    let mut ty = list("int", &[&rows]);
-    ty.optional = true;
-    plan.add(NodeKind::Flatten { input: scan }, ty);
+fn a_field_of_an_optional_struct_is_optional() {
+    let a = rows();
+    let producer = at(
+        &[&a],
+        NqlType::structure(vec![FieldDef::new("f", scalar("int"))], true),
+    );
+    field_access(producer, at(&[&a], optional("int")));
 }
 
 #[test]
-#[should_panic(expected = "FlattenNode input is an optional list")]
-fn flatten_input_list_at_k_is_present() {
-    let outer = Alignment::catalog("degrees");
-    let inner = Alignment::catalog("degrees.years");
+#[should_panic(expected = "does not start with producer")]
+fn a_field_access_keeps_the_producers_levels() {
+    let producer = at(&[&rows()], strukt(&[("f", scalar("int"))]));
+    field_access(producer, scalar("int"));
+}
+
+#[test]
+#[should_panic(expected = "producer is not a struct")]
+fn a_field_access_reads_a_struct() {
+    field_access(scalar("int"), scalar("int"));
+}
+
+#[test]
+#[should_panic(expected = "is not the effective type")]
+fn a_field_access_has_the_fields_effective_type() {
+    field_access(strukt(&[("f", scalar("int"))]), scalar("text"));
+}
+
+// --- Lift -------------------------------------------------------------------------
+
+fn lift(producer: NqlType, donor: NqlType, zip_depth: usize, depth: usize, output: NqlType) {
+    let (mut plan, [producer, donor]) = scans([producer, donor]);
+    plan.add(
+        NodeKind::Lift {
+            producer,
+            donor,
+            zip_depth,
+            depth,
+        },
+        output,
+    );
+}
+
+#[test]
+fn a_lift_takes_the_donors_first_levels() {
+    let (a, b) = (rows(), rows());
+    let donor = list("int", &[&a, &b]);
+    lift(scalar("int"), donor.clone(), 0, 1, list("int", &[&a]));
+    lift(list("int", &[&a]), donor, 1, 2, list("int", &[&a, &b]));
+}
+
+#[test]
+#[should_panic(expected = "is past its donor's cardinality")]
+fn a_lifts_depth_is_within_the_donor() {
+    lift(scalar("int"), scalar("int"), 0, 1, scalar("int"));
+}
+
+#[test]
+#[should_panic(expected = "leaves no donor level")]
+fn a_lift_adds_a_level() {
+    let a = rows();
+    let donor = list("int", &[&a]);
+    lift(donor.clone(), donor.clone(), 1, 1, donor);
+}
+
+#[test]
+#[should_panic(expected = "differ in their first")]
+fn a_lift_zips_shared_levels() {
+    let (a, b) = (rows(), rows());
+    let donor = list("int", &[&a, &b]);
+    lift(list("int", &[&b]), donor.clone(), 1, 2, donor);
+}
+
+#[test]
+#[should_panic(expected = "inconsistent with producer")]
+fn a_lifts_output_is_the_donors_levels_then_the_producers() {
+    let a = rows();
+    lift(scalar("int"), list("int", &[&a]), 0, 1, scalar("int"));
+}
+
+#[test]
+#[should_panic(expected = "optional differs from its producer's")]
+fn a_lift_keeps_the_element_optional() {
+    let a = rows();
+    let donor = list("int", &[&a]);
+    lift(optional("int"), donor.clone(), 0, 1, donor);
+}
+
+// --- Filter -----------------------------------------------------------------------
+
+fn filter(input: NqlType, predicate: NqlType, output: NqlType) {
+    let (mut plan, [input, predicate]) = scans([input, predicate]);
+    plan.add(NodeKind::Filter { input, predicate }, output);
+}
+
+#[test]
+fn a_filter_mints_the_filtered_axis() {
+    let (a, b, c) = (rows(), rows(), minted(Minted::Rows));
+    let input = list("int", &[&a, &b]);
+    filter(input, list("bool", &[&a]), list("int", &[&c, &b]));
+}
+
+#[test]
+#[should_panic(expected = "input has empty cardinality")]
+fn a_filters_input_is_a_list() {
+    filter(scalar("int"), scalar("bool"), scalar("int"));
+}
+
+#[test]
+#[should_panic(expected = "does not start input")]
+fn a_filters_predicate_starts_its_input() {
+    let (a, b) = (rows(), rows());
+    let c = minted(Minted::Rows);
+    filter(list("int", &[&a]), list("bool", &[&b]), list("int", &[&c]));
+}
+
+#[test]
+#[should_panic(expected = "does not keep the other axes")]
+fn a_filter_keeps_the_other_axes() {
+    let a = rows();
+    let c = minted(Minted::Rows);
+    filter(
+        list("int", &[&a]),
+        list("bool", &[&a]),
+        list("int", &[&c, &c]),
+    );
+}
+
+#[test]
+#[should_panic(expected = "does not mint a fresh alignment")]
+fn a_filter_does_not_keep_the_filtered_alignment() {
+    let a = rows();
+    filter(list("int", &[&a]), list("bool", &[&a]), list("int", &[&a]));
+}
+
+#[test]
+#[should_panic(expected = "output list optional differs")]
+fn a_filtered_list_is_optional_where_the_inputs_is() {
+    let a = rows();
+    let c = minted(Minted::Rows);
+    filter(
+        list("int", &[&a]),
+        list("bool", &[&a]),
+        maybe_list(&c, scalar("int")),
+    );
+}
+
+#[test]
+#[should_panic(expected = "predicate is optional")]
+fn a_filters_predicate_is_present() {
+    let a = rows();
+    let c = minted(Minted::Rows);
+    filter(
+        list("int", &[&a]),
+        at(&[&a], optional("bool")),
+        list("int", &[&c]),
+    );
+}
+
+#[test]
+#[should_panic(expected = "not minted as rows")]
+fn a_filters_axis_is_minted_as_rows() {
+    let (a, b) = (rows(), rows());
+    filter(list("int", &[&a]), list("bool", &[&a]), list("int", &[&b]));
+}
+
+// --- GroupBy ----------------------------------------------------------------------
+
+/// A group of `{k: int, v: text}` rows by `{k}`: the input, key and output
+/// types, which `change` may break.
+fn group(change: impl FnOnce(&mut NqlType, &mut NqlType)) {
+    let a = rows();
+    let mut input = at(
+        &[&a],
+        strukt(&[("k", scalar("int")), ("v", scalar("text"))]),
+    );
+    let key = at(&[&a], strukt(&[("k", scalar("int"))]));
+    let value = at(&[&minted(Minted::Value)], strukt(&[("v", scalar("text"))]));
+    let mut output = at(
+        &[&minted(Minted::Groups)],
+        strukt(&[("key", strukt(&[("k", scalar("int"))])), ("value", value)]),
+    );
+    change(&mut input, &mut output);
+    let (mut plan, [input, key]) = scans([input, key]);
+    plan.add(NodeKind::GroupBy { input, key }, output);
+}
+
+/// The fields of the group's output row, mapped by `change`.
+fn with_group_field(output: &mut NqlType, name: &str, ty: NqlType) {
+    let groups = cardinality_of(output);
+    let row = crate::types::ty::struct_element(output);
+    let fields: Vec<(&str, NqlType)> = row
+        .fields
+        .iter()
+        .map(|f| {
+            let ty = if f.name == name {
+                ty.clone()
+            } else {
+                f.ty.clone()
+            };
+            (f.name.as_str(), ty)
+        })
+        .collect();
+    *output = crate::types::ty::wrap(strukt(&fields), &groups);
+}
+
+#[test]
+fn a_group_builds() {
+    group(|_, _| {});
+}
+
+#[test]
+#[should_panic(expected = "groups list is not optional exactly where")]
+fn a_groups_list_is_optional_where_its_inputs_is() {
+    group(|_, output| output.optional = true);
+}
+
+#[test]
+#[should_panic(expected = "output key is not its key's element")]
+fn a_groups_key_is_the_keys_struct() {
+    group(|_, output| with_group_field(output, "key", strukt(&[])));
+}
+
+#[test]
+#[should_panic(expected = "value is not a list of structs")]
+fn a_groups_value_is_a_list_of_structs() {
+    group(|_, output| with_group_field(output, "value", scalar("int")));
+}
+
+#[test]
+#[should_panic(expected = "has fields its input does not")]
+fn a_groups_value_has_input_fields() {
+    group(|_, output| {
+        let value = at(&[&minted(Minted::Value)], strukt(&[("w", scalar("text"))]));
+        with_group_field(output, "value", value);
+    });
+}
+
+#[test]
+#[should_panic(expected = "value is not minted as a value")]
+fn a_groups_value_is_minted_as_a_value() {
+    group(|_, output| {
+        let value = at(&[&minted(Minted::Rows)], strukt(&[("v", scalar("text"))]));
+        with_group_field(output, "value", value);
+    });
+}
+
+// --- Flatten ----------------------------------------------------------------------
+
+fn flatten(input: NqlType, output: NqlType) {
+    let (mut plan, [input]) = scans([input]);
+    plan.add(NodeKind::Flatten { input }, output);
+}
+
+#[test]
+fn a_flatten_of_an_optional_list_is_optional() {
+    let (a, b, c) = (rows(), rows(), minted(Minted::Rows));
+    let input = maybe_list(&a, list("int", &[&b]));
+    flatten(input, maybe_list(&c, scalar("int")));
+}
+
+#[test]
+#[should_panic(expected = "differs from input element")]
+fn a_flatten_keeps_the_element() {
+    let (a, b, c) = (rows(), rows(), minted(Minted::Rows));
+    flatten(list("int", &[&a, &b]), list("text", &[&c]));
+}
+
+#[test]
+#[should_panic(expected = "does not have two axes")]
+fn a_flattens_input_has_two_axes_past_the_context() {
+    let (a, c) = (rows(), minted(Minted::Rows));
+    flatten(list("int", &[&a]), list("int", &[&c]));
+}
+
+#[test]
+#[should_panic(expected = "not optional exactly where")]
+fn a_flattened_list_is_present_where_its_input_is() {
+    let (a, b, c) = (rows(), rows(), minted(Minted::Rows));
+    flatten(list("int", &[&a, &b]), maybe_list(&c, scalar("int")));
+}
+
+#[test]
+#[should_panic(expected = "not minted as rows")]
+fn a_flattens_axis_is_minted_as_rows() {
+    let (a, b, c) = (rows(), rows(), rows());
+    flatten(list("int", &[&a, &b]), list("int", &[&c]));
+}
+
+// --- Function ---------------------------------------------------------------------
+
+/// `+` over `int`, on arguments of `types`.
+fn add(types: &[NqlType], output: NqlType) {
+    let plus = function_catalog()
+        .function("+")
+        .and_then(crate::plan::functions::Function::as_scalar)
+        .expect("+");
     let mut plan = Plan::new();
-    let ty = NqlType::new(
-        Element::primitive("int"),
-        vec![Axis::new(outer, true), Axis::new(inner, false)],
-        false,
-    );
-    let scan = plan.add(NodeKind::Scan { key: "ys".into() }, ty);
-    let rows = Alignment::minted(Minted::Rows);
-    plan.add(NodeKind::Flatten { input: scan }, list("int", &[&rows]));
-}
-
-// --- Binary and unary expressions ------------------------------------------------
-
-#[test]
-fn binary_expr_builds_and_is_optional_where_an_operand_is() {
-    let (mut plan, xs, scan) = xs_plan();
+    let arguments = types.iter().map(|ty| scan(&mut plan, ty.clone())).collect();
+    let signature = ScalarSignature::new(plus, 0);
     plan.add(
-        NodeKind::BinaryExpr {
-            signature: ge_int(),
-            left: scan,
-            right: scan,
-        },
-        list("bool", &[&xs]),
-    );
-    let mut maybe = list("int", &[&xs]);
-    maybe.optional = true;
-    let optional = plan.add(
-        NodeKind::Scan {
-            key: "maybe".into(),
-        },
-        maybe,
-    );
-    let mut output = list("bool", &[&xs]);
-    output.optional = true;
-    plan.add(
-        NodeKind::BinaryExpr {
-            signature: ge_int(),
-            left: optional,
-            right: scan,
+        NodeKind::Function {
+            signature,
+            arguments,
         },
         output,
     );
 }
 
 #[test]
-#[should_panic(
-    expected = "BinaryExprNode signature [PrimitiveType(\"int\"), PrimitiveType(\"int\")] does not take its operands"
-)]
-fn binary_expr_signature_takes_the_operands() {
-    let (mut plan, xs, scan) = xs_plan();
-    let floats = plan.add(NodeKind::Scan { key: "fs".into() }, list("float", &[&xs]));
-    plan.add(
-        NodeKind::BinaryExpr {
-            signature: ge_int(),
-            left: scan,
-            right: floats,
-        },
-        list("bool", &[&xs]),
-    );
+fn a_function_is_optional_where_an_argument_is() {
+    add(&[scalar("int"), optional("int")], optional("int"));
 }
 
 #[test]
-#[should_panic(expected = "BinaryExprNode output element is not its signature's result")]
-fn binary_expr_output_is_the_signatures_result() {
-    let (mut plan, xs, scan) = xs_plan();
-    plan.add(
-        NodeKind::BinaryExpr {
-            signature: ge_int(),
-            left: scan,
-            right: scan,
-        },
-        list("int", &[&xs]),
-    );
+#[should_panic(expected = "has no arguments")]
+fn a_function_has_arguments() {
+    add(&[], scalar("int"));
 }
 
 #[test]
-#[should_panic(expected = "differ")]
-fn binary_expr_operands_share_their_axes() {
-    let (mut plan, xs, scan) = xs_plan();
-    let one = literal(&mut plan, 1);
-    plan.add(
-        NodeKind::BinaryExpr {
-            signature: ge_int(),
-            left: scan,
-            right: one,
-        },
-        list("bool", &[&xs]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "BinaryExprNode output is not optional exactly where an operand is")]
-fn binary_expr_output_optional_follows_the_operands() {
-    let (mut plan, xs, scan) = xs_plan();
-    let mut output = list("bool", &[&xs]);
-    output.optional = true;
-    plan.add(
-        NodeKind::BinaryExpr {
-            signature: ge_int(),
-            left: scan,
-            right: scan,
-        },
-        output,
-    );
-}
-
-#[test]
-#[should_panic(expected = "has no signature 5")]
-fn an_op_signature_is_one_of_the_operators() {
-    OpSignature::new(ge_op(), 5);
-}
-
-fn neg_op() -> OpSignature<crate::plan::functions::UnaryOp> {
-    OpSignature::new(
-        Arc::new(crate::plan::functions::UnaryOp::new(
-            "-",
-            vec![Signature {
-                parameters: vec![prim("int")],
-                result: prim("int"),
-                kernel: |_| Ok(Value::Null),
-            }],
-        )),
-        0,
-    )
-}
-
-#[test]
-fn unary_expr_builds() {
-    let (mut plan, xs, scan) = xs_plan();
-    plan.add(
-        NodeKind::UnaryExpr {
-            signature: neg_op(),
-            operand: scan,
-        },
-        list("int", &[&xs]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "UnaryExprNode output element is not its signature's result")]
-fn unary_expr_output_is_the_signatures_result() {
-    let (mut plan, xs, scan) = xs_plan();
-    plan.add(
-        NodeKind::UnaryExpr {
-            signature: neg_op(),
-            operand: scan,
-        },
-        list("text", &[&xs]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "UnaryExprNode operand")]
-fn unary_expr_keeps_the_operands_axes() {
-    let (mut plan, _, scan) = xs_plan();
-    plan.add(
-        NodeKind::UnaryExpr {
-            signature: neg_op(),
-            operand: scan,
-        },
-        scalar("int"),
-    );
-}
-
-#[test]
-#[should_panic(expected = "UnaryExprNode output element optional differs from its operand's")]
-fn unary_expr_keeps_the_operands_optional() {
-    let (mut plan, xs, scan) = xs_plan();
-    let mut output = list("int", &[&xs]);
-    output.optional = true;
-    plan.add(
-        NodeKind::UnaryExpr {
-            signature: neg_op(),
-            operand: scan,
-        },
-        output,
-    );
-}
-
-#[test]
-#[should_panic(expected = "does not take its operand")]
-fn unary_expr_signature_takes_the_operand() {
-    let (mut plan, xs, _) = xs_plan();
-    let texts = plan.add(NodeKind::Scan { key: "ts".into() }, list("text", &[&xs]));
-    plan.add(
-        NodeKind::UnaryExpr {
-            signature: neg_op(),
-            operand: texts,
-        },
-        list("int", &[&xs]),
-    );
-}
-
-// --- Aggregate --------------------------------------------------------------------
-
-fn signature(kind: AggKind, name: &'static str, element: &NqlType) -> AggregateSignature {
-    TestAggregate::new(name, kind)
-        .signature_for(element, &TestTypes::new())
-        .unwrap()
-}
-
-#[test]
-fn aggregate_builds_and_reports_its_context_depth() {
-    let (mut plan, xs, scan) = xs_plan();
-    let id = plan.add(
-        NodeKind::Aggregate {
-            signature: signature(AggKind::Count, "count", &scalar("int")),
-            operand: scan,
-        },
-        scalar("int"),
-    );
-    assert_eq!(plan.context_depth(id), 0);
-    // K = (xs,), folding a list of lists of ints with `single`: one list
-    // per row of K, with a picked alignment.
-    let inner = Alignment::catalog("xs.inner");
-    let deeper = Alignment::catalog("xs.inner.deeper");
-    let nested = plan.add(
-        NodeKind::Scan { key: "n".into() },
-        list("int", &[&xs, &inner, &deeper]),
-    );
-    // The folded list's element, relative to it: int @ (deeper,).
-    let element = list("int", &[&deeper]);
-    let picked = Alignment::minted(Minted::Picked);
-    let sig = signature(AggKind::Single, "single", &element);
-    let id = plan.add(
-        NodeKind::Aggregate {
-            signature: sig,
-            operand: nested,
-        },
-        list("int", &[&xs, &picked]),
-    );
-    assert_eq!(plan.context_depth(id), 1);
-}
-
-#[test]
-fn aggregate_context_depth_of_cardinalities() {
-    let a = Alignment::catalog("a");
-    let b = Alignment::catalog("b");
-    let c = Alignment::catalog("c");
-    assert_eq!(aggregate_context_depth(&[], &axes(&[&a])), 0);
-    assert_eq!(aggregate_context_depth(&axes(&[&a]), &axes(&[&a, &b])), 1);
-    assert_eq!(
-        aggregate_context_depth(&axes(&[&a, &c]), &axes(&[&a, &b])),
-        1
-    );
-    assert_eq!(
-        aggregate_context_depth(&axes(&[&a, &b]), &axes(&[&a, &b])),
-        2
-    );
-}
-
-#[test]
-#[should_panic(expected = "leaves nothing of operand")]
-fn aggregate_folds_something() {
-    let (mut plan, xs, _) = xs_plan();
-    let scan = plan.add(NodeKind::Scan { key: "xs2".into() }, list("int", &[&xs]));
-    plan.add(
-        NodeKind::Aggregate {
-            signature: signature(AggKind::Count, "count", &scalar("int")),
-            operand: scan,
-        },
-        list("int", &[&xs]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "AggregateNode folds an optional list")]
-fn aggregate_folds_a_present_list() {
-    let xs = Alignment::catalog("xs");
-    let mut plan = Plan::new();
-    let scan = plan.add(
-        NodeKind::Scan { key: "xs".into() },
-        with_optional_list("int", &xs),
-    );
-    plan.add(
-        NodeKind::Aggregate {
-            signature: signature(AggKind::Count, "count", &scalar("int")),
-            operand: scan,
-        },
-        scalar("int"),
-    );
-}
-
-#[test]
-#[should_panic(expected = "AggregateNode signature is for")]
-fn aggregate_signature_is_for_the_folded_elements() {
-    let (mut plan, _, scan) = xs_plan();
-    plan.add(
-        NodeKind::Aggregate {
-            signature: signature(AggKind::Count, "count", &scalar("text")),
-            operand: scan,
-        },
-        scalar("int"),
-    );
+#[should_panic(expected = "does not take its arguments")]
+fn a_functions_arguments_fit_its_signature() {
+    add(&[scalar("int"), scalar("text")], scalar("int"));
 }
 
 #[test]
 #[should_panic(expected = "is not its signature's result")]
-fn aggregate_output_is_the_signatures_result() {
-    let (mut plan, _, scan) = xs_plan();
-    plan.add(
-        NodeKind::Aggregate {
-            signature: signature(AggKind::Count, "count", &scalar("int")),
-            operand: scan,
-        },
-        scalar("text"),
-    );
+fn a_functions_output_is_its_result() {
+    add(&[scalar("int"), scalar("int")], scalar("float"));
 }
 
 #[test]
-#[should_panic(expected = "AggregateNode list is not minted as picked")]
-fn aggregate_lists_are_minted_as_picked() {
-    let (mut plan, xs, _) = xs_plan();
-    let inner = Alignment::catalog("xs.inner");
-    let deeper = Alignment::catalog("xs.inner.deeper");
-    let nested = plan.add(
-        NodeKind::Scan { key: "n".into() },
-        list("int", &[&xs, &inner, &deeper]),
-    );
-    let sig = signature(AggKind::Single, "single", &list("int", &[&deeper]));
-    let wrong = Alignment::minted(Minted::Rows);
-    plan.add(
-        NodeKind::Aggregate {
-            signature: sig,
-            operand: nested,
-        },
-        list("int", &[&xs, &wrong]),
-    );
+#[should_panic(expected = "differs from output")]
+fn a_functions_arguments_share_the_outputs_axes() {
+    let a = rows();
+    add(&[list("int", &[&a]), scalar("int")], list("int", &[&a]));
 }
 
 #[test]
-#[should_panic(expected = "AggregateNode output has an alignment that is neither")]
-fn aggregate_output_alignments_are_the_operands_or_minted() {
-    let (mut plan, xs, _) = xs_plan();
-    let inner = Alignment::catalog("xs.inner");
-    let deeper = Alignment::catalog("xs.inner.deeper");
-    let deepest = Alignment::catalog("xs.inner.deeper.deepest");
-    let nested = plan.add(
-        NodeKind::Scan { key: "n".into() },
-        list("int", &[&xs, &inner, &deeper, &deepest]),
-    );
-    // A signature whose result has an alignment the operand does not: the
-    // output copies it, so the node itself does not change it, but it is
-    // neither the operand's nor minted here.
-    let foreign = Alignment::catalog("foreign");
-    let other = Alignment::catalog("other");
-    let sig = AggregateSignature {
-        declared_by: TestAggregate::new("single", AggKind::Single),
-        element: list("int", &[&deeper, &deepest]),
-        result: list("int", &[&other, &foreign]),
-        kernel: |_| Ok(Value::Null),
-    };
-    let picked = Alignment::minted(Minted::Picked);
-    plan.add(
-        NodeKind::Aggregate {
-            signature: sig,
-            operand: nested,
-        },
-        list("int", &[&xs, &picked, &foreign]),
-    );
+#[should_panic(expected = "optional exactly where an argument is")]
+fn a_function_of_an_optional_argument_is_optional() {
+    add(&[scalar("int"), optional("int")], scalar("int"));
+}
+
+// --- Aggregate --------------------------------------------------------------------
+
+/// The aggregate `name` of `operand`, typed as for elements of `element`.
+fn aggregate(name: &str, element: NqlType, operand: NqlType, output: NqlType) {
+    let signature = aggregates()
+        .into_iter()
+        .find(|a| a.name() == name)
+        .expect("an aggregate")
+        .signature_for(&element, &type_catalog())
+        .expect("a signature");
+    let (mut plan, [operand]) = scans([operand]);
+    plan.add(NodeKind::Aggregate { signature, operand }, output);
 }
 
 #[test]
-#[should_panic(expected = "AggregateNode changes an alignment inside a first list")]
-fn aggregate_keeps_the_alignments_inside_its_first_lists() {
-    let (mut plan, xs, _) = xs_plan();
-    let inner = Alignment::catalog("xs.inner");
-    let deeper = Alignment::catalog("xs.inner.deeper");
-    let deepest = Alignment::catalog("xs.inner.deeper.deepest");
-    let nested = plan.add(
-        NodeKind::Scan { key: "n".into() },
-        list("int", &[&xs, &inner, &deeper, &deepest]),
+fn an_aggregate_of_an_optional_list_is_optional() {
+    let a = rows();
+    let operand = maybe_list(&a, scalar("int"));
+    aggregate("count", scalar("int"), operand, optional("int"));
+}
+
+#[test]
+fn a_single_list_gets_a_picked_alignment() {
+    let (a, b, c) = (rows(), rows(), minted(Minted::Picked));
+    let element = list("int", &[&b]);
+    let operand = list("int", &[&a, &b]);
+    aggregate("single", element, operand, list("int", &[&c]));
+}
+
+#[test]
+#[should_panic(expected = "leaves nothing of operand")]
+fn an_aggregate_folds_a_list() {
+    aggregate("count", scalar("int"), scalar("int"), scalar("int"));
+}
+
+#[test]
+#[should_panic(expected = "but the folded list's elements are")]
+fn an_aggregates_signature_is_for_its_elements() {
+    let a = rows();
+    let operand = list("text", &[&a]);
+    aggregate("count", scalar("int"), operand, scalar("int"));
+}
+
+#[test]
+#[should_panic(expected = "is not its signature's result")]
+fn an_aggregates_output_is_its_signatures_result() {
+    let a = rows();
+    aggregate("count", scalar("int"), list("int", &[&a]), scalar("text"));
+}
+
+#[test]
+#[should_panic(expected = "does not mint a fresh alignment")]
+fn a_single_list_leaves_its_rows() {
+    let (a, b) = (rows(), rows());
+    let element = list("int", &[&b]);
+    let operand = list("int", &[&a, &b]);
+    aggregate("single", element, operand, list("int", &[&b]));
+}
+
+#[test]
+fn the_context_of_an_aggregate_is_the_shared_prefix() {
+    let (a, b, c) = (rows(), rows(), rows());
+    let axes = |ty: NqlType| cardinality_of(&ty);
+    let operand = axes(list("int", &[&a, &b]));
+    assert_eq!(
+        aggregate_context_depth(&axes(list("int", &[&a])), &operand),
+        1
     );
-    let sig = signature(
-        AggKind::Single,
-        "single",
-        &list("int", &[&deeper, &deepest]),
-    );
-    let picked = Alignment::minted(Minted::Picked);
-    let foreign = Alignment::catalog("foreign");
-    plan.add(
-        NodeKind::Aggregate {
-            signature: sig,
-            operand: nested,
-        },
-        list("int", &[&xs, &picked, &foreign]),
+    assert_eq!(
+        aggregate_context_depth(&axes(list("int", &[&c])), &operand),
+        0
     );
 }
 
 // --- Cast -------------------------------------------------------------------------
 
-fn int_to_float() -> Conversion {
-    TestTypes::new()
-        .conversion(&prim("int"), &prim("float"))
-        .unwrap()
-}
-
-#[test]
-fn cast_builds() {
-    let (mut plan, xs, scan) = xs_plan();
+fn cast(operand: NqlType, converting: bool, cast_if: bool, depth: usize, output: NqlType) {
+    let conversion = converting.then(|| TestTypes::new().conversions()[0].clone());
+    let (mut plan, [operand]) = scans([operand]);
     plan.add(
         NodeKind::Cast {
-            operand: scan,
-            conversion: int_to_float(),
-            cast_if: false,
-        },
-        list("float", &[&xs]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "CastNode cast_if comes with explicit casts")]
-fn cast_if_is_for_explicit_casts() {
-    let (mut plan, xs, scan) = xs_plan();
-    plan.add(
-        NodeKind::Cast {
-            operand: scan,
-            conversion: int_to_float(),
-            cast_if: true,
-        },
-        list("float", &[&xs]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "CastNode conversion from int does not take its operand")]
-fn cast_conversion_takes_the_operand() {
-    let (mut plan, xs, _) = xs_plan();
-    let floats = plan.add(NodeKind::Scan { key: "fs".into() }, list("float", &[&xs]));
-    plan.add(
-        NodeKind::Cast {
-            operand: floats,
-            conversion: int_to_float(),
-            cast_if: false,
-        },
-        list("float", &[&xs]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "CastNode conversion to float does not give its output")]
-fn cast_conversion_gives_the_output() {
-    let (mut plan, xs, scan) = xs_plan();
-    plan.add(
-        NodeKind::Cast {
-            operand: scan,
-            conversion: int_to_float(),
-            cast_if: false,
-        },
-        list("text", &[&xs]),
-    );
-}
-
-#[test]
-#[should_panic(expected = "CastNode output")]
-fn cast_keeps_the_operands_axes() {
-    let (mut plan, _, scan) = xs_plan();
-    plan.add(
-        NodeKind::Cast {
-            operand: scan,
-            conversion: int_to_float(),
-            cast_if: false,
-        },
-        scalar("float"),
-    );
-}
-
-#[test]
-#[should_panic(expected = "CastNode output is not optional exactly where its operand is")]
-fn cast_keeps_the_operands_optional() {
-    let (mut plan, xs, scan) = xs_plan();
-    let mut output = list("float", &[&xs]);
-    output.optional = true;
-    plan.add(
-        NodeKind::Cast {
-            operand: scan,
-            conversion: int_to_float(),
-            cast_if: false,
+            operand,
+            conversion,
+            cast_if,
+            depth,
         },
         output,
     );
 }
 
-// --- Coalesce ---------------------------------------------------------------------
-
 #[test]
-fn coalesce_builds() {
-    let mut plan = Plan::new();
-    let value = plan.add(
-        NodeKind::Scan {
-            key: "maybe".into(),
-        },
-        optional_scalar("int"),
-    );
-    let fallback = literal(&mut plan, 0);
-    plan.add(NodeKind::Coalesce { value, fallback }, scalar("int"));
+fn a_cast_converts_and_keeps_the_axes() {
+    let a = rows();
+    cast(list("int", &[&a]), true, false, 1, list("float", &[&a]));
+    cast(optional("int"), false, false, 0, scalar("int"));
 }
 
 #[test]
-#[should_panic(expected = "CoalesceNode value is not optional")]
-fn coalesce_value_is_optional() {
-    let mut plan = Plan::new();
-    let value = literal(&mut plan, 1);
-    let fallback = literal(&mut plan, 0);
-    plan.add(NodeKind::Coalesce { value, fallback }, scalar("int"));
+#[should_panic(expected = "is past its operand's cardinality")]
+fn a_casts_depth_is_a_level_of_its_operand() {
+    cast(scalar("int"), false, false, 1, scalar("int"));
 }
 
 #[test]
-#[should_panic(expected = "CoalesceNode output element optional differs from its fallback's")]
-fn coalesce_output_optional_is_the_fallbacks() {
-    let mut plan = Plan::new();
-    let value = plan.add(
-        NodeKind::Scan {
-            key: "maybe".into(),
-        },
-        optional_scalar("int"),
-    );
-    let fallback = literal(&mut plan, 0);
-    plan.add(
-        NodeKind::Coalesce { value, fallback },
-        optional_scalar("int"),
-    );
+#[should_panic(expected = "differs from operand")]
+fn a_cast_keeps_the_axes() {
+    let a = rows();
+    cast(list("int", &[&a]), false, false, 1, scalar("int"));
 }
 
 #[test]
-#[should_panic(expected = "CoalesceNode output element differs from its value's and fallback's")]
-fn coalesce_sides_have_the_outputs_element() {
-    let mut plan = Plan::new();
-    let value = plan.add(
-        NodeKind::Scan {
-            key: "maybe".into(),
-        },
-        optional_scalar("int"),
-    );
-    let fallback = plan.add(
-        NodeKind::Literal {
-            value: Value::Text("a".into()),
-        },
-        scalar("text"),
-    );
-    plan.add(NodeKind::Coalesce { value, fallback }, scalar("int"));
+#[should_panic(expected = "not optional exactly where its operand is")]
+fn a_cast_keeps_the_optionals_above_its_depth() {
+    let a = rows();
+    let operand = maybe_list(&a, scalar("int"));
+    cast(operand, false, false, 1, list("int", &[&a]));
 }
 
 #[test]
-#[should_panic(expected = "CoalesceNode value, fallback and output differ in cardinality")]
-fn coalesce_sides_share_the_outputs_cardinality() {
-    let (mut plan, _, scan) = xs_plan();
-    let value = plan.add(
-        NodeKind::Scan {
-            key: "maybe".into(),
-        },
-        optional_scalar("int"),
-    );
-    let _ = scan;
-    let fallback = literal(&mut plan, 0);
-    let xs = Alignment::catalog("other");
-    plan.add(NodeKind::Coalesce { value, fallback }, list("int", &[&xs]));
-}
-
-// --- HasValue and AssertPresent --------------------------------------------------
-
-#[test]
-fn has_value_builds_at_every_depth() {
-    let mut plan = Plan::new();
-    let value = plan.add(
-        NodeKind::Scan {
-            key: "maybe".into(),
-        },
-        optional_scalar("int"),
-    );
-    plan.add(NodeKind::HasValue { operand: value }, scalar("bool"));
-    let xs = Alignment::catalog("xs");
-    let mut ty = list("int", &[&xs]);
-    ty.optional = true;
-    let elements = plan.add(
-        NodeKind::Scan {
-            key: "maybes".into(),
-        },
-        ty,
-    );
-    plan.add(
-        NodeKind::HasValue { operand: elements },
-        list("bool", &[&xs]),
-    );
+#[should_panic(expected = "is not optional at its depth")]
+fn a_cast_if_is_optional() {
+    cast(scalar("int"), false, true, 0, scalar("int"));
 }
 
 #[test]
-#[should_panic(expected = "HasValueNode operand is not optional")]
-fn has_value_operand_is_optional() {
-    let mut plan = Plan::new();
-    let value = literal(&mut plan, 1);
-    plan.add(NodeKind::HasValue { operand: value }, scalar("bool"));
+#[should_panic(expected = "does not take its operand")]
+fn a_casts_conversion_takes_its_operand() {
+    cast(scalar("text"), true, false, 0, scalar("float"));
 }
 
 #[test]
-#[should_panic(expected = "HasValueNode output is not bool")]
-fn has_value_output_is_bool() {
-    let mut plan = Plan::new();
-    let value = plan.add(
-        NodeKind::Scan {
-            key: "maybe".into(),
-        },
-        optional_scalar("int"),
-    );
-    plan.add(NodeKind::HasValue { operand: value }, scalar("int"));
+#[should_panic(expected = "does not give its output")]
+fn a_casts_conversion_gives_its_output() {
+    cast(scalar("int"), true, false, 0, scalar("text"));
 }
 
 #[test]
-#[should_panic(expected = "HasValueNode output is optional")]
-fn has_value_output_is_present() {
-    let mut plan = Plan::new();
-    let value = plan.add(
-        NodeKind::Scan {
-            key: "maybe".into(),
-        },
-        optional_scalar("int"),
-    );
-    plan.add(
-        NodeKind::HasValue { operand: value },
-        optional_scalar("bool"),
-    );
+#[should_panic(expected = "without a conversion changes")]
+fn a_cast_without_a_conversion_keeps_the_element() {
+    cast(scalar("int"), false, false, 0, scalar("text"));
+}
+
+// --- Coalesce and has_value -------------------------------------------------------
+
+fn coalesce(value: NqlType, fallback: NqlType, output: NqlType) {
+    let (mut plan, [value, fallback]) = scans([value, fallback]);
+    plan.add(NodeKind::Coalesce { value, fallback }, output);
 }
 
 #[test]
-#[should_panic(expected = "HasValueNode output is not at the operand's enclosing context")]
-fn has_value_is_at_the_operands_context() {
-    let xs = Alignment::catalog("xs");
-    let ys = Alignment::catalog("ys");
-    let mut plan = Plan::new();
-    let mut ty = list("int", &[&xs]);
-    ty.optional = true;
-    let operand = plan.add(
-        NodeKind::Scan {
-            key: "maybes".into(),
-        },
-        ty,
-    );
-    plan.add(NodeKind::HasValue { operand }, list("bool", &[&ys]));
+fn a_coalesce_is_optional_where_its_fallback_is() {
+    coalesce(optional("int"), optional("int"), optional("int"));
 }
 
 #[test]
-fn assert_present_builds() {
-    let mut plan = Plan::new();
-    let value = plan.add(
-        NodeKind::Scan {
-            key: "maybe".into(),
-        },
-        optional_scalar("int"),
-    );
-    plan.add(
-        NodeKind::AssertPresent {
-            operand: value,
-            depth: 0,
-        },
-        scalar("int"),
-    );
+#[should_panic(expected = "value is not optional")]
+fn a_coalesces_value_is_optional() {
+    coalesce(scalar("int"), scalar("int"), scalar("int"));
 }
 
 #[test]
-#[should_panic(expected = "AssertPresentNode depth 2 is past its operand's cardinality")]
-fn assert_present_depth_is_within_the_cardinality() {
-    let mut plan = Plan::new();
-    let value = plan.add(
-        NodeKind::Scan {
-            key: "maybe".into(),
-        },
-        optional_scalar("int"),
-    );
-    plan.add(
-        NodeKind::AssertPresent {
-            operand: value,
-            depth: 2,
-        },
-        scalar("int"),
-    );
+#[should_panic(expected = "differ in cardinality")]
+fn a_coalesces_sides_share_the_outputs_axes() {
+    let a = rows();
+    let value = at(&[&a], optional("int"));
+    coalesce(value, scalar("int"), list("int", &[&a]));
 }
 
 #[test]
-#[should_panic(expected = "AssertPresentNode operand is not optional")]
-fn assert_present_operand_is_optional() {
-    let mut plan = Plan::new();
-    let value = literal(&mut plan, 1);
-    plan.add(
-        NodeKind::AssertPresent {
-            operand: value,
-            depth: 0,
-        },
-        scalar("int"),
-    );
+#[should_panic(expected = "optional differs from its fallback's")]
+fn a_coalesce_takes_its_fallbacks_optional() {
+    coalesce(optional("int"), scalar("int"), optional("int"));
 }
 
 #[test]
-#[should_panic(expected = "AssertPresentNode output is not its operand made present")]
-fn assert_present_output_is_the_operand_made_present() {
-    let mut plan = Plan::new();
-    let value = plan.add(
-        NodeKind::Scan {
-            key: "maybe".into(),
-        },
-        optional_scalar("int"),
-    );
-    plan.add(
-        NodeKind::AssertPresent {
-            operand: value,
-            depth: 0,
-        },
-        optional_scalar("int"),
-    );
+#[should_panic(expected = "differs from its value's and fallback's")]
+fn a_coalesces_element_is_each_sides() {
+    coalesce(optional("int"), scalar("text"), scalar("int"));
+}
+
+fn has_value(operand: NqlType, output: NqlType) {
+    let (mut plan, [operand]) = scans([operand]);
+    plan.add(NodeKind::HasValue { operand }, output);
+}
+
+#[test]
+fn has_value_is_at_the_optional_level() {
+    let a = rows();
+    has_value(at(&[&a], optional("int")), list("bool", &[&a]));
+    has_value(maybe_list(&a, scalar("int")), scalar("bool"));
+}
+
+#[test]
+#[should_panic(expected = "operand is not optional")]
+fn has_value_asks_of_an_optional() {
+    has_value(scalar("int"), scalar("bool"));
+}
+
+#[test]
+#[should_panic(expected = "output is not bool")]
+fn has_value_gives_bool() {
+    has_value(optional("int"), scalar("int"));
+}
+
+#[test]
+#[should_panic(expected = "output is optional")]
+fn has_values_answer_is_present() {
+    has_value(optional("int"), optional("bool"));
 }
