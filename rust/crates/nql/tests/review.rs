@@ -564,3 +564,24 @@ fn an_aggregate_skips_null_elements() {
         ],
     );
 }
+
+#[test]
+fn a_cast_targets_names_are_types_whatever_fields_are_called() {
+    check(
+        &[],
+        &[
+            ("{date: \"1\", int: 2}.(date::int)", "1"),
+            ("{int: 1}.(2.0::int)", "2"),
+            ("{text: 1, list: 2}.(text::text)", r#""1""#),
+            ("{int: \"x\"}.([1]::list(int))", "[1]"),
+            (
+                "[{timestamp: \"2026-01-01T00:00:00Z\"}].(timestamp::timestamp)",
+                r#"["2026-01-01T00:00:00Z"]"#,
+            ),
+            ("{int: 1}.({a: 2}::dynamic::struct(a: int)).a", "2"),
+            ("{pg: 1}.(\"abc\"::(pg.code))", r#""abc""#),
+            // Elsewhere the field hides the type.
+            ("{int: 1}.int", "1"),
+        ],
+    );
+}

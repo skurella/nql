@@ -196,6 +196,8 @@ pub struct Builder<'a> {
     input_scan: Option<NodeId>,
     queries: HashMap<String, NodeId>,
     expanding: Vec<String>,
+    /// Whether a cast's target is being built, where type names come first.
+    in_target: bool,
 }
 
 impl<'a> Builder<'a> {
@@ -216,6 +218,7 @@ impl<'a> Builder<'a> {
             input_scan: None,
             queries: HashMap::new(),
             expanding: Vec::new(),
+            in_target: false,
         }
     }
 
@@ -866,7 +869,10 @@ impl<'a> Builder<'a> {
     /// the value's axes and is optional where `T` is.
     fn visit_cast(&mut self, node: &ast::Cast, scope: &Scope) -> Result<NodeId, NqlError> {
         let operand = self.visit(&node.operand, scope)?;
-        let target_lqp = self.visit(&node.target, scope)?;
+        let outer = std::mem::replace(&mut self.in_target, true);
+        let target_lqp = self.visit(&node.target, scope);
+        self.in_target = outer;
+        let target_lqp = target_lqp?;
         let target = type_of_target(
             &self.plan,
             target_lqp,
@@ -1031,13 +1037,23 @@ impl<'a> Builder<'a> {
     /// a frame whose context has length `d`, is at `K` followed by `c[d:]`
     /// here; when `d` is shorter than `K` it is lifted with zip depth `d`.
     fn visit_name_ref(&mut self, node: &ast::NameRef, scope: &Scope) -> Result<NodeId, NqlError> {
-        let Some((resolution, zip_depth)) = resolve(
-            &self.plan,
-            self.catalog,
-            self.type_catalog,
-            scope,
-            &node.name,
-        ) else {
+        // In a cast's target a type's name is the type, whatever else has the
+        // name: tables have columns called `date` and `text`.
+        let named = self
+            .in_target
+            .then(|| self.type_catalog.named(&node.name))
+            .flatten();
+        let resolved = match named {
+            Some(primitive) => Some((Resolution::Type(primitive), 0)),
+            None => resolve(
+                &self.plan,
+                self.catalog,
+                self.type_catalog,
+                scope,
+                &node.name,
+            ),
+        };
+        let Some((resolution, zip_depth)) = resolved else {
             if node.name == IT {
                 // `resolve` finds `it` only in the innermost bound-name frame,
                 // and only when that frame binds `it`. If such a frame

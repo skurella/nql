@@ -337,3 +337,14 @@ plan:
   %9 = aggregate sum %8 : int
 result:
   0
+=== a name in a cast's target is a type first
+query: {int: 1}.(2.0::int)
+type: int
+plan:
+  %0 = literal 2.0 : float
+  %1 = cast %0 to int : int
+  %2 = literal 1 : int
+  %3 = struct {int: %2} : {int: int}
+  %4 = projection %1 over %3 depth 0 : int
+result:
+  2
