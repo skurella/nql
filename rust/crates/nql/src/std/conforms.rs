@@ -23,6 +23,9 @@ fn is_value_of(name: &str, value: &Value) -> bool {
         "text" => matches!(value, Value::Text(_)),
         "timestamp" => matches!(value, Value::Text(_) | Value::Timestamp(_)),
         "dynamic" => !matches!(value, Value::Struct(_)),
+        // A JSON catalog keeps timestamps and dates as their text.
+        "date" => matches!(value, Value::Text(_) | Value::Date(_)),
+        "decimal" => matches!(value, Value::Decimal(_)),
         "type" => matches!(value, Value::Type(_)),
         other => panic!("no value class for primitive {other:?}"),
     }

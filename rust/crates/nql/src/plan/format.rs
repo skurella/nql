@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use crate::plan::dynamic::DynamicNode;
 use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::plan::ops::Operation;
 use crate::plan::slots::slots;
 use crate::types::cardinality::{Alignment, Axis};
 use crate::types::element::Kind;
@@ -241,6 +242,34 @@ fn format_node(
                 .map(|(name, child)| format!("{name}: {}", r(child)))
                 .collect();
             format!("struct_type ({})", fields.join(", "))
+        }
+        NodeKind::Apply {
+            operation,
+            arguments,
+            ..
+        } => match (operation, arguments.as_slice()) {
+            (Operation::Sort { .. }, [input, key]) => format!("sort {} by {}", r(input), r(key)),
+            (Operation::Direct { .. }, [operand]) => {
+                format!("{} {}", operation.name(), r(operand))
+            }
+            _ => format!("{} ({})", operation.name(), list(arguments)),
+        },
+        NodeKind::Placeholder => "placeholder".to_string(),
+        NodeKind::Recurse {
+            start,
+            step,
+            key,
+            max_depth,
+            ..
+        } => {
+            let mut text = format!("recurse {} step {}", r(start), r(step));
+            if let Some(key) = key {
+                text += &format!(" distinct {}", r(key));
+            }
+            if let Some(max_depth) = max_depth {
+                text += &format!(" max_depth {}", r(max_depth));
+            }
+            text
         }
     };
     format!("{expr} : {}", type_formatter.format(&node.output_type))

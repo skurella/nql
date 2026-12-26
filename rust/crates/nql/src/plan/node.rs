@@ -4,6 +4,7 @@
 use crate::plan::catalog::Conversion;
 use crate::plan::dynamic::DynamicNode;
 use crate::plan::functions::{AggregateSignature, ScalarSignature};
+use crate::plan::ops::{check_apply, Operation};
 use crate::plan::slots::slots;
 use crate::types::alignments::{alignments_of, first_lists};
 use crate::types::cardinality::{
@@ -132,6 +133,30 @@ pub enum NodeKind {
     StructType {
         names: Vec<String>,
         arguments: Vec<NodeId>,
+        depth: usize,
+    },
+    /// A library operation, once per row of the first `depth` axes of its
+    /// arguments, on the whole values they have there.
+    Apply {
+        operation: Operation,
+        arguments: Vec<NodeId>,
+        depth: usize,
+    },
+    /// The input a body is evaluated on, which the node that runs the body
+    /// gives it: `recurse`'s frontier.
+    Placeholder,
+    /// `recurse(start, step)`: per row of the first `depth` axes, the
+    /// elements reached from `start` by applying `step`, breadth first, each
+    /// once by `key` (the element itself without one). `step` is a body over
+    /// `frontier` and `key` one over `candidates`, both placeholders, which
+    /// are evaluated once per level for all rows together.
+    Recurse {
+        start: NodeId,
+        frontier: NodeId,
+        step: NodeId,
+        candidates: NodeId,
+        key: Option<NodeId>,
+        max_depth: Option<NodeId>,
         depth: usize,
     },
 }
@@ -279,6 +304,12 @@ fn check_node(plan: &Plan, kind: &NodeKind, output_type: &NqlType) {
             }
             assert_eq!(list_depth(output_type), *depth);
         }
+        NodeKind::Apply {
+            operation,
+            arguments,
+            depth,
+        } => check_apply(plan, output_type, operation, arguments, *depth),
+        NodeKind::Placeholder | NodeKind::Recurse { .. } => {}
     }
 }
 
@@ -702,7 +733,7 @@ fn check_function(
     // and types the output.
     let function = &signature.function;
     assert!(
-        signature.index < function.signatures.len(),
+        signature.derived.is_some() || signature.index < function.signatures.len(),
         "FunctionNode signature {} is not one of {}'s",
         signature.index,
         function.name
@@ -739,7 +770,7 @@ fn check_function(
         .iter()
         .any(|argument| element_of(plan.ty(*argument)).optional);
     assert!(
-        element_of(output_type).optional == any_optional,
+        element_of(output_type).optional == (any_optional || function.optional_result),
         "FunctionNode output is not optional exactly where an argument is"
     );
 }

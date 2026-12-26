@@ -332,6 +332,15 @@ pub trait Call {
         it: Option<NodeId>,
     ) -> Result<NodeId, NqlError>;
 
+    /// The expression the call gives for `name`, which may start with a
+    /// binder, built once per immediate element of `to` with the element's
+    /// fields in scope by name and the binder, or `it`, naming the element,
+    /// as the body of `to.(...)` is.
+    fn apply_expression(&mut self, name: &str, to: NodeId) -> Result<NodeId, NqlError> {
+        let _ = (name, to);
+        unimplemented!("this call applies no expression")
+    }
+
     /// Shows `node`, which the function built, as coming from `span` of the
     /// query. A function gives a span to each node it builds other than its
     /// result, which shows the call's.
@@ -359,6 +368,11 @@ pub trait Function: Send + Sync {
     /// signatures' parameters, and a list function has one.
     fn signatures_parameters(&self) -> Vec<&[Parameter]>;
 
+    /// What tooling lists the function by.
+    fn doc(&self) -> Option<Doc> {
+        None
+    }
+
     /// This function as a scalar function, if it is one.
     fn as_scalar(self: Arc<Self>) -> Option<Arc<ScalarFunction>> {
         None
@@ -373,6 +387,24 @@ fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {
 
 // --- Scalar functions ------------------------------------------------------------
 
+/// The signature of a scalar function for the argument types of a call, for
+/// types of a family its declared signatures do not list: `lower` of a
+/// package's `varchar(20)`. None: no such signature.
+pub type Derived = fn(&[PrimitiveType]) -> Option<Signature<ScalarKernel>>;
+
+/// What is wrong with the arguments a call writes as literals, such as a
+/// regex that does not compile: one entry per argument, None where it is not
+/// a literal.
+pub type LiteralCheck = fn(&[Option<&Value>]) -> Result<(), String>;
+
+/// What tooling lists a function by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Doc {
+    pub summary: &'static str,
+    /// A query that calls the function.
+    pub example: &'static str,
+}
+
 /// A function applied pointwise to single values, at most one of its arguments
 /// a list in each row of the context K, lifted as an operator's operand is.
 /// The operators other than `??` and `!` are scalar functions.
@@ -385,6 +417,12 @@ pub struct ScalarFunction {
     pub name: String,
     pub signatures: Vec<Signature<ScalarKernel>>,
     pub takes_null_and_error_elements: bool,
+    pub derived: Option<Derived>,
+    /// Whether the result may be null although no argument is: `extract`
+    /// where nothing matches.
+    pub optional_result: bool,
+    pub check_literals: Option<LiteralCheck>,
+    pub doc: Option<Doc>,
 }
 
 impl ScalarFunction {
@@ -398,7 +436,46 @@ impl ScalarFunction {
             name: name.to_string(),
             signatures,
             takes_null_and_error_elements,
+            derived: None,
+            optional_result: false,
+            check_literals: None,
+            doc: None,
         }
+    }
+
+    /// The arguments that are literals, checked by `check_literals`.
+    fn check_arguments(&self, plan: &Plan, arguments: &[Argument]) -> Result<(), NqlError> {
+        let Some(check) = self.check_literals else {
+            return Ok(());
+        };
+        let literals: Vec<Option<&Value>> = arguments
+            .iter()
+            .map(|argument| {
+                let mut node = argument.node;
+                while let NodeKind::Lift { producer, .. } = plan.kind(node) {
+                    node = *producer;
+                }
+                match plan.kind(node) {
+                    NodeKind::Literal { value } => Some(value),
+                    _ => None,
+                }
+            })
+            .collect();
+        match check(&literals) {
+            Ok(()) => Ok(()),
+            Err(message) => Err(annotation_error(
+                format!("function '{}': {message}", self.name),
+                arguments.last().expect("a checked argument").span,
+            )),
+        }
+    }
+
+    /// The signature `derived` gives for these argument types, if any.
+    fn derive(&self, kinds: &[&Kind]) -> Option<Signature<ScalarKernel>> {
+        let types: Option<Vec<PrimitiveType>> =
+            kinds.iter().map(|k| k.as_primitive().cloned()).collect();
+        let signature = (self.derived?)(&types?)?;
+        (signature.parameters.len() == kinds.len()).then_some(signature)
     }
 }
 
@@ -408,6 +485,8 @@ impl ScalarFunction {
 pub struct ScalarSignature {
     pub function: Arc<ScalarFunction>,
     pub index: usize,
+    /// The signature, where it is not one the function declares.
+    pub derived: Option<Signature<ScalarKernel>>,
 }
 
 impl ScalarSignature {
@@ -417,11 +496,18 @@ impl ScalarSignature {
             "{} has no signature {index}",
             function.name
         );
-        ScalarSignature { function, index }
+        ScalarSignature {
+            function,
+            index,
+            derived: None,
+        }
     }
 
     pub fn signature(&self) -> &Signature<ScalarKernel> {
-        &self.function.signatures[self.index]
+        match &self.derived {
+            Some(signature) => signature,
+            None => &self.function.signatures[self.index],
+        }
     }
 }
 
@@ -439,6 +525,10 @@ impl Function for ScalarFunction {
 
     fn as_scalar(self: Arc<Self>) -> Option<Arc<ScalarFunction>> {
         Some(self)
+    }
+
+    fn doc(&self) -> Option<Doc> {
+        self.doc
     }
 
     fn build(self: Arc<Self>, call: &mut dyn Call) -> Result<NodeId, NqlError> {
@@ -459,7 +549,16 @@ impl Function for ScalarFunction {
             .map(|argument| element_kind(call.plan().ty(argument.node)).clone())
             .collect();
         let kinds: Vec<&Kind> = kinds.iter().collect();
-        let choice = match choose_signature(&self.signatures, &kinds, call.type_catalog()) {
+        let derived = self.derive(&kinds);
+        let chosen = match &derived {
+            Some(signature) => Ok(SignatureChoice::new(
+                &signature.parameter_types(),
+                0,
+                vec![None; kinds.len()],
+            )),
+            None => choose_signature(&self.signatures, &kinds, call.type_catalog()),
+        };
+        let choice = match chosen {
             Ok(choice) => choice,
             Err(NoSignature::NoneFits) => {
                 return Err(annotation_error(
@@ -477,6 +576,8 @@ impl Function for ScalarFunction {
                 ));
             }
         };
+
+        self.check_arguments(call.plan(), &arguments)?;
 
         // Each argument the signature converts is cast first, so one that is
         // lifted below is converted once per row of the context.
@@ -536,8 +637,16 @@ impl Function for ScalarFunction {
         let optional = lifted
             .iter()
             .any(|argument| element_of(call.plan().ty(*argument)).optional);
-        let signature = ScalarSignature::new(self.clone(), choice.index);
+        let signature = match derived {
+            Some(derived) => ScalarSignature {
+                function: self.clone(),
+                index: 0,
+                derived: Some(derived),
+            },
+            None => ScalarSignature::new(self.clone(), choice.index),
+        };
         let result = signature.signature().result.clone();
+        let optional = optional || self.optional_result;
         let output_type = wrap(NqlType::new(result, optional), &cardinality);
         Ok(call.add(
             NodeKind::Function {

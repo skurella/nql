@@ -73,6 +73,9 @@ pub fn plan_graph(
                 }
                 other => (other.name(), None),
             },
+            NodeKind::Apply { operation, .. } => (operation.name(), None),
+            NodeKind::Placeholder => ("placeholder", None),
+            NodeKind::Recurse { .. } => ("recurse", None),
         };
 
         // The node, then an edge from each of its slots.

@@ -105,6 +105,16 @@ impl SpanWalker<'_> {
                 self.walk_binder(&b.binder);
                 self.walk(&b.expr);
             }
+            Expression::Slice(s) => {
+                self.walk(&s.operand);
+                for bound in [&s.from, &s.to].into_iter().flatten() {
+                    self.walk(bound);
+                }
+            }
+            Expression::Lambda(l) => {
+                self.walk_binder(&Some(l.binder.clone()));
+                self.walk(&l.body);
+            }
             Expression::Call(call) => {
                 for arg in &call.args {
                     self.walk(arg);

@@ -537,6 +537,67 @@ impl AssertPresent {
     }
 }
 
+/// `binder => body` as an argument of a call: `recurse`'s step.
+#[derive(Clone, Debug)]
+pub struct Lambda {
+    pub id: AstId,
+    pub span: Span,
+    pub depth: u32,
+    pub binder: Binder,
+    pub body: Box<Expression>,
+}
+
+impl Lambda {
+    pub fn new(id: AstId, span: Span, binder: Binder, body: Expression) -> Lambda {
+        Lambda {
+            id,
+            span,
+            depth: depth_over([&body.depth()]),
+            binder,
+            body: Box::new(body),
+        }
+    }
+}
+
+/// A postfix slice `operand[from:to]`, either bound of which may be left out.
+#[derive(Clone, Debug)]
+pub struct Slice {
+    pub id: AstId,
+    pub span: Span,
+    pub depth: u32,
+    pub operand: Box<Expression>,
+    pub from: Option<Box<Expression>>,
+    pub to: Option<Box<Expression>>,
+    /// The slice's own text, `[...]`, without its operand.
+    pub suffix_span: Span,
+}
+
+impl Slice {
+    pub fn new(
+        id: AstId,
+        span: Span,
+        operand: Expression,
+        from: Option<Expression>,
+        to: Option<Expression>,
+        suffix_span: Span,
+    ) -> Slice {
+        let depths: Vec<u32> = [Some(&operand), from.as_ref(), to.as_ref()]
+            .into_iter()
+            .flatten()
+            .map(Expression::depth)
+            .collect();
+        Slice {
+            id,
+            span,
+            depth: depth_over(&depths),
+            operand: Box::new(operand),
+            from: from.map(Box::new),
+            to: to.map(Box::new),
+            suffix_span,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Expression {
     Literal(Literal),
@@ -555,6 +616,8 @@ pub enum Expression {
     Coalesce(Coalesce),
     AssertPresent(AssertPresent),
     Cast(Cast),
+    Slice(Slice),
+    Lambda(Lambda),
 }
 
 macro_rules! each_expression {
@@ -576,6 +639,8 @@ macro_rules! each_expression {
             Expression::Coalesce($n) => $body,
             Expression::AssertPresent($n) => $body,
             Expression::Cast($n) => $body,
+            Expression::Slice($n) => $body,
+            Expression::Lambda($n) => $body,
         }
     };
 }
@@ -605,6 +670,7 @@ pub fn implied_name(expr: &Expression) -> Option<&str> {
         Expression::AssertPresent(a) => implied_name(&a.operand),
         Expression::Bracket(b) => implied_name(&b.operand),
         Expression::Cast(c) => implied_name(&c.operand),
+        Expression::Slice(s) => implied_name(&s.operand),
         Expression::Dot(d) if keeps_name(&d.body) => implied_name(&d.source),
         _ => None,
     }
@@ -618,6 +684,7 @@ fn keeps_name(body: &Expression) -> bool {
         Expression::StructProjection(_) => true,
         Expression::FieldAccess(_) | Expression::ValueProjection(_) => false,
         Expression::Bracket(b) => keeps_name(&b.operand),
+        Expression::Slice(s) => keeps_name(&s.operand),
         Expression::Dot(d) => keeps_name(&d.source) && keeps_name(&d.body),
         // The depth limit replaces a too deep body by a placeholder leaf (an
         // int literal); the error recorded for it comes first, so the name no

@@ -17,3 +17,5 @@ mod tests;
 
 #[cfg(all(test, feature = "std"))]
 mod builder_tests;
+pub mod direction;
+pub mod ops;
