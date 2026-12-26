@@ -13,23 +13,25 @@ use crate::args::Args;
 use crate::config::{Config, Place};
 use crate::failure::{Failure, Result};
 use crate::inputs::Target;
-use crate::keep::{keep, Every, Keeper};
+use crate::keep::{say, Every, Keeper};
+use crate::live;
+use crate::places;
 use crate::state;
 use crate::workspace::Workspace;
 use crate::write;
 
 /// A view ready to be kept.
-struct Job {
-    name: String,
-    prepared: Prepared,
-    keeper: Keeper,
+pub struct Job {
+    pub name: String,
+    pub prepared: Prepared,
+    pub keeper: Keeper,
     /// The file or table it is kept in, where it is one.
-    at: Option<String>,
-    final_rows: bool,
+    pub at: Option<String>,
+    pub final_rows: bool,
 }
 
 /// The place of `to`: a sink of that name, or a place as it is written.
-fn target(workspace: &Workspace, key: &str, line: u64, to: &Place) -> Result<Target> {
+pub fn target(workspace: &Workspace, key: &str, line: u64, to: &Place) -> Result<Target> {
     let config = workspace.config.as_ref().expect("views are configured");
     if let Place::Location(name) = to {
         if let Some(sink) = config.sinks.get(name) {
@@ -90,7 +92,7 @@ pub fn named(workspace: &Workspace, names: &[String]) -> Result<Vec<String>> {
     })
 }
 
-fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
+pub fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
     let config = workspace.config.as_ref().expect("views are configured");
     let entry = &config.views[name];
     let (line, key) = (entry.line, format!("views.{name}"));
@@ -106,6 +108,14 @@ fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
     let state = state_of(config, name);
     let query = query_of(config, name)?;
     let final_rows = config.views[name].value.final_rows;
+    // A source that infers its type is read with the one the state began with.
+    let types = match &state {
+        Some((place, key, line)) if !rebuild && workspace.any_infers() => {
+            state::types(workspace, place, key, *line, name)
+        }
+        _ => Vec::new(),
+    };
+    workspace.remember(types);
     let prepared = workspace.prepare(&query)?;
     // Refused before anything runs.
     if final_rows {
@@ -113,7 +123,7 @@ fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
     }
 
     let target = target(workspace, &key, line, &to)?;
-    let at = kept_at(&target);
+    let at = places::at(&target).and_then(|at| at.claim());
     let package = write::package(workspace, &target)?;
     let rows = final_rows || prepared.rows_only_come();
     let mut keeper =
@@ -166,16 +176,6 @@ fn make_directory(view: &str, target: &Target) -> Result<()> {
     Ok(())
 }
 
-/// What two views cannot both be kept in: a file, or a table of one. Standard
-/// output takes several, and a topic says itself what it takes.
-fn kept_at(target: &Target) -> Option<String> {
-    let file = file_of(target)?;
-    Some(match target.options.text("table") {
-        Some(table) => format!("the table {table} of {file}"),
-        None => file.to_string(),
-    })
-}
-
 /// Notes what the view's place takes; an error where an earlier view took it.
 fn claim(job: Job, claimed: &mut HashMap<String, String>) -> Result<Job> {
     let claims = job.keeper.claims().into_iter().chain(job.at.clone());
@@ -215,9 +215,9 @@ fn left_behind(views: &[String], jobs: &[Job]) -> Vec<String> {
 }
 
 /// Says why a view failed; its exit code.
-fn report(name: &str, failure: &Failure) -> u8 {
+pub fn report(name: &str, failure: &Failure) -> u8 {
     if !failure.message.is_empty() {
-        eprintln!("{name}: {}", failure.message);
+        say(format!("{name}: {}", failure.message));
     }
     failure.code
 }
@@ -242,7 +242,7 @@ fn ready(
         Ok(job) => Some(Ok(job)),
         Err(failure) if !args.once && failure.message.contains(NOT_YET) => {
             if said.insert(name.to_string()) {
-                eprintln!("{name}: waiting: {}", failure.message);
+                say(format!("{name}: waiting: {}", failure.message));
             }
             None
         }
@@ -261,7 +261,13 @@ pub fn run(args: &Args) -> Result<()> {
     let mut claimed = HashMap::new();
     let mut said = HashSet::new();
     let mut waiting = Vec::new();
+    let loops = places::loops(&workspace, &all_views);
     for name in &names {
+        live::cleared(&workspace, name);
+        if let Some(why) = loops.get(name) {
+            codes.push(report(name, &Failure::wrong(why.clone())));
+            continue;
+        }
         match ready(&mut workspace, name, args, &mut claimed, &mut said) {
             Some(Ok(job)) => jobs.push(job),
             Some(Err(code)) => codes.push(code),
@@ -272,7 +278,7 @@ pub fn run(args: &Args) -> Result<()> {
     // Which readers are no view's is known only with every view prepared.
     if waiting.is_empty() {
         for line in left_behind(&all_views, &jobs) {
-            eprintln!("{line}");
+            say(line);
         }
     }
 
@@ -281,23 +287,13 @@ pub fn run(args: &Args) -> Result<()> {
     thread::scope(|scope| {
         let mut threads = Vec::new();
         let start = |job: Job| {
-            let (once, cancel) = (args.once, cancel.clone());
+            let cancel = cancel.clone();
             let name = job.name.clone();
             // Queries are run by recursion.
             let builder = thread::Builder::new()
                 .name(format!("view {name}"))
                 .stack_size(64 << 20);
-            let spawned = builder.spawn_scoped(scope, move || {
-                let Job {
-                    name,
-                    prepared,
-                    keeper,
-                    at: _,
-                    final_rows,
-                } = job;
-                let kept = keep(&prepared, keeper, &cancel, once, Some(&name), final_rows);
-                kept.map_or_else(|failure| report(&name, &failure), |()| 0)
-            });
+            let spawned = builder.spawn_scoped(scope, move || live::live(args, job, &cancel));
             (name, spawned)
         };
         threads.extend(jobs.into_iter().map(start));

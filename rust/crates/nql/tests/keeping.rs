@@ -185,3 +185,35 @@ fn batches_of_any_size_give_the_same() {
         }
     }
 }
+
+/// A first step that is given nothing reads what the source holds, also where
+/// later rows are taken as columns.
+#[test]
+fn a_first_step_with_no_changes_reads_the_source() {
+    let held = catalog(r#"{"id":1,"level":"info","ms":5},{"id":2,"level":"warn","ms":9}"#);
+    let functions = nql::stdlib::function_catalog();
+    let types = nql::stdlib::types::type_catalog();
+    for query in COLUMNS {
+        let ast = nql::syntax::parser::parse(query).expect("parses");
+        let built = Builder::new(&held, &functions, &types)
+            .build(&ast)
+            .expect("builds");
+        let options = ViewOptions {
+            whole: false,
+            moves: Some(Moves::Grows),
+            every_node: false,
+        };
+        let mut view = View::new(&built.plan, built.root, &held, options).expect("a view");
+        let given = view.step(Vec::new()).expect("the first step");
+        let change = given.change.expect("the value");
+        let result = apply(&Held::Value(Value::Null), &change).expect("the change applies");
+        let expected = Executor::new(&held)
+            .execute(&built.plan, built.root)
+            .expect("runs");
+        assert!(
+            approximately(&result.to_value(), &expected),
+            "{query}: {:?}",
+            result.to_value()
+        );
+    }
+}

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use nql::change::Held;
 use nql::package::{
-    Counts, Options, Package, PackageError, Replica, Rewritten, Run, Shape, Written,
+    redact, Counts, Options, Package, PackageError, Replica, Rewritten, Run, Shape, Written,
 };
 use nql::session::{Keeping, Moved, Prepared};
 use nql::types::value::{Object, Value};
@@ -199,10 +199,10 @@ impl Said {
     }
 }
 
-/// A line on standard error.
-fn say(line: String) {
+/// A line on standard error, without the secrets in it.
+pub fn say(line: String) {
     // Standard error closed is no reason to stop.
-    let _ = writeln!(std::io::stderr(), "{line}");
+    let _ = writeln!(std::io::stderr(), "{}", redact(&line));
 }
 
 /// Says on standard error what sources set aside, where that changed since
@@ -239,6 +239,29 @@ impl SetAside {
     }
 }
 
+/// What the one who keeps a view hears of it while it is kept.
+#[derive(Default)]
+pub struct Life<'a> {
+    /// Following began: a failure from here on may pass.
+    pub started: bool,
+    /// Called each time it is up to date again.
+    pub up: Option<&'a mut dyn FnMut()>,
+}
+
+/// `failure`, with how to go on where only starting over helps.
+fn hinted(mut failure: Failure) -> Failure {
+    let start_over = [
+        "belongs to another view",
+        "not where the state left it",
+        "a change of a row that is not there",
+    ];
+    let helps = start_over.iter().any(|why| failure.message.contains(why));
+    if helps && !failure.message.contains("--rebuild") {
+        failure.message.push_str("\n--rebuild starts it over");
+    }
+    failure
+}
+
 /// Keeps the result of `prepared` in `keeper` until its sources end or `run`
 /// is cancelled; with `once`, until they have caught up. A `view`'s name
 /// starts its lines, and says when it is up to date.
@@ -249,6 +272,7 @@ pub fn keep(
     once: bool,
     view: Option<&str>,
     final_rows: bool,
+    life: &mut Life,
 ) -> Result<()> {
     let line = |text: &str| match view {
         Some(view) => format!("{view}: {text}"),
@@ -320,14 +344,10 @@ pub fn keep(
         (keeping.every, keeping.rebuild) = (every.unwrap_or_default(), rebuild);
         keeping.options = facts;
     }
-    let mut kept = prepared.keep(run.clone(), keeping).map_err(|error| {
-        let mut failure = quiet(Failure::from(error));
-        let started_over = ["belongs to another view", "not where the state left it"];
-        if started_over.iter().any(|why| failure.message.contains(why)) {
-            failure.message.push_str("\n--rebuild starts it over");
-        }
-        failure
-    })?;
+    let mut kept = prepared
+        .keep(run.clone(), keeping)
+        .map_err(|error| hinted(quiet(Failure::from(error))))?;
+    life.started = true;
     let mut said = Said::default();
     let (mut started, mut told) = (false, false);
     let mut aside = SetAside::default();
@@ -336,8 +356,12 @@ pub fn keep(
             Ok(moved) => moved,
             Err(_) if run.is_cancelled() => break,
             Err(error) => {
-                wrote(kept.finish()?, unit);
-                return Err(quiet(error.into()));
+                // What was taken before is written where it can be; why it
+                // failed is what counts.
+                if let Ok(written) = kept.finish() {
+                    wrote(written, unit);
+                }
+                return Err(hinted(quiet(error.into())));
             }
         };
         started |= moved.positions.is_some();
@@ -357,6 +381,9 @@ pub fn keep(
         if started && moved.caught_up && !told && said.0.is_none() {
             up_to_date(kept.rows());
             told = true;
+            if let Some(up) = &mut life.up {
+                up();
+            }
         }
         // An error that can never go ends the following.
         let failed = said.0.is_some() && kept.errors_stay();
@@ -365,7 +392,10 @@ pub fn keep(
         }
     }
     aside.say(prepared.set_aside());
-    wrote(kept.finish().map_err(|error| quiet(error.into()))?, unit);
+    wrote(
+        kept.finish().map_err(|error| hinted(quiet(error.into())))?,
+        unit,
+    );
     drop(lock);
     said.outcome()
 }

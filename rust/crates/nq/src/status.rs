@@ -2,13 +2,16 @@
 
 use std::time::UNIX_EPOCH;
 
-use nql::session::{Status, TableStatus};
+use nql::package::redact;
+use nql::session::{saved_types, Status, TableStatus};
 use nql::types::value::Value;
 use nql_json::{to_json, Style};
 
 use crate::args::Args;
 use crate::explain::text;
 use crate::failure::{Failure, Result};
+use crate::keep::say;
+use crate::live;
 use crate::state::{self, Held};
 use crate::views::{named, query_of, state_of};
 use crate::workspace::Workspace;
@@ -17,10 +20,22 @@ pub fn status(args: &Args) -> Result<()> {
     let mut workspace = Workspace::new(args)?;
     let mut failed = false;
     for name in named(&workspace, &args.views)? {
+        let gone = live::failed(&workspace, &name);
         match view(&mut workspace, &name) {
-            Ok(said) => crate::emit(&said)?,
+            Ok(mut said) => {
+                if let Some(how) = gone {
+                    // After the line that names the view.
+                    let at = said.find('\n').map_or(said.len(), |at| at + 1);
+                    let how: String = how.lines().map(|line| format!("  {line}\n")).collect();
+                    said.insert_str(at, &how);
+                }
+                crate::emit(&redact(&said))?;
+            }
             Err(failure) => {
-                eprintln!("{name}: {}", failure.message);
+                say(format!("{name}: {}", failure.message));
+                if let Some(how) = gone {
+                    say(format!("{name}: {}", how.trim_end()));
+                }
                 failed = true;
             }
         }
@@ -43,6 +58,7 @@ fn view(workspace: &mut Workspace, name: &str) -> Result<String> {
     let Some(Held { entries, file }) = state::read(workspace, &place, &key, line, name)? else {
         return Ok(format!("{name}: no state yet\n"));
     };
+    workspace.remember(saved_types(&entries));
     let prepared = workspace.prepare(&query)?;
     match prepared.status(entries)? {
         Some(status) => Ok(said(name, &query, &status, file)),
