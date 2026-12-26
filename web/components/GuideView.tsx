@@ -7,6 +7,7 @@ import Link from "next/link";
 
 import GuideBlocks from "@/components/GuideBlocks";
 import Nav from "@/components/Nav";
+import SideColumn from "@/components/SideColumn";
 import type { GuideHeading, GuideKind, GuidePage } from "@/lib/guide";
 
 const KIND_NAMES: Record<GuideKind, string> = { docs: "Docs", tutorials: "Tutorials" };
@@ -17,7 +18,7 @@ function GuideFrame({ side, children }: { side?: React.ReactNode; children: Reac
       <a className="skipLink" href="#content">Skip to content</a>
       <Nav />
       <div className={"wrap gdLayout" + (side ? " gdWithSide" : "")}>
-        {side ? <div className="gdSide">{side}</div> : null}
+        {side ? <SideColumn>{side}</SideColumn> : null}
         <main id="content" className="gdMain" tabIndex={-1}>{children}</main>
       </div>
     </div>

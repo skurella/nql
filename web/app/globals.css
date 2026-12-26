@@ -1479,6 +1479,11 @@ span.pgSchemaTwisty { cursor: default; }
    the table scrolls if it must. */
 .gdBody td { min-width: 7.5rem; }
 .gdBody td code { white-space: nowrap; }
+/* A phone has no room for that beside the column that explains it. */
+@media (max-width: 599px) {
+  .gdBody td { min-width: 6.5rem; }
+  .gdBody td code { white-space: normal; }
+}
 
 .gdBody pre code, .gdBody samp { font-family: var(--mono); font-size: inherit; background: none; border: none; padding: 0; color: var(--ink); }
 .gdBody pre code span:not([class]) { color: inherit; }
@@ -1527,6 +1532,7 @@ span.pgSchemaTwisty { cursor: default; }
 .gdIndexSection { margin-bottom: 2rem; }
 .gdIndexSection .gdSectionName { padding: 0; margin-bottom: 0.75rem; }
 .gdCards { list-style: none; display: grid; gap: var(--gap); }
-.gdCards a { display: block; }
+@media (min-width: 640px) { .gdCards { grid-template-columns: 1fr 1fr; } }
+.gdCards a { display: block; height: 100%; }
 .gdCards a:hover { border-color: var(--blue); }
 .gdCards .cardTitle, .gdCards .prose { display: block; }
