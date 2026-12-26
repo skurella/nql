@@ -3,7 +3,7 @@
 
 use super::{At, Look, Rule, Updated, When};
 use crate::change::{Change, Held, Key};
-use crate::maintain::tables::{path_key, Table};
+use crate::maintain::tables::{path_key, Kept, Table};
 use crate::types::value::Value;
 
 /// The ids of the elements the list changes `changes` name, each once.
@@ -28,6 +28,10 @@ pub(super) fn changed_ids(changes: &[Option<&Change>]) -> Vec<Key> {
 pub(super) struct Failures(Table<Value>);
 
 impl Failures {
+    pub fn kept(&self) -> Kept<'_> {
+        Kept::Values(&self.0)
+    }
+
     pub fn begin(&self) {
         self.0.begin();
     }

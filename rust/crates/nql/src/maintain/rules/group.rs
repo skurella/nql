@@ -10,7 +10,7 @@ use super::ordered::{changed_ids, Failures};
 use super::{entry, extend, listed, navigate, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{diff, Change, Entry, Held, Key, ListChange, Step};
 use crate::exec::{first_error, group_kept_fields};
-use crate::maintain::tables::{path_key, Table};
+use crate::maintain::tables::{path_key, Kept, Table};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::element::Kind;
 use crate::types::ty::{list_depth, struct_element, NqlType};
@@ -180,6 +180,14 @@ impl Rule for Group {
 
     fn keeps(&self) -> bool {
         true
+    }
+
+    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
+        vec![
+            ("members", Kept::Keys(&self.members)),
+            ("order", Kept::Keys(&self.order)),
+            ("errors", self.errors.kept()),
+        ]
     }
 
     fn begin(&self) {

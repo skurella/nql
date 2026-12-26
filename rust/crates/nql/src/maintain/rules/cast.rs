@@ -4,6 +4,7 @@
 
 use super::ordered::{changed_ids, Failures};
 use super::{diff, extend, rows, way, At, Forward, Look, Rule, Updated, When};
+use crate::maintain::tables::Kept;
 use crate::change::{Change, Held, Key, Step};
 use crate::exec::cast_whole;
 use crate::plan::catalog::Conversion;
@@ -178,6 +179,10 @@ impl Rule for ListCast {
 
     fn keeps(&self) -> bool {
         true
+    }
+
+    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
+        vec![("failures", self.failures.kept())]
     }
 
     fn begin(&self) {

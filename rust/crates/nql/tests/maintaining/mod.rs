@@ -5,13 +5,13 @@
 
 pub mod generated;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex};
 
 use nql::change::{apply, diff, Held, Key, Rows};
 use nql::exec::Executor;
-use nql::maintain::{approximately, SourceChange, SourceId, View};
+use nql::maintain::{approximately, SourceChange, SourceId, StepResult, View};
 use nql::package::prelude::*;
 use nql::plan::builder::{Builder, Built};
 use nql::plan::catalog::SchemaCatalog;
@@ -322,6 +322,62 @@ pub struct Tally {
     pub error_steps: usize,
 }
 
+/// The same view, saved and made anew from what was saved after every step: it
+/// gives what one that never stopped does.
+struct Restarted<'w> {
+    built: &'w Built,
+    catalog: &'w SchemaCatalog,
+    view: View,
+    saved: BTreeMap<(String, Vec<u8>), Vec<u8>>,
+}
+
+impl<'w> Restarted<'w> {
+    fn new(built: &'w Built, catalog: &'w SchemaCatalog) -> std::result::Result<Self, String> {
+        let mut view = View::new(&built.plan, built.root, catalog).map_err(|e| e.0)?;
+        view.note_changes();
+        Ok(Restarted {
+            built,
+            catalog,
+            view,
+            saved: BTreeMap::new(),
+        })
+    }
+
+    fn step(
+        &mut self,
+        changes: Vec<(SourceId, SourceChange)>,
+        expected: &StepResult,
+    ) -> std::result::Result<(), String> {
+        let given = self.view.step(changes).map_err(|e| e.0)?;
+        if given.change != expected.change || given.error != expected.error {
+            return Err(format!(
+                "after a restart\nexpected {expected:?}\ngot      {given:?}"
+            ));
+        }
+        for entry in self.view.changes() {
+            let at = (entry.node, entry.key);
+            match entry.value {
+                Some(value) => {
+                    self.saved.insert(at, value);
+                }
+                None => {
+                    if self.saved.remove(&at).is_none() {
+                        return Err(format!("removes an entry that was not saved: {at:?}"));
+                    }
+                }
+            }
+        }
+        let mut view =
+            View::new(&self.built.plan, self.built.root, self.catalog).map_err(|e| e.0)?;
+        let entries = self.saved.iter();
+        view.load(entries.map(|((node, key), value)| (node.clone(), key.clone(), value.clone())))
+            .map_err(|e| e.0)?;
+        view.note_changes();
+        self.view = view;
+        Ok(())
+    }
+}
+
 /// One query over `world`, through `steps` random changes; what went wrong.
 pub fn run(
     world: &World,
@@ -402,6 +458,7 @@ fn follow(
         })
         .collect();
 
+    let mut restarted = Restarted::new(&built, &world.catalog)?;
     let ty = built.plan.ty(built.root);
     let mut result = Held::Value(Value::Null);
     for step in 0..=steps {
@@ -435,7 +492,8 @@ fn follow(
         log.push(format!("step {step}: {changes:?}"));
         let catalog = publish(&values);
         let expected = Executor::new(&catalog).execute(&built.plan, built.root);
-        let given = view.step(changes).map_err(|e| e.0)?;
+        let given = view.step(changes.clone()).map_err(|e| e.0)?;
+        restarted.step(changes, &given)?;
         tally.steps += 1;
         if let Some(change) = &given.change {
             result = apply(&result, change).map_err(|e| format!("{e}\nchange {change:?}"))?;

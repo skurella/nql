@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use super::ordered::changed_ids;
 use super::{diff, entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
-use crate::maintain::tables::{path_key, Table};
+use crate::maintain::tables::{path_key, Kept, Table};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::Operation;
 use crate::stdlib::text::slice_range;
@@ -24,6 +24,13 @@ struct Positions {
 }
 
 impl Positions {
+    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
+        vec![
+            ("order", Kept::Keys(&self.order)),
+            ("lengths", Kept::Counts(&self.lengths)),
+        ]
+    }
+
     fn begin(&self) {
         self.order.begin();
         self.lengths.begin();
@@ -184,6 +191,10 @@ impl Rule for Slice {
         true
     }
 
+    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
+        self.positions.tables()
+    }
+
     fn begin(&self) {
         self.positions.begin();
         self.windows.borrow_mut().clear();
@@ -327,6 +338,10 @@ impl Rule for Pick {
 
     fn keeps(&self) -> bool {
         true
+    }
+
+    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
+        self.positions.tables()
     }
 
     fn begin(&self) {

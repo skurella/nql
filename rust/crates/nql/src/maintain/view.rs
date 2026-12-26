@@ -5,6 +5,7 @@ use std::sync::Arc;
 use super::errors::Errors;
 use super::lookup::{way, Look};
 use super::rules::{rule_for, Reads, Rules};
+use super::save::{Noted, Told};
 use super::tables::When;
 use super::walk::Walk;
 use crate::change::{apply, diff, Change, Held};
@@ -59,12 +60,14 @@ pub struct StepResult {
 
 pub(super) struct SourceState {
     name: String,
-    ty: NqlType,
+    pub ty: NqlType,
     pub reader: Arc<dyn Reader>,
     pub value: Held,
     /// The value when the step started.
     pub before: Held,
     pub change: Option<Change>,
+    /// For saving: what of `value` differs from what was saved.
+    pub noted: Option<Noted>,
 }
 
 /// A query kept current.
@@ -79,9 +82,11 @@ pub struct View {
     /// Each node's change in the last step; after the first, only the root's.
     pub(super) changes: Vec<Option<Change>>,
     pub(super) steps: u64,
-    errors: Errors,
+    pub(super) errors: Errors,
     /// The result's change since the last one given, while it is an error.
-    pending: Option<Change>,
+    pub(super) pending: Option<Change>,
+    /// What of those was last saved.
+    pub(super) told: Told,
     /// A read that failed, which ends the view.
     failed: Option<ExecutionError>,
 }
@@ -182,6 +187,7 @@ impl View {
             steps: 0,
             errors: Errors::default(),
             pending: None,
+            told: Told::default(),
             failed: None,
         })
     }
@@ -347,6 +353,9 @@ impl View {
             };
             state.value = apply(&state.value, &change)
                 .map_err(|e| ExecutionError(format!("source '{}': {e}", state.name)))?;
+            if let Some(noted) = &mut state.noted {
+                noted.note(&change);
+            }
             state.change = match state.change.take() {
                 Some(earlier) => earlier.then(change),
                 None => Some(change),
@@ -377,6 +386,7 @@ fn register(
         value: nothing.clone(),
         before: nothing,
         change: None,
+        noted: None,
     });
     SourceId(sources.len() - 1)
 }

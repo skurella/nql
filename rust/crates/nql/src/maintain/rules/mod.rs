@@ -89,7 +89,7 @@ mod structs;
 use std::collections::HashMap;
 
 use super::lookup::{absence, extend, navigate, rows, way, Look};
-use super::tables::When;
+use super::tables::{Kept, When};
 use super::view::SourceId;
 use super::walk::entry;
 use crate::change::{diff, Change, Entry, Held, Key, Step};
@@ -165,6 +165,12 @@ pub(crate) trait Rule {
     /// read by several ways computes it once.
     fn memoized(&self) -> bool {
         true
+    }
+
+    /// Its tables, each under a name that says what it holds: what a saved
+    /// view holds. Every rule that [`keeps`](Rule::keeps) gives all of them.
+    fn tables(&self) -> Vec<(&'static str, Kept<'_>)> {
+        Vec::new()
     }
 
     /// A step starts: the tables as they are become `Before`.

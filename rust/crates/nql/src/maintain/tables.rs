@@ -2,10 +2,13 @@
 //! step's start stays readable.
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 
 use imbl::OrdMap;
 
 use crate::change::Key;
+use crate::stdlib::accumulator::Accumulator;
+use crate::types::value::Value;
 
 /// Before the step or after it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -21,6 +24,15 @@ pub(crate) struct Table<T: Clone>(RefCell<Versions<T>>);
 struct Versions<T: Clone> {
     before: OrdMap<Key, T>,
     now: OrdMap<Key, T>,
+    noted: Option<Noted<T>>,
+}
+
+/// What [`Table::changes`] tells the next changes from.
+struct Noted<T: Clone> {
+    /// The table as it was last told.
+    told: OrdMap<Key, T>,
+    /// The keys written or removed since.
+    touched: BTreeSet<Key>,
 }
 
 impl<T: Clone> Default for Table<T> {
@@ -28,6 +40,7 @@ impl<T: Clone> Default for Table<T> {
         Table(RefCell::new(Versions {
             before: OrdMap::new(),
             now: OrdMap::new(),
+            noted: None,
         }))
     }
 }
@@ -40,11 +53,40 @@ impl<T: Clone> Table<T> {
     }
 
     pub fn insert(&self, key: Key, value: T) {
-        self.0.borrow_mut().now.insert(key, value);
+        let mut versions = self.0.borrow_mut();
+        versions.touch(&key);
+        versions.now.insert(key, value);
     }
 
     pub fn remove(&self, key: &Key) {
-        self.0.borrow_mut().now.remove(key);
+        let mut versions = self.0.borrow_mut();
+        versions.touch(key);
+        versions.now.remove(key);
+    }
+
+    /// From now on, notes the keys touched, for [`changes`](Table::changes).
+    /// What is there counts as told.
+    pub fn note(&self) {
+        let mut versions = self.0.borrow_mut();
+        let told = versions.now.clone();
+        let touched = BTreeSet::new();
+        versions.noted = Some(Noted { told, touched });
+    }
+
+    /// The entries that differ since this was last asked; None: removed.
+    pub fn changes(&self) -> Vec<(Key, Option<T>)> {
+        let mut versions = self.0.borrow_mut();
+        let now = versions.now.clone();
+        let noted = versions.noted.as_mut().expect("a table that is noted");
+        let touched = std::mem::take(&mut noted.touched);
+        let told = std::mem::replace(&mut noted.told, now.clone());
+        touched
+            .into_iter()
+            .filter_map(|key| match now.get(&key) {
+                Some(value) => Some((key, Some(value.clone()))),
+                None => told.contains_key(&key).then_some((key, None)),
+            })
+            .collect()
     }
 
     pub fn get(&self, when: When, key: &Key) -> Option<T> {
@@ -107,6 +149,68 @@ impl<T: Clone> Table<T> {
         while let Some((key, _)) = self.first_under(When::After, prefix) {
             self.remove(&key);
         }
+    }
+}
+
+impl<T: Clone> Versions<T> {
+    fn touch(&mut self, key: &Key) {
+        if let Some(noted) = &mut self.noted {
+            noted.touched.insert(key.clone());
+        }
+    }
+}
+
+/// One of a rule's tables, by what it holds: each entry is written and read as
+/// an nql value.
+pub(crate) enum Kept<'t> {
+    Keys(&'t Table<Key>),
+    Values(&'t Table<Value>),
+    Counts(&'t Table<usize>),
+    /// With an accumulator of no elements, of which the others are.
+    Accumulators(&'t Table<Accumulator>, &'t Accumulator),
+}
+
+/// The entries of one table that differ; None: removed.
+pub(crate) type Entries = Vec<(Key, Option<Value>)>;
+
+fn written<T: Clone>(table: &Table<T>, write: impl Fn(T) -> Value) -> Entries {
+    let changes = table.changes().into_iter();
+    changes.map(|(key, v)| (key, v.map(&write))).collect()
+}
+
+impl Kept<'_> {
+    pub fn note(&self) {
+        match self {
+            Kept::Keys(table) => table.note(),
+            Kept::Values(table) => table.note(),
+            Kept::Counts(table) => table.note(),
+            Kept::Accumulators(table, _) => table.note(),
+        }
+    }
+
+    pub fn changes(&self) -> Entries {
+        match self {
+            Kept::Keys(table) => written(table, |key| Value::Bytes(key.as_bytes().into())),
+            Kept::Values(table) => written(table, |value| value),
+            Kept::Counts(table) => written(table, |count| Value::Int(count as i64)),
+            Kept::Accumulators(table, _) => written(table, |a| a.to_value()),
+        }
+    }
+
+    /// Puts an entry back; None where `value` is none of this table's.
+    pub fn load(&self, key: Key, value: Value) -> Option<()> {
+        match (self, value) {
+            (Kept::Keys(table), Value::Bytes(bytes)) => table.insert(key, Key::from_bytes(&bytes)?),
+            (Kept::Values(table), value) => table.insert(key, value),
+            (Kept::Counts(table), Value::Int(count)) => {
+                table.insert(key, usize::try_from(count).ok()?);
+            }
+            (Kept::Accumulators(table, empty), value) => {
+                table.insert(key, Accumulator::from_value(empty.signature(), &value)?);
+            }
+            _ => return None,
+        }
+        Some(())
     }
 }
 
