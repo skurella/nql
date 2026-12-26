@@ -12,7 +12,8 @@ use crate::package::{LinkDef, Links};
 
 /// A primitive type: `bool` or `type`, which the language declares, a standard
 /// one, or a package's. Two primitives are the same exactly when their qualified
-/// names are. Opaque: read it through its methods.
+/// names and their domains are: two databases may each have an enum `mood`. Opaque:
+/// read it through its methods.
 #[derive(Clone)]
 pub struct PrimitiveType(Arc<PrimitiveDecl>);
 
@@ -152,7 +153,7 @@ impl fmt::Debug for PrimitiveType {
 
 impl PartialEq for PrimitiveType {
     fn eq(&self, other: &PrimitiveType) -> bool {
-        self.0.qualified == other.0.qualified
+        self.0.qualified == other.0.qualified && self.0.domain == other.0.domain
     }
 }
 
