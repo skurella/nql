@@ -44,6 +44,10 @@ pub fn plan_graph(
             NodeKind::Literal { value } => ("literal", Some(format_literal(value))),
             NodeKind::Scan { key, .. } => ("scan", Some(key.clone())),
             NodeKind::Link { link, .. } => ("link", Some(link.name.clone())),
+            NodeKind::Lookup(lookup) => {
+                let fields: Vec<&str> = lookup.keys.iter().map(|k| k.field.as_str()).collect();
+                ("lookup", Some(fields.join(", ")))
+            }
             NodeKind::Struct { .. } => ("struct", None),
             NodeKind::Projection { .. } => ("projection", None),
             NodeKind::ListLiteral { .. } => ("list_literal", None),

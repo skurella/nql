@@ -7,6 +7,7 @@ use std::sync::Arc;
 use crate::package::{Reader, Request};
 use crate::plan::catalog::SchemaCatalog;
 use crate::plan::dynamic::DynamicNode;
+use crate::plan::lookup::LookupList;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::Operation;
 use crate::plan::slots::slots;
@@ -208,6 +209,43 @@ fn format_node(
             link.name,
             request_text(request, Some(&link.reader), &link.to, catalog.is_some())
         ),
+        NodeKind::Lookup(lookup) => {
+            let source = match &lookup.list {
+                LookupList::Node(node) => r(node),
+                LookupList::Scan { key } => format!("scan \"{key}\""),
+                LookupList::Link { producer, link } => {
+                    format!("link {} \"{}\"", r(producer), link.name)
+                }
+            };
+            let keys: Vec<String> = lookup
+                .keys
+                .iter()
+                .map(|key| {
+                    let path: String = key.path.iter().map(|(f, _)| format!(".{f}")).collect();
+                    format!("{} = {}{path}", key.field, r(&key.value))
+                })
+                .collect();
+            let reader = match &lookup.list {
+                LookupList::Node(_) => None,
+                LookupList::Scan { key } => catalog
+                    .and_then(|catalog| catalog.get_source(key))
+                    .map(|source| &source.reader),
+                LookupList::Link { link, .. } => Some(&link.reader),
+            };
+            let read = match lookup.by_key {
+                true => {
+                    let by: Vec<String> = lookup.keys.iter().map(|k| k.field.clone()).collect();
+                    let request = &lookup.request;
+                    request_text(request, reader, &by, catalog.is_some())
+                }
+                false => String::new(),
+            };
+            format!(
+                "lookup {source} for {} by {}{read}",
+                r(&lookup.rows),
+                keys.join(", ")
+            )
+        }
         NodeKind::Struct { fields } => {
             let fields: Vec<String> = fields
                 .iter()

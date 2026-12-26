@@ -945,3 +945,62 @@ fn a_relation_is_the_sessions_own() {
     assert!(without.prepare("customers.same").is_err());
     assert!(customer.links().all().is_empty());
 }
+
+/// What a query gives, or its error, pushed down or not.
+fn both_ways(session: impl Fn() -> Session, query: &str) -> (String, String) {
+    let pushed = result(&session(), query);
+    let plain = result(&session().without_pushdown(), query);
+    (pushed, plain)
+}
+
+#[test]
+fn a_filter_by_an_outer_value_reads_by_key() {
+    // `all` and `people` are the tables by names no link has.
+    let joined = |mode, log: &Log| {
+        let mut session = shop(mode, log);
+        session.define("all", "orders").unwrap();
+        session.define("people", "customers").unwrap();
+        session
+    };
+    for mode in MODES {
+        let log = Log::default();
+        for query in [
+            "customers.{c => name: c.name, o: all[(customer_id = c.id) ?? false].id}",
+            "customers.{c => name: c.name, o: all[(c.id = customer_id) ?? false and total = 5].id}",
+            "orders.{o => id: o.id, c: people[(id = o.customer_id) ?? false].name}",
+            "orders.{o => id: o.id, same: all[total = o.id].id}",
+            "customers.{c => name: c.name, o: all[(customer_id = c.id) ?? false][:1].id}",
+            "customers[id > 9].{c => name: c.name, o: all[(customer_id = c.id) ?? false].id}",
+        ] {
+            let (pushed, plain) = both_ways(|| joined(mode, &log), query);
+            assert_eq!(pushed, plain, "{query} {mode:?}");
+        }
+    }
+    let query = "customers.{c => name: c.name, o: all[(customer_id = c.id) ?? false].id}";
+    let log = Log::default();
+    let plan = joined(Mode::Honest, &log).prepare(query).unwrap().explain();
+    assert!(
+        plan.contains("lookup scan \"orders\"") && plan.contains("by customer_id"),
+        "{plan}"
+    );
+    assert!(!plan.contains("filter "), "{plan}");
+    joined(Mode::Honest, &log)
+        .prepare(query)
+        .unwrap()
+        .run()
+        .unwrap();
+    let orders: Vec<usize> = log
+        .reads()
+        .iter()
+        .filter(|r| r.0 == "orders")
+        .map(|r| r.1)
+        .collect();
+    // One read, of the three keys at once.
+    assert_eq!(orders, [3]);
+    // A reader that takes no keys is paired by a hash.
+    let plan = joined(Mode::Nothing, &log)
+        .prepare(query)
+        .unwrap()
+        .explain();
+    assert!(plan.contains("lookup %"), "{plan}");
+}
