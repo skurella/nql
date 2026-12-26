@@ -26,8 +26,8 @@ type KernelResult = Result<Value, String>;
 // --- Declarations -------------------------------------------------------------
 
 /// An aggregate declared by signatures: it takes a list of scalar elements
-/// that are not optional, and each signature declares one element type it
-/// takes. `optional_result` says whether the result may be null (`min` of an
+/// and acts on those that are present; each signature declares one element
+/// type it takes. `optional_result` says whether the result may be null (`min` of an
 /// empty list).
 #[derive(Clone, Debug)]
 pub struct ScalarAggregate {
@@ -128,13 +128,17 @@ impl Aggregate for ScalarAggregate {
                 name = self.name
             ));
         }
-        if element_of(element).optional {
-            return Err(format!(
-                "aggregate '{}' takes a list of elements that are not optional",
-                self.name
-            ));
-        }
-        let element = NqlType::primitive(&parameter, false);
+        // Elements that are null are left out, as steps skip them.
+        let optional = element_of(element).optional;
+        let kernel = if optional {
+            Fold::new(move |values: &[Value]| {
+                let present = values.iter().filter(|v| !matches!(v, Value::Null));
+                kernel.call(&present.cloned().collect::<Vec<_>>())
+            })
+        } else {
+            kernel
+        };
+        let element = NqlType::primitive(&parameter, optional);
         let result = NqlType::primitive(&result, self.optional_result);
         Ok(AggregateSignature {
             declared_by: self,

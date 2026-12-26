@@ -10,7 +10,7 @@ use arrow_schema::{DataType, Field, Fields, Schema, TimeUnit};
 use nql::package::prelude::*;
 use nql::package::Result;
 use nql::types::decimal::Decimal;
-use nql::types::time::Timestamp;
+use nql::types::time::{format_date, Timestamp};
 use nql::types::value::{format_float, format_literal};
 
 use crate::decode::per_second;
@@ -64,11 +64,147 @@ fn unscaled(ty: &NqlType, path: &str) -> Option<String> {
     }
 }
 
-/// Makes batches of one schema: what the first values leave open (the scale of
-/// an unbounded decimal) stays as they chose it.
+// --- What the values decide ---------------------------------------------------
+
+/// The most digits of a `Decimal128`.
+const DIGITS: u32 = 38;
+
+/// What a type leaves open about a column.
+#[derive(Clone, Copy, PartialEq)]
+enum Open {
+    /// The scale of an unbounded decimal.
+    Scale,
+    /// Microseconds or nanoseconds, for a timestamp of "up to 9" digits.
+    Unit,
+}
+
+fn open(primitive: &PrimitiveType) -> Option<Open> {
+    match primitive.domain() {
+        Domain::Decimal { scale: None, .. } => Some(Open::Scale),
+        // `arrow.timestamp(ns)` says nanoseconds; other types of 9 digits
+        // only that there may be that many.
+        Domain::Timestamp { digits: 7.., .. } if primitive.package() != Some("arrow") => {
+            Some(Open::Unit)
+        }
+        _ => None,
+    }
+}
+
+fn has_open(ty: &NqlType) -> bool {
+    match &ty.kind {
+        Kind::Primitive(p) => open(p).is_some(),
+        Kind::List(list) => has_open(&list.item),
+        Kind::Struct(record) => record.fields.iter().any(|f| has_open(&f.ty)),
+    }
+}
+
+/// What the values seen so far need of an open column.
+#[derive(Clone, Copy, Default)]
+struct Choice {
+    /// The most digits after the point, and before it.
+    scale: u32,
+    whole: u32,
+    /// A timestamp finer than microseconds, and one past nanoseconds' range.
+    finer: Option<Timestamp>,
+    outside: Option<Timestamp>,
+}
+
+impl Choice {
+    /// Takes `value` in, or says why no one column type holds it and the rest.
+    fn take(&mut self, value: &Value, path: &str) -> Result<()> {
+        match value {
+            Value::Timestamp(t) => {
+                if t.nanos % 1_000 != 0 {
+                    self.finer = Some(*t);
+                }
+                let nanos = i128::from(t.secs) * 1_000_000_000 + i128::from(t.nanos);
+                if i64::try_from(nanos).is_err() {
+                    self.outside = Some(*t);
+                }
+                if let (Some(finer), Some(outside)) = (self.finer, self.outside) {
+                    return Err(PackageError(format!(
+                        "column '{path}': no timestamp column holds both {}, which needs \
+                         nanoseconds, and {}, which they do not reach; write it as text: \
+                         `{path}::text`",
+                        finer.format(false),
+                        outside.format(false)
+                    )));
+                }
+            }
+            other => {
+                let Some(d) = exact_decimal(other) else {
+                    // Not a decimal: encoding it says so.
+                    return Ok(());
+                };
+                let d = d.normalized();
+                let digits = if d.is_zero() { 0 } else { d.digits() };
+                self.scale = self.scale.max(d.scale());
+                self.whole = self.whole.max(digits.saturating_sub(d.scale()));
+                if self.whole + self.scale > DIGITS {
+                    return Err(PackageError(format!(
+                        "column '{path}': {d} with the other values needs {} digits before the \
+                         point and {} after, more than a decimal of 38 holds; write it as \
+                         text: `{path}::text`",
+                        self.whole, self.scale
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The choices of the open columns, by their paths.
+#[derive(Default)]
+struct Choices(HashMap<String, Choice>);
+
+impl Choices {
+    fn observe(&mut self, ty: &NqlType, values: &[&Value], path: &str) -> Result<()> {
+        if !has_open(ty) {
+            return Ok(());
+        }
+        match &ty.kind {
+            Kind::Primitive(_) => {
+                let choice = self.0.entry(path.to_string()).or_default();
+                values.iter().try_for_each(|value| choice.take(value, path))
+            }
+            Kind::List(list) => {
+                let items: Vec<&Value> = values
+                    .iter()
+                    .filter_map(|value| match value {
+                        Value::List(items) => Some(items),
+                        _ => None,
+                    })
+                    .flatten()
+                    .collect();
+                self.observe(&list.item, &items, &format!("{path}[]"))
+            }
+            Kind::Struct(record) => {
+                for (i, field) in record.fields.iter().enumerate() {
+                    let column: Vec<&Value> = values
+                        .iter()
+                        .filter_map(|value| match value {
+                            Value::Struct(fields) => fields.get(i),
+                            _ => None,
+                        })
+                        .collect();
+                    self.observe(&field.ty, &column, &format!("{path}.{}", field.name))?;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn of(&self, path: &str) -> Choice {
+        self.0.get(path).copied().unwrap_or_default()
+    }
+}
+
+/// Makes batches. What types leave open, the values so far decide, so a later
+/// batch may have a wider schema than an earlier one, never a narrower.
 pub(crate) struct Encoder {
     row: NqlType,
-    schema: Option<Arc<Schema>>,
+    choices: Choices,
 }
 
 impl Encoder {
@@ -76,7 +212,7 @@ impl Encoder {
         check_type(row, "value")?;
         Ok(Encoder {
             row: row.clone(),
-            schema: None,
+            choices: Choices::default(),
         })
     }
 
@@ -101,16 +237,13 @@ impl Encoder {
         };
         let mut fields = Vec::with_capacity(columns.len());
         let mut arrays = Vec::with_capacity(columns.len());
-        for (i, (name, ty, values)) in columns.into_iter().enumerate() {
-            let chosen = self.schema.as_ref().map(|s| s.field(i).data_type());
-            let array = build(ty, &values, chosen, name)?;
+        for (name, ty, values) in columns {
+            self.choices.observe(ty, &values, name)?;
+            let array = build(ty, &values, &self.choices, name)?;
             fields.push(field_of(name, ty, &array));
             arrays.push(array);
         }
-        let schema = self
-            .schema
-            .get_or_insert_with(|| Arc::new(Schema::new(fields)))
-            .clone();
+        let schema = Arc::new(Schema::new(fields));
         let options = RecordBatchOptions::new().with_row_count(Some(rows.len()));
         RecordBatch::try_new_with_options(schema, arrays, &options)
             .map_err(|e| PackageError(format!("a value is not of its column's type: {e}")))
@@ -137,19 +270,28 @@ fn fields_of_row<'a>(row: &'a Value, count: usize, path: &str) -> Result<&'a [Va
     }
 }
 
-/// Why `value` cannot be written to the column `path`.
-fn problem(path: &str, value: &Value, wanted: &str) -> PackageError {
-    let shown = match value {
-        Value::Error(message) => {
-            return PackageError(format!("column '{path}' holds an error: {message}"))
-        }
+/// A value as a message shows it.
+fn shown(value: &Value) -> String {
+    match value {
         Value::Null => "null".to_string(),
         Value::Decimal(d) => d.to_string(),
-        Value::Date(_) | Value::Timestamp(_) | Value::Bytes(_) => format!("{value:?}"),
-        Value::Struct(_) | Value::List(_) | Value::Object(_) => format!("{value:?}"),
+        Value::Date(days) => format_date(*days),
+        Value::Timestamp(t) => t.format(false),
+        Value::Bytes(bytes) => format!("a value of {} bytes", bytes.len()),
+        Value::Struct(_) | Value::Object(_) => "a struct".to_string(),
+        Value::List(_) => "a list".to_string(),
+        Value::Type(t) => t.to_string(),
+        Value::Error(message) => message.to_string(),
         other => format_literal(other),
-    };
-    PackageError(format!("column '{path}': {shown} is not {wanted}"))
+    }
+}
+
+/// Why `value` cannot be written to the column `path`.
+fn problem(path: &str, value: &Value, wanted: &str) -> PackageError {
+    if let Value::Error(message) = value {
+        return PackageError(format!("column '{path}' holds an error: {message}"));
+    }
+    PackageError(format!("column '{path}': {} is not {wanted}", shown(value)))
 }
 
 /// The values converted, None for null; an error names the first that cannot.
@@ -216,10 +358,7 @@ fn decimals(
     precision: u8,
     scale: i8,
 ) -> Result<ArrayRef> {
-    let wanted = format!(
-        "in {data_type}; a cast to a decimal that holds every value fixes this, \
-         as `x::(arrow.decimal(38,10))`"
-    );
+    let wanted = format!("in {data_type}; cast it, e.g. `{path}::decimal`");
     // The coefficient at this scale.
     let coefficients = convert(values, path, &wanted, |v| {
         // A scale is never negative: `decimal_type` gives none.
@@ -263,18 +402,8 @@ fn decimals(
     })
 }
 
-/// The Arrow decimal for a domain: the type's own precision and scale, else
-/// 38 digits at the largest scale among the values.
-fn decimal_type(
-    precision: Option<u32>,
-    scale: Option<u32>,
-    bytes: u8,
-    values: &[&Value],
-) -> DataType {
-    let scale = scale.unwrap_or_else(|| {
-        let scales = values.iter().filter_map(|v| exact_decimal(v));
-        scales.map(|d| d.normalized().scale()).max().unwrap_or(0)
-    });
+/// The Arrow decimal of a precision, 38 digits where the type has none.
+fn decimal_type(precision: Option<u32>, scale: u32, bytes: u8) -> DataType {
     let scale = scale.min(38) as i8;
     let precision = precision.unwrap_or(38).clamp(1, 76) as u8;
     let precision = precision.max(scale as u8);
@@ -287,7 +416,7 @@ fn decimal_type(
 }
 
 /// The Arrow type of a primitive's values.
-fn data_type_of(primitive: &PrimitiveType, values: &[&Value]) -> DataType {
+fn data_type_of(primitive: &PrimitiveType, choice: Choice) -> DataType {
     use DataType as D;
     let storage = primitive.storage();
     match primitive.domain() {
@@ -309,7 +438,7 @@ fn data_type_of(primitive: &PrimitiveType, values: &[&Value]) -> DataType {
                 Storage::Decimal { bytes } => *bytes,
                 _ => 16,
             };
-            decimal_type(*precision, *scale, bytes, values)
+            decimal_type(*precision, scale.unwrap_or(choice.scale), bytes)
         }
         Domain::Float { bits: 32 } => D::Float32,
         Domain::Float { .. } => D::Float64,
@@ -323,6 +452,7 @@ fn data_type_of(primitive: &PrimitiveType, values: &[&Value]) -> DataType {
                 0 => TimeUnit::Second,
                 1..=3 => TimeUnit::Millisecond,
                 4..=6 => TimeUnit::Microsecond,
+                _ if open(primitive).is_some() && choice.finer.is_none() => TimeUnit::Microsecond,
                 _ => TimeUnit::Nanosecond,
             };
             D::Timestamp(unit, zoned.then(|| "UTC".into()))
@@ -349,16 +479,25 @@ fn timestamps(
     zone: Option<Arc<str>>,
 ) -> Result<ArrayRef> {
     let (per, _) = per_second(unit);
-    let wanted = format!("a timestamp that {} holds", DataType::Timestamp(unit, None));
-    let out = convert(values, path, &wanted, |v| match v {
-        Value::Timestamp(Timestamp { secs, nanos }) => {
-            let step = 1_000_000_000 / per as u32;
-            if nanos % step != 0 {
-                return None;
-            }
-            let units = i128::from(*secs) * i128::from(per) + i128::from(nanos / step);
-            i64::try_from(units).ok()
-        }
+    let step = 1_000_000_000 / per as u32;
+    let units = |t: &Timestamp| {
+        let whole = i128::from(t.secs) * i128::from(per);
+        i64::try_from(whole + i128::from(t.nanos / step)).ok()
+    };
+    let unfit = values.iter().find_map(|value| match value {
+        Value::Timestamp(t) if t.nanos % step != 0 || units(t).is_none() => Some(t),
+        _ => None,
+    });
+    if let Some(t) = unfit {
+        // `timestamp` is written in microseconds or nanoseconds, as needed.
+        return Err(PackageError(format!(
+            "column '{path}': {} does not fit {}; cast it, e.g. `{path}::timestamp`",
+            t.format(zone.is_some()),
+            DataType::Timestamp(unit, zone.clone())
+        )));
+    }
+    let out = convert(values, path, "a timestamp", |v| match v {
+        Value::Timestamp(t) => units(t),
         _ => None,
     })?;
     Ok(match unit {
@@ -396,13 +535,11 @@ fn dictionary(values: &[&Value], path: &str, words: &[Arc<str>]) -> Result<Array
 fn scalars(
     primitive: &PrimitiveType,
     values: &[&Value],
-    chosen: Option<&DataType>,
+    choice: Choice,
     path: &str,
 ) -> Result<ArrayRef> {
     use DataType as D;
-    let data_type = chosen
-        .cloned()
-        .unwrap_or_else(|| data_type_of(primitive, values));
+    let data_type = data_type_of(primitive, choice);
     Ok(match &data_type {
         D::Boolean => Arc::new(BooleanArray::from(convert(
             values,
@@ -486,15 +623,10 @@ fn scalars(
     })
 }
 
-/// The array of a column of `ty`; `chosen` is its data type in earlier batches.
-fn build(
-    ty: &NqlType,
-    values: &[&Value],
-    chosen: Option<&DataType>,
-    path: &str,
-) -> Result<ArrayRef> {
+/// The array of a column of `ty`.
+fn build(ty: &NqlType, values: &[&Value], choices: &Choices, path: &str) -> Result<ArrayRef> {
     match &ty.kind {
-        Kind::Primitive(primitive) => scalars(primitive, values, chosen, path),
+        Kind::Primitive(primitive) => scalars(primitive, values, choices.of(path), path),
         Kind::List(list) => {
             // The items of all the lists, and where each list ends.
             let mut items = Vec::new();
@@ -517,11 +649,7 @@ fn build(
                     "column '{path}': too many items for one batch"
                 )));
             }
-            let inner = match chosen {
-                Some(DataType::List(field)) => Some(field.data_type()),
-                _ => None,
-            };
-            let child = build(&list.item, &items, inner, &format!("{path}[]"))?;
+            let child = build(&list.item, &items, choices, &format!("{path}[]"))?;
             let item = Arc::new(field_of("item", &list.item, &child));
             let offsets = OffsetBuffer::from_lengths(lengths);
             let array = ListArray::try_new(item, offsets, child, nulls(present))
@@ -547,12 +675,13 @@ fn build(
             }
             let mut fields = Vec::with_capacity(columns.len());
             let mut arrays = Vec::with_capacity(columns.len());
-            for (i, (field, column)) in record.fields.iter().zip(&columns).enumerate() {
-                let inner = match chosen {
-                    Some(DataType::Struct(chosen)) => Some(chosen[i].data_type()),
-                    _ => None,
-                };
-                let array = build(&field.ty, column, inner, &format!("{path}.{}", field.name))?;
+            for (field, column) in record.fields.iter().zip(&columns) {
+                let array = build(
+                    &field.ty,
+                    column,
+                    choices,
+                    &format!("{path}.{}", field.name),
+                )?;
                 fields.push(field_of(&field.name, &field.ty, &array));
                 arrays.push(array);
             }
@@ -581,7 +710,7 @@ fn write_json(out: &mut String, value: &Value) -> bool {
         Value::Float(x) if !x.is_finite() => string(out, &format_float(*x)),
         Value::Float(x) => out.push_str(&format_float(*x)),
         Value::Text(t) => string(out, t),
-        Value::Date(days) => string(out, &nql::types::time::format_date(*days)),
+        Value::Date(days) => string(out, &format_date(*days)),
         Value::Timestamp(t) => string(out, &t.format(false)),
         Value::Type(t) => string(out, &t.to_string()),
         Value::List(items) => {

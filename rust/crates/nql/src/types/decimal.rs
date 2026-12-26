@@ -194,15 +194,43 @@ impl Decimal {
         (widen(self), widen(other), scale)
     }
 
-    pub fn checked_add(&self, other: &Decimal) -> Option<Decimal> {
+    /// The sum's sign, magnitude and scale, exactly.
+    fn sum(&self, other: &Decimal) -> (bool, Wide, u32) {
         let (a, b, scale) = self.aligned(other);
         if self.is_negative() == other.is_negative() {
-            make(self.is_negative(), a.add(b), scale)
+            (self.is_negative(), a.add(b), scale)
         } else if a >= b {
-            make(self.is_negative(), a.sub(b), scale)
+            (self.is_negative(), a.sub(b), scale)
         } else {
-            make(other.is_negative(), b.sub(a), scale)
+            (other.is_negative(), b.sub(a), scale)
         }
+    }
+
+    pub fn checked_add(&self, other: &Decimal) -> Option<Decimal> {
+        let (negative, magnitude, scale) = self.sum(other);
+        make(negative, magnitude, scale)
+    }
+
+    /// The sum, rounded half to even to the digits after the point there is
+    /// room for; None where the integer part is out of range.
+    pub fn rounded_add(&self, other: &Decimal) -> Option<Decimal> {
+        let (negative, magnitude, scale) = self.sum(other);
+        rounded(negative, magnitude, scale)
+    }
+
+    /// The difference, as `rounded_add` gives the sum.
+    pub fn rounded_sub(&self, other: &Decimal) -> Option<Decimal> {
+        self.rounded_add(&other.checked_neg()?)
+    }
+
+    /// The product, as `rounded_add` gives the sum.
+    pub fn rounded_mul(&self, other: &Decimal) -> Option<Decimal> {
+        let product = Wide::product(
+            self.coefficient().unsigned_abs(),
+            other.coefficient().unsigned_abs(),
+        );
+        let negative = self.is_negative() != other.is_negative();
+        rounded(negative, product, self.scale + other.scale)
     }
 
     pub fn checked_sub(&self, other: &Decimal) -> Option<Decimal> {
@@ -402,6 +430,33 @@ fn make(negative: bool, mut magnitude: Wide, mut scale: u32) -> Option<Decimal> 
         magnitude = quotient;
         scale -= 1;
     }
+}
+
+/// `make`, rounding half to even where the digits have no room: as few of
+/// those after the point as it takes are dropped.
+fn rounded(negative: bool, magnitude: Wide, scale: u32) -> Option<Decimal> {
+    if let Some(exact) = make(negative, magnitude, scale) {
+        return Some(exact);
+    }
+    let (mut quotient, mut kept) = (magnitude, scale);
+    // The last digit dropped, and whether one before it was not zero.
+    let (mut last, mut sticky) = (0, false);
+    while kept > 0 {
+        let (next, remainder) = quotient.div_rem(Wide::from(10));
+        sticky |= last != 0;
+        (quotient, last, kept) = (next, remainder.low, kept - 1);
+        let odd = quotient.low % 2 == 1;
+        let up = last > 5 || (last == 5 && (sticky || odd));
+        let candidate = if up {
+            quotient.add(Wide::from(1))
+        } else {
+            quotient
+        };
+        if let Some(found) = make(negative, candidate, kept) {
+            return Some(found);
+        }
+    }
+    None
 }
 
 fn digit_count(mut magnitude: u128) -> u32 {

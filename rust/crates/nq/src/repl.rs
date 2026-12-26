@@ -68,7 +68,7 @@ impl State {
             ":schema" | ":s" => {
                 if rest.is_empty() {
                     for failure in self.workspace.open_all() {
-                        eprintln!("error: {}", failure.message);
+                        eprintln!("error: {}", nql::package::redact(&failure.message));
                     }
                     let text = schema::describe(&self.workspace.session, &[], self.paint)?;
                     print!("{text}");
@@ -223,7 +223,7 @@ pub fn run(args: Args) -> Result<()> {
                     Ok(true) => {}
                     Ok(false) => break,
                     Err(failure) => {
-                        eprintln!("error: {}", failure.message);
+                        eprintln!("error: {}", nql::package::redact(&failure.message));
                         failed = Some(failure.code);
                     }
                 }

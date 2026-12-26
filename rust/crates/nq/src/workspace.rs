@@ -2,14 +2,16 @@
 //! inputs. A configured source is opened only when a query names it.
 
 use std::collections::HashSet;
-use std::io::{Cursor, IsTerminal};
+use std::io::{BufRead, Cursor, IsTerminal};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use nql::package::expand_environment;
 use nql::package::prelude::*;
+use nql::plan::dynamic::is_dynamic;
 use nql::session::{Error, ErrorKind, Prepared, Session};
 use nql::syntax::parser::parse;
+use nql::types::element::Kind;
 
 use crate::args::{Args, Bound, Command, Config as ConfigChoice, InputArg};
 use crate::config::{Config, Place};
@@ -29,6 +31,7 @@ pub fn session() -> Session {
         .with(nql_git::package())
         .with(nql_changes::package())
         .with(nql::package::clock::package())
+        .with(nql_fs::package())
 }
 
 /// A failed input, where the query looks like the file that was meant.
@@ -41,6 +44,34 @@ fn misplaced(mut failure: Failure, query: Option<&str>) -> Failure {
     failure
 }
 
+/// Whether `name` can name the whole of an input of type `ty` without taking
+/// the place of one of its fields: a list's name can, and a struct's where it
+/// has no such field. What a dynamic document holds is not known.
+fn hides_nothing(ty: &NqlType, name: &str) -> bool {
+    match &ty.kind {
+        Kind::List(_) => true,
+        Kind::Struct(record) => !record.has_field(name) && record.link(name).is_none(),
+        Kind::Primitive(_) => !is_dynamic(ty),
+    }
+}
+
+/// A named query read as a source.
+struct Query(Prepared);
+
+impl Reader for Query {
+    fn read(&self, _keys: &[Key], _request: &Request, run: &Run) -> nql::package::Result<Batches> {
+        let value = self
+            .0
+            .run_in(run.clone())
+            .map_err(|error| PackageError(error.message))?;
+        Ok(Batches::of_value(value))
+    }
+
+    fn describe(&self, _request: &Request) -> String {
+        "a named query".to_string()
+    }
+}
+
 pub struct Workspace {
     pub session: Session,
     pub config: Option<Config>,
@@ -49,6 +80,8 @@ pub struct Workspace {
     /// The configured sources that are open, and the links and queries added.
     opened: HashSet<String>,
     linked: HashSet<String>,
+    /// The queries being made sources.
+    expanding: HashSet<String>,
     defined: HashSet<String>,
     /// Whether standard input may still become `it`.
     stdin_free: bool,
@@ -79,6 +112,7 @@ impl Workspace {
             bound: Vec::new(),
             opened: HashSet::new(),
             linked: HashSet::new(),
+            expanding: HashSet::new(),
             defined: HashSet::new(),
             stdin_free: true,
             has_inputs: !args.inputs.is_empty(),
@@ -86,6 +120,12 @@ impl Workspace {
             other_feeds: false,
             opening: Duration::ZERO,
         };
+        if let Some(config) = &workspace.config {
+            let session = &workspace.session;
+            config.check(|name| {
+                matches!(name, "list" | "struct") || session.parse_type(name).is_ok()
+            })?;
+        }
         workspace.name_types()?;
         let start = Instant::now();
         let query = args.query.as_deref();
@@ -171,7 +211,7 @@ impl Workspace {
                 self.session.bind_input(source.clone());
                 self.bound.retain(|b| b != "it");
                 self.bound.insert(0, "it".to_string());
-                if stem != "it" && !self.bound.contains(&stem) {
+                if stem != "it" && !self.bound.contains(&stem) && hides_nothing(&source.ty, &stem) {
                     self.session.bind(&stem, source);
                     self.bound.push(stem);
                 }
@@ -277,6 +317,9 @@ impl Workspace {
         let Some(entry) = config.queries.get(name) else {
             return Ok(());
         };
+        if self.bound.iter().any(|b| b == name) {
+            return Ok(());
+        }
         let key = format!("queries.{name}");
         let ast = parse(&entry.value).map_err(|error| {
             let error = Error::of_query(error, &entry.value);
@@ -334,8 +377,18 @@ impl Workspace {
                     .iter()
                     .map(|(a, b)| (a.clone(), b.clone()))
                     .collect();
+                let replace = entry.value.replace;
                 let target = to.split('.').next().unwrap_or(&to).to_string();
                 self.open_configured(&target)?;
+                self.query_as_source(&to)?;
+                if !replace && self.session.has_link(from, name) {
+                    let config = self.config.as_ref().expect("links");
+                    let message = format!(
+                        "{from} has a link '{name}' already; say replace: true to put this \
+                         one in its place"
+                    );
+                    return Err(config.fail(line, &full, message));
+                }
                 let on: Vec<(&str, &str)> =
                     on.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
                 let related = match one {
@@ -363,6 +416,33 @@ impl Workspace {
         }
     }
 
+    /// A link may lead to a named query: its result is then a source of its
+    /// name, run when it is read.
+    fn query_as_source(&mut self, name: &str) -> Result<()> {
+        let Some(entry) = self.config.as_ref().and_then(|c| c.queries.get(name)) else {
+            return Ok(());
+        };
+        let (line, text) = (entry.line, entry.value.clone());
+        if self.is_bound(name) {
+            return Ok(());
+        }
+        let key = format!("queries.{name}");
+        if !self.expanding.insert(name.to_string()) {
+            let config = self.config.as_ref().expect("a configured query");
+            return Err(config.fail(line, &key, "a link of the query leads to the query itself"));
+        }
+        self.open_for(&text)?;
+        let prepared = self.session.prepare(&text).map_err(|error| {
+            let described = crate::report::failure(self, &text, error);
+            let config = self.config.as_ref().expect("a configured query");
+            config.fail(line, &key, described.message)
+        })?;
+        let source = Source::new(prepared.ty().clone(), Query(prepared));
+        self.session.bind(name, source);
+        self.bound.push(name.to_string());
+        Ok(())
+    }
+
     /// Opens what `query` names.
     pub fn open_for(&mut self, query: &str) -> Result<()> {
         // A query that does not parse is reported when it is prepared.
@@ -381,23 +461,23 @@ impl Workspace {
             self.define(&name, &mut refs)?;
             self.open_configured(&name)?;
         }
-        self.open_stdin(&refs)?;
         self.link(&refs, false)
     }
 
-    /// With no input, what is piped in is `it`.
-    fn open_stdin(&mut self, refs: &Refs) -> Result<()> {
-        let free = self.stdin_free && !self.has_inputs;
-        if !free || std::io::stdin().is_terminal() {
-            return Ok(());
+    /// Whether standard input may still become `it`: there is no input, and
+    /// something is piped in. Nothing of it is taken.
+    fn stdin_waits(&self) -> bool {
+        if !self.stdin_free || self.has_inputs || std::io::stdin().is_terminal() {
+            return false;
         }
-        let wanted = match self.config {
-            None => !refs.names.is_empty(),
-            Some(_) => refs.names.contains("it"),
-        };
-        if !wanted {
-            return Ok(());
-        }
+        // What is looked at stays in the buffer that the input reads from.
+        std::io::stdin()
+            .lock()
+            .fill_buf()
+            .is_ok_and(|start| !start.is_empty())
+    }
+
+    fn open_stdin(&mut self) -> Result<()> {
         let start = Instant::now();
         let target = inputs::target(&self.session, None, "-", &[])?;
         self.open_target("it", target)?;
@@ -426,13 +506,9 @@ impl Workspace {
         for name in queries {
             failures.extend(self.define(&name, &mut Refs::default()).err());
         }
-        // With a configuration, only a query that says `it` reads what is piped.
-        if self.config.is_none() {
-            let it = Refs {
-                names: ["it".to_string()].into(),
-                ..Refs::default()
-            };
-            failures.extend(self.open_stdin(&it).err());
+        // With a configuration, only a query reads what is piped.
+        if self.config.is_none() && self.stdin_waits() {
+            failures.extend(self.open_stdin().err());
         }
         failures
     }
@@ -489,6 +565,13 @@ impl Workspace {
             .unwrap_or_else(|| inputs::stem(&location, &manifests));
         let first = !self.has_inputs && self.config.is_none();
         self.open_target(&name, target)?;
+        // As on the command line, the stem may not hide what is in the input.
+        let source = self.session.source(&name).expect("just opened");
+        if first && !hides_nothing(&source.ty, &name) {
+            self.session.bind_input(source);
+            self.has_inputs = true;
+            return Ok("it".to_string());
+        }
         self.bound.push(name.clone());
         self.has_inputs = true;
         // The first input is `it`, as on the command line.
@@ -497,6 +580,14 @@ impl Workspace {
             self.session.bind_input(source);
         }
         Ok(name)
+    }
+
+    pub fn has_inputs(&self) -> bool {
+        self.has_inputs
+    }
+
+    pub fn has_config(&self) -> bool {
+        self.config.is_some()
     }
 
     /// At a prompt, standard input is what is typed.
@@ -532,8 +623,21 @@ impl Workspace {
 
     pub fn prepare(&mut self, query: &str) -> Result<Prepared> {
         self.open_for(query)?;
-        self.session
-            .prepare(query)
-            .map_err(|error| crate::report::failure(self, query, error))
+        let mut prepared = self.session.prepare(query);
+        // What is piped in is read only where the query names what nothing
+        // else has, `it` at the root included.
+        if let Err(error) = &prepared {
+            // Looking at a pipe may wait for it, so beside a configuration
+            // only a root `it` does.
+            let asks = match self.config {
+                None => error.message.ends_with("not in scope"),
+                Some(_) => error.message == "name 'it' not in scope",
+            };
+            if asks && self.stdin_waits() {
+                self.open_stdin()?;
+                prepared = self.session.prepare(query);
+            }
+        }
+        prepared.map_err(|error| crate::report::failure(self, query, error))
     }
 }

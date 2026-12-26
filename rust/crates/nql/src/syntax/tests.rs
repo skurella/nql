@@ -336,3 +336,21 @@ fn casts_and_optional_types_parse() {
     assert!(message("x::").starts_with("unexpected end of input"));
     assert!(message("group(x, it: {})").starts_with("'it' is a reserved word"));
 }
+
+#[test]
+fn a_keyless_path_is_named_by_its_last_step() {
+    for query in [
+        "{a.b}",
+        "{a.b.c}",
+        "{a.b[x > 0]}",
+        "{a.b.{c}}",
+        "{a.b!}",
+        "{a.b::int}",
+        "{a.b[:2]}",
+    ] {
+        assert!(parse(query).is_ok(), "{query}");
+    }
+    for query in ["{a.(b)}", "{a.it}", "{it}"] {
+        assert!(parse(query).is_err(), "{query}");
+    }
+}

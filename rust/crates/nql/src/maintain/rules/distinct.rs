@@ -1,0 +1,442 @@
+//! `distinct` and `union`: each element once, its id the element and its
+//! place the first occurrence's; while an element holds an error the list is
+//! that error. `union_all`: the elements of both lists, by side and then as
+//! they were.
+
+use std::collections::BTreeSet;
+
+use super::ordered::{changed_ids, Failures};
+use super::{entry, extend, listed, navigate, rows, way, At, Forward, Look, Rule, Updated, When};
+use crate::change::{diff, Change, Entry, Held, Key, Step};
+use crate::exec::first_error;
+use crate::maintain::tables::{path_key, Table};
+use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::types::ty::{strip, NqlType};
+use crate::types::value::Value;
+
+/// A key equal for two values of one type where `group` and `distinct` hold
+/// them equal: a dynamic object's null keys count.
+pub(super) fn identity(value: &Value) -> Key {
+    Key::of_value(&with_entries(value))
+}
+
+/// `value` with each object written as its entries, so that a key keeps the
+/// ones that are null. A dynamic value holds no struct, so none is mistaken
+/// for one.
+fn with_entries(value: &Value) -> Value {
+    let all = |values: &[Value]| values.iter().map(with_entries).collect();
+    match value {
+        Value::Object(object) => {
+            let mut entries: Vec<(&str, &Value)> = object.iter().collect();
+            entries.sort_by_key(|(key, _)| *key);
+            let entries = entries.into_iter().map(|(key, value)| {
+                Value::List(vec![Value::Text(key.into()), with_entries(value)])
+            });
+            Value::Struct(vec![Value::List(entries.collect())])
+        }
+        Value::Struct(fields) => Value::Struct(all(fields)),
+        Value::List(items) => Value::List(all(items)),
+        other => other.clone(),
+    }
+}
+
+/// The depth and the lists of an `Apply`.
+fn operands(plan: &Plan, node: NodeId) -> (usize, Vec<NodeId>) {
+    let NodeKind::Apply {
+        arguments, depth, ..
+    } = plan.kind(node)
+    else {
+        panic!("not an operation");
+    };
+    (*depth, arguments.clone())
+}
+
+/// The place or id `key` of the list `side`, as one component.
+fn sided(side: usize, key: &Key) -> Key {
+    Key::tuple(&[Key::index(side), key.clone()])
+}
+
+fn unsided(key: &Key) -> (usize, Key) {
+    let mut parts = key.untuple().expect("a side and a key");
+    let inner = parts.pop().expect("a key");
+    let side = parts.pop().and_then(|side| side.as_index());
+    (side.expect("a side"), inner)
+}
+
+pub(super) struct Distinct {
+    depth: usize,
+    /// One list, or the two of a union.
+    inputs: Vec<NodeId>,
+    element: NqlType,
+    /// The row's path, the element and where an occurrence is: its id there.
+    occurrences: Table<Key>,
+    /// The row's path and the first occurrence's place: the element.
+    order: Table<Key>,
+    /// By where the occurrence is.
+    errors: Failures,
+}
+
+impl Distinct {
+    pub fn new(plan: &Plan, node: NodeId) -> Distinct {
+        let (depth, inputs) = operands(plan, node);
+        Distinct {
+            depth,
+            inputs,
+            element: strip(plan.ty(node), depth + 1).clone(),
+            occurrences: Table::default(),
+            order: Table::default(),
+            errors: Failures::default(),
+        }
+    }
+
+    fn element_of(&self, at: At, side: usize, id: &Key, look: &Look, when: When) -> Value {
+        let element = extend(&way(at.row), &[Step::Id(id.clone())]);
+        look.get(self.inputs[side], &element, when).to_value()
+    }
+
+    /// The first occurrence of the element: where it is, its side and its id.
+    fn first(&self, at: At, element: &Key, when: When) -> Option<(Key, usize, Key)> {
+        let prefix = path_key(at.row).join(element);
+        let (key, id) = self.occurrences.first_under(when, &prefix)?;
+        let place = key.strip_prefix(&prefix).expect("under the element");
+        let (side, _) = unsided(&place);
+        Some((place, side, id))
+    }
+
+    fn element(&self, at: At, element: &Key, look: &Look, when: When) -> Held {
+        let (_, side, id) = self.first(at, element, when).expect("an occurrence");
+        Held::new(self.element_of(at, side, &id, look, when), &self.element)
+    }
+
+    /// Keeps the occurrence of `value`, the element `id` of the list `side`,
+    /// at `place` there; gives its element.
+    fn add(&self, at: At, side: usize, id: Key, place: &Key, value: &Value) -> Key {
+        let place = sided(side, place);
+        if let Some(message) = first_error(value) {
+            self.errors.note(at, &place, Value::Error(message.clone()));
+        }
+        let element = identity(value);
+        let key = path_key(at.row).join(&element).join(&place);
+        self.occurrences.insert(key, id);
+        element
+    }
+}
+
+impl Rule for Distinct {
+    fn depth(&self) -> usize {
+        self.depth
+    }
+
+    fn inputs(&self) -> &[NodeId] {
+        &self.inputs
+    }
+
+    fn rows_of(&self) -> &[usize] {
+        &[0, 1][..self.inputs.len()]
+    }
+
+    fn skips_absent(&self) -> bool {
+        true
+    }
+
+    fn keeps(&self) -> bool {
+        true
+    }
+
+    fn begin(&self) {
+        self.occurrences.begin();
+        self.order.begin();
+        self.errors.begin();
+    }
+
+    fn value(&self, at: At, look: &Look, when: When) -> Held {
+        if let Some(error) = self.errors.first(at, when) {
+            return Held::Value(error);
+        }
+        let elements = self.ids(at, &[], look, when).into_iter();
+        Held::List(rows(
+            elements
+                .map(|(element, place)| {
+                    let value = self.element(at, &element, look, when);
+                    (element, place, value)
+                })
+                .collect(),
+        ))
+    }
+
+    fn absent(&self, at: At, rest: &[Step], look: &Look, when: When) -> Option<Value> {
+        match rest {
+            [] => self.errors.first(at, when),
+            _ => super::absence(&self.part(at, rest, look, when)),
+        }
+    }
+
+    fn part(&self, at: At, rest: &[Step], look: &Look, when: When) -> Held {
+        match rest.split_first() {
+            Some((Step::Id(element), inside)) => {
+                navigate(&self.element(at, element, look, when), inside).clone()
+            }
+            _ => look.row(self, at, when),
+        }
+    }
+
+    fn ids(&self, at: At, rest: &[Step], look: &Look, when: When) -> Vec<(Key, Key)> {
+        if !rest.is_empty() {
+            return listed(&self.part(at, rest, look, when));
+        }
+        let prefix = path_key(at.row);
+        let entries = self.order.under(when, &prefix).into_iter();
+        entries
+            .map(|(key, element)| (element, key.strip_prefix(&prefix).expect("under the row")))
+            .collect()
+    }
+
+    fn place(&self, at: At, rest: &[Step], id: &Key, look: &Look, when: When) -> Option<Key> {
+        if rest.is_empty() {
+            return self.first(at, id, when).map(|(place, ..)| place);
+        }
+        match self.part(at, rest, look, when) {
+            Held::List(rows) => rows.place(id),
+            _ => None,
+        }
+    }
+
+    fn insert(&self, at: At, look: &Look) -> Held {
+        let row = way(at.row);
+        let prefix = path_key(at.row);
+        let mut elements = BTreeSet::new();
+        for (side, &input) in self.inputs.iter().enumerate() {
+            for (id, place) in look.ids(input, &row, When::After) {
+                let value = self.element_of(at, side, &id, look, When::After);
+                elements.insert(self.add(at, side, id, &place, &value));
+            }
+        }
+        for element in elements {
+            let (place, ..) = self
+                .first(at, &element, When::After)
+                .expect("an occurrence");
+            self.order.insert(prefix.join(&place), element);
+        }
+        look.row(self, at, When::After)
+    }
+
+    fn update(&self, at: At, changes: &[Option<&Change>], look: &Look) -> Updated {
+        let before = self.errors.first(at, When::Before);
+        let row = way(at.row);
+        let prefix = path_key(at.row);
+        let changed: Vec<Vec<Key>> = changes
+            .iter()
+            .map(|&change| changed_ids(&[change]))
+            .collect();
+        let mut touched = BTreeSet::new();
+
+        // Every old entry goes before a new one is kept: places are taken over.
+        for (side, ids) in changed.iter().enumerate() {
+            for id in ids {
+                let Some(place) = look.place(self.inputs[side], &row, id, When::Before) else {
+                    continue;
+                };
+                let element = identity(&self.element_of(at, side, id, look, When::Before));
+                let place = sided(side, &place);
+                self.occurrences.remove(&prefix.join(&element).join(&place));
+                self.errors.forget(at, &place);
+                touched.insert(element);
+            }
+        }
+        for (side, ids) in changed.iter().enumerate() {
+            for id in ids {
+                let Some(place) = look.place(self.inputs[side], &row, id, When::After) else {
+                    continue;
+                };
+                let value = self.element_of(at, side, id, look, When::After);
+                touched.insert(self.add(at, side, id.clone(), &place, &value));
+            }
+        }
+
+        // An element whose first occurrence is another moves, comes or goes.
+        let moved: Vec<(&Key, Option<Key>, Option<Key>)> = touched
+            .iter()
+            .filter_map(|element| {
+                let place = |when| self.first(at, element, when).map(|(place, ..)| place);
+                let (was, is) = (place(When::Before), place(When::After));
+                (was != is).then_some((element, was, is))
+            })
+            .collect();
+        for (_, was, _) in &moved {
+            if let Some(was) = was {
+                self.order.remove(&prefix.join(was));
+            }
+        }
+        for (element, _, is) in &moved {
+            if let Some(is) = is {
+                self.order.insert(prefix.join(is), (*element).clone());
+            }
+        }
+
+        let touched = touched.into_iter().collect();
+        self.errors.updated(self, at, look, before, touched)
+    }
+
+    fn remove(&self, at: At, _look: &Look) {
+        self.occurrences.remove_under(&path_key(at.row));
+        self.order.remove_under(&path_key(at.row));
+        self.errors.remove(at);
+    }
+
+    /// An element is its id: only how the first occurrence writes it differs.
+    fn element_change(
+        &self,
+        at: At,
+        id: &Key,
+        _changes: &[Option<&Change>],
+        look: &Look,
+    ) -> Option<Change> {
+        let before = self.element(at, id, look, When::Before);
+        diff(&before, &self.element(at, id, look, When::After))
+    }
+}
+
+pub(super) struct UnionAll {
+    depth: usize,
+    inputs: Vec<NodeId>,
+    /// The row's path and the element's place: its id on its side.
+    order: Table<Key>,
+}
+
+impl UnionAll {
+    pub fn new(plan: &Plan, node: NodeId) -> UnionAll {
+        let (depth, inputs) = operands(plan, node);
+        UnionAll {
+            depth,
+            inputs,
+            order: Table::default(),
+        }
+    }
+}
+
+impl Rule for UnionAll {
+    fn depth(&self) -> usize {
+        self.depth
+    }
+
+    fn inputs(&self) -> &[NodeId] {
+        &self.inputs
+    }
+
+    fn rows_of(&self) -> &[usize] {
+        &[0, 1]
+    }
+
+    fn skips_absent(&self) -> bool {
+        true
+    }
+
+    fn keeps(&self) -> bool {
+        true
+    }
+
+    fn begin(&self) {
+        self.order.begin();
+    }
+
+    fn value(&self, at: At, look: &Look, when: When) -> Held {
+        let elements = self.ids(at, &[], look, when).into_iter();
+        Held::List(rows(
+            elements
+                .map(|(id, place)| {
+                    let element = extend(&way(at.row), &[Step::Id(id.clone())]);
+                    let value = look.get(at.node, &element, when);
+                    (id, place, value)
+                })
+                .collect(),
+        ))
+    }
+
+    fn forward(&self, at: At, rest: &[Step], _look: &Look, _when: When) -> Option<Forward> {
+        let Some((Step::Id(id), inside)) = rest.split_first() else {
+            return None;
+        };
+        let (side, id) = unsided(id);
+        let element = extend(&way(at.row), &[Step::Id(id)]);
+        Some(Forward::Value(self.inputs[side], extend(&element, inside)))
+    }
+
+    fn absent(&self, _at: At, _rest: &[Step], _look: &Look, _when: When) -> Option<Value> {
+        None
+    }
+
+    fn ids(&self, at: At, _rest: &[Step], _look: &Look, when: When) -> Vec<(Key, Key)> {
+        let prefix = path_key(at.row);
+        let entries = self.order.under(when, &prefix).into_iter();
+        entries
+            .map(|(key, id)| {
+                let place = key.strip_prefix(&prefix).expect("under the row");
+                let (side, _) = unsided(&place);
+                (sided(side, &id), place)
+            })
+            .collect()
+    }
+
+    fn place(&self, at: At, _rest: &[Step], id: &Key, look: &Look, when: When) -> Option<Key> {
+        let (side, id) = unsided(id);
+        let place = look.place(self.inputs[side], &way(at.row), &id, when)?;
+        Some(sided(side, &place))
+    }
+
+    fn insert(&self, at: At, look: &Look) -> Held {
+        let prefix = path_key(at.row);
+        for (side, &input) in self.inputs.iter().enumerate() {
+            for (id, place) in look.ids(input, &way(at.row), When::After) {
+                self.order.insert(prefix.join(&sided(side, &place)), id);
+            }
+        }
+        look.row(self, at, When::After)
+    }
+
+    fn update(&self, at: At, changes: &[Option<&Change>], look: &Look) -> Updated {
+        let row = way(at.row);
+        let prefix = path_key(at.row);
+        let changed: Vec<Vec<Key>> = changes
+            .iter()
+            .map(|&change| changed_ids(&[change]))
+            .collect();
+
+        // Every old entry goes before a new one is kept: places are taken over.
+        for (side, ids) in changed.iter().enumerate() {
+            for id in ids {
+                if let Some(place) = look.place(self.inputs[side], &row, id, When::Before) {
+                    self.order.remove(&prefix.join(&sided(side, &place)));
+                }
+            }
+        }
+        let mut touched = Vec::new();
+        for (side, ids) in changed.iter().enumerate() {
+            for id in ids {
+                if let Some(place) = look.place(self.inputs[side], &row, id, When::After) {
+                    let key = prefix.join(&sided(side, &place));
+                    self.order.insert(key, id.clone());
+                }
+                touched.push(sided(side, id));
+            }
+        }
+        Updated::Touched(touched)
+    }
+
+    fn remove(&self, at: At, _look: &Look) {
+        self.order.remove_under(&path_key(at.row));
+    }
+
+    fn element_change(
+        &self,
+        _at: At,
+        id: &Key,
+        changes: &[Option<&Change>],
+        _look: &Look,
+    ) -> Option<Change> {
+        let (side, id) = unsided(id);
+        match entry(changes[side], &id) {
+            Some(Entry::Update { change, .. }) => change.clone(),
+            _ => None,
+        }
+    }
+}

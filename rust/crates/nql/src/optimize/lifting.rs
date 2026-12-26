@@ -8,14 +8,22 @@
 //! be is moved this way, so that one lift is left above the last of them; the
 //! lifts in between are no longer read.
 //!
+//! A field read from a lift is a lift of the field too, but by itself it stays
+//! as it is, so that a filter by key is still found (`push_down`): it is moved
+//! only with what reads it.
+//!
 //! An error value may so be computed for a context with no rows, where nothing
 //! reads it.
 
-use super::matching::{is_constant, rewrite, Rewrite, Rewritten};
+use super::matching::{rewrite, Rewrite, Rewritten};
+use crate::plan::dynamic::DynamicNode;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::Operation;
 use crate::plan::slots::{map_children, slots};
-use crate::types::ty::{cardinality_of, element_of, list_depth, same_type, wrap, NqlType};
+use crate::types::ty::{
+    cardinality_of, effective_field_type, element_of, list_depth, same_type, struct_element, wrap,
+    NqlType,
+};
 
 /// Rewrites the plan below `root` so that no node repeats work over rows that
 /// its inputs do not depend on.
@@ -36,7 +44,12 @@ fn settle(new: &mut Rewrite, kind: NodeKind, output_type: NqlType, from: NodeId)
     {
         return lift(new, producer, donor, (zip_depth, depth), output_type, from);
     }
-    match hoisted(new, &kind, &output_type, from) {
+    let read = matches!(kind, NodeKind::FieldAccess { .. });
+    let moved = match read {
+        true => None,
+        false => hoisted(new, &kind, &output_type, from),
+    };
+    match moved {
         Some(node) => node,
         None => new.add(kind, output_type, from),
     }
@@ -67,17 +80,84 @@ fn row_depth(plan: &Plan, kind: &NodeKind, output_type: &NqlType) -> Option<usiz
         } => output,
         NodeKind::Apply { depth, .. } => *depth,
         NodeKind::Match { zip_depth, .. } => *zip_depth,
+        NodeKind::Dynamic(node) => {
+            let depth_of = |node: NodeId| list_depth(plan.ty(node));
+            match node {
+                DynamicNode::Field { producer, .. } => depth_of(*producer),
+                DynamicNode::Elements { input } | DynamicNode::Collect { input, .. } => {
+                    depth_of(*input)
+                }
+                DynamicNode::Cast { depth, .. } => *depth,
+                DynamicNode::Entries { operand } | DynamicNode::KindOf { operand } => {
+                    depth_of(*operand)
+                }
+            }
+        }
         // Reads are not moved: a context with no rows reads nothing.
         NodeKind::Link { .. }
+        | NodeKind::Lookup(_)
         | NodeKind::Scan { .. }
         | NodeKind::Target { .. }
         | NodeKind::Literal { .. }
         | NodeKind::Lift { .. }
-        | NodeKind::Dynamic(_)
         | NodeKind::StructType { .. }
         | NodeKind::Placeholder
         | NodeKind::Recurse { .. } => return None,
     })
+}
+
+/// A lift's parts.
+#[derive(Clone, Copy)]
+struct Lifted {
+    producer: NodeId,
+    donor: NodeId,
+    zip_depth: usize,
+    depth: usize,
+}
+
+/// `node` as a lift: one, or a field read from one, which is a lift of the
+/// field read from its producer.
+fn lifted(new: &mut Rewrite, node: NodeId) -> Option<Lifted> {
+    match new.plan.kind(node).clone() {
+        NodeKind::Lift {
+            producer,
+            donor,
+            zip_depth,
+            depth,
+        } => Some(Lifted {
+            producer,
+            donor,
+            zip_depth,
+            depth,
+        }),
+        NodeKind::FieldAccess {
+            producer,
+            field_name,
+        } => {
+            let of = lifted(new, producer)?;
+            let key = (of.producer, field_name);
+            if let Some(&read) = new.fields.get(&key) {
+                return Some(Lifted {
+                    producer: read,
+                    ..of
+                });
+            }
+            let rows_type = new.plan.ty(of.producer);
+            let field = &struct_element(rows_type).field(&key.1)?.ty;
+            let ty = effective_field_type(field, rows_type);
+            let kind = NodeKind::FieldAccess {
+                producer: of.producer,
+                field_name: key.1.clone(),
+            };
+            let read = new.add_like(kind, ty, node);
+            new.fields.insert(key, read);
+            Some(Lifted {
+                producer: read,
+                ..of
+            })
+        }
+        _ => None,
+    }
 }
 
 /// The node of `kind` computed once over some axes all its inputs are lifted
@@ -88,54 +168,42 @@ fn hoisted(
     output_type: &NqlType,
     from: NodeId,
 ) -> Option<NodeId> {
-    // The axes `zip_depth..depth` that every input that varies repeats over.
+    // The axes `zip_depth..depth` that every input repeats over. A constant is
+    // a lift with `zip_depth` 0, so what is made of constants alone moves too.
     let mut depth = row_depth(&new.plan, kind, output_type)?;
     let mut zip_depth = 0;
-    let mut donor = None;
+    let mut inputs = Vec::new();
     for slot in slots(kind) {
-        if is_constant(&new.plan, slot.child) {
-            continue;
-        }
-        let NodeKind::Lift {
-            donor: of,
-            zip_depth: zipped,
-            depth: lifted,
-            ..
-        } = *new.plan.kind(slot.child)
-        else {
-            return None;
-        };
-        zip_depth = zip_depth.max(zipped);
-        depth = depth.min(lifted);
-        donor.get_or_insert(of);
+        let lift = lifted(new, slot.child)?;
+        zip_depth = zip_depth.max(lift.zip_depth);
+        depth = depth.min(lift.depth);
+        inputs.push((slot.child, lift));
     }
-    let donor = donor?;
     if zip_depth >= depth {
         return None;
     }
 
-    // The lifts are all to the rows of one context.
+    // The lifts are all to the rows of one context: that of one with the most
+    // rows zipped, whose donor the result is lifted to.
+    let donor = inputs
+        .iter()
+        .find(|(_, lift)| lift.zip_depth == zip_depth)?
+        .1
+        .donor;
     let context = base(&new.plan, donor, depth);
-    for slot in slots(kind) {
-        if let NodeKind::Lift {
-            donor: of,
-            depth: lifted,
-            ..
-        } = *new.plan.kind(slot.child)
-        {
-            if lifted >= depth && base(&new.plan, of, depth) != context {
-                return None;
-            }
+    for (_, lift) in &inputs {
+        if base(&new.plan, lift.donor, depth) != context {
+            return None;
         }
     }
 
     // The node over its inputs without those axes, lifted over them.
-    let mut inputs = Vec::new();
-    for slot in slots(kind) {
-        inputs.push((slot.child, without(new, slot.child, (zip_depth, depth))?));
+    let mut moved = Vec::new();
+    for (child, lift) in inputs {
+        moved.push((child, without(new, child, lift, (zip_depth, depth))?));
     }
     let mut core = map_children(kind, &mut |child| {
-        let found = inputs.iter().find(|(before, _)| *before == child);
+        let found = moved.iter().find(|(before, _)| *before == child);
         found.expect("every child is in a slot").1
     });
     shallower(&mut core, depth - zip_depth);
@@ -158,7 +226,8 @@ fn shallower(kind: &mut NodeKind, by: usize) {
         NodeKind::Cast { depth, .. }
         | NodeKind::Projection { depth, .. }
         | NodeKind::ListLiteral { depth, .. }
-        | NodeKind::Apply { depth, .. } => *depth -= by,
+        | NodeKind::Apply { depth, .. }
+        | NodeKind::Dynamic(DynamicNode::Cast { depth, .. }) => *depth -= by,
         NodeKind::Match {
             zip_depth, depth, ..
         } => {
@@ -207,54 +276,31 @@ fn base(plan: &Plan, mut node: NodeId, depth: usize) -> NodeId {
     }
 }
 
-/// The value of `node` without the axes `zip_depth..depth`, which it repeats
-/// over: what `node` lifts over them. None where `node` is not seen to.
-fn without(new: &mut Rewrite, node: NodeId, axes: (usize, usize)) -> Option<NodeId> {
+/// The value of `node`, which is the lift `of`, without the axes
+/// `zip_depth..depth`, which it repeats over: what `node` lifts over them.
+/// None where it is not seen to.
+fn without(new: &mut Rewrite, node: NodeId, of: Lifted, axes: (usize, usize)) -> Option<NodeId> {
     let (zip_depth, depth) = axes;
-    let NodeKind::Lift {
-        producer,
-        donor,
-        zip_depth: zipped,
-        depth: lifted,
-    } = *new.plan.kind(node)
-    else {
-        // What is computed of constants is computed of them there.
-        if !is_constant(&new.plan, node) {
-            return None;
-        }
-        if list_depth(new.plan.ty(node)) == 0 {
-            return Some(node);
-        }
-        let mut inputs = Vec::new();
-        for slot in slots(new.plan.kind(node)) {
-            inputs.push((slot.child, without(new, slot.child, axes)?));
-        }
-        let mut kind = map_children(new.plan.kind(node), &mut |child| {
-            let found = inputs.iter().find(|(before, _)| *before == child);
-            found.expect("every child is in a slot").1
-        });
-        if let NodeKind::Cast { depth: cast, .. } = &mut kind {
-            *cast -= depth - zip_depth;
-        }
-        let ty = dropped(new.plan.ty(node), axes);
-        return Some(new.add_like(kind, ty, node));
-    };
-    if zipped > zip_depth || lifted < depth {
+    if of.zip_depth > zip_depth || of.depth < depth {
         return None;
     }
-    if (zipped, lifted) == axes {
-        return Some(producer);
+    if (of.zip_depth, of.depth) == axes {
+        return Some(of.producer);
     }
     // The donor's levels before the axes are as they are; past them, the
     // donor is without them too.
-    let donor = match lifted == depth {
-        true => donor,
-        false => without(new, donor, axes)?,
+    let donor = match of.depth == depth {
+        true => of.donor,
+        false => {
+            let inner = lifted(new, of.donor)?;
+            without(new, of.donor, inner, axes)?
+        }
     };
     let ty = dropped(new.plan.ty(node), axes);
     let from = new.origin(node);
-    let shallower = lifted - (depth - zip_depth);
-    Some(lift(new, producer, donor, (zipped, shallower), ty, from))
+    let shallower = of.depth - (depth - zip_depth);
+    let zips = (of.zip_depth, shallower);
+    Some(lift(new, of.producer, donor, zips, ty, from))
 }
 
 /// A lift, made one with a lift under it where they can be, so that what it
@@ -267,6 +313,15 @@ fn lift(
     output_type: NqlType,
     from: NodeId,
 ) -> NodeId {
+    // A donor that lifts what depends on no row gives the rows of its own
+    // donor, which need not be made for it.
+    let mut donor = donor;
+    while let Some(under) = lifted(new, donor) {
+        if under.zip_depth != 0 || depth > under.depth {
+            break;
+        }
+        donor = under.donor;
+    }
     if let NodeKind::Lift {
         producer: inner,
         donor: inner_donor,
@@ -283,7 +338,8 @@ fn lift(
         // Apart, the outer axes go outside.
         if one {
             let axes = (inner_zip, inner_depth);
-            if let Some(rows) = without(new, donor, axes) {
+            let rows = lifted(new, donor).and_then(|of| without(new, donor, of, axes));
+            if let Some(rows) = rows {
                 let by = inner_depth - inner_zip;
                 let ty = dropped(&output_type, axes);
                 let under = lift(new, inner, rows, (zip_depth - by, depth - by), ty, from);

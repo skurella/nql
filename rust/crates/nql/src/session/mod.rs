@@ -167,7 +167,10 @@ impl Session {
             .or_else(by_extension)
             .map(|m| m.name.clone())
             .or_else(recognized)
-            .ok_or_else(|| session_error(format!("no package opens {location:?}")))
+            .ok_or_else(|| {
+                let shown = crate::package::redact(location);
+                session_error(format!("no package opens {shown:?}"))
+            })
     }
 
     /// Opens `location` as `name`, or without one as the input.
@@ -257,6 +260,11 @@ impl Session {
         relate::relate(self.catalog_mut(), from, name, to, on, true)
     }
 
+    /// Whether the records `from` names have a link called `name`.
+    pub fn has_link(&mut self, from: &str, name: &str) -> bool {
+        relate::has_link(self.catalog_mut(), from, name)
+    }
+
     /// A type written as text: `list(postgres.numeric(10,2))?`.
     pub fn parse_type(&self, text: &str) -> Result<NqlType, Error> {
         TypeText {
@@ -281,7 +289,8 @@ impl Session {
         let mut built = self.build(query)?;
         // A view is made from the plan as built.
         let as_built = (built.plan.clone(), built.root);
-        // First, so that what is read once can be pushed to its reader.
+        // Work that no row changes is done once, first, so that an aggregate
+        // over a whole source may then be pushed to it.
         if self.lifts_out {
             built.rewrite(lifted_out(&built.plan, built.root));
         }

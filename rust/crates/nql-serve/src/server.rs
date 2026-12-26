@@ -29,6 +29,9 @@ pub struct ServeOptions {
     pub password: Option<String>,
     /// Connections of both kinds at once; more are turned away.
     pub max_connections: usize,
+    /// How long a client has to start up or send its request, and how long it
+    /// may take nothing of what is sent to it, before it is dropped.
+    pub client_timeout: Duration,
 }
 
 impl Default for ServeOptions {
@@ -38,6 +41,7 @@ impl Default for ServeOptions {
             http: None,
             password: None,
             max_connections: 64,
+            client_timeout: Duration::from_secs(30),
         }
     }
 }
@@ -76,6 +80,7 @@ pub(crate) struct Shared {
     pub session: Arc<Session>,
     pub password: Option<String>,
     max_connections: usize,
+    pub client_timeout: Duration,
     stopped: AtomicBool,
     next_id: AtomicU32,
     open: Mutex<HashMap<u32, Open>>,
@@ -176,6 +181,7 @@ pub fn serve(session: Arc<Session>, options: ServeOptions) -> Result<Server, Err
             session,
             password: options.password,
             max_connections: options.max_connections,
+            client_timeout: options.client_timeout,
             stopped: AtomicBool::new(false),
             next_id: AtomicU32::new(1),
             open: Mutex::new(HashMap::new()),

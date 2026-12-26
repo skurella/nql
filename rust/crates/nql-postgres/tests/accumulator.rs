@@ -12,7 +12,7 @@ use nql::stdlib::types::type_catalog;
 use nql::types::decimal::Decimal;
 use nql::types::domain::Domain;
 use nql::types::element::PrimitiveType;
-use nql::types::ty::{element_kind, NqlType};
+use nql::types::ty::{element_kind, element_of, NqlType};
 use nql::types::value::Value;
 
 struct Rng(u64);
@@ -103,12 +103,14 @@ fn element(ty: &PrimitiveType, rng: &mut Rng) -> Value {
     }
 }
 
-/// What the batch executor gives of `elements`.
+/// What the batch executor gives of `elements`: the kernel of a signature of
+/// optional elements is given the nulls, and leaves them out itself.
 fn batch(signature: &AggregateSignature, elements: &[Value]) -> Value {
     let name = signature.declared_by.name();
+    let optional = element_of(&signature.element).optional;
     let kept: Vec<Value> = elements
         .iter()
-        .filter(|e| name == "count" || !matches!(e, Value::Null))
+        .filter(|e| name == "count" || optional || !matches!(e, Value::Null))
         .cloned()
         .collect();
     if !signature.declared_by.takes_error_elements() {
@@ -147,8 +149,11 @@ fn matches_the_kernels() {
     let mut rng = Rng(0x2545_f491_4f6c_dd1d);
     let mut tried = Vec::new();
     for aggregate in aggregates() {
-        for ty in types() {
-            let element_type = NqlType::primitive(&ty, false);
+        for (ty, optional) in types()
+            .into_iter()
+            .flat_map(|t| [(t.clone(), false), (t, true)])
+        {
+            let element_type = NqlType::primitive(&ty, optional);
             let Ok(signature) = Arc::clone(&aggregate).signature_for(&element_type, &catalog)
             else {
                 continue;

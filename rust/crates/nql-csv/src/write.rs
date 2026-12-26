@@ -4,7 +4,7 @@ use nql::package::prelude::*;
 use nql::package::{Result, Written};
 use nql::types::domain::{natural_domain, text_form};
 use nql::types::element::Kind;
-use nql::types::syntax::type_syntax;
+use nql_json::{to_json, Style};
 
 use crate::{Layout, Place};
 
@@ -13,16 +13,16 @@ pub(crate) fn create(place: Place) -> Result<Box<dyn Writer>> {
         layout: place.layout()?,
         file: None,
         out: None,
-        columns: Columns::Value(Domain::Dynamic),
+        columns: Columns::Fields(Vec::new()),
         rows: 0,
     }))
 }
 
 enum Columns {
     /// A struct's fields.
-    Fields(Vec<(String, Domain)>),
-    /// Scalars, in one column named `value`.
-    Value(Domain),
+    Fields(Vec<(String, NqlType)>),
+    /// Anything else, in one column named `value`.
+    Value(NqlType),
 }
 
 struct CsvWriter {
@@ -34,56 +34,59 @@ struct CsvWriter {
     rows: u64,
 }
 
-fn columns(ty: &NqlType) -> Result<Columns> {
+fn columns(ty: &NqlType) -> Columns {
     let row = match &ty.kind {
         Kind::List(list) => &*list.item,
         _ => ty,
     };
-    let refuse = |what: String| Err(PackageError::new(format!("CSV cannot hold {what}")));
     match &row.kind {
-        Kind::Primitive(p) => Ok(Columns::Value(p.domain().clone())),
-        Kind::List(_) => refuse(format!("a nested list, {}", type_syntax(ty))),
-        Kind::Struct(record) => {
-            let mut columns = Vec::new();
-            for field in &record.fields {
-                let Some(p) = field.ty.kind.as_primitive() else {
-                    return refuse(format!(
-                        "field '{}', a {}",
-                        field.name,
-                        type_syntax(&field.ty)
-                    ));
-                };
-                columns.push((field.name.clone(), p.domain().clone()));
-            }
-            Ok(Columns::Fields(columns))
-        }
+        Kind::Struct(record) => Columns::Fields(
+            record
+                .fields
+                .iter()
+                .map(|field| (field.name.clone(), field.ty.clone()))
+                .collect(),
+        ),
+        _ => Columns::Value(row.clone()),
     }
 }
 
-/// A scalar as a field; null is empty.
-fn cell(value: &Value, domain: &Domain, column: &str) -> Result<String> {
+/// The message of the first error value in `value`.
+fn error_in(value: &Value) -> Option<&str> {
+    match value {
+        Value::Error(message) => Some(message),
+        Value::List(items) | Value::Struct(items) => items.iter().find_map(error_in),
+        Value::Object(object) => object.iter().find_map(|(_, value)| error_in(value)),
+        _ => None,
+    }
+}
+
+/// A value as a field: null is empty, and a list or a struct is JSON.
+fn cell(value: &Value, ty: &NqlType, column: &str) -> Result<String> {
     let fail = |problem: &str| {
         Err(PackageError::new(format!(
             "cannot write {problem} in column '{column}' to CSV"
         )))
     };
-    let natural;
-    let domain = if *domain == Domain::Dynamic {
-        natural = natural_domain(value);
-        &natural
-    } else {
-        domain
-    };
+    if let Some(message) = error_in(value) {
+        return fail(&format!("an error value ({message})"));
+    }
     match value {
         Value::Null => Ok(String::new()),
-        Value::Error(message) => fail(&format!("an error value ({message})")),
-        Value::Struct(_) | Value::Object(_) => fail("a struct"),
-        Value::List(_) => fail("a list"),
+        Value::Struct(_) | Value::Object(_) | Value::List(_) => {
+            Ok(to_json(ty, value, Style::Compact))
+        }
         Value::Bytes(bytes) => match std::str::from_utf8(bytes) {
             Ok(text) => Ok(text.to_string()),
             Err(_) => fail("bytes that are not text"),
         },
-        other => Ok(text_form(other, domain)),
+        other => {
+            let domain = match ty.kind.as_primitive() {
+                Some(p) if *p.domain() != Domain::Dynamic => p.domain().clone(),
+                _ => natural_domain(other),
+            };
+            Ok(text_form(other, &domain))
+        }
     }
 }
 
@@ -114,8 +117,7 @@ impl CsvWriter {
 
 impl Writer for CsvWriter {
     fn begin(&mut self, ty: &NqlType) -> Result<()> {
-        // Refused before a file is made.
-        self.columns = columns(ty)?;
+        self.columns = columns(ty);
         let out = self.open().map_err(|e| self.failed(e))?;
         let writer = csv::WriterBuilder::new()
             .delimiter(self.layout.delimiter)
@@ -134,11 +136,11 @@ impl Writer for CsvWriter {
     fn write(&mut self, rows: Vec<Value>) -> Result<()> {
         for row in rows {
             let cells = match (&self.columns, &row) {
-                (Columns::Value(domain), value) => vec![cell(value, domain, "value")?],
+                (Columns::Value(ty), value) => vec![cell(value, ty, "value")?],
                 (Columns::Fields(fields), Value::Struct(values)) => fields
                     .iter()
                     .zip(values)
-                    .map(|((name, domain), value)| cell(value, domain, name))
+                    .map(|((name, ty), value)| cell(value, ty, name))
                     .collect::<Result<_>>()?,
                 // A null struct has no values.
                 (Columns::Fields(fields), Value::Null) => vec![String::new(); fields.len()],

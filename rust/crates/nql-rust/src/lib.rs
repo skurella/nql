@@ -84,6 +84,18 @@
 //! ([`Rows::link_many`]). See `examples/orders.rs`, and `examples/etl.rs` for a
 //! query written to a file.
 
+#[cfg(doctest)]
+#[doc = include_str!("../../../guide/tutorials/embed.md")]
+pub struct EmbedTutorial;
+
+#[cfg(doctest)]
+#[doc = include_str!("../../../guide/docs/rust.md")]
+pub struct RustGuide;
+
+#[cfg(doctest)]
+#[doc = include_str!("../../../guide/docs/types.md")]
+pub struct TypesGuide;
+
 // So that the derive's `::nql_rust` paths work in this crate too.
 extern crate self as nql_rust;
 

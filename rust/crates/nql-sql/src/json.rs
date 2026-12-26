@@ -1,4 +1,4 @@
-//! A value as JSON text, for the columns the writers hold nested values in.
+//! JSON in and out: the columns that hold `dynamic` and nested values.
 
 use std::fmt::Write;
 use std::sync::Arc;

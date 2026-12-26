@@ -69,17 +69,23 @@
 //! ```
 
 mod access;
+mod aggregate;
 mod cast;
 mod default;
 mod direction;
+mod distinct;
 mod filter;
 mod flatten;
 mod function;
+mod group;
 mod lift;
 mod linked;
 mod literal;
 mod matched;
+mod ordered;
 mod projection;
+mod slice;
+mod sort;
 mod source;
 mod structs;
 
@@ -226,13 +232,25 @@ pub(crate) trait Rule {
     /// The null or the error at `rest` inside the row's value, where it is not
     /// forwarded.
     fn absent(&self, at: At, rest: &[Step], look: &Look, when: When) -> Option<Value> {
-        absence(navigate(&look.row(self, at, when), rest))
+        absence(&self.part(at, rest, look, when))
+    }
+
+    /// The value at `rest` inside the row's value, where it is not forwarded.
+    /// A rule that can give it without building the whole row does.
+    fn part(&self, at: At, rest: &[Step], look: &Look, when: When) -> Held {
+        navigate(&look.row(self, at, when), rest).clone()
+    }
+
+    /// The ids and places of the list at `rest`, which is one and is not
+    /// forwarded.
+    fn ids(&self, at: At, rest: &[Step], look: &Look, when: When) -> Vec<(Key, Key)> {
+        listed(&self.part(at, rest, look, when))
     }
 
     /// Where the element `id` of the list at `rest` is, where that list is not
     /// forwarded; None where it is not there.
     fn place(&self, at: At, rest: &[Step], id: &Key, look: &Look, when: When) -> Option<Key> {
-        match navigate(&look.row(self, at, when), rest) {
+        match self.part(at, rest, look, when) {
             Held::List(rows) => rows.place(id),
             _ => None,
         }
@@ -329,6 +347,14 @@ pub(crate) fn first_absence(values: &[&Held]) -> Option<Value> {
     null
 }
 
+/// The ids and places of a value that is a list.
+fn listed(value: &Held) -> Vec<(Key, Key)> {
+    match value {
+        Held::List(rows) => rows.iter().map(|(id, place, _)| (id, place)).collect(),
+        other => panic!("the ids of {other:?}"),
+    }
+}
+
 /// The rules of a view's nodes.
 pub(crate) struct Rules(pub Vec<Option<Box<dyn Rule>>>);
 
@@ -369,6 +395,30 @@ pub(crate) fn rule_for(plan: &Plan, node: NodeId, reads: &Reads) -> Box<dyn Rule
         NodeKind::Link { link, .. } if link.to.is_empty() => {
             Box::new(linked::Linked::new(plan, node))
         }
+        NodeKind::GroupBy { .. } => Box::new(group::Group::new(plan, node)),
+        NodeKind::Aggregate { signature, .. } if aggregate::kept(signature) => {
+            aggregate::rule(plan, node)
+        }
+        NodeKind::Apply {
+            operation: Operation::Sort { .. },
+            ..
+        } => Box::new(sort::Sort::new(plan, node)),
+        NodeKind::Apply {
+            operation: Operation::Slice { .. },
+            ..
+        } => Box::new(slice::Slice::new(plan, node)),
+        NodeKind::Apply {
+            operation: Operation::Index | Operation::First,
+            ..
+        } => Box::new(slice::Pick::new(plan, node)),
+        NodeKind::Apply {
+            operation: Operation::Distinct | Operation::Union { all: false },
+            ..
+        } => Box::new(distinct::Distinct::new(plan, node)),
+        NodeKind::Apply {
+            operation: Operation::Union { all: true },
+            ..
+        } => Box::new(distinct::UnionAll::new(plan, node)),
         NodeKind::Function { .. } => Box::new(function::Function::new(plan, node)),
         NodeKind::Apply {
             operation: Operation::Direct { .. },
@@ -376,7 +426,10 @@ pub(crate) fn rule_for(plan: &Plan, node: NodeId, reads: &Reads) -> Box<dyn Rule
         } => Box::new(direction::Direction::new(plan, node)),
         NodeKind::Cast {
             conversion: None, ..
-        } => Box::new(cast::Cast::new(plan, node)),
-        _ => Box::new(default::Default::new(plan, node, reads)),
+        } if cast::keeps_values(plan, node) => Box::new(cast::Cast::new(plan, node)),
+        _ => match cast::ListCast::new(plan, node) {
+            Some(cast) => Box::new(cast),
+            None => Box::new(default::Default::new(plan, node, reads)),
+        },
     }
 }

@@ -1,8 +1,8 @@
 ---
 title: The nq command
 summary: Query a file, a repository or a database from the shell.
-order: 2
-section: Command line
+order: 20
+section: The nq command
 ---
 
 # The nq command
@@ -22,7 +22,32 @@ $ nq 'count(it)' sales.parquet
 57
 ```
 
-One unnamed input is `it`, and where it is one object, as a repository or a
+```text
+nq QUERY [INPUT…] [-o OUTPUT]   run a query
+nq schema [INPUT…]              what there is to query
+nq explain QUERY [INPUT…]       the plan, with what each source is asked
+nq packages [NAME]              the packages, their options and types
+nq functions [NAME]             the functions, each with an example
+nq repl [INPUT…]                a prompt (also `nq` alone)
+nq serve [INPUT…]               answer queries from psql and HTTP
+nq LOCATION                     show a file, or what a database holds
+```
+
+A location alone is shown: a file by its content, a database, repository or directory by
+its schema.
+
+```console
+$ nq orders.json
+...
+$ nq shop.db
+it, shop
+  customers    → list(customers)
+  ...
+```
+
+## Inputs
+
+One unnamed input is `it`. Where it is one object, as a repository or a
 database, its fields are names too.
 
 ```console
@@ -43,14 +68,52 @@ $ nq 'customers.{name, orders: count(orders)}' shop.db
 ]
 ```
 
-An input's file stem is also its name, and `name=INPUT` gives it another.
+An input's file stem is also its name, and `name=INPUT` gives it another. With
+several inputs, each goes by its name.
 
 ```console
 $ nq 'sum(sales.units)' sales.csv
 559
-$ nq 'count(s.customers)' s=shop.db
-6
+$ nq 'count(s.customers) + count(p.commits)' s=shop.db p=project
+19
 ```
+
+A stem never takes the place of a field. In `orders.json`, `orders` is the
+field, and the whole document is `it`:
+
+```console
+$ nq 'orders.id' orders.json
+["A-1", "A-2", "A-3", "A-4"]
+```
+
+`-` is standard input. With no input, what you pipe in is `it`; it is read only where the
+query names what nothing else has, and beside an `nq.yaml` only where it says `it`:
+
+```console
+$ echo '{"name": "Ada"}' | nq --no-config 'name'
+"Ada"
+$ cat sales.csv | nq 'count(it)' csv:-
+57
+```
+
+`nq` finds the package from the URL scheme, the extension or what is in a
+directory. `package:location` says it: `json:notes.txt`, `git:.`, `fs:project`.
+Options of the package go after the location, or with `-O`:
+
+```console
+$ nq 'it[0]' 'sales.csv?types=text'
+{
+  "date": "2025-01-09",
+  "region": "north",
+  "product": "Green tea 100g",
+  "units": "15",
+  "revenue": "96.00"
+}
+$ nq 'it[0].units' sales.csv -O types=text
+"15"
+```
+
+`nq packages NAME` lists the options.
 
 ## What is there
 
@@ -103,7 +166,7 @@ products
   id             integer
   name           text
   category       text
-  price          numeric
+  price          numeric(8,2)
   order_items  → list(order_items)
 $ nq schema app.ndjson
 it, app: list(dynamic)
@@ -120,76 +183,36 @@ it, app: list(dynamic)
     client   text  (in 3 of 42)
 ```
 
-## Output
+A JSON file is [dynamic](json.md): `schema` shows what is in it, and a query
+casts what it computes with.
 
-The result is JSON, and what fits in the width is on one line. `-t` chooses
-`ndjson`, `csv`, `table` or `raw`.
-
-```console
-$ nq 'group(sales, by: {region}, into: {units: sum(units)})' sales.csv -t table
-region  units
-──────  ─────
-north     286
-south     273
-$ nq 'tags.name' project -t raw
-v0.1.0
-v0.2.0
-v1.0.0
-v1.0.1
-$ nq 'customers[has_value(email)].{name, email: email!}' shop.db -t csv
-name,email
-Ada Byron,ada@example.com
-Bruno Keller,bruno@example.com
-Chiara Rossi,chiara@example.com
-Élise Martin,elise@example.com
-Farid Haddad,farid@example.com
-```
-
-`-o` writes a file, in the format its name says, or a database table.
+`--type` prints the type of a query's result without running it:
 
 ```console
-$ nq 'orders[status = "shipped"]' shop.db -o shipped.parquet
-wrote 5 rows to shipped.parquet
-$ nq 'count(it)' shipped.parquet
-5
+$ nq --type 'customers.{name, n: count(orders)}' shop.db
+list({name: text, n: int})
 ```
+
+## Values from the shell
+
+`--arg name=text` binds a text, `--json-arg name=JSON` any JSON value. They are
+names in the query, so nothing needs quoting inside it.
+
+```console
+$ nq 'customers[country = c].name' shop.db --arg c=DE
+["Bruno Keller", "Dmitri Volkov"]
+$ nq 'commits[:n].short' project --json-arg n=2
+["5172300", "1a621f4"]
+```
+
+`-f FILE` reads the query from a file.
 
 ## Names for your data
 
-An `nq.yaml` in the directory, or one above it, names sources, links between
-them and queries. A source is opened only when a query names it.
-
-```yaml
-# nq.yaml
-sources:
-  repo: {package: git, path: project}
-  deploys: {path: deploys.json, infer: true}
-links:
-  repo.tags.deploys: {to: deploys, on: {name: version}}
-queries:
-  releases: 'repo.tags.{name, summary: commit.summary}'
-```
-
-With the `nq.yaml` of the examples:
+An [`nq.yaml`](config.md) in the directory, or one above it, names sources,
+links between them and queries. With the one in the examples:
 
 ```console
-$ nq 'repo.tags.{name, deploys: deploys.{env, ok}}'
-[
-  {"name": "v0.1.0", "deploys": [{"env": "staging", "ok": true}]},
-  {
-    "name": "v0.2.0",
-    "deploys": [{"env": "staging", "ok": true}, {"env": "production", "ok": true}]
-  },
-  {
-    "name": "v1.0.0",
-    "deploys": [
-      {"env": "staging", "ok": true},
-      {"env": "production", "ok": false},
-      {"env": "production", "ok": true}
-    ]
-  },
-  {"name": "v1.0.1", "deploys": [{"env": "staging", "ok": true}]}
-]
 $ nq releases -t table
 name    summary                                 live
 ──────  ──────────────────────────────────────  ────
@@ -199,20 +222,22 @@ v1.0.0  Allow 120 requests a minute                1
 v1.0.1  Fix a slug collision: eight characters     0
 ```
 
-## What a query is asked of a source
+## What a source is asked
 
 `nq explain` shows what each source is asked, a database in SQL, and what is
 left to do in memory. `--full` shows the whole plan, with every type.
 
 ```console
 $ nq explain 'orders[status = "paid"].{id, total: sum(order_items.(quantity * product.price))}' shop.db
-read       orders: SELECT t."id" AS c0, t."status" AS c1 FROM "orders" AS t WHERE (((t."status" COLLATE BINARY = ?1)) OR typeof(t."status") NOT IN ('text', 'null')) ORDER BY t."id"
+read       orders: SELECT t."id" AS c0, t."status" AS c1 FROM "orders" AS t WHERE ((t."status" COLLATE BINARY = ?1) OR nql_error_text(t."status")) ORDER BY t."id", t._rowid_
 filter     status = "paid"
-read       order_items of orders: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT k.ord AS nq_key, t."product_id" AS c0, t."quantity" AS c1 FROM k JOIN "order_items" AS t ON t."order_id" = k.k0 ORDER BY k.ord, t."order_id", t."product_id"
-read       product of order_items: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT k.ord AS nq_key, t."price" AS c0 FROM k JOIN "products" AS t ON t."id" = k.k0 ORDER BY k.ord, t."id"
+read       order_items of orders: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT k.ord AS nq_key, t."product_id" AS c0, t."quantity" AS c1 FROM k JOIN "order_items" AS t ON t."order_id" = k.k0 ORDER BY k.ord, t."order_id", t."product_id", t._rowid_
+read       product of order_items: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT k.ord AS nq_key, t."price" AS c0 FROM k JOIN "products" AS t ON t."id" = k.k0 ORDER BY k.ord, t."id", t._rowid_
 compute    quantity * product.price
 aggregate  sum(order_items.(quantity * product.price))
 ```
+
+`--time` says where the time went.
 
 ## Errors
 
@@ -227,18 +252,17 @@ names here: name, it, id, country, email, phone, joined, orders, customers, empl
   |            ^^^
 ```
 
-## Serving
-
-`nq serve` answers NQL queries from Postgres clients, so that `psql` and other
-tools can use it. `NQ_PASSWORD` sets a password.
-
-```console no-run
-$ nq serve shop.db
-connect with: psql -h 127.0.0.1 -p 5433
-names: it, shop  (end a query with ;  Ctrl-C stops)
-```
+| Exit code | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | a source or a sink failed |
+| 2 | the query is wrong |
+| 3 | the query failed while running |
 
 ## At a prompt
 
-At a terminal, `nq repl shop.db` (or `nq` alone) is a prompt that completes
-names with Tab.
+`nq repl shop.db` (or `nq` alone, at a terminal) is a prompt that completes names
+with Tab.
+
+Results are [written](output.md) as JSON, or as `-t` and `-o` say. To query from
+`psql` or a program, see [serving](serve.md).

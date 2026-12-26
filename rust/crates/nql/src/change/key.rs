@@ -118,6 +118,20 @@ impl Key {
         Key([&*self.0, &*other.0].concat().into())
     }
 
+    /// A bound after every key that starts with this one's components; not a
+    /// key itself. No component starts with this byte.
+    pub(crate) fn after_all(&self) -> Key {
+        Key([&*self.0, &[0xFF]].concat().into())
+    }
+
+    /// The parts of a component `tuple` made; None for another key.
+    pub(crate) fn untuple(&self) -> Option<Vec<Key>> {
+        match &*self.0 {
+            [STRUCT, parts @ .., END] => Some(Key(parts.into()).components()),
+            _ => None,
+        }
+    }
+
     /// Whether this key's first components are `prefix`'s.
     pub fn starts_with(&self, prefix: &Key) -> bool {
         self.0.starts_with(&prefix.0)
