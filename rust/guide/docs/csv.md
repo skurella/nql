@@ -94,5 +94,5 @@ Nothing. The file is parsed line by line and NQL does the rest.
 
 - Other quote characters, comment lines, multiple header lines.
 - A column whose name is not a word (`order id`, `2x`) shows in `*`. Name it in
-  backticks, as `` it.`order id` ``. A column with an empty name cannot be named.
+  [backticks](steps.md#any-name-in-backticks), as `` it.`order id` ``. A column with an empty name cannot be named.
 - Every row must have as many fields as the first line.
