@@ -657,13 +657,23 @@ fn push_order(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: NodeId
     else {
         return;
     };
-    let SortKeys::Fields(keys) = keys else {
-        return;
-    };
     let (&[input, by], depth) = (arguments.as_slice(), *depth) else {
         panic!("a sort of {} arguments", arguments.len());
     };
-    let descending: Vec<bool> = keys.iter().map(|key| key.descending).collect();
+    // `by:` is a struct of keys, or one value per row that is the key.
+    let keys: Vec<(NodeId, bool)> = match keys {
+        SortKeys::Fields(keys) => {
+            let NodeKind::Struct { fields } = plan.kind(by) else {
+                return;
+            };
+            let fields = fields.iter().zip(keys);
+            fields
+                .map(|((_, node), key)| (*node, key.descending))
+                .collect()
+        }
+        SortKeys::Element(key) if by != input => vec![(by, key.descending)],
+        SortKeys::Element(_) => return,
+    };
     if !reachable(plan, root).contains(&id) {
         return;
     }
@@ -676,15 +686,10 @@ fn push_order(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: NodeId
     if !sorts_the_rows || ordered || limited {
         return;
     }
-    let NodeKind::Struct { fields } = plan.kind(by) else {
-        return;
-    };
     // Each key is a field of the rows, perhaps marked with its direction.
-    let order = fields
-        .iter()
-        .zip(&descending)
-        .map(|((_, node), &descending)| {
-            let mut node = *node;
+    let order = keys
+        .into_iter()
+        .map(|(mut node, descending)| {
             while let NodeKind::Apply {
                 operation: Operation::Direct { .. },
                 arguments,
@@ -1054,12 +1059,13 @@ fn used_fields(
                     Operation::Slice { .. }
                     | Operation::Index
                     | Operation::First
-                    | Operation::Sort {
-                        keys: SortKeys::Fields(_),
-                    },
+                    | Operation::Sort { .. },
                 arguments,
                 ..
-            } if arguments[0] == node => fields.extend(through()?),
+            // A sort by the rows themselves compares every field.
+            } if arguments[0] == node && arguments.get(1) != Some(&node) => {
+                fields.extend(through()?)
+            }
             NodeKind::Aggregate { signature, .. } if signature.declared_by.name() == "count" => {}
             // A group's rows are read through its `value`; the key is built by
             // nodes of its own.

@@ -302,3 +302,40 @@ fn filters_and_aggregates_of_nulls_give_the_same_whoever_does_them() {
         assert_eq!(results[1], results[2], "{query}");
     }
 }
+
+#[test]
+fn a_sort_by_one_value_is_read_in_order_and_only_what_it_uses() {
+    let item = record(
+        "item_row",
+        vec![
+            field("id", ty("int")),
+            field("n", ty("int")),
+            field("other", ty("int")),
+        ],
+    );
+    let item_ty = list(item.ty());
+    let rows: Vec<Value> = (0..5)
+        .map(|i| row(vec![Int(i), Int((i * 3) % 5), Int(0)]))
+        .collect();
+    for (query, ordered, fields) in [
+        ("sort(items, by: n)[:3].id", true, vec!["id"]),
+        ("sort(items, by: desc(n)).id", true, vec!["id"]),
+        ("sort(items, by: n * 2)[:3].id", false, vec!["id", "n"]),
+    ] {
+        let mut results = Vec::new();
+        for mode in [Mode::Honest, Mode::Nothing] {
+            let log = Log::default();
+            let mut session = Session::new();
+            let reader = Rows::new("i", &item_ty, rows.clone(), mode, &log);
+            session.bind("items", Source::new(item_ty.clone(), reader));
+            results.push(run(&session, query));
+            if mode == Mode::Honest {
+                let (_, _, request) = log.reads()[0].clone();
+                assert_eq!(!request.order.is_empty(), ordered, "{query}");
+                let read = request.fields.unwrap_or_default();
+                assert_eq!(read, fields, "{query}");
+            }
+        }
+        assert_eq!(results[0], results[1], "{query}");
+    }
+}
