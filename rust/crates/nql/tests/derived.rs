@@ -6,6 +6,7 @@ use std::sync::Arc;
 use nql::exec::Executor;
 use nql::plan::builder::Builder;
 use nql::plan::catalog::{Conversion, SchemaCatalog, TypeCatalog};
+use nql::plan::format::{format_lqp, TypeFormatter};
 use nql::stdlib::function_catalog;
 use nql::stdlib::types::type_catalog;
 use nql::syntax::parser::parse;
@@ -262,6 +263,8 @@ fn run(catalog: &SchemaCatalog, source: &str) -> String {
         Err(error) => return error.message,
     };
     // Checked: every node's value is one of its type.
+    // The plan text shows every literal, the retyped constants included.
+    format_lqp(&built.plan, built.root, &mut TypeFormatter::new());
     let ty = built.plan.ty(built.root);
     let executed = Executor::new(catalog)
         .checked()

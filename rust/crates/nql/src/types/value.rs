@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use super::decimal::Decimal;
 use super::element::PrimitiveType;
+use super::time::format_date;
 use super::time::Timestamp;
 
 /// A value. A struct holds its fields' values in the order of its type's
@@ -207,7 +208,9 @@ fn json_text(text: &str) -> String {
 
 /// A literal as NQL source writes it, as `tooling/plan_graph.py`'s
 /// `_nql_literal`: `true`/`false`, double-quoted text, numbers as Python's
-/// `repr`, a type by its name. Panics on a value that is not a literal.
+/// `repr`, a type by its name; a decimal by its digits, and bytes, a date and a
+/// timestamp as the text that reads as them (a constant taken at such a type).
+/// Panics on a value that is not a literal.
 pub fn format_literal(value: &Value) -> String {
     match value {
         Value::Bool(true) => "true".to_string(),
@@ -216,6 +219,10 @@ pub fn format_literal(value: &Value) -> String {
         Value::Int(n) => n.to_string(),
         Value::Float(x) => format_float(*x),
         Value::Type(t) => t.to_string(),
+        Value::Decimal(d) => d.to_string(),
+        Value::Bytes(bytes) => json_text(&String::from_utf8_lossy(bytes)),
+        Value::Date(days) => json_text(&format_date(*days)),
+        Value::Timestamp(t) => json_text(&t.format(false)),
         other => panic!("not a literal: {other:?}"),
     }
 }

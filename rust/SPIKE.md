@@ -630,6 +630,7 @@ departures counted by query. Each is in the decisions log.
 | Int literal beyond 64 bits (2 corpus queries) | AST, plan, `execution error: operand or result too large for a float` | `parse error: integer literal out of range` |
 | Int arithmetic beyond 64 bits | a big int | `integer overflow` error value |
 | AST deeper than 256 (`1+1+…` of 257 terms) | a result up to ~1000 terms, then a crash | `parse error: expression nested too deeply` |
+| `//` of floats, `<` and `min`/`max` of texts, casts of text to numbers (11 corpus queries, `nql-cli/src/departures.txt`) | an annotation error: not implemented there | a result |
 
 The literal rule reads Python's `repr` (quote choice, `\x..` escapes) and
 writes `format_literal`; it applies only to `literal …` lines of the
