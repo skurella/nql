@@ -3,6 +3,7 @@
 
 pub mod error;
 pub mod exec;
+pub mod optimize;
 pub mod package;
 pub mod plan;
 pub mod syntax;
