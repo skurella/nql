@@ -87,16 +87,16 @@ fn events_are_a_table() {
     let kinds: String = changes
         .iter()
         .map(|change| match change {
-            RowChange::Insert(_) => 'i',
-            RowChange::Update {
+            RowChange::Put {
                 before: Some(_), ..
-            } => 'u',
-            RowChange::Update { before: None, .. } => 'U',
-            RowChange::Delete(_) => 'd',
+            } => 'P',
+            RowChange::Put { before: None, .. } => 'p',
+            RowChange::Discard(_) => 'd',
+            other => panic!("{other:?}"),
         })
         .collect();
-    assert_eq!(kinds, "iiuUiddi");
-    let RowChange::Delete(gone) = &changes[5] else {
+    assert_eq!(kinds, "ppPppddp");
+    let RowChange::Discard(gone) = &changes[5] else {
         panic!("{changes:?}");
     };
     let Value::Struct(gone) = gone else {
@@ -163,7 +163,7 @@ fn events_that_repeat_or_are_missing() {
             break;
         }
     }
-    let [RowChange::Insert(_), RowChange::Insert(_), RowChange::Update { .. }, RowChange::Update { unchanged, .. }] =
+    let [RowChange::Put { .. }, RowChange::Put { .. }, RowChange::Put { .. }, RowChange::Discard(_), RowChange::Put { unchanged, .. }] =
         &changes[..]
     else {
         panic!("{changes:?}");

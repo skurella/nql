@@ -404,7 +404,7 @@ impl Prepared {
                     let missing = || format!("the state has no position of {name} to go on from");
                     // Final rows are saved before every log has been heard:
                     // nothing was taken from one without a position.
-                    let unread = matches!(view, Engine::Final(_));
+                    let unread = matches!(view, Engine::Final(_) | Engine::Current(_, true));
                     match found {
                         None if unread => None,
                         _ => Some(found.ok_or_else(|| session_error(missing()))?.clone()),

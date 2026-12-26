@@ -101,7 +101,11 @@ impl SourceState {
         let Change::List(list) = change else {
             return refuse("its value is replaced, though its rows only come");
         };
-        let grows = !self.motion.rows().anywhere;
+        // A log that says its rows may come in any order of arrival, as a topic
+        // that gets another partition, is taken at its word though it had
+        // one: what reads the list takes a row wherever it comes.
+        let appends = self.feed.as_ref().is_some_and(|feed| feed.appends);
+        let grows = !self.motion.rows().anywhere && !appends;
         let mut last = self.last.clone();
         for (id, entry) in list.entries() {
             let Entry::Insert { place, .. } = entry else {
