@@ -10,24 +10,26 @@
 mod dynamic;
 mod json;
 mod ops;
+mod read;
 mod recurse;
+pub mod stream;
 
 #[cfg(test)]
 mod tests;
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::error::ExecutionError;
+use crate::package::Run;
 use crate::plan::catalog::{Conversion, SchemaCatalog};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::{post_order, slots};
-use crate::types::decimal::Decimal;
 use crate::types::element::Kind;
 use crate::types::syntax::type_syntax;
-use crate::types::time::Timestamp;
 use crate::types::ty::{cardinality_of, list_depth, strip, struct_element, NqlType};
-use crate::types::value::{TypeValue, Value};
+use crate::types::value::{Value, ValueKey};
 
 pub use json::format_result_json;
 
@@ -63,6 +65,9 @@ pub struct Executor<'a> {
     catalog: &'a SchemaCatalog,
     checked: bool,
     known: HashMap<NodeId, Value>,
+    run: Run,
+    /// What this run has read whole, so that each source is read once.
+    reads: RefCell<read::ReadCache>,
 }
 
 impl<'a> Executor<'a> {
@@ -71,7 +76,15 @@ impl<'a> Executor<'a> {
             catalog,
             checked: false,
             known: HashMap::new(),
+            run: Run::new(),
+            reads: RefCell::default(),
         }
+    }
+
+    /// Reads as part of `run`, which may be cancelled.
+    pub fn in_run(mut self, run: Run) -> Executor<'a> {
+        self.run = run;
+        self
     }
 
     /// An executor that asserts, after each node, that its value conforms to
@@ -115,7 +128,7 @@ impl<'a> Executor<'a> {
             if bound.get(&id).is_some_and(|needed| !needed.is_empty()) {
                 continue;
             }
-            self.run(plan, id, &mut values, &bound);
+            self.eval_into(plan, id, &mut values, &bound)?;
         }
         let value = values[root.index()].take().expect("the root was evaluated");
         match first_error(&value) {
@@ -124,22 +137,26 @@ impl<'a> Executor<'a> {
         }
     }
 
-    /// Evaluates node `id`, whose children have values, into `values`.
-    fn run(
+    /// Evaluates the node `id`, whose children have values.
+    fn eval_into(
         &self,
         plan: &Plan,
         id: NodeId,
         values: &mut [Option<Value>],
         bound: &recurse::Placeholders,
-    ) {
+    ) -> Result<(), ExecutionError> {
+        if self.run.is_cancelled() {
+            return Err(ExecutionError("cancelled".to_string()));
+        }
         let value = match plan.kind(id) {
-            NodeKind::Recurse { .. } => self.recurse(plan, id, values, bound),
-            _ => self.eval(plan, id, values),
+            NodeKind::Recurse { .. } => self.recurse(plan, id, values, bound)?,
+            _ => self.eval(plan, id, values)?,
         };
         if self.checked {
             self.check(plan, id, &value);
         }
         values[id.index()] = Some(value);
+        Ok(())
     }
 
     #[cfg(feature = "std")]
@@ -169,7 +186,12 @@ impl<'a> Executor<'a> {
         reachable
     }
 
-    fn eval(&self, plan: &Plan, id: NodeId, values: &[Option<Value>]) -> Value {
+    fn eval(
+        &self,
+        plan: &Plan,
+        id: NodeId,
+        values: &[Option<Value>],
+    ) -> Result<Value, ExecutionError> {
         let child = |node: NodeId| -> &Value {
             values[node.index()]
                 .as_ref()
@@ -178,13 +200,20 @@ impl<'a> Executor<'a> {
         let node = plan.node(id);
         let depth_of = |node: NodeId| list_depth(plan.ty(node));
         let output_depth = list_depth(&node.output_type);
-        match &node.kind {
+        Ok(match &node.kind {
             NodeKind::Literal { value } => value.clone(),
-            NodeKind::Scan { key } => self
-                .catalog
-                .get_value(key)
-                .unwrap_or_else(|| panic!("no catalog entry {key:?}"))
-                .clone(),
+            NodeKind::Scan { key, request } => {
+                let source = self
+                    .catalog
+                    .get_source(key)
+                    .unwrap_or_else(|| panic!("no catalog entry {key:?}"));
+                self.scan(source, request)?
+            }
+            NodeKind::Link {
+                producer,
+                link,
+                request,
+            } => self.link(plan.ty(*producer), child(*producer), link, request)?,
             NodeKind::Struct { fields } => {
                 let columns: Vec<&Value> = fields.iter().map(|(_, f)| child(*f)).collect();
                 apply_per_row(output_depth, &columns, false, &mut |row| {
@@ -358,7 +387,7 @@ impl<'a> Executor<'a> {
                     _ => Value::Bool(true),
                 },
             ),
-        }
+        })
     }
 }
 
@@ -443,6 +472,7 @@ fn kind_name(kind: &NodeKind) -> &'static str {
         NodeKind::GroupBy { .. } => "GroupByNode",
         NodeKind::Flatten { .. } => "FlattenNode",
         NodeKind::Scan { .. } => "ScanNode",
+        NodeKind::Link { .. } => "LinkNode",
         NodeKind::Function { .. } => "FunctionNode",
         NodeKind::Aggregate { .. } => "AggregateNode",
         NodeKind::Cast { .. } => "CastNode",
@@ -587,54 +617,6 @@ fn group_kept_fields(input_type: &NqlType, output_type: &NqlType) -> Vec<usize> 
         .collect()
 }
 
-/// A hashable form of a key value, equal exactly when the values are equal:
-/// structs compare field by field, lists element by element in order, `0.0`
-/// and `-0.0` are equal, and every NaN equals every NaN (decision 10).
-#[derive(PartialEq, Eq, Hash)]
-enum Frozen {
-    Null,
-    Bool(bool),
-    Int(i64),
-    Float(u64),
-    Decimal(Decimal),
-    Text(Arc<str>),
-    Bytes(Arc<[u8]>),
-    Date(i32),
-    Timestamp(Timestamp),
-    Type(Arc<TypeValue>),
-    Struct(Vec<Frozen>),
-    List(Vec<Frozen>),
-    Object(Vec<(Arc<str>, Frozen)>),
-}
-
-fn frozen(value: &Value) -> Frozen {
-    match value {
-        Value::Null => Frozen::Null,
-        Value::Bool(b) => Frozen::Bool(*b),
-        Value::Int(n) => Frozen::Int(*n),
-        Value::Float(x) if x.is_nan() => Frozen::Float(f64::NAN.to_bits()),
-        Value::Float(x) if *x == 0.0 => Frozen::Float(0.0f64.to_bits()),
-        Value::Float(x) => Frozen::Float(x.to_bits()),
-        Value::Decimal(d) => Frozen::Decimal(*d),
-        Value::Text(text) => Frozen::Text(text.clone()),
-        Value::Bytes(bytes) => Frozen::Bytes(bytes.clone()),
-        Value::Date(days) => Frozen::Date(*days),
-        Value::Timestamp(t) => Frozen::Timestamp(*t),
-        Value::Object(object) => {
-            let mut entries: Vec<(Arc<str>, Frozen)> = object
-                .iter()
-                .map(|(key, value)| (Arc::from(key), frozen(value)))
-                .collect();
-            entries.sort_by(|a, b| a.0.cmp(&b.0));
-            Frozen::Object(entries)
-        }
-        Value::Type(t) => Frozen::Type(t.clone()),
-        Value::Struct(fields) => Frozen::Struct(fields.iter().map(frozen).collect()),
-        Value::List(items) => Frozen::List(items.iter().map(frozen).collect()),
-        Value::Error(_) => panic!("an error value in a group key"),
-    }
-}
-
 /// Groups the rows by their keys, in order of first occurrence, each group
 /// `{key, value}`; the key shown is the first one seen. A `row_keys` that
 /// holds an error value makes the groups that error; a row that is an error
@@ -654,7 +636,7 @@ fn group_rows(rows: &Value, row_keys: &Value, kept: &[usize]) -> Value {
         row_keys.len(),
         "group lists of different lengths"
     );
-    let mut index_of: HashMap<Frozen, usize> = HashMap::new();
+    let mut index_of: HashMap<ValueKey, usize> = HashMap::new();
     let mut groups: Vec<(&Value, Vec<Value>)> = Vec::new();
     for (row, row_key) in rows.iter().zip(row_keys) {
         assert!(
@@ -668,7 +650,7 @@ fn group_rows(rows: &Value, row_keys: &Value, kept: &[usize]) -> Value {
             }
             other => panic!("a group row is {other:?}"),
         };
-        let index = *index_of.entry(frozen(row_key)).or_insert_with(|| {
+        let index = *index_of.entry(ValueKey::exact(row_key)).or_insert_with(|| {
             groups.push((row_key, Vec::new()));
             groups.len() - 1
         });

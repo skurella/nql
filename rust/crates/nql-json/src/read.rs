@@ -8,12 +8,12 @@ use nql::package::{Result, BATCH_ROWS};
 use crate::infer::Shape;
 use crate::input::{detect, document_framing, Framing, Input, Next, Rows};
 use crate::parse::Fit;
-use crate::{InferOption, Json, ReadOptions};
+use crate::{InferOption, ReadOptions};
 
 /// How often a followed file is looked at.
 const POLL: Duration = Duration::from_millis(50);
 
-pub(crate) fn open(json: &Json, mut input: Input, options: ReadOptions) -> Result<Source> {
+pub(crate) fn open(context: &Context, mut input: Input, options: ReadOptions) -> Result<Source> {
     let infer = match options.infer {
         None | Some(InferOption::All(false)) => None,
         Some(InferOption::All(true)) => Some(u64::MAX),
@@ -46,12 +46,7 @@ pub(crate) fn open(json: &Json, mut input: Input, options: ReadOptions) -> Resul
 
     let mut loaded = None;
     let (row, fit) = match (&options.ty, infer) {
-        (Some(text), _) => {
-            let parse_type = json.parse_type.ok_or_else(|| {
-                PackageError::new("options: 'type' is given, but there is no parser of types")
-            })?;
-            (parse_type(text)?, Fit { strict: false })
-        }
+        (Some(text), _) => ((context.parse_type)(text)?, Fit { strict: false }),
         (None, Some(rows)) => (
             inferred(&input, framing, rows, follow)?,
             Fit { strict: true },
@@ -140,7 +135,10 @@ impl Reader for JsonReader {
             let mut batch = Vec::new();
             while !done && batch.len() < BATCH_ROWS {
                 if run.is_cancelled() {
-                    return None;
+                    done = true;
+                    failed = Some(PackageError::cancelled());
+                    batch.clear();
+                    break;
                 }
                 match rows.next(|parser| parser.typed(&row, fit)) {
                     Ok(Next::Row(value)) => {

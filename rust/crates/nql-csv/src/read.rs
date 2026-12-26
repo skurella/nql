@@ -278,9 +278,12 @@ impl Reader for CsvReader {
         });
         // Checked between batches: `from_rows` asks row by row.
         let mut count = 0usize;
-        let rows = rows.take_while(move |_| {
+        let rows = rows.map(move |row| {
             count += 1;
-            count % nql::package::BATCH_ROWS != 1 || !run.is_cancelled()
+            if count % nql::package::BATCH_ROWS == 1 && run.is_cancelled() {
+                return Err(PackageError::cancelled());
+            }
+            row
         });
         Ok(Batches::from_rows(rows))
     }

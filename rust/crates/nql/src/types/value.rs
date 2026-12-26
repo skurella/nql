@@ -32,6 +32,81 @@ pub enum Value {
     Error(Arc<str>),
 }
 
+/// A hashable form of a value, to group or match rows by their keys.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ValueKey(Form);
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum Form {
+    Null,
+    Bool(bool),
+    Int(i64),
+    Float(u64),
+    Decimal(Decimal),
+    Text(Arc<str>),
+    Bytes(Arc<[u8]>),
+    Date(i32),
+    Timestamp(Timestamp),
+    Type(Arc<TypeValue>),
+    Struct(Vec<ValueKey>),
+    List(Vec<ValueKey>),
+    Object(Vec<(Arc<str>, ValueKey)>),
+    Error(Arc<str>),
+}
+
+impl ValueKey {
+    /// Equal exactly for equal values of one type: structs compare field by
+    /// field, lists element by element in order, `0.0` and `-0.0` are equal,
+    /// and every NaN equals every NaN. What `group` groups by.
+    pub fn exact(value: &Value) -> ValueKey {
+        let keys = |items: &[Value]| items.iter().map(ValueKey::exact).collect();
+        ValueKey(match value {
+            Value::Null => Form::Null,
+            Value::Bool(b) => Form::Bool(*b),
+            Value::Int(n) => Form::Int(*n),
+            Value::Float(x) if x.is_nan() => Form::Float(f64::NAN.to_bits()),
+            Value::Float(x) if *x == 0.0 => Form::Float(0.0f64.to_bits()),
+            Value::Float(x) => Form::Float(x.to_bits()),
+            Value::Decimal(d) => Form::Decimal(*d),
+            Value::Text(text) => Form::Text(text.clone()),
+            Value::Bytes(bytes) => Form::Bytes(bytes.clone()),
+            Value::Date(days) => Form::Date(*days),
+            Value::Timestamp(t) => Form::Timestamp(*t),
+            Value::Object(object) => {
+                let mut entries: Vec<(Arc<str>, ValueKey)> = object
+                    .iter()
+                    .map(|(key, value)| (Arc::from(key), ValueKey::exact(value)))
+                    .collect();
+                entries.sort_by(|a, b| a.0.cmp(&b.0));
+                Form::Object(entries)
+            }
+            Value::Type(t) => Form::Type(t.clone()),
+            Value::Struct(fields) => Form::Struct(keys(fields)),
+            Value::List(items) => Form::List(keys(items)),
+            Value::Error(message) => Form::Error(message.clone()),
+        })
+    }
+
+    /// As `exact`, but equal too for a value of another type that equals this
+    /// one: numbers compare by value, and a date as its midnight. What a
+    /// relation matches a key against a row's field by.
+    pub fn matching(value: &Value) -> ValueKey {
+        let number = match value {
+            Value::Int(n) => Some(Decimal::from_i128(i128::from(*n))),
+            Value::Decimal(d) => Some(*d),
+            Value::Float(x) => Decimal::from_f64(*x),
+            _ => None,
+        };
+        if let Some(number) = number {
+            return ValueKey(Form::Decimal(number.normalized()));
+        }
+        match value {
+            Value::Date(days) => ValueKey(Form::Timestamp(Timestamp::from_date(*days))),
+            other => ValueKey::exact(other),
+        }
+    }
+}
+
 /// The kind of a type as a value: a primitive, or a list of items of a type.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum TypeKind {

@@ -40,7 +40,7 @@ impl Package for Csv {
     fn manifest(&self) -> Manifest {
         Manifest::new("csv", "Comma-separated files").extensions(&["csv", "tsv"])
     }
-    fn open(&self, options: Options) -> Result<Source> {
+    fn open(&self, options: Options, context: &Context) -> Result<Source> {
         let CsvOptions { path, header } = options.parse()?;
         let columns = read_header(&path, header)?;
         Ok(Source::new(list(record(columns)), CsvReader { path }))
@@ -230,7 +230,7 @@ pub trait Package: Send + Sync {
     fn type_named(&self, text: &str) -> Option<PrimitiveType>   // `numeric(10,2)`, for nq.yaml
     fn functions(&self) -> Vec<Function> { vec![] }
     /// An instance: a file, a connection. Reads what it needs for the type.
-    fn open(&self, options: Options) -> Result<Source, PackageError>;
+    fn open(&self, options: Options, context: &Context) -> Result<Source, PackageError>;
     /// Somewhere to write a query's result to.
     fn create(&self, options: Options) -> Result<Box<dyn Writer>, PackageError> { not supported }
 }

@@ -4,10 +4,11 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use super::{apply_per_row, first_error, frozen, Executor, Frozen};
+use super::{apply_per_row, first_error, Executor};
+use crate::error::ExecutionError;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::{post_order, slots};
-use crate::types::value::Value;
+use crate::types::value::{Value, ValueKey};
 
 /// The most levels, and elements in one row's result, before a traversal that
 /// does not end is stopped.
@@ -78,7 +79,7 @@ fn body(
 #[derive(Default)]
 struct Row {
     found: Vec<Value>,
-    seen: HashSet<Frozen>,
+    seen: HashSet<ValueKey>,
     /// The elements found at the last level.
     frontier: Vec<Value>,
     max_depth: Option<i64>,
@@ -98,7 +99,7 @@ impl Row {
             if let Some(error) = first_error(key) {
                 return self.fail(Value::Error(error.clone()));
             }
-            if self.seen.insert(frozen(key)) {
+            if self.seen.insert(ValueKey::exact(key)) {
                 self.found.push(candidate.clone());
                 self.frontier.push(candidate);
             }
@@ -167,7 +168,7 @@ impl Executor<'_> {
         id: NodeId,
         values: &mut [Option<Value>],
         needed: &Placeholders,
-    ) -> Value {
+    ) -> Result<Value, ExecutionError> {
         let &NodeKind::Recurse {
             start,
             frontier,
@@ -227,7 +228,7 @@ impl Executor<'_> {
                     let value = shaped(&shape, &|row| Value::List(found[row].clone()));
                     values[candidates.index()] = Some(value);
                     for &node in nodes {
-                        self.run(plan, node, values, needed);
+                        self.eval_into(plan, node, values, needed)?;
                     }
                     Some(value_of(values, key))
                 }
@@ -268,7 +269,7 @@ impl Executor<'_> {
             let value = shaped(&shape, &|row| Value::List(rows[row].frontier.clone()));
             values[frontier.index()] = Some(value);
             for &node in &step_body {
-                self.run(plan, node, values, needed);
+                self.eval_into(plan, node, values, needed)?;
             }
             let stepped = value_of(values, step);
             for row in &mut rows {
@@ -288,9 +289,9 @@ impl Executor<'_> {
         // Leave no placeholder with a value for the body around this one.
         values[frontier.index()] = None;
         values[candidates.index()] = None;
-        shaped(&shape, &|row| match &rows[row].failed {
+        Ok(shaped(&shape, &|row| match &rows[row].failed {
             Some(failed) => failed.clone(),
             None => Value::List(rows[row].found.clone()),
-        })
+        }))
     }
 }

@@ -67,7 +67,7 @@ fn reach(
             continue;
         }
         match plan.kind(node) {
-            NodeKind::Scan { .. } => {
+            NodeKind::Scan { .. } | NodeKind::Link { .. } => {
                 return Err(annotation_error("the cast's target reads data", span));
             }
             // A lift reads only its donor's lengths: record the donor, don't

@@ -1,0 +1,323 @@
+//! Reading sources and links through their readers.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use super::{apply_per_row, Executor};
+use crate::error::ExecutionError;
+use crate::package::{Accept, Aggregation, Key, LinkDef, PackageError, Reader, Request, Source};
+use crate::types::decimal::Decimal;
+use crate::types::domain::Domain;
+use crate::types::element::Kind;
+use crate::types::ty::{list_depth, struct_element, NqlType};
+use crate::types::value::{format_literal, Value, ValueKey};
+
+/// The rows of a relational link's target, by the values of its `to` fields.
+type Index = HashMap<Vec<ValueKey>, Vec<Value>>;
+
+/// What one run has read whole, by the reader's address; the reader is kept, so
+/// that no other one takes its address.
+#[derive(Default)]
+pub(super) struct ReadCache {
+    whole: HashMap<usize, (Arc<dyn Reader>, Value)>,
+    indexes: HashMap<(usize, Vec<String>), Arc<Index>>,
+}
+
+fn address(reader: &Arc<dyn Reader>) -> usize {
+    Arc::as_ptr(reader).cast::<u8>() as usize
+}
+
+fn failed(error: PackageError) -> ExecutionError {
+    ExecutionError(error.0)
+}
+
+impl Executor<'_> {
+    /// The value of a scan: the source's rows as its type says, or what
+    /// `request` asks of them.
+    pub(super) fn scan(&self, source: &Source, request: &Request) -> Result<Value, ExecutionError> {
+        if request.is_empty() {
+            return self.read_whole(source);
+        }
+        let rows = self.read_rows(&source.reader, &[Vec::new()], request)?;
+        assemble(
+            &source.ty,
+            request,
+            rows.into_iter().next().unwrap_or_default(),
+        )
+    }
+
+    /// The source's whole value, read once per run.
+    fn read_whole(&self, source: &Source) -> Result<Value, ExecutionError> {
+        if let Some(value) = source.reader.constant() {
+            return Ok(value.clone());
+        }
+        let key = address(&source.reader);
+        if let Some((_, value)) = self.reads.borrow().whole.get(&key) {
+            return Ok(value.clone());
+        }
+        let request = Request::default();
+        let rows = self.read_rows(&source.reader, &[Vec::new()], &request)?;
+        let value = assemble(
+            &source.ty,
+            &request,
+            rows.into_iter().next().unwrap_or_default(),
+        )?;
+        self.reads
+            .borrow_mut()
+            .whole
+            .insert(key, (source.reader.clone(), value.clone()));
+        Ok(value)
+    }
+
+    /// The rows of each of `keys`, which are distinct and not empty.
+    fn read_rows(
+        &self,
+        reader: &Arc<dyn Reader>,
+        keys: &[Key],
+        request: &Request,
+    ) -> Result<Vec<Vec<Value>>, ExecutionError> {
+        let mut rows = vec![Vec::new(); keys.len()];
+        for batch in reader.read(keys, request, &self.run).map_err(failed)? {
+            if self.run.is_cancelled() {
+                return Err(ExecutionError("cancelled".to_string()));
+            }
+            for (key, row) in batch.map_err(failed)?.into_keyed() {
+                let Some(rows) = rows.get_mut(key) else {
+                    return Err(ExecutionError(format!(
+                        "a reader gave a row for key {key} of {}",
+                        keys.len()
+                    )));
+                };
+                rows.push(row);
+            }
+        }
+        Ok(rows)
+    }
+
+    /// The link's value for each struct of `producer`, read in one call with
+    /// each distinct key once. A struct that is null gives null; one that is
+    /// an error value, or has one in its key, that error; a null in the key
+    /// gives null to a to-one link and no rows to a list.
+    pub(super) fn link(
+        &self,
+        producer_type: &NqlType,
+        producer: &Value,
+        link: &LinkDef,
+        request: &Request,
+    ) -> Result<Value, ExecutionError> {
+        let record = struct_element(producer_type);
+        let places: Vec<usize> = link
+            .on
+            .iter()
+            .map(|on| record.field_index(on).expect("a key field is stored"))
+            .collect();
+        let to_many = matches!(link.ty.kind, Kind::List(_));
+        let depth = list_depth(producer_type);
+
+        // Each struct's key, replaced by its number among the distinct keys.
+        let mut keys: Vec<Key> = Vec::new();
+        let mut numbers: HashMap<Vec<ValueKey>, usize> = HashMap::new();
+        let numbered = apply_per_row(depth, &[producer], true, &mut |row| {
+            let Value::Struct(fields) = row[0] else {
+                panic!("a link of {:?}", row[0]);
+            };
+            let key: Key = places.iter().map(|&place| fields[place].clone()).collect();
+            if let Some(error) = key.iter().find(|v| matches!(v, Value::Error(_))) {
+                return error.clone();
+            }
+            if key.contains(&Value::Null) {
+                return match to_many {
+                    true => Value::List(Vec::new()),
+                    false => Value::Null,
+                };
+            }
+            let frozen_key = key.iter().map(ValueKey::matching).collect();
+            let number = *numbers.entry(frozen_key).or_insert_with(|| {
+                keys.push(key);
+                keys.len() - 1
+            });
+            Value::Int(number as i64)
+        });
+        if keys.is_empty() {
+            return Ok(numbered);
+        }
+
+        // The rows of each key, and from them each key's value.
+        let rows = self.link_rows(link, request, &keys)?;
+        let values: Vec<Value> = rows
+            .into_iter()
+            .zip(&keys)
+            .map(|(rows, key)| {
+                if let Some(aggregations) = &request.aggregate {
+                    return aggregated(aggregations, rows);
+                }
+                if to_many {
+                    return Value::List(rows);
+                }
+                match rows.into_iter().next() {
+                    Some(row) => row,
+                    // Only the declared type says whether a row may be
+                    // missing: an optional key does not excuse a dangling one.
+                    None if link.ty.optional => Value::Null,
+                    None => Value::Error(Arc::from(missing(link, key))),
+                }
+            })
+            .collect();
+        Ok(apply_per_row(
+            depth,
+            &[&numbered],
+            false,
+            &mut |row| match row[0] {
+                Value::Int(number) => values[*number as usize].clone(),
+                other => other.clone(),
+            },
+        ))
+    }
+
+    /// The rows of each key of `link`: asked of its reader, or, for a
+    /// relational link whose reader does not take keys, paired here from the
+    /// reader's whole rows.
+    fn link_rows(
+        &self,
+        link: &LinkDef,
+        request: &Request,
+        keys: &[Key],
+    ) -> Result<Vec<Vec<Value>>, ExecutionError> {
+        if link.to.is_empty() {
+            return self.read_rows(&link.reader, keys, request);
+        }
+        // A reader that takes the keys also takes what else it accepted, with
+        // them, when the plan was made.
+        let keys_alone = Request {
+            by: link.to.clone(),
+            ..Request::default()
+        };
+        if link.reader.accept(&keys_alone) == Accept::Exactly {
+            let mut by_key = request.clone();
+            by_key.by = keys_alone.by;
+            return self.read_rows(&link.reader, keys, &by_key);
+        }
+        // Only the fields used may be left of a request here: rows that have
+        // every field satisfy it.
+        let unmet = !request.filter.is_empty()
+            || !request.order.is_empty()
+            || request.limit.is_some()
+            || request.aggregate.is_some();
+        if unmet {
+            return Err(ExecutionError(format!(
+                "the reader of link '{}' no longer takes what it accepted",
+                link.name
+            )));
+        }
+        let index = self.index(link)?;
+        Ok(keys
+            .iter()
+            .map(|key| {
+                let form: Vec<ValueKey> = key.iter().map(ValueKey::matching).collect();
+                index.get(&form).cloned().unwrap_or_default()
+            })
+            .collect())
+    }
+
+    /// The target's rows by their `to` fields, built once per run.
+    fn index(&self, link: &LinkDef) -> Result<Arc<Index>, ExecutionError> {
+        let key = (address(&link.reader), link.to.clone());
+        if let Some(index) = self.reads.borrow().indexes.get(&key) {
+            return Ok(index.clone());
+        }
+        let record = struct_element(&link.ty);
+        let places: Vec<usize> = link
+            .to
+            .iter()
+            .map(|to| record.field_index(to).expect("a target field is stored"))
+            .collect();
+        let list = NqlType::list(
+            crate::types::cardinality::Alignment::catalog("target"),
+            NqlType::new(record.clone(), false),
+            false,
+        );
+        let target = Source {
+            ty: list,
+            reader: link.reader.clone(),
+        };
+        let Value::List(rows) = self.read_whole(&target)? else {
+            return Err(ExecutionError(format!(
+                "the target of link '{}' is not a list",
+                link.name
+            )));
+        };
+        let mut index = Index::new();
+        for row in rows {
+            let Value::Struct(fields) = &row else {
+                continue;
+            };
+            // A row with no value in a `to` field matches no key.
+            let form = places.iter().map(|&place| match &fields[place] {
+                Value::Null | Value::Error(_) => None,
+                value => Some(ValueKey::matching(value)),
+            });
+            if let Some(form) = form.collect::<Option<Vec<_>>>() {
+                index.entry(form).or_default().push(row);
+            }
+        }
+        let index = Arc::new(index);
+        self.reads.borrow_mut().indexes.insert(key, index.clone());
+        Ok(index)
+    }
+}
+
+/// `no 'customer' for customer_id = 7`.
+fn missing(link: &LinkDef, key: &[Value]) -> String {
+    let fields: Vec<String> = link
+        .on
+        .iter()
+        .zip(key)
+        .map(|(on, value)| format!("{on} = {}", format_literal(value)))
+        .collect();
+    format!("no '{}' for {}", link.name, fields.join(", "))
+}
+
+/// A source's value from the rows its reader gave.
+pub(super) fn assemble(
+    ty: &NqlType,
+    request: &Request,
+    rows: Vec<Value>,
+) -> Result<Value, ExecutionError> {
+    if let Some(aggregations) = &request.aggregate {
+        return Ok(aggregated(aggregations, rows));
+    }
+    if list_depth(ty) > 0 {
+        return Ok(Value::List(rows));
+    }
+    match rows.into_iter().next() {
+        Some(row) => Ok(row),
+        None if ty.optional => Ok(Value::Null),
+        None => Err(ExecutionError("a source gave no value".to_string())),
+    }
+}
+
+/// The value of the one aggregate the plan pushes down per read, from its row
+/// for one key, or of no rows where the reader left the key out.
+fn aggregated(aggregations: &[Aggregation], rows: Vec<Value>) -> Value {
+    let [aggregation] = aggregations else {
+        panic!("a read with {} aggregates", aggregations.len());
+    };
+    match rows.into_iter().next() {
+        Some(Value::Struct(values)) => values.into_iter().next().unwrap_or(Value::Null),
+        Some(other) => other,
+        None => match &*aggregation.function {
+            "count" => Value::Int(0),
+            "sum" => match aggregation.ty.domain() {
+                Domain::Float { .. } => Value::Float(0.0),
+                Domain::Decimal { .. } => Value::Decimal(Decimal::from_i128(0)),
+                Domain::Integer { max, .. } if *max > i128::from(i64::MAX) => {
+                    Value::Decimal(Decimal::from_i128(0))
+                }
+                _ => Value::Int(0),
+            },
+            "any" => Value::Bool(false),
+            "all" => Value::Bool(true),
+            _ => Value::Null,
+        },
+    }
+}

@@ -219,6 +219,23 @@ impl StructType {
         }
     }
 
+    /// Whether both have the links of one record.
+    pub fn shares_links(&self, other: &StructType) -> bool {
+        match (&self.links, &other.links) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+
+    /// This struct type with other fields, the same record still.
+    pub fn with_fields(&self, fields: Vec<FieldDef>) -> StructType {
+        StructType {
+            fields,
+            name: self.name.clone(),
+            links: self.links.clone(),
+        }
+    }
+
     /// The link called `name`, if the fields it is read with are all there.
     pub fn link(&self, name: &str) -> Option<Arc<LinkDef>> {
         let link = self.links.as_ref()?.get(name)?;

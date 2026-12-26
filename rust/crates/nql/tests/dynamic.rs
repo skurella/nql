@@ -69,10 +69,11 @@ fn run(file: &str, query: &str) -> Run {
     let (ty, data) = document(file);
     let mut catalog = SchemaCatalog::new();
     catalog.register("document", ty, data);
+    catalog.set_input("document");
     let functions = function_catalog();
     let types = type_catalog();
     let ast = parse(query).unwrap_or_else(|e| panic!("{query}: {e:?}"));
-    let builder = Builder::new(&catalog, &functions, &types).with_document("document");
+    let builder = Builder::new(&catalog, &functions, &types);
     let built = match builder.build(&ast) {
         Ok(built) => built,
         Err(error) => {

@@ -5,10 +5,10 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use super::{error_among, first_error, frozen, Frozen};
+use super::{error_among, first_error};
 use crate::plan::ops::{Operation, Order, SortKey, SortKeys};
 use crate::stdlib::text::slice_range;
-use crate::types::value::Value;
+use crate::types::value::{Value, ValueKey};
 
 pub fn apply(operation: &Operation, row: &[&Value]) -> Value {
     // A direction changes no value.
@@ -105,13 +105,13 @@ fn index(elements: &[Value], index: i64) -> Value {
 
 /// Each value once, the first of its equals.
 fn distinct<'v>(elements: impl Iterator<Item = &'v Value>) -> Value {
-    let mut seen: HashSet<Frozen> = HashSet::new();
+    let mut seen: HashSet<ValueKey> = HashSet::new();
     let mut kept = Vec::new();
     for element in elements {
         if let Some(error) = first_error(element) {
             return Value::Error(error.clone());
         }
-        if seen.insert(frozen(element)) {
+        if seen.insert(ValueKey::exact(element)) {
             kept.push(element.clone());
         }
     }

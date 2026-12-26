@@ -40,7 +40,7 @@ impl Package for Git {
             )
     }
 
-    fn open(&self, options: Options) -> Result<Source> {
+    fn open(&self, options: Options, _context: &Context) -> Result<Source> {
         let options: GitOptions = options.parse()?;
         let location = match (&options.location, &options.path) {
             (Some(location), None) => location.strip_prefix("git:").unwrap_or(location),

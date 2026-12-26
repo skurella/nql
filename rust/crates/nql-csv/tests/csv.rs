@@ -20,7 +20,9 @@ fn file(name: &str, content: &str) -> String {
 }
 
 fn open(path: &str, options: Options) -> (NqlType, Vec<Value>) {
-    let source = package().open(options.with("location", path)).unwrap();
+    let source = package()
+        .open(options.with("location", path), &Context::none())
+        .unwrap();
     let rows = read(&source).unwrap();
     (source.ty, rows)
 }
@@ -85,18 +87,25 @@ fn options() {
 fn broken_files_are_named() {
     let failure = |name: &str, content: &str| {
         let path = file(name, content);
-        package().open(Options::at(&path)).expect_err("an error").0
+        package()
+            .open(Options::at(&path), &Context::none())
+            .expect_err("an error")
+            .0
     };
     assert!(failure("e.csv", "a,b\n1,2\n3\n").ends_with("e.csv:3: 1 fields where 2 are expected"));
     assert!(failure("f.csv", "").ends_with("f.csv: is empty"));
     assert!(failure("g.csv", "a,a\n").ends_with("g.csv:1: two columns named 'a'"));
-    assert!(package().open(Options::at("/no/such.csv")).is_err());
+    assert!(package()
+        .open(Options::at("/no/such.csv"), &Context::none())
+        .is_err());
 }
 
 #[test]
 fn a_value_that_no_longer_fits_is_an_error_value() {
     let path = file("h.csv", "n\n1\n");
-    let source = package().open(Options::at(&path)).unwrap();
+    let source = package()
+        .open(Options::at(&path), &Context::none())
+        .unwrap();
     std::fs::write(&path, "n\nx\n\"\"\n").unwrap();
     let rows = read(&source).unwrap();
     let error = |m: &str| Value::Struct(vec![Value::Error(format!("{path}:{m}").into())]);

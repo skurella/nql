@@ -8,6 +8,7 @@
 //!
 //! `rust/PACKAGES_PLAN.md` explains the design.
 
+mod atomic;
 mod batch;
 mod options;
 mod record;
@@ -19,6 +20,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+pub use atomic::AtomicFile;
 pub use batch::{Batch, Batches, BATCH_ROWS};
 pub use options::{expand_environment, Options};
 pub use record::{field, list, optional, primitive, record, LinkDef, Links, Record};
@@ -31,9 +33,9 @@ use crate::types::value::Value;
 /// What a package author needs in scope.
 pub mod prelude {
     pub use super::{
-        field, list, optional, primitive, record, Accept, Batch, Batches, Direction, Key, Limit,
-        Manifest, OptionDoc, Options, Package, PackageError, Reader, Record, Request, Result,
-        RowExpr, Run, Source, Writer, Written,
+        field, list, optional, primitive, record, Accept, AtomicFile, Batch, Batches, Context,
+        Direction, Key, Limit, Manifest, OptionDoc, Options, Package, PackageError, Reader, Record,
+        Request, Result, RowExpr, Run, Source, Writer, Written,
     };
     pub use crate::types::domain::{Domain, Storage};
     pub use crate::types::element::{FieldDef, Kind, PrimitiveType, StructType};
@@ -50,6 +52,11 @@ pub struct PackageError(pub String);
 impl PackageError {
     pub fn new(message: impl Into<String>) -> PackageError {
         PackageError(message.into())
+    }
+
+    /// What a read ends with when its run is cancelled.
+    pub fn cancelled() -> PackageError {
+        PackageError::new("cancelled")
     }
 
     /// This error, saying first what was being done: `reading a.json: …`.
@@ -132,6 +139,28 @@ impl Manifest {
     }
 }
 
+/// What the session tells a package that opens a source.
+pub struct Context<'a> {
+    /// Reads a type written in NQL, as `list(struct(id: int, user: dynamic))`,
+    /// with the session's type names.
+    pub parse_type: &'a dyn Fn(&str) -> Result<NqlType>,
+}
+
+impl<'a> Context<'a> {
+    pub fn new(parse_type: &'a dyn Fn(&str) -> Result<NqlType>) -> Context<'a> {
+        Context { parse_type }
+    }
+}
+
+impl Context<'static> {
+    /// Outside a session: no type can be read.
+    pub fn none() -> Context<'static> {
+        Context {
+            parse_type: &|text| Err(PackageError(format!("no parser for the type {text:?}"))),
+        }
+    }
+}
+
 /// A package: static, one per program. What must be opened, such as a
 /// connection, is a [`Source`] or a [`Writer`] it gives.
 pub trait Package: Send + Sync {
@@ -148,9 +177,16 @@ pub trait Package: Send + Sync {
         self.types().into_iter().find(|t| t.name() == text)
     }
 
+    /// Whether this package opens `location`, for one whose scheme and
+    /// extension do not say: a directory that holds `.git`.
+    fn recognizes(&self, _location: &str) -> bool {
+        false
+    }
+
     /// Opens a source. It reads what it needs to know the type (a database's
-    /// schema, a file's header), not the data.
-    fn open(&self, _options: Options) -> Result<Source> {
+    /// schema, a file's header), not the data. The location `-` is standard
+    /// input.
+    fn open(&self, _options: Options, _context: &Context) -> Result<Source> {
         Err(PackageError(format!(
             "package '{}' does not read",
             self.manifest().name
@@ -200,7 +236,10 @@ pub type Key = Vec<Value>;
 /// Where data comes from.
 pub trait Reader: Send + Sync {
     /// The rows of every one of `keys`, in batches. `keys` are distinct and hold
-    /// no null and no error. `request` is empty, or one this reader accepted.
+    /// no null and no error. `request` is empty, or one this reader accepted;
+    /// its `fields` include the `on` fields of every link the plan reads from
+    /// these rows. When `run` is cancelled, the read ends with
+    /// `Err(PackageError::cancelled())`, never as if it had no more rows.
     fn read(&self, keys: &[Key], request: &Request, run: &Run) -> Result<Batches>;
 
     /// Whether this reader can do `request` itself. The planner asks while it
@@ -211,6 +250,11 @@ pub trait Reader: Send + Sync {
 
     /// What a read does, in one line of the plan: the SQL, the file's path.
     fn describe(&self, request: &Request) -> String;
+
+    /// The value itself where it is already in memory (`Source::value`).
+    fn constant(&self) -> Option<&Value> {
+        None
+    }
 }
 
 /// One run of a query, given to every read in it.
@@ -282,5 +326,9 @@ impl Reader for Constant {
 
     fn describe(&self, _request: &Request) -> String {
         "a value in memory".to_string()
+    }
+
+    fn constant(&self) -> Option<&Value> {
+        Some(&self.0)
     }
 }

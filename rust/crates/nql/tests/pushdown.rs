@@ -1,0 +1,218 @@
+//! Every corpus query, and more that filter and aggregate, gives the same
+//! result whatever its sources accept, pushed down or not, whole or batch by
+//! batch.
+
+mod support;
+
+use nql::exec::stream::RowBatches;
+use nql::exec::{describe_result, format_result_json, Executor};
+use nql::optimize::push_down;
+use nql::package::Source;
+use nql::plan::builder::{Builder, Built};
+use nql::plan::catalog::SchemaCatalog;
+use nql::plan::format::{format_lqp_in, TypeFormatter};
+use nql::types::element::Kind;
+use nql::types::ty::NqlType;
+use nql::types::value::Value;
+use support::{Log, Rows, MODES};
+
+const CORPUS: &str = include_str!("../../../corpus/corpus.json");
+
+/// Queries that exercise what is pushed down and streamed, per catalog.
+const EXTRA: &[(&str, &str)] = &[
+    ("university", "students[cohort > 2023]"),
+    ("university", "students[cohort > 2023].{name}"),
+    (
+        "university",
+        "students[cohort = 2023 and name != \"Alice\"].name",
+    ),
+    (
+        "university",
+        "students[not (cohort < 2024) or name = \"Alice\"].name",
+    ),
+    ("university", "students[cohort > 2023][name != \"x\"].name"),
+    ("university", "students[cohort > 9999].name"),
+    ("university", "students[cohort + 1 > 2023].name"),
+    ("university", "count(students)"),
+    ("university", "count(students.name)"),
+    ("university", "count(students[cohort > 2023])"),
+    ("university", "sum(results.grade)"),
+    ("university", "sum(results[grade > 1000].grade)"),
+    ("university", "min(results.grade)"),
+    ("university", "max(results[grade < 0].grade)"),
+    ("university", "avg(results.grade)"),
+    (
+        "university",
+        "{n: count(results), s: sum(results.grade), c: students.cohort}",
+    ),
+    (
+        "university",
+        "results.{student_name, passed: grade >= grading.pass_mark}",
+    ),
+    (
+        "university",
+        "results[grade >= grading.pass_mark].student_name",
+    ),
+    (
+        "university",
+        "students.{name, n: count(results[student_name = name])}",
+    ),
+    ("university", "students.{name, n: count(students)}"),
+    (
+        "university",
+        "courses.{title, n: count(lectures), w: sum(lectures.week)}",
+    ),
+    ("university", "courses.lectures[week > 1].title"),
+    ("university", "flatten(courses.lectures.title)"),
+    ("university", "count(flatten(courses.lectures))"),
+    (
+        "university",
+        "group(results, by: {course_title}).{course_title, top: max(value.grade)}",
+    ),
+    ("university", "results.{student_name} | count(it)"),
+    (
+        "university",
+        "students.{name, c: cohort, both: [cohort, cohort + 1]}",
+    ),
+    ("university", "students.name[it != \"Alice\"]"),
+    ("sample", "customers[country = \"UK\"].name"),
+    ("sample", "customers[has_value(phone)].name"),
+    ("sample", "customers.{name, n: count(orders)}"),
+    (
+        "sample",
+        "customers.{name, o: orders[status != \"x\"].{status}}",
+    ),
+    ("sample", "count(customers[id > 1])"),
+    ("sample", "sum(flatten(customers.orders.items).quantity)"),
+    ("casts", "rows[mark > 1].name"),
+    ("casts", "rows[weight > 1].name"),
+    ("casts", "avg(rows.mark)"),
+    ("casts", "rows.{name, w: weight, m: mark::float}"),
+    ("casts", "sum(rows.weight)"),
+    ("casts", "rows[mark / 0 > 1].name"),
+];
+
+fn corpus_queries() -> Vec<(String, String)> {
+    let corpus: serde_json::Value = serde_json::from_str(CORPUS).unwrap();
+    let mut queries = Vec::new();
+    for family in corpus["families"].as_array().unwrap() {
+        let catalog = family["catalog"].as_str().unwrap();
+        for query in family["queries"].as_array().unwrap() {
+            queries.push((catalog.to_string(), query.as_str().unwrap().to_string()));
+        }
+    }
+    for (name, pairs) in corpus["equivalences"].as_object().unwrap() {
+        let catalog = corpus["equivalence_catalogs"][name].as_str().unwrap();
+        for query in pairs
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|pair| pair.as_array().unwrap())
+        {
+            queries.push((catalog.to_string(), query.as_str().unwrap().to_string()));
+        }
+    }
+    queries.extend(EXTRA.iter().map(|(c, q)| (c.to_string(), q.to_string())));
+    queries
+}
+
+/// `catalog` with each list read through a test reader.
+fn wrapped(catalog: &SchemaCatalog, mode: support::Mode, log: &Log) -> SchemaCatalog {
+    let mut wrapped = SchemaCatalog::new();
+    for name in catalog.names() {
+        let ty: &NqlType = catalog.get_type(name).unwrap();
+        let value = catalog.get_value(name).unwrap();
+        match (&ty.kind, value) {
+            (Kind::List(_), Value::List(rows)) if !ty.optional => {
+                let reader = Rows::new(name, ty, rows.clone(), mode, log);
+                wrapped.register_source(name, Source::new(ty.clone(), reader));
+            }
+            _ => wrapped.register(name, ty.clone(), value.clone()),
+        }
+    }
+    wrapped
+}
+
+fn build(catalog: &SchemaCatalog, query: &str) -> Option<Built> {
+    let ast = nql::syntax::parser::parse(query).ok()?;
+    let functions = nql::stdlib::function_catalog();
+    let types = nql::stdlib::types::type_catalog();
+    Builder::new(catalog, &functions, &types).build(&ast).ok()
+}
+
+fn batched(catalog: &SchemaCatalog, built: &Built) -> (&'static str, String, bool) {
+    let rows = RowBatches::new(Executor::new(catalog), &built.plan, built.root);
+    let streams = rows.streams();
+    let mut all = Vec::new();
+    for batch in rows {
+        match batch {
+            Ok(batch) => all.extend(batch),
+            Err(error) => return ("execution error", error.0, streams),
+        }
+    }
+    let ty = built.plan.ty(built.root);
+    let value = match ty.kind {
+        Kind::List(_) => Value::List(all),
+        _ => all.pop().expect("one value"),
+    };
+    ("result", format_result_json(&value, ty), streams)
+}
+
+#[test]
+fn pushed_down_and_streamed_runs_give_the_whole_result() {
+    let catalogs = nql::stdlib::corpus::load_catalogs(CORPUS);
+    let (mut compared, mut streamed, mut rewritten) = (0, 0, 0);
+    let mut differences = Vec::new();
+    for (name, query) in corpus_queries() {
+        let catalog = &catalogs[&name];
+        let Some(built) = build(catalog, &query) else {
+            continue;
+        };
+        let expected = describe_result(&built.plan, built.root, catalog);
+        for mode in MODES {
+            let log = Log::default();
+            let sources = wrapped(catalog, mode, &log);
+            for pushed in [false, true] {
+                let mut built = build(&sources, &query).expect("builds as before");
+                if pushed {
+                    push_down(&mut built.plan, built.root, &sources);
+                }
+                let explain = format_lqp_in(
+                    &built.plan,
+                    built.root,
+                    &mut TypeFormatter::new(),
+                    Some(&sources),
+                );
+                rewritten += usize::from(explain.contains(" ["));
+                let whole = describe_result(&built.plan, built.root, &sources);
+                let (kind, text, streams) = batched(&sources, &built);
+                streamed += usize::from(streams);
+                compared += 1;
+                // Where a run fails, batches may meet another error first.
+                // Batches give a list that is null as one of no rows.
+                let text = match (expected.1.as_str(), text.as_str()) {
+                    ("null", "[]") => "null".to_string(),
+                    _ => text,
+                };
+                let batches_agree = match expected.0 {
+                    "result" => (kind, &text) == (expected.0, &expected.1),
+                    _ => kind == expected.0,
+                };
+                if whole != expected || !batches_agree {
+                    differences.push(format!(
+                        "{query} on {name} {mode:?} pushed={pushed}\n{explain}\
+                         expected {expected:?}\nwhole {whole:?}\nbatches {kind} {text}"
+                    ));
+                }
+            }
+        }
+    }
+    println!("compared {compared}, streamed {streamed}, with a request {rewritten}");
+    assert!(
+        differences.is_empty(),
+        "{} differ:\n{}",
+        differences.len(),
+        differences[..differences.len().min(8)].join("\n\n")
+    );
+    assert!(streamed > 500 && rewritten > 200);
+}

@@ -202,7 +202,17 @@ fn common_of_alike(types: &[&NqlType], origin: Minted) -> NqlType {
                     }
                 })
                 .collect();
-            Kind::Struct(StructType::new(fields))
+            // A record's name and links stay where every side has the same.
+            let mut common = StructType::new(fields);
+            let same_record = types.iter().all(|t| match &t.kind {
+                Kind::Struct(s) => first.shares_links(s),
+                other => panic!("alike types, {other:?} among structs"),
+            });
+            if same_record {
+                common.name = first.name.clone();
+                common.links = first.links.clone();
+            }
+            Kind::Struct(common)
         }
         primitive => primitive.clone(),
     };

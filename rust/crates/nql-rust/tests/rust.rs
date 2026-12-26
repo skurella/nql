@@ -345,6 +345,6 @@ fn the_package_declares_its_types() {
         "rust.i64"
     );
     assert!(!package.manifest().reads);
-    assert!(package.open(Options::new()).is_err());
+    assert!(package.open(Options::new(), &Context::none()).is_err());
     let _ = SystemTime::nql_type();
 }

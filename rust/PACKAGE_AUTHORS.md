@@ -7,9 +7,12 @@ How the packages in `rust/crates/nql-*` are written. The design is
 - A crate `nql-<name>` with a public `package()` that gives an `impl Package`, and
   `use nql::package::prelude::*`. It depends on `nql` with a path and on as few
   other crates as it can.
-- `open` reads what the type needs and no more. A `Reader` is `Send + Sync`, gives
-  its rows in batches of about `BATCH_ROWS`, and checks `run.is_cancelled()`
-  between them.
+- `open` reads what the type needs and no more; a type written in an option is read
+  with `context.parse_type`. A `Reader` is `Send + Sync`, gives its rows in batches
+  of about `BATCH_ROWS`, checks `run.is_cancelled()` between them, and ends a
+  cancelled read with `Err(PackageError::cancelled())`.
+- A relational reader matches keys to its rows by `value::ValueKey::matching`; a
+  writer of a file writes it through `AtomicFile`.
 - A struct's `Value::Struct` holds the stored fields in the type's order, and
   nothing for its links.
 - A value's type comes from the source: a package's own primitive types,

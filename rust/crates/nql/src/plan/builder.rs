@@ -46,6 +46,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::error::{ErrorKind, NqlError};
+use crate::package::{LinkDef, Request};
 use crate::plan::arguments::call_parameters;
 use crate::plan::catalog::{Conversion, SchemaCatalog, TypeCatalog};
 use crate::plan::dynamic::{dynamic_type, is_dynamic};
@@ -53,7 +54,7 @@ use crate::plan::functions::{
     Argument, Call, Default as ParameterDefault, Function, FunctionCatalog, Parameter, PassedBy,
     ScalarFunction,
 };
-use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::plan::node::{link_read_type, NodeId, NodeKind, Plan};
 use crate::plan::ops::Operation;
 use crate::plan::scope::{
     bound_name, innermost_bound_frame, innermost_bound_name, resolve, BoundNameFrame, Context,
@@ -76,6 +77,8 @@ use crate::types::ty::{
     strip, struct_element, wrap, NqlType,
 };
 use crate::types::value::{LiteralForm, TypeKind, TypeValue, Value};
+
+mod names;
 
 fn is_int(p: &PrimitiveType) -> bool {
     matches!(p.domain(), Domain::Integer { .. })
@@ -170,12 +173,15 @@ pub struct Builder<'a> {
     /// producer and field (`field_access`). An early optimization, for more
     /// concise unoptimized plans; correctness does not need it.
     field_accesses: HashMap<(NodeId, String), NodeId>,
-    /// The catalog entry the query reads as its document.
-    document: Option<String>,
     /// Whether each bracket tried so far is an index, so that a bracket
     /// built again inside a trial (`is_index`) is not tried again: nested
     /// brackets would take exponential time.
     indexes: HashMap<AstId, bool>,
+    /// The scan of the input, and the node of each named query built so far:
+    /// one per query, so that its rows are the same wherever it is named.
+    input_scan: Option<NodeId>,
+    queries: HashMap<String, NodeId>,
+    expanding: Vec<String>,
 }
 
 impl<'a> Builder<'a> {
@@ -192,36 +198,11 @@ impl<'a> Builder<'a> {
             built: HashMap::new(),
             spans: Vec::new(),
             field_accesses: HashMap::new(),
-            document: None,
             indexes: HashMap::new(),
+            input_scan: None,
+            queries: HashMap::new(),
+            expanding: Vec::new(),
         }
-    }
-
-    /// Binds the catalog entry `name` to `it` at the root of the query; where
-    /// it is one `dynamic` value, a name nothing else has is a field of it.
-    pub fn with_document(mut self, name: &str) -> Builder<'a> {
-        self.document = Some(name.to_string());
-        self
-    }
-
-    fn root_scope(&mut self) -> Scope {
-        let root = Scope::root();
-        let Some(name) = self.document.clone() else {
-            return root;
-        };
-        let output_type = self
-            .catalog
-            .get_type(&name)
-            .expect("the document is a catalog entry")
-            .clone();
-        let one_dynamic = list_depth(&output_type) == 0 && is_dynamic(&output_type);
-        let scan = self.add_node(NodeKind::Scan { key: name }, output_type);
-        let mut frames = Vec::new();
-        if one_dynamic {
-            frames.push(Frame::Input(InputFrame { input: scan }));
-        }
-        frames.push(Frame::BoundName(BoundNameFrame::it(scan)));
-        root.push(&self.plan, frames)
     }
 
     /// Builds the plan of `node`.
@@ -354,6 +335,9 @@ impl<'a> Builder<'a> {
     /// `.f` is `it.f`. The dot gives no other names, so a step sees only the
     /// names of the element it is applied to.
     fn visit_dot(&mut self, node: &ast::Dot, scope: &Scope) -> Result<NodeId, NqlError> {
+        if let Some(named) = self.visit_package_type(node, scope)? {
+            return Ok(named);
+        }
         let source = self.visit(&node.source, scope)?;
         let context_depth = scope.context().cardinality().len();
         let is_list = list_depth(self.ty(source)) > context_depth;
@@ -553,7 +537,7 @@ impl<'a> Builder<'a> {
                 node.span,
             ));
         };
-        if !obj_struct.has_field(&node.name) {
+        if !obj_struct.has_field(&node.name) && obj_struct.link(&node.name).is_none() {
             return Err(annotation_error(
                 format!("no field {}", py_repr_str(&node.name)),
                 node.span,
@@ -577,17 +561,39 @@ impl<'a> Builder<'a> {
         }
         let producer_type = self.ty(producer);
         let producer_struct = struct_element(producer_type);
-        let output_type =
-            effective_field_type(&producer_struct.get_field(field_name).ty, producer_type);
-        let access = self.add_node(
-            NodeKind::FieldAccess {
-                producer,
-                field_name: field_name.to_string(),
-            },
-            output_type,
-        );
+        // A stored field first, then a link.
+        let access = match producer_struct.field(field_name) {
+            Some(field) => {
+                let output_type = effective_field_type(&field.ty, producer_type);
+                self.add_node(
+                    NodeKind::FieldAccess {
+                        producer,
+                        field_name: field_name.to_string(),
+                    },
+                    output_type,
+                )
+            }
+            None => {
+                let link = producer_struct
+                    .link(field_name)
+                    .unwrap_or_else(|| panic!("no field {field_name:?}"));
+                self.link_read(producer, link)
+            }
+        };
         self.field_accesses.insert(key, access);
         access
+    }
+
+    fn link_read(&mut self, producer: NodeId, link: Arc<LinkDef>) -> NodeId {
+        let output_type = link_read_type(&link, self.ty(producer));
+        self.add_node(
+            NodeKind::Link {
+                producer,
+                link,
+                request: Request::default(),
+            },
+            output_type,
+        )
     }
 
     /// `left op right`: a call of the scalar function the catalog has for the
@@ -744,10 +750,18 @@ impl<'a> Builder<'a> {
         // The fallback, one value per row of `K`, lifted to each value
         // resolved.
         let fallback = self.lift_operand(fallback, value, node.fallback.span());
-        let element = NqlType::new(
-            element_kind(self.ty(fallback)).clone(),
-            element_of(&fallback_type).optional,
-        );
+        let mut kind = element_kind(self.ty(fallback)).clone();
+        // Links stay only where both sides are the same record.
+        if let Kind::Struct(s) = &mut kind {
+            let shared = element_kind(&value_type)
+                .as_struct()
+                .is_some_and(|other| s.shares_links(other));
+            if !shared {
+                s.name = None;
+                s.links = None;
+            }
+        }
+        let element = NqlType::new(kind, element_of(&fallback_type).optional);
         let output_type = wrap(element, &cardinality_of(&value_type));
         Ok(self.add_node(NodeKind::Coalesce { value, fallback }, output_type))
     }
@@ -971,14 +985,10 @@ impl<'a> Builder<'a> {
             } => self.field_access(producer, &field_name),
             Resolution::Node(node) => node,
             Resolution::Type(primitive) => self.type_literal(&primitive),
-            Resolution::Table(name) => {
-                let output_type = self
-                    .catalog
-                    .get_type(&name)
-                    .expect("a resolved catalog name has a type")
-                    .clone();
-                self.add_node(NodeKind::Scan { key: name }, output_type)
-            }
+            Resolution::Table(name) => match self.catalog.get_query(&name) {
+                Some(query) => self.named_query(&name, query.clone(), node.span)?,
+                None => self.scan(&name),
+            },
         };
         assert!(zip_depth <= scope.context().cardinality().len());
         assert!(zip_depth <= list_depth(self.ty(stored)));

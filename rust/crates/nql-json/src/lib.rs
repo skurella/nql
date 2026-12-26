@@ -14,17 +14,12 @@ use serde::Deserialize;
 
 pub use write::{to_json, Style};
 
-/// How the session reads a type written in NQL, for the `type` option.
-pub type ParseType = fn(&str) -> Result<NqlType>;
-
 pub fn package() -> Json {
-    Json::default()
+    Json
 }
 
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Json {
-    pub parse_type: Option<ParseType>,
-}
+pub struct Json;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -57,12 +52,6 @@ pub(crate) fn location(location: Option<String>, path: Option<String>) -> Result
 }
 
 impl Json {
-    pub fn with_type_parser(parse_type: ParseType) -> Json {
-        Json {
-            parse_type: Some(parse_type),
-        }
-    }
-
     /// Opens what `input` gives in place of a file, as standard input is: it can
     /// be read once, unless it is one document.
     pub fn open_stream(
@@ -70,12 +59,17 @@ impl Json {
         name: &str,
         input: impl Read + Send + 'static,
         options: Options,
+        context: &Context,
     ) -> Result<Source> {
         let options: ReadOptions = options.parse()?;
         if location(options.location.clone(), options.path.clone())?.is_some() {
             return Err(PackageError::new("options: a stream has no location"));
         }
-        read::open(self, input::Input::stream(name, Box::new(input)), options)
+        read::open(
+            context,
+            input::Input::stream(name, Box::new(input)),
+            options,
+        )
     }
 }
 
@@ -110,7 +104,11 @@ impl Package for Json {
             .writes()
     }
 
-    fn open(&self, options: Options) -> Result<Source> {
+    fn recognizes(&self, location: &str) -> bool {
+        location == "-"
+    }
+
+    fn open(&self, options: Options, context: &Context) -> Result<Source> {
         let options: ReadOptions = options.parse()?;
         let Some(place) = location(options.location.clone(), options.path.clone())? else {
             return Err(PackageError::new("options: no 'location'"));
@@ -119,7 +117,7 @@ impl Package for Json {
             "-" => input::Input::stream("standard input", Box::new(std::io::stdin())),
             path => input::Input::file(path),
         };
-        read::open(self, input, options)
+        read::open(context, input, options)
     }
 
     fn create(&self, options: Options) -> Result<Box<dyn Writer>> {

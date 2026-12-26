@@ -1,12 +1,15 @@
 //! The LQP: nodes in a vector, and the checks each node makes on
 //! construction (docs/implementation/lqp.md). Port of `planner/lqp/__init__.py`.
 
+use std::sync::Arc;
+
+use crate::package::{LinkDef, Request};
 use crate::plan::catalog::Conversion;
 use crate::plan::dynamic::DynamicNode;
 use crate::plan::functions::{AggregateSignature, ScalarSignature};
 use crate::plan::ops::{check_apply, Operation};
 use crate::plan::slots::slots;
-use crate::types::alignments::{alignments_of, first_lists};
+use crate::types::alignments::{alignments_of, first_lists, with_fresh_first_lists};
 use crate::types::cardinality::{
     has_alignment, prefix, same_alignment, same_axis, same_cardinality, same_cardinality_with,
     suffix, Axis, Minted,
@@ -15,7 +18,7 @@ use crate::types::element::{Kind, StructType};
 use crate::types::ty::{
     cardinality_of, common_type, effective_field_type, element_kind, element_of, is_optional_at,
     list_depth, optional_at, relative_field_type, same_kind, same_type, same_type_with, strip,
-    NqlType,
+    struct_element, NqlType,
 };
 use crate::types::value::Value;
 
@@ -94,8 +97,16 @@ pub enum NodeKind {
     /// Concatenates every axis of `input` past the enclosing context `K`
     /// into one list, once per row of `K`.
     Flatten { input: NodeId },
-    /// A named catalog lookup; the value is resolved at execution time.
-    Scan { key: String },
+    /// A named catalog lookup: the source is read when the plan runs, as
+    /// `request` says (empty: whole).
+    Scan { key: String, request: Request },
+    /// The read of a link of each of `producer`'s structs. With an
+    /// aggregate in `request`, one value per struct in place of its rows.
+    Link {
+        producer: NodeId,
+        link: Arc<LinkDef>,
+        request: Request,
+    },
     /// A call of a scalar function, such as `left + right` or `-operand`,
     /// through the signature the builder chose: the arguments' element types
     /// are its parameters, and the output's element type is its result.
@@ -271,6 +282,11 @@ fn check_node(plan: &Plan, kind: &NodeKind, output_type: &NqlType) {
         NodeKind::GroupBy { input, key } => check_group_by(plan, output_type, *input, *key),
         NodeKind::Flatten { input } => check_flatten(plan, output_type, *input),
         NodeKind::Scan { .. } => {}
+        NodeKind::Link {
+            producer,
+            link,
+            request,
+        } => check_link(plan, output_type, *producer, link, request),
         NodeKind::Function {
             signature,
             arguments,
@@ -441,6 +457,52 @@ fn check_list_literal(plan: &Plan, output_type: &NqlType, elements: &[NodeId], d
                 "ListLiteralNode does not mint a fresh alignment"
             );
         }
+    }
+}
+
+/// The type of the read of `link` from each struct of `producer_type`: the
+/// link's type under `producer_type`'s list levels, with fresh alignments for
+/// its own first lists. A to-one link whose key may be null is optional.
+pub fn link_read_type(link: &LinkDef, producer_type: &NqlType) -> NqlType {
+    let producer_struct = struct_element(producer_type);
+    let mut read = with_fresh_first_lists(&link.ty, Minted::Rows);
+    if !matches!(read.kind, Kind::List(_)) {
+        let optional_key = link
+            .on
+            .iter()
+            .any(|on| producer_struct.get_field(on).ty.optional);
+        read.optional = read.optional || optional_key;
+    }
+    effective_field_type(&read, producer_type)
+}
+
+fn check_link(
+    plan: &Plan,
+    output_type: &NqlType,
+    producer: NodeId,
+    link: &LinkDef,
+    request: &Request,
+) {
+    let producer_type = plan.ty(producer);
+    let producer_cardinality = cardinality_of(producer_type);
+    assert!(
+        same_cardinality(
+            prefix(&cardinality_of(output_type), producer_cardinality.len()),
+            &producer_cardinality
+        ),
+        "LinkNode output does not start with its producer's cardinality"
+    );
+    if request.aggregate.is_none() {
+        assert!(
+            same_type_with(
+                output_type,
+                &link_read_type(link, producer_type),
+                false,
+                true
+            ),
+            "LinkNode output is not the type of link {:?}",
+            link.name
+        );
     }
 }
 

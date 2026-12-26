@@ -303,13 +303,17 @@ fn unreachable_nodes_are_not_evaluated() {
     let catalog = t_catalog();
     let mut plan = Plan::new();
     let xs = plan.add(
-        NodeKind::Scan { key: "xs".into() },
+        NodeKind::Scan {
+            key: "xs".into(),
+            request: Default::default(),
+        },
         catalog.get_type("xs").unwrap().clone(),
     );
     // A scan of a name the catalog lacks, never read.
     plan.add(
         NodeKind::Scan {
             key: "missing".into(),
+            request: Default::default(),
         },
         scalar("int"),
     );
@@ -328,6 +332,7 @@ fn a_known_node_is_not_executed() {
     let missing = plan.add(
         NodeKind::Scan {
             key: "missing".into(),
+            request: Default::default(),
         },
         scalar("int"),
     );
