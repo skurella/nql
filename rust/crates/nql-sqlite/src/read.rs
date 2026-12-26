@@ -10,7 +10,7 @@ use nql::types::decimal::Decimal;
 use nql::types::time::{parse_date, Timestamp};
 use nql::types::value::format_float;
 use nql_sql::{
-    Column, Connection, Dialect, ForeignKey, Parameter, Rows, Schema, SqlColumn, SqlKind,
+    quote, Column, Connection, Dialect, ForeignKey, Parameter, Rows, Schema, SqlColumn, SqlKind,
     Statement, Table,
 };
 use rusqlite::types::{Value as SqlValue, ValueRef};
@@ -140,6 +140,17 @@ fn table(connection: &rusqlite::Connection, info: &Info, utf8: bool) -> rusqlite
         [&info.name],
         |row| row.get(0),
     )?;
+    // The primary key, and the rowid: the order where there is no key, and
+    // between the rows whose key is null, which SQLite allows.
+    let row_order = (!info.view).then(|| {
+        let mut terms: Vec<String> = primary_key.iter().map(|c| quote(c)).collect();
+        if !info.without_rowid {
+            let taken = |alias: &str| rows.iter().any(|r| r.0.eq_ignore_ascii_case(alias));
+            let alias = ["_rowid_", "rowid", "oid"].into_iter().find(|a| !taken(a));
+            terms.extend(alias.map(str::to_string));
+        }
+        terms
+    });
     let columns = rows
         .into_iter()
         .map(|(name, declared, not_null, pk)| {
@@ -193,6 +204,7 @@ fn table(connection: &rusqlite::Connection, info: &Info, utf8: bool) -> rusqlite
         view: info.view,
         columns,
         primary_key,
+        row_order,
         foreign_keys: foreign_keys.into_iter().map(|k| k.1).collect(),
     })
 }

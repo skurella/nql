@@ -36,6 +36,7 @@ impl TestDatabase {
         Client::connect(&self.url, NoTls).unwrap()
     }
 
+    #[allow(dead_code)] // not every test reads a source
     pub fn open(&self) -> Source {
         nql_postgres::package()
             .open(Options::at(&self.url), &Context::none())
@@ -52,6 +53,7 @@ impl Drop for TestDatabase {
     }
 }
 
+#[allow(dead_code)] // not every test reads a table
 pub fn table(database: &Source, name: &str) -> Source {
     let record = database.ty.kind.as_struct().unwrap();
     let link = record.link(name).unwrap_or_else(|| panic!("no {name}"));

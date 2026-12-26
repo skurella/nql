@@ -276,6 +276,13 @@ impl Query<'_> {
     /// parameters.
     fn build(&self, keys: &[(usize, &Vec<Value>)]) -> Option<(Statement, usize)> {
         let request = self.request;
+        // Whether the order of the rows shows: in the result, or in which of
+        // them a limit takes.
+        let ordered = request.aggregate.is_none() || request.limit.is_some();
+        let row_order = self.table.row_order.as_deref();
+        if ordered && row_order.is_none() && !request.is_empty() {
+            return None;
+        }
         let mut builder = Builder::new(self.table, self.dialect);
         let keyed = !request.by.is_empty();
         let mut with = String::new();
@@ -372,9 +379,8 @@ impl Query<'_> {
             let all = conditions.join(" AND ");
             conditions = vec![format!("(({all}) OR {})", wrong.join(" OR "))];
         }
-        // The order of the rows themselves, or which rows a limit takes. Where
-        // it is neither it is checked, and left out with its parameters.
-        let ordered = request.aggregate.is_none() || request.limit.is_some();
+        // Where the order does not show it is checked, and left out with its
+        // parameters.
         let bound = builder.parameters.len();
         let mut order = Vec::new();
         for (expression, direction) in &request.order {
@@ -389,7 +395,10 @@ impl Query<'_> {
             };
             order.push(format!("{} {direction}", sql.order?));
         }
-        if !ordered {
+        if ordered {
+            let terms = row_order.into_iter().flatten();
+            order.extend(terms.map(|term| format!("t.{term}")));
+        } else {
             builder.parameters.truncate(bound);
             order.clear();
         }

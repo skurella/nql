@@ -19,6 +19,12 @@ pub struct Table {
     pub view: bool,
     pub columns: Vec<Column>,
     pub primary_key: Vec<String>,
+    /// The expressions, quoted, that order the rows where no order is asked
+    /// for, and among the rows an order ties: the primary key, or what the
+    /// database numbers rows by. None where nothing does, as for a view: then
+    /// no read of its rows but a whole one is pushed, as another might give
+    /// them in another order.
+    pub row_order: Option<Vec<String>>,
     pub foreign_keys: Vec<ForeignKey>,
 }
 

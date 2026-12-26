@@ -7,7 +7,7 @@ use nql::package::prelude::*;
 use nql::package::BATCH_ROWS;
 use nql::types::ty::NqlType;
 use nql_sql::{
-    Column, Connection, Dialect, ForeignKey, Parameter, Rows, Schema, SqlColumn, SqlKind,
+    quote, Column, Connection, Dialect, ForeignKey, Parameter, Rows, Schema, SqlColumn, SqlKind,
     Statement, Table,
 };
 use postgres::fallible_iterator::FallibleIterator;
@@ -543,6 +543,10 @@ fn tables(client: &mut Client, schema: &str) -> std::result::Result<Vec<Table>, 
                 view: matches!(kind, b'v' | b'm'),
                 columns: Vec::new(),
                 primary_key: Vec::new(),
+                // Where the rows lie, which a table without a key is read by;
+                // a partition is a table of its own. A primary key replaces it.
+                row_order: matches!(kind, b'r' | b'p' | b'm')
+                    .then(|| vec!["tableoid".to_string(), "ctid".to_string()]),
                 foreign_keys: Vec::new(),
             });
         }
@@ -585,6 +589,7 @@ fn tables(client: &mut Client, schema: &str) -> std::result::Result<Vec<Table>, 
         };
         if row.get::<_, i8>(0) as u8 == b'p' {
             table.primary_key = row.get(3);
+            table.row_order = Some(table.primary_key.iter().map(|c| quote(c)).collect());
         } else if let Some(referenced) = row.get::<_, Option<String>>(2) {
             // A key into another schema finds no table here.
             table.foreign_keys.push(ForeignKey {
