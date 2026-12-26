@@ -247,6 +247,10 @@ impl Rule for Range {
         &self.inputs
     }
 
+    fn chooses(&self) -> Vec<NodeId> {
+        self.inputs[1..].to_vec()
+    }
+
     fn rows_of(&self) -> &[usize] {
         &[0, 1]
     }

@@ -99,6 +99,10 @@ impl Rule for Filter {
         &self.inputs
     }
 
+    fn chooses(&self) -> Vec<NodeId> {
+        vec![self.inputs[1]]
+    }
+
     fn rows_of(&self) -> &[usize] {
         &[0, 1]
     }

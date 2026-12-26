@@ -383,6 +383,11 @@ impl Rule for Slice {
         &self.inputs
     }
 
+    /// The bounds.
+    fn chooses(&self) -> Vec<NodeId> {
+        self.inputs[1..].to_vec()
+    }
+
     fn rows_of(&self) -> &[usize] {
         &[0]
     }
@@ -566,6 +571,11 @@ impl Rule for Pick {
 
     fn inputs(&self) -> &[NodeId] {
         &self.inputs
+    }
+
+    /// The bounds.
+    fn chooses(&self) -> Vec<NodeId> {
+        self.inputs[1..].to_vec()
     }
 
     fn rows_of(&self) -> &[usize] {
