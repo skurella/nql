@@ -75,14 +75,11 @@ where a float is needed. For the rest there are [casts](casts.md).
 $ nq '[1, 2, 3].(it * 10)'
 [10, 20, 30]
 $ nq '[1, 2.5]'
-error: the list literal's elements have different types
-
-1 | [1, 2.5]
-  | ^^^^^^^^
+[1.0, 2.5]
 ```
 
-The elements of a list have one type. A list literal does not convert them for you, and `[]`
-has no element type, so it cannot be written.
+The elements of a list have one type: here both are floats. `[]` has no element type, so it
+cannot be written.
 
 A list of one element is still a list. `count([7])` is 1, and `[7]` never stands for `7`.
 To take the element out, index it: `xs[0]` (see [Filters and indexing](filters.md)).
@@ -94,8 +91,8 @@ A file of rows, a database table and `commits` are all lists of structs.
 ```console
 $ nq 'products[:2]' shop.db
 [
-  {"id": 1, "name": "Espresso beans 1kg", "category": "coffee", "price": 18.5},
-  {"id": 2, "name": "Filter beans 1kg", "category": "coffee", "price": 16}
+  {"id": 1, "name": "Espresso beans 1kg", "category": "coffee", "price": 18.50},
+  {"id": 2, "name": "Filter beans 1kg", "category": "coffee", "price": 16.00}
 ]
 ```
 
@@ -121,7 +118,7 @@ products
   id             integer
   name           text
   category       text
-  price          numeric
+  price          numeric(8,2)
   order_items  → list(order_items)
 $ nq schema sales.csv
 it, sales: list(sales)

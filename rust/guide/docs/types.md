@@ -14,7 +14,7 @@ together:
 
 ```console
 $ nq 'sum(sales.units) * s.products[0].price' sales.parquet s=shop.db
-10341.5
+10341.50
 ```
 
 That is an `arrow.int64` times a `sqlite.numeric`.
@@ -87,7 +87,7 @@ If none does, you cast.
 
 ```console
 $ nq 'products[0].price * 1.5::float' shop.db
-error: sqlite.numeric and float have no common type; cast one of them
+error: sqlite.numeric(8,2) and float have no common type; cast one of them
 
 1 | products[0].price * 1.5::float
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -107,7 +107,7 @@ type holds it, so no cast is needed:
 $ nq 'products[price > 10].name' shop.db
 ["Espresso beans 1kg", "Filter beans 1kg", "Moka pot", "Hand grinder"]
 $ nq 'products[0].price * 0.9' shop.db
-16.65
+16.650
 ```
 
 The same makes a text a date or an enum, and catches a typo:

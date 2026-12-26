@@ -82,7 +82,7 @@ it, commits: list(commits)
 
 commits
   short      utf8
-  author     {name: utf8, email: utf8, time: timestamp(ns,UTC)}
+  author     {name: utf8, email: utf8, time: timestamp(us,UTC)}
   parents    list(utf8)
 ```
 
