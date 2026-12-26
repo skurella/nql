@@ -1,15 +1,17 @@
 //! Reading a file: its schema, its values and what is pushed to it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::sync_channel;
 use std::sync::Mutex;
 
 use nql::package::prelude::*;
+use nql::package::BATCH_ROWS;
 use nql::types::decimal::Decimal;
 use nql::types::time::{parse_date, Timestamp};
 use nql::types::value::format_float;
 use nql_sql::{
-    Column, Connection, Dialect, ForeignKey, Parameter, Schema, SqlColumn, SqlKind, Statement,
-    Table,
+    Column, Connection, Dialect, ForeignKey, Parameter, Rows, Schema, SqlColumn, SqlKind,
+    Statement, Table,
 };
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use rusqlite::{params_from_iter, OpenFlags};
@@ -18,9 +20,7 @@ use crate::types::ColumnType;
 
 pub fn open(path: &Path) -> Result<Source> {
     let doing = |e: rusqlite::Error| PackageError(format!("opening {}: {e}", path.display()));
-    // Read-only: a missing file is an error, and nothing is ever changed.
-    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let connection = rusqlite::Connection::open_with_flags(path, flags).map_err(doing)?;
+    let connection = read_only(path).map_err(doing)?;
     let utf8 = pragma(&connection, "encoding").map_err(doing)? == "UTF-8";
     // In WAL mode a long read transaction blocks no writer.
     let snapshots = pragma(&connection, "journal_mode").map_err(doing)? == "wal";
@@ -34,7 +34,7 @@ pub fn open(path: &Path) -> Result<Source> {
             connection,
             run: None,
         }),
-        dialect: Dialect::Sqlite,
+        path: path.to_path_buf(),
         snapshots,
     };
     Ok(nql_sql::database(name, schema, database))
@@ -338,7 +338,7 @@ fn utf8(bytes: &[u8]) -> Option<&str> {
 
 struct Sqlite {
     state: Mutex<State>,
-    dialect: Dialect,
+    path: PathBuf,
     snapshots: bool,
 }
 
@@ -351,7 +351,7 @@ struct State {
 
 impl Connection for Sqlite {
     fn dialect(&self) -> Dialect {
-        self.dialect
+        Dialect::Sqlite
     }
 
     fn fetch(&self, statement: &Statement, run: &Run) -> Result<Vec<Vec<Value>>> {
@@ -364,37 +364,122 @@ impl Connection for Sqlite {
             state.connection.execute_batch("BEGIN").map_err(error)?;
             state.run = Some(run.clone());
         }
-        let parameters = statement.parameters.iter().map(|p| match p {
-            Parameter::One(value) => parameter(value),
-            Parameter::Many(_) => unreachable!("SQLite binds one value at a time"),
-        });
-        let mut prepared = state
-            .connection
-            .prepare_cached(&statement.sql)
-            .map_err(error)?;
-        let mut found = prepared
-            .query(params_from_iter(parameters))
-            .map_err(error)?;
-        let types: Vec<&PrimitiveType> = statement
-            .columns
-            .iter()
-            .map(|ty| ty.kind.as_primitive().expect("columns are scalar"))
-            .collect();
         let mut rows = Vec::new();
-        while let Some(row) = found.next().map_err(error)? {
-            if rows.len() % nql::package::BATCH_ROWS == 0 && run.is_cancelled() {
-                return Err(PackageError::new("cancelled"));
-            }
-            let values = types
-                .iter()
-                .enumerate()
-                .map(|(i, ty)| Ok(value(row.get_ref(i)?, ty)))
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .map_err(error)?;
-            rows.push(values);
-        }
+        step(&state.connection, statement, run, |row| {
+            rows.push(row);
+            Ok(())
+        })?;
         Ok(rows)
     }
+
+    /// Steps through the rows on a thread with a connection of its own, which
+    /// holds its read lock until the last row, so that nothing is written in
+    /// between. In WAL mode a writer does not wait for that lock, and only the
+    /// run's one transaction gives one snapshot: the rows are read at once.
+    fn stream(&self, statement: Statement, run: &Run) -> Result<Rows> {
+        if self.snapshots {
+            let mut rows = self.fetch(&statement, run)?.into_iter();
+            return Ok(Box::new(std::iter::from_fn(move || {
+                let chunk: Vec<Vec<Value>> = rows.by_ref().take(BATCH_ROWS).collect();
+                (!chunk.is_empty()).then_some(Ok(chunk))
+            })));
+        }
+        let connection = read_only(&self.path).map_err(|e| PackageError(e.to_string()))?;
+        // One chunk waits while the next is read.
+        let (sender, receiver) = sync_channel(1);
+        let run = run.clone();
+        std::thread::spawn(move || {
+            let gone = || PackageError::new("nobody reads the rows");
+            let send = |message| sender.send(message).map_err(|_| gone());
+            let mut chunk = Vec::new();
+            let stepped = step(&connection, &statement, &run, |row| {
+                chunk.push(row);
+                if chunk.len() == BATCH_ROWS {
+                    send(Message::Chunk(std::mem::take(&mut chunk)))?;
+                }
+                Ok(())
+            });
+            let last = stepped.and_then(|()| match chunk.is_empty() {
+                true => Ok(()),
+                false => send(Message::Chunk(chunk)),
+            });
+            // Where this fails too, there is nobody to tell.
+            let _ = send(match last {
+                Ok(()) => Message::Done,
+                Err(error) => Message::Failed(error),
+            });
+        });
+        let mut done = false;
+        Ok(Box::new(std::iter::from_fn(move || {
+            if done {
+                return None;
+            }
+            match receiver.recv() {
+                Ok(Message::Chunk(chunk)) => return Some(Ok(chunk)),
+                Ok(Message::Done) => done = true,
+                Ok(Message::Failed(error)) => {
+                    done = true;
+                    return Some(Err(error));
+                }
+                // Not the end of the rows: the thread is gone without saying so.
+                Err(_) => {
+                    done = true;
+                    return Some(Err(PackageError::new("the reading thread failed")));
+                }
+            }
+            None
+        })))
+    }
+}
+
+enum Message {
+    Chunk(Vec<Vec<Value>>),
+    Done,
+    Failed(PackageError),
+}
+
+/// Gives each row of `statement` to `take`.
+fn step(
+    connection: &rusqlite::Connection,
+    statement: &Statement,
+    run: &Run,
+    mut take: impl FnMut(Vec<Value>) -> Result<()>,
+) -> Result<()> {
+    let error = |e: rusqlite::Error| PackageError(e.to_string());
+    let parameters = statement.parameters.iter().map(|p| match p {
+        Parameter::One(value) => parameter(value),
+        Parameter::Many(_) => unreachable!("SQLite binds one value at a time"),
+    });
+    let mut prepared = connection.prepare_cached(&statement.sql).map_err(error)?;
+    let mut found = prepared
+        .query(params_from_iter(parameters))
+        .map_err(error)?;
+    let types: Vec<&PrimitiveType> = statement
+        .columns
+        .iter()
+        .map(|ty| ty.kind.as_primitive().expect("columns are scalar"))
+        .collect();
+    let mut count = 0;
+    while let Some(row) = found.next().map_err(error)? {
+        if count % BATCH_ROWS == 0 && run.is_cancelled() {
+            return Err(PackageError::cancelled());
+        }
+        count += 1;
+        let values = types
+            .iter()
+            .enumerate()
+            .map(|(i, ty)| Ok(value(row.get_ref(i)?, ty)))
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(error)?;
+        take(values)?;
+    }
+    Ok(())
+}
+
+fn read_only(path: &Path) -> rusqlite::Result<rusqlite::Connection> {
+    // Read-only: a missing file is an error, and nothing is ever changed.
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    rusqlite::Connection::open_with_flags(path, flags)
 }
 
 fn parameter(value: &Value) -> SqlValue {

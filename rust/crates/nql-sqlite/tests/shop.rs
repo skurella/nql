@@ -61,7 +61,10 @@ fn shop() {
     );
     assert_eq!(
         links(&employees.ty),
-        ["manager: [\"manager_id\"]", "employees_by_manager: [\"id\"]"]
+        [
+            "manager: [\"manager_id\"]",
+            "employees_by_manager: [\"id\"]"
+        ]
     );
     for name in [
         "customers",
@@ -365,4 +368,53 @@ fn booleans_dates_and_datetimes() {
     );
     assert_eq!(message(3, 2), "a sqlite.date column holds the text 'soon'");
     assert!(message(3, 3).contains("'2024-02-30 10:00:00'"));
+}
+
+#[test]
+fn rows_stream_from_a_thread() {
+    let path = file(
+        "stream",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY);
+         WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+         INSERT INTO t SELECT i FROM n;",
+    );
+    let database = open(&path);
+    let t = table(&database, "t");
+    let read = |run: &Run| {
+        t.reader
+            .read(&[Vec::new()], &Request::default(), run)
+            .unwrap()
+    };
+    // Another read while one is halfway.
+    let mut first = read(&Run::new());
+    assert_eq!(first.next().unwrap().unwrap().len(), 4096);
+    assert_eq!(read(&Run::new()).collect_rows().unwrap().len(), 20_000);
+    let rest: usize = first.map(|batch| batch.unwrap().len()).sum();
+    assert_eq!(rest, 20_000 - 4096);
+
+    let mut half = read(&Run::new());
+    half.next();
+    drop(half);
+    let run = Run::new();
+    let mut cancelled = read(&run);
+    cancelled.next().unwrap().unwrap();
+    run.cancel();
+    assert_eq!(
+        cancelled.next().unwrap().unwrap_err(),
+        PackageError::cancelled()
+    );
+    assert!(cancelled.next().is_none());
+
+    // The file replaces its own table with a query of it.
+    let mut session = nql::session::Session::new().with(nql_sqlite::package());
+    let location = path.to_str().unwrap();
+    session
+        .open_location(None, location, Options::new())
+        .unwrap();
+    let options = Options::at(location)
+        .with("table", "t")
+        .with("mode", "replace");
+    let mut writer = nql_sqlite::package().create(options).unwrap();
+    let written = session.prepare("t").unwrap().write_to(writer.as_mut());
+    assert_eq!(written.unwrap().rows, 20_000);
 }

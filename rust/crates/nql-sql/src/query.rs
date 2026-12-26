@@ -184,6 +184,12 @@ impl Query<'_> {
             .collect()
     }
 
+    /// For each column of the table, whether a read of rows selects it.
+    pub(crate) fn shape(&self) -> Vec<bool> {
+        let columns = self.table.columns.iter();
+        columns.map(|c| self.request.uses(&c.name)).collect()
+    }
+
     /// One row of a statement's result, as the request gives it, with the
     /// index of its key.
     pub(crate) fn row(&self, row: Vec<Value>) -> (usize, Value) {

@@ -8,6 +8,9 @@ use nql::package::BATCH_ROWS;
 use crate::query::{compile, Dialect, Statement};
 use crate::schema::{link_names, Schema, Table};
 
+/// The rows of a statement as they arrive, some at a time.
+pub type Rows = Box<dyn Iterator<Item = Result<Vec<Vec<Value>>>> + Send>;
+
 /// An open database.
 pub trait Connection: Send + Sync {
     fn dialect(&self) -> Dialect;
@@ -16,6 +19,17 @@ pub trait Connection: Send + Sync {
     /// `statement.columns[i]`. All fetches of one `run` see one snapshot where
     /// the database can give one. Stops when the run is cancelled.
     fn fetch(&self, statement: &Statement, run: &Run) -> Result<Vec<Vec<Value>>>;
+
+    /// The rows of `fetch` in chunks of at most `BATCH_ROWS`, where the
+    /// database can give them without holding them all. Other statements are
+    /// run while these are read.
+    fn stream(&self, statement: Statement, run: &Run) -> Result<Rows> {
+        let mut rows = self.fetch(&statement, run)?.into_iter();
+        Ok(Box::new(std::iter::from_fn(move || {
+            let chunk: Vec<Vec<Value>> = rows.by_ref().take(BATCH_ROWS).collect();
+            (!chunk.is_empty()).then_some(Ok(chunk))
+        })))
+    }
 }
 
 /// The database as a struct named `name`, with a link for each table and view,
@@ -108,32 +122,50 @@ struct TableReader {
 
 impl Reader for TableReader {
     fn read(&self, keys: &[Key], request: &Request, run: &Run) -> Result<Batches> {
-        let doing = || format!("reading table '{}'", self.table.name);
+        let doing = format!("reading table '{}'", self.table.name);
         let connection = match &self.connection {
             Held::Owned(connection) => Some(connection.clone()),
             Held::Referred(connection) => connection.upgrade(),
         };
-        let connection = connection
-            .ok_or_else(|| PackageError::new("the database is closed").while_(doing()))?;
+        let connection =
+            connection.ok_or_else(|| PackageError::new("the database is closed").while_(&doing))?;
         let query = compile(&self.table, request, self.dialect).ok_or_else(|| {
-            PackageError::new("the request is not one the reader accepts").while_(doing())
+            PackageError::new("the request is not one the reader accepts").while_(&doing)
         })?;
+        if run.is_cancelled() {
+            return Err(PackageError::cancelled());
+        }
+        // Rows of no key, as they are: as many as the table has.
+        if request.by.is_empty() && request.aggregate.is_none() {
+            let statement = query.statements(keys).remove(0);
+            let rows = connection
+                .stream(statement, run)
+                .map_err(|e| e.while_(&doing))?;
+            let shape = query.shape();
+            return Ok(streamed(rows, shape, run.clone(), doing));
+        }
         let mut rows = Vec::new();
         for statement in query.statements(keys) {
             if run.is_cancelled() {
-                return Err(PackageError::new("cancelled").while_(doing()));
+                return Err(PackageError::cancelled());
             }
             let fetched = connection
                 .fetch(&statement, run)
-                .map_err(|e| e.while_(doing()))?;
+                .map_err(|e| e.while_(&doing))?;
             rows.extend(fetched.into_iter().map(|row| query.row(row)));
         }
         let keyed = !request.by.is_empty();
         let mut rows = rows.into_iter();
+        let run = run.clone();
+        let mut ended = false;
         Ok(Batches::new(std::iter::from_fn(move || {
             let batch: Vec<(usize, Value)> = rows.by_ref().take(BATCH_ROWS).collect();
-            if batch.is_empty() {
+            if ended || batch.is_empty() {
                 return None;
+            }
+            if run.is_cancelled() {
+                ended = true;
+                return Some(Err(PackageError::cancelled()));
             }
             Some(Ok(if keyed {
                 Batch::keyed(batch)
@@ -153,4 +185,35 @@ impl Reader for TableReader {
             None => format!("not accepted: {}", self.table.name),
         }
     }
+}
+
+/// The batches of rows that arrive: each row the struct of `shape`, which says
+/// which fields were selected. Ends after an error.
+fn streamed(mut rows: Rows, shape: Vec<bool>, run: Run, doing: String) -> Batches {
+    let mut ended = false;
+    Batches::new(std::iter::from_fn(move || {
+        if ended {
+            return None;
+        }
+        let chunk = if run.is_cancelled() {
+            Err(PackageError::cancelled())
+        } else {
+            match rows.next()? {
+                Err(error) if error != PackageError::cancelled() => Err(error.while_(&doing)),
+                chunk => chunk,
+            }
+        };
+        ended = chunk.is_err();
+        Some(chunk.map(|chunk| {
+            let structs = chunk.into_iter().map(|row| {
+                let mut values = row.into_iter();
+                let fields = shape.iter().map(|&selected| match selected {
+                    true => values.next().expect("a column"),
+                    false => Value::Null,
+                });
+                Value::Struct(fields.collect())
+            });
+            Batch::of_rows(structs.collect())
+        }))
+    }))
 }
