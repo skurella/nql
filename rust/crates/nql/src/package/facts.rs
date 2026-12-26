@@ -227,6 +227,12 @@ impl Facts {
                 ))
             }
         };
+        if row.kind.as_struct().is_none() {
+            return Err(PackageError::new(
+                "event_time and unique name fields: the source's rows have none; \
+                 give it a type",
+            ));
+        }
         let field = |fact: &str, name: &str| -> Result<(usize, NqlType)> {
             let found = row.kind.as_struct().and_then(|record| {
                 let index = record.field_index(name)?;

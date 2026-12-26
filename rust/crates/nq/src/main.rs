@@ -208,6 +208,10 @@ fn run(mut args: Args) -> Result<()> {
         return emit(&schema::type_text(prepared.ty(), color));
     }
     execute(&args, &workspace, &prepared, color)?;
+    // A followed query says it as it goes.
+    if !args.follow {
+        keep::SetAside::default().say(prepared.set_aside());
+    }
     if args.time {
         let ms = |d: Duration| d.as_secs_f64() * 1000.0;
         eprintln!(

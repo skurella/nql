@@ -6,7 +6,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use nql::change::{Change, Held};
-use nql::package::{Options, Package, PackageError, Replica, Rewritten, Run, Shape, Written};
+use nql::package::{
+    Counts, Options, Package, PackageError, Replica, Rewritten, Run, Shape, Written,
+};
 use nql::session::{Moved, Prepared};
 use nql::types::value::{Object, Value};
 
@@ -165,6 +167,39 @@ fn say(line: String) {
     let _ = writeln!(std::io::stderr(), "{line}");
 }
 
+/// Says on standard error what sources set aside, where that changed since
+/// `said`.
+#[derive(Default)]
+pub struct SetAside(Vec<(String, Counts)>);
+
+impl SetAside {
+    pub fn say(&mut self, now: Vec<(String, Counts)>) {
+        for (name, counts) in &now {
+            if self.0.iter().any(|(n, c)| n == name && c == counts) {
+                continue;
+            }
+            let rows = |n: u64| if n == 1 { "row" } else { "rows" };
+            let parts = [
+                (counts.late, "late"),
+                (counts.ahead, "ahead of the clock"),
+                (counts.copies, "seen before"),
+            ];
+            let parts: Vec<String> = parts
+                .iter()
+                .filter(|(count, _)| *count > 0)
+                .map(|&(count, why)| {
+                    let shown = counted(usize::try_from(count).unwrap_or(usize::MAX));
+                    format!("{shown} {} {why}", rows(count))
+                })
+                .collect();
+            if !parts.is_empty() {
+                say(format!("{name}: set aside {}", parts.join(", ")));
+            }
+        }
+        self.0 = now;
+    }
+}
+
 /// Keeps the result of `prepared` in `keeper` until its sources end or `run`
 /// is cancelled; with `once`, until they have caught up. A `view`'s name
 /// starts its lines, and says when it is up to date.
@@ -222,6 +257,7 @@ pub fn keep(
     keeper.begin(following.shape())?;
     let mut said = Said::default();
     let (mut started, mut told) = (false, false);
+    let mut aside = SetAside::default();
     loop {
         let moved = match following.next(WAIT) {
             Ok(moved) => moved,
@@ -241,6 +277,9 @@ pub fn keep(
             Some(None) => told = false,
             None => {}
         }
+        if moved.caught_up {
+            aside.say(prepared.set_aside());
+        }
         if keeper.take(&moved)? {
             following.stored();
         }
@@ -252,6 +291,7 @@ pub fn keep(
             break;
         }
     }
+    aside.say(prepared.set_aside());
     done(keeper)?;
     said.outcome()
 }
