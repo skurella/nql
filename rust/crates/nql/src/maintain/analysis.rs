@@ -46,9 +46,9 @@ pub(super) fn source_motion(
         Some(Moves::Anything) => return Motion::anything(ty),
         Some(only_come) => {
             let grows = only_come == Moves::Grows;
-            return match item {
-                Some(item) => rows(grows, !grows, false, Motion::still(item)),
-                None => Motion::still(ty),
+            return match &ty.kind {
+                Kind::List(list) => rows(grows, !grows, false, Motion::still(&list.item)),
+                _ => Motion::still(ty),
             };
         }
         None => reader.feed(),
@@ -140,7 +140,8 @@ pub(super) fn needs(
     needed
 }
 
-/// A group has its keys whether or not it keeps its members.
+/// A group lists its groups and has their keys whether or not it keeps their
+/// members.
 fn reads_group_key(plan: &Plan, node: NodeId) -> bool {
     let NodeKind::FieldAccess {
         producer,
