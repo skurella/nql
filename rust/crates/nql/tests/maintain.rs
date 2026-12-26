@@ -174,6 +174,18 @@ fn shop() -> SchemaCatalog {
 }
 
 const REVIEW: &[&str] = &[
+    // Comparisons with a value of the row, which the filter keeps in order.
+    "o[total < limit].id",
+    "o[limit <= total].{id, total}",
+    "o[total >= limit + 1][cid > 0].id",
+    "o[status > \"done\"].id",
+    "xs[it <= limit]",
+    "c.orders[total > limit].oid",
+    "c.{me: id, big: o[total > me].id}",
+    "c.{me: id, near: orders[oid < me * 5].{oid, total}}",
+    "o[10 // (cid - 1) > limit].id",
+    "o[total > 10 // (limit - 5)].id",
+    "count(o[total > max(xs)])",
     "c.{id, m: group(sort(orders, by: {k: desc(total)})[0].lines.{v: it}, by: {v})}",
     "o.{me: id, k: cid, sib: o[cid = k].id}",
     "c.{me: id, all: o}",

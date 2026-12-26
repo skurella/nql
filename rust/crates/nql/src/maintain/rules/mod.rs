@@ -84,6 +84,7 @@ mod literal;
 mod matched;
 mod ordered;
 mod projection;
+mod range;
 mod slice;
 mod sort;
 mod source;
@@ -388,7 +389,10 @@ pub(crate) fn rule_for(plan: &Plan, node: NodeId, reads: &Reads) -> Box<dyn Rule
         NodeKind::ListLiteral { .. } => Box::new(structs::ListLiteral::new(plan, node)),
         NodeKind::Projection { .. } => Box::new(projection::Projection::new(plan, node)),
         NodeKind::FieldAccess { .. } => Box::new(access::Access::new(plan, node)),
-        NodeKind::Filter { .. } => Box::new(filter::Filter::new(plan, node)),
+        NodeKind::Filter { .. } => match range::Range::new(plan, node) {
+            Some(range) => Box::new(range),
+            None => Box::new(filter::Filter::new(plan, node)),
+        },
         NodeKind::Lift { .. } => Box::new(lift::Lift::new(plan, node)),
         NodeKind::Match { .. } => Box::new(matched::Matched::new(plan, node)),
         NodeKind::Flatten { .. } => Box::new(flatten::Flatten::new(plan, node)),
