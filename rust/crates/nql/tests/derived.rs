@@ -147,6 +147,11 @@ fn catalog() -> SchemaCatalog {
     entry("due", scalar(&t.date), day("2024-03-01"));
     entry("seen", scalar(&t.timestamp), moment("2024-03-01 00:00:00"));
     entry("status", scalar(&t.status), text("paid"));
+    let size = pg(
+        "size",
+        Domain::OneOf(Arc::from(["small", "medium", "large"].map(Arc::from))),
+    );
+    entry("size", scalar(&size), text("medium"));
     entry("code", scalar(&t.varchar), text("ab"));
     entry("flag", scalar(&t.bool), Value::Bool(true));
     entry("id", scalar(&t.uuid), text("a-b"));
@@ -340,7 +345,13 @@ fn arithmetic() {
             "price + factor",
             "pg.numeric(10,2) and pg.float8 have no common type; cast one of them",
         ),
-        ("price / factor", "pg.float8 = 125.0"),
+        (
+            "price / factor",
+            "pg.numeric(10,2) and pg.float8 have no common type; cast one of them",
+        ),
+        ("factor / quantity", "pg.float8 = 0.03333333333333333"),
+        ("quantity / factor", "pg.float8 = 30.0"),
+        ("price / 0.9", "pg.numeric = 13.88888888888888888888888889"),
         ("ratio + ratio", "pg.float8 = 0.20000000298023224"),
         ("ratio * 0.5", "pg.float8 = 0.05000000074505806"),
         ("factor + quantity", "pg.float8 = 3.1"),
@@ -568,4 +579,65 @@ fn a_packages_integer_takes_the_narrowest_declared_signature() {
     let argument = Kind::Primitive(t.int4);
     let choice = choose_signature(&signatures, &[&argument], &type_catalog());
     assert_eq!(choice.map(|c| c.index), Ok(1));
+}
+
+#[test]
+fn one_order_of_values() {
+    check(&[
+        ("size < \"large\"", "bool = true"),
+        ("size > \"small\"", "bool = true"),
+        ("\"small\" >= size", "bool = false"),
+        ("size < code", "bool = false"),
+        (
+            "sort([size, \"large\", \"small\"])",
+            "list(pg.size) = [\"small\", \"medium\", \"large\"]",
+        ),
+        (
+            "sort(desc([size, \"large\", \"small\"]))",
+            "list(pg.size) = [\"large\", \"medium\", \"small\"]",
+        ),
+        ("min([size, \"large\", \"small\"])", "pg.size? = \"small\""),
+        ("max([size, \"large\", \"small\"])", "pg.size? = \"large\""),
+        ("max([\"nan\"::float, 1.0])", "float? = nan"),
+        ("min([\"nan\"::float, 1.0])", "float? = 1.0"),
+        ("sort([\"nan\"::float, 1.0])", "list(float) = [1.0, nan]"),
+        ("\"nan\"::float > 1.0", "bool = false"),
+    ]);
+}
+
+#[test]
+fn library_functions() {
+    check(&[
+        ("starts_with(code, \"a\")", "bool = true"),
+        ("starts_with(status, \"p\")", "bool = true"),
+        ("contains(code, \"abcdef\")", "bool = false"),
+        ("upper(status)", "text = \"PAID\""),
+        ("length(code)", "int = 2"),
+        ("concat(code, \"-\", status)", "text = \"ab-paid\""),
+        ("split(code, \"b\")", "list(text) = [\"a\", \"\"]"),
+        ("slice(code, small)", "text = \"\""),
+        (
+            "slice(code, huge)",
+            "function 'slice' takes no pg.varchar(3) and rust.u64",
+        ),
+        ("upper(quantity)", "function 'upper' takes no pg.int4"),
+        ("abs(price)", "decimal = 12.50"),
+        ("abs(quantity)", "pg.int8 = 3"),
+        ("floor(huge)", "rust.u64 = 18446744073709551615"),
+        ("round(price, 1)", "decimal = 12.5"),
+        ("round(quantity, quantity)", "pg.int8 = 3"),
+        ("year(due)", "int = 2024"),
+        ("add_days(due, quantity)", "pg.date = 2024-03-04"),
+        (
+            "truncate(seen, \"month\")",
+            "pg.timestamp = 2024-03-01T00:00:00",
+        ),
+        ("seconds_between(due, \"2024-03-02\")", "int = 86400"),
+        ("seconds_between(stamp, \"2024-03-02\")", "int = 43200"),
+        (
+            "seconds_between(due, \"soon\")",
+            "\"soon\" is not a value of pg.date",
+        ),
+        ("orders.(year(day))", "list(int) = [2024, 2023, 2024]"),
+    ]);
 }

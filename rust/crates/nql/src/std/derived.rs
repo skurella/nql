@@ -9,7 +9,7 @@ use crate::plan::functions::{Fold, Kernel, Signature, Underived};
 use crate::types::decimal::Decimal;
 use crate::types::domain::{convert, holds, Domain};
 use crate::types::element::PrimitiveType;
-use crate::types::time::Timestamp;
+use crate::types::order::{compare, Order};
 use crate::types::value::Value;
 
 use super::operators::{float_mod, logical};
@@ -69,24 +69,15 @@ fn to_decimal(value: &Value) -> Decimal {
     }
 }
 
-/// How two values of types that compare are ordered; None with a NaN. Exact
-/// numbers compare by value, with a float both are floats; a date is the
-/// timestamp of its midnight.
-fn order(a: &Value, b: &Value) -> Option<Ordering> {
-    use Value as V;
-    let time = |value: &Value| match value {
-        V::Date(days) => Timestamp::from_date(*days),
-        V::Timestamp(t) => *t,
-        other => panic!("{other:?} is not a time"),
-    };
-    match (a, b) {
-        (V::Text(a), V::Text(b)) => Some(a.cmp(b)),
-        (V::Bytes(a), V::Bytes(b)) => Some(a.cmp(b)),
-        (V::Bool(a), V::Bool(b)) => Some(a.cmp(b)),
-        (V::Date(_) | V::Timestamp(_), _) => Some(time(a).cmp(&time(b))),
-        (V::Float(_), _) | (_, V::Float(_)) => to_float(a).partial_cmp(&to_float(b)),
-        _ => Some(to_decimal(a).cmp(&to_decimal(b))),
-    }
+/// How values of `a` and of `b` compare: two of one domain as its values
+/// do, so two of a one-of type by declaration; else by value.
+fn order_between(a: &PrimitiveType, b: &PrimitiveType) -> Order {
+    let one = (a.domain() == b.domain()).then(|| Order::of(a.domain()));
+    one.flatten().unwrap_or(Order::Value)
+}
+
+fn is_nan(value: &Value) -> bool {
+    matches!(value, Value::Float(x) if x.is_nan())
 }
 
 /// What an exact result outside `ty`'s domain says.
@@ -215,19 +206,13 @@ pub fn modulo(types: &[&PrimitiveType]) -> Derived {
     )
 }
 
-/// `/`: a float where one is a float; two integers give a `float`; else the
-/// common decimal type.
+/// `/`: a float where one is a float, which the other must convert to, as
+/// for `+ - *`; two integers give a `float`; else the common decimal type.
 pub fn divide(types: &[&PrimitiveType]) -> Derived {
     let (a, b) = numbers(types)?;
     let integers = |t: &PrimitiveType| matches!(t.domain(), Domain::Integer { .. });
     let common = common_primitive(&[a.widest(), b.widest()]);
-    let ty = if is_float(a) || is_float(b) {
-        match common.filter(is_float) {
-            Some(common) => common,
-            None if is_float(a) => a.widest().clone(),
-            None => b.widest().clone(),
-        }
-    } else if integers(a) && integers(b) {
+    let ty = if integers(a) && integers(b) {
         float()
     } else {
         common.ok_or(Underived::NoCommonType)?
@@ -259,8 +244,13 @@ fn comparison(
     if !taken(a, b) {
         return Err(Underived::NotTaken);
     }
+    let order = order_between(a, b);
     let kernel = Kernel::new(move |operands: &[&Value]| {
-        Ok(Value::Bool(holds(order(operands[0], operands[1]))))
+        let (a, b) = (operands[0], operands[1]);
+        // A NaN is neither before nor after anything.
+        let unordered = is_nan(a) || is_nan(b);
+        let found = (!unordered).then(|| compare(a, b, &order));
+        Ok(Value::Bool(holds(found)))
     });
     binary(types, PrimitiveType::bool(), kernel)
 }
@@ -368,9 +358,10 @@ fn extreme(element: &PrimitiveType, wanted: Ordering) -> Option<(PrimitiveType, 
     if !is_ordered(element) {
         return None;
     }
+    let order = Order::of(element.domain())?;
     let fold = Fold::new(move |values: &[Value]| {
         let found = values.iter().reduce(|current, value| {
-            if order(value, current) == Some(wanted) {
+            if compare(value, current, &order) == wanted {
                 value
             } else {
                 current

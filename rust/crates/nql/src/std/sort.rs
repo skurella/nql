@@ -11,7 +11,6 @@ use crate::plan::node::{NodeId, NodeKind};
 use crate::plan::ops::{Operation, Order, SortKey, SortKeys};
 use crate::syntax::span::Span;
 use crate::types::cardinality::{Alignment, Axis, Cardinality, Minted};
-use crate::types::domain::Domain;
 use crate::types::element::Kind;
 use crate::types::ty::{
     cardinality_of, common_type, element_of, list_depth, relative_field_type, strip,
@@ -33,11 +32,7 @@ pub fn order_of(ty: &NqlType) -> Option<Order> {
             .map(|field| order_of(&field.ty))
             .collect::<Option<Vec<Order>>>()
             .map(Order::Fields),
-        Kind::Primitive(p) => match p.domain() {
-            Domain::Type | Domain::Dynamic => None,
-            Domain::OneOf(texts) => Some(Order::Listed(texts.clone())),
-            _ => Some(Order::Value),
-        },
+        Kind::Primitive(p) => Order::of(p.domain()),
     }
 }
 
