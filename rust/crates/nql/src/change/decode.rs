@@ -38,13 +38,7 @@ impl<'a> Reader<'a> {
     /// The next component's value.
     pub(super) fn component(&mut self) -> Value {
         let tag = self.bytes[self.position];
-        // The complement of null's tag is the one below every other tag.
-        const COMPLEMENTED_NULL: u8 = !NULL;
-        self.flip = match tag {
-            NULL => 0,
-            COMPLEMENTED_NULL | 0x80.. => 0xFF,
-            _ => 0,
-        };
+        self.flip = flip_of(tag);
         let tag = self.byte();
         self.value(tag)
     }
@@ -223,21 +217,26 @@ impl<'a> Reader<'a> {
 pub(super) fn is_key(bytes: &[u8]) -> bool {
     let mut at = 0;
     while at < bytes.len() {
-        let flip = match bytes[at] {
-            NULL => 0,
-            byte if byte == !NULL || byte >= 0x80 => 0xFF,
-            _ => 0,
-        };
         let mut check = Check {
             bytes,
             at: &mut at,
-            flip,
+            flip: 0,
         };
-        if check.component(0).is_none() {
+        if check.next(0).is_none() {
             return false;
         }
     }
     true
+}
+
+/// `0xFF` where the component that starts with `byte` is descending.
+fn flip_of(byte: u8) -> u8 {
+    const COMPLEMENTED_NULL: u8 = !NULL;
+    match byte {
+        NULL => 0,
+        COMPLEMENTED_NULL | 0x80.. => 0xFF,
+        _ => 0,
+    }
 }
 
 /// A walk of one component that stops, rather than panics, at a wrong byte.
@@ -256,6 +255,12 @@ impl Check<'_, '_> {
 
     fn skip(&mut self, n: usize) -> Option<()> {
         (0..n).try_for_each(|_| self.byte().map(drop))
+    }
+
+    /// The next component, ascending or descending as its tag says.
+    fn next(&mut self, depth: u32) -> Option<()> {
+        self.flip = flip_of(*self.bytes.get(*self.at)?);
+        self.component(depth)
     }
 
     fn component(&mut self, depth: u32) -> Option<()> {
@@ -293,10 +298,14 @@ impl Check<'_, '_> {
             DATE => self.skip(4),
             TIMESTAMP => self.skip(12),
             STRUCT | LIST => loop {
-                match self.byte()? {
-                    END => break Some(()),
-                    tag => self.value(tag, depth + 1)?,
+                // An item of a tuple may be descending where the tuple is not.
+                let outer = self.flip;
+                if self.bytes.get(*self.at)? ^ outer == END {
+                    *self.at += 1;
+                    break Some(());
                 }
+                self.next(depth + 1)?;
+                self.flip = outer;
             },
             OBJECT => loop {
                 match self.byte()? {
