@@ -5,7 +5,7 @@
 use std::cmp::Ordering;
 
 use crate::plan::derive::{common_primitive, implicitly};
-use crate::plan::functions::{Fold, Kernel, Signature, Underived};
+use crate::plan::functions::{is_opaque, Fold, Kernel, Signature, Underived};
 use crate::types::decimal::Decimal;
 use crate::types::domain::{convert, holds, Domain};
 use crate::types::element::PrimitiveType;
@@ -231,18 +231,28 @@ pub fn divide(types: &[&PrimitiveType]) -> Derived {
     binary(types, result, kernel)
 }
 
-/// A comparison of two operands that `taken` accepts, true where `holds` of
-/// their order.
+/// A comparison, true where `holds` of the two values' order. An `ordering`
+/// one takes what `comparable` does, the other what `equatable` does.
 fn comparison(
     types: &[&PrimitiveType],
-    taken: fn(&PrimitiveType, &PrimitiveType) -> bool,
+    ordering: bool,
     holds: fn(Option<Ordering>) -> bool,
 ) -> Derived {
     let [a, b] = types else {
         return Err(Underived::NotTaken);
     };
-    if !taken(a, b) {
-        return Err(Underived::NotTaken);
+    let taken = if ordering {
+        comparable(a, b)
+    } else {
+        equatable(a, b)
+    };
+    if !taken {
+        // Only an ordering refuses an opaque type beside another.
+        let unordered = is_opaque(a) || is_opaque(b);
+        return Err(match unordered && ordering {
+            true => Underived::NoOrder,
+            false => Underived::NotTaken,
+        });
     }
     let order = order_between(a, b);
     let kernel = Kernel::new(move |operands: &[&Value]| {
@@ -273,20 +283,20 @@ fn comparable(a: &PrimitiveType, b: &PrimitiveType) -> bool {
 }
 
 macro_rules! comparisons {
-    ($($name:ident, $taken:ident, $holds:expr;)*) => {
+    ($($name:ident, $ordering:literal, $holds:expr;)*) => {
         $(pub fn $name(types: &[&PrimitiveType]) -> Derived {
-            comparison(types, $taken, $holds)
+            comparison(types, $ordering, $holds)
         })*
     };
 }
 
 comparisons! {
-    eq, equatable, |o| o == Some(Ordering::Equal);
-    ne, equatable, |o| o != Some(Ordering::Equal);
-    lt, comparable, |o| o == Some(Ordering::Less);
-    le, comparable, |o| matches!(o, Some(Ordering::Less | Ordering::Equal));
-    gt, comparable, |o| o == Some(Ordering::Greater);
-    ge, comparable, |o| matches!(o, Some(Ordering::Greater | Ordering::Equal));
+    eq, false, |o| o == Some(Ordering::Equal);
+    ne, false, |o| o != Some(Ordering::Equal);
+    lt, true, |o| o == Some(Ordering::Less);
+    le, true, |o| matches!(o, Some(Ordering::Less | Ordering::Equal));
+    gt, true, |o| o == Some(Ordering::Greater);
+    ge, true, |o| matches!(o, Some(Ordering::Greater | Ordering::Equal));
 }
 
 /// `and` and `or` of two bools of any package.

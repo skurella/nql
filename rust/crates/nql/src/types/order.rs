@@ -3,7 +3,8 @@
 //! are held as (NaN after every other float), texts by code point, those of a
 //! one-of type by the place they are declared at, `false` before `true`, dates
 //! and timestamps by time, structs field by field, and null after every
-//! present value.
+//! present value. Opaque values (`uuid`, `inet`, a duration) are held as text
+//! whose order means nothing: they are equal or not, and have no order.
 //!
 //! The one difference: `< <= > >=` answer false where a float is NaN, as
 //! floats do in the reference.
@@ -28,11 +29,11 @@ pub enum Order {
 }
 
 impl Order {
-    /// The order of a primitive's values, or None where they have none: types
-    /// and `dynamic` values.
+    /// The order of a primitive's values, or None where they have none: types,
+    /// `dynamic` and opaque values.
     pub fn of(domain: &Domain) -> Option<Order> {
         match domain {
-            Domain::Type | Domain::Dynamic => None,
+            Domain::Type | Domain::Dynamic | Domain::Opaque(_) => None,
             Domain::OneOf(texts) => Some(Order::Listed(texts.clone())),
             _ => Some(Order::Value),
         }

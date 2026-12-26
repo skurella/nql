@@ -9,8 +9,8 @@ use std::sync::Arc;
 use crate::plan::catalog::TypeCatalog;
 use crate::plan::derive::is_reference;
 use crate::plan::functions::{
-    check_signatures, choose_signature, Aggregate, AggregateKernel, AggregateSignature, Fold,
-    NoSignature, Signature,
+    check_signatures, choose_signature, is_opaque, no_order, Aggregate, AggregateKernel,
+    AggregateSignature, Fold, NoSignature, Signature,
 };
 use crate::types::element::PrimitiveType;
 use crate::types::order::compare_present;
@@ -109,7 +109,9 @@ impl Aggregate for ScalarAggregate {
                     let (result, fold) = derive.and_then(|derive| derive(p))?;
                     Some((p.clone(), result, fold))
                 });
+                let orders = matches!(&*self.name, "min" | "max");
                 derived.ok_or_else(|| match primitive {
+                    Some(p) if orders && is_opaque(p) => no_order(p),
                     Some(p) if !reference => {
                         format!("aggregate '{}' takes no {}", self.name, p.qualified_name())
                     }

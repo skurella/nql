@@ -152,6 +152,26 @@ fn catalog() -> SchemaCatalog {
         Domain::OneOf(Arc::from(["small", "medium", "large"].map(Arc::from))),
     );
     entry("size", scalar(&size), text("medium"));
+    let duration = PrimitiveType::of_package(
+        "arrow",
+        "duration",
+        Domain::Opaque(Arc::from("duration")),
+        Storage::Utf8,
+    );
+    entry("wait", scalar(&duration), text("PT9S"));
+    entry(
+        "waits",
+        NqlType::list(Alignment::catalog("waits"), scalar(&duration), false),
+        Value::List(vec![text("PT9S"), text("PT10S"), text("PT9S")]),
+    );
+    // A float32 that declares no wider type.
+    let half = PrimitiveType::of_package(
+        "arrow",
+        "half",
+        Domain::Float { bits: 32 },
+        Storage::Float { bytes: 4 },
+    );
+    entry("narrow", scalar(&half), Value::Float(f64::from(0.1f32)));
     entry("code", scalar(&t.varchar), text("ab"));
     entry("flag", scalar(&t.bool), Value::Bool(true));
     entry("id", scalar(&t.uuid), text("a-b"));
@@ -405,7 +425,7 @@ fn comparisons_and_logic() {
         ("stamp > \"2024-03-01\"", "bool = true"),
         ("stamp > seen", "bool = true"),
         ("id = \"a-b\"", "bool = true"),
-        ("id < \"b\"", "operator '<' takes no pg.uuid and pg.uuid"),
+        ("id < \"b\"", "values of pg.uuid have no order"),
         ("flag = true", "bool = true"),
         ("flag and quantity > 1", "bool = true"),
         ("not flag", "bool = false"),
@@ -639,5 +659,56 @@ fn library_functions() {
             "\"soon\" is not a value of pg.date",
         ),
         ("orders.(year(day))", "list(int) = [2024, 2023, 2024]"),
+    ]);
+}
+
+#[test]
+fn opaque_values_are_equal_or_not() {
+    check(&[
+        ("wait = \"PT9S\"", "bool = true"),
+        ("wait != \"PT10S\"", "bool = true"),
+        ("count(waits)", "int = 3"),
+        (
+            "distinct(waits)",
+            "list(arrow.duration) = [\"PT9S\", \"PT10S\"]",
+        ),
+        ("group(waits)", "group requires a struct"),
+        (
+            "waits[it = wait]",
+            "list(arrow.duration) = [\"PT9S\", \"PT9S\"]",
+        ),
+        ("wait < \"PT10S\"", "values of arrow.duration have no order"),
+        ("wait >= wait", "values of arrow.duration have no order"),
+        ("wait < code", "values of arrow.duration have no order"),
+        ("min(waits)", "values of arrow.duration have no order"),
+        ("max(waits)", "values of arrow.duration have no order"),
+        ("sort(waits)", "values of arrow.duration have no order"),
+        (
+            "sort(desc(waits))",
+            "values of arrow.duration have no order",
+        ),
+        (
+            "sort([1, 2], by: {wait})",
+            "values of arrow.duration have no order",
+        ),
+        ("sum(waits)", "aggregate 'sum' takes no arrow.duration"),
+    ]);
+}
+
+#[test]
+fn a_float32_is_computed_in_float() {
+    check(&[
+        ("narrow + narrow", "float = 0.20000000298023224"),
+        ("narrow * 3", "float = 0.30000000447034836"),
+        ("-narrow", "float = -0.10000000149011612"),
+        ("narrow / narrow", "float = 1.0"),
+        ("narrow + quantity", "float = 3.100000001490116"),
+        (
+            "sum([narrow, narrow, narrow])",
+            "float = 0.30000000447034836",
+        ),
+        ("avg([narrow, narrow])", "float? = 0.10000000149011612"),
+        ("max([narrow, narrow])", "arrow.half? = 0.10000000149011612"),
+        ("narrow = 0.1", "bool = false"),
     ]);
 }

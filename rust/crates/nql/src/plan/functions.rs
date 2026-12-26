@@ -16,6 +16,7 @@ use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::syntax::span::Span;
 use crate::types::alignments::with_fresh_first_lists;
 use crate::types::cardinality::{prefix, same_cardinality, Cardinality, Minted};
+use crate::types::domain::Domain;
 use crate::types::element::{Kind, PrimitiveType};
 use crate::types::ty::{
     cardinality_of, element_kind, element_of, is_optional_at, list_depth, strip, wrap, NqlType,
@@ -79,6 +80,8 @@ pub enum Underived {
     NoCommonType,
     /// It takes no such types.
     NotTaken,
+    /// It orders values, and those of one of the types have no order.
+    NoOrder,
 }
 
 /// A scalar function's signature for types it declares none for, derived from
@@ -152,6 +155,16 @@ pub fn positional_parameter_count(parameters: &[Parameter]) -> usize {
         .iter()
         .filter(|p| p.passed_by == PassedBy::Position)
         .count()
+}
+
+/// Whether the values of `ty` are only equal or not.
+pub fn is_opaque(ty: &PrimitiveType) -> bool {
+    matches!(ty.domain(), Domain::Opaque(_))
+}
+
+/// What ordering a value of the opaque type `ty` says.
+pub fn no_order(ty: &PrimitiveType) -> String {
+    format!("values of {} have no order", ty.qualified_name())
 }
 
 /// A library function's derived signature, whose kernel is a plain function:
@@ -658,6 +671,10 @@ impl ScalarFunction {
                     "operator"
                 };
                 let message = match why {
+                    Underived::NoOrder => {
+                        let opaque = types.iter().find(|t| is_opaque(t));
+                        no_order(opaque.expect("a type without an order"))
+                    }
                     Underived::NoCommonType => {
                         format!("{names} have no common type; cast one of them")
                     }
