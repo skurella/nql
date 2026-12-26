@@ -2,7 +2,8 @@
 //! (a `Scan` or a `Link`) whose consumers are all known offers its reader, in
 //! turn, the conjuncts of a filter directly on it, the order of a sort by
 //! fields, a slice or index with constant bounds, an aggregate, and the fields
-//! used. What the reader takes `Exactly` leaves the plan. A filter it answers
+//! used. A filter of one list by equal fields, per row of a context, becomes a
+//! `Lookup` by key. What the reader takes `Exactly` leaves the plan. A filter it answers
 //! `AtLeast` stays in the plan as well, so that nothing after it is offered;
 //! for anything else only `Exactly` counts.
 //!
@@ -13,12 +14,14 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::package::{Accept, Aggregation, Direction, Limit, Reader, Request, RowExpr};
-use crate::plan::catalog::SchemaCatalog;
+use crate::plan::catalog::{Conversion, SchemaCatalog};
+use crate::plan::lookup::{Lookup, LookupKey, LookupList};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::{Operation, SortKeys};
 use crate::plan::slots::{post_order, slots};
+use crate::types::domain::Domain;
 use crate::types::element::{Kind, PrimitiveType, StructType};
-use crate::types::ty::{element_kind, element_of, list_depth, NqlType};
+use crate::types::ty::{element_kind, element_of, list_depth, struct_element, NqlType};
 use crate::types::value::Value;
 
 /// The functions a reader may be asked to filter by: none of them can fail on
@@ -44,7 +47,11 @@ pub fn push_down(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog) {
     // Inner before outer.
     for id in reachable(plan, root) {
         match plan.kind(id) {
-            NodeKind::Filter { .. } => push_filter(plan, root, catalog, id),
+            NodeKind::Filter { .. } => {
+                if !look_up(plan, catalog, id) {
+                    push_filter(plan, root, catalog, id);
+                }
+            }
             NodeKind::Apply {
                 operation: Operation::Sort { .. },
                 ..
@@ -130,6 +137,28 @@ impl Read {
         Some(read)
     }
 
+    /// A keyed lookup, to which only the fields used are still pushed.
+    fn of_lookup(plan: &Plan, catalog: &SchemaCatalog, id: NodeId) -> Option<Read> {
+        let NodeKind::Lookup(lookup) = plan.kind(id) else {
+            return None;
+        };
+        let reader = match &lookup.list {
+            LookupList::Scan { key } => catalog.get_source(key)?.reader.clone(),
+            LookupList::Link { link, .. } => link.reader.clone(),
+            LookupList::Node(_) => return None,
+        };
+        let Kind::Struct(record) = element_kind(plan.ty(id)) else {
+            return None;
+        };
+        Some(Read {
+            reader,
+            by: lookup.keys.iter().map(|k| k.field.clone()).collect(),
+            request: lookup.request.clone(),
+            record: record.clone(),
+            rows: true,
+        })
+    }
+
     fn accept(&self, request: &Request) -> Accept {
         let mut request = request.clone();
         request.by = self.by.clone();
@@ -147,6 +176,7 @@ fn replace_with_read(plan: &mut Plan, id: NodeId, source: NodeId, request: Reque
 fn set_request(kind: &mut NodeKind, new: Request) {
     match kind {
         NodeKind::Scan { request, .. } | NodeKind::Link { request, .. } => *request = new,
+        NodeKind::Lookup(lookup) => lookup.request = new,
         other => panic!("{other:?} is not a read"),
     }
 }
@@ -325,6 +355,262 @@ fn constant(plan: &Plan, node: NodeId) -> Option<RowExpr> {
         },
         _ => None,
     }
+}
+
+// --- Lookups ---------------------------------------------------------------------
+
+/// Where `node` is one list broadcast to the rows of the first `context` axes:
+/// the list, and the node giving those rows.
+fn broadcast_list(plan: &Plan, node: NodeId, context: usize) -> Option<(LookupList, NodeId)> {
+    // A lift of a whole value to each row.
+    let lifted = |node: NodeId| match *plan.kind(node) {
+        NodeKind::Lift {
+            producer,
+            donor,
+            zip_depth: 0,
+            depth,
+        } if depth == context => Some((producer, donor)),
+        _ => None,
+    };
+    if let Some((list, rows)) = lifted(node) {
+        return (list_depth(plan.ty(list)) == 1).then_some((LookupList::Node(list), rows));
+    }
+    // A table of the one struct that each row has.
+    let NodeKind::Link {
+        producer,
+        link,
+        request,
+    } = plan.kind(node)
+    else {
+        return None;
+    };
+    let (producer, rows) = lifted(*producer)?;
+    let table = link.on.is_empty() && matches!(link.ty.kind, Kind::List(_));
+    let whole = table && request.is_empty() && list_depth(plan.ty(producer)) == 0;
+    whole.then(|| {
+        let list = LookupList::Link {
+            producer,
+            link: link.clone(),
+        };
+        (list, rows)
+    })
+}
+
+/// `node` without the conversions it applies to each value, those innermost
+/// first.
+fn unconverted(plan: &Plan, mut node: NodeId) -> (NodeId, Vec<Conversion>) {
+    let mut conversions = Vec::new();
+    while let NodeKind::Cast {
+        operand,
+        conversion: Some(conversion),
+        cast_if: false,
+        ..
+    } = plan.kind(node)
+    {
+        conversions.push(conversion.clone());
+        node = *operand;
+    }
+    conversions.reverse();
+    (node, conversions)
+}
+
+/// The condition `field of an element of `list` = a value per row`, if that is
+/// what `node` is, perhaps with `?? false` for nulls, which match nothing.
+fn lookup_key(plan: &Plan, mut node: NodeId, list: NodeId, context: usize) -> Option<LookupKey> {
+    if let NodeKind::Coalesce { value, fallback } = *plan.kind(node) {
+        match constant(plan, fallback)? {
+            RowExpr::Literal(Value::Bool(false), _) => node = value,
+            _ => return None,
+        }
+    }
+    let NodeKind::Function {
+        signature,
+        arguments,
+    } = plan.kind(node)
+    else {
+        return None;
+    };
+    let &[left, right] = arguments.as_slice() else {
+        return None;
+    };
+    if signature.function.name != "=" {
+        return None;
+    }
+    let field = |side: NodeId| {
+        let (inner, conversions) = unconverted(plan, side);
+        match plan.kind(inner) {
+            NodeKind::FieldAccess {
+                producer,
+                field_name,
+            } if *producer == list => Some((field_name.clone(), conversions)),
+            _ => None,
+        }
+    };
+    let value = |side: NodeId| {
+        let ty = primitive_of(plan.ty(side))?;
+        let (mut inner, conversions) = unconverted(plan, side);
+        // Fields read from what is lifted, such as `c.id`.
+        let mut path = Vec::new();
+        while let NodeKind::FieldAccess {
+            producer,
+            field_name,
+        } = plan.kind(inner)
+        {
+            let at = struct_element(plan.ty(*producer)).field_index(field_name)?;
+            path.push((field_name.clone(), at));
+            inner = *producer;
+        }
+        path.reverse();
+        match *plan.kind(inner) {
+            NodeKind::Lift {
+                producer,
+                zip_depth,
+                depth,
+                ..
+            } if depth == context + 1
+                && zip_depth <= context
+                && list_depth(plan.ty(producer)) == zip_depth =>
+            {
+                Some((producer, zip_depth, conversions, path, ty))
+            }
+            _ => None,
+        }
+    };
+    let (field_first, (name, field_conversions), (node, depth, value_conversions, path, ty)) =
+        match (field(left), value(right)) {
+            (Some(field), Some(value)) => (true, field, value),
+            _ => (false, field(right)?, value(left)?),
+        };
+    // Values that match by their form: not a float against an exact number.
+    let float = |side: NodeId| {
+        element_kind(plan.ty(side))
+            .as_primitive()
+            .is_some_and(|p| matches!(p.domain(), Domain::Float { .. }))
+    };
+    (float(left) == float(right)).then_some(LookupKey {
+        field: name,
+        field_conversions,
+        value: node,
+        depth,
+        path,
+        value_conversions,
+        ty,
+        field_first,
+    })
+}
+
+/// Whether the reader of a list gives the rows of keys of `fields`, and can
+/// say no value of them is an error.
+fn reads_by(reader: &Arc<dyn Reader>, record: &StructType, keys: &[LookupKey]) -> bool {
+    let by = Request {
+        by: keys.iter().map(|k| k.field.clone()).collect(),
+        ..Request::default()
+    };
+    // A filter of the fields, which a reader takes exactly only where their
+    // values are all of their types.
+    let conditions = keys.iter().map(|key| {
+        let field = record.get_field(&key.field);
+        let ty = primitive_of(&field.ty)?;
+        let operand = RowExpr::Field(key.field.clone(), ty);
+        let both = vec![operand.clone(), operand];
+        Some(RowExpr::Call(Arc::from("="), both, PrimitiveType::bool()))
+    });
+    let Some(filter) = conditions.collect::<Option<Vec<_>>>() else {
+        return false;
+    };
+    let whole = Request {
+        filter,
+        ..Request::default()
+    };
+    reader.accept(&by) == Accept::Exactly && reader.accept(&whole) == Accept::Exactly
+}
+
+/// Makes the filter `id` a lookup by key, where it is one: `list[f = x and …]`
+/// inside a context, the list the same in every row.
+fn look_up(plan: &mut Plan, catalog: &SchemaCatalog, id: NodeId) -> bool {
+    let NodeKind::Filter { input, predicate } = *plan.kind(id) else {
+        return false;
+    };
+    let Some(context) = list_depth(plan.ty(input)).checked_sub(1) else {
+        return false;
+    };
+    if context == 0 || list_depth(plan.ty(predicate)) != context + 1 {
+        return false;
+    }
+    let Some((mut list, rows)) = broadcast_list(plan, input, context) else {
+        return false;
+    };
+    let mut conjuncts = Vec::new();
+    split_and(plan, predicate, &mut conjuncts);
+    let Some(keys) = conjuncts
+        .into_iter()
+        .map(|node| lookup_key(plan, node, input, context))
+        .collect::<Option<Vec<LookupKey>>>()
+    else {
+        return false;
+    };
+    // Constants alone are a filter like any other.
+    if keys.iter().all(|key| key.depth == 0) {
+        return false;
+    }
+    let Kind::Struct(record) = element_kind(plan.ty(input)).clone() else {
+        return false;
+    };
+
+    // A keyed read where the keys are of the fields' own types, as read.
+    let as_read = keys.iter().enumerate().all(|(i, key)| {
+        let unconverted = key.field_conversions.is_empty() && key.value_conversions.is_empty();
+        let field = primitive_of(&record.get_field(&key.field).ty);
+        let exact = field
+            .as_ref()
+            .is_some_and(|p| !matches!(p.domain(), Domain::Float { .. }));
+        let same = field.as_ref() == Some(&key.ty);
+        let once = keys[..i].iter().all(|other| other.field != key.field);
+        unconverted && exact && same && once
+    });
+    // The list as a read that could be asked for keys.
+    let read = match &list {
+        LookupList::Node(node) => match plan.kind(*node) {
+            NodeKind::Scan { key, request } if request.is_empty() => {
+                Some(LookupList::Scan { key: key.clone() })
+            }
+            NodeKind::Link {
+                producer,
+                link,
+                request,
+            } if request.is_empty()
+                && link.on.is_empty()
+                && list_depth(plan.ty(*producer)) == 0 =>
+            {
+                Some(LookupList::Link {
+                    producer: *producer,
+                    link: link.clone(),
+                })
+            }
+            _ => None,
+        },
+        other => Some(other.clone()),
+    };
+    let reader = match &read {
+        Some(LookupList::Scan { key }) => catalog.get_source(key).map(|s| &s.reader),
+        Some(LookupList::Link { link, .. }) => Some(&link.reader),
+        _ => None,
+    };
+    let by_key = as_read
+        && reader
+            .is_some_and(|reader| reader.constant().is_none() && reads_by(reader, &record, &keys));
+    if by_key {
+        list = read.expect("a read with a reader");
+    }
+    plan.nodes[id.index()].kind = NodeKind::Lookup(Box::new(Lookup {
+        list,
+        rows,
+        context,
+        keys,
+        by_key,
+        request: Request::default(),
+    }));
+    true
 }
 
 // --- Order ----------------------------------------------------------------------
@@ -619,6 +905,7 @@ fn push_fields(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog) {
     for id in reachable(plan, root) {
         let request = match plan.kind(id) {
             NodeKind::Scan { request, .. } | NodeKind::Link { request, .. } => request,
+            NodeKind::Lookup(lookup) if lookup.by_key => &lookup.request,
             _ => continue,
         };
         if request.aggregate.is_some() {
@@ -656,7 +943,8 @@ fn push_fields(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog) {
         let Some(fields) = fields else {
             continue;
         };
-        let Some(read) = Read::of(plan, catalog, id) else {
+        let Some(read) = Read::of(plan, catalog, id).or_else(|| Read::of_lookup(plan, catalog, id))
+        else {
             continue;
         };
         // In the type's order, and only where some field is left out.
@@ -698,6 +986,18 @@ fn used_fields(
                 fields.insert(field_name.clone());
             }
             NodeKind::Link { link, .. } => fields.extend(link.on.iter().cloned()),
+            // The list's structs are passed on, and compared by the key fields;
+            // a key may read a field; the rows looked up for give only their
+            // lengths.
+            NodeKind::Lookup(lookup) => {
+                for key in lookup.keys.iter().filter(|key| key.value == node) {
+                    fields.insert(key.path.first()?.0.clone());
+                }
+                if matches!(lookup.list, LookupList::Node(list) if list == node) {
+                    fields.extend(lookup.keys.iter().map(|k| k.field.clone()));
+                    fields.extend(through()?);
+                }
+            }
             // The donor of a lift gives only its lengths.
             NodeKind::Lift { producer, .. } if *producer != node => {}
             NodeKind::Lift { .. }
