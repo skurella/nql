@@ -4,11 +4,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::{apply_per_row, error_among, Executor};
+use super::{apply_per_row, cast_whole, error_among, Executor};
 use crate::error::ExecutionError;
 use crate::package::{Key, Request};
-use crate::plan::catalog::Conversion;
-use crate::plan::lookup::{Lookup, LookupKey, LookupList};
+use crate::plan::lookup::{Converting, Lookup, LookupKey, LookupList};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::ty::{list_depth, struct_element, NqlType};
 use crate::types::value::{Value, ValueKey};
@@ -23,15 +22,10 @@ pub(super) struct Paired {
     wrong: Vec<usize>,
 }
 
-fn converted(value: &Value, conversions: &[Conversion]) -> Value {
-    conversions
-        .iter()
-        .fold(value.clone(), |value, conversion| match value {
-            Value::Error(_) | Value::Null => value,
-            present => conversion
-                .apply(&present)
-                .unwrap_or_else(|message| Value::Error(message.into())),
-        })
+fn converted(value: &Value, conversions: &[Converting]) -> Value {
+    conversions.iter().fold(value.clone(), |value, cast| {
+        cast_whole(&value, Some(&cast.conversion), &cast.target, false)
+    })
 }
 
 /// The value at the key's path of fields inside `value`.
