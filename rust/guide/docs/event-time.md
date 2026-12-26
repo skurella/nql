@@ -110,6 +110,22 @@ clicks: set aside 1 row late, 1 row ahead of the clock, 1 row seen before
 
 For a pause that ends a window, see [sessions](../tutorials/stream-problems.md#sessions).
 
+## Final rows
+
+While rows can still come, a followed group changes the rows it has given. `--final`, or
+`final: true` on a view, gives each row once, when no row that counts can change it: here when
+the newest click, less the `lateness`, has passed the end of its minute.
+
+```console
+$ timeout -s INT 2 nq per_minute --config clicks.yaml --follow --final -t ndjson
+{"minute":"2026-03-01T10:00:00Z","ids":[1,2,4]}
+{"minute":"2026-03-01T10:01:00Z","ids":[3]}
+clicks: set aside 1 row late, 1 row ahead of the clock, 1 row seen before
+```
+
+The minutes from 10:02 are still open, as a click of them may yet be appended to the file.
+[What makes a row final](nq.md#final-rows) says which results have final rows at all.
+
 ## The clock
 
 A query reads nothing but its sources, so the time is one:

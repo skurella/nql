@@ -149,7 +149,8 @@ fn read_by<R: Rule + ?Sized>(rule: &R) -> impl Iterator<Item = NodeId> + '_ {
     rule.inputs().iter().chain(outer).copied()
 }
 
-/// A group has its keys whether or not it keeps its members.
+/// A group lists its groups and has their keys whether or not it keeps their
+/// members.
 fn reads_group_key(plan: &Plan, node: NodeId) -> bool {
     let NodeKind::FieldAccess {
         producer,

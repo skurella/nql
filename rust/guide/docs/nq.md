@@ -277,6 +277,32 @@ error: `clicks: set aside 2 rows late, 1 row seen before`.
 The clock is a source like any other. `nq --follow 'orders[ts > add_seconds(now, -3600)]'`
 drops an order when it is an hour old.
 
+## Final rows
+
+`--follow --final`, or `final: true` on a view, gives each row of the result once,
+when nothing that can still come would change it, and then keeps nothing for it.
+The rows are in the order they became final, not the query's, and the result only
+grows, so NDJSON files and plain Kafka topics take it.
+
+```sh
+nq 'group(it, by: {minute: truncate(ts, "minute")}).{minute, n: count(value)}' \
+    orders.ndjson -O event_time=ts -O lateness=10s -O 'type=struct(ts: timestamp)' \
+    --follow --final
+```
+
+A row is final when the watermarks pass the end of what it covers: the window a
+group's key names (`truncate(ts, …)`, `date(ts)`, `windows(ts, …)` flattened), or
+the latest time a matched row can have, where its event time is bounded against
+the row's (`ts < add_seconds(t, 3600)`). Without a lower bound (`ts >= t`) the
+matched rows are kept for ever, though the result is final. The end of a pipe or
+of a file that ends closes everything; stopping does not, and neither does
+`nq run --once`. A query no row of which would ever be final is refused before
+anything is read, with the expression to blame; `nq explain --follow` says when a
+row is final and what is kept until then.
+
+With a `state:` (or `--state`), a restart gives no row a second time and loses
+none. The place must then be one that holds positions, as a file of lines.
+
 ## What a source is asked
 
 `nq explain` shows what each source is asked, a database in SQL, and what is

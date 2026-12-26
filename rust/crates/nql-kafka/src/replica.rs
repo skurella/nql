@@ -31,7 +31,7 @@ use crate::client::Cluster;
 use crate::debezium::envelope;
 use crate::decode::Format;
 use crate::progress::{contents, each, Sender};
-use crate::write::{rows_of, RecordKey};
+use crate::write::{bare_key, rows_of, RecordKey};
 use crate::{written, Fields, Place};
 
 /// Where replicas keep their positions.
@@ -137,12 +137,13 @@ impl TopicReplica {
         };
         // A tuple, as a partition and an offset, is written as a list; of one
         // part, as a group's key, as that part.
-        let key = match key {
-            Value::Struct(mut parts) if parts.len() == 1 => parts.remove(0),
-            Value::Struct(parts) => Value::List(parts),
-            one => one,
-        };
-        to_json(&dynamic(), &key, Style::Compact).into_bytes()
+        match key {
+            Value::Struct(mut parts) if parts.len() == 1 => bare_key(&parts.remove(0), &dynamic()),
+            Value::Struct(parts) => {
+                to_json(&dynamic(), &Value::List(parts), Style::Compact).into_bytes()
+            }
+            one => bare_key(&one, &dynamic()),
+        }
     }
 
     /// Writes the record of a row, or its removal.
@@ -313,18 +314,26 @@ impl Replica for TopicReplica {
         let changes = self.format == Format::Changes;
         let append = shape.grows && list && !changes;
 
-        // What makes a record's key: the option, else what names a row.
-        let names = self.key.clone().or_else(|| shape.key.clone());
-        let names = names.filter(|_| list && !changes);
-        let names = names.filter(|_| !append || self.key.is_some());
-        let key = names.map(|n| RecordKey::new(&row, &n)).transpose()?;
+        // What makes a record's key: the option, else what names a row where
+        // rows change.
+        let key = match (&self.key, &shape.key) {
+            _ if !list || changes => None,
+            (Some(names), _) => Some(RecordKey::new(&row, names)?),
+            (None, Some(names)) if !append => Some(match self.format {
+                // A Debezium key is an object.
+                Format::Debezium => RecordKey::new(&row, names)?,
+                _ => RecordKey::named(&row, names)?,
+            }),
+            (None, _) => None,
+        };
 
         // Stops an older replica of this name before reading what it wrote.
         let sender = Sender::new(&self.cluster, Some(&self.name))?;
         let upsert = !append && !changes;
+        let partitions = if changes { 1 } else { self.partitions };
         self.cluster
-            .ensure_topic(&self.topic, self.partitions, upsert)?;
-        self.cluster.ensure_topic(POSITIONS, 1, true)?;
+            .ensure_topic(&self.topic, partitions, upsert, changes)?;
+        self.cluster.ensure_topic(POSITIONS, 1, true, false)?;
         let stored = contents(&self.cluster, POSITIONS)?.remove(self.name.as_bytes());
         let stored = stored.map(|bytes| {
             let stored = Decoder::default().decode(&bytes, &dynamic(), POSITIONS);

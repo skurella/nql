@@ -48,12 +48,16 @@ pub(crate) fn open(options: ReadOptions, context: &Context) -> Result<Source> {
     let ty = |text: &str| (context.parse_type)(text);
     let dynamic = primitive(&PrimitiveType::new("dynamic"));
     let text = primitive(&PrimitiveType::new("text"));
-    let value = match (format, &options.ty) {
-        (Format::Changes, _) => {
-            return Err(fail(
-                "'changes' is only written; read the topic as text into changes:-",
-            ))
+    if format == Format::Changes {
+        // The stream's header says the type, and it is read whole.
+        let others = options.ty.is_some() || options.record || options.key.is_some();
+        if others || options.from == From::Latest {
+            return Err(fail("'changes' takes no 'type', 'record', 'key' or 'from'"));
         }
+        return crate::changes::open(cluster, topic, context);
+    }
+    let value = match (format, &options.ty) {
+        (Format::Changes, _) => unreachable!("opened above"),
         (Format::Text, None) => text.clone(),
         (Format::Text, Some(written)) => {
             let given = ty(written)?;
