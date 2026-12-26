@@ -18,6 +18,11 @@ impl Errors {
         self.0.values().next()
     }
 
+    /// The path of the one [`first`](Errors::first) gives.
+    pub fn first_path(&self) -> Option<&[Key]> {
+        self.0.keys().next().map(Vec::as_slice)
+    }
+
     /// The errors as a value, to be saved; None: there is none.
     pub fn to_value(&self) -> Option<Value> {
         let errors = self.0.iter().map(|(path, message)| {

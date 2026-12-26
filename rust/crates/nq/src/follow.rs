@@ -70,6 +70,8 @@ pub fn follow(
             };
             let place = Place::Location(place);
             keeper.state = Some(state::open(workspace, &place, "--state", 0, "follow")?);
+            let query = args.query.as_deref().unwrap_or_default();
+            keeper.facts = state::source_facts(workspace, query);
             keeper.rebuild = args.rebuild;
             keeper.reader = Some("follow".to_string());
         }

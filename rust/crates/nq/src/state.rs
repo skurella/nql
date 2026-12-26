@@ -4,14 +4,16 @@
 //! process is refused by. In a database, each view has a table of its own, and
 //! a second process is refused as of a kept table: by its commit number.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs::{self, File};
 use std::path::Path;
 
 use nql::maintain::Stored;
 use nql::package::{Context, Options, PackageError, Replicated, Request, Run, StateStore};
 use nql::syntax::parser::parse;
+use nql::types::syntax::type_syntax;
 use nql::types::value::Value;
+use serde_json::Value as Json;
 
 use crate::config::Place;
 use crate::failure::{Failure, Result};
@@ -188,36 +190,108 @@ fn rows(
         .collect())
 }
 
-/// What `nq.yaml` says of the sources that `query` reads: what of them a state
-/// belongs to. Empty without a configuration, where their readers say it.
+/// What of the sources that `query` reads a state belongs to: what each was
+/// opened from, and each link of `nq.yaml` that it may follow. Empty where
+/// nothing was opened by a name, where the readers say it.
 pub fn source_facts(workspace: &Workspace, query: &str) -> Vec<(String, String)> {
-    let Some(config) = &workspace.config else {
-        return Vec::new();
-    };
     let mut refs = Refs::default();
     let mut texts = vec![query.to_string()];
     let mut seen = HashSet::new();
+    let mut followed = BTreeSet::new();
     let mut facts = Vec::new();
     while let Some(text) = texts.pop() {
         if let Ok(ast) = parse(&text) {
             refs.add(&ast);
         }
-        let new: Vec<String> = refs.names.difference(&seen).cloned().collect();
-        for name in new {
-            seen.insert(name.clone());
-            if let Some(query) = config.queries.get(&name) {
+
+        // A link whose name is read may be followed, to what it leads to.
+        let links = workspace.config.iter().flat_map(|config| &config.links);
+        let mut targets = Vec::new();
+        for (key, link) in links {
+            let name = key.rsplit_once('.').map_or(key.as_str(), |(_, name)| name);
+            if !refs.mentions(name) || !followed.insert(key.clone()) {
+                continue;
+            }
+            let link = &link.value;
+            let on = link.on.iter().map(|(own, other)| format!("{own}={other}"));
+            let mut on: Vec<String> = on.collect();
+            on.sort();
+            let fact = format!(
+                "to {} on {}, one: {}, replace: {}",
+                link.to,
+                on.join(","),
+                link.one,
+                link.replace
+            );
+            facts.push((format!("link '{key}'"), fact));
+            targets.push(link.to.clone());
+        }
+
+        // The names read, and what named queries among them read.
+        let targets = targets.iter().map(|to| to.split('.').next().unwrap_or(to));
+        let targets = targets.map(str::to_string);
+        let names: Vec<String> = refs.names.iter().cloned().chain(targets).collect();
+        for name in names {
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            let queries = workspace.config.as_ref().map(|config| &config.queries);
+            if let Some(query) = queries.and_then(|queries| queries.get(&name)) {
                 texts.push(query.value.clone());
             }
         }
     }
+
     for name in BTreeSet::from_iter(seen) {
-        if let Some(source) = config.sources.get(&name) {
-            let written = match &source.value {
-                Place::Location(location) => location.clone(),
-                Place::Options(options) => serde_json::to_string(options).expect("options as JSON"),
-            };
-            facts.push((format!("source '{name}'"), written));
+        if let Some(target) = workspace.targets.get(&name) {
+            facts.push((format!("source '{name}'"), written(workspace, target)));
         }
     }
+    facts.sort();
     facts
+}
+
+/// A source's package and options, written one way however they were: by name,
+/// paths whole, a type as the session writes it.
+fn written(workspace: &Workspace, target: &Target) -> String {
+    let options = target.options.clone().parse::<BTreeMap<String, Json>>();
+    let mut options = options.expect("options are a map");
+    for (name, value) in &mut options {
+        let Some(text) = value.as_str() else {
+            continue;
+        };
+        let text = match name.as_str() {
+            "location" | "path" | "late" => whole_path(text),
+            "type" => match workspace.session.parse_type(text) {
+                Ok(ty) => type_syntax(&ty),
+                Err(_) => text.to_string(),
+            },
+            _ => continue,
+        };
+        *value = Json::String(text);
+    }
+    let options = serde_json::to_string(&options).expect("options as JSON");
+    format!("{} {options}", target.package)
+}
+
+/// `location`, where it is a path, from the root.
+fn whole_path(location: &str) -> String {
+    if location == "-" || location.contains("://") || location.starts_with('~') {
+        return location.to_string();
+    }
+    // After a `package:` prefix.
+    let (prefix, path) = match location.split_once(':') {
+        Some((prefix, path)) if prefix.len() > 1 && crate::args::is_name(prefix) => {
+            (format!("{prefix}:"), path)
+        }
+        _ => (String::new(), location),
+    };
+    if matches!(path, "" | "-") {
+        return location.to_string();
+    }
+    let whole = std::fs::canonicalize(path).or_else(|_| std::path::absolute(path));
+    match whole {
+        Ok(whole) => format!("{prefix}{}", whole.display()),
+        Err(_) => location.to_string(),
+    }
 }

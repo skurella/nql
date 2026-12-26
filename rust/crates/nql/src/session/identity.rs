@@ -19,6 +19,7 @@ pub(super) fn identity(
     options: &[(String, String)],
 ) -> Result<Identity, ExecutionError> {
     let mut facts = vec![("query".to_string(), prepared.query.clone())];
+    facts.push(("type of the result".to_string(), type_syntax(prepared.ty())));
     for source in view.sources() {
         let name = source.name;
         facts.push((
@@ -60,27 +61,39 @@ fn hash(bytes: &[u8]) -> u64 {
     })
 }
 
-/// The first fact that differs, said; None where the two are the same.
+/// The first fact that differs, said; None where the two are the same. The
+/// query's text is not one: the plan says what a query is, and the text only
+/// says why the plan differs.
 pub(super) fn difference(saved: &[(String, String)], now: &[(String, String)]) -> Option<String> {
     let of = |facts: &[(String, String)], name: &str| {
         let found = facts.iter().find(|(n, _)| n == name);
         found.map(|(_, value)| value.clone())
     };
-    for (name, value) in now {
+    let query = |facts| of(facts, "query").unwrap_or_default();
+    let (before, after) = (query(saved), query(now));
+    let differs = |said: String| match before == after {
+        true => said,
+        false => format!("the query was `{before}` and is `{after}`"),
+    };
+    for (name, value) in now.iter().filter(|(name, _)| name != "query") {
         match of(saved, name) {
-            None => return Some(format!("the {name} was not there")),
+            None => return Some(differs(format!("the {name} was not there"))),
             Some(before) if before == *value => {}
             Some(before) if name == "plan" => {
                 let changed = |(a, b): &(&str, &str)| a != b;
                 let line = before.lines().zip(value.lines()).find(changed);
-                return Some(match line {
+                return Some(differs(match line {
                     Some((a, b)) => format!("the plan differs: `{a}` is now `{b}`"),
                     None => "the plan differs".to_string(),
-                });
+                }));
             }
-            Some(before) => return Some(format!("the {name} was `{before}` and is `{value}`")),
+            Some(before) => {
+                return Some(differs(format!(
+                    "the {name} was `{before}` and is `{value}`"
+                )))
+            }
         }
     }
     let gone = saved.iter().find(|(name, _)| of(now, name).is_none());
-    gone.map(|(name, _)| format!("the {name} is gone"))
+    gone.map(|(name, _)| differs(format!("the {name} is gone")))
 }

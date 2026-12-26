@@ -16,6 +16,7 @@ use super::save::Told;
 use super::sources::{self, SourceChange, SourceId, SourceInfo, SourceState, Sources};
 use super::tables::{Size, When};
 use super::walk::{Touched, Walk};
+use super::why::id_text;
 use crate::change::{diff, Change, Entry, Held, ListChange, Rows, Step};
 use crate::error::ExecutionError;
 use crate::exec::recurse::placeholders;
@@ -25,6 +26,7 @@ use crate::plan::catalog::SchemaCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::Operation;
 use crate::plan::slots::{post_order, slots};
+use crate::types::element::Kind;
 use crate::types::ty::strip;
 use crate::types::value::Value;
 
@@ -419,6 +421,15 @@ impl View {
         !sorts && self.motions[self.root.index()].only_come()
     }
 
+    /// The id of the row of a result that is a list whose error is given, as a
+    /// path of [`path`](View::path) names it.
+    pub fn error_row(&self) -> Option<String> {
+        if !matches!(self.plan.ty(self.root).kind, Kind::List(_)) {
+            return None;
+        }
+        self.errors.first_path()?.first().map(id_text)
+    }
+
     /// Whether an error in the result would never go again.
     pub fn errors_stay(&self) -> bool {
         self.motions[self.root.index()].only_come()
@@ -736,10 +747,18 @@ impl View {
         if let Some(change) = &change {
             self.errors.apply(change);
         }
+        // What a state is to add to the change that waits.
+        let kept = self.told.pending.noting && self.errors.first().is_some();
+        let added = change.clone().filter(|_| kept);
         let change = match (self.pending.take(), change) {
             (Some(before), Some(change)) => before.then(change),
             (before, change) => before.or(change),
         };
+        if self.errors.first().is_none() || change.is_none() {
+            self.told.pending.clear();
+        } else if let Some(added) = added {
+            self.told.pending.add(added);
+        }
         match self.errors.first() {
             Some(message) => {
                 self.pending = change;

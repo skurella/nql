@@ -1,7 +1,7 @@
 //! The session a command runs in: the packages, the configuration and the
 //! inputs. A configured source is opened only when a query names it.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io::{BufRead, Cursor, IsTerminal};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -87,6 +87,8 @@ pub struct Workspace {
     /// The configured sources that are open, and the links and queries added.
     opened: HashSet<String>,
     linked: HashSet<String>,
+    /// What each source that was opened was opened from, by its name.
+    pub targets: BTreeMap<String, Target>,
     /// The queries being made sources.
     expanding: HashSet<String>,
     defined: HashSet<String>,
@@ -115,6 +117,7 @@ impl Workspace {
             config: load_config(&args.config)?,
             bound: Vec::new(),
             opened: HashSet::new(),
+            targets: BTreeMap::new(),
             linked: HashSet::new(),
             expanding: HashSet::new(),
             defined: HashSet::new(),
@@ -160,6 +163,7 @@ impl Workspace {
     }
 
     fn open_target(&mut self, name: &str, target: Target) -> std::result::Result<(), Error> {
+        self.targets.insert(name.to_string(), target.clone());
         let mut options = target.options;
         // Lines are waited for; a `.json` document and a packed file are read.
         let document = |end: &str| {

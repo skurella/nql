@@ -313,7 +313,11 @@ pub fn keep(
     }
     let mut kept = prepared.keep(run.clone(), keeping).map_err(|error| {
         let mut failure = quiet(Failure::from(error));
-        let started_over = ["belongs to another view", "not where the state left it"];
+        let started_over = [
+            "belongs to another view",
+            "not where the state left it",
+            "another version of nql",
+        ];
         if started_over.iter().any(|why| failure.message.contains(why)) {
             failure.message.push_str("\n--rebuild starts it over");
         }
@@ -350,6 +354,15 @@ pub fn keep(
         }
         // An error that can never go ends the following.
         let failed = said.0.is_some() && kept.errors_stay();
+        if failed {
+            let row = kept.error_row();
+            let row = row.map_or(String::new(), |row| format!(" at row {row}"));
+            let stopped = format!("stopped{row}: rows only come, so this error stays");
+            say(match view {
+                Some(view) => format!("{view}: {stopped}"),
+                None => stopped,
+            });
+        }
         if moved.ended || failed || (once && started && moved.caught_up) {
             break;
         }

@@ -61,7 +61,9 @@ impl Prepared {
         let meta = Meta::read(meta).ok_or_else(damaged)?;
         let view = self.view(false)?;
         let query = meta.identity.iter().find(|(name, _)| name == "query");
-        let other_query = query.is_some_and(|(_, query)| *query != self.query);
+        let plan = meta.identity.iter().find(|(name, _)| name == "plan");
+        let renamed = query.is_some_and(|(_, query)| *query != self.query);
+        let other_query = renamed && plan.is_some_and(|(_, plan)| *plan != view.plan_text());
 
         // Each table's entries and bytes.
         let mut sizes: BTreeMap<&str, (usize, usize)> = BTreeMap::new();

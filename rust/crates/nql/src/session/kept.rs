@@ -23,7 +23,7 @@ use super::identity::{difference, identity, Identity};
 use super::{session_error, Error, Prepared};
 use crate::change::bytes::{decode, encode, Reader, Writer};
 use crate::change::{Change, Entry, Held, Key};
-use crate::maintain;
+use crate::maintain::{self, FORMAT};
 use crate::package::{Positions, Replica, Run, Shape, StateStore, Written};
 use crate::types::element::Kind;
 use crate::types::time::Timestamp;
@@ -125,6 +125,7 @@ fn text(r: &mut Reader) -> Option<String> {
 impl Meta {
     fn write(&self) -> Vec<u8> {
         encode(|w| {
+            w.number(FORMAT);
             w.number(self.identity.len() as u64);
             for (name, value) in &self.identity {
                 w.bytes(name.as_bytes());
@@ -149,6 +150,9 @@ impl Meta {
 
     pub(super) fn read(bytes: &[u8]) -> Option<Meta> {
         decode(bytes, |r| {
+            if r.number()? != FORMAT {
+                return None;
+            }
             let count = r.number()?;
             let identity = (0..count).map(|_| Some((text(r)?, text(r)?)));
             let identity = identity.collect::<Option<_>>()?;
@@ -236,6 +240,9 @@ struct Saved {
     committed: Instant,
     /// A step was made since the last commit.
     behind: bool,
+    /// Where the place was when this began, which is where it is before the
+    /// first change this state gives it.
+    found_at: Option<Positions>,
 }
 
 /// A followed query kept in a place.
@@ -427,6 +434,7 @@ impl Prepared {
                 every,
                 committed: Instant::now(),
                 behind: false,
+                found_at: at,
             }),
             buffered: None,
             good: meta_positions,
@@ -443,6 +451,11 @@ impl Kept {
     /// Whether an error in the result would never go again.
     pub fn errors_stay(&self) -> bool {
         self.following.errors_stay()
+    }
+
+    /// The row of the result with the error that is given, where it is one's.
+    pub fn error_row(&self) -> Option<String> {
+        self.following.error_row()
     }
 
     /// The rows of a result that is a list; None for another, and until it has
@@ -527,6 +540,11 @@ impl Kept {
         if anew {
             change = Some(Change::Set(view.value()));
         }
+        // While the result is an error such a place gets nothing: what was
+        // gathered is a change of a value it has not been given.
+        if failing && !self.positioned && !self.ready {
+            change = None;
+        }
 
         let meta = &mut saved.meta;
         let good = self.good.clone().unwrap_or_else(|| positions.clone());
@@ -551,7 +569,7 @@ impl Kept {
             // A place without positions is never given a change again.
             let kept = change.clone().filter(|_| self.positioned);
             meta.given = Given {
-                before: meta.given.now.take(),
+                before: meta.given.now.take().or_else(|| saved.found_at.clone()),
                 now: Some(now.clone()),
                 change: kept,
             };
@@ -599,7 +617,8 @@ impl Kept {
     /// Writes what is held back, the state's and the place's.
     pub fn finish(mut self) -> Result<Option<Written>, Error> {
         let behind = self.saved.as_ref().is_some_and(|saved| saved.behind);
-        if behind && !self.broken {
+        // What a failed step left is of no position: nothing of it is saved.
+        if behind && !self.broken && !self.following.is_broken() {
             self.write()?;
         }
         if !self.ready {
