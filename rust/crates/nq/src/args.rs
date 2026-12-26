@@ -139,7 +139,7 @@ fn pair(flag: &str, text: &str) -> Result<(String, String)> {
     Ok((name.to_string(), value.to_string()))
 }
 
-fn input(text: String) -> InputArg {
+pub fn input(text: String) -> InputArg {
     match text.split_once('=') {
         Some((name, location)) if is_name(name) => InputArg {
             name: Some(name.to_string()),

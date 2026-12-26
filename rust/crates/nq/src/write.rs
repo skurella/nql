@@ -1,6 +1,6 @@
 //! `-o`: a result written to a location or a configured sink.
 
-use nql::package::{Package as _, Written};
+use nql::package::{Run, Written};
 use nql::session::Prepared;
 
 use crate::args::{Args, Format};
@@ -47,7 +47,13 @@ pub fn write(
     prepared: &Prepared,
     args: &Args,
     output: &str,
+    run: &Run,
 ) -> Result<Written> {
+    if matches!(output, "json" | "ndjson" | "table" | "raw") {
+        return Err(Failure::wrong(format!(
+            "-o names a file or a sink; for the format {output} use -t {output}"
+        )));
+    }
     let target = target(workspace, args, output)?;
     let package = workspace
         .session
@@ -58,5 +64,5 @@ pub fn write(
     let mut writer = package
         .create(target.options)
         .map_err(|error| Failure::source(format!("-o {output}: {}", error.0)))?;
-    Ok(prepared.write_to(writer.as_mut())?)
+    Ok(prepared.write_in(writer.as_mut(), run.clone())?)
 }

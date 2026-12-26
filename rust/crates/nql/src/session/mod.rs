@@ -80,6 +80,11 @@ impl Session {
         &self.packages
     }
 
+    /// The functions a query can call.
+    pub fn functions(&self) -> &FunctionCatalog {
+        &self.functions
+    }
+
     fn catalog_mut(&mut self) -> &mut SchemaCatalog {
         Arc::make_mut(&mut self.catalog)
     }
@@ -315,16 +320,21 @@ impl Prepared {
     /// Writes the result. The writer is told the type before anything runs,
     /// and aborted where the query or the writing fails.
     pub fn write_to(&self, writer: &mut dyn Writer) -> Result<Written, Error> {
+        self.write_in(writer, Run::new())
+    }
+
+    /// `write_to` as part of `run`, which may be cancelled.
+    pub fn write_in(&self, writer: &mut dyn Writer, run: Run) -> Result<Written, Error> {
         writer.begin(self.ty())?;
-        let written = self.write_batches(writer);
+        let written = self.write_batches(writer, run);
         if written.is_err() {
             writer.abort();
         }
         written
     }
 
-    fn write_batches(&self, writer: &mut dyn Writer) -> Result<Written, Error> {
-        for rows in self.batches() {
+    fn write_batches(&self, writer: &mut dyn Writer, run: Run) -> Result<Written, Error> {
+        for rows in self.batches_in(run) {
             writer.write(rows?)?;
         }
         Ok(writer.finish()?)

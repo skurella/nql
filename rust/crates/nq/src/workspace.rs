@@ -3,10 +3,11 @@
 
 use std::collections::HashSet;
 use std::io::{Cursor, IsTerminal};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
+use nql::package::expand_environment;
 use nql::package::prelude::*;
-use nql::package::{expand_environment, Package as _};
 use nql::session::{Error, Prepared, Session};
 use nql::syntax::parser::parse;
 
@@ -26,6 +27,16 @@ pub fn session() -> Session {
         .with(nql_sqlite::package())
         .with(nql_postgres::package())
         .with(nql_git::package())
+}
+
+/// A failed input, where the query looks like the file that was meant.
+fn misplaced(mut failure: Failure, query: Option<&str>) -> Failure {
+    if let Some(query) = query.filter(|q| Path::new(q).is_file()) {
+        failure.message.push_str(&format!(
+            "\n'{query}' is a file, and the query comes first: nq it {query}"
+        ));
+    }
+    failure
 }
 
 pub struct Workspace {
@@ -71,7 +82,8 @@ impl Workspace {
         };
         workspace.name_types()?;
         let start = Instant::now();
-        workspace.open_inputs(&args.inputs)?;
+        let query = args.query.as_deref();
+        workspace.open_inputs(&args.inputs, query)?;
         for bound in &args.bound {
             workspace.bind_value(bound)?;
         }
@@ -106,12 +118,13 @@ impl Workspace {
         self.session.open(name, &target.package, options)
     }
 
-    fn open_inputs(&mut self, inputs: &[InputArg]) -> Result<()> {
+    fn open_inputs(&mut self, inputs: &[InputArg], query: Option<&str>) -> Result<()> {
         let manifests = inputs::manifests(&self.session);
         let unnamed = inputs.iter().filter(|i| i.name.is_none()).count();
         for input in inputs {
             let location = expand_environment(&input.location)?;
-            let target = inputs::target(&self.session, None, &location, &input.options)?;
+            let target = inputs::target(&self.session, None, &location, &input.options)
+                .map_err(|failure| misplaced(failure, query))?;
             if location.ends_with('-') {
                 self.stdin_free = false;
             }
@@ -131,6 +144,8 @@ impl Workspace {
             if input.name.is_none() && unnamed == 1 {
                 let source = self.session.source("it").expect("just opened");
                 self.session.bind_input(source.clone());
+                self.bound.retain(|b| b != "it");
+                self.bound.insert(0, "it".to_string());
                 if stem != "it" && !self.bound.contains(&stem) {
                     self.session.bind(&stem, source);
                     self.bound.push(stem);
@@ -405,6 +420,68 @@ impl Workspace {
             .keys()
             .chain(config.queries.keys())
             .cloned()
+            .collect()
+    }
+
+    /// Names a query, which is checked first.
+    pub fn name_query(&mut self, name: &str, query: &str) -> Result<()> {
+        self.prepare(query)?;
+        self.session.define(name, query)?;
+        if !self.bound.iter().any(|b| b == name) {
+            self.bound.push(name.to_string());
+        }
+        Ok(())
+    }
+
+    /// Adds an input, as `name=LOCATION` or a location named by its stem.
+    pub fn open_more(&mut self, text: &str) -> Result<String> {
+        let input = crate::args::input(text.to_string());
+        let location = expand_environment(&input.location)?;
+        let target = inputs::target(&self.session, None, &location, &[])?;
+        let manifests = inputs::manifests(&self.session);
+        let name = input
+            .name
+            .unwrap_or_else(|| inputs::stem(&location, &manifests));
+        let first = !self.has_inputs && self.config.is_none();
+        self.open_target(&name, target)?;
+        self.bound.push(name.clone());
+        self.has_inputs = true;
+        // The first input is `it`, as on the command line.
+        if first {
+            let source = self.session.source(&name).expect("just opened");
+            self.session.bind_input(source);
+        }
+        Ok(name)
+    }
+
+    /// At a prompt, standard input is what is typed.
+    pub fn keep_stdin(&mut self) {
+        self.stdin_free = false;
+    }
+
+    /// The names a query can start with.
+    pub fn names(&self) -> Vec<String> {
+        let mut names = self.bound.clone();
+        names.extend(self.configured_names());
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    /// The fields of the one input, which are names too.
+    pub fn input_fields(&self) -> Vec<String> {
+        let Some(source) = self.session.source("it") else {
+            return Vec::new();
+        };
+        let Some(record) = source.ty.kind.as_struct() else {
+            return Vec::new();
+        };
+        let links = record.links.iter().flat_map(|links| links.all());
+        record
+            .fields
+            .iter()
+            .map(|field| field.name.clone())
+            .chain(links.map(|link| link.name.clone()))
             .collect()
     }
 

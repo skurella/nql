@@ -2,8 +2,8 @@
 
 use std::io::{self, BufWriter, IsTerminal, Write};
 
+use nql::package::list;
 use nql::package::prelude::*;
-use nql::package::{list, Package as _};
 use nql::plan::dynamic::dynamic_type;
 use nql::session::{Prepared, Session};
 use nql::types::element::Kind;
