@@ -272,18 +272,6 @@ impl View {
         result
     }
 
-    /// Whether the result is a list whose rows only come, each after those
-    /// there are, and never change.
-    pub fn rows_only_come(&self) -> bool {
-        let motion = &self.motions[self.root.index()];
-        motion.only_come() && !motion.rows().anywhere
-    }
-
-    /// Whether an error in the result would never go again.
-    pub fn errors_stay(&self) -> bool {
-        self.motions[self.root.index()].only_come()
-    }
-
     /// What each node keeps between steps, as entries and about how many
     /// bytes they are; a source's rows are its node's. Nodes that keep nothing
     /// are left out.
