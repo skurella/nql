@@ -7,6 +7,7 @@
 //!
 //! The builder runs it too, on a cast's target, so it is part of the planner.
 
+mod dynamic;
 mod json;
 mod read;
 pub mod stream;
@@ -340,6 +341,16 @@ impl<'a> Executor<'a> {
                     value => value.clone(),
                 },
             ),
+            NodeKind::Dynamic(node_) => dynamic::eval(plan, node_, &node.output_type, values),
+            NodeKind::StructType { names, .. } => {
+                let operands: Vec<&Value> = slots(&node.kind)
+                    .iter()
+                    .map(|slot| child(slot.child))
+                    .collect();
+                apply_per_row(output_depth, &operands, true, &mut |row| {
+                    dynamic::struct_type(names, row)
+                })
+            }
             NodeKind::HasValue { operand } => apply_per_row(
                 output_depth,
                 &[child(*operand)],
@@ -441,6 +452,8 @@ fn kind_name(kind: &NodeKind) -> &'static str {
         NodeKind::Cast { .. } => "CastNode",
         NodeKind::Coalesce { .. } => "CoalesceNode",
         NodeKind::HasValue { .. } => "HasValueNode",
+        NodeKind::Dynamic(_) => "DynamicNode",
+        NodeKind::StructType { .. } => "StructTypeNode",
     }
 }
 
@@ -462,6 +475,7 @@ pub fn first_error(value: &Value) -> Option<&Arc<str>> {
     match value {
         Value::Error(message) => Some(message),
         Value::Struct(items) | Value::List(items) => items.iter().find_map(first_error),
+        Value::Object(object) => object.iter().find_map(|(_, value)| first_error(value)),
         _ => None,
     }
 }

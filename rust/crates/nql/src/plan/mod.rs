@@ -4,6 +4,7 @@
 pub mod arguments;
 pub mod builder;
 pub mod catalog;
+pub mod dynamic;
 pub mod format;
 pub mod functions;
 pub mod node;

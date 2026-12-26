@@ -36,7 +36,7 @@ pub const BOOL_NAME: &str = "bool";
 pub const TYPE_NAME: &str = "type";
 
 /// Names no type catalog may declare.
-pub const RESERVED_NAMES: [&str; 4] = [BOOL_NAME, TYPE_NAME, "struct", "list"];
+pub const RESERVED_NAMES: [&str; 5] = [BOOL_NAME, TYPE_NAME, "struct", "list", "dynamic"];
 
 impl PrimitiveType {
     /// A standard type, by its name. A name with no declaration of its own is a

@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::package::{LinkDef, Request};
 use crate::plan::catalog::Conversion;
+use crate::plan::dynamic::DynamicNode;
 use crate::plan::functions::{AggregateSignature, ScalarSignature};
 use crate::plan::slots::slots;
 use crate::types::alignments::{alignments_of, first_lists, with_fresh_first_lists};
@@ -135,6 +136,15 @@ pub enum NodeKind {
     Coalesce { value: NodeId, fallback: NodeId },
     /// `has_value(operand)`.
     HasValue { operand: NodeId },
+    /// A read, step, cast or listing of `dynamic` values.
+    Dynamic(DynamicNode),
+    /// `struct(name: T, …)`: per row of the first `depth` axes, which every
+    /// argument has, the struct type of the named types.
+    StructType {
+        names: Vec<String>,
+        arguments: Vec<NodeId>,
+        depth: usize,
+    },
 }
 
 /// The nodes of a plan, in a vector. Nodes built and then not used stay in
@@ -276,6 +286,15 @@ fn check_node(plan: &Plan, kind: &NodeKind, output_type: &NqlType) {
             check_coalesce(plan, output_type, *value, *fallback)
         }
         NodeKind::HasValue { operand } => check_has_value(plan, output_type, *operand),
+        NodeKind::Dynamic(node) => crate::plan::dynamic::check(plan, node, output_type),
+        NodeKind::StructType {
+            arguments, depth, ..
+        } => {
+            for argument in arguments {
+                assert_eq!(list_depth(plan.ty(*argument)), *depth);
+            }
+            assert_eq!(list_depth(output_type), *depth);
+        }
     }
 }
 

@@ -6,12 +6,14 @@ use std::sync::Arc;
 use super::{annotation_error, Builder};
 use crate::error::NqlError;
 use crate::package::Request;
+use crate::plan::dynamic::is_dynamic;
 use crate::plan::node::{NodeId, NodeKind};
-use crate::plan::scope::{resolve, BoundNameFrame, Frame, InputFrame, Scope};
+use crate::plan::scope::{resolve, BoundNameFrame, Frame, InputFrame, Resolution, Scope};
 use crate::syntax::ast::{self, Expression};
 use crate::syntax::pychar::py_repr_str;
 use crate::syntax::span::Span;
 use crate::types::element::Kind;
+use crate::types::ty::list_depth;
 
 impl Builder<'_> {
     /// The read of the source `name`.
@@ -31,7 +33,9 @@ impl Builder<'_> {
     }
 
     /// The scope a query starts in: the catalog, and with an input, `it` bound
-    /// to it; an input that is one struct gives its fields and links as names.
+    /// to it. An input that is one struct gives its fields and links as names,
+    /// and in one that is one `dynamic` value, a name nothing else has is a
+    /// field of it.
     pub(super) fn root_scope(&mut self) -> Scope {
         let scope = Scope::root();
         let Some(input) = self.catalog.input() else {
@@ -45,7 +49,10 @@ impl Builder<'_> {
             }
         };
         let mut frames = Vec::new();
-        if matches!(self.ty(scan).kind, Kind::Struct(_)) {
+        let ty = self.ty(scan);
+        let is_struct = matches!(ty.kind, Kind::Struct(_));
+        let one_dynamic = list_depth(ty) == 0 && is_dynamic(ty);
+        if is_struct || one_dynamic {
             frames.push(Frame::Input(InputFrame { input: scan }));
         }
         frames.push(Frame::BoundName(BoundNameFrame::it(scan)));
@@ -113,8 +120,15 @@ impl Builder<'_> {
             scope,
             &package.name,
         );
-        if taken.is_some() {
-            return Ok(None);
+        // A field a `dynamic` input may have does not hide a package's name.
+        if let Some((resolution, _)) = taken {
+            let fallback = matches!(
+                resolution,
+                Resolution::InputField { producer, .. } if is_dynamic(self.ty(producer))
+            );
+            if !fallback {
+                return Ok(None);
+            }
         }
         let qualified = format!("{}.{}", package.name, member.name);
         let Some(primitive) = self.type_catalog.named(&qualified) else {

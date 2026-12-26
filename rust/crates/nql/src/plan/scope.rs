@@ -11,6 +11,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::plan::catalog::{SchemaCatalog, TypeCatalog};
+use crate::plan::dynamic::is_dynamic;
 use crate::plan::node::{NodeId, Plan};
 use crate::syntax::ast::{Binder, IT};
 use crate::types::cardinality::{prefix, same_cardinality, Axis, Cardinality};
@@ -324,7 +325,25 @@ pub fn resolve(
             return Some((found, context.cardinality().len()));
         }
     }
-    None
+    dynamic_field(plan, scope, name)
+}
+
+/// A name nothing else has is a field of the innermost dynamic element: the
+/// element of an input frame that is `dynamic`.
+fn dynamic_field(plan: &Plan, scope: &Scope, name: &str) -> Option<(Resolution, usize)> {
+    if name == IT {
+        return None;
+    }
+    scope.records().find_map(|(context, frame)| match frame {
+        Frame::Input(input) if is_dynamic(plan.ty(input.input)) => Some((
+            Resolution::InputField {
+                producer: input.input,
+                field_name: name.to_string(),
+            },
+            context.cardinality().len(),
+        )),
+        _ => None,
+    })
 }
 
 /// The name a `BoundNameFrame` binds: the binder's, or `it` without one.

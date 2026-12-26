@@ -7,6 +7,7 @@ use std::sync::Arc;
 use super::error::{session_error, Error};
 use crate::package::Package;
 use crate::plan::catalog::{Conversion, TypeCatalog};
+use crate::plan::dynamic::dynamic;
 use crate::stdlib::types::DefaultTypeCatalog;
 use crate::types::cardinality::Alignment;
 use crate::types::element::{FieldDef, Kind, PrimitiveType};
@@ -70,7 +71,8 @@ impl TypeCatalog for SessionTypes {
         if let Some(ty) = self.aliases.get(name) {
             return Some(ty.clone());
         }
-        std::iter::once(PrimitiveType::bool())
+        [PrimitiveType::bool(), dynamic()]
+            .into_iter()
             .chain(self.primitives.iter().cloned())
             .find(|primitive| primitive.qualified_name() == name)
     }

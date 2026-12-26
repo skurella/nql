@@ -17,6 +17,9 @@ pub enum Minted {
     /// The lists of an element picked out of a list, which keep their rows
     /// but no longer belong to the list's row they came from: `single`'s.
     Picked,
+    /// The lists taken out of a `dynamic` value: a step's elements, a cast's
+    /// lists, an object's entries.
+    Dynamic,
 }
 
 /// How an alignment was made: by the catalog (the entry's dotted path), or

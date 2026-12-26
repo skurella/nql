@@ -155,7 +155,11 @@ fn acts_per_row(plan: &Plan, id: NodeId, depends: &HashSet<NodeId>) -> bool {
         }
         // Groups of one row each of the source's lists.
         NodeKind::GroupBy { input, key } => depth >= 2 && all(&[*input, *key]),
-        NodeKind::Scan { .. } | NodeKind::Literal { .. } => false,
+        NodeKind::Dynamic(node) => node
+            .children()
+            .iter()
+            .all(|(_, child)| depends.contains(child)),
+        NodeKind::StructType { .. } | NodeKind::Scan { .. } | NodeKind::Literal { .. } => false,
     }
 }
 

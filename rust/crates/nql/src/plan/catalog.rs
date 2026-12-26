@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::package::Source;
+use crate::plan::dynamic::dynamic;
 use crate::syntax::ast::Expression;
 use crate::types::element::{Kind, PrimitiveType, RESERVED_NAMES};
 use crate::types::ty::NqlType;
@@ -63,7 +64,8 @@ pub trait TypeCatalog: Send + Sync {
     /// The type a query writes as `name`: `int`, `postgres.int4`, or a name a
     /// session gave one.
     fn named(&self, name: &str) -> Option<PrimitiveType> {
-        std::iter::once(PrimitiveType::bool())
+        [PrimitiveType::bool(), dynamic()]
+            .into_iter()
             .chain(self.primitives().iter().cloned())
             .find(|primitive| primitive.qualified_name() == name)
     }
