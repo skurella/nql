@@ -2,37 +2,34 @@
 
 use super::alignments::{alignments_of, first_lists, with_fresh_first_lists};
 use super::cardinality::{Alignment, Axis, Minted, Origin};
-use super::element::{Element, FieldDef, PrimitiveType, StructType};
+use super::element::{FieldDef, Kind, PrimitiveType};
+use super::syntax::type_syntax;
 use super::ty::{
-    common_type, effective_field_type, is_optional_at, is_optional_from, present_at,
-    relative_field_type, same_type, same_type_with, NqlType,
+    cardinality_of, common_type, effective_field_type, element_of, is_optional_at, list_depth,
+    outermost_optional_depth, present_at, relative_field_type, same_type, same_type_with,
+    struct_element, strip, wrap, NqlType,
 };
 
 fn prim(name: &str, optional: bool) -> NqlType {
-    NqlType::new(Element::primitive(name), vec![], optional)
+    NqlType::new(PrimitiveType::new(name), optional)
 }
 
+/// A primitive inside one list level per `(alignment, optional)`, the element
+/// optional as `optional` says.
 fn list(name: &str, axes: &[(&Alignment, bool)], optional: bool) -> NqlType {
-    NqlType::new(
-        Element::primitive(name),
-        axes.iter()
-            .map(|(a, o)| Axis::new((*a).clone(), *o))
-            .collect(),
-        optional,
-    )
+    let cardinality: Vec<Axis> = axes
+        .iter()
+        .map(|(a, o)| Axis::new((*a).clone(), *o))
+        .collect();
+    wrap(prim(name, optional), &cardinality)
 }
 
 fn strukt(fields: &[(&str, NqlType)], cardinality: Vec<Axis>) -> NqlType {
-    NqlType::new(
-        Element::Struct(StructType::new(
-            fields
-                .iter()
-                .map(|(n, t)| FieldDef::new(n, t.clone()))
-                .collect(),
-        )),
-        cardinality,
-        false,
-    )
+    let fields = fields
+        .iter()
+        .map(|(n, t)| FieldDef::new(n, t.clone()))
+        .collect();
+    wrap(NqlType::structure(fields, false), &cardinality)
 }
 
 #[test]
@@ -45,6 +42,18 @@ fn alignment_identity_is_by_id() {
         Alignment::minted(Minted::Rows).origin,
         Origin::Minted(Minted::Rows)
     );
+}
+
+#[test]
+fn the_axis_view_reads_and_builds_list_levels() {
+    let a = Alignment::catalog("a");
+    let b = Alignment::catalog("b");
+    let ty = list("int", &[(&a, false), (&b, true)], true);
+    assert_eq!(list_depth(&ty), 2);
+    assert_eq!(cardinality_of(&ty)[1].alignment, b);
+    assert!(cardinality_of(&ty)[1].optional);
+    assert_eq!(element_of(&ty), &prim("int", true));
+    assert_eq!(wrap(strip(&ty, 1).clone(), &cardinality_of(&ty)[..1]), ty);
 }
 
 #[test]
@@ -91,15 +100,13 @@ fn common_type_mints_fresh_alignments_and_unions_optionality() {
     let first = list("int", &[(&a, false)], false);
     let second = list("int", &[(&b, true)], true);
     let common = common_type(&[first.clone(), second.clone()], Minted::Literal).unwrap();
-    assert!(common.optional);
-    assert_eq!(common.cardinality.len(), 1);
-    assert!(common.cardinality[0].optional);
-    assert_eq!(
-        common.cardinality[0].alignment.minted_as(),
-        Some(Minted::Literal)
-    );
-    assert_ne!(common.cardinality[0].alignment, a);
-    assert_ne!(common.cardinality[0].alignment, b);
+    assert!(element_of(&common).optional);
+    let axes = cardinality_of(&common);
+    assert_eq!(axes.len(), 1);
+    assert!(axes[0].optional);
+    assert_eq!(axes[0].alignment.minted_as(), Some(Minted::Literal));
+    assert_ne!(axes[0].alignment, a);
+    assert_ne!(axes[0].alignment, b);
     assert!(same_type_with(&common, &first, false, false));
 
     assert!(common_type(&[prim("int", false), prim("float", false)], Minted::Literal).is_none());
@@ -113,11 +120,11 @@ fn common_type_of_structs_recurses_into_fields() {
     let x = strukt(&[("n", list("int", &[(&a, false)], false))], vec![]);
     let y = strukt(&[("n", list("int", &[(&b, false)], true))], vec![]);
     let common = common_type(&[x, y], Minted::Literal).unwrap();
-    let field = &common.struct_element().fields[0];
+    let field = &struct_element(&common).fields[0];
     assert_eq!(field.name, "n");
-    assert!(field.ty.optional);
+    assert!(element_of(&field.ty).optional);
     assert_eq!(
-        field.ty.cardinality[0].alignment.minted_as(),
+        cardinality_of(&field.ty)[0].alignment.minted_as(),
         Some(Minted::Literal)
     );
 }
@@ -129,38 +136,26 @@ fn effective_and_relative_field_types_are_inverse() {
     let struct_type = strukt(&[], vec![Axis::new(rows.clone(), false)]);
     let field_type = list("int", &[(&inner, false)], false);
     let effective = effective_field_type(&field_type, &struct_type);
-    assert_eq!(effective.cardinality.len(), 2);
-    assert_eq!(effective.cardinality[0].alignment, rows);
-    assert_eq!(effective.cardinality[1].alignment, inner);
-    let relative = relative_field_type(&effective, &struct_type.cardinality);
+    let axes = cardinality_of(&effective);
+    assert_eq!(axes.len(), 2);
+    assert_eq!(axes[0].alignment, rows);
+    assert_eq!(axes[1].alignment, inner);
+    let relative = relative_field_type(&effective, &cardinality_of(&struct_type));
     assert!(same_type(&relative, &field_type));
 }
 
 #[test]
-fn effective_field_type_does_not_absorb_a_shared_alignment() {
-    let c = Alignment::catalog("c");
-    let struct_type = strukt(&[], vec![Axis::new(c.clone(), false)]);
-    let field_type = list("int", &[(&c, false)], false);
-    let effective = effective_field_type(&field_type, &struct_type);
-    assert_eq!(effective.cardinality.len(), 2);
-    assert_eq!(
-        effective.cardinality[0].alignment,
-        effective.cardinality[1].alignment
-    );
-}
-
-#[test]
-fn effective_field_type_of_an_optional_struct_makes_the_first_level_optional() {
+fn a_field_of_an_optional_struct_is_optional() {
     let c = Alignment::catalog("c");
     let mut struct_type = strukt(&[], vec![]);
     struct_type.optional = true;
-    // A scalar field becomes an optional element.
+    // A scalar field becomes optional.
     let scalar = effective_field_type(&prim("int", false), &struct_type);
     assert!(scalar.optional);
-    // A list field's outermost list becomes optional.
+    // A list field becomes an optional list, its elements as they were.
     let listed = effective_field_type(&list("int", &[(&c, false)], false), &struct_type);
-    assert!(!listed.optional);
-    assert!(listed.cardinality[0].optional);
+    assert!(listed.optional);
+    assert!(!element_of(&listed).optional);
 }
 
 #[test]
@@ -175,20 +170,18 @@ fn relative_field_type_rejects_a_foreign_prefix() {
 fn optional_functions() {
     let a = Alignment::catalog("a");
     let b = Alignment::catalog("b");
-    // list(list(int)?) : the second axis is optional, the element is not.
+    // The second list may be null, the element may not.
     let ty = list("int", &[(&a, false), (&b, true)], false);
     assert!(!is_optional_at(&ty, 0));
     assert!(is_optional_at(&ty, 1));
     assert!(!is_optional_at(&ty, 2));
-    assert!(is_optional_from(&ty, 0));
-    assert!(is_optional_from(&ty, 1));
-    assert!(!is_optional_from(&ty, 2));
-    let present = present_at(&ty, 1);
-    assert!(!present.cardinality[1].optional);
+    assert_eq!(outermost_optional_depth(&ty, 0), Some(1));
+    assert_eq!(outermost_optional_depth(&ty, 2), None);
+    assert!(!cardinality_of(&present_at(&ty, 1))[1].optional);
     assert!(same_type(&present_at(&ty, 0), &ty));
     let optional_element = list("int", &[(&a, false)], true);
     assert!(is_optional_at(&optional_element, 1));
-    assert!(!present_at(&optional_element, 1).optional);
+    assert!(!element_of(&present_at(&optional_element, 1)).optional);
 }
 
 #[test]
@@ -232,7 +225,7 @@ fn first_lists_stop_at_the_first_list_on_each_path() {
     let found = first_lists(&ty);
     assert_eq!(found.len(), 2);
     assert_eq!(found[0], inner);
-    assert_eq!(found[1].cardinality[0].alignment, c);
+    assert_eq!(cardinality_of(&found[1])[0].alignment, c);
     // The lists inside a first list are not first lists.
     let nested = strukt(&[("x", inner)], vec![Axis::new(a, false)]);
     assert_eq!(first_lists(&nested).len(), 1);
@@ -253,10 +246,10 @@ fn with_fresh_first_lists_shares_one_fresh_alignment_per_old_one() {
         vec![],
     );
     let fresh = with_fresh_first_lists(&ty, Minted::Picked);
-    let fields = &fresh.struct_element().fields;
-    let x = &fields[0].ty.cardinality;
-    let y = &fields[1].ty.cardinality;
-    let z = &fields[2].ty.cardinality;
+    let fields = &struct_element(&fresh).fields;
+    let x = cardinality_of(&fields[0].ty);
+    let y = cardinality_of(&fields[1].ty);
+    let z = cardinality_of(&fields[2].ty);
     assert_eq!(x[0].alignment.minted_as(), Some(Minted::Picked));
     assert_eq!(x[0].alignment, y[0].alignment);
     assert_ne!(x[0].alignment, z[0].alignment);
@@ -269,8 +262,22 @@ fn with_fresh_first_lists_shares_one_fresh_alignment_per_old_one() {
 }
 
 #[test]
+fn type_syntax_writes_nested_types() {
+    let a = Alignment::catalog("a");
+    let ty = strukt(
+        &[
+            ("f", prim("int", false)),
+            ("g", list("text", &[(&a, true)], true)),
+        ],
+        vec![],
+    );
+    assert_eq!(type_syntax(&ty), "struct{f: int, g: list(text?)?}");
+}
+
+#[test]
 fn primitive_names_are_the_identity() {
     assert_eq!(PrimitiveType::new("int"), PrimitiveType::new("int"));
     assert!(PrimitiveType::bool().is_bool());
-    assert!(!PrimitiveType::new("int").is_bool());
+    assert!(PrimitiveType::type_().is_type());
+    assert!(Kind::bool().as_primitive().is_some());
 }

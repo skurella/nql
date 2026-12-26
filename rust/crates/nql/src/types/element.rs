@@ -1,16 +1,22 @@
-//! The element of an NQL type: a primitive or a struct.
+//! What an NQL type is: a primitive, a struct or a list (`Kind`).
 
 use std::sync::Arc;
 
+use super::cardinality::Alignment;
 use super::ty::NqlType;
 
-/// A primitive type: `bool`, which the language declares, or one a type
-/// catalog declares. Two primitives are the same exactly when their names are.
+/// A primitive type: `bool` or `type`, which the language declares, or one a
+/// type catalog declares. Two primitives are the same exactly when their names
+/// are. Opaque: read it through its methods.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct PrimitiveType(pub Arc<str>);
+pub struct PrimitiveType(Arc<str>);
 
-/// The name of the one primitive the language declares.
+/// The names of the primitives the language declares.
 pub const BOOL_NAME: &str = "bool";
+pub const TYPE_NAME: &str = "type";
+
+/// Names no type catalog may declare.
+pub const RESERVED_NAMES: [&str; 4] = [BOOL_NAME, TYPE_NAME, "struct", "list"];
 
 impl PrimitiveType {
     pub fn new(name: &str) -> PrimitiveType {
@@ -22,12 +28,21 @@ impl PrimitiveType {
         PrimitiveType::new(BOOL_NAME)
     }
 
+    /// The `type` primitive (Python's `TYPE`): a value of it is a type.
+    pub fn type_() -> PrimitiveType {
+        PrimitiveType::new(TYPE_NAME)
+    }
+
     pub fn name(&self) -> &str {
         &self.0
     }
 
     pub fn is_bool(&self) -> bool {
         &*self.0 == BOOL_NAME
+    }
+
+    pub fn is_type(&self) -> bool {
+        &*self.0 == TYPE_NAME
     }
 }
 
@@ -78,50 +93,75 @@ impl StructType {
     }
 }
 
-/// A scalar or a struct.
+/// A list: the alignment of its lists (docs/implementation/alignments.md), and
+/// the type of each item it holds.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Element {
-    Primitive(PrimitiveType),
-    Struct(StructType),
+pub struct ListType {
+    pub alignment: Alignment,
+    pub item: Box<NqlType>,
 }
 
-impl Element {
-    pub fn primitive(name: &str) -> Element {
-        Element::Primitive(PrimitiveType::new(name))
+impl ListType {
+    pub fn new(alignment: Alignment, item: NqlType) -> ListType {
+        ListType {
+            alignment,
+            item: Box::new(item),
+        }
+    }
+}
+
+/// What a type is, apart from whether it may be null.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Kind {
+    Primitive(PrimitiveType),
+    Struct(StructType),
+    List(ListType),
+}
+
+impl Kind {
+    pub fn primitive(name: &str) -> Kind {
+        Kind::Primitive(PrimitiveType::new(name))
     }
 
-    pub fn bool() -> Element {
-        Element::Primitive(PrimitiveType::bool())
+    pub fn bool() -> Kind {
+        Kind::Primitive(PrimitiveType::bool())
     }
 
     pub fn as_struct(&self) -> Option<&StructType> {
         match self {
-            Element::Struct(s) => Some(s),
-            Element::Primitive(_) => None,
+            Kind::Struct(s) => Some(s),
+            _ => None,
         }
     }
 
     pub fn as_primitive(&self) -> Option<&PrimitiveType> {
         match self {
-            Element::Primitive(p) => Some(p),
-            Element::Struct(_) => None,
+            Kind::Primitive(p) => Some(p),
+            _ => None,
         }
     }
 
-    /// Whether this element is the primitive `p`.
+    pub fn as_list(&self) -> Option<&ListType> {
+        match self {
+            Kind::List(l) => Some(l),
+            _ => None,
+        }
+    }
+
+    /// Whether this is the primitive `p`.
     pub fn is_primitive(&self, p: &PrimitiveType) -> bool {
-        matches!(self, Element::Primitive(q) if q == p)
+        self.as_primitive() == Some(p)
     }
 }
 
-impl From<PrimitiveType> for Element {
-    fn from(p: PrimitiveType) -> Element {
-        Element::Primitive(p)
+impl From<PrimitiveType> for Kind {
+    fn from(p: PrimitiveType) -> Kind {
+        Kind::Primitive(p)
     }
 }
 
-impl From<StructType> for Element {
-    fn from(s: StructType) -> Element {
-        Element::Struct(s)
+impl From<StructType> for Kind {
+    fn from(s: StructType) -> Kind {
+        Kind::Struct(s)
     }
 }

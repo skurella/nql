@@ -3,6 +3,8 @@
 use std::fmt::Write;
 use std::sync::Arc;
 
+use super::element::PrimitiveType;
+
 /// A value. A struct holds its fields' values in the order of its type's
 /// fields; field names come from the type.
 #[derive(Clone, Debug, PartialEq)]
@@ -14,7 +16,39 @@ pub enum Value {
     Text(Arc<str>),
     Struct(Vec<Value>),
     List(Vec<Value>),
+    /// A type as a value: what the name `int`, `int?` or `list(int)` gives.
+    Type(Arc<TypeValue>),
     Error(Arc<str>),
+}
+
+/// The kind of a type as a value: a primitive, or a list of items of a type.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum TypeKind {
+    Primitive(PrimitiveType),
+    List(Arc<TypeValue>),
+}
+
+/// A type as a value: its kind and whether a value of it may be null, as in
+/// `NqlType`, but without alignments, since a type written in a query belongs
+/// to no list. Its text is the type as a query writes it: `int`, `int?`,
+/// `list(int?)?`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TypeValue {
+    pub kind: TypeKind,
+    pub optional: bool,
+}
+
+impl std::fmt::Display for TypeValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.kind {
+            TypeKind::Primitive(p) => f.write_str(p.name())?,
+            TypeKind::List(item) => write!(f, "list({item})")?,
+        }
+        if self.optional {
+            f.write_str("?")?;
+        }
+        Ok(())
+    }
 }
 
 /// The syntactic form of a literal.
@@ -117,7 +151,7 @@ fn json_text(text: &str) -> String {
 
 /// A literal as NQL source writes it, as `tooling/plan_graph.py`'s
 /// `_nql_literal`: `true`/`false`, double-quoted text, numbers as Python's
-/// `repr`. Panics on a value that is not a literal.
+/// `repr`, a type by its name. Panics on a value that is not a literal.
 pub fn format_literal(value: &Value) -> String {
     match value {
         Value::Bool(true) => "true".to_string(),
@@ -125,6 +159,7 @@ pub fn format_literal(value: &Value) -> String {
         Value::Text(text) => json_text(text),
         Value::Int(n) => n.to_string(),
         Value::Float(x) => format_float(*x),
+        Value::Type(t) => t.to_string(),
         other => panic!("not a literal: {other:?}"),
     }
 }
