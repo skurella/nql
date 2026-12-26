@@ -185,6 +185,28 @@ impl Built {
         self.plan.ty(self.lqp_of(id))
     }
 
+    /// The nodes the text is shown by: each built for an AST node.
+    pub(crate) fn named_nodes(&self) -> Vec<NodeId> {
+        let mut nodes: Vec<NodeId> = self.built.values().copied().collect();
+        nodes.sort_unstable();
+        nodes
+    }
+
+    /// Takes a rewritten plan, `new_of` giving each node's place in it.
+    pub(crate) fn replace(
+        &mut self,
+        plan: Plan,
+        spans: Vec<Option<Span>>,
+        new_of: &HashMap<NodeId, NodeId>,
+    ) {
+        self.root = new_of[&self.root];
+        for node in self.built.values_mut() {
+            *node = new_of[node];
+        }
+        self.plan = plan;
+        self.spans = spans;
+    }
+
     /// The query text a node came from, if this builder built it.
     pub fn source_span(&self, node: NodeId) -> Option<Span> {
         self.spans.get(node.index()).copied().flatten()
