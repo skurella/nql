@@ -28,71 +28,81 @@ pub fn open(url: &str, schema: &str) -> Result<Source> {
         .map_err(|e| PackageError(message(e)).while_(&doing))?
         .get::<_, String>(0);
     let database = Postgres {
-        session: Arc::new(Mutex::new(Session {
-            client,
-            cursors: 0,
-            named: 0,
-            transaction: 0,
-        })),
+        url: url.to_string(),
+        idle: Arc::new(Mutex::new(vec![client])),
     };
     Ok(nql_sql::database(&name, Schema { tables }, database))
 }
 
 struct Postgres {
-    session: Arc<Mutex<Session>>,
+    url: String,
+    /// The connections no run is reading with.
+    idle: Arc<Mutex<Vec<Client>>>,
 }
 
-/// The connection and the cursors open on it. They live in one transaction,
-/// begun for the first and ended with the last; it sees one snapshot, which
-/// the other statements run meanwhile share.
+impl Postgres {
+    /// The connection that all reads of `run` use, in one transaction, so that
+    /// they see one snapshot. It ends with the run.
+    fn session(&self, run: &Run) -> Result<Arc<Mutex<Session>>> {
+        let key = format!("postgres:{:p}", Arc::as_ptr(&self.idle));
+        let held = run.state(&key, || {
+            let idle = self.idle.lock().expect("the connections").pop();
+            let mut client = match idle {
+                Some(client) if !client.is_closed() => client,
+                _ => crate::connect(&self.url)?,
+            };
+            client
+                .batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+                .map_err(|e| PackageError(message(e)))?;
+            let session = Session {
+                client: Some(client),
+                named: 0,
+                idle: self.idle.clone(),
+            };
+            Ok(Held(Arc::new(Mutex::new(session))))
+        })?;
+        Ok(held.0.clone())
+    }
+}
+
+/// What a run keeps.
+struct Held(Arc<Mutex<Session>>);
+
+/// A connection in a run's transaction, which ends when the run and every
+/// cursor have let go of it.
 struct Session {
-    client: Client,
-    cursors: usize,
+    client: Option<Client>,
     /// How many cursors there have been, to name the next.
     named: u64,
-    /// Counts the transactions, so that a cursor of one that is over does not
-    /// end a later one.
-    transaction: u64,
+    idle: Arc<Mutex<Vec<Client>>>,
 }
 
 impl Session {
-    /// Ends the transaction, whose cursors are done or lost.
-    fn end(&mut self, how: &str) {
-        self.cursors = 0;
-        self.transaction += 1;
-        // Where this fails the connection is lost, as the next statement says.
-        let _ = self.client.batch_execute(how);
-    }
-
-    fn query(
-        &mut self,
-        sql: &str,
-        parameters: &[Parameter],
-        width: usize,
-    ) -> Result<Vec<Vec<Value>>> {
-        let rows = query(&mut self.client, sql, parameters, width);
-        // A failed statement ends its transaction.
-        if rows.is_err() && self.cursors > 0 {
-            self.end("ROLLBACK");
-        }
-        rows
+    fn client(&mut self) -> &mut Client {
+        self.client.as_mut().expect("held until dropped")
     }
 
     fn declare(&mut self, statement: &Statement) -> Result<String> {
-        if self.cursors == 0 {
-            self.client
-                .batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
-                .map_err(|e| PackageError(message(e)))?;
-        }
-        self.cursors += 1;
         self.named += 1;
         let name = format!("nql_{}", self.named);
         let sql = format!("DECLARE {name} NO SCROLL CURSOR FOR {}", statement.sql);
-        if let Err(error) = query(&mut self.client, &sql, &statement.parameters, 0) {
-            self.end("ROLLBACK");
-            return Err(error);
-        }
+        query(self.client(), &sql, &statement.parameters, 0)?;
         Ok(name)
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        let Some(mut client) = self.client.take() else {
+            return;
+        };
+        // A failed statement's transaction rolls back here; where this fails
+        // the connection is lost.
+        if client.batch_execute("COMMIT").is_ok() {
+            if let Ok(mut idle) = self.idle.lock() {
+                idle.push(client);
+            }
+        }
     }
 }
 
@@ -140,24 +150,29 @@ impl Connection for Postgres {
         Dialect::Postgres
     }
 
-    /// A statement on its own sees the database as it is when it starts. A
-    /// snapshot for the whole run would need to know when the run ends: an
-    /// open transaction keeps its locks, which block `DROP TABLE`, until then.
     fn fetch(&self, statement: &Statement, run: &Run) -> Result<Vec<Vec<Value>>> {
         if run.is_cancelled() {
             return Err(PackageError::cancelled());
         }
-        let mut session = self.session.lock().expect("the connection");
+        let session = self.session(run)?;
+        let mut session = session.lock().expect("the connection");
         let width = statement.columns.len();
-        session.query(&statement.sql, &statement.parameters, width)
+        query(
+            session.client(),
+            &statement.sql,
+            &statement.parameters,
+            width,
+        )
     }
 
-    fn stream(&self, statement: Statement, _run: &Run) -> Result<Rows> {
-        let mut session = self.session.lock().expect("the connection");
-        let name = session.declare(&statement)?;
+    fn stream(&self, statement: Statement, run: &Run) -> Result<Rows> {
+        let session = self.session(run)?;
+        let name = session
+            .lock()
+            .expect("the connection")
+            .declare(&statement)?;
         Ok(Box::new(Cursor {
-            session: self.session.clone(),
-            transaction: session.transaction,
+            session,
             name,
             width: statement.columns.len(),
             open: true,
@@ -168,7 +183,6 @@ impl Connection for Postgres {
 /// The rows of a cursor, fetched as they are asked for. Dropping it closes it.
 struct Cursor {
     session: Arc<Mutex<Session>>,
-    transaction: u64,
     name: String,
     width: usize,
     open: bool,
@@ -183,18 +197,10 @@ impl Cursor {
         let Ok(mut session) = self.session.lock() else {
             return;
         };
-        if session.transaction != self.transaction {
-            return;
-        }
-        session.cursors -= 1;
-        if session.cursors == 0 {
-            session.end("COMMIT");
-        } else {
-            let close = format!("CLOSE {}", self.name);
-            if session.client.batch_execute(&close).is_err() {
-                session.end("ROLLBACK");
-            }
-        }
+        // In a failed transaction this fails too, and its end closes all.
+        let _ = session
+            .client()
+            .batch_execute(&format!("CLOSE {}", self.name));
     }
 }
 
@@ -208,7 +214,7 @@ impl Iterator for Cursor {
         let fetch = format!("FETCH {BATCH_ROWS} FROM {}", self.name);
         let rows = {
             let mut session = self.session.lock().expect("the connection");
-            session.query(&fetch, &[], self.width)
+            query(session.client(), &fetch, &[], self.width)
         };
         let last = match &rows {
             Ok(rows) => rows.len() < BATCH_ROWS,

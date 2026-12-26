@@ -133,3 +133,27 @@ fn a_database_s_types_are_written_back() {
     let fields = |source: &Source| struct_element(&source.ty).fields.clone();
     assert_eq!(fields(&out), fields(&source));
 }
+
+#[test]
+fn a_session_replaces_the_table_it_reads() {
+    let setup = "CREATE TABLE t (n int8 NOT NULL); INSERT INTO t VALUES (1), (2);";
+    let Some(db) = TestDatabase::new("replace_read", setup) else {
+        return;
+    };
+    let mut session = nql::session::Session::new().with(nql_postgres::package());
+    session
+        .open_location(None, &db.url, Options::new())
+        .unwrap();
+    let options = Options::at(&db.url)
+        .with("table", "t")
+        .with("mode", "replace");
+    let mut writer = nql_postgres::package().create(options).unwrap();
+    let prepared = session.prepare("t.{m: n * 10}").unwrap();
+    assert_eq!(prepared.write_to(writer.as_mut()).unwrap().rows, 2);
+    let sum: i64 = db
+        .client()
+        .query_one("SELECT sum(m)::int8 FROM t", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(sum, 30);
+}

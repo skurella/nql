@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::sync_channel;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use nql::package::prelude::*;
 use nql::package::BATCH_ROWS;
@@ -30,10 +30,11 @@ pub fn open(path: &Path) -> Result<Source> {
         .and_then(|s| s.to_str())
         .unwrap_or("database");
     let database = Sqlite {
-        state: Mutex::new(State {
+        state: Arc::new(Mutex::new(State {
             connection,
-            run: None,
-        }),
+            open: None,
+            taken: 0,
+        })),
         path: path.to_path_buf(),
         snapshots,
     };
@@ -337,16 +338,36 @@ fn utf8(bytes: &[u8]) -> Option<&str> {
 }
 
 struct Sqlite {
-    state: Mutex<State>,
+    state: Arc<Mutex<State>>,
     path: PathBuf,
     snapshots: bool,
 }
 
 struct State {
     connection: rusqlite::Connection,
-    /// The run whose read transaction is open. Held, so that its id is not
-    /// given to a later run.
-    run: Option<Run>,
+    /// The snapshot whose read transaction is open, and how many there were.
+    open: Option<u64>,
+    taken: u64,
+}
+
+/// A run's read transaction, ended with the run.
+struct Snapshot {
+    state: Arc<Mutex<State>>,
+    number: u64,
+}
+
+impl Drop for Snapshot {
+    fn drop(&mut self) {
+        // A poisoned lock: a panic is already on its way.
+        let Ok(mut state) = self.state.lock() else {
+            return;
+        };
+        if state.open == Some(self.number) {
+            state.open = None;
+            // Where this fails the next statement says why.
+            let _ = state.connection.execute_batch("COMMIT");
+        }
+    }
 }
 
 impl Connection for Sqlite {
@@ -356,13 +377,29 @@ impl Connection for Sqlite {
 
     fn fetch(&self, statement: &Statement, run: &Run) -> Result<Vec<Vec<Value>>> {
         let error = |e: rusqlite::Error| PackageError(e.to_string());
-        let mut state = self.state.lock().expect("the connection");
-        if self.snapshots && state.run.as_ref().map(Run::id) != Some(run.id()) {
-            if state.run.take().is_some() {
-                state.connection.execute_batch("COMMIT").map_err(error)?;
+        let snapshot = match self.snapshots {
+            true => {
+                let key = format!("sqlite:{:p}", Arc::as_ptr(&self.state));
+                Some(run.state(&key, || {
+                    let mut state = self.state.lock().expect("the connection");
+                    state.taken += 1;
+                    Ok(Snapshot {
+                        state: self.state.clone(),
+                        number: state.taken,
+                    })
+                })?)
             }
-            state.connection.execute_batch("BEGIN").map_err(error)?;
-            state.run = Some(run.clone());
+            false => None,
+        };
+        let mut state = self.state.lock().expect("the connection");
+        if let Some(snapshot) = &snapshot {
+            if state.open != Some(snapshot.number) {
+                if state.open.take().is_some() {
+                    state.connection.execute_batch("COMMIT").map_err(error)?;
+                }
+                state.connection.execute_batch("BEGIN").map_err(error)?;
+                state.open = Some(snapshot.number);
+            }
         }
         let mut rows = Vec::new();
         step(&state.connection, statement, run, |row| {

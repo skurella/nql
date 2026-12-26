@@ -1,15 +1,80 @@
 //! Relations between sources that the sources do not declare.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::error::{session_error, Error};
 use crate::package::{optional, Batch, Batches, Key, LinkDef, Links, Reader, Request, Run, Source};
 use crate::plan::catalog::SchemaCatalog;
 use crate::types::cardinality::Alignment;
-use crate::types::element::{Kind, StructType};
+use crate::types::element::{FieldDef, Kind, ListType, StructType};
 use crate::types::ty::{element_of, list_depth, NqlType};
 use crate::types::value::Value;
+
+/// The records copied so far: by the original's links.
+type Copies = HashMap<usize, Arc<Links>>;
+
+/// `ty` with every record it leads to given links of its own, holding what the
+/// original's hold, so that adding to them leaves the package's record, and
+/// other sessions, as they were.
+fn copied(ty: &NqlType, copies: &mut Copies) -> NqlType {
+    let kind = match &ty.kind {
+        Kind::Primitive(p) => Kind::Primitive(p.clone()),
+        Kind::List(list) => Kind::List(ListType::new(
+            list.alignment.clone(),
+            copied(&list.item, copies),
+        )),
+        Kind::Struct(record) => {
+            let fields = record
+                .fields
+                .iter()
+                .map(|field| FieldDef {
+                    name: field.name.clone(),
+                    ty: copied(&field.ty, copies),
+                })
+                .collect();
+            let mut own = record.with_fields(fields);
+            if let Some(links) = &record.links {
+                own.links = Some(copied_links(links, copies));
+            }
+            Kind::Struct(own)
+        }
+    };
+    NqlType {
+        kind,
+        optional: ty.optional,
+    }
+}
+
+fn copied_links(links: &Arc<Links>, copies: &mut Copies) -> Arc<Links> {
+    let original = Arc::as_ptr(links) as usize;
+    if let Some(copy) = copies.get(&original) {
+        return copy.clone();
+    }
+    // Known before its links are, which may lead back to it.
+    let copy = Arc::new(Links::default());
+    copies.insert(original, copy.clone());
+    for link in links.all() {
+        copy.add(LinkDef {
+            name: link.name.clone(),
+            ty: copied(&link.ty, copies),
+            on: link.on.clone(),
+            to: link.to.clone(),
+            reader: link.reader.clone(),
+        });
+    }
+    copy
+}
+
+/// Gives the session's sources their own records.
+fn own_records(catalog: &mut SchemaCatalog) {
+    let mut copies = Copies::new();
+    for name in catalog.names().to_vec() {
+        let mut source = catalog.get_source(&name).expect("a source's name").clone();
+        source.ty = copied(&source.ty, &mut copies);
+        catalog.register_source(&name, source);
+    }
+}
 
 /// The record type of a catalog's `path`: its struct under any list levels,
 /// reached from a source through fields and links.
@@ -187,6 +252,7 @@ pub(super) fn relate(
     on: &[(&str, &str)],
     one: bool,
 ) -> Result<(), Error> {
+    own_records(catalog);
     let target = target_at(catalog, to)?;
     let Kind::Struct(row) = &element_of(&target.ty).kind else {
         return Err(session_error(format!("{to} is not a list of structs")));
