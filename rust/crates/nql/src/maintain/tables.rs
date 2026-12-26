@@ -47,16 +47,59 @@ impl<T: Clone> Table<T> {
         self.0.borrow_mut().now.remove(key);
     }
 
+    pub fn get(&self, when: When, key: &Key) -> Option<T> {
+        self.read(when, |map| map.get(key).cloned())
+    }
+
     /// The first entry, by key, under `prefix`.
     pub fn first_under(&self, when: When, prefix: &Key) -> Option<(Key, T)> {
+        self.read(when, |map| {
+            let (key, value) = map.range(prefix.clone()..).next()?;
+            key.starts_with(prefix)
+                .then(|| (key.clone(), value.clone()))
+        })
+    }
+
+    /// The entry at `index` of the `len` under `prefix`, found from the
+    /// nearer end.
+    pub fn nth_under(
+        &self,
+        when: When,
+        prefix: &Key,
+        index: usize,
+        len: usize,
+    ) -> Option<(Key, T)> {
+        let back = len.checked_sub(index + 1)?;
+        self.read(when, |map| {
+            let under = map.range(prefix.clone()..prefix.after_all());
+            let found = match index <= back {
+                true => { under }.nth(index),
+                false => { under }.nth_back(back),
+            };
+            found.map(|(key, value)| (key.clone(), value.clone()))
+        })
+    }
+
+    /// The entries under `prefix`, in key order.
+    pub fn under(&self, when: When, prefix: &Key) -> Vec<(Key, T)> {
+        self.between(when, prefix, &prefix.after_all())
+    }
+
+    /// The entries from `first` to `last`, both included, in key order.
+    pub fn between(&self, when: When, first: &Key, last: &Key) -> Vec<(Key, T)> {
+        self.read(when, |map| {
+            map.range(first.clone()..=last.clone())
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect()
+        })
+    }
+
+    fn read<R>(&self, when: When, read: impl FnOnce(&OrdMap<Key, T>) -> R) -> R {
         let versions = self.0.borrow();
-        let map = match when {
-            When::Before => &versions.before,
-            When::After => &versions.now,
-        };
-        let (key, value) = map.range(prefix.clone()..).next()?;
-        key.starts_with(prefix)
-            .then(|| (key.clone(), value.clone()))
+        match when {
+            When::Before => read(&versions.before),
+            When::After => read(&versions.now),
+        }
     }
 
     /// Drops every entry under `prefix`.

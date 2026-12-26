@@ -225,10 +225,7 @@ impl<'a> Look<'a> {
                 Some(value) => Held::Value(value),
                 None => self.list(node, path, to, &shape, when),
             },
-            Resolved::Own(rule, row, rest) => {
-                let value = self.row(rule, At { node, row: &row }, when);
-                navigate(&value, &rest).clone()
-            }
+            Resolved::Own(rule, row, rest) => rule.part(At { node, row: &row }, &rest, self, when),
         }
     }
 
@@ -249,10 +246,8 @@ impl<'a> Look<'a> {
             Resolved::Forwarded(Forward::Value(to, path) | Forward::Shape(to, path)) => {
                 self.ids(to, &path, when)
             }
-            _ => match self.get(node, path, when) {
-                Held::List(rows) => rows.iter().map(|(id, place, _)| (id, place)).collect(),
-                other => panic!("the ids of {other:?}"),
-            },
+            Resolved::Own(rule, row, rest) => rule.ids(At { node, row: &row }, &rest, self, when),
+            Resolved::Absent(value) => panic!("the ids of {value:?}"),
         }
     }
 
