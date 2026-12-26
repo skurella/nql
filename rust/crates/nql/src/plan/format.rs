@@ -204,7 +204,7 @@ fn format_node(
             request_text(
                 request,
                 // Without a catalog, only what was pushed is said.
-                Some(&link.reader).filter(|_| catalog.is_some() || !request.is_empty()),
+                (catalog.is_some() || !request.is_empty()).then_some(&link.reader),
                 &link.to
             )
         ),

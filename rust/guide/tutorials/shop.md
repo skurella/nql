@@ -59,7 +59,7 @@ products
   id             integer
   name           text
   category       text
-  price          numeric
+  price          numeric(8,2)
   order_items  → list(order_items)
 ```
 
@@ -79,10 +79,10 @@ Dmitri Volkov  DE
 Farid Haddad   FR
 $ nq 'products[price > 10].{name, price}' shop.db
 [
-  {"name": "Espresso beans 1kg", "price": 18.5},
-  {"name": "Filter beans 1kg", "price": 16},
-  {"name": "Moka pot", "price": 32},
-  {"name": "Hand grinder", "price": 79}
+  {"name": "Espresso beans 1kg", "price": 18.50},
+  {"name": "Filter beans 1kg", "price": 16.00},
+  {"name": "Moka pot", "price": 32.00},
+  {"name": "Hand grinder", "price": 79.00}
 ]
 ```
 
@@ -135,7 +135,7 @@ $ nq 'customers[country = "DE"].{name, orders: orders.{id, status, lines: order_
           {"product": "Filter beans 1kg", "quantity": 1},
           {"product": "Moka pot", "quantity": 1}
         ],
-        "total": 48
+        "total": 48.00
       },
       {
         "id": 106,
@@ -155,7 +155,7 @@ $ nq 'customers[country = "DE"].{name, orders: orders.{id, status, lines: order_
           {"product": "Filter beans 1kg", "quantity": 5},
           {"product": "Hand grinder", "quantity": 1}
         ],
-        "total": 159
+        "total": 159.00
       }
     ]
   }
@@ -172,7 +172,7 @@ customer crosses two list levels, so it needs [`flatten`](../docs/aggregates.md#
 $ nq 'sort(customers.{name, spent: sum(flatten(orders.order_items.(quantity * product.price)))}, by: desc(spent))' shop.db -t table
 name            spent
 ─────────────  ──────
-Dmitri Volkov     159
+Dmitri Volkov  159.00
 Ada Byron      130.85
 Chiara Rossi   106.45
 Élise Martin   104.95
@@ -188,7 +188,7 @@ category   units  revenue
 ─────────  ─────  ───────
 coffee        15   236.25
 equipment      9   271.00
-tea           10     61.5
+tea           10    61.50
 ```
 
 ## The SQL
@@ -197,9 +197,9 @@ tea           10     61.5
 
 ```console
 $ nq explain 'orders[status = "paid"].{id, who: customer.name}' shop.db
-read    orders: SELECT t."id" AS c0, t."customer_id" AS c1, t."status" AS c2 FROM "orders" AS t WHERE (((t."status" COLLATE BINARY = ?1)) OR typeof(t."status") NOT IN ('text', 'null'))
+read    orders: SELECT t."id" AS c0, t."customer_id" AS c1, t."status" AS c2 FROM "orders" AS t WHERE (((t."status" COLLATE BINARY = ?1)) OR nql_error_text(t."status")) ORDER BY t."id", t._rowid_
 filter  status = "paid"
-read    customer of orders: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT k.ord AS nq_key, t."name" AS c0 FROM k JOIN "customers" AS t ON t."id" = k.k0
+read    customer of orders: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT k.ord AS nq_key, t."name" AS c0 FROM k JOIN "customers" AS t ON t."id" = k.k0 ORDER BY k.ord, t."id", t._rowid_
 ```
 
 A `read` line is a query sent to the database. The filter is in its `WHERE`, only the columns
@@ -214,7 +214,7 @@ rows are read. Read `explain` when a table is large.
 
 ```console
 $ nq 'customers.{name, spent: sum(flatten(orders.order_items.(quantity * product.price)))}' shop.db -o 'shop.db?table=spending'
-wrote 6 rows to shop.db
+wrote 6 rows to spending in shop.db
 $ nq 'spending[spent > 100]' shop.db
 [
   {"name": "Ada Byron", "spent": 130.85},

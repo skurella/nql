@@ -34,7 +34,7 @@ levels. [`flatten`](aggregates.md#flatten) does that when you ask.
 
 ```console
 $ nq 'products[:2].{name, gross: price * 1.2}' shop.db
-[{"name": "Espresso beans 1kg", "gross": 22.20}, {"name": "Filter beans 1kg", "gross": 19.2}]
+[{"name": "Espresso beans 1kg", "gross": 22.200}, {"name": "Filter beans 1kg", "gross": 19.200}]
 ```
 
 `.{…}` makes one struct per element. `name` is short for `name: name`. A computed field
@@ -43,8 +43,8 @@ needs a name of its own. `*` means every field not written yet:
 ```console
 $ nq 'products[:2].{*, gross: price * 1.2}' shop.db
 [
-  {"id": 1, "name": "Espresso beans 1kg", "category": "coffee", "price": 18.5, "gross": 22.20},
-  {"id": 2, "name": "Filter beans 1kg", "category": "coffee", "price": 16, "gross": 19.2}
+  {"id": 1, "name": "Espresso beans 1kg", "category": "coffee", "price": 18.50, "gross": 22.200},
+  {"id": 2, "name": "Filter beans 1kg", "category": "coffee", "price": 16.00, "gross": 19.200}
 ]
 ```
 
@@ -81,7 +81,7 @@ $ nq 'customers[:2].{name, n: count(orders), last: max(orders.placed_at)}' shop.
 
 ```console
 $ nq 'products[:3].(price * 2)' shop.db
-[37.0, 32, 19.50]
+[37.00, 32.00, 19.50]
 $ nq 'customers.(count(orders))' shop.db
 [3, 2, 2, 1, 2, 0]
 ```

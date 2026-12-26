@@ -42,6 +42,7 @@ else. Operators and aggregates refuse it:
 ```console
 $ nq 'it[amount > 5]' events.json
 error: operator '>' takes no dynamic value; cast it, e.g. amount::float
+or give the input a type: INPUT?infer=true reads one from its rows
 
 1 | it[amount > 5]
   |    ^^^^^^^^^^
@@ -118,19 +119,18 @@ $ nq 'it.{number, plus: entries(reactions)[key = "+1"].value}' issues.json
 ]
 ```
 
-## One trap with names
+## A file and a field of one name
 
 `nq` names each input by its file's stem, and gives the fields of one object as names too.
-In `orders.json` the file and a field are both `orders`, and the file wins:
+In `orders.json` the file and a field would both be `orders`; the name is the field's, and
+the whole file is `it`:
 
 ```console
 $ nq 'orders.items.sku' orders.json
-null
+[["B-001", "B-002"], "B-003", ["B-001", "B-004"], []]
 $ nq 'it.orders.items.sku' orders.json
 [["B-001", "B-002"], "B-003", ["B-001", "B-004"], []]
 ```
-
-Write `it.` where a field has the file's name.
 
 ## Give the rows a type
 

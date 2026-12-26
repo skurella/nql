@@ -13,7 +13,7 @@ $ nq 'customers.{name, spent: sum(flatten(orders.order_items).(quantity * produc
   {"name": "Ada Byron", "spent": 130.85},
   {"name": "Bruno Keller", "spent": 67.50},
   {"name": "Chiara Rossi", "spent": 106.45},
-  {"name": "Dmitri Volkov", "spent": 159},
+  {"name": "Dmitri Volkov", "spent": 159.00},
   {"name": "Élise Martin", "spent": 104.95},
   {"name": "Farid Haddad", "spent": 0}
 ]
@@ -72,7 +72,7 @@ products
   id             integer
   name           text
   category       text
-  price          numeric
+  price          numeric(8,2)
   order_items  → list(order_items)
 ```
 
@@ -113,10 +113,10 @@ pushes filters, sorts, slices and aggregates where SQL means the same as NQL.
 
 ```console
 $ nq explain 'orders[status = "paid"].id' shop.db
-read    orders: SELECT t."id" AS c0, t."status" AS c1 FROM "orders" AS t WHERE (((t."status" COLLATE BINARY = ?1)) OR typeof(t."status") NOT IN ('text', 'null'))
+read    orders: SELECT t."id" AS c0, t."status" AS c1 FROM "orders" AS t WHERE (((t."status" COLLATE BINARY = ?1)) OR nql_error_text(t."status")) ORDER BY t."id", t._rowid_
 filter  status = "paid"
 $ nq explain 'customers.{name, n: count(orders)}' shop.db
-read  customers: SELECT t."id" AS c0, t."name" AS c1 FROM "customers" AS t
+read  customers: SELECT t."id" AS c0, t."name" AS c1 FROM "customers" AS t ORDER BY t."id", t._rowid_
 read  orders of customers: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT nq_key, count(*) FROM (SELECT k.ord AS nq_key FROM k JOIN "orders" AS t ON t."customer_id" = k.k0) AS q GROUP BY nq_key
 ```
 
@@ -127,7 +127,7 @@ collations), NQL does the work itself or reads the rows again to filter them.
 
 ```console
 $ nq 'customers.{name, country}' shop.db -o 'copy.db?table=people'
-wrote 6 rows to copy.db
+wrote 6 rows to people in copy.db
 $ nq 'count(people)' copy.db
 6
 ```
