@@ -87,3 +87,13 @@ key. It is what SQL and files give, it streams, and the session builds the lists
 **D16. `group` and links.** A field the key carries is dropped from `value`
 (`group.md`); a link that needs it goes too. `by: {customer}` groups by a link's
 row.
+
+## What writing the packages taught about the API
+
+Collected from each package's author as it was written.
+
+**git.** Easy: records with links to themselves, keyed batches, pruning fields.
+Awkward: a type that links to itself is a reference cycle, so each `open` leaks
+its types and handles (the source should own the links); an optional list link
+cannot tell null from empty; `accept` gives one verdict for a whole request.
+libgit2's rename detection differs from git's in 4 of 400 commits, so git's was ported.
