@@ -331,7 +331,8 @@ impl Reader for Files {
                 .filter
                 .iter()
                 .any(|f| crate::parquet_file::can_skip(f, &self.fields));
-        if skips {
+        // A limit counts the rows the filter keeps, which skipping does not give.
+        if skips && request.limit.is_none() {
             Accept::AtLeast
         } else {
             Accept::No
