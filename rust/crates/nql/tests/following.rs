@@ -102,7 +102,11 @@ fn commit(db: &Tables, next: &mut i64, rng: &mut Rng) {
                     }
                 }
                 let before = (table == "tags").then(|| row.clone());
-                RowChange::Update { before, after }
+                RowChange::Update {
+                    before,
+                    after,
+                    unchanged: Vec::new(),
+                }
             }
             _ => RowChange::Insert(fresh),
         };

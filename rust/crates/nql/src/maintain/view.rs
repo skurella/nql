@@ -228,6 +228,10 @@ impl View {
         look.get(self.root, &way(&[]), When::After)
     }
 
+    pub(super) fn read(&self, state: &SourceState) -> Result<Held, ExecutionError> {
+        read(&self.catalog, state)
+    }
+
     pub(super) fn look(&self) -> Look<'_> {
         Look::new(&self.plan, &self.catalog, &self.rules, &self.sources)
     }
@@ -322,12 +326,8 @@ impl View {
                 if given.contains(&SourceId(index)) {
                     continue;
                 }
-                let source = Source {
-                    ty: state.ty.clone(),
-                    reader: state.reader.clone(),
-                };
-                let value = Executor::new(&self.catalog).scan(&source, &Request::default())?;
-                state.value = Held::new(value, &state.ty);
+                let value = read(&self.catalog, state)?;
+                state.value = value;
             }
         }
         for state in &mut self.sources {
@@ -363,6 +363,16 @@ impl View {
         }
         Ok(())
     }
+}
+
+/// The value of a source as it is.
+fn read(catalog: &SchemaCatalog, state: &SourceState) -> Result<Held, ExecutionError> {
+    let source = Source {
+        ty: state.ty.clone(),
+        reader: state.reader.clone(),
+    };
+    let value = Executor::new(catalog).scan(&source, &Request::default())?;
+    Ok(Held::new(value, &state.ty))
 }
 
 /// The source read by `reader`, registered once.

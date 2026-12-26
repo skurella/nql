@@ -1,0 +1,442 @@
+//! A followed query kept in a place, and, with a state, one that goes on where
+//! it was after a restart, without losing or repeating anything.
+//!
+//! With a state, each commit is made in this order:
+//!
+//! 1. the state: what the view holds that differs, and with it the change of the
+//!    result, the positions of the sources and the position the place is to be
+//!    at after it, all or none;
+//! 2. the place: the change, and that position;
+//! 3. the sources' logs are told they may forget.
+//!
+//! So the place is at the state's position or at the one before it. Started
+//! again, a place at the one before is given the kept change; one at any other
+//! is written anew from the whole value.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use super::follow::{Following, Moved, Resume};
+use super::identity::{difference, identity, Identity};
+use super::{session_error, Error, Prepared};
+use crate::change::bytes::{decode, encode, Reader, Writer};
+use crate::change::{Change, Held, Key};
+use crate::maintain::Entry;
+use crate::package::{Positions, Replica, Run, StateStore, Written};
+use crate::types::value::{Object, Value};
+
+/// The node of the state's entry that is about the whole view.
+const VIEW: &str = "view";
+/// The key of a place's position that no source has: it tells one commit from
+/// every other.
+const COMMIT: &str = "#";
+
+/// Where a followed query is kept, and how.
+pub struct Keeping {
+    pub place: Box<dyn Replica>,
+    /// Without one, a run starts over.
+    pub state: Option<Box<dyn StateStore>>,
+    /// With a state: the least time between two commits.
+    pub every: Duration,
+    /// Forget what the state holds, and write the place anew.
+    pub rebuild: bool,
+    /// What the sources are beyond their types, as the caller knows them; empty:
+    /// as their readers say.
+    pub options: Vec<(String, String)>,
+}
+
+impl Keeping {
+    pub fn new(place: Box<dyn Replica>) -> Keeping {
+        Keeping {
+            place,
+            state: None,
+            every: Duration::ZERO,
+            rebuild: false,
+            options: Vec::new(),
+        }
+    }
+}
+
+/// What the place was last given.
+#[derive(Clone, Default)]
+struct Given {
+    before: Option<Positions>,
+    now: Option<Positions>,
+    /// The change from `before` to `now`, where it may be needed again.
+    change: Option<Change>,
+}
+
+/// The state's entry about the whole view.
+#[derive(Clone, Default)]
+struct Meta {
+    identity: Identity,
+    /// Where every log is, as the view holds it.
+    positions: Option<Positions>,
+    given: Given,
+    /// Names the state, and counts what the place was given.
+    name: String,
+    count: u64,
+}
+
+fn some(w: &mut Writer, value: Option<&Value>) {
+    match value {
+        Some(value) => {
+            w.number(1);
+            w.value(value);
+        }
+        None => w.number(0),
+    }
+}
+
+fn option(r: &mut Reader) -> Option<Option<Value>> {
+    match r.number()? {
+        0 => Some(None),
+        _ => r.value().map(Some),
+    }
+}
+
+fn text(r: &mut Reader) -> Option<String> {
+    String::from_utf8(r.bytes()?.to_vec()).ok()
+}
+
+impl Meta {
+    fn write(&self) -> Vec<u8> {
+        encode(|w| {
+            w.number(self.identity.len() as u64);
+            for (name, value) in &self.identity {
+                w.bytes(name.as_bytes());
+                w.bytes(value.as_bytes());
+            }
+            some(w, self.positions.as_ref());
+            some(w, self.given.before.as_ref());
+            some(w, self.given.now.as_ref());
+            match &self.given.change {
+                Some(change) => {
+                    w.number(1);
+                    w.change(change);
+                }
+                None => w.number(0),
+            }
+            w.bytes(self.name.as_bytes());
+            w.number(self.count);
+        })
+    }
+
+    fn read(bytes: &[u8]) -> Option<Meta> {
+        decode(bytes, |r| {
+            let count = r.number()?;
+            let identity = (0..count).map(|_| Some((text(r)?, text(r)?)));
+            let identity = identity.collect::<Option<_>>()?;
+            let positions = option(r)?;
+            let before = option(r)?;
+            let now = option(r)?;
+            let change = match r.number()? {
+                0 => None,
+                _ => Some(r.change()?),
+            };
+            Some(Meta {
+                identity,
+                positions,
+                given: Given {
+                    before,
+                    now,
+                    change,
+                },
+                name: text(r)?,
+                count: r.number()?,
+            })
+        })
+    }
+}
+
+/// Whether two positions say the same.
+fn same(a: Option<&Positions>, b: Option<&Positions>) -> bool {
+    a.map(Key::of_value) == b.map(Key::of_value)
+}
+
+/// `positions` without what tells the commits apart.
+fn of_logs(positions: &Positions) -> Positions {
+    match positions {
+        Value::Object(object) => {
+            let logs = object.iter().filter(|(name, _)| *name != COMMIT);
+            let logs = logs.map(|(name, at)| (name, at.clone()));
+            Value::Object(Arc::new(Object::from_pairs(logs)))
+        }
+        other => other.clone(),
+    }
+}
+
+/// A name no other state has.
+fn new_name() -> String {
+    let since = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
+    format!("{:x}.{:x}", since.as_nanos(), std::process::id())
+}
+
+/// A state and what was last written to it.
+struct Saved {
+    store: Box<dyn StateStore>,
+    meta: Meta,
+    /// The bytes of the meta entry that is stored.
+    written: Vec<u8>,
+    every: Duration,
+    committed: Instant,
+    /// A step was made since the last commit.
+    behind: bool,
+}
+
+/// A followed query kept in a place.
+pub struct Kept {
+    following: Following,
+    place: Box<dyn Replica>,
+    saved: Option<Saved>,
+    /// With a state: the changes since the last commit, as one.
+    buffered: Option<Change>,
+    /// Where the logs were at the last step whose result was no error, which
+    /// is where the value that the place is given is.
+    good: Option<Positions>,
+    /// The place holds a value that changes apply to.
+    ready: bool,
+}
+
+impl Prepared {
+    /// Follows the query into a place. With a state that holds something, goes
+    /// on where that was saved; a state of another query is refused.
+    pub fn keep(&self, run: Run, keeping: Keeping) -> Result<Kept, Error> {
+        let Keeping {
+            mut place,
+            state,
+            every,
+            rebuild,
+            options,
+        } = keeping;
+        let mut view = self.view()?;
+        let Some(mut store) = state else {
+            let following = self.follow_view(view, run, None)?;
+            // What it holds already is replaced: nothing is saved to go on from.
+            place.begin(following.shape())?;
+            return Ok(Kept {
+                following,
+                place,
+                saved: None,
+                buffered: None,
+                good: None,
+                ready: false,
+            });
+        };
+
+        // What was saved, taken apart or thrown away.
+        let identity = identity(self, &view, &options);
+        let mut entries = store.load()?;
+        let found = entries
+            .iter()
+            .position(|(node, _, _)| node == VIEW)
+            .map(|at| entries.swap_remove(at).2);
+        let meta = match &found {
+            Some(bytes) if !rebuild => {
+                let meta = Meta::read(bytes).ok_or_else(|| {
+                    session_error("the state is of another version of nql, or is damaged")
+                })?;
+                if let Some(differs) = difference(&meta.identity, &identity) {
+                    return Err(session_error(format!(
+                        "the state belongs to another view: {differs}"
+                    )));
+                }
+                Some(meta)
+            }
+            _ => {
+                let all = entries.drain(..).map(|(node, key, _)| (node, key));
+                let view = found.iter().map(|_| (VIEW.to_string(), Vec::new()));
+                let removed = all.chain(view).map(|(node, key)| Entry {
+                    node,
+                    key,
+                    value: None,
+                });
+                store.commit(removed.collect())?;
+                None
+            }
+        };
+        if meta.is_some() {
+            view.load(entries)?;
+        }
+        view.note_changes();
+
+        let resume = meta.as_ref().map(|meta| Resume {
+            positions: meta.positions.clone().unwrap_or(Value::Null),
+        });
+        let following = self.follow_view(view, run, resume)?;
+        let at = place.begin(following.shape())?;
+
+        // Where the place is, and what brings it to where the state is.
+        let written = meta.as_ref().map(Meta::write).unwrap_or_default();
+        let meta_positions = meta.as_ref().and_then(|meta| meta.given.now.as_ref());
+        let meta_positions = meta_positions.map(of_logs);
+        let meta = meta.unwrap_or_else(|| Meta {
+            identity,
+            name: new_name(),
+            ..Meta::default()
+        });
+        let given = &meta.given;
+        let mut ready = false;
+        if given.now.is_some() && same(at.as_ref(), given.now.as_ref()) {
+            ready = true;
+        } else if let (Some(change), Some(now)) = (&given.change, &given.now) {
+            if same(at.as_ref(), given.before.as_ref()) {
+                place.apply(Some(change), now)?;
+                ready = true;
+            }
+        }
+        Ok(Kept {
+            following,
+            place,
+            saved: Some(Saved {
+                store,
+                meta,
+                written,
+                every,
+                committed: Instant::now(),
+                behind: false,
+            }),
+            buffered: None,
+            good: meta_positions,
+            ready,
+        })
+    }
+}
+
+impl Kept {
+    /// The whole result now; None before the first step.
+    pub fn value(&self) -> Option<Held> {
+        self.following.value()
+    }
+
+    /// Takes a step, and writes what is due.
+    pub fn next(&mut self, wait: Duration) -> Result<Moved, Error> {
+        let moved = self.following.next(wait)?;
+        let Some(saved) = &mut self.saved else {
+            self.pass_on(&moved)?;
+            self.place.idle()?;
+            return Ok(moved);
+        };
+        if moved.positions.is_some() {
+            saved.behind = true;
+            if moved.error.is_none() {
+                self.good = moved.positions.clone();
+            }
+        }
+        let due = saved.behind && (moved.ended || saved.committed.elapsed() >= saved.every);
+        if let Some(change) = &moved.change {
+            self.buffered = match self.buffered.take() {
+                Some(earlier) => earlier.then(change.clone()),
+                None => Some(change.clone()),
+            };
+        }
+        if due {
+            self.commit()?;
+        }
+        self.place.idle()?;
+        Ok(moved)
+    }
+
+    /// Without a state: the step's change goes on at once.
+    fn pass_on(&mut self, moved: &Moved) -> Result<(), Error> {
+        let at = moved.positions.as_ref().filter(|_| moved.error.is_none());
+        let Some(at) = at else {
+            return Ok(());
+        };
+        match &moved.change {
+            Some(Change::Set(value)) if !self.ready => {
+                self.place.reset(value, at)?;
+                self.ready = true;
+            }
+            change if self.ready => self.place.apply(change.as_ref(), at)?,
+            _ => return Ok(()),
+        }
+        self.following.stored();
+        Ok(())
+    }
+
+    /// The state, then the place, then the logs.
+    fn commit(&mut self) -> Result<(), Error> {
+        let Some(saved) = &mut self.saved else {
+            return Ok(());
+        };
+        let positions = self.following.positions();
+        let view = self.following.view_mut();
+        let failing = view.is_error();
+        let mut change = self.buffered.take();
+
+        // A place that holds no value of this view is given the whole one.
+        let reset = (!self.ready && !failing).then(|| view.value());
+        if let Some(value) = &reset {
+            change = Some(Change::Set(value.clone()));
+        }
+
+        let meta = &mut saved.meta;
+        let good = self.good.clone().unwrap_or_else(|| positions.clone());
+        let moved = self.ready && !failing && {
+            let given = meta.given.now.as_ref().map(of_logs);
+            !same(given.as_ref(), Some(&good))
+        };
+        let give = (change.is_some() || moved).then(|| {
+            meta.count += 1;
+            let token = Value::Text(format!("{}:{}", meta.name, meta.count).into());
+            let mut at = match &good {
+                Value::Object(logs) => logs
+                    .iter()
+                    .map(|(name, at)| (name.to_string(), at.clone()))
+                    .collect::<Vec<_>>(),
+                _ => Vec::new(),
+            };
+            at.push((COMMIT.to_string(), token));
+            Value::Object(Arc::new(Object::from_pairs(at)))
+        });
+        if let Some(now) = &give {
+            // A whole value is not kept: the view gives it again, unless the
+            // result is an error by then.
+            let kept = change
+                .clone()
+                .filter(|change| failing || !matches!(change, Change::Set(_)));
+            meta.given = Given {
+                before: meta.given.now.take(),
+                now: Some(now.clone()),
+                change: kept,
+            };
+        }
+        meta.positions = Some(positions);
+
+        let mut entries = view.changes();
+        let written = meta.write();
+        if written != saved.written {
+            entries.push(Entry {
+                node: VIEW.to_string(),
+                key: Vec::new(),
+                value: Some(written.clone()),
+            });
+        }
+        saved.store.commit(entries)?;
+        saved.written = written;
+        saved.committed = Instant::now();
+        saved.behind = false;
+
+        if let Some(now) = &give {
+            match &reset {
+                Some(value) => self.place.reset(value, now)?,
+                None => self.place.apply(change.as_ref(), now)?,
+            }
+            self.ready = true;
+        }
+        self.following.stored();
+        Ok(())
+    }
+
+    /// Writes what is held back, the state's and the place's.
+    pub fn finish(mut self) -> Result<Option<Written>, Error> {
+        if self.saved.as_ref().is_some_and(|saved| saved.behind) {
+            self.commit()?;
+        }
+        if !self.ready {
+            return Ok(None);
+        }
+        Ok(Some(self.place.finish()?))
+    }
+}

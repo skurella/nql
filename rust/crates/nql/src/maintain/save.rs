@@ -12,7 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::view::{SourceState, View};
+use super::view::{SourceId, SourceState, View};
 use crate::change::bytes::{self, decode, encode};
 use crate::change::{Change, Held, Key, Rows};
 use crate::error::ExecutionError;
@@ -262,8 +262,19 @@ impl View {
         Ok(())
     }
 
-    /// The rows the source `id` holds, by their ids.
-    pub fn source_value(&self, id: super::SourceId) -> &Held {
+    /// What the source `id` holds, as the view has it.
+    pub fn source_value(&self, id: SourceId) -> &Held {
         &self.sources[id.0].value
+    }
+
+    /// Reads the source `id` whole, as the first step does: for one that has no
+    /// log, in a view that was loaded.
+    pub fn read_source(&self, id: SourceId) -> Result<Held, ExecutionError> {
+        self.read(&self.sources[id.0])
+    }
+
+    /// Whether the result holds an error.
+    pub fn is_error(&self) -> bool {
+        self.errors.first().is_some()
     }
 }

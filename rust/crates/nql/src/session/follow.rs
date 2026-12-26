@@ -54,8 +54,13 @@ struct Heard {
     ended: bool,
     /// The first rows are all here.
     started: bool,
+    /// Gone on from a saved position: what comes are changes.
+    resumed: bool,
     stored: Sender<Value>,
 }
+
+/// A source without a log, in a view that was loaded: read once more.
+struct Reread(SourceId);
 
 struct Followed {
     id: SourceId,
@@ -75,6 +80,16 @@ pub struct Following {
     stop: Arc<AtomicBool>,
     run: Run,
     started: bool,
+    /// The changes of resumed logs that came before the first step.
+    early: Vec<(SourceId, SourceChange)>,
+    /// What the first step of a loaded view reads again.
+    reread: Vec<Reread>,
+}
+
+/// What a view that was loaded goes on from.
+pub(super) struct Resume {
+    /// Each log's saved position, by its name.
+    pub positions: Value,
 }
 
 /// Reads one log until it ends, fails or nobody listens.
@@ -152,17 +167,38 @@ impl Prepared {
     /// Follows the query: opens the log of every source that has one. Sources
     /// without are read once, by the first step. Cancelling `run` ends it.
     pub fn follow(&self, run: Run) -> Result<Following, Error> {
-        let (plan, root) = &self.as_built;
-        let view = View::new(plan, *root, &self.catalog)?;
+        let view = self.view()?;
+        self.follow_view(view, run, None)
+    }
 
+    /// A view of the query that has not stepped.
+    pub(super) fn view(&self) -> Result<View, Error> {
+        let (plan, root) = &self.as_built;
+        Ok(View::new(plan, *root, &self.catalog)?)
+    }
+
+    /// Follows `view`, which is of this query and, with `resume`, loaded.
+    pub(super) fn follow_view(
+        &self,
+        view: View,
+        run: Run,
+        resume: Option<Resume>,
+    ) -> Result<Following, Error> {
         // The sources that change, by their log.
         let mut sources = Vec::new();
         let mut logs: Vec<(String, Feed, Vec<usize>, Vec<Wanted>)> = Vec::new();
+        let mut reread = Vec::new();
         for source in view.sources() {
             let Some(feed) = source.reader.feed() else {
+                if resume.is_some() {
+                    reread.push(Reread(source.id));
+                }
                 continue;
             };
-            let table = Table::new(source.ty.clone(), feed.names.clone());
+            let mut table = Table::new(source.ty.clone(), feed.names.clone());
+            if resume.is_some() {
+                table.resume(view.source_value(source.id));
+            }
             let at = sources.len();
             let wanted = Wanted {
                 table: feed.table.clone(),
@@ -195,7 +231,13 @@ impl Prepared {
         let stop = Arc::new(AtomicBool::new(false));
         let mut heard = Vec::new();
         for (index, (name, feed, tables, wanted)) in logs.into_iter().enumerate() {
-            let opened = feed.log.open(&wanted, None, &run)?;
+            // Without a saved position the rows are read again, and compared.
+            let from = resume.as_ref().and_then(|resume| match &resume.positions {
+                Value::Object(positions) => positions.get(&name),
+                _ => None,
+            });
+            let opened = feed.log.open(&wanted, from, &run)?;
+            let (resumed, position) = (from.is_some(), from.cloned());
             let (stored, asked) = channel();
             let (send, stop) = (send.clone(), stop.clone());
             thread::Builder::new()
@@ -205,10 +247,11 @@ impl Prepared {
             heard.push(Heard {
                 name,
                 tables,
-                position: None,
+                position,
                 caught_up: false,
                 ended: false,
-                started: false,
+                started: resumed,
+                resumed,
                 stored,
             });
         }
@@ -227,6 +270,8 @@ impl Prepared {
             stop,
             run,
             started: false,
+            early: Vec::new(),
+            reread,
         })
     }
 }
@@ -235,6 +280,19 @@ impl Following {
     /// What a replica of the result is told.
     pub fn shape(&self) -> &Shape {
         &self.shape
+    }
+
+    pub(super) fn view_mut(&mut self) -> &mut View {
+        &mut self.view
+    }
+
+    /// Where every log is, by the name of its first source.
+    pub(super) fn positions(&self) -> Value {
+        let positions = self.logs.iter().filter_map(|log| {
+            let position = log.position.clone()?;
+            Some((log.name.clone(), position))
+        });
+        Value::Object(Arc::new(Object::from_pairs(positions)))
     }
 
     /// The whole result now; None before the first step.
@@ -313,6 +371,10 @@ impl Following {
                 changes.push((source.id, change));
                 continue;
             }
+            if log.resumed {
+                self.early.push((source.id, change));
+                continue;
+            }
             source.first = match change {
                 SourceChange::Value(value) => value,
                 SourceChange::Change(change) => apply(&source.first, &change)
@@ -340,7 +402,7 @@ impl Following {
             if !self.logs.iter().all(|log| log.started) {
                 return Ok(Moved::default());
             }
-            for log in &self.logs {
+            for log in self.logs.iter().filter(|log| !log.resumed) {
                 let lacks = |&at: &usize| {
                     let source = &self.sources[at];
                     source.table.lacks(&source.first)
@@ -350,11 +412,17 @@ impl Following {
                     return Err(Error::new(ErrorKind::Package, message));
                 }
             }
-            let firsts = self.sources.iter_mut().map(|source| {
-                let first = std::mem::replace(&mut source.first, source.table.empty());
-                (source.id, SourceChange::Value(first))
-            });
-            changes = firsts.collect();
+            changes = std::mem::take(&mut self.early);
+            for log in self.logs.iter().filter(|log| !log.resumed) {
+                for &at in &log.tables {
+                    let source = &mut self.sources[at];
+                    let first = std::mem::replace(&mut source.first, source.table.empty());
+                    changes.push((source.id, SourceChange::Value(first)));
+                }
+            }
+            for Reread(id) in std::mem::take(&mut self.reread) {
+                changes.push((id, SourceChange::Value(self.view.read_source(id)?)));
+            }
             self.started = true;
         } else if !heard {
             return Ok(Moved {
@@ -364,13 +432,9 @@ impl Following {
             });
         }
         let stepped = self.view.step(changes)?;
-        let positions = self.logs.iter().filter_map(|log| {
-            let position = log.position.clone()?;
-            Some((log.name.clone(), position))
-        });
         Ok(Moved {
             change: stepped.change,
-            positions: Some(Value::Object(Arc::new(Object::from_pairs(positions)))),
+            positions: Some(self.positions()),
             caught_up,
             ended,
             error: stepped.error.map(Error::from),

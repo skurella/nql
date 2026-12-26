@@ -11,6 +11,8 @@
 mod commits;
 mod error;
 mod follow;
+mod identity;
+mod kept;
 mod relate;
 mod schema;
 mod steps;
@@ -20,6 +22,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 pub use error::{Error, ErrorKind};
+pub use kept::{Keeping, Kept};
 pub use follow::{Following, Moved};
 pub use schema::Schema;
 pub use steps::Step;
@@ -302,6 +305,7 @@ impl Session {
             built.rewrite(matches(&built.plan, built.root));
         }
         Ok(Prepared {
+            query: query.to_string(),
             catalog: self.catalog.clone(),
             built,
             as_built,
@@ -340,6 +344,8 @@ pub struct Input<'a> {
 
 /// A query that is typed and planned, over the sources as they were.
 pub struct Prepared {
+    /// The query as it was written.
+    query: String,
     catalog: Arc<SchemaCatalog>,
     built: Built,
     /// The plan before any rewrite, and its root: what `follow` keeps current.

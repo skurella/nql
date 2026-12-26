@@ -28,6 +28,19 @@ impl Table {
         }
     }
 
+    /// Takes up the naming of rows where `value`, the source's, left it.
+    pub fn resume(&mut self, value: &Held) {
+        let (Names::Whole, Held::List(rows)) = (&self.names, value) else {
+            return;
+        };
+        for (id, _, _) in rows.iter() {
+            // The id is the whole row's key and a number among equal ones.
+            if let Some(whole) = id.untuple().and_then(|parts| parts.into_iter().next()) {
+                *self.equal.entry(whole).or_insert(0) += 1;
+            }
+        }
+    }
+
     /// The value before the first rows: none.
     pub fn empty(&self) -> Held {
         match &self.ty.kind {
