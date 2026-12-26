@@ -222,6 +222,36 @@ v1.0.0  Allow 120 requests a minute                1
 v1.0.1  Fix a slug collision: eight characters     0
 ```
 
+## Facts of a source, and the time
+
+Beside its package's own options, any source can be told these, in `nq.yaml` or with `-O`:
+
+```yaml
+sources:
+  clicks:
+    path: clicks.ndjson
+    package: json
+    type: "struct(id: int, ts: timestamp, user: text)"
+    event_time: ts      # a date or timestamp that is never null
+    lateness: 30s       # a row this far behind its partition is not part of the source
+    late: late.ndjson   # a file the late rows are appended to; else they are only counted
+    max_ahead: 1h       # a row further ahead of the clock is set aside too
+    idle: 1m            # a partition quiet this long stops holding the watermark back
+    unique: id          # a row whose id was seen is left out
+  countries:
+    path: countries.csv
+    changes: false      # read once
+  now: {package: clock, every: 1s}
+```
+
+A row is late by what its own partition held before it, so a single run and a followed one keep
+the same rows. `lateness`, `max_ahead` and `unique` need rows that only come, in an order, as
+the lines of a file do; a database's tables do not. What is set aside is counted on standard
+error: `clicks: set aside 2 rows late, 1 row seen before`.
+
+The clock is a source like any other. `nq --follow 'orders[ts > add_seconds(now, -3600)]'`
+drops an order when it is an hour old.
+
 ## What a source is asked
 
 `nq explain` shows what each source is asked, a database in SQL, and what is

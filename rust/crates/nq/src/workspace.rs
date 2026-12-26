@@ -268,6 +268,11 @@ impl Workspace {
                             location = Some(resolved.clone());
                             options = options.with(name, resolved);
                         }
+                        // Beside the configuration, as paths in it are.
+                        "late" => {
+                            let resolved = config.resolve(text.unwrap_or_default());
+                            options = options.with(name, resolved);
+                        }
                         _ => options = options.with(name, value),
                     }
                 }

@@ -1,5 +1,7 @@
 //! `View`: a query kept current.
 
+use std::collections::BTreeSet;
+
 use super::errors::Errors;
 use super::lookup::{way, Look};
 use super::rules::{rule_for, Reads, Rules};
@@ -13,6 +15,23 @@ use crate::optimize::{lifted_out, links_as_matches, matches};
 use crate::plan::catalog::SchemaCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::{post_order, slots};
+
+/// The nodes of `order` that the rules read, from the root down: a rule may
+/// compute what a node below it does, which then needs no keeping current.
+fn read_by_rules(order: &[NodeId], root: NodeId, rules: &Rules) -> Vec<NodeId> {
+    let mut read = BTreeSet::from([root]);
+    for &node in order.iter().rev() {
+        if !read.contains(&node) {
+            continue;
+        }
+        let rule = rules.get(node);
+        read.extend(rule.inputs());
+        if let Some((_, outer)) = rule.outer() {
+            read.extend(outer);
+        }
+    }
+    order.iter().copied().filter(|n| read.contains(n)).collect()
+}
 
 /// The plan a view runs: the rewrites, in one place.
 fn rewritten(plan: &Plan, root: NodeId, rewrites: bool) -> (Plan, NodeId) {
@@ -155,6 +174,7 @@ impl View {
         for &node in &order {
             rules.0[node.index()] = Some(rule_for(&plan, node, &reads));
         }
+        let order = read_by_rules(&order, root, &rules);
 
         Ok(View {
             changes: vec![None; plan.len()],
