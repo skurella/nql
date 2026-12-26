@@ -301,7 +301,8 @@ fn as_text(name: &str) -> SqlColumn {
         Some(("{}::text", "text")),
     );
     sql.select = "{}::text".to_string();
-    sql.order = Some("{}::text COLLATE \"C\"".to_string());
+    // NQL gives the values of such a type no order.
+    sql.order = None;
     sql
 }
 
@@ -336,6 +337,7 @@ impl Catalog {
                     labels: labels.iter().map(|l| l.as_str().into()).collect(),
                 };
                 sql.select = "{}".to_string();
+                sql.order = Some("{}::text COLLATE \"C\"".to_string());
                 if !self.utf8 {
                     sql = not_compared(sql);
                 }

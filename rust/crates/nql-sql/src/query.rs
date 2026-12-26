@@ -74,6 +74,15 @@ struct Sql {
 }
 
 impl Sql {
+    /// Whether this is a literal that is null or one of its type's texts.
+    fn labelled(&self) -> bool {
+        match (&self.literal, &self.listed) {
+            (Some(Value::Null), _) => true,
+            (Some(Value::Text(text)), Some(labels)) => labels.contains(text),
+            _ => false,
+        }
+    }
+
     fn computed(sql: String, kind: SqlKind, nullable: bool, wrong: Vec<String>) -> Sql {
         Sql {
             kind,
@@ -1101,14 +1110,16 @@ impl<'a> Builder<'a> {
                 (x == y).then_some(())?;
                 (own(&first)?, own(&second)?)
             }
-            // A literal of the enum is cast to it; any other text is compared
-            // with the enum's text.
+            // A literal of the enum is cast to it (one that is no label of it
+            // is refused); any other text is compared with the enum's text.
             (false, SqlKind::Enum { name, labels }, _)
                 if second.listed.as_ref() == Some(labels) =>
             {
+                second.labelled().then_some(())?;
                 (own(&first)?, format!("{}::{name}", second.equality?))
             }
             (false, _, SqlKind::Enum { name, labels }) if first.listed.as_ref() == Some(labels) => {
+                first.labelled().then_some(())?;
                 (format!("{}::{name}", first.equality?), own(&second)?)
             }
             _ => (operand(&first)?, operand(&second)?),
