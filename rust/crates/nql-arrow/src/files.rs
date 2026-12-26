@@ -241,6 +241,7 @@ impl Scan {
                     Format::Parquet => crate::parquet_file::batches(
                         &path,
                         &self.columns,
+                        &self.fields,
                         &self.filter,
                         &mut self.skip,
                         self.take,
