@@ -2,12 +2,11 @@
 //! connection pools need get fixed answers. All of it is tried only on text
 //! that is not an NQL query of the session.
 
-use std::sync::Arc;
-
-use nql::package::prelude::{primitive, NqlType, Value};
+use nql::package::prelude::{primitive, Value};
 use nql::session::Session;
-use nql::types::element::{Kind, PrimitiveType};
+use nql::types::element::PrimitiveType;
 
+use crate::catalog::{self, tables};
 use crate::columns::{Column, Shape};
 use crate::protocol::ErrorReply;
 
@@ -51,7 +50,7 @@ impl Answer {
         }
     }
 
-    fn table(columns: Vec<Column>, rows: Vec<Vec<Value>>, tag: &str) -> Answer {
+    pub fn table(columns: Vec<Column>, rows: Vec<Vec<Value>>, tag: &str) -> Answer {
         Answer {
             tag: match tag {
                 "SELECT" => format!("SELECT {}", rows.len()),
@@ -171,10 +170,10 @@ fn normalized(statement: &str) -> String {
 
 /// The answers where all of `query` is statements this server knows.
 pub fn answers(query: &str, client: &Client, session: &Session) -> Option<Vec<Answer>> {
-    if let Some(answer) = catalog(query, session) {
+    let whole = normalized(query);
+    if let Some(answer) = catalog::answer(query, &whole, session) {
         return Some(vec![answer]);
     }
-    let whole = normalized(query);
     if let Some(answer) = select(&whole, client) {
         return Some(vec![answer]);
     }
@@ -191,97 +190,10 @@ pub fn answers(query: &str, client: &Client, session: &Session) -> Option<Vec<An
     answers.filter(|a| !a.is_empty())
 }
 
-/// psql's `\dt`, and `\d` with no name: the names that are lists, as tables.
-fn catalog(query: &str, session: &Session) -> Option<Answer> {
-    let lower = normalized(query);
-    // psycopg asks whether a cursor it could not declare is there to close.
-    if lower.starts_with("select 1 from pg_catalog.pg_cursors ") {
-        let ty = primitive(&PrimitiveType::new("int"));
-        let columns = vec![Column::new("?column?", &ty)];
-        return Some(Answer::table(columns, Vec::new(), "SELECT"));
-    }
-    if !lower.contains("from pg_catalog.pg_class c") || !lower.contains("as \"schema\"") {
-        return None;
-    }
-    let (_, kinds) = lower.split_once("c.relkind in (")?;
-    let tables = kinds.split(')').next()?.contains("'r'");
-    // `\dt com*` asks for `'^(com.*)$'`.
-    let pattern = query
-        .split_once("c.relname OPERATOR(pg_catalog.~) '^(")
-        .and_then(|(_, rest)| rest.split_once(")$'"))
-        .map(|(pattern, _)| pattern);
-    let names = if tables {
-        table_names(session)
-    } else {
-        Vec::new()
-    };
-    let columns = ["Schema", "Name", "Type", "Owner"];
-    let text_type = primitive(&PrimitiveType::new("text"));
-    let columns = columns.map(|name| Column::new(name, &text_type)).to_vec();
-    let rows = names
-        .into_iter()
-        .filter(|name| pattern.is_none_or(|pattern| matches(pattern, name)))
-        .map(|name| vec![text("public"), text(&name), text("table"), text("nql")])
-        .collect();
-    Some(Answer::table(columns, rows, "SELECT"))
-}
-
-/// Whether `name` is of psql's pattern, where `.*` is any text.
-fn matches(pattern: &str, name: &str) -> bool {
-    match pattern.split_once(".*") {
-        None => pattern == name,
-        Some((first, rest)) => name.strip_prefix(first).is_some_and(|tail| {
-            (0..=tail.len())
-                .filter(|i| tail.is_char_boundary(*i))
-                .any(|i| matches(rest, &tail[i..]))
-        }),
-    }
-}
-
-/// The session's names whose values are lists, and the lists of each name
-/// whose value is one struct, as `shop.customers`. The input's are names by
-/// themselves.
-pub fn table_names(session: &Session) -> Vec<String> {
-    let is_list = |ty: &NqlType| matches!(ty.kind, Kind::List(_));
-    let reader = |name: &str| {
-        let source = session.source(name)?;
-        Some(Arc::as_ptr(&source.reader).cast::<()>())
-    };
-    // Another name of the input lists nothing again.
-    let input = reader("it");
-    let mut names = Vec::new();
-    for (name, ty) in session.schema().roots {
-        let Ok(ty) = ty else { continue };
-        match &ty.kind {
-            Kind::List(_) => names.push(name),
-            Kind::Struct(record) => {
-                if name != "it" && input.is_some() && reader(&name) == input {
-                    continue;
-                }
-                let prefix = match name.as_str() {
-                    "it" => String::new(),
-                    name => format!("{name}."),
-                };
-                for field in record.fields.iter().filter(|f| is_list(&f.ty)) {
-                    names.push(format!("{prefix}{}", field.name));
-                }
-                for link in record.links.iter().flat_map(|links| links.all()) {
-                    if is_list(&link.ty) && record.link(&link.name).is_some() {
-                        names.push(format!("{prefix}{}", link.name));
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    names.sort();
-    names
-}
-
 /// A query to show as an example.
 fn example(session: &Session) -> String {
-    match table_names(session).first() {
-        Some(name) => format!("{name}[:5]"),
+    match tables(session).first() {
+        Some(table) => format!("{}[:5]", table.path()),
         None => "[1, 2, 3].(it * 2)".to_string(),
     }
 }
@@ -301,7 +213,8 @@ pub fn explain(query: &str, error: ErrorReply, session: &Session) -> ErrorReply 
     if lower.contains("pg_catalog.") || lower.contains("information_schema.") {
         let mut reply = ErrorReply::new(
             "0A000",
-            "this server has no system catalogs; of them, only psql's \\dt is answered",
+            "this server does not have that catalog query: it answers psql's \\dt and \\d, \
+             and simple ones of information_schema.tables and columns",
         );
         reply.hint = Some("To see a table's columns, query none of its rows: name[:0]".into());
         return reply;

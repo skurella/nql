@@ -20,6 +20,23 @@ fn address(flag: &str, text: &str) -> Result<SocketAddr> {
     found.ok_or_else(|| Failure::wrong(format!("{flag} takes HOST:PORT or a port, not '{text}'")))
 }
 
+/// `message` for the server's log, which must not show a password: where it
+/// repeats a location that may hold one, only the name it is of is said, as
+/// `nq.yaml:3: sources.shop`.
+fn for_log(message: &str) -> String {
+    if !message.contains("://") && !message.contains("password=") {
+        return message.to_string();
+    }
+    let mut parts = message.splitn(3, ": ");
+    let name = match (parts.next(), parts.next(), parts.next()) {
+        (Some(place), Some(key), Some(_)) if !place.contains(' ') && !key.contains(' ') => {
+            format!("{place}: {key}")
+        }
+        _ => "an input".to_string(),
+    };
+    format!("{name}: did not open (the reason is not logged: it may show a password)")
+}
+
 /// The host a client on this machine connects to.
 fn host(address: SocketAddr) -> String {
     match address.ip() {
@@ -34,12 +51,15 @@ pub fn run(args: &Args) -> Result<()> {
             "a server reads its sources anew for each query, and standard input is read once",
         ));
     }
-    let mut workspace = Workspace::new(args)?;
+    let mut workspace = Workspace::new(args).map_err(|mut failure| {
+        failure.message = for_log(&failure.message);
+        failure
+    })?;
     workspace.keep_stdin();
     // Every configured source is there for a client to name; one that does
     // not open is said, and the rest are served.
     for failure in workspace.open_all() {
-        eprintln!("error: {}", nql::package::redact(&failure.message));
+        eprintln!("error: {}", for_log(&failure.message));
     }
     let names = workspace.names();
     if workspace.session.schema().roots.is_empty() {
@@ -95,4 +115,22 @@ pub fn run(args: &Args) -> Result<()> {
     let _ = ctrlc::set_handler(move || shutdown.shutdown());
     server.run();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::for_log;
+
+    #[test]
+    fn no_password_reaches_the_log() {
+        let said = "nq.yaml:3: sources.shop: no package opens \"pg://u:hunter2@h/d\"";
+        let logged = for_log(said);
+        assert!(logged.starts_with("nq.yaml:3: sources.shop: "), "{logged}");
+        assert!(!logged.contains("hunter2"), "{logged}");
+        assert!(!for_log("no package opens \"pg://u:hunter2@h\"").contains("hunter2"));
+        assert_eq!(
+            for_log("nq.yaml:3: sources.a: no file"),
+            "nq.yaml:3: sources.a: no file"
+        );
+    }
 }

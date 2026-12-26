@@ -4,7 +4,6 @@ use std::collections::HashMap;
 use std::io::{self, BufReader};
 use std::net::TcpStream;
 use std::sync::Arc;
-use std::time::Duration;
 
 use nql::package::Run;
 use nql::session::Prepared;
@@ -17,21 +16,21 @@ use crate::encode::{data_row, row_description, Formats};
 use crate::protocol::{read_message, read_untagged, ErrorReply, Fields, Out};
 use crate::scram;
 use crate::server::{lock, Handle, Shared};
+use crate::socket::Socket;
 
 const VERSION_3: i32 = 3 << 16;
 const CANCEL_REQUEST: i32 = 80_877_102;
 const SSL_REQUEST: i32 = 80_877_103;
 const GSS_REQUEST: i32 = 80_877_104;
 
-/// How long a client has to start and prove who it is.
-const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
 /// Rows between looks for a cancel while a large batch is sent.
 const CANCEL_EVERY: usize = 256;
 
 /// What a query text is, once looked at.
 enum Statement {
     Empty,
-    Query(Arc<Prepared>, Shape),
+    /// A planned query, its rows' columns and its text.
+    Query(Arc<Prepared>, Shape, Arc<str>),
     Fixed(Box<Answer>),
 }
 
@@ -39,7 +38,7 @@ impl Statement {
     fn shape(&self) -> Option<&Shape> {
         match self {
             Statement::Empty => None,
-            Statement::Query(_, shape) => Some(shape),
+            Statement::Query(_, shape, _) => Some(shape),
             Statement::Fixed(answer) => answer.shape.as_ref(),
         }
     }
@@ -56,7 +55,7 @@ struct Portal {
 struct Connection<'a> {
     shared: &'a Shared,
     handle: &'a Handle,
-    input: BufReader<TcpStream>,
+    input: BufReader<Socket>,
     out: Out,
     client: Client,
     in_transaction: bool,
@@ -69,14 +68,15 @@ struct Connection<'a> {
 type Sent<T> = io::Result<Result<T, ErrorReply>>;
 
 pub(crate) fn answer(shared: &Arc<Shared>, stream: TcpStream, handle: &Handle) {
-    let Ok(read_half) = stream.try_clone() else {
+    let socket = || Socket::new(&stream, shared.client_timeout);
+    let (Ok(read_half), Ok(write_half)) = (socket(), socket()) else {
         return;
     };
     let mut connection = Connection {
         shared,
         handle,
         input: BufReader::new(read_half),
-        out: Out::new(stream),
+        out: Out::new(write_half),
         client: Client {
             user: String::new(),
             database: String::new(),
@@ -92,13 +92,8 @@ pub(crate) fn answer(shared: &Arc<Shared>, stream: TcpStream, handle: &Handle) {
 }
 
 impl Connection<'_> {
-    fn set_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
-        self.input.get_ref().set_read_timeout(timeout)
-    }
-
     /// Startup up to the first ReadyForQuery; false: there is nothing to serve.
     fn start(&mut self) -> io::Result<bool> {
-        self.set_timeout(Some(STARTUP_TIMEOUT))?;
         let (version, parameters) = loop {
             let body = read_untagged(&mut self.input, 10_000)?;
             let mut fields = Fields(&body);
@@ -190,7 +185,7 @@ impl Connection<'_> {
             body.extend(secret.to_be_bytes());
         })?;
         self.ready()?;
-        self.set_timeout(None)?;
+        self.input.get_mut().patient()?;
         Ok(true)
     }
 
@@ -292,7 +287,11 @@ impl Connection<'_> {
         let error = match cursor::prepare(session, query) {
             Ok(prepared) => {
                 let shape = Shape::of(prepared.ty());
-                return Ok(vec![Statement::Query(Arc::new(prepared), shape)]);
+                return Ok(vec![Statement::Query(
+                    Arc::new(prepared),
+                    shape,
+                    query.into(),
+                )]);
             }
             Err(error) => error,
         };
@@ -456,8 +455,8 @@ impl Connection<'_> {
                 }
                 self.out.command_complete(&answer.tag)?;
             }
-            Statement::Query(_, _) if portal.done => self.out.command_complete("SELECT 0")?,
-            Statement::Query(prepared, shape) => {
+            Statement::Query(..) if portal.done => self.out.command_complete("SELECT 0")?,
+            Statement::Query(prepared, shape, query) => {
                 // A run for each Execute, or the cursor's, open to a cancel.
                 let run = match &portal.cursor {
                     Some(cursor) => cursor.run().clone(),
@@ -465,9 +464,9 @@ impl Connection<'_> {
                 };
                 *lock(&self.handle.run) = Some(run.clone());
                 let sent = if max == 0 && portal.cursor.is_none() {
-                    self.send_all(prepared, shape, &portal.formats, &run)
+                    self.send_all(prepared, query, shape, &portal.formats, &run)
                 } else {
-                    self.send_some(prepared, shape, portal, max, run)
+                    self.send_some(prepared, query, shape, portal, max, run)
                 };
                 *lock(&self.handle.run) = None;
                 match sent? {
@@ -493,6 +492,7 @@ impl Connection<'_> {
     fn send_all(
         &mut self,
         prepared: &Prepared,
+        query: &str,
         shape: &Shape,
         formats: &Formats,
         run: &Run,
@@ -500,7 +500,7 @@ impl Connection<'_> {
         let out = &mut self.out;
         let mut count = 0;
         let mut ended: Sent<()> = Ok(Ok(()));
-        cursor::each_batch(prepared, run, |batch| {
+        cursor::each_batch(prepared, query, run, |batch| {
             ended = batch.map_or_else(
                 |error| Ok(Err(error)),
                 |rows| {
@@ -527,6 +527,7 @@ impl Connection<'_> {
     fn send_some(
         &mut self,
         prepared: &Arc<Prepared>,
+        query: &Arc<str>,
         shape: &Shape,
         portal: &mut Portal,
         max: u64,
@@ -534,7 +535,7 @@ impl Connection<'_> {
     ) -> Sent<Option<u64>> {
         let cursor = match &mut portal.cursor {
             Some(cursor) => cursor,
-            empty => match Cursor::start(prepared.clone(), run.clone()) {
+            empty => match Cursor::start(prepared.clone(), query.clone(), run.clone()) {
                 Ok(cursor) => empty.insert(cursor),
                 Err(error) => return Ok(Err(error)),
             },
