@@ -2,8 +2,10 @@
 
 use std::io::{BufWriter, Write};
 
-use nql::package::{path_of, AtomicFile, Run, Written};
+use nql::package::{path_of, AtomicFile, Run, Writer, Written};
 use nql::session::Prepared;
+use nql::types::ty::NqlType;
+use nql::types::value::Value;
 
 use crate::args::{Args, Format};
 use crate::failure::{Failure, Result};
@@ -90,17 +92,54 @@ pub fn write(
     let mut writer = package
         .create(target.options)
         .map_err(|error| Failure::source(format!("-o {output}: {}", how(output, &error.0))))?;
+    let mut noted = Noted {
+        writer: writer.as_mut(),
+        unsaid: false,
+    };
     let mut written = prepared
-        .write_in(writer.as_mut(), run.clone())
+        .write_in(&mut noted, run.clone())
         .map_err(|error| {
             let mut failure = Failure::from(error);
             failure.message = how(output, &failure.message);
             failure
         })?;
+    if noted.unsaid {
+        eprintln!("note: the result is null, so there are no rows");
+    }
     if let Some(table) = table {
         written.to = written.to.map(|file| format!("{table} in {file}"));
     }
     Ok(written)
+}
+
+/// A writer, and whether what it wrote leaves unsaid that the result is null.
+struct Noted<'a> {
+    writer: &'a mut dyn Writer,
+    unsaid: bool,
+}
+
+impl Writer for Noted<'_> {
+    fn begin(&mut self, ty: &NqlType) -> nql::package::Result<()> {
+        self.writer.begin(ty)
+    }
+
+    fn write(&mut self, rows: Vec<Value>) -> nql::package::Result<()> {
+        self.writer.write(rows)
+    }
+
+    fn null(&mut self) -> nql::package::Result<bool> {
+        let said = self.writer.null()?;
+        self.unsaid = !said;
+        Ok(said)
+    }
+
+    fn finish(&mut self) -> nql::package::Result<Written> {
+        self.writer.finish()
+    }
+
+    fn abort(&mut self) {
+        self.writer.abort();
+    }
 }
 
 /// A writer's message, with what to write on the command line where that is

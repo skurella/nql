@@ -473,8 +473,21 @@ impl Prepared {
     }
 
     fn write_batches(&self, writer: &mut dyn Writer, run: Run) -> Result<Written, Error> {
-        for rows in self.batches_in(run) {
-            writer.write(rows?)?;
+        // Batches have no rows both for a list that is empty and for one that
+        // is null, so a list that may be null is run whole.
+        if matches!(self.ty().kind, Kind::List(_)) && self.ty().optional {
+            match self.run_in(run)? {
+                Value::Null => {
+                    writer.null()?;
+                }
+                Value::List(rows) if rows.is_empty() => {}
+                Value::List(rows) => writer.write(rows)?,
+                other => unreachable!("a list is {other:?}"),
+            }
+        } else {
+            for rows in self.batches_in(run) {
+                writer.write(rows?)?;
+            }
         }
         Ok(writer.finish()?)
     }
