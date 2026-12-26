@@ -796,3 +796,106 @@ fn groups_tops_and_means_stream_with_the_same_result() {
         }
     }
 }
+
+#[test]
+fn aggregates_of_a_null_key_are_those_of_no_rows() {
+    for mode in MODES {
+        let log = Log::default();
+        let mut session = shop(mode, &log);
+        session
+            .relate("order", "same", "orders", &[("customer_id", "customer_id")])
+            .unwrap();
+        // Order 14 has no `customer_id`.
+        for (query, expected) in [
+            (
+                "(orders.{id, n: count(same), s: sum(same.total), m: max(same.total)})[id = 14]",
+                r#"[{"id": 14, "m": null, "n": 0, "s": 0}]"#,
+            ),
+            ("orders.(count(it.same))", "[2, 1, 2, 1, 0]"),
+            ("orders.(sum(it.same.total))", "[35, 70, 35, 1, 0]"),
+            ("orders.(max(it.same.total))", "[30, 70, 30, 1, null]"),
+            ("orders.(count(it.same[total > 4]))", "[2, 1, 2, 0, 0]"),
+            ("orders.(it.same[:1].id)", "[[10], [11], [10], [13], []]"),
+            (
+                "orders.(sort(it.same, by: {total})[0].total)",
+                "[5, 70, 5, 1, null]",
+            ),
+        ] {
+            assert_eq!(result(&session, query), expected, "{query} {mode:?}");
+        }
+        if mode == Mode::Honest {
+            let plan = session
+                .prepare("orders.(count(it.same))")
+                .unwrap()
+                .explain();
+            assert!(!plan.contains("aggregate "), "{plan}");
+        }
+    }
+}
+
+#[test]
+fn a_filter_of_a_nullable_field_goes_to_the_reader() {
+    let log = Log::default();
+    let session = shop(Mode::Honest, &log);
+    let query = "orders[(customer_id = 1) ?? false].id";
+    let plan = session.prepare(query).unwrap().explain();
+    assert!(
+        plan.contains("where ((customer_id = 1) ?? false)"),
+        "{plan}"
+    );
+    assert!(!plan.contains("filter "), "{plan}");
+    assert_eq!(result(&session, query), "[10, 12]");
+}
+
+#[test]
+fn a_table_of_a_database_streams() {
+    let line = record("line", vec![field("n", int())]);
+    let database = record("db", vec![]);
+    let ty = list(line.ty());
+    let rows = (0..1000).map(|n| row(vec![Int(n)])).collect();
+    let log = Log::default();
+    database.link(
+        "lines",
+        ty.clone(),
+        &[],
+        Rows::new("lines", &ty, rows, Mode::Nothing, &log),
+    );
+    for input in [false, true] {
+        let mut session = Session::new();
+        let source = Source::value(database.ty(), row(vec![]));
+        let table = match input {
+            true => {
+                session.bind_input(source);
+                "lines"
+            }
+            false => {
+                session.bind("db", source);
+                "db.lines"
+            }
+        };
+        let names: Vec<String> = session
+            .input()
+            .map(|input| input.names.into_iter().map(|(name, _)| name).collect())
+            .unwrap_or_default();
+        let expected: &[&str] = if input { &["lines"] } else { &[] };
+        assert_eq!(names, expected);
+        for query in [
+            table.to_string(),
+            format!("{table}.{{m: n}}"),
+            format!("{table}[n >= 0].n"),
+            format!("count({table})"),
+        ] {
+            let prepared = session.prepare(&query).unwrap();
+            assert!(prepared.streams(), "{query}");
+            log.given.store(0, Ordering::SeqCst);
+            let mut writer = Watch {
+                given: log.given.clone(),
+                ..Watch::default()
+            };
+            prepared.write_to(&mut writer).unwrap();
+            if !query.starts_with("count") {
+                assert!(writer.ahead <= 2, "{query}: {} rows ahead", writer.ahead);
+            }
+        }
+    }
+}

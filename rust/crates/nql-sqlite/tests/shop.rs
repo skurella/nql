@@ -415,6 +415,10 @@ fn rows_stream_from_a_thread() {
         .with("table", "t")
         .with("mode", "replace");
     let mut writer = nql_sqlite::package().create(options).unwrap();
+    // A table is read a batch at a time, not held whole.
+    for query in ["t", "t.{id}"] {
+        assert!(session.prepare(query).unwrap().streams(), "{query}");
+    }
     let written = session.prepare("t").unwrap().write_to(writer.as_mut());
     assert_eq!(written.unwrap().rows, 20_000);
 }

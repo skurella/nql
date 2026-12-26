@@ -108,7 +108,7 @@ impl fmt::Display for RowExpr {
                 [left, right] if !name.starts_with(char::is_alphabetic) => {
                     write!(f, "({left} {name} {right})")
                 }
-                [left, right] if &**name == "and" || &**name == "or" => {
+                [left, right] if matches!(&**name, "and" | "or" | "??") => {
                     write!(f, "({left} {name} {right})")
                 }
                 arguments => {

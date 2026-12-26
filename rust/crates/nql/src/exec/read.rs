@@ -125,10 +125,12 @@ impl Executor<'_> {
             if let Some(error) = key.iter().find(|v| matches!(v, Value::Error(_))) {
                 return error.clone();
             }
+            // A null key has no rows; aggregates of them are filled in below.
             if key.contains(&Value::Null) {
-                return match to_many {
-                    true => Value::List(Vec::new()),
-                    false => Value::Null,
+                return match (to_many, &request.aggregate) {
+                    (true, Some(_)) => Value::Bool(false),
+                    (true, None) => Value::List(Vec::new()),
+                    (false, _) => Value::Null,
                 };
             }
             let frozen_key = key.iter().map(ValueKey::matching).collect();
@@ -138,12 +140,15 @@ impl Executor<'_> {
             });
             Value::Int(number as i64)
         });
-        if keys.is_empty() {
-            return Ok(numbered);
-        }
-
-        // The rows of each key, and from them each key's value.
-        let rows = self.link_rows(link, request, &keys)?;
+        // The rows of each key, and from them each key's value. No keys, no read.
+        let rows = match keys.is_empty() {
+            true => Vec::new(),
+            false => self.link_rows(link, request, &keys)?,
+        };
+        let of_no_rows = request
+            .aggregate
+            .as_deref()
+            .map(|a| aggregated(a, Vec::new()));
         let values: Vec<Value> = rows
             .into_iter()
             .zip(&keys)
@@ -169,6 +174,7 @@ impl Executor<'_> {
             false,
             &mut |row| match row[0] {
                 Value::Int(number) => values[*number as usize].clone(),
+                Value::Bool(false) => of_no_rows.clone().expect("an aggregate"),
                 other => other.clone(),
             },
         ))

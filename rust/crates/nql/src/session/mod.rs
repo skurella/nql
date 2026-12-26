@@ -183,6 +183,23 @@ impl Session {
         self.catalog_mut().set_input(INPUT);
     }
 
+    /// The input, if one is bound.
+    pub fn input(&self) -> Option<Input<'_>> {
+        let name = self.catalog.input()?;
+        let ty = self.catalog.get_type(name).expect("the input is a source");
+        let mut names = Vec::new();
+        if let (Kind::Struct(record), false) = (&ty.kind, ty.optional) {
+            let fields = record.fields.iter();
+            names.extend(fields.map(|field| (field.name.clone(), field.ty.clone())));
+            for link in record.links.iter().flat_map(|links| links.all()) {
+                if record.link(&link.name).is_some() {
+                    names.push((link.name.clone(), link.ty.clone()));
+                }
+            }
+        }
+        Some(Input { name, ty, names })
+    }
+
     /// Names a query: naming `name` is naming what it gives.
     pub fn define(&mut self, name: &str, query_text: &str) -> Result<(), Error> {
         let query = parse(query_text).map_err(|e| Error::of_query(e, query_text))?;
@@ -269,6 +286,17 @@ impl Session {
     }
 }
 
+/// The source a session's queries read as `it`.
+#[derive(Debug)]
+pub struct Input<'a> {
+    /// What it is called in the plan.
+    pub name: &'a str,
+    pub ty: &'a NqlType,
+    /// Where it is one struct, the names it adds: its fields, then its links,
+    /// each with its type.
+    pub names: Vec<(String, NqlType)>,
+}
+
 /// A query that is typed and planned, over the sources as they were.
 pub struct Prepared {
     catalog: Arc<SchemaCatalog>,
@@ -302,6 +330,11 @@ impl Prepared {
 
     fn executor(&self, run: Run) -> Executor<'_> {
         Executor::new(&self.catalog).in_run(run)
+    }
+
+    /// Whether `batches` holds one batch at a time.
+    pub fn streams(&self) -> bool {
+        self.batches().streams()
     }
 
     pub fn run(&self) -> Result<Value, Error> {

@@ -277,11 +277,23 @@ fn row_expr(plan: &Plan, node: NodeId, read: NodeId) -> Option<RowExpr> {
             if !FILTER_FUNCTIONS.contains(&name) {
                 return None;
             }
+            // NQL's `and` and `or` of a null are null, where a database's may
+            // not be: they are offered only of values that are present.
+            let nulls = arguments.iter().any(|&a| element_of(plan.ty(a)).optional);
+            if nulls && matches!(name, "and" | "or") {
+                return None;
+            }
             let arguments = arguments
                 .iter()
                 .map(|&argument| row_expr(plan, argument, read))
                 .collect::<Option<Vec<_>>>()?;
             Some(RowExpr::Call(Arc::from(name), arguments, ty))
+        }
+        // `e ?? literal`, which is how a filter reads a nullable column.
+        NodeKind::Coalesce { value, fallback } => {
+            let fallback = constant(plan, *fallback)?;
+            let value = row_expr(plan, *value, read)?;
+            Some(RowExpr::Call(Arc::from("??"), vec![value, fallback], ty))
         }
         NodeKind::HasValue { operand } => Some(RowExpr::Call(
             Arc::from("has_value"),

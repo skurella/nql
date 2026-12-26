@@ -967,6 +967,15 @@ impl<'a> Builder<'a> {
                 let sql = format!("({operand} IS NOT NULL)");
                 Some(Sql::computed(sql, SqlKind::Bool, false, wrong))
             }
+            // A null is what the other says; of bools, which a condition is.
+            ("??", Some(second)) => {
+                if first.kind != SqlKind::Bool || second.kind != SqlKind::Bool {
+                    return None;
+                }
+                let (a, b) = (first.equality?, second.equality?);
+                let sql = format!("coalesce({a}, {b})");
+                Some(Sql::computed(sql, SqlKind::Bool, second.nullable, wrong))
+            }
             ("and" | "or", Some(second)) => {
                 if first.kind != SqlKind::Bool || second.kind != SqlKind::Bool {
                     return None;
