@@ -88,13 +88,13 @@ fn unclosed(query: &str) -> Option<String> {
 fn notes(workspace: &Workspace, query: &str, error: &Error) -> Vec<String> {
     let mut notes = Vec::new();
     if let Some(note) = &error.note {
-        notes.push(note.clone());
+        notes.push(note.to_string());
     }
     let missing = quoted(&error.message);
     let scope = error.message.ends_with("not in scope");
     if scope || error.message.starts_with("no field") {
         let name = missing.unwrap_or_default();
-        let mut names = error.names.clone();
+        let mut names = error.names.to_vec();
         // The stem and `it` are one input; a configured source not yet opened
         // is in scope too.
         if scope {
@@ -157,7 +157,27 @@ fn notes(workspace: &Workspace, query: &str, error: &Error) -> Vec<String> {
     notes
 }
 
+/// An error inside a configured query, reported where it is: in its own text.
+fn in_named(workspace: &Workspace, error: &Error) -> Option<Failure> {
+    let name = error
+        .message
+        .strip_prefix("in query '")?
+        .split('\'')
+        .next()?;
+    let config = workspace.config.as_ref()?;
+    let entry = config.queries.get(name)?;
+    let inner = workspace.session.prepare(&entry.value).err()?;
+    let code = Failure::code_of(&inner);
+    let inner = failure(workspace, &entry.value, inner);
+    let mut outer = config.fail(entry.line, &format!("queries.{name}"), inner.message);
+    outer.code = code;
+    Some(outer)
+}
+
 pub fn failure(workspace: &Workspace, query: &str, error: Error) -> Failure {
+    if let Some(failure) = in_named(workspace, &error) {
+        return failure;
+    }
     let mut message = error.message.clone();
     for note in notes(workspace, query, &error) {
         message.push('\n');

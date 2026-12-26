@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use crate::error::{singleton_message, ErrorKind, NqlError};
-use crate::plan::functions::{Call, Default, Function, Parameter};
+use crate::plan::functions::{Call, Default, Doc, Function, Parameter};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::syntax::pychar::py_repr_str;
 use crate::syntax::span::Span;
@@ -53,6 +53,13 @@ impl GroupFunction {
 impl Function for GroupFunction {
     fn name(&self) -> &str {
         "group"
+    }
+
+    fn doc(&self) -> Option<Doc> {
+        Some(Doc {
+            summary: "The rows gathered by the fields of `by:`, with what `into:` makes of each group.",
+            example: "group([{c: \"a\", n: 1}, {c: \"b\", n: 2}, {c: \"a\", n: 3}], by: {c}, into: {total: sum(n)})",
+        })
     }
 
     fn signatures_parameters(&self) -> Vec<&[Parameter]> {
@@ -329,6 +336,13 @@ impl Function for FlattenFunction {
         "flatten"
     }
 
+    fn doc(&self) -> Option<Doc> {
+        Some(Doc {
+            summary: "The elements of a list of lists, as one list.",
+            example: "flatten([[1, 2], [3]])",
+        })
+    }
+
     fn signatures_parameters(&self) -> Vec<&[Parameter]> {
         vec![&self.parameters]
     }
@@ -381,6 +395,13 @@ impl HasValueFunction {
 impl Function for HasValueFunction {
     fn name(&self) -> &str {
         "has_value"
+    }
+
+    fn doc(&self) -> Option<Doc> {
+        Some(Doc {
+            summary: "Whether an optional value is there.",
+            example: "has_value(1::int?)",
+        })
     }
 
     fn signatures_parameters(&self) -> Vec<&[Parameter]> {

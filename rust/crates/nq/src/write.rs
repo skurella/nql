@@ -8,6 +8,20 @@ use crate::failure::{Failure, Result};
 use crate::inputs::{self, option_value, Target};
 use crate::workspace::Workspace;
 
+fn no_writer(workspace: &Workspace, output: &str) -> Failure {
+    let extensions: Vec<String> = inputs::manifests(&workspace.session)
+        .into_iter()
+        .filter(|m| m.writes)
+        .flat_map(|m| m.extensions)
+        .map(|e| format!(".{e}"))
+        .collect();
+    Failure::source(format!(
+        "-o {output}: no package writes a file of this name; the names end in {}, \
+         and -t says the format of any other",
+        extensions.join(" ")
+    ))
+}
+
 fn target(workspace: &Workspace, args: &Args, output: &str) -> Result<Target> {
     let sink = workspace
         .config
@@ -33,7 +47,8 @@ fn target(workspace: &Workspace, args: &Args, output: &str) -> Result<Target> {
                 }
                 target
             }
-            None => inputs::target(&workspace.session, None, output, &[])?,
+            None => inputs::target(&workspace.session, None, output, &[])
+                .map_err(|_| no_writer(workspace, output))?,
         },
     };
     for (name, value) in &args.output_options {

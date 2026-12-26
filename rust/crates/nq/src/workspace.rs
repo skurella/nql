@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use nql::package::expand_environment;
 use nql::package::prelude::*;
-use nql::session::{Error, Prepared, Session};
+use nql::session::{Error, ErrorKind, Prepared, Session};
 use nql::syntax::parser::parse;
 
 use crate::args::{Args, Bound, Config as ConfigChoice, InputArg};
@@ -114,6 +114,16 @@ impl Workspace {
         let mut options = target.options;
         if self.follow && target.package == "json" {
             options = options.with("follow", true);
+        }
+        let packages = inputs::manifests(&self.session);
+        if !packages.iter().any(|m| m.name == target.package) {
+            let names: Vec<&str> = packages.iter().map(|m| m.name.as_str()).collect();
+            let message = format!(
+                "no package '{}'; the packages are {}",
+                target.package,
+                names.join(", ")
+            );
+            return Err(Error::new(ErrorKind::Session, message));
         }
         self.session.open(name, &target.package, options)
     }
@@ -401,13 +411,33 @@ impl Workspace {
         for name in queries {
             failures.extend(self.define(&name, &mut Refs::default()).err());
         }
-        if let Err(failure) = self.open_stdin(&Refs {
-            names: ["it".to_string()].into(),
-            ..Refs::default()
-        }) {
-            failures.push(failure);
+        // With a configuration, only a query that says `it` reads what is piped.
+        if self.config.is_none() {
+            let it = Refs {
+                names: ["it".to_string()].into(),
+                ..Refs::default()
+            };
+            failures.extend(self.open_stdin(&it).err());
         }
         failures
+    }
+
+    /// Adds the configured links between what is bound.
+    pub fn link_inputs(&mut self) -> Vec<Failure> {
+        let Some(config) = &self.config else {
+            return Vec::new();
+        };
+        // Those whose records and rows are all bound.
+        let mut refs = Refs::default();
+        for (key, link) in &config.links {
+            let to = link.value.to.split('.').next().unwrap_or_default();
+            if let Some((_, name)) = key.rsplit_once('.') {
+                if self.bound.iter().any(|b| b == to) {
+                    refs.steps.insert(name.to_string());
+                }
+            }
+        }
+        self.link(&refs, false).err().into_iter().collect()
     }
 
     /// The names the configuration has that a query may not have opened.

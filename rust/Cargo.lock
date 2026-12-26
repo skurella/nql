@@ -1026,6 +1026,8 @@ dependencies = [
  "nql-json",
  "nql-postgres",
  "nql-sqlite",
+ "postgres",
+ "rusqlite",
  "rustyline",
  "serde",
  "serde-saphyr",
