@@ -1,0 +1,18 @@
+# A probe, outside the workspace: DataFusion as an engine behind the package API.
+[package]
+name = "nql-datafusion"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+async-trait = "0.1"
+datafusion = { version = "56", default-features = false, features = ["parquet", "sql", "nested_expressions", "unicode_expressions", "string_expressions"] }
+futures = "0.3"
+nql = { path = "../../crates/nql" }
+nql-arrow = { path = "../../crates/nql-arrow" }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "macros"] }
+
+[profile.release]
+debug = 0
