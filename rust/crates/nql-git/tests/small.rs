@@ -328,7 +328,12 @@ fn many_rows_come_in_batches_with_their_keys() {
         [BATCH_ROWS + 1, 0, 1]
     );
     let link = struct_element(&files.ty).link("lines").unwrap();
-    let keys: Vec<Vec<Value>> = files.get("sha").into_iter().map(|s| vec![s]).collect();
+    let keys: Vec<Vec<Value>> = files
+        .get("sha")
+        .into_iter()
+        .zip(files.get("kind"))
+        .map(|(sha, kind)| vec![sha, kind])
+        .collect();
     let batches = link
         .reader
         .read(&keys, &Request::default(), &Run::new())
@@ -360,4 +365,93 @@ fn a_shallow_clone_ends_the_history() {
     assert_eq!(commits.len(), 2);
     check_log(&clone.0, "HEAD", &commits);
     check_changes(&clone.0, &commits);
+}
+
+/// The `source`'s history, cloned without its blobs.
+fn blobless(source: &Path) -> Dir {
+    let clone = Dir::new("blobless");
+    git(source, &["config", "uploadpack.allowFilter", "true"]);
+    let url = format!("file://{}", source.display());
+    let to = clone.0.to_str().unwrap();
+    git(
+        source,
+        &[
+            "clone",
+            "-q",
+            "--filter=blob:none",
+            "--no-checkout",
+            &url,
+            to,
+        ],
+    );
+    clone
+}
+
+/// The field `name` of every row is an error value that says an object is
+/// missing.
+fn missing(rows: &Rows, name: &str) {
+    for value in rows.get(name) {
+        let Value::Error(message) = &value else {
+            panic!("{name}: {value:?}")
+        };
+        assert!(message.contains("is missing from this clone"), "{message}");
+    }
+}
+
+#[test]
+fn a_blob_that_is_not_there_is_an_error_value() {
+    let dir = Dir::new("whole");
+    let d = dir.0.as_path();
+    init(d);
+    let lines: String = (0..20).map(|i| format!("line {i}\n")).collect();
+    write(d, "a", &lines);
+    write(d, "kept", "one\n");
+    git(d, &["add", "."]);
+    commit(d, 1, OsStr::new("A"), OsStr::new("added"));
+    git(d, &["mv", "kept", "moved"]);
+    commit(d, 2, OsStr::new("A"), OsStr::new("moved as it was"));
+    git(d, &["mv", "a", "b"]);
+    write(d, "b", format!("{lines}more\n"));
+    git(d, &["add", "."]);
+    commit(d, 3, OsStr::new("A"), OsStr::new("moved and changed"));
+    write(d, "moved", "two\n");
+    git(d, &["add", "."]);
+    commit(d, 4, OsStr::new("A"), OsStr::new("changed"));
+
+    let clone = blobless(d);
+    let repository = repository(&clone.0, None);
+    let files = repository.flat("files");
+    assert_eq!(files.texts("path"), ["b", "moved"]);
+    missing(&files, "size");
+    // A link of one row gives that row; so does a list of lines, whose count is
+    // then no number.
+    for link in ["text", "bytes", "lines"] {
+        for found in files.follow(link) {
+            assert_eq!(found.len(), 1, "{link}");
+            let Value::Error(message) = &found.rows[0] else {
+                panic!("{link}: {:?}", found.rows)
+            };
+            assert!(message.contains("is missing from this clone"), "{message}");
+        }
+    }
+    let changes = repository.flat("commits").follow("changes");
+    let [changed, renamed, moved, added] = &changes[..] else {
+        panic!("{} commits", changes.len())
+    };
+    assert_eq!(changed.texts("path"), ["moved"]);
+    missing(changed, "added");
+    missing(changed, "deleted");
+    // Whether `a` became `b` cannot be told: one row that says why.
+    let [row] = &renamed.rows[..] else {
+        panic!("{:?}", renamed.rows)
+    };
+    let Value::Error(message) = row else {
+        panic!("{row:?}")
+    };
+    assert!(message.contains("is missing from this clone"), "{message}");
+    // The same object needs no content to be known as renamed.
+    assert_eq!(moved.texts("status"), ["renamed"]);
+    assert_eq!(moved.get("added"), [Value::Int(0)]);
+    assert_eq!(added.texts("path"), ["a", "kept"]);
+    missing(added, "added");
 }
