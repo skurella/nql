@@ -62,7 +62,7 @@ impl std::fmt::Debug for SourceChange {
 }
 
 pub(super) struct SourceState {
-    name: String,
+    pub name: String,
     pub ty: NqlType,
     feed: Option<Feed>,
     /// The readers that read it, all of one table.

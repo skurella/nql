@@ -3,6 +3,7 @@
 //! order.
 
 use super::ordered::Failures;
+use super::Keeping;
 use super::{extend, idle, way, At, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
 use crate::maintain::motion::{per_row, Motion};
@@ -91,6 +92,10 @@ struct Accumulated {
 }
 
 impl Rule for Accumulated {
+    fn keeping(&self) -> Option<(&'static str, Keeping)> {
+        (!self.idle).then_some(("a running total", Keeping::One))
+    }
+
     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
         Some(per_row(inputs, self.depth, &|row| {
             Motion::leaf(row[0].changes())
@@ -261,6 +266,14 @@ impl Extreme {
 }
 
 impl Rule for Extreme {
+    fn keeping(&self) -> Option<(&'static str, Keeping)> {
+        match self.least {
+            _ if self.idle => None,
+            true => Some(("one value", Keeping::One)),
+            false => Some(("every value, in order", Keeping::Elements)),
+        }
+    }
+
     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
         Some(per_row(inputs, self.depth, &|row| {
             Motion::leaf(row[0].changes())

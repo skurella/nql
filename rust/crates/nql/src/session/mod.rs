@@ -12,6 +12,7 @@ mod error;
 mod follow;
 mod relate;
 mod schema;
+mod standing;
 mod steps;
 mod types;
 
@@ -21,6 +22,7 @@ use std::sync::Arc;
 pub use error::{Error, ErrorKind};
 pub use follow::{Following, Moved};
 pub use schema::Schema;
+pub use standing::{Grows, Keeps, Source as FollowedSource, Standing};
 pub use steps::Step;
 
 use error::session_error;
@@ -331,6 +333,8 @@ impl Session {
         let mut built = self.build(query)?;
         // A view is made from the plan as built.
         let as_built = (built.plan.clone(), built.root);
+        let ids = 0..built.plan.len();
+        let as_built_spans = ids.map(|id| built.source_span(NodeId(id as u32))).collect();
         // Work that no row changes is done once, first, so that an aggregate
         // over a whole source may then be pushed to it.
         if self.lifts_out {
@@ -347,6 +351,7 @@ impl Session {
             built,
             as_built,
             query: query.to_string(),
+            as_built_spans,
         })
     }
 
@@ -397,6 +402,8 @@ pub struct Prepared {
     /// The plan before any rewrite, and its root: what `follow` keeps current.
     as_built: (Plan, NodeId),
     query: String,
+    /// Where the query wrote each node of that plan.
+    as_built_spans: Vec<Option<Span>>,
 }
 
 impl Prepared {
