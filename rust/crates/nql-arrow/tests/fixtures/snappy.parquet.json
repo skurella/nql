@@ -1,0 +1,8 @@
+[
+{"int32":0,"text":"","lines":[]},
+{"int32":-2147483648,"text":"héllo ☃","lines":[{"sku":"a","qty":1,"tags":[]}]},
+{"int32":2147483647,"text":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","lines":null},
+{"int32":null,"text":null,"lines":[null,{"sku":null,"qty":null,"tags":null},{"sku":"b","qty":2,"tags":["x",null,"y"]}]},
+{"int32":-2147483648,"text":"","lines":[{"sku":"c","qty":3,"tags":["z"]},{"sku":"c","qty":3,"tags":["z"]},{"sku":"c","qty":3,"tags":["z"]},{"sku":"c","qty":3,"tags":["z"]}]},
+{"int32":2147483647,"text":"héllo ☃","lines":[]}
+]

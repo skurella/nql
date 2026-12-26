@@ -1,0 +1,15 @@
+[package]
+name = "nql-arrow"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+arrow-array = "60"
+arrow-buffer = "60"
+arrow-ipc = { version = "60", features = ["lz4", "zstd"] }
+arrow-schema = "60"
+glob = "0.3"
+nql = { path = "../nql", default-features = false, features = ["std"] }
+parquet = { version = "60", default-features = false, features = ["arrow", "arrow_canonical_extension_types", "snap", "zstd", "lz4", "flate2-zlib-rs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
