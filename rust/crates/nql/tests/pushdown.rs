@@ -6,7 +6,7 @@ mod support;
 
 use nql::exec::stream::RowBatches;
 use nql::exec::{describe_result, format_result_json, Executor};
-use nql::optimize::push_down;
+use nql::optimize::{lifted_out, matches, push_down};
 use nql::package::Source;
 use nql::plan::builder::{Builder, Built};
 use nql::plan::catalog::SchemaCatalog;
@@ -164,6 +164,10 @@ const EXTRA: &[(&str, &str)] = &[
     ("university", "{n: count(results), a: avg(results.grade), s: sum(results.grade)}"),
     ("university", "count(results) > 3"),
     ("casts", "avg(rows.weight)"),
+    ("university", "students.{name, share: cohort / sum(students.cohort)}"),
+    ("university", "students.{name, n: count(results), a: avg(results.grade)}"),
+    ("university", "students.{name, top: results[grade > 90].student_name}"),
+    ("university", "students.{name, mine: results[student_name = name]}"),
     ("casts", "group(rows, by: {code}, into: {w: sum(weight), a: avg(mark)})"),
     ("casts", "group(rows, by: {mark}, into: {bad: sum(it.(1 / (mark - 2)))})"),
 ];
@@ -248,10 +252,17 @@ fn pushed_down_and_streamed_runs_give_the_whole_result() {
         for mode in MODES {
             let log = Log::default();
             let sources = wrapped(catalog, mode, &log);
-            for pushed in [false, true] {
+            // As built, pushed down, and as a session runs it: all rewrites.
+            for (pushed, rewrites) in [(false, false), (true, false), (true, true)] {
                 let mut built = build(&sources, &query).expect("builds as before");
+                if rewrites {
+                    built.rewrite(lifted_out(&built.plan, built.root));
+                }
                 if pushed {
                     push_down(&mut built.plan, built.root, &sources);
+                }
+                if rewrites {
+                    built.rewrite(matches(&built.plan, built.root));
                 }
                 let explain = format_lqp_in(
                     &built.plan,
@@ -276,7 +287,7 @@ fn pushed_down_and_streamed_runs_give_the_whole_result() {
                 };
                 if whole != expected || !batches_agree {
                     differences.push(format!(
-                        "{query} on {name} {mode:?} pushed={pushed}\n{explain}\
+                        "{query} on {name} {mode:?} pushed={pushed} rewrites={rewrites}\n{explain}\
                          expected {expected:?}\nwhole {whole:?}\nbatches {kind} {text}"
                     ));
                 }
