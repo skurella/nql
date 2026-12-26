@@ -1,7 +1,5 @@
-//! A query's result as `Vec<T>`.
-//!
-//! `query::<T>(&session, text)` belongs here once there is a session: it plans
-//! the query, runs it into a `VecWriter<T>` and gives the rows.
+//! A writer that collects a result as `Vec<T>`, for code that writes through
+//! [`Writer`]; [`crate::query`] is the shorter way.
 
 use nql::package::prelude::*;
 

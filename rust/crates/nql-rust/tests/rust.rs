@@ -101,7 +101,10 @@ fn values_round_trip_and_have_their_type() {
 }
 
 fn refused<T: Nql>(ty: NqlType) -> String {
-    nql_rust::check::<T>(&ty).err().expect("refused").0
+    nql_rust::check::<T>(&ty)
+        .err()
+        .expect("refused")
+        .to_string()
 }
 
 #[test]

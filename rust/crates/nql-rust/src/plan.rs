@@ -10,6 +10,35 @@ use nql::types::syntax::type_syntax;
 
 use crate::Result;
 
+/// Why a type cannot be read as a Rust type, and where in the result.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mismatch {
+    /// The field from the result's row, with dots; empty for the row itself.
+    pub field: String,
+    pub problem: String,
+}
+
+impl std::fmt::Display for Mismatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.field.is_empty() {
+            write!(f, "the result: {}", self.problem)
+        } else {
+            write!(f, "field '{}': {}", self.field, self.problem)
+        }
+    }
+}
+
+impl std::error::Error for Mismatch {}
+
+impl From<Mismatch> for PackageError {
+    fn from(mismatch: Mismatch) -> PackageError {
+        PackageError(mismatch.to_string())
+    }
+}
+
+/// What a check of a type gives.
+pub type Checked<T> = std::result::Result<T, Mismatch>;
+
 /// A Rust type that NQL has a type for.
 ///
 /// A type that holds itself, as a tree node holds its children, has no NQL
@@ -21,7 +50,7 @@ pub trait Nql: Sized + 'static {
 
     /// Checks that a value of `ty`, found at `at`, reads as `Self`, and says
     /// how. A conversion is made only where the domains allow it always.
-    fn plan(ty: &NqlType, at: &At) -> Result<Plan<Self>>;
+    fn plan(ty: &NqlType, at: &At) -> Checked<Plan<Self>>;
 }
 
 /// How to read the values of one checked type as `T`.
@@ -39,7 +68,7 @@ impl<T> Plan<T> {
 
 /// How to read a result of `ty` as `T`; an error says which field does not fit
 /// and what to write in the query.
-pub fn check<T: Nql>(ty: &NqlType) -> Result<Plan<T>> {
+pub fn check<T: Nql>(ty: &NqlType) -> Checked<Plan<T>> {
     T::plan(ty, &At::default())
 }
 
@@ -70,11 +99,10 @@ impl At {
         }
     }
 
-    pub(crate) fn error(&self, problem: impl std::fmt::Display) -> PackageError {
-        if self.path.is_empty() {
-            PackageError::new(format!("the result: {problem}"))
-        } else {
-            PackageError::new(format!("field '{}': {problem}", self.path))
+    pub(crate) fn error(&self, problem: impl std::fmt::Display) -> Mismatch {
+        Mismatch {
+            field: self.path.clone(),
+            problem: problem.to_string(),
         }
     }
 
@@ -89,11 +117,12 @@ impl At {
 
     /// An error value or a null where neither can be.
     fn unread(&self, value: &Value) -> PackageError {
-        match value {
+        let mismatch = match value {
             Value::Error(message) => self.error(message),
             Value::Null => self.error("null"),
             other => self.error(format!("unexpected {other:?}")),
-        }
+        };
+        mismatch.into()
     }
 }
 
@@ -104,7 +133,7 @@ pub(crate) fn scalar<T: 'static>(
     rust: &str,
     target: &NqlType,
     extract: fn(Value) -> Option<T>,
-) -> Result<Plan<T>> {
+) -> Checked<Plan<T>> {
     let Kind::Primitive(to) = &target.kind else {
         panic!("{target:?} is not a primitive");
     };
@@ -147,19 +176,18 @@ pub fn text<T: 'static>(
     rust: &str,
     target: &NqlType,
     variant: fn(&str) -> Option<T>,
-) -> Result<Plan<T>> {
+) -> Checked<Plan<T>> {
     let name = scalar(ty, at, rust, target, Some)?;
     let (at, rust) = (at.clone(), rust.to_string());
     Ok(Plan::new(move |value| match name.read(value)? {
-        Value::Text(text) => {
-            variant(&text).ok_or_else(|| at.error(format!("'{text}' is no variant of {rust}")))
-        }
+        Value::Text(text) => variant(&text)
+            .ok_or_else(|| at.error(format!("'{text}' is no variant of {rust}")).into()),
         other => Err(at.unread(&other)),
     }))
 }
 
 /// A list or struct that is not under an `Option` must be present.
-fn present(ty: &NqlType, at: &At, rust: &str) -> Result<()> {
+fn present(ty: &NqlType, at: &At, rust: &str) -> Checked<()> {
     if !ty.optional {
         return Ok(());
     }
@@ -177,7 +205,7 @@ pub struct Row<'t> {
 }
 
 impl<'t> Row<'t> {
-    pub fn of(ty: &'t NqlType, at: &At, rust: &str) -> Result<Row<'t>> {
+    pub fn of(ty: &'t NqlType, at: &At, rust: &str) -> Checked<Row<'t>> {
         let Kind::Struct(record) = &ty.kind else {
             return Err(at.error(format!("{} is not {rust}", type_syntax(ty))));
         };
@@ -189,7 +217,7 @@ impl<'t> Row<'t> {
     }
 
     /// Where the field `name` is, and how to read it.
-    pub fn field<T: Nql>(&self, name: &str) -> Result<(usize, Plan<T>)> {
+    pub fn field<T: Nql>(&self, name: &str) -> Checked<(usize, Plan<T>)> {
         let at = self.at.field(name);
         let index = self
             .record
@@ -221,7 +249,7 @@ impl<T: Nql> Nql for Option<T> {
         self.as_ref().map_or(Value::Null, T::to_value)
     }
 
-    fn plan(ty: &NqlType, at: &At) -> Result<Plan<Self>> {
+    fn plan(ty: &NqlType, at: &At) -> Checked<Plan<Self>> {
         let present = NqlType {
             kind: ty.kind.clone(),
             optional: false,
@@ -247,7 +275,7 @@ impl<T: Nql> Nql for Box<T> {
         T::to_value(self)
     }
 
-    fn plan(ty: &NqlType, at: &At) -> Result<Plan<Self>> {
+    fn plan(ty: &NqlType, at: &At) -> Checked<Plan<Self>> {
         let plan = T::plan(ty, at)?;
         Ok(Plan::new(move |value| plan.read(value).map(Box::new)))
     }
@@ -258,7 +286,7 @@ fn elements<T: Nql, C: FromIterator<T> + 'static>(
     ty: &NqlType,
     at: &At,
     rust: &str,
-) -> Result<Plan<C>> {
+) -> Checked<Plan<C>> {
     let Kind::List(items) = &ty.kind else {
         return Err(at.error(format!("{} is not {rust}", type_syntax(ty))));
     };
@@ -280,8 +308,8 @@ impl<T: Nql> Nql for Vec<T> {
         Value::List(self.iter().map(T::to_value).collect())
     }
 
-    fn plan(ty: &NqlType, at: &At) -> Result<Plan<Self>> {
-        elements::<T, Vec<T>>(ty, at, "Vec")
+    fn plan(ty: &NqlType, at: &At) -> Checked<Plan<Self>> {
+        elements::<T, Vec<T>>(ty, at, "a list")
     }
 }
 
@@ -300,7 +328,7 @@ impl<V: Nql> Nql for Entry<V> {
         entry(&self.key, &self.value)
     }
 
-    fn plan(ty: &NqlType, at: &At) -> Result<Plan<Self>> {
+    fn plan(ty: &NqlType, at: &At) -> Checked<Plan<Self>> {
         let row = Row::of(ty, at, "a map's entry")?;
         let (key_at, key) = row.field::<String>("key")?;
         let (value_at, value) = row.field::<V>("value")?;
@@ -324,14 +352,14 @@ fn entries<V: Nql, M: Default + 'static>(
     ty: &NqlType,
     at: &At,
     insert: fn(&mut M, String, V) -> bool,
-) -> Result<Plan<M>> {
+) -> Checked<Plan<M>> {
     let list = elements::<Entry<V>, Vec<Entry<V>>>(ty, at, "a map")?;
     let at = at.clone();
     Ok(Plan::new(move |value| {
         let mut map = M::default();
         for Entry { key, value } in list.read(value)? {
             if !insert(&mut map, key.clone(), value) {
-                return Err(at.error(format!("the key '{key}' comes twice")));
+                return Err(at.error(format!("the key '{key}' comes twice")).into());
             }
         }
         Ok(map)
@@ -350,7 +378,7 @@ impl<V: Nql, S: BuildHasher + Default + 'static> Nql for HashMap<String, V, S> {
         Value::List(all.into_iter().map(|(k, v)| entry(k, v)).collect())
     }
 
-    fn plan(ty: &NqlType, at: &At) -> Result<Plan<Self>> {
+    fn plan(ty: &NqlType, at: &At) -> Checked<Plan<Self>> {
         entries(ty, at, |map: &mut Self, key, value| {
             map.insert(key, value).is_none()
         })
@@ -366,7 +394,7 @@ impl<V: Nql> Nql for BTreeMap<String, V> {
         Value::List(self.iter().map(|(k, v)| entry(k, v)).collect())
     }
 
-    fn plan(ty: &NqlType, at: &At) -> Result<Plan<Self>> {
+    fn plan(ty: &NqlType, at: &At) -> Checked<Plan<Self>> {
         entries(ty, at, |map: &mut Self, key, value| {
             map.insert(key, value).is_none()
         })

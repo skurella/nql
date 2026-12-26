@@ -908,6 +908,8 @@ name = "nql-rust"
 version = "0.1.0"
 dependencies = [
  "nql",
+ "nql-csv",
+ "nql-json",
  "nql-rust-derive",
 ]
 

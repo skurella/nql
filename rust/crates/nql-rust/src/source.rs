@@ -193,13 +193,20 @@ impl<T: Nql> Rows<T> {
                 )))
             }
         };
-        let plan = check::<K>(&ty).map_err(|e| e.while_(format!("link '{name}'")))?;
+        let plan =
+            check::<K>(&ty).map_err(|e| PackageError::from(e).while_(format!("link '{name}'")))?;
         Ok(Computed {
             name: name.to_string(),
             whole,
             plan,
             find,
         })
+    }
+}
+
+impl<T> From<&Rows<T>> for Source {
+    fn from(rows: &Rows<T>) -> Source {
+        rows.source.clone()
     }
 }
 
