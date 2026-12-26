@@ -239,6 +239,7 @@ pub fn keep(
     run: &Run,
     once: bool,
     view: Option<&str>,
+    final_rows: bool,
 ) -> Result<()> {
     let line = |text: &str| match view {
         Some(view) => format!("{view}: {text}"),
@@ -297,6 +298,7 @@ pub fn keep(
 
     let mut keeping = Keeping::new(replica);
     keeping.each_commit = each_commit;
+    keeping.final_rows = final_rows;
     keeping.reader = reader;
     let mut lock = None;
     if let Some(state) = state {

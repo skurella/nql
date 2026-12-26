@@ -38,6 +38,7 @@ options:
       --json-arg NAME=JSON  bind NAME to a JSON value
       --type                print the result's type, without running
       --follow              keep the result current as the inputs change (Ctrl-C ends)
+      --final               follow: each row once, when it can no longer change
       --every TIME          follow -o: how often a file is written again (1s);
                             commit: each commit of a source by itself
       --once                run: end when every source has caught up
@@ -145,6 +146,7 @@ pub struct Args {
     pub bound: Vec<Bound>,
     pub show_type: bool,
     pub follow: bool,
+    pub final_rows: bool,
     pub every: Option<String>,
     pub once: bool,
     /// `run`: forget the views' states and write their places anew.
@@ -204,6 +206,7 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
         bound: Vec::new(),
         show_type: false,
         follow: false,
+        final_rows: false,
         every: None,
         once: false,
         rebuild: false,
@@ -298,6 +301,7 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
             "--listen" => args.listen = Some(value()?),
             "--http" => args.http = Some(value()?),
             "--follow" => args.follow = true,
+            "--final" => args.final_rows = true,
             "--every" => args.every = Some(value()?),
             "--once" => args.once = true,
             "--rebuild" => args.rebuild = true,
@@ -368,6 +372,9 @@ pub fn parse(arguments: Vec<String>) -> Result<Args> {
             ));
         }
         args.views = positional.split_off(first);
+    }
+    if args.final_rows && !args.follow {
+        return Err(Failure::wrong("--final goes with --follow"));
     }
     if args.once && args.command != Command::Run {
         return Err(Failure::wrong("--once is an option of nq run"));

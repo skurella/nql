@@ -2,7 +2,8 @@
 //! `explain --follow`.
 
 use super::{session_error, Error, Prepared};
-use crate::maintain::{Gives, Growth};
+use crate::error::{ErrorKind, NqlError};
+use crate::maintain::{Finality, Gives, Growth};
 use crate::package::Names;
 use crate::plan::node::{NodeId, NodeKind};
 use crate::syntax::span::Span;
@@ -17,6 +18,44 @@ pub struct Standing {
     /// of a list.
     pub again: Vec<Span>,
     pub sources: Vec<Source>,
+    pub final_rows: FinalRows,
+}
+
+/// When the rows of a followed query's result are final.
+#[derive(Clone, Debug)]
+pub enum FinalRows {
+    /// As they come.
+    Arrival,
+    /// As the watermarks pass what they wait for.
+    Waits(Waits),
+    /// No row ever is.
+    Never { why: String, span: Option<Span> },
+}
+
+/// What a row waits for, and what is kept until then.
+#[derive(Clone, Debug)]
+pub struct Waits {
+    /// The source whose rows, or groups of them, are the result's, and its
+    /// event time.
+    pub source: String,
+    pub time: String,
+    /// Where the rows are groups: the key that names the window.
+    pub window: Option<Option<Span>>,
+    /// How long after that, in nanoseconds, a matched row can still come.
+    pub ahead: i128,
+    pub matched: Vec<WaitsFor>,
+}
+
+/// A source whose rows the result's rows look at.
+#[derive(Clone, Debug)]
+pub struct WaitsFor {
+    pub source: String,
+    pub time: String,
+    /// A row of the result's source at `t` looks at rows from `t - behind`;
+    /// None: nothing bounds them from below, and they are kept for ever.
+    pub behind: Option<i128>,
+    /// And before `t + ahead`.
+    pub ahead: i128,
 }
 
 /// One thing kept.
@@ -86,11 +125,60 @@ impl Prepared {
             keeps_rows,
         });
         Ok(Standing {
+            final_rows: self.final_rows()?,
             gives: explained.gives,
             keeps,
             again: explained.again.into_iter().filter_map(span).collect(),
             sources: sources.collect(),
         })
+    }
+
+    /// When each row of the result is final.
+    pub fn final_rows(&self) -> Result<FinalRows, Error> {
+        let view = self.view(false)?;
+        let span = |node: NodeId| self.as_built_spans.get(node.index()).copied().flatten();
+        Ok(match view.finality() {
+            Finality::Arrival => FinalRows::Arrival,
+            Finality::Never(never) => FinalRows::Never {
+                why: never.why,
+                span: span(never.node),
+            },
+            Finality::Watermark(until) => {
+                let matched = until.matched.iter().map(|matched| WaitsFor {
+                    source: view.source_name(matched.source).to_string(),
+                    time: matched.field.clone(),
+                    behind: matched.behind,
+                    ahead: matched.ahead,
+                });
+                FinalRows::Waits(Waits {
+                    window: view.window_node(&until).map(span),
+                    ahead: until.matched.iter().map(|m| m.ahead).max().unwrap_or(0),
+                    matched: matched.collect(),
+                    source: view.source_name(until.anchor).to_string(),
+                    time: until.field,
+                })
+            }
+        })
+    }
+
+    /// Refuses a query no row of whose result would ever be final, with the
+    /// expression to blame.
+    pub fn check_final(&self) -> Result<(), Error> {
+        match self.final_rows()? {
+            FinalRows::Never { why, span } => Err(self.never_final(why, span)),
+            _ => Ok(()),
+        }
+    }
+
+    pub(super) fn never_final(&self, why: String, span: Option<Span>) -> Error {
+        let why = format!("no row of this result is ever final: {why}");
+        match span {
+            Some(span) => {
+                let error = NqlError::new(ErrorKind::Annotation, why, span);
+                Error::of_query(error, &self.query)
+            }
+            None => session_error(why),
+        }
     }
 
     /// The node to name a key by: of a key of one field, that field's value.
