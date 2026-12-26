@@ -382,3 +382,31 @@ fn a_broken_view_does_not_close_the_database() {
     let found = json(&session, "broken");
     assert!(found.starts_with("error"), "{found}");
 }
+
+#[test]
+fn messages_say_where() {
+    let path = file(
+        "messages",
+        "CREATE TABLE products (id INTEGER PRIMARY KEY, price NUMERIC NOT NULL, at DATE);
+         INSERT INTO products VALUES (1, 'abc', 5);",
+    );
+    let session = session(&path, true);
+    assert_eq!(
+        json(&session, "products.price"),
+        "error: products.price: 'abc' is not a numeric"
+    );
+    assert_eq!(
+        json(&session, "products.at"),
+        "error: products.at: 5 is not a date"
+    );
+    let found = json(&session, "sum(products.price)");
+    assert!(
+        found.contains("products.price: 'abc' is not a numeric"),
+        "{found}"
+    );
+    let found = json(&session, "max(products.price)");
+    assert!(
+        found.contains("products.price: a value is not a numeric"),
+        "{found}"
+    );
+}

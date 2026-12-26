@@ -281,3 +281,56 @@ fn the_writer_refuses_what_postgres_would_change() {
     assert!(found.contains("microsecond"), "{found}");
     assert_eq!(refused(&db, "micros", at, time(1_000)), "written");
 }
+
+#[test]
+fn messages_say_where() {
+    let sql = "CREATE TABLE products (id int PRIMARY KEY, price numeric NOT NULL, on_sale date[]);
+               INSERT INTO products VALUES (1, 'NaN', ARRAY['infinity'::date]);";
+    let Some(db) = TestDatabase::new("messages", sql) else {
+        return;
+    };
+    let session = session(&db, true);
+    for (query, expected) in [
+        (
+            "products.price",
+            "error: products.price: NaN is not a numeric",
+        ),
+        ("max(products.price)", "error: execution"),
+        (
+            "products.on_sale",
+            "error: products.on_sale: infinity is not a date",
+        ),
+    ] {
+        let found = json(&session, query);
+        let found = found.replace("error: max: ", "error: ");
+        if expected == "error: execution" {
+            assert!(
+                found.contains("products.price: a value is not a numeric"),
+                "{found}"
+            );
+        } else {
+            assert_eq!(found, expected);
+        }
+    }
+
+    let open = |options: Options| match nql_postgres::package().open(options, &Context::none()) {
+        Ok(_) => panic!("it opened"),
+        Err(error) => error.0,
+    };
+    let found = open(Options::at(&db.url).with("schema", "nope"));
+    assert!(found.contains("has no schema 'nope'"), "{found}");
+    let server = db.url.rsplit_once('/').unwrap().0;
+    let server = server.replace("nql@", "nql:hunter2@");
+    for url in [
+        format!("{server}/nql_test_absent"),
+        "postgres://nql:hunter2@localhost:1/nql_test_absent".to_string(),
+        "host=localhost port=1 user=nql password=hunter2 dbname=nql_test_absent".to_string(),
+        "postgres://nql:hunter2@localhost:nope/nql_test_absent".to_string(),
+    ] {
+        let found = open(Options::at(&url));
+        assert!(!found.contains("hunter2"), "{found}");
+        if !url.contains(":nope") {
+            assert!(found.contains("'nql_test_absent' on localhost:"), "{found}");
+        }
+    }
+}

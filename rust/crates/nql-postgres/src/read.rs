@@ -21,12 +21,21 @@ use crate::types;
 pub fn open(url: &str, schema: &str) -> Result<Source> {
     let mut client = crate::connect(url)?;
     let doing = format!("reading the schema '{schema}'");
+    let found = client
+        .query_one(
+            "SELECT current_database()::text, \
+             EXISTS (SELECT FROM pg_namespace WHERE nspname = $1)",
+            &[&schema],
+        )
+        .map_err(|e| PackageError(message(e)).while_(&doing))?;
+    let name: String = found.get(0);
+    if !found.get::<_, bool>(1) {
+        return Err(PackageError(format!(
+            "database '{name}' has no schema '{schema}'"
+        )));
+    }
     let tables =
         tables(&mut client, schema).map_err(|e| PackageError(message(e)).while_(&doing))?;
-    let name = client
-        .query_one("SELECT current_database()::text", &[])
-        .map_err(|e| PackageError(message(e)).while_(&doing))?
-        .get::<_, String>(0);
     let database = Postgres {
         session: Arc::new(Mutex::new(Session {
             client,

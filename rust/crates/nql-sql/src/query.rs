@@ -123,8 +123,9 @@ struct Folded {
     fold: Fold,
     /// The result columns it is made of.
     width: usize,
-    /// Whether one more column says that some value was an error value.
-    wrong: bool,
+    /// Where one more column says that some value was an error value, what
+    /// the aggregate's error then says.
+    wrong: Option<String>,
     ty: PrimitiveType,
     name: String,
 }
@@ -209,10 +210,17 @@ impl Query<'_> {
             .collect()
     }
 
-    /// For each column of the table, whether a read of rows selects it.
-    pub(crate) fn shape(&self) -> Vec<bool> {
+    /// For each column of the table that a read of rows selects, where it is.
+    pub(crate) fn shape(&self) -> Vec<Option<String>> {
         let columns = self.table.columns.iter();
-        columns.map(|c| self.request.uses(&c.name)).collect()
+        columns
+            .map(|c| self.request.uses(&c.name).then(|| self.place(c)))
+            .collect()
+    }
+
+    /// `table.column`, as a message names it.
+    fn place(&self, column: &Column) -> String {
+        format!("{}.{}", self.table.name, column.name)
     }
 
     /// One row of a statement's result, as the request gives it, with the
@@ -232,7 +240,7 @@ impl Query<'_> {
                 .columns
                 .iter()
                 .map(|column| match self.request.uses(&column.name) {
-                    true => values.next().expect("a column"),
+                    true => located(values.next().expect("a column"), &|| self.place(column)),
                     false => Value::Null,
                 })
                 .collect();
@@ -243,13 +251,12 @@ impl Query<'_> {
             .iter()
             .map(|fold| {
                 let parts: Vec<Value> = values.by_ref().take(fold.width).collect();
-                let wrong =
-                    fold.wrong && matches!(values.next(), Some(Value::Bool(true) | Value::Int(1)));
-                if wrong {
-                    let message = format!("{}: a value is not of its column's type", fold.name);
-                    return Value::Error(message.into());
+                let wrong = fold.wrong.is_some()
+                    && matches!(values.next(), Some(Value::Bool(true) | Value::Int(1)));
+                match &fold.wrong {
+                    Some(message) if wrong => Value::Error(message.as_str().into()),
+                    _ => fold.value(parts),
                 }
-                fold.value(parts)
             })
             .collect();
         (key, Value::Struct(fields))
@@ -259,10 +266,13 @@ impl Query<'_> {
         aggregates
             .iter()
             .map(|aggregate| {
-                let mut builder = Builder::new(self.table, self.dialect);
-                let wrong = aggregate.operand.as_ref().is_some_and(|operand| {
-                    let sql = builder.expression(operand).expect("compiled before");
-                    !sql.wrong.is_empty()
+                let wrong = aggregate.operand.as_ref().and_then(|operand| {
+                    let fields = operand.fields().into_iter();
+                    let mut columns = fields.filter_map(|name| self.table.column(name));
+                    let column = columns.find(|c| c.sql.wrong.is_some())?;
+                    let place = self.place(column);
+                    let ty = column.ty.kind.as_primitive()?.name();
+                    Some(format!("{place}: a value is not a {ty}"))
                 });
                 let fold = match &*aggregate.function {
                     "count" => Fold::Count,
@@ -1176,4 +1186,16 @@ fn bounds(name: &str, a: &SqlKind, b: &SqlKind) -> Option<SqlKind> {
         min: i64::try_from(*ends.iter().min()?).ok()?,
         max: i64::try_from(*ends.iter().max()?).ok()?,
     })
+}
+
+/// `value`, each error value in it saying which column it is of.
+pub(crate) fn located(value: Value, place: &dyn Fn() -> String) -> Value {
+    match value {
+        Value::Error(message) => Value::Error(format!("{}: {message}", place()).into()),
+        Value::List(items) => Value::List(items.into_iter().map(|v| located(v, place)).collect()),
+        Value::Struct(items) => {
+            Value::Struct(items.into_iter().map(|v| located(v, place)).collect())
+        }
+        value => value,
+    }
 }

@@ -387,19 +387,26 @@ pub(crate) fn value(value: ValueRef<'_>, ty: &PrimitiveType) -> Value {
     held.unwrap_or_else(|| {
         let found = match value {
             ValueRef::Null => "a null".to_string(),
-            ValueRef::Integer(n) => format!("the integer {n}"),
-            ValueRef::Real(x) => format!("the real {}", format_float(x)),
+            ValueRef::Integer(n) => n.to_string(),
+            ValueRef::Real(x) => format_float(x),
             ValueRef::Text(text) => match utf8(text) {
                 Some(text) => {
                     let start: String = text.chars().take(40).collect();
-                    format!("the text '{start}'")
+                    format!("'{start}'")
                 }
                 None => "a text that is not UTF-8".to_string(),
             },
             ValueRef::Blob(bytes) => format!("a blob of {} bytes", bytes.len()),
         };
-        let column = ty.qualified_name();
-        Value::Error(format!("a {column} column holds {found}").into())
+        // The column's name is put before this by the reader.
+        let wanted = match ty.domain() {
+            Domain::Dynamic => "JSON".to_string(),
+            _ => match ty.name() {
+                "integer" => "an integer".to_string(),
+                name => format!("a {name}"),
+            },
+        };
+        Value::Error(format!("{found} is not {wanted}").into())
     })
 }
 
