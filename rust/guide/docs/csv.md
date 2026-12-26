@@ -38,6 +38,7 @@ sales
 | `header` | `false`: the first line is data, columns are `column1`, `column2`, … |
 | `delimiter` | one character; a comma, or a tab for `.tsv` |
 | `types` | `infer` (default) or `text` |
+| `type` | the type of each row, `struct(…)` of the columns, in place of inferring it |
 
 ```console
 $ printf 'a;b\n1;x\n2;\n' > semi.csv
@@ -72,8 +73,12 @@ $ nq 'sales[:2].(date::date)' sales.csv
 ["2025-01-09", "2025-01-07"]
 ```
 
-There is no option to give column types. To fix a type, cast in the query, or
-name a query in [`nq.yaml`](config.md#queries).
+To fix the types, give the source a `type:` in [`nq.yaml`](config.md), as
+`type: "struct(date: date, units: int)"` with a field for each column. A field that does not read as its
+type is an error where the query uses it.
+
+A view of `nq run` with a state is read with the types its state began with: rows added later do not
+change them.
 
 ## Writing
 

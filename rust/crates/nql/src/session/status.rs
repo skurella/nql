@@ -61,7 +61,27 @@ pub fn saved_types(entries: &[Stored]) -> Vec<(String, String)> {
         .into_iter()
         .filter_map(|(fact, written)| {
             let name = fact.strip_prefix("type of the source '")?;
-            Some((name.strip_suffix('\'')?.to_string(), written))
+            Some((
+                name.strip_suffix('\'')?.to_string(),
+                as_query_writes(&written),
+            ))
+        })
+        .collect()
+}
+
+/// A type as `parse_type` reads it, from how it is shown: a struct's fields in
+/// parentheses, not braces. A field's name in backticks stays as it is.
+fn as_query_writes(shown: &str) -> String {
+    let mut quoted = false;
+    shown
+        .chars()
+        .map(|c| {
+            quoted ^= c == '`';
+            match c {
+                '{' if !quoted => '(',
+                '}' if !quoted => ')',
+                other => other,
+            }
         })
         .collect()
 }

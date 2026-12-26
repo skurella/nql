@@ -12,7 +12,7 @@ use nql::plan::dynamic::is_dynamic;
 use nql::session::{Error, ErrorKind, Prepared, Session};
 use nql::syntax::parser::parse;
 use nql::types::element::Kind;
-use nql::types::syntax::type_syntax;
+use nql::types::syntax::cast_target_syntax;
 
 use crate::args::{Args, Bound, Command, Config as ConfigChoice, InputArg};
 use crate::config::{Config, Place};
@@ -345,7 +345,7 @@ impl Workspace {
                 continue;
             };
             let row = match &ty.kind {
-                Kind::List(list) => type_syntax(&list.item),
+                Kind::List(list) => cast_target_syntax(&list.item),
                 _ => written,
             };
             now.insert(name, row);
