@@ -91,13 +91,23 @@ impl Cluster {
             .map_err(|e| self.failed(format!("{topic}[{partition}]: {e}")))
     }
 
-    /// Makes the topic where it is not there.
-    pub fn ensure_topic(&self, topic: &str, partitions: i32, compact: bool) -> Result<()> {
+    /// Makes the topic where it is not there; with `forever`, one that keeps
+    /// every record.
+    pub fn ensure_topic(
+        &self,
+        topic: &str,
+        partitions: i32,
+        compact: bool,
+        forever: bool,
+    ) -> Result<()> {
         let admin: AdminClient<DefaultClientContext> =
             self.options(&[]).create().map_err(|e| self.failed(e))?;
         let mut new = NewTopic::new(topic, partitions, TopicReplication::Fixed(-1));
         if compact {
             new = new.set("cleanup.policy", "compact");
+        }
+        if forever {
+            new = new.set("retention.ms", "-1").set("retention.bytes", "-1");
         }
         let options = AdminOptions::new().operation_timeout(Some(TIMEOUT));
         let made = futures_executor::block_on(admin.create_topics([&new], &options))

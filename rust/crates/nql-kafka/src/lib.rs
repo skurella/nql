@@ -5,6 +5,7 @@
 //! as `debezium` it is the table the change events give. Positions are the next
 //! offset of each partition: no consumer group is joined.
 
+mod changes;
 mod client;
 mod connect;
 mod debezium;
@@ -119,7 +120,7 @@ impl Package for Kafka {
             )
             .option(
                 "format",
-                "json (default), text or debezium; writing also changes",
+                "json (default), text, debezium or changes (a stream of one value)",
             )
             .option(
                 "type",

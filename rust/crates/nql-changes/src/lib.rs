@@ -22,6 +22,7 @@
 //! The location ending in `.zst`, or `compress`, packs the lines with zstd.
 
 mod decode;
+mod decoder;
 mod encode;
 mod encoder;
 mod message;
@@ -33,6 +34,7 @@ mod tests;
 mod types;
 mod write;
 
+pub use decoder::{Decoder, Said};
 pub use encoder::Encoder;
 
 use std::path::PathBuf;

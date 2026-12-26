@@ -322,9 +322,10 @@ impl Replica for TopicReplica {
         // Stops an older replica of this name before reading what it wrote.
         let sender = Sender::new(&self.cluster, Some(&self.name))?;
         let upsert = !append && !changes;
+        let partitions = if changes { 1 } else { self.partitions };
         self.cluster
-            .ensure_topic(&self.topic, self.partitions, upsert)?;
-        self.cluster.ensure_topic(POSITIONS, 1, true)?;
+            .ensure_topic(&self.topic, partitions, upsert, changes)?;
+        self.cluster.ensure_topic(POSITIONS, 1, true, false)?;
         let stored = contents(&self.cluster, POSITIONS)?.remove(self.name.as_bytes());
         let stored = stored.map(|bytes| {
             let stored = Decoder::default().decode(&bytes, &dynamic(), POSITIONS);
