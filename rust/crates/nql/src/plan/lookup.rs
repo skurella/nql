@@ -10,6 +10,7 @@ use crate::package::{LinkDef, Request};
 use crate::plan::catalog::Conversion;
 use crate::plan::node::NodeId;
 use crate::types::element::PrimitiveType;
+use crate::types::ty::NqlType;
 
 /// Where the elements are: one list, whatever the row.
 #[derive(Clone, Debug)]
@@ -25,12 +26,20 @@ pub enum LookupList {
     },
 }
 
+/// A cast of a compared value, to `target`: a null where that has no `?` is an
+/// error value, as under the filter.
+#[derive(Clone, Debug)]
+pub struct Converting {
+    pub conversion: Conversion,
+    pub target: NqlType,
+}
+
 /// One condition: the element's `field` equals the row's `value`.
 #[derive(Clone, Debug)]
 pub struct LookupKey {
     pub field: String,
     /// What the condition converts the field's value by before comparing.
-    pub field_conversions: Vec<Conversion>,
+    pub field_conversions: Vec<Converting>,
     /// The key's node, one value per row of the first `depth` axes of the
     /// context, and what converts it.
     pub value: NodeId,
@@ -38,7 +47,7 @@ pub struct LookupKey {
     /// The fields read from each of those values, by name and position, as
     /// `c.id` reads one of what `c` binds.
     pub path: Vec<(String, usize)>,
-    pub value_conversions: Vec<Conversion>,
+    pub value_conversions: Vec<Converting>,
     /// The type of the key as the condition compares it.
     pub ty: PrimitiveType,
     /// Whether the condition names the field first, which decides whose error

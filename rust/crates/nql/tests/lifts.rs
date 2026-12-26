@@ -1,6 +1,7 @@
-//! The rewrite that does work before a lift (`plan::lifts`), against the plan
-//! as built: on the corpus and on generated queries, on catalogs whose lists
-//! are cut to none, one or two elements, the two give the same.
+//! The rewrite that does work before a lift (`plan::lifts`), followed as in a
+//! session by `optimize::push_down`, against the plan as built: on the corpus
+//! and on generated queries, on catalogs whose lists are cut to none, one or
+//! two elements, the two give the same.
 
 #[allow(dead_code)]
 mod common;
@@ -9,6 +10,7 @@ use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use nql::exec::describe_result_checked;
+use nql::optimize::push_down;
 use nql::plan::builder::Builder;
 use nql::plan::catalog::SchemaCatalog;
 use nql::plan::format::{format_lqp, TypeFormatter};
@@ -96,6 +98,10 @@ fn compare(catalog: &SchemaCatalog, query: &str, tally: &mut Tally) {
     let mut rewritten = build().expect("it built once");
     catch_unwind(AssertUnwindSafe(|| lift_late(&mut rewritten)))
         .unwrap_or_else(|_| panic!("rewriting {query}"));
+    catch_unwind(AssertUnwindSafe(|| {
+        push_down(&mut rewritten.plan, rewritten.root, catalog)
+    }))
+    .unwrap_or_else(|_| panic!("optimizing {query}"));
     let run = |built: &nql::plan::builder::Built| {
         catch_unwind(AssertUnwindSafe(|| {
             describe_result_checked(&built.plan, built.root, catalog)
@@ -229,6 +235,82 @@ fn generated_queries_give_the_same() {
     assert!(tally.moved > 500, "{} moved", tally.moved);
 }
 
+/// A list, and the fields of its elements a condition may cast.
+const JOINED: [(&str, [&str; 2]); 2] = [
+    ("flatten(customers.orders)", ["total", "id"]),
+    ("customers", ["top", "name"]),
+];
+
+/// What rows may be looked up for: a number of each row, `x`, which is null in
+/// some rows of `marks`.
+const ROWS: [(&str, &str); 4] = [
+    ("xs", "x"),
+    ("marks", "x"),
+    ("none", "x"),
+    ("customers.orders", "x.total"),
+];
+
+/// A condition of a field `f` and a value `v` with casts.
+const CONDITIONS: [&str; 10] = [
+    "f::text = v::text",
+    "v::text = f::text",
+    "f::text = v::text?",
+    "f::text? = v::text",
+    "(f::text? = v::text?) ?? false",
+    "f::float = v::float",
+    "f::int::text = v::text",
+    "f::text = v::int::text",
+    "f::text = v::text and f::float = v::float",
+    "(f::text = v::text) ?? false",
+];
+
+#[test]
+fn joins_on_cast_fields_give_the_same() {
+    let shaped = shapes(&common::catalog());
+    let mut tally = Tally::default();
+    let mut looked_up = 0;
+    for (list, fields) in JOINED {
+        for field in fields {
+            for (rows, value) in ROWS {
+                for condition in CONDITIONS {
+                    // Marks first, as a field's name may hold either letter.
+                    let condition = condition.replace('f', "{f}").replace('v', "{v}");
+                    let condition = condition.replace("{f}", field).replace("{v}", value);
+                    let join = format!("{rows}.(x => count({list}[{condition}]))");
+                    // With `recurse` the plan is not rewritten.
+                    let queries = [
+                        join.clone(),
+                        format!("{{r: count(recurse(xs[:1], e => xs[it > e])), b: {join}}}"),
+                    ];
+                    for query in &queries {
+                        for catalog in &shaped {
+                            compare(catalog, query, &mut tally);
+                        }
+                        looked_up += usize::from(is_looked_up(&shaped[0], query));
+                    }
+                }
+            }
+        }
+    }
+    assert!(tally.ran > 1000, "{} ran", tally.ran);
+    assert!(looked_up > 60, "{looked_up} looked up");
+}
+
+/// Whether the session's plan of `query` has a lookup.
+fn is_looked_up(catalog: &SchemaCatalog, query: &str) -> bool {
+    let functions = function_catalog();
+    let types = type_catalog();
+    let ast = parse(query).expect("parses");
+    let Ok(mut built) = Builder::new(catalog, &functions, &types).build(&ast) else {
+        return false;
+    };
+    lift_late(&mut built);
+    push_down(&mut built.plan, built.root, catalog);
+    post_order(&built.plan, built.root)
+        .iter()
+        .any(|id| matches!(built.plan.kind(*id), NodeKind::Lookup(_)))
+}
+
 #[test]
 fn a_list_is_not_copied_into_its_own_rows() {
     let catalog = common::catalog();
@@ -253,5 +335,40 @@ fn a_list_is_not_copied_into_its_own_rows() {
             .unwrap_or_else(|error| panic!("{query}: {}", error.message));
         lift_late(&mut built);
         assert_eq!(lifted_lists(&built.plan, built.root), 0, "{query}");
+    }
+}
+
+#[test]
+fn a_join_on_a_cast_field_is_looked_up() {
+    let catalog = common::catalog();
+    for query in [
+        "xs.(x => count(flatten(customers.orders)[id::text = x::text]))",
+        "xs.(x => count(customers[top::float::text = x::text]))",
+    ] {
+        assert!(is_looked_up(&catalog, query), "{query}");
+    }
+}
+
+/// A null that a cast's target has no `?` for is an error under a lookup too,
+/// with the rows' `recurse` or without.
+#[test]
+fn a_lookup_does_not_pass_a_null_through_a_cast() {
+    let catalog = common::catalog();
+    // The null of the list's element, and of the row's key.
+    let of_field = "{all: flatten(customers.orders)}.(xs.(x => count(all[total::text = x::text])))";
+    let of_key = "customers.orders.(o => count(customers[top::text = o.total::text]))";
+    let queries = [of_field, of_key].into_iter().flat_map(|join| {
+        let with_recurse = format!("{{r: count(recurse(xs[:1], e => xs[it > e])), b: {join}}}");
+        [join.to_string(), with_recurse]
+    });
+    for query in queries {
+        assert!(is_looked_up(&catalog, &query), "{query}");
+        let mut built = Builder::new(&catalog, &function_catalog(), &type_catalog())
+            .build(&parse(&query).expect("parses"))
+            .expect("builds");
+        lift_late(&mut built);
+        push_down(&mut built.plan, built.root, &catalog);
+        let (_, text) = describe_result_checked(&built.plan, built.root, &catalog);
+        assert!(text.contains("not optional, but found null"), "{text}");
     }
 }
