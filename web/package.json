@@ -9,7 +9,7 @@
     "dev": "next dev",
     "prebuild": "npm run stage-assets",
     "build": "next build --webpack",
-    "cf-build": "opennextjs-cloudflare build",
+    "cf-build": "opennextjs-cloudflare build && opennextjs-cloudflare populateCache local",
     "preview": "npm run cf-build && opennextjs-cloudflare preview",
     "deploy": "npm run cf-build && wrangler deploy --var GIT_SHA:$(git rev-parse --short HEAD)",
     "upload": "npm run cf-build && opennextjs-cloudflare upload",
