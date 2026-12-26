@@ -2,8 +2,10 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::sync_channel;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 
 use nql::package::prelude::*;
 use nql::package::BATCH_ROWS;
@@ -514,52 +516,100 @@ impl Connection for Sqlite {
                 (!chunk.is_empty()).then_some(Ok(chunk))
             })));
         }
-        let connection = read_only(&self.path).map_err(|e| PackageError(e.to_string()))?;
+        Ok(Box::new(Stream::start(&self.path, statement, run)?))
+    }
+}
+
+/// The rows of a statement, from a thread that steps through them with a
+/// connection of its own. Ending or dropping this returns only when the thread
+/// is gone, and with it the connection's lock on the file: whoever reads on may
+/// write the file next.
+struct Stream {
+    /// None once the thread has been let go.
+    reading: Option<(Receiver<Message>, JoinHandle<()>)>,
+    /// Stops a statement that is between rows, as one that filters is for long.
+    stop: Arc<AtomicBool>,
+}
+
+impl Stream {
+    fn start(path: &Path, statement: Statement, run: &Run) -> Result<Stream> {
+        let error = |e: rusqlite::Error| PackageError(e.to_string());
+        let connection = read_only(path).map_err(error)?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
+        // Looked at every so many steps of SQLite's machine.
+        connection.progress_handler(1_000, Some(move || stopped.load(Ordering::Relaxed)));
         // One chunk waits while the next is read.
         let (sender, receiver) = sync_channel(1);
         let run = run.clone();
-        std::thread::spawn(move || {
-            let gone = || PackageError::new("nobody reads the rows");
-            let send = |message| sender.send(message).map_err(|_| gone());
-            let mut chunk = Vec::new();
-            let stepped = step(&connection, &statement, &run, |row| {
-                chunk.push(row);
-                if chunk.len() == BATCH_ROWS {
-                    send(Message::Chunk(std::mem::take(&mut chunk)))?;
-                }
-                Ok(())
-            });
-            let last = stepped.and_then(|()| match chunk.is_empty() {
-                true => Ok(()),
-                false => send(Message::Chunk(chunk)),
-            });
-            // Where this fails too, there is nobody to tell.
-            let _ = send(match last {
-                Ok(()) => Message::Done,
-                Err(error) => Message::Failed(error),
-            });
-        });
-        let mut done = false;
-        Ok(Box::new(std::iter::from_fn(move || {
-            if done {
-                return None;
-            }
-            match receiver.recv() {
-                Ok(Message::Chunk(chunk)) => return Some(Ok(chunk)),
-                Ok(Message::Done) => done = true,
-                Ok(Message::Failed(error)) => {
-                    done = true;
-                    return Some(Err(error));
-                }
-                // Not the end of the rows: the thread is gone without saying so.
-                Err(_) => {
-                    done = true;
-                    return Some(Err(PackageError::new("the reading thread failed")));
-                }
-            }
-            None
-        })))
+        let thread = std::thread::spawn(move || send_rows(connection, &statement, &run, &sender));
+        Ok(Stream {
+            reading: Some((receiver, thread)),
+            stop,
+        })
     }
+
+    fn end(&mut self) {
+        let Some((receiver, thread)) = self.reading.take() else {
+            return;
+        };
+        self.stop.store(true, Ordering::Relaxed);
+        // A thread that waits to send hears that nobody will receive.
+        drop(receiver);
+        // A panic of the thread has been told of as it happened.
+        let _ = thread.join();
+    }
+}
+
+impl Iterator for Stream {
+    type Item = Result<Vec<Vec<Value>>>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let (receiver, _) = self.reading.as_ref()?;
+        let last = match receiver.recv() {
+            Ok(Message::Chunk(chunk)) => return Some(Ok(chunk)),
+            Ok(Message::Done) => None,
+            Ok(Message::Failed(error)) => Some(Err(error)),
+            // Not the end of the rows: the thread is gone without saying so.
+            Err(_) => Some(Err(PackageError::new("the reading thread failed"))),
+        };
+        self.end();
+        last
+    }
+}
+
+impl Drop for Stream {
+    fn drop(&mut self) {
+        self.end();
+    }
+}
+
+/// What the thread of a `Stream` does.
+fn send_rows(
+    connection: rusqlite::Connection,
+    statement: &Statement,
+    run: &Run,
+    sender: &SyncSender<Message>,
+) {
+    let gone = || PackageError::new("nobody reads the rows");
+    let send = |message| sender.send(message).map_err(|_| gone());
+    let mut chunk = Vec::new();
+    let stepped = step(&connection, statement, run, |row| {
+        chunk.push(row);
+        if chunk.len() == BATCH_ROWS {
+            send(Message::Chunk(std::mem::take(&mut chunk)))?;
+        }
+        Ok(())
+    });
+    let last = stepped.and_then(|()| match chunk.is_empty() {
+        true => Ok(()),
+        false => send(Message::Chunk(chunk)),
+    });
+    // Where this fails too, there is nobody to tell.
+    let _ = send(match last {
+        Ok(()) => Message::Done,
+        Err(error) => Message::Failed(error),
+    });
 }
 
 enum Message {

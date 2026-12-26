@@ -419,3 +419,65 @@ fn rows_stream_from_a_thread() {
     let written = session.prepare("t").unwrap().write_to(writer.as_mut());
     assert_eq!(written.unwrap().rows, 20_000);
 }
+
+/// Whether anyone holds the file, asked without waiting.
+fn locked(path: &std::path::Path) -> bool {
+    let connection = rusqlite::Connection::open(path).unwrap();
+    connection.busy_timeout(std::time::Duration::ZERO).unwrap();
+    connection
+        .execute_batch("BEGIN EXCLUSIVE; ROLLBACK")
+        .is_err()
+}
+
+/// A read holds the file from a thread of its own, which is done with it when
+/// the batches are dropped, cancelled or at their end.
+#[test]
+fn a_read_that_is_over_has_let_go_of_the_file() {
+    let path = file(
+        "release",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, k INTEGER);
+         WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i + 1 FROM n WHERE i < 400000)
+         INSERT INTO t SELECT i, i <= 5000 FROM n;",
+    );
+    let database = open(&path);
+    let t = table(&database, "t");
+    // Few rows of many pass: after the first batch the thread reads on for
+    // long with nothing to send.
+    let k = ColumnTypes::of(&t).field("k");
+    let one = RowExpr::Literal(Value::Int(1), k.ty().clone());
+    let few = Request {
+        filter: vec![RowExpr::Call(
+            "=".into(),
+            vec![k, one],
+            PrimitiveType::bool(),
+        )],
+        ..Request::default()
+    };
+    let (mut dropped, mut cancelled, mut ended) = (0, 0, 0);
+    for request in [&few, &Request::default()] {
+        for _ in 0..10 {
+            let read = |run: &Run| t.reader.read(&[Vec::new()], request, run).unwrap();
+            let mut half = read(&Run::new());
+            half.next().unwrap().unwrap();
+            drop(half);
+            dropped += usize::from(locked(&path));
+
+            let run = Run::new();
+            let mut stopped = read(&run);
+            stopped.next().unwrap().unwrap();
+            run.cancel();
+            assert!(stopped.next().unwrap().is_err());
+            cancelled += usize::from(locked(&path));
+        }
+        let mut whole = t.reader.read(&[Vec::new()], request, &Run::new()).unwrap();
+        while let Some(batch) = whole.next() {
+            batch.unwrap();
+        }
+        ended += usize::from(locked(&path));
+    }
+    assert_eq!(
+        (dropped, cancelled, ended),
+        (0, 0, 0),
+        "times the file was still locked, of 20, 20 and 2"
+    );
+}
