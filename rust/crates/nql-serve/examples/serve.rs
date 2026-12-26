@@ -32,13 +32,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             _ => inputs.push(argument),
         }
     }
-    for input in &inputs {
-        match input.split_once('=') {
-            Some((name, location)) => {
-                session.open_location(Some(name), location, Options::new())?
-            }
-            None => session.open_location(None, input, Options::new())?,
-        }
+    for (i, input) in inputs.iter().enumerate() {
+        let (name, location) = match input.split_once('=') {
+            Some((name, location)) => (Some(name), location),
+            None => (None, input.as_str()),
+        };
+        // The reason may show a location's password.
+        session
+            .open_location(name, location, Options::new())
+            .map_err(|_| {
+                format!(
+                    "input {} did not open",
+                    name.unwrap_or(&(i + 1).to_string())
+                )
+            })?;
     }
     let server = serve(Arc::new(session), options)?;
     eprintln!("postgres on {}", server.local_addr());

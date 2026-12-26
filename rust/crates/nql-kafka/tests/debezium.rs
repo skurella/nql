@@ -116,3 +116,57 @@ fn event(before: &str, after: &str, op: &str) -> Option<String> {
         _ => payload,
     })
 }
+
+/// Events sent twice, or whose first a compaction has dropped.
+#[test]
+fn events_that_repeat_or_are_missing() {
+    let Some(brokers) = brokers() else { return };
+    let topic = create(&brokers, "again", 1);
+    let events = [
+        // Only a row's last event is left, an update.
+        event("null", &json(1, "ann", "null"), "u"),
+        event("null", &json(2, "bob", "null"), "c"),
+        event("null", &json(2, "bob", "null"), "c"),
+        // A delete of a row whose insert is gone.
+        event(&json(3, "cy", "null"), "null", "d"),
+        // Not sent, and no old row: as it was.
+        event(
+            "null",
+            &json(2, "bo", "\"__debezium_unavailable_value\""),
+            "u",
+        ),
+    ];
+    let records = events.iter().map(|value| Sent {
+        value: value.as_deref(),
+        ..sent(0, "")
+    });
+    produce(&brokers, &topic, records);
+    let options = Options::new()
+        .with("format", "debezium")
+        .with("type", ROW)
+        .with("key", "id");
+    let source = source(&brokers, &topic, options);
+    assert_eq!(read(&source), [row(1, "ann", None), row(2, "bo", None)]);
+
+    let mut commits = follow(&source, None);
+    let mut changes = Vec::new();
+    loop {
+        let commit = commits.next(NOW).unwrap();
+        assert!(commit.time.is_some() || commit.changes.is_empty());
+        for (_, change) in commit.changes {
+            let TableChange::Rows(rows) = change else {
+                panic!("{change:?}");
+            };
+            changes.extend(rows);
+        }
+        if commit.caught_up {
+            break;
+        }
+    }
+    let [RowChange::Insert(_), RowChange::Insert(_), RowChange::Update { .. }, RowChange::Update { unchanged, .. }] =
+        &changes[..]
+    else {
+        panic!("{changes:?}");
+    };
+    assert_eq!(unchanged, &[2]);
+}

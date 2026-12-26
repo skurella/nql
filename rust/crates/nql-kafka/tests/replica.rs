@@ -72,6 +72,15 @@ fn advance(replica: &mut dyn Replica, k: i64) {
     replica.apply(change.as_ref(), &at(k + 1)).unwrap();
 }
 
+fn records(brokers: &str, topic: &str) -> usize {
+    read(&source(
+        brokers,
+        topic,
+        Options::new().with("format", "text"),
+    ))
+    .len()
+}
+
 /// What compaction would leave of a topic of one partition.
 fn compacted(brokers: &str, topic: &str) -> BTreeMap<String, String> {
     let options = Options::new().with("format", "text").with("record", true);
@@ -134,7 +143,10 @@ fn upserts_tombstones_restarts_and_fencing() {
     let error = first.apply(change.as_ref(), &at(31)).unwrap_err();
     assert!(error.0.contains("another writer"), "{error}");
     assert_eq!(compacted(&brokers, &topic), expected(30));
-    second.resume(&value(30), &positions).unwrap();
+    // The whole value again writes nothing the topic holds already.
+    let count = records(&brokers, &topic);
+    second.reset(&value(30), &positions).unwrap();
+    assert_eq!(records(&brokers, &topic), count);
     advance(&mut *second, 30);
     assert_eq!(compacted(&brokers, &topic), expected(31));
 
@@ -195,7 +207,7 @@ fn a_killed_replica_goes_on() {
         eprintln!("killed {wait} ms after its first commit, at step {k}");
         // Records and positions agree.
         assert_eq!(compacted(&brokers, &topic), expected(k));
-        replica.resume(&value(k), &at(k)).unwrap();
+        replica.reset(&value(k), &at(k)).unwrap();
         for k in k..k + 10 {
             advance(&mut *replica, k);
         }
@@ -229,6 +241,8 @@ fn rows_that_only_come_and_logs_of_changes() {
     assert_eq!(Value::List(written), rows(5).to_value());
     let mut again = keep(&brokers, &topic, "json");
     assert_eq!(step_of(&again.begin(&only_come).unwrap().unwrap()), 5);
+    // Rows that are there already are not written again.
+    again.reset(&rows(5), &at(5)).unwrap();
     let change = diff(&rows(5), &rows(6));
     again.apply(change.as_ref(), &at(6)).unwrap();
     let written = read(&source(&brokers, &topic, Options::new()));
@@ -243,6 +257,7 @@ fn rows_that_only_come_and_logs_of_changes() {
     replica.finish().unwrap();
     let mut replica = keep(&brokers, &log, "changes");
     assert_eq!(step_of(&replica.begin(&shape()).unwrap().unwrap()), 1);
+    replica.reset(&value(1), &at(1)).unwrap();
     advance(&mut *replica, 1);
     let options = Options::new().with("format", "text");
     let lines: String = read(&source(&brokers, &log, options))

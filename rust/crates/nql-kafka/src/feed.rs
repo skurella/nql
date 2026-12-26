@@ -1,10 +1,12 @@
 //! A topic as a log: what is in it as changes, then what is appended.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
 use nql::package::prelude::*;
 use nql::package::{Result, BATCH_ROWS};
+use nql::types::time::Timestamp;
 use nql::types::value::Object;
 use nql_json::Decoder;
 use rdkafka::consumer::BaseConsumer;
@@ -102,6 +104,8 @@ impl TopicLog {
             run.clone(),
         )?;
         Ok(TopicCommits {
+            // From the start, the keys that are there can be known.
+            seen: from.is_none().then(HashSet::new),
             log: self.clone(),
             decoder: Decoder::default(),
             tail,
@@ -129,6 +133,9 @@ pub(crate) struct TopicCommits {
     log: TopicLog,
     decoder: Decoder,
     tail: Tail,
+    /// Of a table of change events: the keys of the rows that are there, where
+    /// known.
+    seen: Option<HashSet<Id>>,
 }
 
 impl TopicCommits {
@@ -161,8 +168,14 @@ impl TopicCommits {
         let mut rows = Vec::new();
         for record in records {
             match events.event(&mut self.decoder, record)? {
-                Event::Row(change) => rows.push(change),
+                Event::Row(change) => match &mut self.seen {
+                    None => rows.push(change),
+                    Some(seen) => rows.extend(events.fit(change, seen)),
+                },
                 Event::Clear => {
+                    if let Some(seen) = &mut self.seen {
+                        seen.clear();
+                    }
                     if !rows.is_empty() {
                         changes.push((0, TableChange::Rows(std::mem::take(&mut rows))));
                     }
@@ -180,13 +193,19 @@ impl TopicCommits {
 
 impl Commits for TopicCommits {
     fn next(&mut self, wait: Duration) -> Result<Commit> {
-        let changes = match self.tail.take(wait, BATCH_ROWS)? {
-            None => Vec::new(),
-            Some((part, records)) => self.changes(part, &records)?,
+        let taken = self.tail.take(wait, BATCH_ROWS)?;
+        let (changes, time) = match taken {
+            None => (Vec::new(), None),
+            Some((part, records)) => {
+                let times = records.iter().filter_map(|r| r.timestamp().to_millis());
+                let time = times.max().map(Timestamp::from_millis);
+                (self.changes(part, &records)?, time)
+            }
         };
         Ok(Commit {
             changes,
             position: Some(self.position()),
+            time,
             caught_up: self.tail.caught_up(),
             ended: false,
         })

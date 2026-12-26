@@ -93,8 +93,9 @@ impl Key {
         Key(out.into())
     }
 
-    /// One component that holds the components of `parts`, as a struct's: keys
-    /// of tuples order by their parts.
+    /// One component that holds all the components of `parts`: an id or a
+    /// place of several parts. Tuples order part by part, a shorter one before
+    /// one it starts, and `decode` gives a struct of the parts' values.
     pub fn tuple(parts: &[Key]) -> Key {
         let mut out = vec![STRUCT];
         for part in parts {
@@ -107,6 +108,20 @@ impl Key {
     /// This key's components, then `other`'s.
     pub fn join(&self, other: &Key) -> Key {
         Key([&*self.0, &*other.0].concat().into())
+    }
+
+    /// A bound after every key that starts with this one's components; not a
+    /// key itself. No component starts with this byte.
+    pub(crate) fn after_all(&self) -> Key {
+        Key([&*self.0, &[0xFF]].concat().into())
+    }
+
+    /// The parts of a component `tuple` made; None for another key.
+    pub(crate) fn untuple(&self) -> Option<Vec<Key>> {
+        match &*self.0 {
+            [STRUCT, parts @ .., END] => Some(Key(parts.into()).components()),
+            _ => None,
+        }
     }
 
     /// Whether this key's first components are `prefix`'s.

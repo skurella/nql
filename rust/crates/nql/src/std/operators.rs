@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use crate::plan::functions::{Doc, ScalarFunction, ScalarKernel, Signature};
+use crate::plan::functions::{Doc, Monotone, ScalarFunction, ScalarKernel, Signature};
 use crate::types::element::PrimitiveType;
 use crate::types::value::{TypeKind, TypeValue, Value};
 
@@ -400,6 +400,19 @@ macro_rules! equality {
 }
 
 /// Every scalar function, by name, with the signatures of `SCALAR_FUNCTIONS`.
+/// A sum grows with either number and a difference with the first.
+fn monotone(name: &str) -> Option<Monotone> {
+    let arguments: &[usize] = match name {
+        "+" => &[0, 1],
+        "-" => &[0],
+        _ => return None,
+    };
+    Some(Monotone {
+        parameters: 2,
+        arguments,
+    })
+}
+
 pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
     let function = |name: &str, signatures, derive| {
         Arc::new(ScalarFunction::new(name, signatures, false).with_derived(derive))
@@ -481,6 +494,7 @@ pub fn scalar_functions() -> Vec<Arc<ScalarFunction>> {
         .map(|mut function| {
             let new = Arc::get_mut(&mut function).expect("just made");
             new.doc = operator_doc(&new.name);
+            new.monotone = monotone(&new.name);
             function
         })
         .collect()

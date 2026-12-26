@@ -14,11 +14,10 @@ use crate::failure::{Failure, Result};
 use crate::layout::{flat_width, render, tree, Node, Paint, WIDTH};
 use crate::table;
 
-/// The row type where `ty` is a list that is there, whose rows can be printed
-/// as they come.
+/// The row type where `ty` is a list, one that may be null too.
 fn row_type(ty: &NqlType) -> Option<&NqlType> {
     match &ty.kind {
-        Kind::List(list) if !ty.optional => Some(&list.item),
+        Kind::List(list) => Some(&list.item),
         _ => None,
     }
 }
@@ -39,6 +38,16 @@ fn rows(ty: &NqlType) -> Rows<'_> {
     }
 }
 
+/// The value of a result that is not a list. Batches, so that a total over a
+/// source that streams holds one batch at a time.
+fn single(prepared: &Prepared, run: &Run) -> Result<Value> {
+    let mut batches = prepared.batches_in(run.clone());
+    let batch = batches
+        .next()
+        .expect("a value that is no list is one batch")?;
+    Ok(batch.into_iter().next().expect("one value"))
+}
+
 /// Calls `with` for each batch of the result.
 fn each(
     prepared: &Prepared,
@@ -51,7 +60,7 @@ fn each(
         }
         return Ok(());
     }
-    with(vec![prepared.run_in(run.clone())?])
+    with(vec![single(prepared, run)?])
 }
 
 /// A JSON array written as its elements come: on one line where that fits.
@@ -117,10 +126,15 @@ impl Array<'_> {
 
 fn json(prepared: &Prepared, paint: Paint, run: &Run, out: &mut dyn Write) -> Result<()> {
     let result = rows(prepared.ty());
-    if !result.is_list {
-        let value = prepared.run_in(run.clone())?;
+    // A list that may be null has no rows for null, so JSON runs it whole.
+    if !result.is_list || prepared.ty().optional {
+        let value = match result.is_list {
+            true => prepared.run_in(run.clone())?,
+            false => single(prepared, run)?,
+        };
+        let result = prepared.ty();
         let mut text = String::new();
-        render(&tree(result.ty, &value), paint, 0, 0, 0, &mut text);
+        render(&tree(result, &value), paint, 0, 0, 0, &mut text);
         writeln!(out, "{text}")?;
         return Ok(());
     }
@@ -168,7 +182,11 @@ fn raw_value(ty: &NqlType, value: &Value) -> String {
     }
 }
 
-fn raw(prepared: &Prepared, run: &Run, out: &mut dyn Write) -> Result<()> {
+fn raw(prepared: &Prepared, run: &Run, terminal: bool, out: &mut dyn Write) -> Result<()> {
+    let shown = |text: String| match terminal {
+        true => table::visible(&text),
+        false => text,
+    };
     let result = rows(prepared.ty());
     each(prepared, run, |batch| {
         for row in batch {
@@ -180,10 +198,10 @@ fn raw(prepared: &Prepared, run: &Run, out: &mut dyn Write) -> Result<()> {
                         _ => dynamic_type(true),
                     };
                     for value in items {
-                        writeln!(out, "{}", raw_value(&item, value))?;
+                        writeln!(out, "{}", shown(raw_value(&item, value)))?;
                     }
                 }
-                value => writeln!(out, "{}", raw_value(result.ty, value))?,
+                value => writeln!(out, "{}", shown(raw_value(result.ty, value)))?,
             }
         }
         out.flush()?;
@@ -264,17 +282,61 @@ fn csv(session: &Session, prepared: &Prepared, run: &Run) -> Result<()> {
         if error.0.contains("Broken pipe") {
             return Failure::from(io::Error::from(io::ErrorKind::BrokenPipe));
         }
-        let mut message = error.0;
-        let nested = [
-            "CSV cannot hold",
-            "cannot write a struct",
-            "cannot write a list",
-        ];
-        if nested.iter().any(|start| message.starts_with(start)) {
-            message.push_str("\nCSV has one value per cell: pick scalar fields, or use -t ndjson");
-        }
-        Failure::source(message)
+        Failure::source(error.0)
     })
+}
+
+/// `value`, of `ty`, as a table at most `width` wide.
+pub fn table_text(ty: &NqlType, value: Value, paint: Paint, width: Option<usize>) -> String {
+    let result = rows(ty);
+    let all = match value {
+        Value::List(items) if result.is_list => items,
+        one => vec![one],
+    };
+    let (item, all) = columns(result.ty, all);
+    let mut out = Vec::new();
+    table::write(&mut out, &item, &all, result.is_list, paint, width, true)
+        .expect("writing to memory");
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The result as lines of `ndjson`, `raw` or a `table`, for a file too.
+pub fn lines(
+    prepared: &Prepared,
+    format: Format,
+    paint: Paint,
+    run: &Run,
+    width: Option<usize>,
+    terminal: bool,
+    out: &mut dyn Write,
+) -> Result<()> {
+    match format {
+        Format::Json => json(prepared, paint, run, out)?,
+        Format::Ndjson => ndjson(prepared, run, out)?,
+        Format::Raw => raw(prepared, run, terminal, out)?,
+        // A table's cells cannot show rows that are lists.
+        Format::Table if matches!(rows(prepared.ty()).ty.kind, Kind::List(_)) => {
+            eprintln!("note: the rows are lists, which a table cannot show; this is JSON");
+            json(prepared, paint, run, out)?;
+        }
+        Format::Table => {
+            let (ty, all, is_list) = collect(prepared, run)?;
+            table::write(out, &ty, &all, is_list, paint, width, terminal)?;
+        }
+        Format::Csv | Format::Changes => unreachable!("their packages write"),
+    }
+    Ok(())
+}
+
+/// Whether the result is a list that is null, which the rows of a table or a
+/// CSV file cannot show.
+fn note_null(prepared: &Prepared, run: &Run) -> Result<()> {
+    let ty = prepared.ty();
+    let may_be_null = ty.optional && matches!(ty.kind, Kind::List(_));
+    if may_be_null && prepared.run_in(run.clone())? == Value::Null {
+        eprintln!("note: the result is null, so there are no rows");
+    }
+    Ok(())
 }
 
 /// Prints the result of `prepared` in `format`.
@@ -288,23 +350,29 @@ pub fn print(
     let stdout = io::stdout();
     let terminal = stdout.is_terminal();
     let mut out = BufWriter::new(stdout.lock());
-    match format {
-        Format::Json => json(prepared, paint, run, &mut out)?,
-        Format::Ndjson => ndjson(prepared, run, &mut out)?,
-        Format::Raw => raw(prepared, run, &mut out)?,
-        Format::Csv => {
-            drop(out);
-            return csv(session, prepared, run);
-        }
-        Format::Table => {
-            let (ty, all, is_list) = collect(prepared, run)?;
-            let width = terminal
-                .then(terminal_size::terminal_size)
-                .flatten()
-                .map(|(width, _)| usize::from(width.0));
-            table::write(&mut out, &ty, &all, is_list, paint, width)?;
-        }
+    if format == Format::Changes {
+        drop(out);
+        let package = session
+            .packages()
+            .iter()
+            .find(|p| p.manifest().name == "changes")
+            .expect("the changes package");
+        let mut writer = package.create(Options::new())?;
+        prepared.write_in(writer.as_mut(), run.clone())?;
+        return Ok(());
     }
+    if matches!(format, Format::Table | Format::Csv) {
+        note_null(prepared, run)?;
+    }
+    if format == Format::Csv {
+        drop(out);
+        return csv(session, prepared, run);
+    }
+    let width = terminal
+        .then(terminal_size::terminal_size)
+        .flatten()
+        .map(|(width, _)| usize::from(width.0));
+    lines(prepared, format, paint, run, width, terminal, &mut out)?;
     out.flush()?;
     Ok(())
 }

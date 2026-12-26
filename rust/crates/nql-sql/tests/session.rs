@@ -10,8 +10,7 @@ use postgres::{Client, NoTls};
 
 const SHOP: &str = include_str!("../../../examples/shop.sql");
 
-/// Each query with its result on SQLite, as JSON. Postgres gives the same
-/// values; its decimals keep the two places their columns declare.
+/// Each query with its result as JSON, the same from both databases.
 const QUERIES: &[(&str, &str)] = &[
     (
         r##"customers.{name, country}"##,
@@ -47,11 +46,11 @@ const QUERIES: &[(&str, &str)] = &[
     ),
     (
         r##"products[price > 10].{name, price}"##,
-        r##"[{"name":"Espresso beans 1kg","price":18.5},{"name":"Filter beans 1kg","price":16},{"name":"Moka pot","price":32},{"name":"Hand grinder","price":79}]"##,
+        r##"[{"name":"Espresso beans 1kg","price":18.50},{"name":"Filter beans 1kg","price":16.00},{"name":"Moka pot","price":32.00},{"name":"Hand grinder","price":79.00}]"##,
     ),
     (
         r##"products[contains(name, "beans")].{name, price}"##,
-        r##"[{"name":"Espresso beans 1kg","price":18.5},{"name":"Filter beans 1kg","price":16},{"name":"Decaf beans 500g","price":9.75}]"##,
+        r##"[{"name":"Espresso beans 1kg","price":18.50},{"name":"Filter beans 1kg","price":16.00},{"name":"Decaf beans 500g","price":9.75}]"##,
     ),
     (
         r##"products.{name, gross: round(price * 1.2, 2)}"##,
@@ -59,7 +58,7 @@ const QUERIES: &[(&str, &str)] = &[
     ),
     (
         r##"{dearest: max(products.price), average: avg(products.price)}"##,
-        r##"{"dearest":79,"average":21.475}"##,
+        r##"{"dearest":79.00,"average":21.475}"##,
     ),
     (
         r##"orders[status = "paid" or status = "new"].{id, status}"##,
@@ -87,8 +86,8 @@ const QUERIES: &[(&str, &str)] = &[
     ),
     (r##"count(customers[count(orders) = 0])"##, r##"1"##),
     (
-        r##"customers.{name, orders: orders[status = "shipped"].{id, items: sort(order_items.product.name)}}"##,
-        r##"[{"name":"Ada Byron","orders":[{"id":101,"items":["Espresso beans 1kg","Paper filters"]},{"id":103,"items":["Green tea 100g"]}]},{"name":"Bruno Keller","orders":[{"id":102,"items":["Filter beans 1kg","Moka pot"]}]},{"name":"Chiara Rossi","orders":[]},{"name":"Dmitri Volkov","orders":[]},{"name":"Élise Martin","orders":[{"id":105,"items":["Earl Grey 100g","Espresso beans 1kg","Paper filters"]},{"id":109,"items":["Green tea 100g","Moka pot"]}]},{"name":"Farid Haddad","orders":[]}]"##,
+        r##"customers.{name, orders: orders[status = "shipped"].{id, items: order_items.product.name}}"##,
+        r##"[{"name":"Ada Byron","orders":[{"id":101,"items":["Espresso beans 1kg","Paper filters"]},{"id":103,"items":["Green tea 100g"]}]},{"name":"Bruno Keller","orders":[{"id":102,"items":["Filter beans 1kg","Moka pot"]}]},{"name":"Chiara Rossi","orders":[]},{"name":"Dmitri Volkov","orders":[]},{"name":"Élise Martin","orders":[{"id":105,"items":["Espresso beans 1kg","Earl Grey 100g","Paper filters"]},{"id":109,"items":["Green tea 100g","Moka pot"]}]},{"name":"Farid Haddad","orders":[]}]"##,
     ),
     (
         r##"orders[id <= 103].{id, customer: customer.name, status}"##,
@@ -108,7 +107,7 @@ const QUERIES: &[(&str, &str)] = &[
     ),
     (
         r##"customers.{name, spent: sum(flatten(orders.order_items.(quantity * product.price)))}"##,
-        r##"[{"name":"Ada Byron","spent":130.85},{"name":"Bruno Keller","spent":67.50},{"name":"Chiara Rossi","spent":106.45},{"name":"Dmitri Volkov","spent":159},{"name":"Élise Martin","spent":104.95},{"name":"Farid Haddad","spent":0}]"##,
+        r##"[{"name":"Ada Byron","spent":130.85},{"name":"Bruno Keller","spent":67.50},{"name":"Chiara Rossi","spent":106.45},{"name":"Dmitri Volkov","spent":159.00},{"name":"Élise Martin","spent":104.95},{"name":"Farid Haddad","spent":0}]"##,
     ),
     (
         r##"customers.{name, first: min(orders.placed_at)}"##,
@@ -128,7 +127,7 @@ const QUERIES: &[(&str, &str)] = &[
     ),
     (
         r##"sort(products, by: {p: desc(price)})[:3].{name, price}"##,
-        r##"[{"name":"Hand grinder","price":79},{"name":"Moka pot","price":32},{"name":"Espresso beans 1kg","price":18.5}]"##,
+        r##"[{"name":"Hand grinder","price":79.00},{"name":"Moka pot","price":32.00},{"name":"Espresso beans 1kg","price":18.50}]"##,
     ),
     (
         r##"sort(customers, by: {n: desc(count(orders)), name}).name"##,
@@ -157,7 +156,7 @@ const QUERIES: &[(&str, &str)] = &[
     ),
     (
         r##"group(products, by: {category}, into: {n: count(it), cheapest: min(price), total: sum(price)})"##,
-        r##"[{"category":"coffee","n":3,"cheapest":9.75,"total":44.25},{"category":"tea","n":2,"cheapest":5.9,"total":12.3},{"category":"equipment","n":3,"cheapest":4.25,"total":115.25}]"##,
+        r##"[{"category":"coffee","n":3,"cheapest":9.75,"total":44.25},{"category":"tea","n":2,"cheapest":5.90,"total":12.30},{"category":"equipment","n":3,"cheapest":4.25,"total":115.25}]"##,
     ),
     (
         r##"group(order_items, by: {product: product.name}, into: {units: sum(quantity)})"##,
@@ -287,7 +286,7 @@ fn both_databases_give_the_same_results() {
         }
         for (name, session) in &sessions[1..] {
             let (value, json) = run(session, query);
-            if value != first {
+            if value != first || json != *expected {
                 differences.push(format!("{query}\n  {name}: {json}"));
             }
         }

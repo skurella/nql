@@ -4,7 +4,7 @@ use std::fmt;
 
 use crate::error::{ErrorKind as QueryErrorKind, ExecutionError, NqlError};
 use crate::package::PackageError;
-use crate::syntax::error_format::format_snippet;
+use crate::syntax::error_format::format_snippets;
 use crate::syntax::span::Span;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +30,8 @@ pub struct Error {
     /// Where a name was not found, those that are there.
     pub names: Box<[String]>,
     pub note: Option<Box<str>>,
+    /// Another place it is about.
+    pub also: Option<Box<Span>>,
 }
 
 impl Error {
@@ -41,6 +43,7 @@ impl Error {
             source: None,
             names: Box::default(),
             note: None,
+            also: None,
         }
     }
 
@@ -58,16 +61,23 @@ impl Error {
             source: Some(source.to_string()),
             names: error.names.into(),
             note: error.note.map(Into::into),
+            also: error.also,
         }
     }
 
-    /// The message, and the text with the span underlined where there is one.
+    /// The text with the places of the error underlined, where there are any.
+    pub fn snippet(&self) -> Option<String> {
+        let (span, source) = (self.span?, self.source.as_ref()?);
+        let also = self.also.as_deref().copied();
+        let spans: Vec<Span> = also.into_iter().chain([span]).collect();
+        Some(format_snippets(&spans, source))
+    }
+
+    /// The message, and the text with its places underlined.
     pub fn report(&self) -> String {
-        match (&self.span, &self.source) {
-            (Some(span), Some(source)) => {
-                format!("{}\n\n{}", self.message, format_snippet(*span, source))
-            }
-            _ => self.message.clone(),
+        match self.snippet() {
+            Some(snippet) => format!("{}\n\n{snippet}", self.message),
+            None => self.message.clone(),
         }
     }
 }

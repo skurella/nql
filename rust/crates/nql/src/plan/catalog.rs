@@ -8,7 +8,8 @@ use crate::package::Source;
 use crate::plan::derive::implicitly;
 use crate::plan::dynamic::dynamic;
 use crate::syntax::ast::Expression;
-use crate::types::domain::{convert, relation, Relation};
+use crate::types::domain::Domain;
+use crate::types::domain::{relation, Relation};
 use crate::types::element::{Kind, PrimitiveType, RESERVED_NAMES};
 use crate::types::ty::NqlType;
 use crate::types::value::{LiteralForm, Value};
@@ -31,6 +32,23 @@ pub struct Conversion {
 }
 
 impl Conversion {
+    /// Whether a later value never gives an earlier result: between numbers,
+    /// and between dates and timestamps, which are all read in UTC.
+    pub fn monotone(&self) -> bool {
+        let number = |domain: &Domain| {
+            matches!(
+                domain,
+                Domain::Integer { .. } | Domain::Decimal { .. } | Domain::Float { .. }
+            )
+        };
+        let time = |domain: &Domain| matches!(domain, Domain::Date | Domain::Timestamp { .. });
+        let (from, to) = (self.source.domain(), self.target.domain());
+        match number(from) {
+            true => number(to),
+            false => time(from) && time(to),
+        }
+    }
+
     pub fn new(
         source: PrimitiveType,
         target: PrimitiveType,
@@ -71,12 +89,7 @@ impl Conversion {
     pub fn apply(&self, value: &Value) -> Result<Value, String> {
         match self.declared {
             Some(apply) => apply(value),
-            None => convert(
-                value,
-                self.source.domain(),
-                self.target.domain(),
-                self.target.qualified_name(),
-            ),
+            None => self.target.read(value, self.source.domain()),
         }
     }
 }

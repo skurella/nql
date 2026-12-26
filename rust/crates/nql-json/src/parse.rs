@@ -10,6 +10,7 @@ use nql::package::PackageError;
 use nql::types::decimal::Decimal;
 use nql::types::domain::{convert, natural_domain, Domain};
 use nql::types::element::Kind;
+use nql::types::element::PrimitiveType;
 use nql::types::syntax::type_syntax;
 use nql::types::ty::NqlType;
 use nql::types::value::{Object, Value};
@@ -466,7 +467,7 @@ impl<'a> Parser<'a> {
                     }
                     _ => self.value()?,
                 };
-                match scalar(value, p.domain(), p.qualified_name(), fit) {
+                match scalar(value, p, fit) {
                     Ok(value) => value,
                     Err(problem) => self.wrong(line, path, &problem),
                 }
@@ -587,7 +588,8 @@ fn number_value(text: &str) -> Value {
     Value::Float(text.parse().expect("a JSON number is a float"))
 }
 
-fn scalar(value: Value, to: &Domain, name: &str, fit: Fit) -> Result<Value, String> {
+fn scalar(value: Value, ty: &PrimitiveType, fit: Fit) -> Result<Value, String> {
+    let (to, name) = (ty.domain(), ty.qualified_name());
     let from = natural_domain(&value);
     if fit.strict {
         let fits = matches!(
@@ -613,5 +615,5 @@ fn scalar(value: Value, to: &Domain, name: &str, fit: Fit) -> Result<Value, Stri
     if let (Value::Text(_), Domain::Text { max_chars: None }) = (&value, to) {
         return Ok(value);
     }
-    convert(&value, &from, to, name)
+    ty.read(&value, &from)
 }

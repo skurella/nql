@@ -7,6 +7,6 @@ license.workspace = true
 [dependencies]
 nql = { path = "../nql" }
 nql-sql = { path = "../nql-sql" }
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.32", features = ["bundled", "functions"] }
 serde = { version = "1.0.230", features = ["derive"] }
 

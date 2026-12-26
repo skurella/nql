@@ -13,6 +13,7 @@
 
 mod atomic;
 mod batch;
+pub mod clock;
 mod feed;
 mod lines;
 mod options;
@@ -33,7 +34,7 @@ pub use atomic::AtomicFile;
 pub use batch::{Batch, Batches, BATCH_ROWS};
 pub use feed::{Commit, Commits, Feed, Log, Names, RowChange, TableChange, Wanted};
 pub use lines::{Lines, Unpack};
-pub use options::{expand_environment, Options};
+pub use options::{expand_environment, redact, Options};
 pub use record::{field, list, optional, primitive, record, LinkDef, Links, Record};
 pub use replica::{Positions, Replica, Rewritten, Shape};
 pub use request::{Accept, Aggregation, Direction, Limit, Request, RowExpr};

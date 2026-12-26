@@ -2,6 +2,7 @@
 //! its foreign keys give.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use nql::types::ty::NqlType;
 
@@ -19,6 +20,12 @@ pub struct Table {
     pub view: bool,
     pub columns: Vec<Column>,
     pub primary_key: Vec<String>,
+    /// The expressions, quoted, that order the rows where no order is asked
+    /// for, and among the rows an order ties: the primary key, or what the
+    /// database numbers rows by. None where nothing does, as for a view: then
+    /// no read of its rows but a whole one is pushed, as another might give
+    /// them in another order.
+    pub row_order: Option<Vec<String>>,
     pub foreign_keys: Vec<ForeignKey>,
 }
 
@@ -52,11 +59,19 @@ pub enum SqlKind {
         max: i64,
     },
     Float,
-    /// `bounded`: at most 38 digits, so that it converts to a float.
+    /// The most digits of a value, where the column bounds them; then it
+    /// converts to a float.
     Decimal {
-        bounded: bool,
+        precision: Option<u32>,
     },
     Text,
+    /// A type of listed texts, ordered as listed: `equality` and `order` give
+    /// its text, and the column itself its order.
+    Enum {
+        /// As SQL writes the type.
+        name: String,
+        labels: Arc<[Arc<str>]>,
+    },
     Bool,
     Date,
     Timestamp {
@@ -85,12 +100,15 @@ pub struct SqlColumn {
     pub key: Option<(String, String)>,
     /// Whether `is not null` says what `has_value` does.
     pub null_test: bool,
-    /// True where the stored value is read as an error value; None where no
-    /// stored value is.
+    /// True of the stored values that are read as error values, and of no
+    /// others; None where no stored value is.
     pub wrong: Option<String>,
-    /// Whether `wrong` is true of nothing else: an aggregate, which says that
-    /// there was an error value, needs it.
-    pub wrong_is_exact: bool,
+    /// True of values that are read but compare otherwise in SQL than in NQL:
+    /// a filter keeps them for the plan, and nothing is ordered by the column.
+    pub differs: Option<String>,
+    /// The suffix of the database's `min` and `max` functions that compare as
+    /// NQL does, `nql_min_…`; None where its own do.
+    pub extreme: Option<String>,
 }
 
 impl SqlColumn {
@@ -104,7 +122,8 @@ impl SqlColumn {
             key: None,
             null_test: false,
             wrong: None,
-            wrong_is_exact: true,
+            differs: None,
+            extreme: None,
         }
     }
 
@@ -118,7 +137,8 @@ impl SqlColumn {
             key: Some(("{}".to_string(), key.to_string())),
             null_test: true,
             wrong: None,
-            wrong_is_exact: true,
+            differs: None,
+            extreme: None,
         }
     }
 }

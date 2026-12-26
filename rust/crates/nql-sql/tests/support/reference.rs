@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use nql::package::prelude::*;
 use nql::package::{Aggregation, Limit};
 use nql::types::decimal::Decimal;
+use nql::types::order::{compare as order_compare, Order};
 use nql::types::ty::struct_element;
 
 // --- NQL over rows in memory -------------------------------------------------
@@ -18,6 +19,21 @@ fn error(message: &str) -> Value {
 
 fn is_error(value: &Value) -> bool {
     matches!(value, Value::Error(_))
+}
+
+/// The order NQL gives the values of a type; a text one for those it gives
+/// none, which no reader is to take.
+fn order_of(domain: &Domain) -> Order {
+    Order::of(domain).unwrap_or(Order::Value)
+}
+
+/// The order of two comparands: an enum's where both are of it, else by their
+/// values.
+fn compared(arguments: &[RowExpr]) -> Order {
+    match arguments {
+        [a, b] if a.ty().domain() == b.ty().domain() => order_of(a.ty().domain()),
+        _ => Order::Value,
+    }
 }
 
 /// The order of two present values of one family; None for NaN.
@@ -53,12 +69,12 @@ fn evaluate(expression: &RowExpr, names: &[String], row: &[Value]) -> Value {
         RowExpr::Literal(value, _) => value.clone(),
         RowExpr::Call(name, arguments, _) => {
             let values: Vec<Value> = arguments.iter().map(|a| evaluate(a, names, row)).collect();
-            call(name, &values)
+            call(name, &values, &compared(arguments))
         }
     }
 }
 
-fn call(name: &str, values: &[Value]) -> Value {
+fn call(name: &str, values: &[Value], order: &Order) -> Value {
     if name == "and" || name == "or" {
         let deciding = Value::Bool(name == "or");
         if values.contains(&deciding) {
@@ -81,8 +97,13 @@ fn call(name: &str, values: &[Value]) -> Value {
     if values.contains(&Value::Null) {
         return Value::Null;
     }
-    let ordered =
-        |test: fn(Ordering) -> bool| Value::Bool(compare(&values[0], &values[1]).is_some_and(test));
+    let ordered = |test: fn(Ordering) -> bool| {
+        let found = match order {
+            Order::Value => compare(&values[0], &values[1]),
+            listed => Some(order_compare(&values[0], &values[1], listed)),
+        };
+        Value::Bool(found.is_some_and(test))
+    };
     match (name, values) {
         ("not", [Value::Bool(b)]) => Value::Bool(!b),
         ("=", _) => ordered(Ordering::is_eq),
@@ -105,32 +126,52 @@ fn call(name: &str, values: &[Value]) -> Value {
     }
 }
 
-fn order_values(a: &Value, b: &Value, direction: Direction) -> Ordering {
+fn order_values(a: &Value, b: &Value, order: &Order, direction: Direction) -> Ordering {
     // Nulls are after every value ascending, and so first descending.
-    let ascending = match (a, b) {
-        (Value::Null, Value::Null) => Ordering::Equal,
-        (Value::Null, _) => Ordering::Greater,
-        (_, Value::Null) => Ordering::Less,
-        _ => compare(a, b).expect("no NaN is ordered"),
-    };
+    let ascending = order_compare(a, b, order);
     match direction {
         Direction::Ascending => ascending,
         Direction::Descending => ascending.reverse(),
     }
 }
 
+/// Sorts rows that are in the order of their table, which ties keep.
+fn sorted_by(request: &Request, names: &[String], rows: &mut [Vec<Value>]) {
+    rows.sort_by(|a, b| {
+        request
+            .order
+            .iter()
+            .map(|(key, direction)| {
+                let (a, b) = (evaluate(key, names, a), evaluate(key, names, b));
+                order_values(&a, &b, &order_of(key.ty().domain()), *direction)
+            })
+            .find(|o| o.is_ne())
+            .unwrap_or(Ordering::Equal)
+    });
+}
+
 fn aggregate(aggregation: &Aggregation, names: &[String], rows: &[Vec<Value>]) -> Value {
     let Some(operand) = &aggregation.operand else {
         return Value::Int(rows.len() as i64);
     };
-    let values: Vec<Value> = rows.iter().map(|r| evaluate(operand, names, r)).collect();
+    // Nulls are left out.
+    let values: Vec<Value> = rows
+        .iter()
+        .map(|r| evaluate(operand, names, r))
+        .filter(|v| *v != Value::Null)
+        .collect();
+    if matches!(&*aggregation.function, "any" | "all") {
+        // A deciding element decides even beside an error value.
+        let deciding = Value::Bool(&*aggregation.function == "any");
+        if values.contains(&deciding) {
+            return deciding;
+        }
+        let failed = values.iter().find(|v| is_error(v)).cloned();
+        return failed.unwrap_or_else(|| Value::Bool(&*aggregation.function == "all"));
+    }
     if let Some(e) = values.iter().find(|v| is_error(v)) {
         return e.clone();
     }
-    assert!(
-        !values.contains(&Value::Null),
-        "an aggregate over an optional value was accepted: {aggregation:?}"
-    );
     let decimal = matches!(aggregation.ty.domain(), Domain::Decimal { .. });
     match &*aggregation.function {
         "sum" if decimal => {
@@ -141,9 +182,10 @@ fn aggregate(aggregation: &Aggregation, names: &[String], rows: &[Vec<Value>]) -
                     Value::Int(n) => Decimal::from(*n),
                     other => panic!("{other:?}"),
                 };
-                match sum.checked_add(&value) {
+                // As NQL adds, rounding what 38 digits do not hold.
+                match sum.rounded_add(&value) {
                     Some(next) => sum = next,
-                    None => return error("decimal overflow"),
+                    None => return error("integer overflow"),
                 }
             }
             Value::Decimal(sum)
@@ -163,10 +205,11 @@ fn aggregate(aggregation: &Aggregation, names: &[String], rows: &[Vec<Value>]) -
             } else {
                 Ordering::Greater
             };
+            let order = order_of(aggregation.operand.as_ref().unwrap().ty().domain());
             values
                 .into_iter()
-                .reduce(|best, v| match compare(&v, &best) {
-                    Some(order) if order == wanted => v,
+                .reduce(|best, v| match order_compare(&v, &best, &order) {
+                    found if found == wanted => v,
                     _ => best,
                 })
                 .unwrap_or(Value::Null)
@@ -191,16 +234,21 @@ fn filtered(
     let mut kept = Vec::new();
     let mut failed = false;
     for row in rows {
-        let mut keep = true;
-        for condition in &request.filter {
-            match evaluate(condition, names, row) {
-                Value::Bool(b) => keep &= b,
-                Value::Null => keep = false,
-                Value::Error(_) => failed = true,
-                other => panic!("a condition gives {other:?}"),
-            }
+        let values: Vec<Value> = request
+            .filter
+            .iter()
+            .map(|condition| evaluate(condition, names, row))
+            .collect();
+        // A row that one condition drops raises nothing in another.
+        let dropped = values
+            .iter()
+            .any(|v| matches!(v, Value::Bool(false) | Value::Null));
+        if dropped {
+            continue;
         }
-        if keep {
+        if values.iter().any(is_error) {
+            failed = true;
+        } else {
             kept.push(row.clone());
         }
     }
@@ -260,52 +308,28 @@ fn check_rows(
     let Ok(mut kept) = filtered(request, names, all) else {
         return Err("accepted exactly, where the filter is an error".to_string());
     };
-    let keys = |row: &Vec<Value>| -> Vec<Value> {
-        let of_row = |e: &RowExpr| evaluate(e, names, row);
-        request.order.iter().map(|(e, _)| of_row(e)).collect()
+    sorted_by(request, names, &mut kept);
+    if let Some(limit) = request.limit {
+        kept = taken(kept, limit);
+    }
+    // The very rows, in the very order: that of the table where none is asked
+    // for, and among ties.
+    let shown = |rows: &[Vec<Value>]| -> Vec<String> {
+        rows.iter()
+            .map(|r| self::shown(request, names, r))
+            .collect()
     };
-    kept.sort_by(|a, b| {
-        let pairs = keys(a).into_iter().zip(keys(b));
-        pairs
-            .zip(&request.order)
-            .map(|((a, b), (_, direction))| order_values(&a, &b, *direction))
-            .find(|o| o.is_ne())
-            .unwrap_or(Ordering::Equal)
-    });
-    let every = sorted(request, names, &kept);
-    let taken: Vec<Vec<Value>> = match request.limit {
-        Some(limit) => kept
-            .into_iter()
-            .skip(limit.skip as usize)
-            .take(limit.take.map_or(usize::MAX, |n| n as usize))
-            .collect(),
-        None => kept,
-    };
-    if found.len() != taken.len() {
-        return Err(format!("{} rows, not {}", found.len(), taken.len()));
-    }
-    // Ties and, without an order, everything may come in any order: the rows
-    // are of those kept, and their order keys are the expected ones.
-    let mut left = every;
-    for row in sorted(request, names, found) {
-        let place = left.iter().position(|r| *r == row);
-        let place = place.ok_or_else(|| format!("unexpected row {row}"))?;
-        left.remove(place);
-    }
-    // The keys of unused fields are null in what was found.
-    let ordered_by_used = request
-        .order
-        .iter()
-        .all(|(e, _)| e.fields().iter().all(|f| request.uses(f)));
-    if ordered_by_used {
-        for (a, b) in found.iter().zip(&taken) {
-            let same = keys(a).iter().zip(&keys(b)).all(|(a, b)| same_value(a, b));
-            if !same {
-                return Err(format!("order: {:?}, not {:?}", keys(a), keys(b)));
-            }
-        }
-    }
-    Ok(())
+    let (expected, found) = (shown(&kept), shown(found));
+    (expected == found)
+        .then_some(())
+        .ok_or_else(|| format!("expected {expected:?}\nfound {found:?}"))
+}
+
+fn taken(rows: Vec<Vec<Value>>, limit: Limit) -> Vec<Vec<Value>> {
+    rows.into_iter()
+        .skip(limit.skip as usize)
+        .take(limit.take.map_or(usize::MAX, |n| n as usize))
+        .collect()
 }
 
 fn check_aggregates(
@@ -319,19 +343,8 @@ fn check_aggregates(
         return Err("accepted exactly, where the filter is an error".to_string());
     };
     if let Some(limit) = request.limit {
-        kept.sort_by(|a, b| {
-            request
-                .order
-                .iter()
-                .map(|(e, d)| order_values(&evaluate(e, names, a), &evaluate(e, names, b), *d))
-                .find(|o| o.is_ne())
-                .unwrap_or(Ordering::Equal)
-        });
-        kept = kept
-            .into_iter()
-            .skip(limit.skip as usize)
-            .take(limit.take.map_or(usize::MAX, |n| n as usize))
-            .collect();
+        sorted_by(request, names, &mut kept);
+        kept = taken(kept, limit);
     }
     let expected: Vec<Value> = list.iter().map(|a| aggregate(a, names, &kept)).collect();
     // A key with no rows may be left out.
@@ -461,9 +474,11 @@ impl Generator<'_> {
             };
         }
         let value = self.random.of(&column.values).clone();
-        // A part of a text, to start with or contain.
+        // A part of a text, to start with or contain; but a text beside an enum
+        // is one of its labels.
+        let listed = matches!(column.ty.domain(), Domain::OneOf(_));
         let value = match value {
-            Value::Text(text) if self.random.one_in(3) => {
+            Value::Text(text) if !listed && self.random.one_in(3) => {
                 let end = self.random.below(text.chars().count() + 1);
                 Value::Text(text.chars().take(end).collect::<String>().into())
             }
@@ -547,7 +562,9 @@ impl Generator<'_> {
     }
 
     fn aggregation(&mut self, i: usize, filter: &mut Vec<RowExpr>) -> Aggregation {
-        let name = *self.random.of(&["count", "sum", "min", "max", "avg"]);
+        let name = *self
+            .random
+            .of(&["count", "sum", "min", "max", "avg", "any", "all"]);
         let column = self.column();
         let target = &self.columns[column];
         let int = PrimitiveType::new("int");
@@ -561,6 +578,14 @@ impl Generator<'_> {
             }
             "sum" => (Some(target.field()), int),
             "avg" => (Some(target.field()), PrimitiveType::new("float")),
+            "any" | "all" => {
+                let condition = if target.family() == "bool" && self.random.one_in(2) {
+                    target.field()
+                } else {
+                    self.comparison()
+                };
+                (Some(condition), PrimitiveType::bool())
+            }
             _ => (Some(target.field()), target.ty.clone()),
         };
         // What the language would not type is not asked for.
@@ -580,7 +605,7 @@ impl Generator<'_> {
         if let Some(operand) = &operand {
             for field in operand.fields() {
                 let column = self.columns.iter().find(|c| c.name == field).unwrap();
-                if column.optional && !self.random.one_in(10) {
+                if column.optional && self.random.one_in(4) {
                     filter.push(boolean("has_value", vec![column.field()]));
                 }
             }
@@ -590,7 +615,12 @@ impl Generator<'_> {
             function: name.into(),
             operand,
             ty,
-            empty: Value::Null,
+            empty: match name {
+                "count" | "sum" => Value::Int(0),
+                "any" => Value::Bool(false),
+                "all" => Value::Bool(true),
+                _ => Value::Null,
+            },
         }
     }
 
@@ -627,11 +657,6 @@ impl Generator<'_> {
             });
         }
         if aggregate {
-            // Which rows a limit takes is settled, by the unique `id` last.
-            if request.limit.is_some() {
-                let id = self.columns.iter().find(|c| c.name == "id").unwrap();
-                request.order.push((id.field(), Direction::Ascending));
-            }
             let mut list = Vec::new();
             for i in 0..1 + self.random.below(3) {
                 list.push(self.aggregation(i, &mut request.filter));

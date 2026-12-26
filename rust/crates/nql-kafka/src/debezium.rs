@@ -1,5 +1,7 @@
 //! Debezium's change events: read as changes of a table's rows, and written.
 
+use std::collections::HashSet;
+
 use nql::package::prelude::*;
 use nql::package::{Result, RowChange};
 use nql::types::element::Kind;
@@ -106,8 +108,12 @@ impl Envelopes {
         Ok(match &*op {
             "c" | "r" => Event::Row(RowChange::Insert(after.ok_or_else(missing)?)),
             "u" => {
-                let after = complete(after.ok_or_else(missing)?, before.as_ref());
-                Event::Row(RowChange::Update { before, after })
+                let (after, unchanged) = complete(after.ok_or_else(missing)?, before.as_ref());
+                Event::Row(RowChange::Update {
+                    before,
+                    after,
+                    unchanged,
+                })
             }
             "d" => {
                 let old = match before {
@@ -119,6 +125,54 @@ impl Envelopes {
             "t" => Event::Clear,
             "m" => Event::Nothing,
             other => return Err(PackageError::new(format!("{at}: an unknown op '{other}'"))),
+        })
+    }
+
+    /// The key of a row.
+    pub fn key_of(&self, row: &Value) -> Id {
+        let Value::Struct(fields) = row else {
+            unreachable!("an event's row is a struct");
+        };
+        let values: Vec<&Value> = self.places.iter().map(|&at| &fields[at]).collect();
+        Id::of(&values)
+    }
+
+    /// The change as it is for a table that holds the rows of the keys `seen`.
+    /// Events come twice after a restart of the source, and a compacted topic
+    /// keeps only a row's last: a row that is there is updated, one that is not
+    /// is inserted, and one that is gone is not removed again.
+    pub fn fit(&self, change: RowChange, seen: &mut HashSet<Id>) -> Option<RowChange> {
+        Some(match change {
+            RowChange::Insert(row) => match seen.insert(self.key_of(&row)) {
+                true => RowChange::Insert(row),
+                false => RowChange::Update {
+                    before: None,
+                    after: row,
+                    unchanged: Vec::new(),
+                },
+            },
+            RowChange::Update {
+                before,
+                after,
+                unchanged,
+            } => {
+                let old = before.as_ref().map(|row| self.key_of(row));
+                let there = old.as_ref().is_some_and(|key| seen.remove(key));
+                let there = !seen.insert(self.key_of(&after)) || there;
+                match there {
+                    true => RowChange::Update {
+                        before: before.filter(|_| old.is_some()),
+                        after,
+                        unchanged,
+                    },
+                    false => RowChange::Insert(after),
+                }
+            }
+            RowChange::Delete(row) => {
+                return seen
+                    .remove(&self.key_of(&row))
+                    .then_some(RowChange::Delete(row))
+            }
         })
     }
 
@@ -141,21 +195,27 @@ impl Envelopes {
     }
 }
 
-/// `after` with what was not sent taken from `before`.
-fn complete(after: Value, before: Option<&Value>) -> Value {
+/// `after` with what was not sent taken from `before`, and the places of the
+/// fields that `before` does not say either: they are as they were.
+fn complete(after: Value, before: Option<&Value>) -> (Value, Vec<usize>) {
     let Value::Struct(mut fields) = after else {
-        return after;
+        return (after, Vec::new());
     };
+    let unavailable = |v: &Value| matches!(v, Value::Text(text) if &**text == UNAVAILABLE);
+    let mut unchanged = Vec::new();
     for (place, value) in fields.iter_mut().enumerate() {
-        if !matches!(value, Value::Text(text) if &**text == UNAVAILABLE) {
+        if !unavailable(value) {
             continue;
         }
         *value = match before {
-            Some(Value::Struct(old)) if old[place] != *value => old[place].clone(),
-            _ => Value::Error("not sent by the source".into()),
+            Some(Value::Struct(old)) if !unavailable(&old[place]) => old[place].clone(),
+            _ => {
+                unchanged.push(place);
+                Value::Null
+            }
         };
     }
-    Value::Struct(fields)
+    (Value::Struct(fields), unchanged)
 }
 
 /// The names of the fields of a record key that is a JSON object.

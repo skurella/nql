@@ -18,6 +18,7 @@ nql = { path = "../nql" }
 nql-arrow = { path = "../nql-arrow" }
 nql-changes = { path = "../nql-changes" }
 nql-csv = { path = "../nql-csv" }
+nql-fs = { path = "../nql-fs" }
 nql-git = { path = "../nql-git" }
 nql-json = { path = "../nql-json" }
 nql-kafka = { path = "../nql-kafka", optional = true }

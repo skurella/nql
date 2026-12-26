@@ -38,30 +38,37 @@ pub struct Rewritten {
 }
 
 /// A plan being rewritten: the new one so far.
-struct Rewrite {
-    plan: Plan,
+pub(super) struct Rewrite {
+    pub(super) plan: Plan,
     from: Vec<NodeId>,
+    /// The field reads `lifted_out` makes, each once.
+    pub(super) fields: HashMap<(NodeId, String), NodeId>,
     equalities: HashMap<NodeId, Vec<NodeId>>,
 }
 
 impl Rewrite {
     /// Adds a node that stands for the node `from` of the plan given.
-    fn add(&mut self, kind: NodeKind, output_type: NqlType, from: NodeId) -> NodeId {
+    pub(super) fn add(&mut self, kind: NodeKind, output_type: NqlType, from: NodeId) -> NodeId {
         let id = self.plan.add(kind, output_type);
         self.from.push(from);
         id
     }
 
     /// As `add`, standing for what the node `of` of the new plan stands for.
-    fn add_like(&mut self, kind: NodeKind, output_type: NqlType, of: NodeId) -> NodeId {
-        let from = self.from[of.index()];
+    pub(super) fn add_like(&mut self, kind: NodeKind, output_type: NqlType, of: NodeId) -> NodeId {
+        let from = self.origin(of);
         self.add(kind, output_type, from)
+    }
+
+    /// The node of the plan given that `node` of the new one stands for.
+    pub(super) fn origin(&self, node: NodeId) -> NodeId {
+        self.from[node.index()]
     }
 }
 
 /// Copies `plan`, node by node, letting `replace` give another node for one
 /// that `root` needs.
-fn rewrite(
+pub(super) fn rewrite(
     plan: &Plan,
     root: NodeId,
     mut replace: impl FnMut(&mut Rewrite, &NodeKind, &NqlType, NodeId) -> Option<NodeId>,
@@ -73,9 +80,11 @@ fn rewrite(
     let mut new = Rewrite {
         plan: Plan::new(),
         from: Vec::new(),
+        fields: HashMap::new(),
         equalities: HashMap::new(),
     };
     let mut moved: Vec<NodeId> = Vec::with_capacity(plan.len());
+    // The decimals a literal was written with stay with it.
     for (index, node) in plan.nodes.iter().enumerate() {
         let id = NodeId(u32::try_from(index).expect("a plan's node"));
         let kind = map_children(&node.kind, &mut |child| moved[child.index()]);
@@ -84,6 +93,9 @@ fn rewrite(
             false => None,
         };
         let node = replaced.unwrap_or_else(|| new.add(kind, node.output_type.clone(), id));
+        if let Some(written) = plan.written.get(&id) {
+            new.plan.written.insert(node, *written);
+        }
         moved.push(node);
     }
     Rewritten {
@@ -267,7 +279,7 @@ fn match_filter(
     // The conjuncts that pair a key of the target's rows with one of the
     // donor's, and the rest.
     let mut conjuncts = Vec::new();
-    super::split_and(&new.plan, predicate, &mut conjuncts);
+    all_conjuncts(&new.plan, predicate, &mut conjuncts);
     let mut equalities = Vec::new();
     let mut rest = Vec::new();
     for conjunct in conjuncts {
@@ -278,8 +290,12 @@ fn match_filter(
     }
 
     // A match gives the list the error of a key even where another conjunct is
-    // false. So beside other conjuncts, a key that can fail is left to them.
-    if !rest.is_empty() {
+    // false, and none where another is null. So beside other conjuncts, or a
+    // key that may be null, a key that can fail is left to them.
+    let unknown = equalities
+        .iter()
+        .any(|equality| element_of(new.plan.ty(equality.conjunct)).optional);
+    if !rest.is_empty() || (unknown && equalities.len() > 1) {
         equalities.retain(|equality| {
             let keys = [equality.target, equality.donor];
             let safe = keys.iter().all(|&key| cannot_fail(&new.plan, key));
@@ -336,7 +352,13 @@ fn match_filter(
             signature: signature.clone(),
             arguments: vec![kept, next],
         };
-        let ty = new.plan.ty(kept).clone();
+        // Null where an operand may be.
+        let optional = [kept, next]
+            .iter()
+            .any(|&node| element_of(new.plan.ty(node)).optional);
+        let cardinality = cardinality_of(new.plan.ty(kept));
+        let element = NqlType::new(element_kind(new.plan.ty(kept)).clone(), optional);
+        let ty = wrap(element, &cardinality);
         kept = new.add_like(kind, ty, predicate);
     }
     let kind = NodeKind::Filter {
@@ -344,6 +366,23 @@ fn match_filter(
         predicate: kept,
     };
     Some(new.add(kind, output_type.clone(), filter))
+}
+
+/// The operands of the `and`s of `node`. Those of an operand that may be null
+/// too, unlike what a reader is given (`split_and`): a row is kept only where
+/// each is true, and what is left is evaluated on the matched rows alone.
+fn all_conjuncts(plan: &Plan, node: NodeId, conjuncts: &mut Vec<NodeId>) {
+    match plan.kind(node) {
+        NodeKind::Function {
+            signature,
+            arguments,
+        } if signature.function.name == "and" => {
+            for &argument in arguments {
+                all_conjuncts(plan, argument, conjuncts);
+            }
+        }
+        _ => conjuncts.push(node),
+    }
 }
 
 /// Whether `node` has one value per row filtered, or a list per such row.
@@ -423,7 +462,7 @@ fn literal(plan: &Plan, node: NodeId) -> Option<&Value> {
     }
 }
 
-fn is_constant(plan: &Plan, node: NodeId) -> bool {
+pub(super) fn is_constant(plan: &Plan, node: NodeId) -> bool {
     match plan.kind(node) {
         NodeKind::Literal { .. } => true,
         NodeKind::Lift { producer, .. } => is_constant(plan, *producer),
@@ -553,6 +592,9 @@ fn rebuildable(plan: &Plan, lifted: &Lifted, node: NodeId) -> bool {
     if node == lifted.input || !is_row(plan, lifted, node) {
         return true;
     }
+    if let Some(producer) = of_target(plan, lifted, node) {
+        return lowerable(plan, lifted, producer);
+    }
     let again = |child: NodeId| rebuildable(plan, lifted, child);
     // The child that gives `node` its rows must be rebuilt with it.
     let gives = |child: NodeId| is_row(plan, lifted, child) && again(child);
@@ -597,6 +639,11 @@ fn rebuild(
     if !is_row(&new.plan, lifted, node) {
         return node;
     }
+    if let Some(producer) = of_target(&new.plan, lifted, node) {
+        let done = lower(new, lifted, producer, rebuilt[&lifted.input], rebuilt);
+        rebuilt.insert(node, done);
+        return done;
+    }
     let mut kind = new.plan.kind(node).clone();
     match &mut kind {
         NodeKind::Lift {
@@ -619,6 +666,130 @@ fn rebuild(
     let ty = wrap(element_of(new.plan.ty(node)).clone(), &cardinality);
     let done = new.add_like(kind, ty, node);
     rebuilt.insert(node, done);
+    done
+}
+
+/// The value of the target's rows that `node` lifts as they are, where it
+/// does.
+fn of_target(plan: &Plan, lifted: &Lifted, node: NodeId) -> Option<NodeId> {
+    let NodeKind::Lift {
+        producer,
+        zip_depth,
+        depth,
+        ..
+    } = *plan.kind(node)
+    else {
+        return None;
+    };
+    if (zip_depth, depth) != (lifted.zip_depth, lifted.depth) {
+        return None;
+    }
+    let own = lifted.zip_depth + 1;
+    let target = cardinality_of(plan.ty(lifted.target));
+    let cardinality = cardinality_of(plan.ty(producer));
+    let rows = cardinality.len() >= own && same_cardinality(&cardinality[..own], &target[..own]);
+    rows.then_some(producer)
+}
+
+/// Whether `node` is computed from the target's rows.
+fn reads_target(plan: &Plan, lifted: &Lifted, node: NodeId) -> bool {
+    post_order(plan, node).contains(&lifted.target)
+}
+
+/// Whether `node`, a value of the target's rows, can be computed over the
+/// matched rows.
+fn lowerable(plan: &Plan, lifted: &Lifted, node: NodeId) -> bool {
+    if node == lifted.target || is_constant(plan, node) {
+        return true;
+    }
+    let again = |child: NodeId| lowerable(plan, lifted, child);
+    match plan.kind(node) {
+        // A value from outside the rows is lifted over the matched ones.
+        NodeKind::Lift {
+            producer, donor, ..
+        } => again(*donor) && (!reads_target(plan, lifted, *producer) || again(*producer)),
+        NodeKind::FieldAccess { .. }
+        | NodeKind::Function { .. }
+        | NodeKind::Cast { .. }
+        | NodeKind::Coalesce { .. }
+        | NodeKind::HasValue { .. }
+        | NodeKind::Struct { .. }
+        | NodeKind::Projection { .. }
+        | NodeKind::Filter { .. }
+        | NodeKind::Flatten { .. }
+        | NodeKind::Aggregate { .. } => slots(plan.kind(node)).iter().all(|s| again(s.child)),
+        _ => false,
+    }
+}
+
+/// `node`, a value of the target's rows, over the rows of `matched`.
+fn lower(
+    new: &mut Rewrite,
+    lifted: &Lifted,
+    node: NodeId,
+    matched: NodeId,
+    lowered: &mut HashMap<NodeId, NodeId>,
+) -> NodeId {
+    if node == lifted.target {
+        return matched;
+    }
+    if let Some(&done) = lowered.get(&node) {
+        return done;
+    }
+    // The matched rows are at the context's axes, then their own.
+    let own = lifted.zip_depth + 1;
+    let by = lifted.depth - lifted.zip_depth;
+    let mut cardinality = cardinality_of(new.plan.ty(matched));
+    cardinality.truncate(lifted.depth + 1);
+    cardinality.extend(cardinality_of(new.plan.ty(node)).split_off(own));
+    let ty = wrap(element_of(new.plan.ty(node)).clone(), &cardinality);
+
+    // A constant is lifted over them.
+    if is_constant(&new.plan, node) {
+        let mut value = node;
+        while let NodeKind::Lift { producer, .. } = *new.plan.kind(value) {
+            value = producer;
+        }
+        if list_depth(new.plan.ty(value)) == 0 {
+            let kind = NodeKind::Lift {
+                producer: value,
+                donor: matched,
+                zip_depth: 0,
+                depth: cardinality.len(),
+            };
+            let done = new.add_like(kind, ty, node);
+            lowered.insert(node, done);
+            return done;
+        }
+    }
+
+    let mut kind = new.plan.kind(node).clone();
+    match &mut kind {
+        NodeKind::Lift {
+            producer,
+            donor,
+            zip_depth,
+            depth,
+        } => {
+            // A value of the rows stays paired with them.
+            if *zip_depth >= own && reads_target(&new.plan, lifted, *producer) {
+                *producer = lower(new, lifted, *producer, matched, lowered);
+                *zip_depth += by;
+            }
+            *donor = lower(new, lifted, *donor, matched, lowered);
+            *depth += by;
+        }
+        _ => {
+            kind = map_children(&kind, &mut |child| {
+                lower(new, lifted, child, matched, lowered)
+            });
+            if let NodeKind::Cast { depth, .. } | NodeKind::Projection { depth, .. } = &mut kind {
+                *depth += by;
+            }
+        }
+    }
+    let done = new.add_like(kind, ty, node);
+    lowered.insert(node, done);
     done
 }
 

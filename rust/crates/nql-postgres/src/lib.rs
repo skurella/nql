@@ -2,7 +2,9 @@
 //! `postgres` crate. Connections are not encrypted.
 
 mod decode;
+mod log;
 mod read;
+mod replica;
 mod types;
 mod write;
 
@@ -22,6 +24,8 @@ struct OpenOptions {
     location: Option<String>,
     url: Option<String>,
     schema: Option<String>,
+    slot: Option<String>,
+    publication: Option<String>,
 }
 
 fn url(location: Option<String>, url: Option<String>) -> Result<String> {
@@ -43,9 +47,40 @@ fn message(error: postgres::Error) -> String {
 }
 
 fn connect(url: &str) -> Result<postgres::Client> {
-    // The url may hold a password, so no message repeats it.
-    postgres::Client::connect(url, postgres::NoTls)
-        .map_err(|e| PackageError(format!("connecting to Postgres: {}", message(e))))
+    // The url may hold a password, so no message repeats it, and none of what
+    // could not be read in it.
+    let config: postgres::Config = url.parse().map_err(|_| {
+        PackageError::new("connecting to Postgres: the url or connection string cannot be read")
+    })?;
+    config.connect(postgres::NoTls).map_err(|error| {
+        let place = place(&config);
+        PackageError(format!(
+            "connecting to Postgres {place}: {}",
+            message(error)
+        ))
+    })
+}
+
+/// The database and the server `config` names.
+fn place(config: &postgres::Config) -> String {
+    let name = config
+        .get_dbname()
+        .or(config.get_user())
+        .unwrap_or_default();
+    let ports = config.get_ports();
+    let hosts: Vec<String> = config
+        .get_hosts()
+        .iter()
+        .enumerate()
+        .map(|(i, host)| {
+            let port = ports.get(i).or(ports.first()).copied().unwrap_or(5432);
+            match host {
+                postgres::config::Host::Tcp(host) => format!("{host}:{port}"),
+                postgres::config::Host::Unix(path) => format!("{}:{port}", path.display()),
+            }
+        })
+        .collect();
+    format!("database '{name}' on {}", hosts.join(", "))
 }
 
 impl Package for Postgres {
@@ -55,8 +90,18 @@ impl Package for Postgres {
             .option("location", "postgres://user@host:port/database")
             .option("url", "the same, or `host=… user=… dbname=…`")
             .option("schema", "the schema (public)")
+            .option(
+                "slot",
+                "following: a permanent replication slot, to restart from",
+            )
+            .option("publication", "following: the publication (nql)")
             .option("table", "writing: the table")
             .option("mode", "writing: create (the default), append or replace")
+            .option("key", "keeping: the columns of a unique index")
+            .option(
+                "replace",
+                "keeping: drop a table that is not nq's or has other columns",
+            )
             .writes()
     }
 
@@ -72,10 +117,18 @@ impl Package for Postgres {
         let options: OpenOptions = options.parse()?;
         let url = url(options.location, options.url)?;
         let schema = options.schema.as_deref().unwrap_or("public");
-        read::open(&url, schema)
+        let following = read::Following {
+            slot: options.slot,
+            publication: options.publication,
+        };
+        read::open(&url, schema, following)
     }
 
     fn create(&self, options: Options) -> Result<Box<dyn Writer>> {
         write::create(options)
+    }
+
+    fn keep(&self, options: Options) -> Result<Box<dyn Replica>> {
+        replica::keep(options)
     }
 }

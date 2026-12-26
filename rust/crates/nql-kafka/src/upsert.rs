@@ -63,10 +63,14 @@ impl TopicReplica {
         let mut old = contents(&self.cluster, &self.topic)?;
         for (key, row) in self.index(value)? {
             let held = old.remove(&key);
-            let same = self.format == Format::Json && {
-                let row = to_json(&self.open().row, &row, Style::Compact);
-                held.as_deref() == Some(row.as_bytes())
-            };
+            let json = to_json(&self.open().row, &row, Style::Compact);
+            let same = held.is_some_and(|held| match self.format {
+                Format::Debezium => {
+                    let after = format!("\"after\":{json},\"op\":");
+                    String::from_utf8_lossy(&held).contains(&after)
+                }
+                _ => held == json.as_bytes(),
+            });
             if !same {
                 self.record(Some(&key), None, Some(&row), true)?;
             }
@@ -85,9 +89,10 @@ impl TopicReplica {
         let Mode::Upsert(upsert) = &mut open.mode else {
             unreachable!("asked in this mode");
         };
-        let old = upsert.value.take().ok_or_else(|| {
-            PackageError::new("kafka: the rows are not held: 'resume' was not called")
-        })?;
+        let old = upsert
+            .value
+            .take()
+            .ok_or_else(|| PackageError::new("kafka: a change before the value"))?;
         let new = apply(&old, change).map_err(|e| PackageError::new(e.to_string()))?;
         let entries = match change {
             Change::List(list) if open.list => list.entries(),

@@ -140,10 +140,6 @@ impl Package for Kafka {
             )
             .option("name", "keeping: what names the replica; default nq.TOPIC")
             .option("partitions", "writing: of a topic that is made; default 1")
-            .option(
-                "atomic",
-                "writing: false sends each record as it comes, not all in one transaction",
-            )
             .writes()
     }
 

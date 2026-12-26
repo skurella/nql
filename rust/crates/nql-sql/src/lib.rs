@@ -8,12 +8,16 @@
 mod json;
 mod query;
 mod reader;
+mod replica;
 mod schema;
 mod write;
 
-pub use json::json_text;
+pub use json::{json_text, json_value};
 pub use query::{Dialect, Parameter, Statement};
 pub use reader::{database, Connection, Rows};
+pub use replica::{
+    fenced, Found, Kept, KeptTable, Row, Store, TableReplica, Update, Writes, ID, POSITIONS,
+};
 pub use schema::{link_names, Column, ForeignKey, LinkName, Schema, SqlColumn, SqlKind, Table};
 pub use write::{Mode, ResultShape};
 

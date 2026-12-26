@@ -20,7 +20,6 @@ pub(crate) struct WriteOptions {
     format: Option<Format>,
     key: Option<Fields>,
     partitions: Option<i32>,
-    atomic: Option<bool>,
     #[serde(flatten)]
     unknown: BTreeMap<String, serde_json::Value>,
 }
@@ -78,7 +77,6 @@ pub(crate) struct TopicWriter {
     topic: String,
     key: Option<Vec<String>>,
     partitions: i32,
-    atomic: bool,
     open: Option<Open>,
 }
 
@@ -106,7 +104,6 @@ impl TopicWriter {
             topic,
             key: options.key.map(Fields::names),
             partitions: options.partitions.unwrap_or(1),
-            atomic: options.atomic.unwrap_or(true),
             open: None,
         })
     }
@@ -124,7 +121,7 @@ impl Writer for TopicWriter {
         self.cluster
             .ensure_topic(&self.topic, self.partitions, false)?;
         let id = format!("nq-write.{}.{}", std::process::id(), unique());
-        let sender = Sender::new(&self.cluster, self.atomic.then_some(id.as_str()))?;
+        let sender = Sender::new(&self.cluster, Some(id.as_str()))?;
         sender.begin()?;
         self.open = Some(Open {
             sender,

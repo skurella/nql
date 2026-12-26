@@ -61,15 +61,21 @@ pub fn reply(error: &Error, query: &str) -> ErrorReply {
 
 type Batch = Result<Vec<Value>, ErrorReply>;
 
-/// Gives each batch of `prepared` to `take` until it says to stop.
-pub fn each_batch(prepared: &Prepared, run: &Run, mut take: impl FnMut(Batch) -> bool) {
+/// Gives each batch of `prepared`, the plan of `query`, to `take` until it
+/// says to stop.
+pub fn each_batch(
+    prepared: &Prepared,
+    query: &str,
+    run: &Run,
+    mut take: impl FnMut(Batch) -> bool,
+) {
     let mut batches = prepared.batches_in(run.clone());
     loop {
         let batch = match guard(|| batches.next()) {
             Ok(None) => return,
             // A cancelled run fails in many ways; it is one to the client.
             Ok(Some(Err(_))) if run.is_cancelled() => Err(ErrorReply::cancelled()),
-            Ok(Some(batch)) => batch.map_err(|error| reply(&error, "")),
+            Ok(Some(batch)) => batch.map_err(|error| reply(&error, query)),
             Err(panic) => Err(panic),
         };
         let failed = batch.is_err();
@@ -89,12 +95,16 @@ pub struct Cursor {
 }
 
 impl Cursor {
-    pub fn start(prepared: Arc<Prepared>, run: Run) -> Result<Cursor, ErrorReply> {
+    pub fn start(prepared: Arc<Prepared>, query: Arc<str>, run: Run) -> Result<Cursor, ErrorReply> {
         let (sender, receiver) = sync_channel(0);
         let in_run = run.clone();
         thread::Builder::new()
             .stack_size(STACK_BYTES)
-            .spawn(move || each_batch(&prepared, &in_run, |batch| sender.send(batch).is_ok()))
+            .spawn(move || {
+                each_batch(&prepared, &query, &in_run, |batch| {
+                    sender.send(batch).is_ok()
+                })
+            })
             .map_err(|error| ErrorReply::new("53000", error.to_string()))?;
         Ok(Cursor {
             batches: receiver,

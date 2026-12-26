@@ -64,6 +64,17 @@ fn text_functions() {
 }
 
 #[test]
+fn float_sums_are_exact() {
+    check(&[
+        ("sum([1e16, 1.0, -1e16])", "1.0"),
+        ("avg([1e16, 1.0, -1e16])", "0.3333333333333333"),
+        ("sum([0.1, 0.2, 0.3])", "0.6"),
+        ("sum([1e16, 1.0, -1e16].(it))", "1.0"),
+        ("[[1e16, 1.0, -1e16], [0.5]].(sum(it))", "[1.0,0.5]"),
+    ]);
+}
+
+#[test]
 fn number_functions() {
     check(&[
         ("abs(xs - 2)", "[1,1,0,1]"),
@@ -74,6 +85,73 @@ fn number_functions() {
         ("round(1234, -2)", "1200"),
         ("round(floats, 1)", "[NaN,2.5,-2.5,Infinity]"),
         ("round(marks)", "[null,8,2,null]"),
+    ]);
+}
+
+#[test]
+fn windows_and_periods() {
+    check(&[
+        (
+            r#"truncate(created, "15 minutes")"#,
+            r#""2026-03-05T10:15:00Z""#,
+        ),
+        (
+            r#"truncate(created, "2 weeks")"#,
+            r#""2026-02-23T00:00:00Z""#,
+        ),
+        (r#"truncate(date(created), "3 months")"#, r#""2026-01-01""#),
+        (
+            r#"truncate(created, "0 hours")"#,
+            "annotation error: function 'truncate': \"0 hours\" is no length of time: the \
+             number must be at least 1",
+        ),
+        (r#"add(created, "30 minutes")"#, r#""2026-03-05T10:50:30Z""#),
+        (r#"add(created, "-1 day")"#, r#""2026-03-04T10:20:30Z""#),
+        (
+            r#"add(created, "1 month")"#,
+            "annotation error: function 'add': \"1 month\" has no fixed length: one of \
+             seconds, minutes, hours, days or weeks",
+        ),
+        (
+            r#"windows(created, "1 hour", "15 minutes")"#,
+            r#"["2026-03-05T09:30:00Z","2026-03-05T09:45:00Z","2026-03-05T10:00:00Z","2026-03-05T10:15:00Z"]"#,
+        ),
+        (
+            r#"windows(created, "5 minutes", "5 minutes")"#,
+            r#"["2026-03-05T10:20:00Z"]"#,
+        ),
+        // Windows shorter than their step leave gaps.
+        (r#"windows(created, "1 second", "1 hour")"#, "[]"),
+        (
+            r#"windows(date(created), "2 days", "1 day")"#,
+            r#"["2026-03-04","2026-03-05"]"#,
+        ),
+        (
+            r#"windows(date(created), "1 day", "1 hour")"#,
+            "execution error: the windows of a date start on whole days",
+        ),
+        (
+            r#"windows(created, "1 month", "1 day")"#,
+            "annotation error: function 'windows': windows of months start every so many months",
+        ),
+        (
+            r#"windows(created, "1 parsec", "1 day")"#,
+            "annotation error: function 'windows': unknown unit \"1 parsec\": one of year, \
+             quarter, month, week, day, hour, minute, second, alone or after a number, as \
+             \"5 minutes\"",
+        ),
+        (
+            r#"windows(created, "1 year", "1 second")"#,
+            "annotation error: function 'windows': windows of months start every so many months",
+        ),
+        (
+            r#"windows(created, "3 hours", "1 second")"#,
+            "execution error: more than 10000 windows hold a time",
+        ),
+        (
+            r#"customers.(orders.(count(windows(created, "2 months", "1 month"))))"#,
+            "[[2,2,2],[],[2]]",
+        ),
     ]);
 }
 
@@ -100,9 +178,10 @@ fn time_functions() {
             "[[2026,2025,2026],[],[2024]]",
         ),
         (
-            r#"truncate(created, "hours")"#,
-            "annotation error: function 'truncate': unknown unit \"hours\": one of year, \
-             quarter, month, week, day, hour, minute, second",
+            r#"truncate(created, "fortnight")"#,
+            "annotation error: function 'truncate': unknown unit \"fortnight\": one of year, \
+             quarter, month, week, day, hour, minute, second, alone or after a number, as \
+             \"5 minutes\"",
         ),
         (
             "add_seconds(date(created), 90)",

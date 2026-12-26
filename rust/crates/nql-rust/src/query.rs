@@ -118,6 +118,7 @@ fn refusal(prepared: &Prepared, text: &str, mismatch: Mismatch) -> Error {
         source: Some(text.to_string()),
         names: Box::default(),
         note: None,
+        also: None,
     })
 }
 

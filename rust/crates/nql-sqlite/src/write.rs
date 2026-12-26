@@ -6,6 +6,7 @@ use nql::package::prelude::*;
 use nql::types::decimal::Decimal;
 use nql::types::domain::text_form;
 use nql::types::element::Kind;
+use nql::types::time::Timestamp;
 use nql_sql::{json_text, quote, Mode, ResultShape};
 use rusqlite::params_from_iter;
 use rusqlite::types::Value as SqlValue;
@@ -60,11 +61,11 @@ impl SqliteWriter {
 
 /// The declared type of a column. Decimals and integers beyond 64 bits are
 /// NUMERIC, and a value SQLite cannot hold exactly is refused.
-fn declared(ty: &NqlType) -> &'static str {
+fn declared(ty: &NqlType) -> String {
     let Kind::Primitive(p) = &ty.kind else {
-        return "TEXT";
+        return "JSON".to_string();
     };
-    match p.domain() {
+    let name = match p.domain() {
         Domain::Bool => "BOOLEAN",
         Domain::Integer { min, max } => {
             let narrow = *min >= i64::MIN.into() && *max <= i64::MAX.into();
@@ -74,20 +75,26 @@ fn declared(ty: &NqlType) -> &'static str {
                 "NUMERIC"
             }
         }
+        Domain::Decimal {
+            precision: Some(p),
+            scale: Some(s),
+        } => return format!("NUMERIC({p},{s})"),
+        // `sqlite.numeric(p,s)`, whose domain is any decimal.
+        Domain::Decimal { .. } if p.name().starts_with("numeric(") => {
+            return p.name().to_ascii_uppercase()
+        }
         Domain::Decimal { .. } => "NUMERIC",
         Domain::Float { .. } => "REAL",
         Domain::Bytes { .. } => "BLOB",
         Domain::Date => "DATE",
         Domain::Timestamp { .. } => "DATETIME",
-        Domain::Text { .. }
-        | Domain::OneOf(_)
-        | Domain::Opaque(_)
-        | Domain::Dynamic
-        | Domain::Type => "TEXT",
-    }
+        Domain::Dynamic => "JSON",
+        Domain::Text { .. } | Domain::OneOf(_) | Domain::Opaque(_) | Domain::Type => "TEXT",
+    };
+    name.to_string()
 }
 
-fn cell(value: Value, ty: &NqlType) -> std::result::Result<SqlValue, String> {
+pub(crate) fn cell(value: Value, ty: &NqlType) -> std::result::Result<SqlValue, String> {
     if value == Value::Null {
         return Ok(SqlValue::Null);
     }
@@ -113,11 +120,32 @@ fn cell(value: Value, ty: &NqlType) -> std::result::Result<SqlValue, String> {
         },
         Value::Text(text) => SqlValue::Text(text.to_string()),
         Value::Bytes(bytes) => SqlValue::Blob(bytes.to_vec()),
+        // SQLite's date functions, and the reader, have four digits of a year.
+        Value::Date(days) if !(0..=9999).contains(&Timestamp::from_date(days).year()) => {
+            return Err("SQLite has dates of the years 0000 to 9999".to_string())
+        }
+        Value::Timestamp(t) if !(0..=9999).contains(&t.year()) => {
+            return Err("SQLite has dates of the years 0000 to 9999".to_string())
+        }
         value @ (Value::Date(_) | Value::Timestamp(_) | Value::Type(_)) => {
             SqlValue::Text(text_form(&value, domain))
         }
         other => return Err(format!("{other:?} is not a scalar")),
     })
+}
+
+/// The definition of a column of a result.
+pub(crate) fn column(name: &str, ty: &NqlType) -> String {
+    let dynamic = ty
+        .kind
+        .as_primitive()
+        .is_some_and(|p| *p.domain() == Domain::Dynamic);
+    let null = if ty.optional || dynamic {
+        ""
+    } else {
+        " NOT NULL"
+    };
+    format!("{} {}{null}", quote(name), declared(ty))
 }
 
 impl Writer for SqliteWriter {
@@ -129,18 +157,7 @@ impl Writer for SqliteWriter {
         let columns: Vec<String> = shape
             .columns
             .iter()
-            .map(|(name, ty)| {
-                let dynamic = ty
-                    .kind
-                    .as_primitive()
-                    .is_some_and(|p| *p.domain() == Domain::Dynamic);
-                let null = if ty.optional || dynamic {
-                    ""
-                } else {
-                    " NOT NULL"
-                };
-                format!("{} {}{null}", quote(name), declared(ty))
-            })
+            .map(|(name, ty)| column(name, ty))
             .collect();
         let columns = columns.join(", ");
         let setup = match self.mode {

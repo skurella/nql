@@ -5,7 +5,7 @@ use std::sync::{Arc, Weak};
 use nql::package::prelude::*;
 use nql::package::BATCH_ROWS;
 
-use crate::query::{compile, Dialect, Statement};
+use crate::query::{compile, located, Dialect, Statement};
 use crate::schema::{link_names, Schema, Table};
 
 /// The rows of a statement as they arrive, some at a time.
@@ -19,6 +19,11 @@ pub trait Connection: Send + Sync {
     /// `statement.columns[i]`. All fetches of one `run` see one snapshot where
     /// the database can give one. Stops when the run is cancelled.
     fn fetch(&self, statement: &Statement, run: &Run) -> Result<Vec<Vec<Value>>>;
+
+    /// Where the changes of `table`'s rows come from; None: they are read once.
+    fn feed(&self, _table: &Table) -> Option<Feed> {
+        None
+    }
 
     /// The rows of `fetch` in chunks of at most `BATCH_ROWS`, where the
     /// database can give them without holding them all. Other statements are
@@ -179,6 +184,14 @@ impl Reader for TableReader {
         compile(&self.table, request, self.dialect).map_or(Accept::No, |query| query.accept())
     }
 
+    fn feed(&self) -> Option<Feed> {
+        let connection = match &self.connection {
+            Held::Owned(connection) => connection.clone(),
+            Held::Referred(connection) => connection.upgrade()?,
+        };
+        connection.feed(&self.table)
+    }
+
     fn describe(&self, request: &Request) -> String {
         match compile(&self.table, request, self.dialect) {
             Some(query) => query.describe(),
@@ -187,29 +200,33 @@ impl Reader for TableReader {
     }
 }
 
-/// The batches of rows that arrive: each row the struct of `shape`, which says
-/// which fields were selected. Ends after an error.
-fn streamed(mut rows: Rows, shape: Vec<bool>, run: Run, doing: String) -> Batches {
-    let mut ended = false;
+/// The batches of rows that arrive: each row the struct of `shape`, which names
+/// the fields that were selected. Ends after an error.
+fn streamed(rows: Rows, shape: Vec<Option<String>>, run: Run, doing: String) -> Batches {
+    // Dropped at the end, which lets go of the database's locks.
+    let mut rows = Some(rows);
     Batches::new(std::iter::from_fn(move || {
-        if ended {
+        let chunk = match &mut rows {
+            None => return None,
+            Some(_) if run.is_cancelled() => Err(PackageError::cancelled()),
+            Some(rows) => match rows.next() {
+                Some(Err(error)) if error != PackageError::cancelled() => Err(error.while_(&doing)),
+                Some(chunk) => chunk,
+                None => Ok(Vec::new()),
+            },
+        };
+        if !matches!(&chunk, Ok(chunk) if !chunk.is_empty()) {
+            rows = None;
+        }
+        if matches!(&chunk, Ok(chunk) if chunk.is_empty()) {
             return None;
         }
-        let chunk = if run.is_cancelled() {
-            Err(PackageError::cancelled())
-        } else {
-            match rows.next()? {
-                Err(error) if error != PackageError::cancelled() => Err(error.while_(&doing)),
-                chunk => chunk,
-            }
-        };
-        ended = chunk.is_err();
         Some(chunk.map(|chunk| {
             let structs = chunk.into_iter().map(|row| {
                 let mut values = row.into_iter();
-                let fields = shape.iter().map(|&selected| match selected {
-                    true => values.next().expect("a column"),
-                    false => Value::Null,
+                let fields = shape.iter().map(|selected| match selected {
+                    Some(place) => located(values.next().expect("a column"), &|| place.clone()),
+                    None => Value::Null,
                 });
                 Value::Struct(fields.collect())
             });

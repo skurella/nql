@@ -1,11 +1,13 @@
-//! A value as JSON text, for the columns the writers hold nested values in.
+//! JSON in and out: the columns that hold `dynamic` and nested values.
 
 use std::fmt::Write;
+use std::sync::Arc;
 
+use nql::types::decimal::Decimal;
 use nql::types::domain::{text_form, Domain};
 use nql::types::element::Kind;
 use nql::types::ty::NqlType;
-use nql::types::value::Value;
+use nql::types::value::{Object, Value};
 
 /// `value`, of `ty`, as JSON. Decimals keep their digits. What JSON has no
 /// form for (NaN, dates, bytes) is a string. An error value anywhere in it is
@@ -14,6 +16,33 @@ pub fn json_text(value: &Value, ty: &NqlType) -> Result<String, String> {
     let mut out = String::new();
     write_value(&mut out, value, Some(ty))?;
     Ok(out)
+}
+
+/// The value of JSON text, as a `dynamic` one: numbers beyond 64 bits are
+/// decimals, and an object keeps the order of its keys.
+pub fn json_value(text: &[u8]) -> Result<Value, String> {
+    let value = serde_json::from_slice(text).map_err(|e| e.to_string())?;
+    Ok(dynamic(value))
+}
+
+fn dynamic(value: serde_json::Value) -> Value {
+    use serde_json::Value as Json;
+    match value {
+        Json::Null => Value::Null,
+        Json::Bool(b) => Value::Bool(b),
+        Json::Number(n) => match (n.as_i64(), n.as_u64(), n.as_f64()) {
+            (Some(n), _, _) => Value::Int(n),
+            (None, Some(n), _) => Value::Decimal(Decimal::from_i128(n.into())),
+            (None, None, Some(x)) => Value::Float(x),
+            _ => Value::Error(format!("the number {n}").into()),
+        },
+        Json::String(s) => Value::Text(s.into()),
+        Json::Array(items) => Value::List(items.into_iter().map(dynamic).collect()),
+        Json::Object(entries) => {
+            let pairs = entries.into_iter().map(|(k, v)| (k, dynamic(v)));
+            Value::Object(Arc::new(Object::from_pairs(pairs)))
+        }
+    }
 }
 
 fn string(out: &mut String, text: &str) {

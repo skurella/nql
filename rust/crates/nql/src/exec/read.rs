@@ -6,6 +6,7 @@ use std::sync::Arc;
 use super::{apply_per_row, Executor};
 use crate::error::ExecutionError;
 use crate::package::{Accept, Aggregation, Key, LinkDef, PackageError, Reader, Request, Source};
+use crate::plan::node::NodeId;
 use crate::types::element::Kind;
 use crate::types::ty::{list_depth, struct_element, NqlType};
 use crate::types::value::{format_literal, Value, ValueKey};
@@ -19,9 +20,11 @@ type Index = HashMap<Vec<ValueKey>, Vec<Value>>;
 pub(super) struct ReadCache {
     whole: HashMap<usize, (Arc<dyn Reader>, Value)>,
     indexes: HashMap<(usize, Vec<String>), Arc<Index>>,
+    /// The paired lists of lookups, by their node.
+    pub(super) lookups: HashMap<NodeId, Arc<super::lookup::Paired>>,
 }
 
-fn address(reader: &Arc<dyn Reader>) -> usize {
+pub(crate) fn address(reader: &Arc<dyn Reader>) -> usize {
     Arc::as_ptr(reader).cast::<u8>() as usize
 }
 
@@ -32,7 +35,7 @@ fn failed(error: PackageError) -> ExecutionError {
 impl Executor<'_> {
     /// The value of a scan: the source's rows as its type says, or what
     /// `request` asks of them.
-    pub(super) fn scan(&self, source: &Source, request: &Request) -> Result<Value, ExecutionError> {
+    pub(crate) fn scan(&self, source: &Source, request: &Request) -> Result<Value, ExecutionError> {
         if request.is_empty() {
             return self.read_whole(source);
         }
@@ -46,6 +49,9 @@ impl Executor<'_> {
 
     /// The source's whole value, read once per run.
     fn read_whole(&self, source: &Source) -> Result<Value, ExecutionError> {
+        if let Some(value) = self.overrides.get(&address(&source.reader)) {
+            return Ok(value.clone());
+        }
         if let Some(value) = source.reader.constant() {
             return Ok(value.clone());
         }
@@ -68,13 +74,21 @@ impl Executor<'_> {
     }
 
     /// The rows of each of `keys`, which are distinct and not empty.
-    fn read_rows(
+    pub(super) fn read_rows(
         &self,
         reader: &Arc<dyn Reader>,
         keys: &[Key],
         request: &Request,
     ) -> Result<Vec<Vec<Value>>, ExecutionError> {
         let mut rows = vec![Vec::new(); keys.len()];
+        // A link with no fields, whose rows are given, is them for each key.
+        if keys.iter().all(Vec::is_empty) {
+            match self.overrides.get(&address(reader)) {
+                Some(Value::List(given)) => return Ok(vec![given.clone(); keys.len()]),
+                Some(given) => return Ok(vec![vec![given.clone()]; keys.len()]),
+                None => {}
+            }
+        }
         for batch in reader.read(keys, request, &self.run).map_err(failed)? {
             if self.run.is_cancelled() {
                 return Err(ExecutionError("cancelled".to_string()));
@@ -218,7 +232,8 @@ impl Executor<'_> {
             by: link.to.clone(),
             ..Request::default()
         };
-        if link.reader.accept(&keys_alone) == Accept::Exactly {
+        let given = self.overrides.contains_key(&address(&link.reader));
+        if !given && link.reader.accept(&keys_alone) == Accept::Exactly {
             let mut by_key = request.clone();
             by_key.by = keys_alone.by;
             return self.read_rows(&link.reader, keys, &by_key);

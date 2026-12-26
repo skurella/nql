@@ -204,8 +204,8 @@ fn values_of_another_kind_are_errors_in_place() {
         request.filter.clear();
         request
     };
-    // Without the filter, the nullable operand is not known to be present.
-    assert_eq!(t.reader.accept(&whole("n")), Accept::No);
+    // Without the filter the sum is taken, and says that there was one.
+    assert_eq!(t.reader.accept(&whole("n")), Accept::Exactly);
 }
 
 #[test]
@@ -360,16 +360,10 @@ fn booleans_dates_and_datetimes() {
         Value::Error(message) => message.to_string(),
         other => panic!("{other:?}"),
     };
-    assert_eq!(message(2, 1), "a bool column holds the integer 2");
-    assert_eq!(
-        message(2, 2),
-        "a sqlite.date column holds the real 2460000.5"
-    );
-    assert_eq!(
-        message(2, 3),
-        "a sqlite.datetime column holds the integer 1700000000"
-    );
-    assert_eq!(message(3, 2), "a sqlite.date column holds the text 'soon'");
+    assert_eq!(message(2, 1), "t.b: 2 is not a bool");
+    assert_eq!(message(2, 2), "t.d: 2460000.5 is not a date");
+    assert_eq!(message(2, 3), "t.at: 1700000000 is not a datetime");
+    assert_eq!(message(3, 2), "t.d: 'soon' is not a date");
     assert!(message(3, 3).contains("'2024-02-30 10:00:00'"));
 }
 
@@ -424,4 +418,17 @@ fn rows_stream_from_a_thread() {
     }
     let written = session.prepare("t").unwrap().write_to(writer.as_mut());
     assert_eq!(written.unwrap().rows, 20_000);
+}
+
+#[test]
+fn rows_come_in_the_order_of_the_primary_key_by_code_point() {
+    let path = file(
+        "key_order",
+        "CREATE TABLE t (word text COLLATE NOCASE PRIMARY KEY);
+         INSERT INTO t VALUES ('b'), ('a'), ('B2'), ('ä'), ('Z');",
+    );
+    let rows = read(&table(&open(&path), "t")).unwrap();
+    let wanted = ["B2", "Z", "a", "b", "ä"].map(|w| row(vec![text(w)]));
+    assert_eq!(rows, wanted);
+    std::fs::remove_file(&path).unwrap();
 }

@@ -1,0 +1,282 @@
+//! The aggregates that follow their elements: `count`, `sum`, `avg`, `any`
+//! and `all` by an accumulator per row, `min` and `max` by the elements in
+//! order.
+
+use super::ordered::Failures;
+use super::{extend, way, At, Look, Rule, Updated, When};
+use crate::change::{Change, Entry, Held, Key, Step};
+use crate::maintain::tables::{path_key, Table};
+use crate::plan::functions::AggregateSignature;
+use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::stdlib::accumulator::Accumulator;
+use crate::types::order::Order;
+use crate::types::ty::element_kind;
+use crate::types::value::Value;
+
+/// Whether an aggregate has a rule here.
+pub(super) fn kept(signature: &AggregateSignature) -> bool {
+    Accumulator::new(signature).is_some() || extreme_order(signature).is_some()
+}
+
+/// The order `min` or `max` picks by, and whether it is `max`.
+fn extreme_order(signature: &AggregateSignature) -> Option<(Order, bool)> {
+    let greatest = match signature.declared_by.name() {
+        "min" => false,
+        "max" => true,
+        _ => return None,
+    };
+    let primitive = element_kind(&signature.element).as_primitive()?;
+    Some((Order::of(primitive.domain())?, greatest))
+}
+
+pub(super) fn rule(plan: &Plan, node: NodeId) -> Box<dyn Rule> {
+    let NodeKind::Aggregate { signature, operand } = plan.kind(node) else {
+        panic!("not an aggregate");
+    };
+    let depth = plan.context_depth(node);
+    let inputs = [*operand];
+    match extreme_order(signature) {
+        Some((order, greatest)) => Box::new(Extreme {
+            depth,
+            inputs,
+            order,
+            greatest,
+            ordered: Table::default(),
+            errors: Failures::default(),
+        }),
+        None => Box::new(Accumulated {
+            depth,
+            inputs,
+            empty: Accumulator::new(signature).expect("an aggregate with an accumulator"),
+            counts: signature.declared_by.name() == "count",
+            state: Table::default(),
+        }),
+    }
+}
+
+/// The element `id` of the operand's list at a row.
+fn element(input: NodeId, at: At, id: &Key, look: &Look, when: When) -> Value {
+    let path = extend(&way(at.row), &[Step::Id(id.clone())]);
+    look.get(input, &path, when).to_value()
+}
+
+/// What happened to the elements of the operand: each id with whether it was
+/// there and is, where its value or its place may differ.
+fn elements(change: Option<&Change>) -> impl Iterator<Item = (&Key, bool, bool)> {
+    let entries = match change {
+        Some(Change::List(list)) => list.entries(),
+        _ => &[],
+    };
+    entries.iter().map(|(id, entry)| match entry {
+        Entry::Insert { .. } => (id, false, true),
+        Entry::Remove => (id, true, false),
+        Entry::Update { .. } => (id, true, true),
+    })
+}
+
+struct Accumulated {
+    depth: usize,
+    inputs: [NodeId; 1],
+    empty: Accumulator,
+    /// `count` counts elements, whatever they are, without reading them.
+    counts: bool,
+    /// By the row's path.
+    state: Table<Accumulator>,
+}
+
+impl Rule for Accumulated {
+    fn depth(&self) -> usize {
+        self.depth
+    }
+
+    fn inputs(&self) -> &[NodeId] {
+        &self.inputs
+    }
+
+    fn rows_of(&self) -> &[usize] {
+        &[0]
+    }
+
+    fn skips_absent(&self) -> bool {
+        true
+    }
+
+    fn keeps(&self) -> bool {
+        true
+    }
+
+    fn memoized(&self) -> bool {
+        false
+    }
+
+    fn begin(&self) {
+        self.state.begin();
+    }
+
+    fn value(&self, at: At, _look: &Look, when: When) -> Held {
+        let state = self.state.get(when, &path_key(at.row));
+        Held::Value(state.expect("a row that was inserted").value())
+    }
+
+    fn insert(&self, at: At, look: &Look) -> Held {
+        let mut state = self.empty.clone();
+        let row = way(at.row);
+        if self.counts {
+            for _ in look.ids(self.inputs[0], &row, When::After) {
+                state.add(&Value::Null);
+            }
+        } else {
+            let Held::List(rows) = look.get(self.inputs[0], &row, When::After) else {
+                panic!("an aggregate of a value that is not a list");
+            };
+            for value in rows.values() {
+                state.add(&value.to_value());
+            }
+        }
+        self.state.insert(path_key(at.row), state);
+        self.value(at, look, When::After)
+    }
+
+    fn update(&self, at: At, changes: &[Option<&Change>], look: &Look) -> Updated {
+        let key = path_key(at.row);
+        let mut state = self.state.get(When::After, &key).expect("a row");
+        for (id, was, is) in elements(changes[0]) {
+            // A count only cares whether an element came or went.
+            if self.counts {
+                match (was, is) {
+                    (true, false) => state.sub(&Value::Null),
+                    (false, true) => state.add(&Value::Null),
+                    _ => {}
+                }
+                continue;
+            }
+            if was {
+                state.sub(&element(self.inputs[0], at, id, look, When::Before));
+            }
+            if is {
+                state.add(&element(self.inputs[0], at, id, look, When::After));
+            }
+        }
+        self.state.insert(key, state);
+        Updated::compared(self, at, look)
+    }
+
+    fn remove(&self, at: At, _look: &Look) {
+        self.state.remove(&path_key(at.row));
+    }
+}
+
+struct Extreme {
+    depth: usize,
+    inputs: [NodeId; 1],
+    order: Order,
+    greatest: bool,
+    /// By the row's path, the element in the order (reversed for `max`, so
+    /// that the one picked comes first) and its place, which breaks ties.
+    ordered: Table<Value>,
+    errors: Failures,
+}
+
+impl Extreme {
+    fn key(&self, at: At, value: &Value, place: &Key) -> Key {
+        let ordered = Key::ordered(value, &self.order, self.greatest);
+        path_key(at.row).join(&ordered).join(place)
+    }
+
+    /// Keeps the element `id`, which is there.
+    fn add(&self, at: At, place: &Key, value: Value) {
+        match value {
+            Value::Null => {}
+            Value::Error(_) => self.errors.note(at, place, value),
+            value => self.ordered.insert(self.key(at, &value, place), value),
+        }
+    }
+
+    /// Takes out the element `id` as it was.
+    fn take(&self, at: At, id: &Key, look: &Look) {
+        let row = way(at.row);
+        let place = look
+            .place(self.inputs[0], &row, id, When::Before)
+            .expect("an element that was there");
+        match element(self.inputs[0], at, id, look, When::Before) {
+            Value::Null => {}
+            Value::Error(_) => self.errors.forget(at, &place),
+            value => self.ordered.remove(&self.key(at, &value, &place)),
+        }
+    }
+}
+
+impl Rule for Extreme {
+    fn depth(&self) -> usize {
+        self.depth
+    }
+
+    fn inputs(&self) -> &[NodeId] {
+        &self.inputs
+    }
+
+    fn rows_of(&self) -> &[usize] {
+        &[0]
+    }
+
+    fn skips_absent(&self) -> bool {
+        true
+    }
+
+    fn keeps(&self) -> bool {
+        true
+    }
+
+    fn memoized(&self) -> bool {
+        false
+    }
+
+    fn begin(&self) {
+        self.ordered.begin();
+        self.errors.begin();
+    }
+
+    fn value(&self, at: At, _look: &Look, when: When) -> Held {
+        if let Some(error) = self.errors.first(at, when) {
+            return Held::Value(error);
+        }
+        let first = self.ordered.first_under(when, &path_key(at.row));
+        Held::Value(first.map_or(Value::Null, |(_, value)| value))
+    }
+
+    fn insert(&self, at: At, look: &Look) -> Held {
+        let row = way(at.row);
+        let Held::List(rows) = look.get(self.inputs[0], &row, When::After) else {
+            panic!("an aggregate of a value that is not a list");
+        };
+        for (_, place, value) in rows.iter() {
+            self.add(at, &place, value.to_value());
+        }
+        self.value(at, look, When::After)
+    }
+
+    fn update(&self, at: At, changes: &[Option<&Change>], look: &Look) -> Updated {
+        // Every old entry goes before a new one is kept: places are taken over.
+        for (id, was, _) in elements(changes[0]) {
+            if was {
+                self.take(at, id, look);
+            }
+        }
+        for (id, _, is) in elements(changes[0]) {
+            if is {
+                let row = way(at.row);
+                let place = look
+                    .place(self.inputs[0], &row, id, When::After)
+                    .expect("an element that is there");
+                let value = element(self.inputs[0], at, id, look, When::After);
+                self.add(at, &place, value);
+            }
+        }
+        Updated::compared(self, at, look)
+    }
+
+    fn remove(&self, at: At, _look: &Look) {
+        self.ordered.remove_under(&path_key(at.row));
+        self.errors.remove(at);
+    }
+}

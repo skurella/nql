@@ -17,6 +17,8 @@ pub struct NqlError {
     pub span: Span,
     /// Where a name was not found, those that are there.
     pub names: Vec<String>,
+    /// Another place the error is about, such as the first of two fields.
+    pub also: Option<Box<Span>>,
     /// A fact that goes with the message, such as the types it is about.
     pub note: Option<String>,
 }
@@ -29,11 +31,17 @@ impl NqlError {
             span,
             names: Vec::new(),
             note: None,
+            also: None,
         }
     }
 
     pub fn with_names(mut self, names: Vec<String>) -> NqlError {
         self.names = names;
+        self
+    }
+
+    pub fn with_also(mut self, span: Option<Span>) -> NqlError {
+        self.also = span.map(Box::new);
         self
     }
 

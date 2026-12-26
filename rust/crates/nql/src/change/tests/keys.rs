@@ -262,12 +262,30 @@ impl FromIndex for Value {
 }
 
 #[test]
-fn a_tuple_is_the_component_of_a_struct() {
-    let tuple =
-        |a: i64, b: i64| Key::tuple(&[Key::index(a as usize), Key::of_value(&Value::Int(b))]);
-    let fields = Value::Struct(vec![Value::Int(1), Value::Int(300)]);
-    assert_eq!(tuple(1, 300), Key::of_value(&fields));
-    assert_eq!(tuple(1, 300).len(), 1);
-    assert!(tuple(0, 9000) < tuple(1, 0));
-    assert!(tuple(1, 255) < tuple(1, 256));
+fn a_tuple_is_one_component_ordered_part_by_part() {
+    let part = |n: i64| Key::of_value(&Value::Int(n));
+    let tuples = [
+        Key::tuple(&[]),
+        Key::tuple(&[part(1)]),
+        Key::tuple(&[part(1), part(0)]),
+        Key::tuple(&[part(1), part(2)]),
+        Key::tuple(&[part(2)]),
+        Key::tuple(&[Key::tuple(&[part(2), part(1)]), part(0)]),
+    ];
+    assert!(tuples.windows(2).all(|pair| pair[0] < pair[1]));
+    for tuple in &tuples {
+        assert_eq!(tuple.len(), 1);
+        let joined = tuple.join(&part(7));
+        assert_eq!(joined.components(), vec![tuple.clone(), part(7)]);
+    }
+    assert_eq!(
+        tuples[3].decode(),
+        vec![Value::Struct(vec![Value::Int(1), Value::Int(2)])]
+    );
+    let descending = Key::ordered(&Value::Int(3), &Order::Value, true);
+    let tuple = Key::tuple(&[descending, part(4)]);
+    assert_eq!(
+        tuple.decode(),
+        vec![Value::Struct(vec![Value::Int(3), Value::Int(4)])]
+    );
 }

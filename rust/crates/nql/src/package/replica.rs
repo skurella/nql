@@ -22,20 +22,13 @@ pub struct Shape {
     pub grows: bool,
 }
 
-/// Where a value that changes is kept. `begin`, then `resume` or `reset`, then
-/// `apply`, then `finish`.
+/// Where a value that changes is kept. `begin`, then `reset` and `apply`, then
+/// `finish`.
 pub trait Replica: Send {
     /// What it already holds, by the positions of its last commit; None:
     /// nothing to go on from. An error where it cannot take a value of this
     /// shape, or its changes, before anything runs.
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>>;
-
-    /// The value as the replica holds it at the positions `begin` gave: called
-    /// before `apply` where `begin` gave positions, once the logs are read up to
-    /// there. For a replica that needs the whole rows to apply a change.
-    fn resume(&mut self, _value: &Held, _at: &Positions) -> Result<()> {
-        Ok(())
-    }
 
     /// The whole value anew.
     fn reset(&mut self, value: &Held, at: &Positions) -> Result<()>;

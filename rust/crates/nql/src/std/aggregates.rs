@@ -13,6 +13,7 @@ use crate::plan::functions::{
     AggregateSignature, Fold, NoSignature, Signature,
 };
 use crate::types::element::PrimitiveType;
+use crate::types::exact_sum::ExactSum;
 use crate::types::order::compare_present;
 use crate::types::ty::{element_kind, element_of, list_depth, NqlType};
 use crate::types::value::Value;
@@ -25,8 +26,8 @@ type KernelResult = Result<Value, String>;
 // --- Declarations -------------------------------------------------------------
 
 /// An aggregate declared by signatures: it takes a list of scalar elements
-/// that are not optional, and each signature declares one element type it
-/// takes. `optional_result` says whether the result may be null (`min` of an
+/// and acts on those that are present; each signature declares one element
+/// type it takes. `optional_result` says whether the result may be null (`min` of an
 /// empty list).
 #[derive(Clone, Debug)]
 pub struct ScalarAggregate {
@@ -127,13 +128,17 @@ impl Aggregate for ScalarAggregate {
                 name = self.name
             ));
         }
-        if element_of(element).optional {
-            return Err(format!(
-                "aggregate '{}' takes a list of elements that are not optional",
-                self.name
-            ));
-        }
-        let element = NqlType::primitive(&parameter, false);
+        // Elements that are null are left out, as steps skip them.
+        let optional = element_of(element).optional;
+        let kernel = if optional {
+            Fold::new(move |values: &[Value]| {
+                let present = values.iter().filter(|v| !matches!(v, Value::Null));
+                kernel.call(&present.cloned().collect::<Vec<_>>())
+            })
+        } else {
+            kernel
+        };
+        let element = NqlType::primitive(&parameter, optional);
         let result = NqlType::primitive(&result, self.optional_result);
         Ok(AggregateSignature {
             declared_by: self,
@@ -252,14 +257,10 @@ pub fn sum_int(values: &[Value]) -> KernelResult {
         .map_err(|_| "integer overflow".to_string())
 }
 
-/// Left to right from `0.0`, one addition at a time: Python's `sum` of
-/// floats compensates for rounding, which would change results.
+/// The exact sum, rounded once: it does not depend on the elements' order.
 pub fn sum_float(values: &[Value]) -> KernelResult {
-    let mut total = 0.0;
-    for x in float_elements(values) {
-        total += x;
-    }
-    Ok(Value::Float(total))
+    let total: ExactSum = float_elements(values).collect();
+    Ok(Value::Float(total.value()))
 }
 
 /// The first of the least (`wanted` `Less`) or greatest floats, in the one
@@ -296,16 +297,13 @@ pub fn max_float(values: &[Value]) -> KernelResult {
     Ok(extreme(values, Ordering::Greater))
 }
 
-/// The sum from `0.0`, left to right, divided by the count.
+/// The exact sum, rounded once, divided by the count.
 pub fn avg(values: &[Value]) -> KernelResult {
     if values.is_empty() {
         return Ok(Value::Null);
     }
-    let mut total = 0.0;
-    for x in float_elements(values) {
-        total += x;
-    }
-    Ok(Value::Float(total / values.len() as f64))
+    let total: ExactSum = float_elements(values).collect();
+    Ok(Value::Float(total.value() / values.len() as f64))
 }
 
 /// `any` (`deciding` true) or `all` (`deciding` false): the elements joined

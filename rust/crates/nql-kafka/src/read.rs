@@ -351,13 +351,7 @@ impl Reader for TopicReader {
 
 /// The table the change events give, its rows in the order of their keys.
 fn table(log: &TopicLog, events: &Envelopes, run: &Run) -> Result<Vec<Value>> {
-    let key_of = |row: &Value| {
-        let Value::Struct(fields) = row else {
-            unreachable!("an event's row is a struct");
-        };
-        let values: Vec<&Value> = events.places.iter().map(|&at| &fields[at]).collect();
-        Id::of(&values)
-    };
+    let key_of = |row: &Value| events.key_of(row);
     let mut rows = BTreeMap::new();
     let mut decoder = Decoder::default();
     let mut scan = Scan::new(log, run)?;
@@ -371,9 +365,21 @@ fn table(log: &TopicLog, events: &Envelopes, run: &Run) -> Result<Vec<Value>> {
                 Event::Row(RowChange::Insert(row)) => {
                     rows.insert(key_of(&row), row);
                 }
-                Event::Row(RowChange::Update { before, after }) => {
-                    if let Some(before) = before {
-                        rows.remove(&key_of(&before));
+                Event::Row(RowChange::Update {
+                    before,
+                    mut after,
+                    unchanged,
+                }) => {
+                    let key = before.as_ref().map(key_of);
+                    let old = rows.remove(&key.unwrap_or_else(|| key_of(&after)));
+                    // What was not sent is as the row had it.
+                    if let Value::Struct(fields) = &mut after {
+                        for place in unchanged {
+                            fields[place] = match &old {
+                                Some(Value::Struct(old)) => old[place].clone(),
+                                _ => Value::Error("not sent by the source".into()),
+                            };
+                        }
                     }
                     rows.insert(key_of(&after), after);
                 }

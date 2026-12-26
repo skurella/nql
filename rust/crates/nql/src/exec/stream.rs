@@ -17,6 +17,7 @@ use super::{first_error, post_order, slots, Executor};
 use crate::error::ExecutionError;
 use crate::optimize::constant_limit;
 use crate::package::{Batches, Limit, LinkDef, Reader, Request};
+use crate::plan::lookup::LookupList;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::{Operation, SortKeys};
 use crate::stdlib::derived::Total;
@@ -473,6 +474,15 @@ fn acts_per_row(plan: &Plan, id: NodeId, stages: &HashMap<NodeId, Stage>) -> boo
         NodeKind::Apply {
             arguments, depth, ..
         } => *depth >= 1 && all(arguments),
+        // The list is the same for every row; its keys are per row.
+        NodeKind::Lookup(lookup) => {
+            let list = match &lookup.list {
+                LookupList::Node(node) => Some(node),
+                LookupList::Scan { .. } => None,
+                LookupList::Link { producer, .. } => Some(producer),
+            };
+            batched(&lookup.rows) && !list.is_some_and(|node| stages.contains_key(node))
+        }
         NodeKind::StructType { .. }
         | NodeKind::Target { .. }
         | NodeKind::Scan { .. }
@@ -769,6 +779,13 @@ impl<'a> RowBatches<'a> {
     /// Whether the plan runs batch by batch.
     pub fn streams(&self) -> bool {
         analyze(&self.executor, self.plan, self.root).is_some()
+    }
+
+    /// The reader whose rows are read batch by batch, where the plan streams.
+    pub fn driver(&self) -> Option<Arc<dyn Reader>> {
+        let analysis = analyze(&self.executor, self.plan, self.root)?;
+        let (reader, _) = analysis.driver.reader(&self.executor);
+        Some(reader.clone())
     }
 
     /// Whether it may stop reading before the source's end: it streams, and

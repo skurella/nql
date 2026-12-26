@@ -241,6 +241,11 @@ fn target_at(catalog: &SchemaCatalog, to: &str) -> Result<Source, Error> {
     Ok(source)
 }
 
+/// Whether the record `from` has the link `name`.
+pub(super) fn has_link(catalog: &mut SchemaCatalog, from: &str, name: &str) -> bool {
+    record_at(catalog, from).is_ok_and(|record| record.link(name).is_some())
+}
+
 /// Adds the link `name` to the record `from`: the rows of `to` whose fields
 /// equal the record's, pair by pair of `on`; all of them as a list, or for
 /// `one` the first, null where there is none.

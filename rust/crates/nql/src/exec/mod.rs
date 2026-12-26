@@ -9,10 +9,11 @@
 
 mod dynamic;
 mod json;
+mod lookup;
 mod matching;
 mod ops;
-mod read;
-mod recurse;
+pub(crate) mod read;
+pub(crate) mod recurse;
 pub mod stream;
 
 #[cfg(test)]
@@ -29,7 +30,9 @@ use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::{post_order, slots};
 use crate::types::element::Kind;
 use crate::types::syntax::type_syntax;
-use crate::types::ty::{cardinality_of, list_depth, strip, struct_element, NqlType};
+use crate::types::ty::{
+    cardinality_of, element_kind, list_depth, same_kind, strip, struct_element, NqlType,
+};
 use crate::types::value::{Value, ValueKey};
 
 pub use json::format_result_json;
@@ -66,6 +69,8 @@ pub struct Executor<'a> {
     catalog: &'a SchemaCatalog,
     checked: bool,
     known: HashMap<NodeId, Value>,
+    /// What a reader's rows are now, by its address, in place of reading it.
+    overrides: HashMap<usize, Value>,
     run: Run,
     /// What this run has read whole, so that each source is read once.
     reads: RefCell<read::ReadCache>,
@@ -77,6 +82,7 @@ impl<'a> Executor<'a> {
             catalog,
             checked: false,
             known: HashMap::new(),
+            overrides: HashMap::new(),
             run: Run::new(),
             reads: RefCell::default(),
         }
@@ -103,11 +109,31 @@ impl<'a> Executor<'a> {
         self
     }
 
+    /// Gives `value` as what the reader at `address` holds.
+    pub(crate) fn with_source(mut self, address: usize, value: Value) -> Executor<'a> {
+        self.overrides.insert(address, value);
+        self
+    }
+
     /// The value of `root`; if it holds error values, the first of them
     /// (walking struct fields in type order and list elements in order) is
     /// the `ExecutionError`. Error values the value does not hold are never
     /// raised.
     pub fn execute(&self, plan: &Plan, root: NodeId) -> Result<Value, ExecutionError> {
+        let mut values = self.values(plan, root)?;
+        let value = values[root.index()].take().expect("the root was evaluated");
+        match first_error(&value) {
+            Some(message) => Err(ExecutionError(message.to_string())),
+            None => Ok(value),
+        }
+    }
+
+    /// The value of each node evaluated for `root`, errors and all.
+    pub(crate) fn values(
+        &self,
+        plan: &Plan,
+        root: NodeId,
+    ) -> Result<Vec<Option<Value>>, ExecutionError> {
         let mut values: Vec<Option<Value>> = vec![None; plan.len()];
         let reachable = match self.known.is_empty() {
             true => {
@@ -131,11 +157,7 @@ impl<'a> Executor<'a> {
             }
             self.eval_into(plan, id, &mut values, &bound)?;
         }
-        let value = values[root.index()].take().expect("the root was evaluated");
-        match first_error(&value) {
-            Some(message) => Err(ExecutionError(message.to_string())),
-            None => Ok(value),
-        }
+        Ok(values)
     }
 
     /// Evaluates the node `id`, whose children have values.
@@ -187,7 +209,9 @@ impl<'a> Executor<'a> {
         reachable
     }
 
-    fn eval(
+    /// The value of one node, not a `recurse` or a placeholder, from those of
+    /// its children in `values`.
+    pub(crate) fn eval(
         &self,
         plan: &Plan,
         id: NodeId,
@@ -215,6 +239,7 @@ impl<'a> Executor<'a> {
                 link,
                 request,
             } => self.link(plan.ty(*producer), child(*producer), link, request)?,
+            NodeKind::Lookup(lookup) => self.lookup(plan, id, lookup, values)?,
             NodeKind::Struct { fields } => {
                 let columns: Vec<&Value> = fields.iter().map(|(_, f)| child(*f)).collect();
                 apply_per_row(output_depth, &columns, false, &mut |row| {
@@ -355,7 +380,14 @@ impl<'a> Executor<'a> {
                 depth,
             } => {
                 let target = strip(&node.output_type, *depth);
+                let source = strip(plan.ty(*operand), *depth);
+                // Without a conversion, structs may still take a common type.
+                let conforms =
+                    conversion.is_none() && !same_kind(element_kind(source), element_kind(target));
                 apply_per_row(*depth, &[child(*operand)], false, &mut |row| {
+                    if conforms {
+                        return conform(row[0], source, target);
+                    }
                     cast_whole(row[0], conversion.as_ref(), target, *cast_if)
                 })
             }
@@ -412,7 +444,7 @@ impl<'a> Executor<'a> {
 
 /// An error value for the first null, at the value or at a list level inside
 /// it, where `target`, the type of `value`, has no `?`.
-fn first_absent(value: &Value, target: &NqlType) -> Option<Value> {
+pub(crate) fn first_absent(value: &Value, target: &NqlType) -> Option<Value> {
     match value {
         Value::Null if target.optional => None,
         Value::Null => Some(Value::Error(Arc::from(format!(
@@ -432,12 +464,40 @@ fn first_absent(value: &Value, target: &NqlType) -> Option<Value> {
     }
 }
 
+/// `value`, of `from`, as a value of the common type `to`: each primitive
+/// under its lists and structs converted to the one there.
+fn conform(value: &Value, from: &NqlType, to: &NqlType) -> Value {
+    if matches!(value, Value::Null | Value::Error(_)) {
+        return value.clone();
+    }
+    match (value, &from.kind, &to.kind) {
+        (Value::List(items), Kind::List(from), Kind::List(to)) => Value::List(
+            items
+                .iter()
+                .map(|item| conform(item, &from.item, &to.item))
+                .collect(),
+        ),
+        (Value::Struct(values), Kind::Struct(from), Kind::Struct(to)) => Value::Struct(
+            values
+                .iter()
+                .zip(from.fields.iter().zip(&to.fields))
+                .map(|(value, (from, to))| conform(value, &from.ty, &to.ty))
+                .collect(),
+        ),
+        (_, Kind::Primitive(from), Kind::Primitive(to)) if from != to => {
+            let conversion = Conversion::derived(from, to).expect("a common type");
+            attempt(conversion.apply(value))
+        }
+        _ => value.clone(),
+    }
+}
+
 /// The value cast to `target` as a whole. A null where `target` has no `?`, at
 /// the value or at a list level inside it, fails the value; so does an element
 /// that `conversion` does not convert. Without a conversion the elements are
 /// kept. A failed value is its error value, or null under `cast_if`. A value
 /// that holds an error value is that error value when there is a conversion.
-fn cast_whole(
+pub(crate) fn cast_whole(
     whole: &Value,
     conversion: Option<&Conversion>,
     target: &NqlType,
@@ -491,6 +551,7 @@ fn kind_name(kind: &NodeKind) -> &'static str {
         NodeKind::Flatten { .. } => "FlattenNode",
         NodeKind::Scan { .. } => "ScanNode",
         NodeKind::Link { .. } => "LinkNode",
+        NodeKind::Lookup(_) => "LookupNode",
         NodeKind::Function { .. } => "FunctionNode",
         NodeKind::Aggregate { .. } => "AggregateNode",
         NodeKind::Cast { .. } => "CastNode",
@@ -528,7 +589,7 @@ pub fn first_error(value: &Value) -> Option<&Arc<str>> {
 }
 
 /// The value of a kernel's result: its `Err` is an error value.
-fn attempt(result: Result<Value, String>) -> Value {
+pub(crate) fn attempt(result: Result<Value, String>) -> Value {
     match result {
         Ok(value) => value,
         Err(message) => Value::Error(Arc::from(message)),
@@ -608,8 +669,10 @@ fn filter_row(elements: &Value, keeps: &Value) -> Value {
     let kept = elements
         .iter()
         .zip(keeps)
+        // A row whose condition is null is not kept.
         .filter(|(_, keep)| match keep {
             Value::Bool(keep) => *keep,
+            Value::Null => false,
             other => panic!("a filter predicate holds {other:?}"),
         })
         .map(|(element, _)| element.clone())
@@ -621,7 +684,7 @@ fn filter_row(elements: &Value, keeps: &Value) -> Value {
 
 /// The positions of the input struct's fields that a GroupByNode keeps in
 /// `value` rows: those its output's `value` type lists.
-fn group_kept_fields(input_type: &NqlType, output_type: &NqlType) -> Vec<usize> {
+pub(crate) fn group_kept_fields(input_type: &NqlType, output_type: &NqlType) -> Vec<usize> {
     let input_struct = struct_element(input_type);
     let output_struct = struct_element(output_type);
     let value_type = &output_struct.get_field("value").ty;

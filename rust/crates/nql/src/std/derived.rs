@@ -7,8 +7,10 @@ use std::cmp::Ordering;
 use crate::plan::derive::{common_primitive, implicitly};
 use crate::plan::functions::{is_opaque, Fold, Kernel, Signature, Underived};
 use crate::types::decimal::Decimal;
+use crate::types::decimal_sum::DecimalSum;
 use crate::types::domain::{convert, holds, Domain};
 use crate::types::element::PrimitiveType;
+use crate::types::exact_sum::ExactSum;
 use crate::types::order::{compare, Order};
 use crate::types::value::Value;
 
@@ -47,7 +49,7 @@ fn is_bool(ty: &PrimitiveType) -> bool {
 }
 
 fn is_ordered(ty: &PrimitiveType) -> bool {
-    is_number(ty) || is_text(ty) || is_time(ty)
+    is_number(ty) || is_text(ty) || is_time(ty) || is_bool(ty)
 }
 
 // --- Values ----------------------------------------------------------------------
@@ -140,6 +142,7 @@ fn numbers<'t>(
 fn arithmetic(
     types: &[&PrimitiveType],
     exactly: fn(&Decimal, &Decimal) -> Option<Decimal>,
+    rounding: fn(&Decimal, &Decimal) -> Option<Decimal>,
     floating: fn(f64, f64) -> f64,
     by_zero: Option<&'static str>,
 ) -> Derived {
@@ -156,23 +159,44 @@ fn arithmetic(
         if is_float(&ty) {
             return Ok(inexact(floating(to_float(a), to_float(b)), &ty));
         }
-        exact(exactly(&to_decimal(a), &to_decimal(b)), &ty)
+        // A decimal result may be rounded; an integer's may not.
+        let decimals = matches!(ty.domain(), Domain::Decimal { .. });
+        let apply = if decimals { rounding } else { exactly };
+        exact(apply(&to_decimal(a), &to_decimal(b)), &ty)
     });
     binary(types, result, kernel)
 }
 
 pub fn add(types: &[&PrimitiveType]) -> Derived {
-    arithmetic(types, Decimal::checked_add, |a, b| a + b, None)
+    arithmetic(
+        types,
+        Decimal::checked_add,
+        Decimal::rounded_add,
+        |a, b| a + b,
+        None,
+    )
 }
 
 pub fn mul(types: &[&PrimitiveType]) -> Derived {
-    arithmetic(types, Decimal::checked_mul, |a, b| a * b, None)
+    arithmetic(
+        types,
+        Decimal::checked_mul,
+        Decimal::rounded_mul,
+        |a, b| a * b,
+        None,
+    )
 }
 
 /// Subtraction, and negation with one operand.
 pub fn sub(types: &[&PrimitiveType]) -> Derived {
     let [a] = types else {
-        return arithmetic(types, Decimal::checked_sub, |a, b| a - b, None);
+        return arithmetic(
+            types,
+            Decimal::checked_sub,
+            Decimal::rounded_sub,
+            |a, b| a - b,
+            None,
+        );
     };
     if !is_number(a) {
         return Err(Underived::NotTaken);
@@ -192,6 +216,7 @@ pub fn floor_div(types: &[&PrimitiveType]) -> Derived {
     arithmetic(
         types,
         Decimal::checked_floor_div,
+        Decimal::checked_floor_div,
         |a, b| ((a - float_mod(a, b)) / b).round(),
         Some(DIVISION_BY_ZERO),
     )
@@ -200,6 +225,7 @@ pub fn floor_div(types: &[&PrimitiveType]) -> Derived {
 pub fn modulo(types: &[&PrimitiveType]) -> Derived {
     arithmetic(
         types,
+        Decimal::checked_modulo,
         Decimal::checked_modulo,
         float_mod,
         Some(MODULO_BY_ZERO),
@@ -254,6 +280,10 @@ fn comparison(
             false => Underived::NotTaken,
         });
     }
+    // A date, a naive and a zoned timestamp are compared after a cast.
+    if is_time(a) && is_time(b) && common_primitive(&[a, b]).is_none() {
+        return Err(Underived::NoCommonType);
+    }
     let order = order_between(a, b);
     let kernel = Kernel::new(move |operands: &[&Value]| {
         let (a, b) = (operands[0], operands[1]);
@@ -275,9 +305,9 @@ fn equatable(a: &PrimitiveType, b: &PrimitiveType) -> bool {
     family || one
 }
 
-/// `< <= > >=` take two numbers, texts or times.
+/// `< <= > >=` take two numbers, texts, times or bools.
 fn comparable(a: &PrimitiveType, b: &PrimitiveType) -> bool {
-    [is_number, is_text, is_time]
+    [is_number, is_text, is_time, is_bool]
         .iter()
         .any(|of| of(a) && of(b))
 }
@@ -337,59 +367,83 @@ pub fn not(types: &[&PrimitiveType]) -> Derived {
 /// element type and the fold.
 pub type DeriveFold = fn(&PrimitiveType) -> Option<(PrimitiveType, Fold)>;
 
-fn float_total(values: &[Value]) -> f64 {
-    values.iter().fold(0.0, |total, v| total + to_float(v))
+fn float_total(values: &[Value]) -> ExactSum {
+    values.iter().map(to_float).collect()
 }
 
 fn exact_total(values: &[Value]) -> Option<Decimal> {
-    values
-        .iter()
-        .try_fold(Decimal::ZERO, |total, v| total.checked_add(&to_decimal(v)))
+    let mut total = DecimalSum::default();
+    values.iter().for_each(|v| total.add(to_decimal(v)));
+    total.value()
 }
 
-/// A sum and count of numbers taken a part at a time, which gives what `sum`
-/// and `avg` give of all of them at once.
-#[derive(Clone, Debug)]
-pub struct Total {
-    count: usize,
-    float: f64,
-    /// None once it is past what a decimal holds.
-    exact: Option<Decimal>,
-}
-
-impl Default for Total {
-    fn default() -> Total {
-        Total {
-            count: 0,
-            float: 0.0,
-            exact: Some(Decimal::ZERO),
-        }
+/// `total` rounded once to what `ty`, a float type, holds.
+fn rounded(total: &ExactSum, ty: &PrimitiveType) -> f64 {
+    match ty.domain() {
+        Domain::Float { bits: 32 } => f64::from(total.value_f32()),
+        _ => total.value(),
     }
 }
 
+/// A sum and count of numbers, taken a part at a time and taken out again,
+/// which gives what `sum` and `avg` give of those still in it.
+#[derive(Clone, Debug, Default)]
+pub struct Total {
+    count: i64,
+    float: ExactSum,
+    exact: DecimalSum,
+}
+
 impl Total {
+    /// Adds the elements that are present: a null one is left out.
     pub fn add(&mut self, values: &[Value]) {
-        self.count += values.len();
-        // Left to right, one addition at a time, as the sum of them all is.
-        if values.iter().any(|v| matches!(v, Value::Float(_))) {
-            self.float = values
-                .iter()
-                .fold(self.float, |total, v| total + to_float(v));
-        } else {
-            self.exact = values.iter().fold(self.exact, |total, v| {
-                total.and_then(|total| total.checked_add(&to_decimal(v)))
-            });
+        if values.iter().all(|v| matches!(v, Value::Float(_))) {
+            self.count += values.len() as i64;
+            self.float.extend(values.iter().map(to_float));
+            return;
         }
+        for value in values {
+            match value {
+                Value::Null => continue,
+                Value::Float(x) => self.float.add(*x),
+                other => self.exact.add(to_decimal(other)),
+            }
+            self.count += 1;
+        }
+    }
+
+    /// Takes out elements that were added.
+    pub fn sub(&mut self, values: &[Value]) {
+        for value in values {
+            match value {
+                Value::Null => continue,
+                Value::Float(x) => self.float.sub(*x),
+                other => self.exact.sub(to_decimal(other)),
+            }
+            self.count -= 1;
+        }
+    }
+
+    pub fn merge(&mut self, other: &Total) {
+        self.count += other.count;
+        self.float.merge(&other.float);
+        self.exact.merge(&other.exact);
     }
 
     /// The sum, of elements of the type `element`, by its `sum`'s kernel.
     pub fn sum(&self, element: &PrimitiveType, kernel: &Fold) -> KernelResult {
         if is_float(element) {
-            return kernel.call(&[Value::Float(self.float)]);
+            let total = rounded(&self.float, element.widest());
+            return kernel.call(&[Value::Float(total)]);
         }
         let overflow = || "integer overflow".to_string();
-        let total = self.exact.ok_or_else(overflow)?;
         let integer = matches!(element.domain(), Domain::Integer { .. });
+        let Some(total) = self.exact.value() else {
+            return Err(match integer {
+                true => overflow(),
+                false => out_of_range(element.widest()),
+            });
+        };
         let small = total.to_i128().and_then(|n| i64::try_from(n).ok());
         match (small, integer) {
             (Some(n), true) => kernel.call(&[Value::Int(n)]),
@@ -406,15 +460,41 @@ impl Total {
         }
         let count = self.count;
         if is_float(element) {
-            return Ok(Value::Float(self.float / count as f64));
+            return Ok(Value::Float(self.float.value() / count as f64));
         }
         if matches!(element.domain(), Domain::Decimal { .. }) {
             let ty = element.widest();
-            let count = Decimal::from_i128(count as i128);
-            return exact(self.exact.and_then(|total| total.checked_div(&count)), ty);
+            let count = Decimal::from_i128(count.into());
+            let total = self.exact.value();
+            return exact(total.and_then(|total| total.checked_div(&count)), ty);
         }
-        let total = self.exact.ok_or_else(|| "integer overflow".to_string())?;
+        let total = self.exact.value();
+        let total = total.ok_or_else(|| "integer overflow".to_string())?;
         Ok(Value::Float(total.to_f64() / count as f64))
+    }
+
+    /// `{count, float, exact}`, as `ExactSum` and `DecimalSum` write theirs.
+    pub fn to_value(&self) -> Value {
+        Value::Struct(vec![
+            Value::Int(self.count),
+            self.float.to_value(),
+            self.exact.to_value(),
+        ])
+    }
+
+    /// The total `to_value` wrote; None for another value.
+    pub fn from_value(value: &Value) -> Option<Total> {
+        let Value::Struct(fields) = value else {
+            return None;
+        };
+        let [Value::Int(count), float, exact] = fields.as_slice() else {
+            return None;
+        };
+        Some(Total {
+            count: *count,
+            float: ExactSum::from_value(float)?,
+            exact: DecimalSum::from_value(exact)?,
+        })
     }
 }
 
@@ -427,7 +507,7 @@ pub fn sum(element: &PrimitiveType) -> Option<(PrimitiveType, Fold)> {
     let result = ty.clone();
     let fold = Fold::new(move |values: &[Value]| {
         if is_float(&ty) {
-            return Ok(inexact(float_total(values), &ty));
+            return Ok(Value::Float(rounded(&float_total(values), &ty)));
         }
         exact(exact_total(values), &ty)
     });

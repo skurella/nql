@@ -31,9 +31,29 @@ pub enum Operation {
     Distinct,
     /// `union(a, b)`, or `union_all(a, b)` with `all`.
     Union { all: bool },
+    /// `windows(time, size, every)`: the starts of the windows that hold the
+    /// time.
+    Windows,
+}
+
+/// What an operation's list of times says of one of its arguments: every
+/// element `e` has `e <= a[at] < e + a[size]`, and neither the first nor the
+/// last element gets earlier as `a[at]` gets later.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Spread {
+    pub at: usize,
+    pub size: usize,
 }
 
 impl Operation {
+    /// How the elements of the result lie about an argument, where they do.
+    pub fn spread(&self) -> Option<Spread> {
+        match self {
+            Operation::Windows => Some(Spread { at: 0, size: 1 }),
+            _ => None,
+        }
+    }
+
     pub fn name(&self) -> &'static str {
         match self {
             Operation::Split => "split",
@@ -47,6 +67,7 @@ impl Operation {
             Operation::Distinct => "distinct",
             Operation::Union { all: false } => "union",
             Operation::Union { all: true } => "union_all",
+            Operation::Windows => "windows",
         }
     }
 }

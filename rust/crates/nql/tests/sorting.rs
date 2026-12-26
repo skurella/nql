@@ -66,9 +66,25 @@ fn sorts_by_keys() {
             "execution error: division by zero",
         ),
         ("count(sort(xs, by: {}))", "4"),
+        // One value per element is a key too.
+        ("sort(customers, by: name).name", r#"["Ada","Cy","bob"]"#),
         (
-            "sort(customers, by: name)",
-            "annotation error: 'by:' must be a struct, e.g. by: {amount}",
+            "sort(customers, by: desc(name)).name",
+            r#"["bob","Cy","Ada"]"#,
+        ),
+        (
+            "sort(customers, by: count(orders)).name",
+            r#"["bob","Cy","Ada"]"#,
+        ),
+        ("sort(xs, by: desc(it))", "[3,2,1,1]"),
+        ("sort(marks, by: desc(it))", "[null,null,8,2]"),
+        (
+            "customers.(sort(orders, by: desc(total)).id)",
+            "[[2,1,3],[],[4]]",
+        ),
+        (
+            "sort(customers, by: orders)",
+            "annotation error: sort key is not orderable",
         ),
         (
             "sort(customers, by: {orders})",

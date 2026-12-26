@@ -1,0 +1,180 @@
+//! The rule of every node without one of its own: the executor's kernel on
+//! the row's inputs, compared with what it gave before. A list's ids are its
+//! indexes, except where it has its input's alignment: then it keeps that
+//! list's ids.
+
+use super::{way, At, Look, Reads, Rule, SourceId, Updated, When};
+use crate::change::{Change, Held, Rows};
+use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::plan::slots::slots;
+use crate::types::cardinality::Alignment;
+use crate::types::element::Kind;
+use crate::types::ty::{list_depth, strip, NqlType};
+use crate::types::value::Value;
+
+pub(super) struct Default {
+    node: NodeId,
+    depth: usize,
+    inputs: Vec<NodeId>,
+    sources: Vec<SourceId>,
+    /// The type of one row's value, and of each input's.
+    element: NqlType,
+    input_types: Vec<NqlType>,
+}
+
+impl Default {
+    pub fn new(plan: &Plan, node: NodeId, reads: &Reads) -> Default {
+        let depth = applied_depth(plan, node);
+        let mut inputs = match reads.bodies.get(&node) {
+            Some(read) => read.clone(),
+            None => slots(plan.kind(node)).iter().map(|s| s.child).collect(),
+        };
+        let mut seen = Vec::new();
+        inputs.retain(|input| {
+            let new = !seen.contains(input);
+            seen.push(*input);
+            new
+        });
+        Default {
+            node,
+            depth,
+            sources: reads.others.get(&node).cloned().unwrap_or_default(),
+            element: strip(plan.ty(node), depth).clone(),
+            input_types: inputs
+                .iter()
+                .map(|&input| strip(plan.ty(input), depth).clone())
+                .collect(),
+            inputs,
+        }
+    }
+}
+
+/// The number of axes of `K` that the executor applies `node` over.
+fn applied_depth(plan: &Plan, node: NodeId) -> usize {
+    use crate::plan::dynamic::DynamicNode;
+    let depth = |node: NodeId| list_depth(plan.ty(node));
+    match plan.kind(node) {
+        NodeKind::Link { producer, .. } => depth(*producer),
+        NodeKind::Aggregate { .. } => plan.context_depth(node),
+        NodeKind::Cast { depth, .. } | NodeKind::Apply { depth, .. } => *depth,
+        NodeKind::GroupBy { .. } | NodeKind::Flatten { .. } => depth(node) - 1,
+        NodeKind::Coalesce { .. } | NodeKind::HasValue { .. } | NodeKind::StructType { .. } => {
+            depth(node)
+        }
+        NodeKind::Dynamic(dynamic) => match dynamic {
+            DynamicNode::Field { producer, .. } => depth(*producer),
+            DynamicNode::Elements { input } | DynamicNode::Collect { input, .. } => depth(*input),
+            DynamicNode::Cast { depth, .. } => *depth,
+            DynamicNode::Entries { operand } | DynamicNode::KindOf { operand } => depth(*operand),
+        },
+        // Its body reads what has other axes, so it is run for all rows at
+        // once.
+        NodeKind::Recurse { .. } => 0,
+        other => panic!("{other:?} has a rule of its own"),
+    }
+}
+
+impl Rule for Default {
+    fn depth(&self) -> usize {
+        self.depth
+    }
+
+    fn inputs(&self) -> &[NodeId] {
+        &self.inputs
+    }
+
+    fn sources(&self) -> &[SourceId] {
+        &self.sources
+    }
+
+    fn value(&self, at: At, look: &Look, when: When) -> Held {
+        let row = way(at.row);
+        let inputs: Vec<Held> = self
+            .inputs
+            .iter()
+            .map(|&input| look.get(input, &row, when))
+            .collect();
+        let values: Vec<(NodeId, Value)> = self
+            .inputs
+            .iter()
+            .zip(&inputs)
+            .map(|(&input, held)| (input, held.to_value()))
+            .collect();
+        let result = look.evaluate(self.node, self.depth, &values, &self.sources, when);
+        let mut result = Held::new(result, &self.element);
+        if list_depth(&self.element) > 0 || matches!(self.element.kind, Kind::Struct(_)) {
+            let candidates: Vec<(&NqlType, &Held)> = self.input_types.iter().zip(&inputs).collect();
+            adopt(&mut result, &self.element, &candidates);
+        }
+        result
+    }
+
+    fn update(&self, at: At, _changes: &[Option<&Change>], look: &Look) -> Updated {
+        Updated::compared(self, at, look)
+    }
+}
+
+/// Gives each list of `value`, of type `ty`, the ids of the list of
+/// `candidates` that has its alignment: the same rows in the same order.
+fn adopt(value: &mut Held, ty: &NqlType, candidates: &[(&NqlType, &Held)]) {
+    match (&ty.kind, value) {
+        (Kind::Struct(structure), Held::Struct(fields)) => {
+            let mut adopted = fields.to_vec();
+            for (field, def) in adopted.iter_mut().zip(&structure.fields) {
+                adopt(field, &def.ty, candidates);
+            }
+            *fields = adopted.into();
+        }
+        (Kind::List(list), Held::List(rows)) => {
+            let mut aligned: Vec<(&NqlType, &Rows)> = Vec::new();
+            for &(ty, held) in candidates {
+                find(&list.alignment, ty, held, &mut aligned);
+            }
+            aligned.retain(|(_, other)| other.len() == rows.len());
+
+            // The elements, each with what the aligned lists have at its row.
+            let sides: Vec<Vec<(&NqlType, &Held)>> = aligned
+                .iter()
+                .map(|(ty, other)| other.values().map(|v| (*ty, v)).collect())
+                .collect();
+            let mut items: Vec<Held> = rows.values().cloned().collect();
+            for (index, item) in items.iter_mut().enumerate() {
+                let mut below: Vec<(&NqlType, &Held)> =
+                    sides.iter().map(|side| side[index]).collect();
+                below.extend_from_slice(candidates);
+                adopt(item, &list.item, &below);
+            }
+            *rows = match aligned.first() {
+                Some((_, other)) => Rows::from_keyed(
+                    other
+                        .iter()
+                        .zip(items)
+                        .map(|((id, place, _), item)| (id, place, item)),
+                ),
+                None => Rows::from_items(items),
+            };
+        }
+        _ => {}
+    }
+}
+
+/// The lists of `alignment` in `held`, through structs but not lists, each
+/// with its element type.
+fn find<'v>(
+    alignment: &Alignment,
+    ty: &'v NqlType,
+    held: &'v Held,
+    found: &mut Vec<(&'v NqlType, &'v Rows)>,
+) {
+    match (&ty.kind, held) {
+        (Kind::Struct(structure), Held::Struct(fields)) => {
+            for (field, def) in fields.iter().zip(&structure.fields) {
+                find(alignment, &def.ty, field, found);
+            }
+        }
+        (Kind::List(list), Held::List(rows)) if list.alignment == *alignment => {
+            found.push((&list.item, rows));
+        }
+        _ => {}
+    }
+}
