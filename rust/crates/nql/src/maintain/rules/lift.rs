@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{entry, extend, way, At, Forward, Look, Rule, Updated, When};
+use super::{entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, ListChange, Step};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 
@@ -88,6 +88,22 @@ impl Lift {
     }
 }
 
+/// `value` at each row `levels` axes into `donor`.
+fn repeat(value: &Held, donor: &Held, levels: usize) -> Held {
+    if levels == 0 {
+        return value.clone();
+    }
+    match donor {
+        Held::List(found) => Held::List(rows(
+            found
+                .iter()
+                .map(|(id, place, donor)| (id, place, repeat(value, donor, levels - 1)))
+                .collect(),
+        )),
+        absent => absent.clone(),
+    }
+}
+
 impl Rule for Lift {
     fn depth(&self) -> usize {
         self.zip_depth
@@ -99,6 +115,14 @@ impl Rule for Lift {
 
     fn value(&self, _at: At, _look: &Look, _when: When) -> Held {
         unreachable!("a lift is always forwarded")
+    }
+
+    fn columnar(&self) -> bool {
+        true
+    }
+
+    fn combine(&self, values: &[Held], _look: &Look, _when: When) -> Held {
+        repeat(&values[0], &values[1], self.levels)
     }
 
     fn forward(&self, at: At, rest: &[Step], _look: &Look, _when: When) -> Option<Forward> {

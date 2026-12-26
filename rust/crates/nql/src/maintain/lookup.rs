@@ -8,14 +8,12 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::rc::Rc;
 
 use super::rules::{At, Forward, Rule, Rules};
+use super::sources::{SourceId, SourceState};
 use super::tables::When;
-use super::view::{SourceId, SourceState};
 use crate::change::{Held, Key, Rows, Step};
 use crate::error::ExecutionError;
-use crate::exec::read::address;
 use crate::exec::Executor;
 use crate::plan::catalog::SchemaCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
@@ -34,8 +32,8 @@ pub(crate) struct Look<'a> {
     memo: RefCell<HashMap<RowKey, Held>>,
     /// Whether the inputs of a node that skips absent ones are, at a row.
     absences: RefCell<HashMap<RowKey, Option<Value>>>,
-    /// The executor of a link, which keeps its index of the target's rows.
-    linked: RefCell<HashMap<(NodeId, When), Rc<Executor<'a>>>>,
+    /// Nodes' whole values that were made from whole values.
+    whole: RefCell<HashMap<(NodeId, When), Held>>,
     /// The first read that failed.
     pub failure: RefCell<Option<ExecutionError>>,
 }
@@ -115,7 +113,7 @@ impl<'a> Look<'a> {
             sources,
             memo: RefCell::default(),
             absences: RefCell::default(),
-            linked: RefCell::default(),
+            whole: RefCell::default(),
             failure: RefCell::default(),
         }
     }
@@ -163,6 +161,18 @@ impl<'a> Look<'a> {
         }
     }
 
+    /// What a rule's inputs make it at a path above its rows, the outer ones
+    /// among them where the path is above their rows too.
+    pub fn above_absence(&self, rule: &dyn Rule, path: &[Step], when: When) -> Option<Value> {
+        let mut inputs = rule.inputs().to_vec();
+        if let Some((depth, outer)) = rule.outer() {
+            if path.len() < depth {
+                inputs.extend_from_slice(outer);
+            }
+        }
+        self.combined_absence(&inputs, path, when)
+    }
+
     /// `combined_absence` of a rule's inputs at a row, found once per step.
     fn row_absence(
         &self,
@@ -198,7 +208,7 @@ impl<'a> Look<'a> {
     /// The null or the error the node is at `path`, without building it.
     pub fn absent(&self, node: NodeId, path: &[Step], when: When) -> Option<Value> {
         match self.resolve(node, path, when) {
-            Resolved::Above => self.combined_absence(self.rule(node).inputs(), path, when),
+            Resolved::Above => self.above_absence(self.rule(node), path, when),
             Resolved::Absent(value) => Some(value),
             Resolved::Forwarded(Forward::Value(to, path) | Forward::Shape(to, path)) => {
                 self.absent(to, &path, when)
@@ -211,16 +221,45 @@ impl<'a> Look<'a> {
 
     /// The node's value at `path`.
     pub fn get(&self, node: NodeId, path: &[Step], when: When) -> Held {
+        let whole = self.whole.borrow().get(&(node, when)).cloned();
+        if let Some(whole) = whole {
+            return navigate(&whole, path).clone();
+        }
+        let value = self.compute(node, path, when);
+        if path.is_empty() {
+            self.whole.borrow_mut().insert((node, when), value.clone());
+        }
+        value
+    }
+
+    /// The value made from the inputs' whole values at `path`, where the node
+    /// is a columnar one and `path` is above its rows.
+    fn columns(&self, rule: &dyn Rule, path: &[Step], when: When) -> Held {
+        let inputs = rule.inputs().iter();
+        let values = inputs.map(|&input| self.get(input, path, when)).collect();
+        rule.columns(values, rule.depth() - path.len(), self, when)
+    }
+
+    fn compute(&self, node: NodeId, path: &[Step], when: When) -> Held {
         match self.resolve(node, path, when) {
             Resolved::Above => {
-                let inputs = self.rule(node).inputs();
-                match self.combined_absence(inputs, path, when) {
+                let rule = self.rule(node);
+                if rule.columnar() {
+                    return self.columns(rule, path, when);
+                }
+                match self.above_absence(rule, path, when) {
                     Some(value) => Held::Value(value),
-                    None => self.list(node, path, inputs[0], path, when),
+                    None => self.list(node, path, rule.inputs()[0], path, when),
                 }
             }
             Resolved::Absent(value) => Held::Value(value),
             Resolved::Forwarded(Forward::Value(to, path)) => self.get(to, &path, when),
+            // The rows of a lift of a whole value.
+            Resolved::Forwarded(Forward::Shape(..))
+                if path.len() == self.rule(node).depth() && self.rule(node).columnar() =>
+            {
+                self.columns(self.rule(node), path, when)
+            }
             Resolved::Forwarded(Forward::Shape(to, shape)) => match self.absent(to, &shape, when) {
                 Some(value) => Held::Value(value),
                 None => self.list(node, path, to, &shape, when),
@@ -312,16 +351,6 @@ impl<'a> Look<'a> {
                     .values(self.plan, node)
                     .map(|mut values| values[node.index()].take().expect("evaluated"))
             }
-            NodeKind::Link { .. } => {
-                let key = (node, when);
-                let kept = self.linked.borrow().get(&key).cloned();
-                let executor = kept.unwrap_or_else(|| {
-                    let executor = Rc::new(self.executor(sources, when));
-                    self.linked.borrow_mut().insert(key, executor.clone());
-                    executor
-                });
-                executor.eval(self.plan, node, &values)
-            }
             _ => Executor::new(self.catalog).eval(self.plan, node, &values),
         };
         let result = result.unwrap_or_else(|error| {
@@ -341,8 +370,7 @@ impl<'a> Look<'a> {
         sources
             .iter()
             .fold(Executor::new(self.catalog), |executor, &source| {
-                let reader = &self.sources[source.0].reader;
-                executor.with_source(address(reader), self.source(source, when).to_value())
+                self.sources[source.0].given(executor, self.source(source, when))
             })
     }
 }

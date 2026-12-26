@@ -59,8 +59,15 @@ impl Rule for Cast {
         &self.inputs
     }
 
-    fn value(&self, at: At, look: &Look, when: When) -> Held {
-        let operand = look.get(self.inputs[0], &way(at.row), when);
+    fn columnar(&self) -> bool {
+        true
+    }
+
+    fn combine(&self, values: &[Held], _look: &Look, _when: When) -> Held {
+        let operand = values[0].clone();
+        if !self.can_fail {
+            return operand;
+        }
         let value = operand.to_value();
         let cast = cast_whole(&value, None, &self.target, self.cast_if);
         match cast == value {

@@ -59,6 +59,19 @@ impl<T: Clone> Table<T> {
             .then(|| (key.clone(), value.clone()))
     }
 
+    /// Every entry under `prefix`, in key order.
+    pub fn under(&self, when: When, prefix: &Key) -> Vec<(Key, T)> {
+        let versions = self.0.borrow();
+        let map = match when {
+            When::Before => &versions.before,
+            When::After => &versions.now,
+        };
+        map.range(prefix.clone()..)
+            .take_while(|(key, _)| key.starts_with(prefix))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect()
+    }
+
     /// Drops every entry under `prefix`.
     pub fn remove_under(&self, prefix: &Key) {
         while let Some((key, _)) = self.first_under(When::After, prefix) {
