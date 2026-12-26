@@ -1,0 +1,370 @@
+//! Reading a file: its schema, its values and what is pushed to it.
+
+use std::path::Path;
+use std::sync::Mutex;
+
+use nql::package::prelude::*;
+use nql::types::decimal::Decimal;
+use nql_sql::{
+    Column, Connection, Dialect, ForeignKey, Parameter, Schema, SqlColumn, SqlKind, Statement,
+    Table,
+};
+use rusqlite::types::{Value as SqlValue, ValueRef};
+use rusqlite::{params_from_iter, OpenFlags};
+
+use crate::types::ColumnType;
+
+pub fn open(path: &Path) -> Result<Source> {
+    let doing = |e: rusqlite::Error| PackageError(format!("opening {}: {e}", path.display()));
+    // Read-only: a missing file is an error, and nothing is ever changed.
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let connection = rusqlite::Connection::open_with_flags(path, flags).map_err(doing)?;
+    let utf8 = pragma(&connection, "encoding").map_err(doing)? == "UTF-8";
+    // In WAL mode a long read transaction blocks no writer.
+    let snapshots = pragma(&connection, "journal_mode").map_err(doing)? == "wal";
+    let schema = schema(&connection, utf8).map_err(doing)?;
+    let name = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("database");
+    let database = Sqlite {
+        state: Mutex::new(State {
+            connection,
+            run: None,
+        }),
+        dialect: Dialect::Sqlite,
+        snapshots,
+    };
+    Ok(nql_sql::database(name, schema, database))
+}
+
+fn pragma(connection: &rusqlite::Connection, name: &str) -> rusqlite::Result<String> {
+    connection.query_row(&format!("PRAGMA {name}"), [], |row| row.get(0))
+}
+
+struct Info {
+    name: String,
+    view: bool,
+    without_rowid: bool,
+    strict: bool,
+}
+
+fn schema(connection: &rusqlite::Connection, utf8: bool) -> rusqlite::Result<Schema> {
+    let mut statement = connection.prepare(
+        "SELECT name, type, wr, strict FROM pragma_table_list \
+         WHERE schema = 'main' AND type IN ('table', 'view', 'virtual') \
+         AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name",
+    )?;
+    let infos = statement
+        .query_map([], |row| {
+            Ok(Info {
+                name: row.get(0)?,
+                view: row.get::<_, String>(1)? == "view",
+                without_rowid: row.get(2)?,
+                strict: row.get(3)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut tables = Vec::new();
+    for info in &infos {
+        tables.push(table(connection, info, utf8)?);
+    }
+    // A foreign key names its table in any case, and may leave out the
+    // columns, meaning the primary key.
+    let names: Vec<(String, Vec<String>)> = tables
+        .iter()
+        .map(|t| (t.name.clone(), t.primary_key.clone()))
+        .collect();
+    for table in &mut tables {
+        for key in &mut table.foreign_keys {
+            let found = names.iter().find(|n| n.0.eq_ignore_ascii_case(&key.table));
+            if let Some((name, primary_key)) = found {
+                key.table = name.clone();
+                if key.referenced.is_empty() {
+                    key.referenced = primary_key.clone();
+                }
+            }
+        }
+    }
+    for table in 0..tables.len() {
+        for key in 0..tables[table].foreign_keys.len() {
+            let foreign = &tables[table].foreign_keys[key];
+            let Some(to) = tables.iter().find(|t| t.name == foreign.table) else {
+                continue;
+            };
+            let referenced: Vec<String> = foreign
+                .referenced
+                .iter()
+                .map(|wanted| {
+                    let column = to
+                        .columns
+                        .iter()
+                        .find(|c| c.name.eq_ignore_ascii_case(wanted));
+                    column.map_or_else(|| wanted.clone(), |c| c.name.clone())
+                })
+                .collect();
+            tables[table].foreign_keys[key].referenced = referenced;
+        }
+    }
+    Ok(Schema { tables })
+}
+
+fn table(connection: &rusqlite::Connection, info: &Info, utf8: bool) -> rusqlite::Result<Table> {
+    let mut statement = connection.prepare(
+        "SELECT name, type, \"notnull\", pk FROM pragma_table_xinfo(?1) \
+         WHERE hidden <> 1 ORDER BY cid",
+    )?;
+    let rows = statement
+        .query_map([&info.name], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, bool>(2)?,
+                row.get::<_, i64>(3)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut keyed: Vec<(i64, String)> = rows
+        .iter()
+        .filter(|r| r.3 > 0)
+        .map(|r| (r.3, r.0.clone()))
+        .collect();
+    keyed.sort();
+    let primary_key: Vec<String> = keyed.into_iter().map(|k| k.1).collect();
+    // `INTEGER PRIMARY KEY` is the rowid, which holds nothing but integers;
+    // every other primary key has an index of its own.
+    let has_index: bool = connection.query_row(
+        "SELECT count(*) > 0 FROM pragma_index_list(?1) WHERE origin = 'pk'",
+        [&info.name],
+        |row| row.get(0),
+    )?;
+    let columns = rows
+        .into_iter()
+        .map(|(name, declared, not_null, pk)| {
+            let ty = ColumnType::of_declared(&declared);
+            let rowid = pk > 0
+                && primary_key.len() == 1
+                && !info.without_rowid
+                && !has_index
+                && declared.eq_ignore_ascii_case("INTEGER");
+            let nullable = info.view || !(not_null || rowid);
+            let mut nql = primitive(&ty.primitive());
+            if nullable {
+                nql = optional(nql);
+            }
+            // A STRICT table holds only its declared types, of which these
+            // names are.
+            let typed = rowid || info.strict;
+            Column {
+                name,
+                ty: nql,
+                sql: column(ty, typed, info.view, utf8),
+            }
+        })
+        .collect();
+    let mut statement = connection.prepare(
+        "SELECT id, \"table\", \"from\", \"to\" FROM pragma_foreign_key_list(?1) ORDER BY id, seq",
+    )?;
+    let mut rows = statement.query([&info.name])?;
+    let mut foreign_keys: Vec<(i64, ForeignKey)> = Vec::new();
+    while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
+        if foreign_keys.last().is_none_or(|k| k.0 != id) {
+            let key = ForeignKey {
+                columns: Vec::new(),
+                table: row.get(1)?,
+                referenced: Vec::new(),
+            };
+            foreign_keys.push((id, key));
+        }
+        let key = &mut foreign_keys.last_mut().expect("just pushed").1;
+        key.columns.push(row.get(2)?);
+        if let Some(to) = row.get::<_, Option<String>>(3)? {
+            key.referenced.push(to);
+        }
+    }
+    // SQLite numbers them from the last declared.
+    foreign_keys.reverse();
+    Ok(Table {
+        namespace: None,
+        name: info.name.clone(),
+        view: info.view,
+        columns,
+        primary_key,
+        foreign_keys: foreign_keys.into_iter().map(|k| k.1).collect(),
+    })
+}
+
+/// What is pushed for a column of `ty`. Where the table does not hold the
+/// column to its type, a value of another kind is found in the query itself:
+/// a check when the file is opened would not hold for later writes.
+fn column(ty: ColumnType, typed: bool, view: bool, utf8: bool) -> SqlColumn {
+    use ColumnType as T;
+    let mut sql = match ty {
+        T::Integer => SqlColumn::plain(
+            SqlKind::Int {
+                min: i64::MIN,
+                max: i64::MAX,
+            },
+            "INTEGER",
+        ),
+        T::Boolean => SqlColumn::plain(SqlKind::Int { min: 0, max: 1 }, "INTEGER"),
+        T::Real => SqlColumn::plain(SqlKind::Float, "REAL"),
+        T::Numeric => SqlColumn::plain(SqlKind::Decimal { bounded: true }, "NUMERIC"),
+        T::Blob => SqlColumn::plain(SqlKind::Bytes, "BLOB"),
+        T::Text | T::Date | T::Datetime => SqlColumn::plain(SqlKind::Text, "TEXT"),
+        T::Any => {
+            let mut sql = SqlColumn::read_only();
+            sql.null_test = true;
+            return sql;
+        }
+    };
+    if matches!(sql.kind, SqlKind::Text) {
+        // The column may declare another collation.
+        let operand = match ty {
+            // NUMERIC affinity would turn the text '2024' into a number; `+`
+            // takes the affinity away.
+            T::Date | T::Datetime => "+{} COLLATE BINARY",
+            _ => "{} COLLATE BINARY",
+        };
+        sql.equality = Some(operand.to_string());
+        // BINARY compares bytes, which in UTF-16 is not by code point.
+        sql.order = utf8.then(|| operand.to_string());
+        sql.key = Some((operand.to_string(), "TEXT".to_string()));
+    }
+    // A float key is not equal to itself as NQL has it; a date's affinity
+    // would match keys that its values do not equal.
+    if view || matches!(ty, T::Real | T::Date | T::Datetime) {
+        sql.key = None;
+    }
+    if !typed {
+        sql.wrong = Some(wrong(ty).to_string());
+    }
+    sql
+}
+
+/// True of the stored values that `value` reads as errors, and maybe more.
+fn wrong(ty: ColumnType) -> &'static str {
+    use ColumnType as T;
+    match ty {
+        T::Integer => "typeof({}) NOT IN ('integer', 'null')",
+        T::Boolean => "typeof({}) NOT IN ('integer', 'null') OR {} NOT IN (0, 1)",
+        T::Real => "typeof({}) NOT IN ('real', 'integer', 'null')",
+        // Also the reals that compare otherwise than their decimals do.
+        T::Numeric => {
+            "typeof({}) IN ('text', 'blob') OR {} >= 9007199254740992 \
+             OR {} <= -9007199254740992 OR ({} <> 0 AND {} < 1e-20 AND {} > -1e-20)"
+        }
+        T::Blob => "typeof({}) NOT IN ('blob', 'null')",
+        T::Text | T::Date | T::Datetime => "typeof({}) NOT IN ('text', 'null')",
+        T::Any => "0",
+    }
+}
+
+/// A stored value as its column's type holds it.
+fn value(value: ValueRef<'_>, ty: &PrimitiveType) -> Value {
+    let kind = match value {
+        ValueRef::Null => return Value::Null,
+        ValueRef::Integer(_) => "an integer",
+        ValueRef::Real(_) => "a real",
+        ValueRef::Text(_) => "a text",
+        ValueRef::Blob(_) => "a blob",
+    };
+    let held = match (ty.domain(), value) {
+        (Domain::Integer { min, max }, ValueRef::Integer(n)) => {
+            (*min..=*max).contains(&n.into()).then_some(Value::Int(n))
+        }
+        (Domain::Float { .. }, ValueRef::Real(x)) => Some(Value::Float(x)),
+        (Domain::Float { .. }, ValueRef::Integer(n)) => {
+            (n as f64 as i128 == i128::from(n)).then_some(Value::Float(n as f64))
+        }
+        (Domain::Text { .. }, ValueRef::Text(text)) => std::str::from_utf8(text)
+            .ok()
+            .map(|t| Value::Text(t.into())),
+        (Domain::Bytes { .. }, ValueRef::Blob(bytes)) => Some(Value::Bytes(bytes.into())),
+        (Domain::Decimal { .. }, ValueRef::Integer(n)) => Some(Value::Decimal(n.into())),
+        (Domain::Decimal { .. }, ValueRef::Real(x)) => Decimal::from_f64(x).map(Value::Decimal),
+        (Domain::Dynamic, ValueRef::Integer(n)) => Some(Value::Int(n)),
+        (Domain::Dynamic, ValueRef::Real(x)) => Some(Value::Float(x)),
+        (Domain::Dynamic, ValueRef::Text(text)) => std::str::from_utf8(text)
+            .ok()
+            .map(|t| Value::Text(t.into())),
+        (Domain::Dynamic, ValueRef::Blob(bytes)) => Some(Value::Bytes(bytes.into())),
+        _ => None,
+    };
+    held.unwrap_or_else(|| {
+        Value::Error(format!("sqlite.{} column holds {kind} that it cannot", ty.name()).into())
+    })
+}
+
+struct Sqlite {
+    state: Mutex<State>,
+    dialect: Dialect,
+    snapshots: bool,
+}
+
+struct State {
+    connection: rusqlite::Connection,
+    /// The run whose read transaction is open. Held, so that its id is not
+    /// given to a later run.
+    run: Option<Run>,
+}
+
+impl Connection for Sqlite {
+    fn dialect(&self) -> Dialect {
+        self.dialect
+    }
+
+    fn fetch(&self, statement: &Statement, run: &Run) -> Result<Vec<Vec<Value>>> {
+        let error = |e: rusqlite::Error| PackageError(e.to_string());
+        let mut state = self.state.lock().expect("the connection");
+        if self.snapshots && state.run.as_ref().map(Run::id) != Some(run.id()) {
+            if state.run.take().is_some() {
+                state.connection.execute_batch("COMMIT").map_err(error)?;
+            }
+            state.connection.execute_batch("BEGIN").map_err(error)?;
+            state.run = Some(run.clone());
+        }
+        let parameters = statement.parameters.iter().map(|p| match p {
+            Parameter::One(value) => parameter(value),
+            Parameter::Many(_) => unreachable!("SQLite binds one value at a time"),
+        });
+        let mut prepared = state
+            .connection
+            .prepare_cached(&statement.sql)
+            .map_err(error)?;
+        let mut found = prepared
+            .query(params_from_iter(parameters))
+            .map_err(error)?;
+        let types: Vec<&PrimitiveType> = statement
+            .columns
+            .iter()
+            .map(|ty| ty.kind.as_primitive().expect("columns are scalar"))
+            .collect();
+        let mut rows = Vec::new();
+        while let Some(row) = found.next().map_err(error)? {
+            if rows.len() % nql::package::BATCH_ROWS == 0 && run.is_cancelled() {
+                return Err(PackageError::new("cancelled"));
+            }
+            let values = types
+                .iter()
+                .enumerate()
+                .map(|(i, ty)| Ok(value(row.get_ref(i)?, ty)))
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(error)?;
+            rows.push(values);
+        }
+        Ok(rows)
+    }
+}
+
+fn parameter(value: &Value) -> SqlValue {
+    match value {
+        Value::Null => SqlValue::Null,
+        Value::Int(n) => SqlValue::Integer(*n),
+        Value::Float(x) => SqlValue::Real(*x),
+        Value::Text(text) => SqlValue::Text(text.to_string()),
+        Value::Bytes(bytes) => SqlValue::Blob(bytes.to_vec()),
+        other => unreachable!("{other:?} is not bound"),
+    }
+}
