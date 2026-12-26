@@ -12,8 +12,10 @@ use nql::package::prelude::*;
 use nql::types::decimal::Decimal;
 use nql::types::element::Kind;
 use nql::types::time::{format_date, parse_date, Timestamp};
-use nql::types::value::format_float;
+use nql::types::value::{format_float, TypeValue};
 use nql_json::{write_base64, write_string};
+
+use crate::types;
 
 /// The type of what a dynamic value holds.
 fn dynamic_type() -> NqlType {
@@ -98,6 +100,10 @@ fn decimal_parts(out: &mut String, d: &Decimal) {
     }
 }
 
+fn type_value(out: &mut String, t: &TypeValue) {
+    write_string(out, &types::write(&types::of_value(t)));
+}
+
 /// A value that describes itself.
 pub(crate) fn dynamic(out: &mut String, value: &Value) {
     match value {
@@ -119,7 +125,7 @@ pub(crate) fn dynamic(out: &mut String, value: &Value) {
             data_key(out, key);
             dynamic(out, value);
         }),
-        Value::Type(t) => tag(out, "type", |out| write_string(out, &t.to_string())),
+        Value::Type(t) => tag(out, "type", |out| type_value(out, t)),
         Value::Error(message) => tag(out, "error", |out| write_string(out, message)),
     }
 }
@@ -155,7 +161,7 @@ fn scalar(out: &mut String, domain: &Domain, value: &Value) {
         (Domain::Bytes { .. }, Value::Bytes(bytes)) => base64(out, bytes),
         (Domain::Date, Value::Date(days)) => date(out, *days),
         (Domain::Timestamp { zoned, .. }, Value::Timestamp(t)) => timestamp(out, t, *zoned),
-        (Domain::Type, Value::Type(t)) => write_string(out, &t.to_string()),
+        (Domain::Type, Value::Type(t)) => type_value(out, t),
         (_, other) => tagged(out, other),
     }
 }
@@ -272,14 +278,28 @@ fn component(out: &mut String, part: &Key, value: &Value) {
     }
 }
 
+/// Whether `part` is an ascending tuple of one part: a struct key of one field.
+fn is_single(part: &Key, value: &Value) -> bool {
+    matches!(value, Value::Struct(fields) if fields.len() == 1) && Key::of(&[value]) == *part
+}
+
 /// An id or a place: the value of a key of one component, else an array of the
-/// components' values.
+/// components' values. A struct key of one field is the array of that field's
+/// value, `["a"]`, which no key of several components is; one of more fields is
+/// `{"$struct": …}`, so as not to be read as several components.
 pub(crate) fn key(out: &mut String, id: &Key) {
     let parts = id.components();
     let values: Vec<Value> = parts.iter().flat_map(Key::decode).collect();
     match (parts.as_slice(), values.as_slice()) {
         ([part], [Value::List(items)]) if Key::of(&[&values[0]]) == *part => {
             tag(out, "list", |out| sequence(out, ['[', ']'], items, dynamic))
+        }
+        ([part], [value]) if is_single(part, value) => {
+            let inner = &part.parts()[0];
+            let values = inner.decode();
+            out.push('[');
+            component(out, inner, &values[0]);
+            out.push(']');
         }
         ([part], [value]) => component(out, part, value),
         _ => sequence(

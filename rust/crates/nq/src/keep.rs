@@ -92,6 +92,7 @@ impl Keeper {
     fn take(&mut self, moved: &Moved) -> Result<bool> {
         let at = moved.positions.as_ref().filter(|_| moved.error.is_none());
         if let Some(at) = at {
+            self.replica.at_time(moved.time);
             match &moved.change {
                 Some(Change::Set(value)) if !self.given => {
                     self.replica.reset(value, at).map_err(failed)?;

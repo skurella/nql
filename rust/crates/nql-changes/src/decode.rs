@@ -310,6 +310,8 @@ fn component(raw: &Raw) -> Result<Key> {
 
 pub(crate) fn key(raw: &Raw) -> Result<Key> {
     match raw {
+        // A struct key of one field.
+        Raw::Array(parts) if parts.len() == 1 => Ok(Key::tuple(&[component(&parts[0])?])),
         Raw::Array(parts) => parts
             .iter()
             .try_fold(Key::empty(), |all, part| Ok(all.join(&component(part)?))),

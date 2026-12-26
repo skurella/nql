@@ -7,8 +7,12 @@
 //! {"n":2,"at":{"orders":45}}
 //! ```
 //!
-//! A writer's run is one `stream`; each message's `n` is one more than the
-//! last; `at` says the positions of the sources that moved. A value may come in
+//! A log is only appended to, by one writer at a time. Each run of a writer is
+//! a `stream`, whose header says which message it goes on from,
+//! `"after":{"stream":…,"n":…}`; a line that ends in the byte 0x18 was never
+//! finished and is skipped. A header without `after` starts a log of its own.
+//! Each message's `n` is one more than the last; `time`, where the source says,
+//! is when it committed; `at` says the positions of the sources that moved. A value may come in
 //! parts, `"more":true` on all but the last. A change is `{"set": V}`,
 //! `{"in": {name: change}}` of a struct or a dynamic object,
 //! `{"each": [[id, change, place?]]}` of a list, where a change may also be

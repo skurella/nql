@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use nql::change::random::{self, Rng};
 use nql::change::{apply, Key};
 use nql::package::prelude::*;
@@ -76,6 +78,9 @@ fn keys_read_back_exactly() {
         let mut rng = Rng::new(seed);
         let values: Vec<Value> = (0..rng.below(4)).map(|_| any_value(&mut rng, 2)).collect();
         let mut key = Key::of(&values.iter().collect::<Vec<_>>());
+        if rng.one_in(4) {
+            key = Key::tuple(&[key.components().first().cloned().unwrap_or_default()]);
+        }
         // A sort's place: descending components, which only their bytes give.
         if rng.one_in(3) {
             let by = any_value(&mut rng, 1);
@@ -125,4 +130,68 @@ fn types_with_names_that_are_no_words_and_enums() {
     let read = types::read(&written, &named).unwrap();
     let element = read.kind.as_list().unwrap();
     assert_eq!(*element.item, row);
+}
+
+#[test]
+fn names_that_are_no_words() {
+    let of = |name: &str, domain: Domain| {
+        primitive(&PrimitiveType::of_package(
+            "postgres",
+            name,
+            domain,
+            Storage::Utf8,
+        ))
+    };
+    for name in ["my mood", "Mood-1", "a\"b", "a.b", "x(y"] {
+        let mood = of(name, Domain::OneOf(vec!["a".into()].into()));
+        // One only its database has, unknown to the reader.
+        let other = of(name, Domain::Opaque(name.into()));
+        for ty in [list(mood), list(optional(other))] {
+            let written = types::write(&ty);
+            let unknown = |_: &str| Err(PackageError::new("no such type"));
+            let read = types::read(&written, &unknown).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(types::write(&read), written);
+            let item = |ty: &NqlType| ty.kind.as_list().map(|list| (*list.item).clone());
+            assert_eq!(item(&read), item(&ty), "{written}");
+        }
+    }
+}
+
+#[test]
+fn a_type_as_a_value_reads_back() {
+    let ty = NqlType::structure(
+        vec![
+            field("a b", primitive(&PrimitiveType::new("int"))),
+            field(
+                "q\"",
+                optional(list(primitive(&PrimitiveType::new("text")))),
+            ),
+        ],
+        false,
+    );
+    let value = Value::Type(Arc::new(types::type_value(&ty)));
+    let mut out = String::new();
+    encode::dynamic(&mut out, &value);
+    let back = decode::dynamic(&parsed(&out)).unwrap_or_else(|e| panic!("{e}: {out}"));
+    assert_eq!(back, value);
+}
+
+#[test]
+fn struct_keys_of_one_field_are_arrays() {
+    let text = Value::Text("a".into());
+    let written = |values: Vec<Value>| {
+        let mut out = String::new();
+        let key = Key::of_value(&Value::Struct(values));
+        encode::key(&mut out, &key);
+        assert_eq!(decode::key(&parsed(&out)).unwrap(), key, "{out}");
+        out
+    };
+    assert_eq!(written(vec![text.clone()]), r#"["a"]"#);
+    let list = Value::List(vec![Value::Int(1)]);
+    assert_eq!(written(vec![list]), "[[1]]");
+    let inner = Value::Struct(vec![text.clone()]);
+    assert_eq!(written(vec![inner]), r#"[{"$struct":["a"]}]"#);
+    let two = written(vec![text, Value::Int(1)]);
+    assert_eq!(two, r#"{"$struct":["a",1]}"#);
+    assert_eq!(written(Vec::new()), r#"{"$struct":[]}"#);
 }
