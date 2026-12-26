@@ -335,6 +335,12 @@ pub trait Reader: Send + Sync {
         self.feed().is_none_or(|feed| feed.grows)
     }
 
+    /// The field that says when a row happened, and whether rows later than
+    /// a lateness are set aside, so that a watermark passes.
+    fn event_time(&self) -> Option<(&str, bool)> {
+        None
+    }
+
     /// What was set aside of its rows, where the source has facts that do.
     fn aside(&self) -> Option<Arc<Aside>> {
         None

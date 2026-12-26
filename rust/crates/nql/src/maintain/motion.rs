@@ -93,6 +93,13 @@ impl Motion {
         }
     }
 
+    /// Elements of the list it is can go.
+    pub(super) fn let_go(&mut self) {
+        if let Inside::List(list) = &mut self.inside {
+            list.go = true;
+        }
+    }
+
     /// A list that stays itself and whose elements do as `list` says.
     pub fn list(list: ListMotion) -> Motion {
         Motion {

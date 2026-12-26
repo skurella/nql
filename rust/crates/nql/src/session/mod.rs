@@ -27,7 +27,7 @@ pub use error::{Error, ErrorKind};
 pub use follow::{Following, Moved, NOTHING_TO_FOLLOW};
 pub use kept::{Keeping, Kept};
 pub use schema::Schema;
-pub use standing::{Grows, Keeps, Source as FollowedSource, Standing};
+pub use standing::{FinalRows, Grows, Keeps, Source as FollowedSource, Standing, Waits, WaitsFor};
 pub use status::{SourceStatus, Status, TableStatus};
 pub use steps::Step;
 

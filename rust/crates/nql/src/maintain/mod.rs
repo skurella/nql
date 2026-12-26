@@ -14,8 +14,12 @@
 
 mod analysis;
 mod check;
+#[cfg(feature = "std")]
+mod closing;
 mod errors;
 mod explain;
+#[cfg(feature = "std")]
+mod finality;
 mod lookup;
 mod motion;
 mod rows;
@@ -29,7 +33,11 @@ mod why;
 
 pub use analysis::Moves;
 pub use check::approximately;
+#[cfg(feature = "std")]
+pub use closing::{Closing, Passed};
 pub use explain::{Explained, Gives, Growth, Holds};
+#[cfg(feature = "std")]
+pub use finality::{Finality, Matched, Never, Span as Window, Until};
 pub use motion::{Inside, ListMotion, Motion};
 pub use save::{Entry, Stored};
 pub use sources::{SourceChange, SourceId, SourceInfo};

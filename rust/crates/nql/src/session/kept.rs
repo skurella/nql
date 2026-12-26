@@ -56,6 +56,9 @@ pub struct Keeping {
     /// What the sources are beyond their types, as the caller knows them; empty:
     /// as their readers say.
     pub options: Vec<(String, String)>,
+    /// Each row once, when it is final, as `Prepared::follow_final` gives
+    /// them.
+    pub final_rows: bool,
 }
 
 impl Keeping {
@@ -68,6 +71,7 @@ impl Keeping {
             rebuild: false,
             reader: None,
             options: Vec::new(),
+            final_rows: false,
         }
     }
 }
@@ -268,6 +272,7 @@ impl Prepared {
             rebuild,
             reader,
             options,
+            final_rows,
         } = keeping;
         if each_commit {
             every = Duration::ZERO;
@@ -278,14 +283,20 @@ impl Prepared {
         let shape = Shape {
             ty: self.ty().clone(),
             key: self.row_key(),
-            grows: list && self.view(false)?.rows_only_come(),
+            grows: final_rows || list && self.view(false)?.rows_only_come(),
         };
         let positioned = place.holds_positions(&shape);
-        let mut view = self.view(state.is_some() && !positioned)?;
+        if final_rows && state.is_some() && !positioned {
+            return Err(session_error(
+                "final rows go on after a restart only into a place that holds positions, \
+                 as a file of lines",
+            ));
+        }
+        let mut view = self.engine(state.is_some() && !positioned, final_rows)?;
         let keeps = state.is_some();
         let reader = reader.as_deref().map(|reader| (reader, keeps));
         let Some(mut store) = state else {
-            let mut following = self.follow_view(view, run, None, false, reader, false)?;
+            let mut following = self.follow_view(view, run, None, final_rows, reader, false)?;
             if each_commit {
                 following.every_commit();
             }
@@ -306,7 +317,13 @@ impl Prepared {
         };
 
         // What was saved, taken apart or thrown away.
-        let mut identity = identity(self, &view, &options)?;
+        let mut identity = identity(self, view.view(), &options)?;
+        if final_rows {
+            identity.insert(
+                1,
+                ("rows given".to_string(), "once, when final".to_string()),
+            );
+        }
         let kind = match positioned {
             true => "holds positions",
             false => "is written whole",
@@ -367,7 +384,7 @@ impl Prepared {
             positions: meta.positions.clone().unwrap_or(Value::Null),
             remembered,
         });
-        let mut following = self.follow_view(view, run, resume, false, reader, true)?;
+        let mut following = self.follow_view(view, run, resume, final_rows, reader, true)?;
         if each_commit {
             following.every_commit();
         }

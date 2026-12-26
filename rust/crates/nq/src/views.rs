@@ -22,6 +22,7 @@ struct Job {
     keeper: Keeper,
     /// The file or table it is kept in, where it is one.
     at: Option<String>,
+    final_rows: bool,
 }
 
 /// The place of `to`: a sink of that name, or a place as it is written.
@@ -101,12 +102,17 @@ fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
     let (every, each_commit) = Every::split(every);
     let state = state_of(config, name);
     let query = query_of(config, name)?;
+    let final_rows = config.views[name].value.final_rows;
     let prepared = workspace.prepare(&query)?;
+    // Refused before anything runs.
+    if final_rows {
+        prepared.check_final()?;
+    }
 
     let target = target(workspace, &key, line, &to)?;
     let at = kept_at(&target);
     let package = write::package(workspace, &target)?;
-    let rows = prepared.rows_only_come();
+    let rows = final_rows || prepared.rows_only_come();
     let mut keeper = Keeper::new(package, target.options, every, rows).map_err(|mut failure| {
         failure.message = format!("to: {}", failure.message);
         failure
@@ -124,6 +130,7 @@ fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> {
         prepared,
         keeper,
         at,
+        final_rows,
     })
 }
 
@@ -225,8 +232,9 @@ pub fn run(args: &Args) -> Result<()> {
                     prepared,
                     keeper,
                     at: _,
+                    final_rows,
                 } = job;
-                let kept = keep(&prepared, keeper, &cancel, once, Some(&name));
+                let kept = keep(&prepared, keeper, &cancel, once, Some(&name), final_rows);
                 kept.map_or_else(|failure| report(&name, &failure), |()| 0)
             });
             threads.push((name, spawned));

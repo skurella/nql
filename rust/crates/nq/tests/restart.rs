@@ -298,6 +298,122 @@ fn killed_with_the_state_in_a_database() {
     );
 }
 
+const FINAL: [(&str, &str); 2] = [
+    (
+        "windows",
+        "group(orders, by: {w: truncate(ts, \"10 seconds\")}).{w, n: count(value), total: sum(value.total)}",
+    ),
+    (
+        "unpaid",
+        "(orders.{o: id, t: ts, paid: payments[order_id = o and ts >= t and ts < add_seconds(t, 5)]})[count(paid) = 0].{o, t}",
+    ),
+];
+
+/// The time `seconds` after the start, as JSON writes it.
+fn at(seconds: u64) -> String {
+    let (hour, minute, second) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    format!("2026-01-01T{hour:02}:{minute:02}:{second:02}Z")
+}
+
+/// A few new orders, and payments of some of them a little after.
+fn trade(directory: &Path, rng: &mut Rng, next: &mut u64, clock: &mut u64) {
+    let (mut orders, mut payments) = (String::new(), String::new());
+    for _ in 0..rng.below(20) {
+        *next += 1;
+        *clock += rng.below(3);
+        let (total, ts) = (rng.below(50), at(*clock));
+        orders.push_str(&format!(
+            "{{\"id\":{next},\"ts\":\"{ts}\",\"total\":{total}}}\n"
+        ));
+        if rng.below(2) == 0 {
+            let ts = at(*clock + rng.below(8));
+            payments.push_str(&format!("{{\"order_id\":{next},\"ts\":\"{ts}\"}}\n"));
+        }
+    }
+    append(directory, "orders.ndjson", &orders);
+    append(directory, "payments.ndjson", &payments);
+}
+
+/// Each final row once, over kills: what waits is in the state.
+#[test]
+fn killed_while_rows_become_final() {
+    for seed in [11, 12] {
+        let directory = directory(&format!("final{seed}"));
+        let facts = "event_time: ts, lateness: 10s";
+        let mut config = format!(
+            "sources:
+  orders: {{package: json, location: orders.ndjson, type: \"struct(id: int, ts: timestamp, total: int)\", {facts}}}
+  payments: {{package: json, location: payments.ndjson, type: \"struct(order_id: int, ts: timestamp)\", {facts}}}
+state: .nq/state
+views:
+"
+        );
+        for (name, query) in FINAL {
+            config.push_str(&format!(
+                "  {name}:\n    query: '{query}'\n    to: {name}.ndjson\n    final: true\n"
+            ));
+        }
+        fs::write(directory.join("nq.yaml"), config).expect("nq.yaml");
+        let mut rng = Rng(seed);
+        let (mut next, mut clock) = (0, 0);
+        trade(&directory, &mut rng, &mut next, &mut clock);
+
+        for _ in 0..25 {
+            let mut child = Command::new(NQ)
+                .args(["run"])
+                .current_dir(&directory)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("nq starts");
+            let said = lines_of(child.stderr.take().expect("piped"));
+            let up = rng.below(FINAL.len() as u64 + 1);
+            let mut heard = Vec::new();
+            while heard.len() < up as usize {
+                match said.recv_timeout(Duration::from_secs(30)) {
+                    Ok(line) if line.ends_with("up to date") => heard.push(line),
+                    Ok(line) => panic!("nq said: {line}"),
+                    Err(error) => panic!("after {heard:?}: {error}"),
+                }
+            }
+            for _ in 0..rng.below(8) {
+                thread::sleep(Duration::from_millis(rng.below(25)));
+                trade(&directory, &mut rng, &mut next, &mut clock);
+            }
+            thread::sleep(Duration::from_millis(rng.below(30)));
+            if let Some(status) = child.try_wait().expect("a child") {
+                let said: Vec<String> = said.iter().collect();
+                panic!("nq ended on its own, {status}: {said:?}");
+            }
+            child.kill().expect("killed");
+            child.wait().expect("ended");
+            trade(&directory, &mut rng, &mut next, &mut clock);
+        }
+
+        // Rows an hour later close all there was.
+        // On the start of a window, which is then told by its time.
+        let later = at(clock / 10 * 10 + 3600);
+        let last = format!("{{\"id\":0,\"ts\":\"{later}\",\"total\":0}}\n");
+        append(&directory, "orders.ndjson", &last);
+        let last = format!("{{\"order_id\":-1,\"ts\":\"{later}\"}}\n");
+        append(&directory, "payments.ndjson", &last);
+        let output = nq(&directory, &["run", "--once"]);
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "the last run: {said}");
+
+        for (name, query) in FINAL {
+            let mut run = rows(&directory, &[query, "-t", "ndjson"]);
+            // The last row's own is still open.
+            run.retain(|row| !row.contains(&later));
+            let text = fs::read_to_string(directory.join(format!("{name}.ndjson")));
+            let lines = text.expect("lines").lines().map(str::to_string).collect();
+            assert!(run.len() > 20, "{name}: {run:?}");
+            assert_eq!(sorted(lines), sorted(run), "{name}");
+        }
+    }
+}
+
 #[test]
 fn a_second_process_and_another_query_are_refused() {
     let directory = directory("refused");
