@@ -1054,6 +1054,7 @@ dependencies = [
  "indexmap",
  "nql",
  "nql-arrow",
+ "nql-changes",
  "nql-csv",
  "nql-git",
  "nql-json",
@@ -1096,6 +1097,16 @@ dependencies = [
  "parquet",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "nql-changes"
+version = "0.1.0"
+dependencies = [
+ "nql",
+ "nql-json",
+ "serde",
+ "zstd",
 ]
 
 [[package]]
