@@ -29,6 +29,29 @@ rows and lookups through the plan. Chosen: the second.
 **S5. Another plan or another evaluator.** Options: a plan of deltas made by a rewrite; the same
 LQP with a second evaluator. Chosen: the second, after rewrites that a single run gains from too.
 
-**S6. Late rows are a fact of the source,** not of each window.
+**S6. Late rows are a fact of the source,** not of each window, as in Feldera and RisingWave. Beam, Flink and Spark drop them
+per window, where a row can be in one view and missing from another. Lost: with a short lateness a late row also misses a total that has no
+time in it; so set it long, or name two sources over one topic. A single run drops them too, deciding row by row
+against the row's own partition, so that both runs and replays agree.
 
 **S7. Changes are not first-class in queries.** To be tested against real queries.
+
+**S8. The rules do not write changes; the engine does.** A rule names the ids it touched and answers whether each was and is
+there. From the review: five rules written the other way were wrong on ordinary queries.
+
+**S9. Sums of floats are exact until the end,** in single runs too. A running sum cannot take a number out again
+(`1e16 + 1.0 - 1e16` is 0). See [Recommended language changes](#recommended-language-changes).
+
+**S10. The clock is a source** (`now: {package: clock, every: 1s}`), not a function, so a query still reads nothing but its
+sources and gives the same for the same input.
+
+**S11. An error in a result does not stop the engine.** What was given last stands until the error goes. Options were ending the view, as
+`--follow` does today, or sending the error on.
+
+**S12. Changes on the wire are numbered,** and apply only to the one before. Positions alone show neither a gap nor time passing.
+
+## Recommended language changes
+
+| Change | Before | The spike | Why | What is lost |
+| --- | --- | --- | --- | --- |
+| **A sum of floats does not depend on order** | added left to right: `sum([1e16, 1.0, -1e16])` is `0.0` | the exact sum, rounded once: `1.0`, as Python's `math.fsum` | the same rows give the same sum in any order, in batches, in parallel, and after rows leave | a few more operations per float |

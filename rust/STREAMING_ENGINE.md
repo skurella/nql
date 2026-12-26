@@ -18,7 +18,7 @@ impl View {
     /// The change of the result that these changes of the sources make. The first step
     /// inserts the rows as they are at the start.
     pub fn step(&mut self, changes: Vec<(SourceId, ListChange)>) -> Result<Option<Change>, Error>;
-    /// The whole result now, by lookups.
+    /// The whole result now, by lookups; for a view that was asked to keep what that needs.
     pub fn value(&self) -> Held;
 }
 ```
@@ -34,37 +34,55 @@ impl View {
 
 ## 2. The walk
 
-For a node with `|K| = d`, `walk(d, path, inputs' changes)`:
+The first step is `insert` of the one row of `K = ()` at every node, literals included: a view of an
+empty source has a value too.
 
-- `d = 0`: call the rule's `update`.
-- Otherwise each input's change is nothing, a `List`, or a `Set`. With a `Set` (a list that was or
-  became null or an error, or was replaced): **reset**: `remove` every row there was under `path`, and give
-  `Set` of `insert` of every row there is, from lookups `After`; or of the null or error, as
-  `apply_per_row` gives it.
-- Else merge the entries by id. An `Insert` in one input is an `Insert` in all that vary there (they
-  have the same alignment), so the row's inputs are at hand: call `insert`, give `Insert`. `Remove`:
-  call `remove`, give `Remove`. `Update`: walk on with what changed below; the place, if any input's
-  moved, is theirs. Nothing below and no new place: no entry.
+After that, for a node with `|K| = d`, `walk(d, path, inputs' changes)`:
+
+- `d > 0`: each input's change is nothing, a `List`, or a `Set`. With a `Set` (a list that was or
+  became null or an error, or was replaced): **reset** (below) at this level. Else merge the entries by id. An
+  `Insert` in one input is an `Insert` in all that vary there (they pair the same rows), so the row's
+  inputs are at hand: call `insert`, give `Insert`. `Remove`: call `remove`, give `Remove`. `Update`: walk on with
+  what changed below; the place, if any input's moved, is theirs. Nothing below and no new place: no entry.
+- `d = 0`: if an input is `Set` at a list the rule works on, or is null or an error there now or was
+  before: reset. Else call the rule's `update`, which therefore only ever sees entries.
+
+**Reset at a path:** `remove` every row of `K` there was under it, `insert` every one there is, from lookups `After`,
+and give `Set` of what `insert` gave, or of the null or error, as `apply_per_row` does. Computing a value again
+without this would leave the rule's tables describing the old one.
 
 `insert` below the first level walks the held rows of all inputs together. `remove` drops the rule's
 table entries under the path; a rule that must do more says so.
 
-An input may be shorter than `K`? No: lifts have made them all start with `K`.
+**Pairing.** Inputs start with `K` because lifts made them so, and pair because scope lined them up, not because
+their alignments are equal. In debug builds and tests the walk asserts that the ids agree.
+
+**One place writes entries.** A rule whose output is a list with ids of its own choosing (filter, match, group, slice,
+distinct, lift, flatten) does not write entries. It updates its tables and names the ids it *touched*; the engine then asks
+the rule, for each, its place before (or that it was not there), its place after, and the input's own change of the
+element, and writes `Insert` (with the element looked up after), `Remove`, or `Update`. A row that goes and
+comes back in one step, or is reached from two sides, is then right by construction.
 
 ## 3. Lookups
 
 `look.get(node, path, when) -> Held`: the node's value at a path of as many ids as it has, up to the node's
 cardinality. A shorter path gives a list. `look.field(node, path, index, when)`: one field of the
 struct there; `Struct`, `Projection`, `Filter`, `Lift`, `GroupBy` and `Match` pass it on, so nothing is built to be
-taken apart. `look.place(node, path, when)`: the place of the last id of the path in its list.
-A lookup of a row that is not there is a bug and panics with the node and the path.
+taken apart. `look.place(node, path, when)`: the place of the last id of the path in its list, or that it is not
+there. `look.ids(node, path, when)`: the list's ids and places, without its elements.
 
-Lookups are memoized per step for the nodes that compute (functions, aggregates by lookup), keyed by
-node, path and when, so that a shared node is not computed once per way to it.
+Lookups are memoized per step, keyed by node, path and when, for functions, aggregates without a table, and lists built
+by a filter, lift or match, so that a shared node is not computed once per way to it.
 
 ## 4. The rules
 
 `p` is the path of the row of `K`. "Before" and "after" are lookups or, for a changed row, what the change says.
+A node that keeps its operand's alignment keeps its ids and places; only one that mints its axis chooses them.
+
+**Default** (whatever has no rule below). `K` = the axes the node is applied over. Insert and update call the executor's
+kernel on the inputs after. A result with lists is compared with the one before (`diff`), its ids being indexes; a
+scalar is `Set`, dropped where it equals the one before and that is known without a lookup. *Every node starts with this
+rule; the rest are made one by one against the same test.*
 
 **Field access.** `K` = the producer's axes. Insert: the field. Update: the field's part of a
 struct change; of `Set(v)`, `Set(v.field)`.
@@ -74,81 +92,105 @@ struct change; of `Set(v)`, `Set(v.field)`.
 **Projection.** The value's change. Where the input is optional at `depth`: `Set(null)` when it became
 null, `Set(value after)` when it came to be.
 
-**Function, cast, coalesce, `has_value`, dynamic, type, and any `Apply` without a rule of its
-own.** `K` = the axes they are applied over. Insert and update call the same kernel as the executor on
-the inputs after. A result with lists is compared with the one before (`diff`), which keeps ids; a scalar is
-`Set`, dropped where it equals the one before and that is known without a lookup.
+**`asc`, `desc`, a cast without a conversion.** The operand's change, except where a null makes the cast an error.
+
+**A cast with a conversion.** Element by element at the operand's leaves, keeping ids; for a cast of a list as a whole, a table of
+the elements that fail: while there is one, the value is that error, or null under `::?`.
 
 **Lift** (`zip_depth` z, `depth` d). `K` = the first z axes. Only the donor's first `d` axes matter: its
-entries are cut there, and what is left of an update below is nothing. A new donor row gets the
-producer after. A change of the producer goes under every donor row there was. This is the fan-out: a
+entries are cut there, and what is left of an update below is its place, if it moved. A new donor row gets the
+producer after. A change of the producer goes under every donor row that was there and still is. This is the fan-out: a
 change of a lifted value costs its donors.
 
-**Filter.** `K` = the predicate's axes but the last. For each id in either change, kept before (the predicate
-before is true) and kept after: `Insert` of the row after, `Remove`, or the input's entry.
+**Filter.** `K` = the predicate's axes but the last. Touched: the ids in either change. There before: the predicate
+before is true; after: likewise.
 
 **Group.** `K` = the output's axes but the last. Table: `p, group key, member place -> member id`.
-For each id: its key before and after. Per group touched: did it have a member before, has it one after,
-is the first one another. So `Insert`, `Remove`, or `Update { place: the first member's, if it changed,
-value: the members' entries }`. `value` rows lack the key's fields: a row's change is re-indexed.
+For each changed id: its key and place before and after. Touched groups; a group is there while it has a member, at its first
+member's place; its `value` is touched at the members' ids. `value` rows lack the key's fields: a row's change is
+re-indexed. The lists inside a key have indexes as ids. When the first member changes and its key is not written the same,
+the key is `Set`.
 
-**Aggregate.** `K` = the context. Table: `p -> Sum { present, nulls, total }`; `count` counts entries. For an
+**Aggregate.** `K` = the context. Table: `p -> { present, nulls, errors, total }`; `count` counts entries. For an
 update or remove, subtract the element before. `min`, `max`: `p, value, place -> ()`, the first or last.
-`any`, `all`: how many are true, false, null. Gives `Set` where the result differs from the one before.
-Sums of floats are exact until the end (Shewchuk's partial sums, as Python's `math.fsum`), in the batch
-executor too: a sum then does not depend on order, and taking a number out leaves what was
-there. Other aggregates: computed again from lookups.
+`any`, `all`: how many are true, false, null, errors; a deciding element decides whatever the errors. Gives `Set` where
+the result differs from the one before. Sums of floats are exact until the end (Shewchuk's partial sums, as Python's
+`math.fsum`), with `inf`, `-inf` and NaN counted apart, in the batch executor too: a sum then does not depend on
+order, and taking a number out leaves what was there. Other aggregates: the default.
 
-**Flatten.** `K` = the output's axes but the last. Ids and places become tuples of the axes' ids and
+**Flatten.** `K` = the output's axes but the last. Ids and places are tuples of the axes' ids and
 places. An outer row that goes takes its inner ids, by lookup before; one that moves moves them.
 
 **Match** (`zip_depth` z, `depth` d). `K` = the first z axes. Tables: `p, key, target place -> target id`
-and `p, key, rest of the donor's path -> ()`. First the target's change: for each row, its key before and
-after, and the donors with that key: a `Remove` in one, an `Insert` or `Update` in the other. Then the donors':
-a new row gets all that match; a row whose key changed loses the old ones and gets the new. A row on a
-null key is in neither table. `First`: the value of the first row by place, before and after.
+and `p, key, rest of the donor's path -> ()`. The touched pairs are: each changed target row with the donors of its key before
+or after; each changed donor with the rows of its key before or after. A pair was there if the target's key before
+equals the donor's before, both there; it is there likewise after. A null or NaN key is in neither table. `First`: the
+first row by place, before and after.
 
 **Sort.** `K` as applied. Gives each entry its place: the key's bytes as ordered, then the place it had.
 
 **Slice, index.** `K` as applied. Table: `p, place -> id`. The ids in the window before and after, compared:
-which left, came, stayed; a row that comes in is looked up. With constant bounds near an end this
-costs the window; a window from the middle to the end costs the rows.
+with constant bounds near an end this costs the window; from the middle to the end, the rows. `xs[i]` gives `Set` when it is
+another element, else the element's change.
 
-**Distinct, union.** Table: `p, element, place -> id`. The element is the id, the first occurrence's place
-its place. `union_all`: `(side, id)`.
+**Distinct, union.** Table: `p, element, (side,) place -> id`. The element is the id, the first occurrence's place
+its place; lists inside an element have indexes as ids, and a first occurrence that is not written the same is `Set`.
+`union_all`: `(side, id)`.
 
-**A computed link.** The keys of the touched rows are gathered first and read in one call. What was read is
-kept (a computed link's data does not change).
+**Links.** Relational ones are matches with the target read whole. A link with no `on` fields from a source of one struct (a table
+of a database) is a source. A computed link (git's `parents`) reads the keys of the touched rows in one
+call and keeps what it read: its data does not change.
 
-**Recurse.** Run again whole for the touched rows of `K`, compared with the one before.
+**Recurse.** The default over `start`, `max_depth` and the nodes its bodies read that need no placeholder; a change of one that does
+not start with `K` touches every row. Nodes that need a placeholder have no rule and are never looked up.
 
-**Errors and nulls.** Where a rule meets an error value that the executor would make the whole list or
-aggregate (a predicate, a group key, a sort key, a summed element, a flattened list), it keeps the places of the
-errors in a second table; while there is one, the result there is the first of them, and when the last goes, the
-result is `Set` from lookups. A rule keeps no such table where the input cannot be an error: comparisons,
-`and`, `or`, `not` and field reads of typed columns never are.
+**Errors.** Where a list would become an error by one of its elements (a predicate, a group key, a sort key, a flattened
+list, an element of `distinct` or `join`), the rule keeps the places of the errors in a second table; while there is one, the
+result there is the first of them, and the tables go on being kept; when the last goes, the result is `Set` from lookups. No such
+table where the input cannot be an error: comparisons, `and`, `or`, `not` and field reads of typed columns never are.
 
-## 5. What can happen, and what is kept
+## 5. Before the rules: rewrites
+
+The view starts from the plan as built, before `push_down`.
+
+1. **Lifted out.** A node whose inputs are all lifts to the same context, of values that do not depend on its rows, is computed
+   once and lifted after: `f(lift(x)) = lift(f(x))`, for field access, function, filter, group, aggregate, apply.
+   `orders.{id, share: total / sum(orders.total)}` then sums once. Single runs gain as much (4.5 s became 0.03 s by hand, over
+   4,000 rows).
+2. **Matches.** Equality filters over a lifted list, seen through `?? false`, where neither side can be an error; and relational
+   links.
+
+## 6. What can happen, and what is kept
 
 **Motion**, per node, a tree with the shape of its type: at a list, which of *rows come at the end*, *rows
 come anywhere*, *rows go*, *rows move*, *the list is replaced*; at anything else, whether it changes. Each rule
 gives its output's motion from its inputs'.
 
-**Need**, per node, a tree too: which fields someone may look up, before or after. Each rule says what it
-looks up given its inputs' motions, and a need of a node that keeps nothing becomes a need of its inputs.
-At a source it says which fields of its rows are kept; with none, no rows are. A field that is not kept is
-marked so in the stored row, and reading it panics.
+An error that makes a list one is a motion too. *Replaced*: the list may become null, an error or another, and come back; the whole
+input may then be looked up. *Fails for good*: an error over rows that only come, which never goes: everything kept below is
+dropped, and nothing is looked up.
+
+**Need**, per node: whether anything may look it up. Each rule says what it looks up given its inputs' motions, and a need of
+a node that keeps nothing becomes a need of its inputs. A source nobody looks up keeps no rows; reading them panics. A feed that
+gives no row before an update needs its rows kept to compare. (Which *fields* are needed can come later; it saves memory only.)
+`View::value()` is a need for the whole result, so it is there only for a view that asks for it.
 
 Rules use motion to keep less: over rows that only come at the end, a group's table is one entry per group,
 `min` keeps the least, a slice from the start keeps its rows and then ignores the rest, a match whose
 donors never change keeps no donors.
 
-## 6. The test
+## 7. The test
 
 For a query, its catalog and a random sequence of changes to the catalog's values: after every step,
-`apply(result, change)` equals `view.value()` and equals what the executor gives on the changed catalog,
-order included. Where the executor's result is an error, the view's is one too (any). Over the corpus and
-generated queries, on reshaped catalogs, with needs on (a field not kept is then found) and off, with
-sources that only grow and sources that do anything. Changes include several rows and several
+`apply(result, change)` equals what the executor gives on the changed catalog, order included. Where the executor's result is
+an error, the view's is one too (any). **Every node is checked, not only the root:** `apply(node before, its change)` equals its lookup after,
+ids and places included, and inputs a node pairs have the same ids. Over the corpus and generated queries, on reshaped catalogs, with needs
+on and off, with sources that only grow and sources that do anything. Changes include several rows and several
 sources in one step, removed outer rows, keys that change, nulls and errors that come and go, and empty
-lists.
+lists. A dynamic object is compared without the order of its keys.
+
+## 8. Errors in a standing view
+
+A step whose result holds an error takes effect like any other: the tables are right, and `step` says the result is an error
+and why. What was given before stands, and the next good step gives the change from that. An error that can never go (it
+fails for good) ends the view, naming the row. A source's option `on_error: skip` is for rows known to be bad.

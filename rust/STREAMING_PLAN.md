@@ -15,7 +15,7 @@ work. It continues [PACKAGES_PLAN.md](PACKAGES_PLAN.md).
 nq --follow 'it[level::text = "error"].{ts, msg}' app.ndjson
 
 # A result that changes: a table that redraws on a terminal, lines of changes in a pipe.
-nq --follow 'group(it, by: {level: level::text}).{level, n: count(value)}' app.ndjson
+nq --follow 'group(it.{level: level::text}, by: {level}).{level, n: count(value)}' app.ndjson
 
 # The same query, over a database, kept current as rows are inserted, updated and deleted.
 nq --follow 'customers.{id, name, spent: sum(orders.total)}' postgres://localhost/shop
@@ -38,9 +38,10 @@ queries:
   spend: shop.customers.{id, name, spent: sum(orders.total)}
   per_minute: |
     group(clicks, by: {url, minute: truncate(ts, "minute")}).{url, minute, n: count(value)}
-views:                                   # what `nq run` keeps current
-  spend:      {to: "postgres://localhost/reports?table=spend"}
+views:                                   # what `nq run` keeps current; the query of the same name, or `query:`
+  spend:      {to: "postgres://localhost/reports?table=spend", every: 10s}
   per_minute: {to: out/per_minute.ndjson, final: true}     # each row once, when it can no longer change
+  live:       {query: per_minute, to: report}              # a sink named under `sinks:`
 state: .nq/state                         # where a restart continues from
 ```
 
@@ -205,11 +206,12 @@ name, so a struct is not built to read one of its fields.
 | `distinct`, `union` | the first and the last of equals | the elements in order | |
 | anything else | computed again for the touched row of `K`, and compared | nothing | its inputs |
 
-The last line makes every query work from the first day; the others make it cheap. An error
-value or a null where a list was makes a rule fall back to it.
+The last line makes every query work from the first day; the others make it cheap. The rules in
+full, corrected by a review ([engine-review.md](streaming-research/engine-review.md)), are in
+[STREAMING_ENGINE.md](STREAMING_ENGINE.md).
 
-`Match`: `target`'s rows whose `target_key` equals `donor_key`, per donor row: what
-`orders[customer_id = c.id]` means inside `customers.{…}`. Built from a `Filter` over a `Lift` when a
+`Match`: `target`'s rows whose `target_key` equals `donor_key`, per donor row: what the filter
+in `customers.{me: id, theirs: orders[customer_id = me]}` means. Built from a `Filter` over a `Lift` when a
 conjunct is an equality between something of the row and something of the donor; the rest of the
 predicate stays a filter. The batch executor runs it with a hash table, so one-shot queries gain
 too.
@@ -235,8 +237,11 @@ keeps       one row per url and open minute
 
 `event_time` and `lateness` are options of any source of rows. The **watermark** is the latest
 event time seen less the lateness (per partition; the least of them). A row whose event time is
-before the watermark is late: it is not part of the source, is counted, and goes to `late:` where
-the source names one. So the meaning stays "the query over the source's rows", whatever windows
+before its own partition's watermark is late: it is not part of the source (in a single run neither, so
+both agree), is counted, and goes to `late:` where the source names one. A long lateness delays only final
+rows, never current ones. `idle: 1m` lets a quiet partition's watermark follow the clock; `max_ahead: 1h` sets aside rows
+stamped in the future; `unique: id` leaves out rows delivered twice. The clock itself is a source,
+`now: {package: clock, every: 1s}`: a query still reads nothing but its sources. Lateness is refused where rows can change. So the meaning stays "the query over the source's rows", whatever windows
 the query uses.
 
 `final: true` on a view gives its rows only once they are final, each once, and drops what was kept
@@ -282,11 +287,11 @@ pub trait Replica {
 
 ## 6. Changes on the wire
 
-Lines of JSON: a header with the type and keys, the value, then changes with positions. Package
+Lines of JSON: a header with the type and the stream's id, the value, then numbered changes with the positions that moved. Package
 `changes`: `-o view.changes` writes it, reading it gives the value and follows it, `raw: true` reads the
 changes themselves as a list. A columnar form for large batches is measured beside it. Debezium's and
-Kafka's forms are options of the Kafka package. The format is settled after the research
-([streaming-research/changes.md](streaming-research/changes.md)).
+Kafka's forms are options of the Kafka package. The research behind the format:
+[streaming-research/changes.md](streaming-research/changes.md).
 
 ## 7. Work
 
