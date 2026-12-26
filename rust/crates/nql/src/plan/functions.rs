@@ -1,7 +1,9 @@
-//! Functions and operators: signatures and their choice, the declarations of
-//! operators, aggregates and list functions, and the function catalog.
+//! Functions: signatures and their choice, the declarations of scalar
+//! functions (the operators among them), aggregates and list functions, and
+//! the function catalog. Port of `functions/{signatures,kernels,declarations,
+//! catalog}.py`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -10,160 +12,170 @@ use crate::plan::catalog::{Conversion, TypeCatalog};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::syntax::span::Span;
 use crate::types::alignments::with_fresh_first_lists;
-use crate::types::cardinality::{Cardinality, Minted};
-use crate::types::element::{Element, PrimitiveType};
-use crate::types::ty::{is_optional_at, relative_field_type, NqlType};
+use crate::types::cardinality::{prefix, same_cardinality, Cardinality, Minted};
+use crate::types::element::{Kind, PrimitiveType};
+use crate::types::ty::{
+    cardinality_of, element_kind, element_of, is_optional_at, list_depth, strip, wrap, NqlType,
+};
 use crate::types::value::Value;
 
 // --- Signatures --------------------------------------------------------------
 
-/// A binary operator's implementation: it gets present, non-error scalars,
-/// except for an operator with `takes_nulls`, whose kernel sees null and
-/// error operands and decides. An `Err` becomes an error value.
-pub type BinaryKernel = fn(&Value, &Value) -> Result<Value, String>;
-pub type UnaryKernel = fn(&Value) -> Result<Value, String>;
+/// A scalar function's implementation for one signature: one element per
+/// operand, never a list. It gets present, non-error values, except for a
+/// function that takes null and error elements, whose kernel sees them and
+/// decides. An `Err` becomes an error value.
+pub type ScalarKernel = fn(&[&Value]) -> Result<Value, String>;
 /// An aggregate's implementation: folds the elements of a list.
 pub type AggregateKernel = fn(&[Value]) -> Result<Value, String>;
 
-/// An operator declared for one list of parameter element types: the
-/// element type of each parameter, the result's element type, and the
-/// implementation. Whether the result is optional is decided as for any call
-/// of it: an operand that is null.
+/// How a call gives a parameter its argument.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PassedBy {
+    /// By its place among the call's arguments.
+    Position,
+    /// By its name, `by: {status}`.
+    Name,
+}
+
+/// The argument a call that leaves out a parameter takes: the LQP builder
+/// applies `AllFields`, and `group` lowers `ItAsValue` itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Default {
+    /// The whole element, the `{*}` struct: group's `by:` key.
+    AllFields,
+    /// The applied-to list as `value`, the `{value: it}` struct: group's
+    /// `into:`.
+    ItAsValue,
+}
+
+/// A parameter of a function: its name, its type, how a call passes it and,
+/// for a parameter passed by name, the argument a call that leaves it out
+/// takes. `example` is an argument that would do, which an error about an
+/// invalid argument shows. A signature's parameter has the element type it
+/// takes; a parameter of a list function has none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Parameter {
+    pub name: &'static str,
+    pub ty: Option<PrimitiveType>,
+    pub passed_by: PassedBy,
+    pub default: Option<Default>,
+    pub example: Option<&'static str>,
+}
+
+impl Parameter {
+    /// A parameter passed by position.
+    pub fn positional(name: &'static str, ty: Option<PrimitiveType>) -> Parameter {
+        Parameter {
+            name,
+            ty,
+            passed_by: PassedBy::Position,
+            default: None,
+            example: None,
+        }
+    }
+
+    /// A parameter passed by name, with no type, which takes `default` when a
+    /// call leaves it out.
+    pub fn named(name: &'static str, default: Default, example: &'static str) -> Parameter {
+        Parameter {
+            name,
+            ty: None,
+            passed_by: PassedBy::Name,
+            default: Some(default),
+            example: Some(example),
+        }
+    }
+}
+
+/// The number of `parameters` a call passes by position.
+pub fn positional_parameter_count(parameters: &[Parameter]) -> usize {
+    parameters
+        .iter()
+        .filter(|p| p.passed_by == PassedBy::Position)
+        .count()
+}
+
+/// A scalar function or aggregate declared for one list of parameter element
+/// types: the result's element type and the implementation.
 #[derive(Clone, Debug)]
 pub struct Signature<K> {
-    pub parameters: Vec<PrimitiveType>,
+    pub parameters: Vec<Parameter>,
     pub result: PrimitiveType,
     pub kernel: K,
 }
 
-/// Each signature has `arity` parameters, and no two have the same.
-pub fn check_signatures<K>(owner: &str, signatures: &[Signature<K>], arity: usize) {
-    for signature in signatures {
-        assert!(
-            signature.parameters.len() == arity,
-            "{owner}: signature {:?} takes {} parameter(s), not {arity}",
-            signature.parameters,
-            signature.parameters.len()
-        );
-    }
-    let distinct: HashSet<&Vec<PrimitiveType>> = signatures.iter().map(|s| &s.parameters).collect();
-    assert!(
-        distinct.len() == signatures.len(),
-        "{owner}: a signature is declared twice"
-    );
-}
-
-/// An operator: a name and signatures of one kernel type.
-pub trait Operator {
-    type Kernel: 'static;
-    fn name(&self) -> &str;
-    fn signatures(&self) -> &[Signature<Self::Kernel>];
-}
-
-/// A binary operator, declared by the signatures of the pairs of element
-/// types it applies to. The result cardinality is decided separately, by the
-/// LQP builder.
-#[derive(Clone, Debug)]
-pub struct BinaryOp {
-    pub name: String,
-    pub takes_nulls: bool,
-    pub signatures: Vec<Signature<BinaryKernel>>,
-}
-
-impl BinaryOp {
+impl<K> Signature<K> {
+    /// A signature whose parameters, passed by position, are `(name, type)`.
     pub fn new(
-        name: &str,
-        takes_nulls: bool,
-        signatures: Vec<Signature<BinaryKernel>>,
-    ) -> BinaryOp {
-        check_signatures(name, &signatures, 2);
-        BinaryOp {
-            name: name.to_string(),
-            takes_nulls,
-            signatures,
-        }
-    }
-}
-
-impl Operator for BinaryOp {
-    type Kernel = BinaryKernel;
-    fn name(&self) -> &str {
-        &self.name
-    }
-    fn signatures(&self) -> &[Signature<BinaryKernel>] {
-        &self.signatures
-    }
-}
-
-/// A unary operator, declared by the signatures of the element types it
-/// applies to. The result has the operand's cardinality.
-#[derive(Clone, Debug)]
-pub struct UnaryOp {
-    pub name: String,
-    pub signatures: Vec<Signature<UnaryKernel>>,
-}
-
-impl UnaryOp {
-    pub fn new(name: &str, signatures: Vec<Signature<UnaryKernel>>) -> UnaryOp {
-        check_signatures(name, &signatures, 1);
-        UnaryOp {
-            name: name.to_string(),
-            signatures,
-        }
-    }
-}
-
-impl Operator for UnaryOp {
-    type Kernel = UnaryKernel;
-    fn name(&self) -> &str {
-        &self.name
-    }
-    fn signatures(&self) -> &[Signature<UnaryKernel>] {
-        &self.signatures
-    }
-}
-
-/// What an LQP node holds of an operator's signature: the operator, and
-/// which of its signatures.
-#[derive(Debug)]
-pub struct OpSignature<Op> {
-    pub op: Arc<Op>,
-    pub index: usize,
-}
-
-impl<Op> Clone for OpSignature<Op> {
-    fn clone(&self) -> Self {
-        OpSignature {
-            op: self.op.clone(),
-            index: self.index,
-        }
-    }
-}
-
-impl<Op: Operator> OpSignature<Op> {
-    pub fn new(op: Arc<Op>, index: usize) -> OpSignature<Op> {
+        parameters: &[(&'static str, PrimitiveType)],
+        result: PrimitiveType,
+        kernel: K,
+    ) -> Signature<K> {
+        let names: HashSet<&str> = parameters.iter().map(|(name, _)| *name).collect();
         assert!(
-            index < op.signatures().len(),
-            "{} has no signature {index}",
-            op.name()
+            names.len() == parameters.len(),
+            "parameter names repeat a name"
         );
-        OpSignature { op, index }
+        Signature {
+            parameters: parameters
+                .iter()
+                .map(|(name, ty)| Parameter::positional(name, Some(ty.clone())))
+                .collect(),
+            result,
+            kernel,
+        }
     }
 
-    /// The signature chosen.
-    pub fn signature(&self) -> &Signature<Op::Kernel> {
-        &self.op.signatures()[self.index]
-    }
-
-    /// The operator's name.
-    pub fn name(&self) -> &str {
-        self.op.name()
+    /// The element type of each parameter.
+    pub fn parameter_types(&self) -> Vec<&PrimitiveType> {
+        self.parameters
+            .iter()
+            .map(|p| p.ty.as_ref().expect("a signature's parameter has a type"))
+            .collect()
     }
 }
 
-/// The signature chosen for a call (by index into the signatures offered),
-/// and per argument the conversion declared implicit that it needs, or None
-/// where the argument's element is the parameter's type.
+/// There is a signature, each has at least `minimum` parameters, and at most
+/// `maximum` where there is one, no two have the same parameters, and those
+/// with as many parameters name them alike.
+pub fn check_signatures<K>(
+    owner: &str,
+    signatures: &[Signature<K>],
+    minimum: usize,
+    maximum: Option<usize>,
+) {
+    assert!(!signatures.is_empty(), "{owner}: no signature");
+    let mut seen = HashSet::new();
+    let mut names_by_count: HashMap<usize, Vec<&str>> = HashMap::new();
+    for signature in signatures {
+        let count = signature.parameters.len();
+        assert!(
+            count >= minimum,
+            "{owner}: a signature takes {count} parameter(s)"
+        );
+        if let Some(maximum) = maximum {
+            assert!(
+                count <= maximum,
+                "{owner}: a signature takes {count} parameter(s)"
+            );
+        }
+        assert!(
+            seen.insert(signature.parameter_types()),
+            "{owner}: a signature is declared twice"
+        );
+        let names: Vec<&str> = signature.parameters.iter().map(|p| p.name).collect();
+        let first = names_by_count.entry(count).or_insert_with(|| names.clone());
+        assert!(
+            first == &names,
+            "{owner}: signatures with {count} parameter(s) name them differently"
+        );
+    }
+}
+
+/// The signature chosen for a call (by index into the signatures), and per
+/// argument the conversion declared implicit that it needs, or None where the
+/// argument's element is the parameter's type.
 #[derive(Clone, Debug)]
 pub struct SignatureChoice {
     pub index: usize,
@@ -172,7 +184,7 @@ pub struct SignatureChoice {
 
 impl SignatureChoice {
     pub fn new(
-        parameters: &[PrimitiveType],
+        parameters: &[&PrimitiveType],
         index: usize,
         conversions: Vec<Option<Conversion>>,
     ) -> SignatureChoice {
@@ -188,7 +200,7 @@ impl SignatureChoice {
                     "an implicit cast of a conversion not declared implicit"
                 );
                 assert!(
-                    &conversion.target == parameter,
+                    &conversion.target == *parameter,
                     "a conversion to {} for a parameter {}",
                     conversion.target.name(),
                     parameter.name()
@@ -212,46 +224,46 @@ pub enum NoSignature {
     Tie,
 }
 
-/// The signature for a call whose arguments have these element types. A
-/// signature fits when each argument is its parameter's type or converts to
-/// it by one conversion declared implicit; chains are not followed. Of those
-/// that fit, the one needing the fewest conversions in total is chosen, so
-/// an exact match wins; several with the fewest are a tie.
+/// The signature for a call whose arguments have these element kinds, among
+/// those with as many parameters as there are arguments (`-` has signatures
+/// of one and of two). A signature fits when each argument is its parameter's
+/// type or converts to it by one conversion declared implicit; chains are not
+/// followed. Of those that fit, the one needing the fewest conversions in
+/// total is chosen, so an exact match wins; several with the fewest are a tie.
 pub fn choose_signature<K>(
     signatures: &[Signature<K>],
-    arguments: &[Element],
+    arguments: &[&Kind],
     type_catalog: &dyn TypeCatalog,
 ) -> Result<SignatureChoice, NoSignature> {
     let mut fits: Vec<SignatureChoice> = Vec::new();
+    let mut candidates = 0;
     for (index, signature) in signatures.iter().enumerate() {
-        assert!(
-            signature.parameters.len() == arguments.len(),
-            "signature {:?} for {} argument(s)",
-            signature.parameters,
-            arguments.len()
-        );
+        if signature.parameters.len() != arguments.len() {
+            continue;
+        }
+        candidates += 1;
+        let parameters = signature.parameter_types();
         let mut conversions: Vec<Option<Conversion>> = Vec::new();
-        let mut fitting = true;
-        for (argument, parameter) in arguments.iter().zip(&signature.parameters) {
+        for (argument, parameter) in arguments.iter().zip(&parameters) {
             if argument.is_primitive(parameter) {
                 conversions.push(None);
-            } else if let Some(conversion) =
-                type_catalog.implicit_conversion(argument, &Element::Primitive(parameter.clone()))
-            {
-                conversions.push(Some(conversion));
-            } else {
-                fitting = false;
-                break;
+                continue;
             }
+            let target = Kind::Primitive((*parameter).clone());
+            let Some(conversion) = type_catalog.implicit_conversion(argument, &target) else {
+                break;
+            };
+            conversions.push(Some(conversion));
         }
-        if fitting {
-            fits.push(SignatureChoice::new(
-                &signature.parameters,
-                index,
-                conversions,
-            ));
+        if conversions.len() == arguments.len() {
+            fits.push(SignatureChoice::new(&parameters, index, conversions));
         }
     }
+    assert!(
+        candidates > 0,
+        "no signature takes {} argument(s)",
+        arguments.len()
+    );
     let Some(fewest) = fits.iter().map(SignatureChoice::conversion_count).min() else {
         return Err(NoSignature::NoneFits);
     };
@@ -263,6 +275,278 @@ pub fn choose_signature<K>(
         return Err(NoSignature::Tie);
     }
     Ok(first)
+}
+
+// --- Calls -------------------------------------------------------------------
+
+/// An argument of a call built in the call's scope: its node, and its source
+/// span, the argument as the query writes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Argument {
+    pub node: NodeId,
+    pub span: Span,
+}
+
+/// A call of a function, as the function's `build` sees it: the call's span
+/// and context K, the type catalog, and its arguments, each built when the
+/// function asks for it. A function asks for each argument the call gives
+/// exactly once.
+pub trait Call {
+    fn span(&self) -> Span;
+
+    fn context(&self) -> Cardinality;
+
+    /// The type catalog, whose implicit conversions a function chooses its
+    /// signature with.
+    fn type_catalog(&self) -> &dyn TypeCatalog;
+
+    /// The names of the parameters the call binds.
+    fn parameter_names(&self) -> Vec<&'static str>;
+
+    /// Whether the call leaves out the argument for `name`, so that it takes
+    /// the parameter's default.
+    fn uses_default_argument(&self, name: &str) -> bool;
+
+    /// The argument the call gives for `name`, built in the call's scope.
+    fn argument(&mut self, name: &str) -> Result<Argument, NqlError>;
+
+    /// `producer` lifted to `donor` when it is shorter: it is one value per
+    /// row of the context, so it is zipped with all its axes; the lift's
+    /// source is `span`. Otherwise `producer` itself.
+    fn lift(&mut self, producer: NodeId, donor: NodeId, span: Span) -> NodeId;
+
+    /// `operand` converted by `conversion`, a cast whose source is `span`.
+    fn cast(&mut self, operand: NodeId, conversion: &Conversion, span: Span) -> NodeId;
+
+    /// The struct the call gives for parameter `name`, built once per element
+    /// of `to`, whose fields are in scope by name; its binder, or `it`, names
+    /// the element. Given `it`, a node whose cardinality starts with `to`'s,
+    /// the argument binds `it`, or its binder's name, to it instead of the
+    /// element, and its elements' fields are in scope by name, as lists when
+    /// `it` is longer than `to`; `*` expands them (`group`'s `into:`, applied
+    /// to the key).
+    fn apply_argument(
+        &mut self,
+        name: &str,
+        to: NodeId,
+        it: Option<NodeId>,
+    ) -> Result<NodeId, NqlError>;
+
+    /// Shows `node`, which the function built, as coming from `span` of the
+    /// query. A function gives a span to each node it builds other than its
+    /// result, which shows the call's.
+    fn set_span(&mut self, node: NodeId, span: Span);
+
+    /// The span of the field of the argument `name`, already applied, that
+    /// produced its output field `field`.
+    fn function_span(&self, name: &str, field: &str) -> Span;
+
+    /// The plan built so far.
+    fn plan(&self) -> &Plan;
+
+    /// Adds a node to the plan (`Plan::add`).
+    fn add(&mut self, kind: NodeKind, output_type: NqlType) -> NodeId;
+}
+
+/// A function a query calls, by its name or, for an operator, by its symbol or
+/// keyword (`+`, `and`). `build` types a call and builds its node; it asks the
+/// call for each argument when it needs it, so it decides the order of its
+/// checks.
+pub trait Function: Send + Sync {
+    fn name(&self) -> &str;
+
+    /// The parameter lists a call binds one of: a scalar function's are its
+    /// signatures' parameters, and a list function has one.
+    fn signatures_parameters(&self) -> Vec<&[Parameter]>;
+
+    /// This function as a scalar function, if it is one.
+    fn as_scalar(self: Arc<Self>) -> Option<Arc<ScalarFunction>> {
+        None
+    }
+
+    fn build(self: Arc<Self>, call: &mut dyn Call) -> Result<NodeId, NqlError>;
+}
+
+fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {
+    NqlError::new(ErrorKind::Annotation, message, span)
+}
+
+// --- Scalar functions ------------------------------------------------------------
+
+/// A function applied pointwise to single values, at most one of its arguments
+/// a list in each row of the context K, lifted as an operator's operand is.
+/// The operators other than `??` and `!` are scalar functions.
+/// `takes_null_and_error_elements` says whether its kernels get elements that
+/// are null or error values and decide what they mean, as `and` and `or` do;
+/// otherwise an element that is an error value gives that error, and else a
+/// null element gives null.
+#[derive(Clone, Debug)]
+pub struct ScalarFunction {
+    pub name: String,
+    pub signatures: Vec<Signature<ScalarKernel>>,
+    pub takes_null_and_error_elements: bool,
+}
+
+impl ScalarFunction {
+    pub fn new(
+        name: &str,
+        signatures: Vec<Signature<ScalarKernel>>,
+        takes_null_and_error_elements: bool,
+    ) -> ScalarFunction {
+        check_signatures(name, &signatures, 1, None);
+        ScalarFunction {
+            name: name.to_string(),
+            signatures,
+            takes_null_and_error_elements,
+        }
+    }
+}
+
+/// What an LQP node holds of a scalar function's signature: the function, and
+/// which of its signatures.
+#[derive(Clone, Debug)]
+pub struct ScalarSignature {
+    pub function: Arc<ScalarFunction>,
+    pub index: usize,
+}
+
+impl ScalarSignature {
+    pub fn new(function: Arc<ScalarFunction>, index: usize) -> ScalarSignature {
+        assert!(
+            index < function.signatures.len(),
+            "{} has no signature {index}",
+            function.name
+        );
+        ScalarSignature { function, index }
+    }
+
+    pub fn signature(&self) -> &Signature<ScalarKernel> {
+        &self.function.signatures[self.index]
+    }
+}
+
+impl Function for ScalarFunction {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn signatures_parameters(&self) -> Vec<&[Parameter]> {
+        self.signatures
+            .iter()
+            .map(|s| s.parameters.as_slice())
+            .collect()
+    }
+
+    fn as_scalar(self: Arc<Self>) -> Option<Arc<ScalarFunction>> {
+        Some(self)
+    }
+
+    fn build(self: Arc<Self>, call: &mut dyn Call) -> Result<NodeId, NqlError> {
+        let mut arguments = Vec::new();
+        for name in call.parameter_names() {
+            arguments.push(call.argument(name)?);
+        }
+
+        // The signature for the arguments' element types.
+        let types = if arguments.len() == 1 {
+            "this type"
+        } else {
+            "these types"
+        };
+        let what = format!("function '{}'", self.name);
+        let kinds: Vec<Kind> = arguments
+            .iter()
+            .map(|argument| element_kind(call.plan().ty(argument.node)).clone())
+            .collect();
+        let kinds: Vec<&Kind> = kinds.iter().collect();
+        let choice = match choose_signature(&self.signatures, &kinds, call.type_catalog()) {
+            Ok(choice) => choice,
+            Err(NoSignature::NoneFits) => {
+                return Err(annotation_error(
+                    format!("{what} not supported for {types}"),
+                    call.span(),
+                ));
+            }
+            Err(NoSignature::Tie) => {
+                return Err(annotation_error(
+                    format!(
+                        "{what} is ambiguous for {types}: \
+                         several signatures need the same number of conversions"
+                    ),
+                    call.span(),
+                ));
+            }
+        };
+
+        // Each argument the signature converts is cast first, so one that is
+        // lifted below is converted once per row of the context.
+        let converted: Vec<NodeId> = arguments
+            .iter()
+            .zip(&choice.conversions)
+            .map(|(argument, conversion)| match conversion {
+                None => argument.node,
+                Some(conversion) => call.cast(argument.node, conversion, argument.span),
+            })
+            .collect();
+
+        // Every argument starts with the context K; those longer than K are
+        // lists.
+        let context = call.context();
+        let depth = context.len();
+        for argument in &converted {
+            assert!(same_cardinality(
+                prefix(&cardinality_of(call.plan().ty(*argument)), depth),
+                &context
+            ));
+        }
+        let lists: Vec<NodeId> = converted
+            .iter()
+            .copied()
+            .filter(|argument| list_depth(call.plan().ty(*argument)) > depth)
+            .collect();
+
+        // The other arguments are one value per row of K: pair each with the
+        // rows of the list argument. With no list argument nothing is lifted.
+        let (lifted, cardinality) = match lists.as_slice() {
+            [] => (converted, context),
+            [donor] => {
+                let donor = *donor;
+                let lifted = converted
+                    .iter()
+                    .zip(&arguments)
+                    .map(|(argument, original)| call.lift(*argument, donor, original.span))
+                    .collect();
+                (lifted, cardinality_of(call.plan().ty(donor)))
+            }
+            _ => {
+                // Which elements of two lists pair is not decided by their
+                // cardinalities.
+                return Err(annotation_error(
+                    format!(
+                        "{what} cannot be applied between two lists; \
+                         write it inside a value projection, e.g. items.(count * price)"
+                    ),
+                    call.span(),
+                ));
+            }
+        };
+
+        // A null argument gives null. The lifted arguments share their axes, so
+        // only the element can differ.
+        let optional = lifted
+            .iter()
+            .any(|argument| element_of(call.plan().ty(*argument)).optional);
+        let signature = ScalarSignature::new(self.clone(), choice.index);
+        let result = signature.signature().result.clone();
+        let output_type = wrap(NqlType::new(result, optional), &cardinality);
+        Ok(call.add(
+            NodeKind::Function {
+                signature,
+                arguments: lifted,
+            },
+            output_type,
+        ))
+    }
 }
 
 // --- Aggregates ----------------------------------------------------------------
@@ -277,11 +561,11 @@ pub trait Aggregate: Send + Sync {
     /// otherwise an error element makes the aggregate that error.
     fn takes_error_elements(&self) -> bool;
 
-    /// The aggregate's signature for `element`, the type of one element of
-    /// the folded list relative to it, or a message saying why there is none.
-    /// The signature's `element` is the one it takes: `element` itself, or,
-    /// where `element` must be converted first by a conversion `types`
-    /// declares implicit (`avg` of ints), the type it is converted to.
+    /// The aggregate's signature for `element`, the type of one element of the
+    /// folded list, or a message saying why there is none. The signature's
+    /// `element` is the one it takes: `element` itself, or, where `element`
+    /// must be converted first by a conversion `types` declares implicit
+    /// (`avg` of ints), the type it is converted to.
     fn signature_for(
         self: Arc<Self>,
         element: &NqlType,
@@ -296,10 +580,10 @@ impl fmt::Debug for dyn Aggregate {
 }
 
 /// An aggregate's signature for one type of element, which
-/// `Aggregate::signature_for` gives and an aggregate node holds: the
-/// aggregate that declares it, the type of one element it folds, relative to
-/// the folded list (after an implicit cast where there is one), the type of
-/// the result, one per row of the enclosing context, and the implementation.
+/// `Aggregate::signature_for` gives and an aggregate node holds: the aggregate
+/// that declares it, the type of one element it folds (after an implicit cast
+/// where there is one), the type of the result, one per row of the enclosing
+/// context, and the implementation.
 #[derive(Clone)]
 pub struct AggregateSignature {
     pub declared_by: Arc<dyn Aggregate>,
@@ -318,187 +602,45 @@ impl fmt::Debug for AggregateSignature {
     }
 }
 
-// --- List functions --------------------------------------------------------------
-
-/// An argument the LQP builder supplies when a call leaves out a parameter.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Default {
-    /// The whole element, the `{*}` struct: group's `by:` key.
-    AllFields,
-    /// The applied-to list as `value`, the `{value: it}` struct: group's
-    /// `into:`.
-    ItAsValue,
-}
-
-/// Where a parameter's argument is evaluated.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Scoping {
-    /// In the call's own scope: one value per row of the call's context K.
-    Value,
-    /// A function of an element, which the callee applies to each element of
-    /// a list it names, like the struct of a projection over that list.
-    Function,
-}
-
-/// A parameter, and where its argument is evaluated. A `Function` argument
-/// is a struct; its `example` is shown when it is not.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Parameter {
-    pub name: &'static str,
-    pub scoping: Scoping,
-    pub example: &'static str,
-}
-
-impl Parameter {
-    /// A `Value` parameter.
-    pub const fn value(name: &'static str) -> Parameter {
-        Parameter {
-            name,
-            scoping: Scoping::Value,
-            example: "",
-        }
-    }
-
-    /// A `Function` parameter, with the example shown when its argument is
-    /// not a struct.
-    pub const fn function(name: &'static str, example: &'static str) -> Parameter {
-        assert!(!example.is_empty(), "a function parameter needs an example");
-        Parameter {
-            name,
-            scoping: Scoping::Function,
-            example,
-        }
-    }
-}
-
-/// A parameter passed by name, and the argument a call that leaves it out
-/// takes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct NamedParameter {
-    pub parameter: Parameter,
-    pub default: Default,
-}
-
-/// A `Value` argument of a call: its node, and its source span, the
-/// argument as the query writes it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Argument {
-    pub node: NodeId,
-    pub span: Span,
-}
-
-/// A call of a list function, as the function's `build` sees it: the call's
-/// span and context K, the type catalog, and its arguments, each built when
-/// the function asks for it, in the scoping its parameter declares. A
-/// function asks for each argument the call gives exactly once.
-pub trait Call {
-    fn span(&self) -> Span;
-
-    fn context(&self) -> Cardinality;
-
-    /// The type catalog, whose implicit conversions a function chooses its
-    /// signature with.
-    fn type_catalog(&self) -> &dyn TypeCatalog;
-
-    /// Whether the call leaves out the argument for `name`, so that it takes
-    /// the parameter's default.
-    fn uses_default_argument(&self, name: &str) -> bool;
-
-    /// The `Value` argument `name`: its node and where the query writes it.
-    fn argument(&mut self, name: &str) -> Result<Argument, NqlError>;
-
-    /// `operand` converted by `conversion`, a cast whose source is `span`; a
-    /// function casts an argument whose signature takes it converted.
-    fn cast(&mut self, operand: NodeId, conversion: &Conversion, span: Span) -> NodeId;
-
-    /// The projection of a `Function` argument applied to each element of
-    /// `to`, whose fields are in scope by name; its binder, or `it`, names
-    /// the element. Given `it`, a node whose cardinality starts with `to`'s,
-    /// the argument binds `it`, or its binder's name, to it instead of the
-    /// element, and its elements' fields are in scope by name, as lists when
-    /// `it` is longer than `to`; `*` expands them (`group`'s `into:`, applied
-    /// to the key).
-    fn apply_argument(
-        &mut self,
-        name: &str,
-        to: NodeId,
-        it: Option<NodeId>,
-    ) -> Result<NodeId, NqlError>;
-
-    /// Shows `node`, which the function built, as coming from `span` of the
-    /// query. A node the function built and leaves without a span shows the
-    /// call's.
-    fn set_span(&mut self, node: NodeId, span: Span);
-
-    /// The span of the field of the `Function` argument `name`, already
-    /// applied, that produced its output field `field`.
-    fn function_span(&self, name: &str, field: &str) -> Span;
-
-    /// The plan built so far.
-    fn plan(&self) -> &Plan;
-
-    /// Adds a node to the plan (`Plan::add`).
-    fn add(&mut self, kind: NodeKind, output_type: NqlType) -> NodeId;
-}
-
-/// A function that takes its input whole at its enclosing context K. It
-/// declares the parameters all its instances share: positional ones, passed
-/// by position only, then named ones.
-///
-/// `build` types a call and builds its node. It asks the call for each
-/// argument when it needs it, so it decides the order of its checks.
-pub trait ListFunction: Send + Sync {
-    fn name(&self) -> &str;
-
-    fn positional_parameters(&self) -> &[Parameter];
-
-    fn named_parameters(&self) -> &[NamedParameter] {
-        &[]
-    }
-
-    fn build(&self, call: &mut dyn Call) -> Result<NodeId, NqlError>;
-}
-
-static AGGREGATE_PARAMETERS: [Parameter; 1] = [Parameter::value("operand")];
-
 /// An aggregate called as a list function: it folds the first axis of its
 /// operand past K into one value per row of K, which may be a list
-/// (`single`). The aggregates differ only in their kernel (`Aggregate`): the
-/// planner and executor handle all of them with the same code.
+/// (`single`).
 #[derive(Clone)]
-pub struct AggregateFunction(pub Arc<dyn Aggregate>);
-
-fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {
-    NqlError::new(ErrorKind::Annotation, message, span)
-}
-
-fn unsupported_error(message: impl Into<String>, span: Span) -> NqlError {
-    NqlError::new(ErrorKind::Unsupported, message, span)
+pub struct AggregateFunction {
+    pub aggregate: Arc<dyn Aggregate>,
+    parameters: Vec<Parameter>,
 }
 
 impl AggregateFunction {
+    pub fn new(aggregate: Arc<dyn Aggregate>) -> AggregateFunction {
+        AggregateFunction {
+            aggregate,
+            parameters: vec![Parameter::positional("operand", None)],
+        }
+    }
+}
+
+impl Function for AggregateFunction {
+    fn name(&self) -> &str {
+        self.aggregate.name()
+    }
+
+    fn signatures_parameters(&self) -> Vec<&[Parameter]> {
+        vec![&self.parameters]
+    }
+
     /// An aggregate's result is at its context K: the cardinality of the
-    /// innermost enclosing projection, value projection, filter predicate,
-    /// or `group` `by:` or `into:` struct (`()` at top level). Its operand
-    /// starts with K, and it folds the first axis of the operand past K. The
-    /// function's `signature_for` gives its signature for one element: only
-    /// `count` and `single` take elements that are lists, and only `single`
-    /// gives a list, whose axes follow K. Where the signature takes the
-    /// element converted (`avg` of ints), the operand gets an implicit cast.
-    ///
-    /// - top level, `count(courses.lectures)`: `(C, L)` -> `()`, counts the courses
-    /// - `courses.{n: count(lectures)}`: K = `(C,)`, `(C, L)` -> `(C,)`
-    /// - error: `sum(courses.lectures.week)`, each element is a list of weeks
-    /// - error: `sum(sum(students.cohort))`, the inner sum is already `()`
-    /// - `single(courses.lectures)`: `(C, L)` -> `(L',)`, L' fresh
-    pub fn build(&self, call: &mut dyn Call) -> Result<NodeId, NqlError> {
-        let name = self.0.name();
+    /// innermost enclosing projection, value projection, filter predicate, or
+    /// `group` `by:` or `into:` struct (`()` at top level). Its operand starts
+    /// with K, and it folds the first axis of the operand past K.
+    fn build(self: Arc<Self>, call: &mut dyn Call) -> Result<NodeId, NqlError> {
+        let name = self.aggregate.name();
         // Fold the operand's first axis past the enclosing context.
         let argument = call.argument("operand")?;
         let mut operand = argument.node;
         let operand_type = call.plan().ty(operand).clone();
         let cardinality = call.context();
-        if operand_type.cardinality.len() <= cardinality.len() {
+        if list_depth(&operand_type) <= cardinality.len() {
             return Err(annotation_error(
                 format!(
                     "aggregate '{name}' operand has nothing to fold beneath the enclosing context"
@@ -507,30 +649,23 @@ impl AggregateFunction {
             ));
         }
 
-        // An aggregate of an optional list is not supported yet.
-        if is_optional_at(&operand_type, cardinality.len()) {
-            return Err(unsupported_error(
-                format!("aggregate '{name}' of an optional list is not supported yet"),
-                call.span(),
-            ));
-        }
-
-        // The type of one element of the folded list, relative to it.
-        let element = relative_field_type(
-            &operand_type,
-            &operand_type.cardinality[..cardinality.len() + 1],
-        );
+        // The type of one element of the folded list.
+        let element = strip(&operand_type, cardinality.len() + 1).clone();
 
         // The aggregate's signature for that element folds the operand, cast
         // where the signature takes the element converted.
-        let signature = match self.0.clone().signature_for(&element, call.type_catalog()) {
+        let signature = match self
+            .aggregate
+            .clone()
+            .signature_for(&element, call.type_catalog())
+        {
             Ok(signature) => signature,
             Err(message) => return Err(annotation_error(message, call.span())),
         };
-        if signature.element.element != element.element {
+        if element_kind(&signature.element) != element_kind(&element) {
             let conversion = call
                 .type_catalog()
-                .implicit_conversion(&element.element, &signature.element.element)
+                .implicit_conversion(element_kind(&element), element_kind(&signature.element))
                 .unwrap_or_else(|| {
                     panic!(
                         "no implicit conversion from {element:?} to {:?}",
@@ -540,46 +675,27 @@ impl AggregateFunction {
             operand = call.cast(operand, &conversion, argument.span);
         }
 
-        // The result's first lists leave the rows of the folded list they
-        // were in, so they get fresh alignments
-        // (docs/implementation/alignments.md); a result that is a list keeps
-        // its axes after K.
-        let output_per_row = with_fresh_first_lists(&signature.result, Minted::Picked);
-        let mut output_cardinality = cardinality;
-        output_cardinality.extend(output_per_row.cardinality.iter().cloned());
-        let output_type = NqlType::new(
-            output_per_row.element,
-            output_cardinality,
-            output_per_row.optional,
-        );
+        // The result's first lists leave the rows of the folded list they were
+        // in, so they get fresh alignments; a result that is a list keeps its
+        // axes after K.
+        let mut output_per_row = with_fresh_first_lists(&signature.result, Minted::Picked);
+        // Of an optional list, the result is null where the list is.
+        if is_optional_at(&operand_type, cardinality.len()) {
+            output_per_row.optional = true;
+        }
+        let output_type = wrap(output_per_row, &cardinality);
         Ok(call.add(NodeKind::Aggregate { signature, operand }, output_type))
-    }
-}
-
-impl ListFunction for AggregateFunction {
-    fn name(&self) -> &str {
-        self.0.name()
-    }
-
-    fn positional_parameters(&self) -> &[Parameter] {
-        &AGGREGATE_PARAMETERS
-    }
-
-    fn build(&self, call: &mut dyn Call) -> Result<NodeId, NqlError> {
-        AggregateFunction::build(self, call)
     }
 }
 
 // --- The catalog ------------------------------------------------------------------
 
-/// The functions and operators a query may use. Calls are looked up by name,
-/// operators by symbol, separately for binary and unary operators (`-` is
-/// both), so a function name never collides with an operator.
+/// The functions a query may call: by name, or, for an operator, by its symbol
+/// or keyword (`+`, `and`). One table holds both: `-` is one scalar function,
+/// whose signatures have one parameter (negation) or two (subtraction).
 #[derive(Clone, Default)]
 pub struct FunctionCatalog {
-    pub functions: HashMap<String, Arc<dyn ListFunction>>,
-    pub binary: HashMap<String, Arc<BinaryOp>>,
-    pub unary: HashMap<String, Arc<UnaryOp>>,
+    pub functions: BTreeMap<String, Arc<dyn Function>>,
 }
 
 impl FunctionCatalog {
@@ -587,24 +703,13 @@ impl FunctionCatalog {
         FunctionCatalog::default()
     }
 
-    /// The function called `name`, or None: a query may name any function.
-    pub fn function(&self, name: &str) -> Option<Arc<dyn ListFunction>> {
+    pub fn insert(&mut self, function: Arc<dyn Function>) {
+        self.functions.insert(function.name().to_string(), function);
+    }
+
+    /// The function called `name`, or None: a query may name any function,
+    /// and a catalog need not declare every operator.
+    pub fn function(&self, name: &str) -> Option<Arc<dyn Function>> {
         self.functions.get(name).cloned()
-    }
-
-    /// The operator for `symbol`, which the grammar guarantees exists.
-    pub fn binary_operator(&self, symbol: &str) -> Arc<BinaryOp> {
-        self.binary
-            .get(symbol)
-            .unwrap_or_else(|| panic!("no binary operator {symbol:?}"))
-            .clone()
-    }
-
-    /// The operator for `symbol`, which the grammar guarantees exists.
-    pub fn unary_operator(&self, symbol: &str) -> Arc<UnaryOp> {
-        self.unary
-            .get(symbol)
-            .unwrap_or_else(|| panic!("no unary operator {symbol:?}"))
-            .clone()
     }
 }

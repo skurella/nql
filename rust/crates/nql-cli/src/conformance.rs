@@ -190,7 +190,12 @@ fn conformance(wanted: &[String]) -> ExitCode {
                 );
                 continue;
             };
-            if by_query.contains_key(&query.text) {
+            // A family may list a query twice, which pytest numbers: the
+            // entries must then say the same.
+            if by_query
+                .get(&query.text)
+                .is_some_and(|other| other != &body)
+            {
                 malformed += 1;
                 eprintln!(
                     "duplicate snapshot entry in {}: {:?}",
@@ -199,13 +204,6 @@ fn conformance(wanted: &[String]) -> ExitCode {
                 continue;
             }
             by_query.insert(query.text.clone(), body);
-        }
-        let mut seen: HashSet<&str> = HashSet::new();
-        for source in &family.queries {
-            if !seen.insert(source) {
-                eprintln!("duplicate query {source:?} in {}", family.test);
-                return ExitCode::FAILURE;
-            }
         }
         let wanted_entries: HashSet<String> =
             family.queries.iter().map(|q| query_section(q)).collect();
@@ -218,7 +216,11 @@ fn conformance(wanted: &[String]) -> ExitCode {
                 );
             }
         }
+        let mut seen: HashSet<&str> = HashSet::new();
         for source in &family.queries {
+            if !seen.insert(source) {
+                continue;
+            }
             total += 1;
             let Some(body) = by_query.get(&query_section(source)) else {
                 missing += 1;

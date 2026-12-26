@@ -6,8 +6,9 @@ use std::collections::HashMap;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::slots;
 use crate::types::cardinality::{Alignment, Axis};
-use crate::types::element::Element;
-use crate::types::ty::NqlType;
+use crate::types::element::Kind;
+use crate::types::syntax::type_syntax;
+use crate::types::ty::{cardinality_of, element_kind, element_of, strip, NqlType};
 use crate::types::value::format_literal;
 use crate::types::walk::{walk_type, Walker};
 
@@ -78,14 +79,13 @@ struct FormatWalker<'a>(&'a mut TypeFormatter);
 impl Walker<String> for FormatWalker<'_> {
     // Names the alignments outermost first, before the fields'.
     fn enter(&mut self, ty: &NqlType) {
-        self.0.alignment_names(&ty.cardinality);
+        self.0.alignment_names(&cardinality_of(ty));
     }
 
     fn leave(&mut self, ty: &NqlType, fields: Vec<String>) -> String {
-        let cardinality = self.0.format_cardinality(&ty.cardinality);
-        let mut base = match &ty.element {
-            Element::Primitive(p) => p.name().to_string(),
-            Element::Struct(s) => {
+        let cardinality = self.0.format_cardinality(&cardinality_of(ty));
+        let mut base = match element_kind(ty) {
+            Kind::Struct(s) => {
                 let entries: Vec<String> = s
                     .fields
                     .iter()
@@ -94,8 +94,10 @@ impl Walker<String> for FormatWalker<'_> {
                     .collect();
                 format!("{{{}}}", entries.join(", "))
             }
+            Kind::Primitive(p) => p.qualified_name().to_string(),
+            Kind::List(_) => unreachable!("an element is not a list"),
         };
-        if ty.optional {
+        if element_of(ty).optional {
             base.push('?');
         }
         base + &cardinality
@@ -150,23 +152,24 @@ fn format_node(
 ) -> String {
     let r = |child: &NodeId| format!("%{}", numbered[child]);
     let node = plan.node(id);
+    let list = |children: &[NodeId]| children.iter().map(&r).collect::<Vec<_>>().join(", ");
     let expr = match &node.kind {
         NodeKind::Literal { value } => format!("literal {}", format_literal(value)),
         NodeKind::Scan { key } => format!("scan \"{key}\""),
-        NodeKind::Projection { fields, input } => {
+        NodeKind::Struct { fields } => {
             let fields: Vec<String> = fields
                 .iter()
                 .map(|(name, child)| format!("{name}: {}", r(child)))
                 .collect();
-            let input = input
-                .as_ref()
-                .map(|child| format!(" from {}", r(child)))
-                .unwrap_or_default();
-            format!("projection{input} {{{}}}", fields.join(", "))
+            format!("struct {{{}}}", fields.join(", "))
         }
+        NodeKind::Projection {
+            input,
+            value,
+            depth,
+        } => format!("projection {} over {} depth {depth}", r(value), r(input)),
         NodeKind::ListLiteral { elements, depth } => {
-            let elements: Vec<String> = elements.iter().map(r).collect();
-            format!("list_literal [{}] depth {depth}", elements.join(", "))
+            format!("list_literal [{}] depth {depth}", list(elements))
         }
         NodeKind::FieldAccess {
             producer,
@@ -176,38 +179,38 @@ fn format_node(
             producer,
             donor,
             zip_depth,
-        } => format!("lift {} to {} zip_depth {zip_depth}", r(producer), r(donor)),
+            depth,
+        } => format!(
+            "lift {} to {} zip_depth {zip_depth} depth {depth}",
+            r(producer),
+            r(donor)
+        ),
         NodeKind::Filter { input, predicate } => {
             format!("filter {} by {}", r(input), r(predicate))
         }
         NodeKind::GroupBy { input, key } => format!("group {} by {}", r(input), r(key)),
         NodeKind::Flatten { input } => format!("flatten {}", r(input)),
-        NodeKind::BinaryExpr {
+        NodeKind::Function {
             signature,
-            left,
-            right,
-        } => format!("binary_expr {} {} {}", signature.name(), r(left), r(right)),
-        NodeKind::UnaryExpr { signature, operand } => {
-            format!("unary_expr {} {}", signature.name(), r(operand))
-        }
+            arguments,
+        } => format!("function {} ({})", signature.function.name, list(arguments)),
         NodeKind::Aggregate { signature, operand } => {
             format!("aggregate {} {}", signature.declared_by.name(), r(operand))
         }
-        NodeKind::Cast { operand, .. } => {
-            let target = NqlType::new(
-                node.output_type.element.clone(),
-                Vec::new(),
-                node.output_type.optional,
-            );
-            format!("cast {} to {}", r(operand), type_formatter.format(&target))
+        NodeKind::Cast {
+            operand,
+            cast_if,
+            depth,
+            ..
+        } => {
+            let keyword = if *cast_if { "cast?" } else { "cast" };
+            let target = type_syntax(strip(&node.output_type, *depth));
+            format!("{keyword} {} to {target}", r(operand))
         }
         NodeKind::Coalesce { value, fallback } => {
             format!("coalesce {} {}", r(value), r(fallback))
         }
         NodeKind::HasValue { operand } => format!("has_value {}", r(operand)),
-        NodeKind::AssertPresent { operand, depth } => {
-            format!("assert_present {} depth {depth}", r(operand))
-        }
     };
     format!("{expr} : {}", type_formatter.format(&node.output_type))
 }

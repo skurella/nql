@@ -4,9 +4,10 @@
 use crate::plan::node::{NodeId, NodeKind, Plan};
 
 /// One slot of a node: the `attribute`, the name of the node's field holding
-/// the slot (`"fields"` for every projection field, `"elements"` for every
-/// list literal element), the slot's `role` (a projection field's name, a
-/// list literal element's index, otherwise the attribute), and the `child`
+/// the slot (`"fields"` for every struct field, `"elements"` for every list
+/// literal element, `"arguments"` for every argument of a function), the
+/// slot's `role` (a struct field's name, a list literal element's index, the
+/// name of an argument's parameter, otherwise the attribute), and the `child`
 /// node in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Slot {
@@ -27,14 +28,16 @@ fn slot(attribute: &'static str, child: NodeId) -> Slot {
 pub fn slots(kind: &NodeKind) -> Vec<Slot> {
     match kind {
         NodeKind::Literal { .. } | NodeKind::Scan { .. } => Vec::new(),
-        NodeKind::Projection { fields, input } => {
-            let mut out: Vec<Slot> = input.iter().map(|id| slot("input", *id)).collect();
-            out.extend(fields.iter().map(|(name, child)| Slot {
+        NodeKind::Struct { fields } => fields
+            .iter()
+            .map(|(name, child)| Slot {
                 attribute: "fields",
                 role: name.clone(),
                 child: *child,
-            }));
-            out
+            })
+            .collect(),
+        NodeKind::Projection { input, value, .. } => {
+            vec![slot("value", *value), slot("input", *input)]
         }
         NodeKind::ListLiteral { elements, .. } => elements
             .iter()
@@ -54,17 +57,26 @@ pub fn slots(kind: &NodeKind) -> Vec<Slot> {
         }
         NodeKind::GroupBy { input, key } => vec![slot("input", *input), slot("key", *key)],
         NodeKind::Flatten { input } => vec![slot("input", *input)],
-        NodeKind::BinaryExpr { left, right, .. } => {
-            vec![slot("left", *left), slot("right", *right)]
-        }
+        NodeKind::Function {
+            signature,
+            arguments,
+        } => signature
+            .signature()
+            .parameters
+            .iter()
+            .zip(arguments)
+            .map(|(parameter, child)| Slot {
+                attribute: "arguments",
+                role: parameter.name.to_string(),
+                child: *child,
+            })
+            .collect(),
         NodeKind::Coalesce { value, fallback } => {
             vec![slot("value", *value), slot("fallback", *fallback)]
         }
-        NodeKind::UnaryExpr { operand, .. }
-        | NodeKind::Cast { operand, .. }
+        NodeKind::Cast { operand, .. }
         | NodeKind::Aggregate { operand, .. }
-        | NodeKind::HasValue { operand }
-        | NodeKind::AssertPresent { operand, .. } => vec![slot("operand", *operand)],
+        | NodeKind::HasValue { operand } => vec![slot("operand", *operand)],
     }
 }
 

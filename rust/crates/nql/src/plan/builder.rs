@@ -16,16 +16,15 @@
 //! - The dot-access syntax (`.foo`) always lowers to a `FieldAccess`.
 //! - There is one `FieldAccess` per producer and field, however the query
 //!   reads the field (`field_access`).
-//! - A name reference or literal whose value is at a shorter context than its
-//!   own is wrapped in a `Lift` over the context's input; a binary operator
-//!   lifts an operand that is one value per row to the other operand. No
-//!   other node lifts.
+//! - A name reference, literal or struct without fields whose value is at a
+//!   shorter context than its own is wrapped in a `Lift` over the context's
+//!   input; a binary operator lifts an operand that is one value per row to
+//!   the other operand, and `group` its output rows when they have no fields.
+//!   No other node lifts.
 //!
-//! Each visit, and each list function's `build`, checks what the query could
-//! get wrong about a node before it builds that node, so a node's own
-//! invariants (`Plan::add`) never report a user's error. (`group` builds its
-//! key before checking the key's names: the key's errors come first, and its
-//! node does not depend on them.)
+//! Each visit, and each function's `build`, checks what the query could get
+//! wrong about a node before it builds that node, so a node's own invariants
+//! (`Plan::add`) never report a user's error.
 //!
 //! No optimization passes run here; this is the literal AST-built form.
 //!
@@ -42,31 +41,34 @@
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use crate::error::{ErrorKind, NqlError};
-use crate::plan::arguments::bind_arguments;
+use crate::plan::arguments::call_parameters;
 use crate::plan::catalog::{Conversion, SchemaCatalog, TypeCatalog};
 use crate::plan::functions::{
-    choose_signature, Argument, Call, FunctionCatalog, NoSignature, OpSignature, Parameter, Scoping,
+    Argument, Call, Default as ParameterDefault, Function, FunctionCatalog, Parameter, PassedBy,
+    ScalarFunction,
 };
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::scope::{
-    innermost_bound_frame, innermost_bound_name, resolve, BoundNameFrame, Context, Frame,
-    InputFrame, OutputFrame, Resolution, Scope,
+    bound_name, innermost_bound_frame, innermost_bound_name, resolve, BoundNameFrame, Context,
+    Frame, InputFrame, OutputFrame, Resolution, Scope,
 };
-use crate::plan::slots::slots;
+use crate::plan::target::type_of_target;
 use crate::syntax::ast::{
     self, AstId, Binder, Bracket, Expression, Field, StructProjection, ValueProjection, IT,
 };
 use crate::syntax::pychar::py_repr_str;
 use crate::syntax::span::Span;
-use crate::types::cardinality::{prefix, same_cardinality, Alignment, Axis, Cardinality, Minted};
-use crate::types::element::{Element, FieldDef, StructType};
+use crate::types::cardinality::{same_cardinality, Alignment, Axis, Cardinality, Minted};
+use crate::types::element::{FieldDef, Kind, PrimitiveType};
 use crate::types::ty::{
-    common_type, effective_field_type, is_optional_at, present_at, relative_field_type,
-    same_element, struct_element, NqlType,
+    cardinality_of, common_type, effective_field_type, element_kind, element_of, is_optional_at,
+    list_depth, optional_at, outermost_optional_depth, present_at, relative_field_type, same_kind,
+    struct_element, wrap, NqlType,
 };
-use crate::types::value::LiteralForm;
+use crate::types::value::{LiteralForm, TypeKind, TypeValue, Value};
 
 fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {
     NqlError::new(ErrorKind::Annotation, message, span)
@@ -118,7 +120,7 @@ pub struct Builder<'a> {
     type_catalog: &'a dyn TypeCatalog,
     plan: Plan,
     /// The node for every AST node visited so far, and for a given function
-    /// argument (`group`'s `by:`) its projection.
+    /// argument (`group`'s `by:`) its struct.
     built: HashMap<AstId, NodeId>,
     /// Source span for each node: the first AST node that produced it, or for
     /// nodes the builder adds itself (lifts, group keys, `*` reads) the source
@@ -128,11 +130,6 @@ pub struct Builder<'a> {
     /// producer and field (`field_access`). An early optimization, for more
     /// concise unoptimized plans; correctness does not need it.
     field_accesses: HashMap<(NodeId, String), NodeId>,
-    /// The nodes a function passed to `apply_argument` as `to` and `it`. The
-    /// builder gives a function's nodes the call's span only after its `build`
-    /// returns, so while the argument is applied these nodes may have no span
-    /// yet. A call nested in the argument must not give them its own span.
-    argument_inputs: HashSet<NodeId>,
 }
 
 impl<'a> Builder<'a> {
@@ -149,7 +146,6 @@ impl<'a> Builder<'a> {
             built: HashMap::new(),
             spans: Vec::new(),
             field_accesses: HashMap::new(),
-            argument_inputs: HashSet::new(),
         }
     }
 
@@ -205,9 +201,9 @@ impl<'a> Builder<'a> {
             Expression::FieldAccess(access) => {
                 self.visit_field_access(access, Self::dot_source(scope))?
             }
-            Expression::StructProjection(StructProjection { struct_, .. }) => {
+            Expression::StructProjection(projection) => {
                 let source = Self::dot_source(scope);
-                self.struct_projection(struct_, source, scope)?
+                self.struct_projection(projection, source, scope)?
             }
             Expression::ValueProjection(projection) => {
                 let source = Self::dot_source(scope);
@@ -222,6 +218,7 @@ impl<'a> Builder<'a> {
             Expression::AssertPresent(assert_present) => {
                 self.visit_assert_present(assert_present, scope)?
             }
+            Expression::Cast(cast) => self.visit_cast(cast, scope)?,
         };
         Ok(self.record(node, result))
     }
@@ -238,12 +235,13 @@ impl<'a> Builder<'a> {
         result
     }
 
-    /// The query text of `node` itself: a bracket or struct projection is its
-    /// own `[...]` / `.{...}`, not its input.
+    /// The query text of `node` itself: a bracket or projection step is its
+    /// own `[...]`, `.{...}` or `.(...)`, not its input.
     fn own_span(node: &Expression) -> Span {
         match node {
             Expression::Bracket(bracket) => bracket.suffix_span,
             Expression::StructProjection(projection) => projection.suffix_span,
+            Expression::ValueProjection(projection) => projection.suffix_span,
             other => other.span(),
         }
     }
@@ -252,10 +250,7 @@ impl<'a> Builder<'a> {
     /// the same value in every row.
     fn visit_literal(&mut self, node: &ast::Literal, scope: &Scope) -> NodeId {
         let (output_type, value) = match node.form {
-            LiteralForm::Bool => (
-                NqlType::new(Element::bool(), Vec::new(), false),
-                node.value.clone(),
-            ),
+            LiteralForm::Bool => (NqlType::new(Kind::bool(), false), node.value.clone()),
             LiteralForm::Int | LiteralForm::Float | LiteralForm::Text => {
                 self.type_catalog.literal(node.form, &node.value)
             }
@@ -274,18 +269,9 @@ impl<'a> Builder<'a> {
     fn visit_dot(&mut self, node: &ast::Dot, scope: &Scope) -> Result<NodeId, NqlError> {
         let source = self.visit(&node.source, scope)?;
         let context_depth = scope.context().cardinality().len();
-        let is_list = self.ty(source).cardinality.len() > context_depth;
-        let body_context = self.step_context(
-            source,
-            if is_list {
-                context_depth + 1
-            } else {
-                context_depth
-            },
-            node.source.span(),
-        );
-        // The step written with the dot needs a source it supports.
-        self.check_step_input(source, scope.context(), node.source.span())?;
+        let is_list = list_depth(self.ty(source)) > context_depth;
+        let depth = context_depth + usize::from(is_list);
+        let body_context = Context::new(&self.plan, source, depth);
         let body_scope = scope.enter(
             &self.plan,
             body_context,
@@ -302,18 +288,16 @@ impl<'a> Builder<'a> {
         let operand = self.visit(&node.operand, scope)?;
         let context_depth = scope.context().cardinality().len();
 
-        // The operand must be a list in each row of `K`, of a kind filters
-        // support.
-        if self.ty(operand).cardinality.len() <= context_depth {
+        // The operand must be a list in each row of `K`.
+        if list_depth(self.ty(operand)) <= context_depth {
             return Err(annotation_error(
                 "filter requires a list, but what it follows is a single value",
                 node.operand.span(),
             ));
         }
-        self.check_step_input(operand, scope.context(), node.operand.span())?;
 
         // Build the predicate once per element.
-        let predicate_context = self.step_context(operand, context_depth + 1, node.operand.span());
+        let predicate_context = Context::new(&self.plan, operand, context_depth + 1);
         self.filter(node, operand, scope, predicate_context)
     }
 
@@ -328,39 +312,13 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// The context of what is built once per row of `input`'s cardinality up
-    /// to `depth`, `input` being written at `span`: a dot's body or a filter
-    /// predicate. Its input is `input` when that is all of its cardinality,
-    /// and otherwise a donor, a projection without fields at that
-    /// cardinality, one `{}` per row, so each field of the element is a list.
-    fn step_context(&mut self, input: NodeId, depth: usize, span: Span) -> Context {
-        let cardinality = &self.ty(input).cardinality;
-        if depth == cardinality.len() {
-            return Context::of(&self.plan, input);
-        }
-        let donor_cardinality = cardinality[..depth].to_vec();
-        let donor = self.add_node(
-            NodeKind::Projection {
-                fields: Vec::new(),
-                input: Some(input),
-            },
-            NqlType::new(
-                Element::Struct(StructType::new(Vec::new())),
-                donor_cardinality,
-                false,
-            ),
-        );
-        self.set_default_span(donor, span);
-        Context::of(&self.plan, donor)
-    }
-
     /// The step `.name` applied to `obj`.
     fn visit_field_access(
         &mut self,
         node: &ast::FieldAccess,
         obj: NodeId,
     ) -> Result<NodeId, NqlError> {
-        let Element::Struct(obj_struct) = &self.ty(obj).element else {
+        let Some(obj_struct) = element_kind(self.ty(obj)).as_struct() else {
             return Err(annotation_error(
                 "cannot access field on non-struct type",
                 node.span,
@@ -398,157 +356,65 @@ impl<'a> Builder<'a> {
         access
     }
 
-    /// Both operands start with the context `K`. At least one must be at
-    /// exactly `K`, one value per row; it is lifted to the other. Two operands
-    /// that are both lists in each row are a type error: which of their
-    /// elements pair is not decided by their cardinalities.
-    ///
-    /// The operator's signature is chosen by the operands' element types
-    /// (`choose_signature`), and an operand it converts gets an implicit cast
-    /// before the lift, so it is converted once per row of `K`; a literal or
-    /// name lifted to `K` where it is read is cast after that lift.
+    /// `left op right`: a call of the scalar function the catalog has for the
+    /// symbol, with two arguments.
     fn visit_binary_expr(
         &mut self,
         node: &ast::BinaryExpr,
         scope: &Scope,
     ) -> Result<NodeId, NqlError> {
-        let left = self.visit(&node.left, scope)?;
-        let right = self.visit(&node.right, scope)?;
-        let left_type = self.ty(left).clone();
-        let right_type = self.ty(right).clone();
-        let operator = self.functions.binary_operator(&node.op);
-        let choice = match choose_signature(
-            &operator.signatures,
-            &[left_type.element.clone(), right_type.element.clone()],
-            self.type_catalog,
-        ) {
-            Err(NoSignature::NoneFits) => {
-                return Err(annotation_error(
-                    format!("operator '{}' not supported for these types", node.op),
-                    node.span,
-                ));
-            }
-            Err(NoSignature::Tie) => {
-                return Err(annotation_error(
-                    format!(
-                        "operator '{}' is ambiguous for these types: \
-                         several signatures need the same number of conversions",
-                        node.op
-                    ),
-                    node.span,
-                ));
-            }
-            Ok(choice) => choice,
-        };
-        let signature = OpSignature::new(operator.clone(), choice.index);
-        let [left_conversion, right_conversion]: [Option<Conversion>; 2] = choice
-            .conversions
-            .try_into()
-            .expect("a binary signature converts two operands");
-        let depth = scope.context().cardinality().len();
-        assert!(same_cardinality(
-            prefix(&left_type.cardinality, depth),
-            scope.context().cardinality()
-        ));
-        assert!(same_cardinality(
-            prefix(&right_type.cardinality, depth),
-            scope.context().cardinality()
-        ));
-        let left_is_list = left_type.cardinality.len() > depth;
-        let right_is_list = right_type.cardinality.len() > depth;
-        if left_is_list && right_is_list {
-            return Err(annotation_error(
-                format!(
-                    "operator '{}' cannot be applied between two lists; \
-                     write it inside a value projection, e.g. items.(count * price)",
-                    node.op
-                ),
-                node.span,
-            ));
-        }
-        let cardinality = if left_is_list {
-            left_type.cardinality.clone()
-        } else {
-            right_type.cardinality.clone()
-        };
-        // Each operand the signature converts is cast first, so one that is
-        // lifted below is converted once per row of the context.
-        let converted_left = self.converted(left, left_conversion.as_ref(), node.left.span());
-        let converted_right = self.converted(right, right_conversion.as_ref(), node.right.span());
-        // The shorter operand is one value per row of the context: pair it
-        // with those rows.
-        let lifted_left = self.lift_operand(converted_left, converted_right, node.left.span());
-        let lifted_right = self.lift_operand(converted_right, lifted_left, node.right.span());
-        // A null operand gives null. The lifted operands share their axes, so
-        // only the element can differ.
-        let optional = self.ty(lifted_left).optional || self.ty(lifted_right).optional;
-        let result = signature.signature().result.clone();
-        Ok(self.add_node(
-            NodeKind::BinaryExpr {
-                signature,
-                left: lifted_left,
-                right: lifted_right,
-            },
-            NqlType::new(Element::Primitive(result), cardinality, optional),
-        ))
+        let function = self.operator(&node.op, 2, node.span)?;
+        self.call(function, &[&node.left, &node.right], &[], scope, node.span)
     }
 
+    /// `op operand`: a call of the scalar function the catalog has for the
+    /// symbol, with one argument.
     fn visit_unary_expr(
         &mut self,
         node: &ast::UnaryExpr,
         scope: &Scope,
     ) -> Result<NodeId, NqlError> {
-        let operand = self.visit(&node.operand, scope)?;
-        let operand_type = self.ty(operand).clone();
-        let operator = self.functions.unary_operator(&node.op);
-        let choice = match choose_signature(
-            &operator.signatures,
-            std::slice::from_ref(&operand_type.element),
-            self.type_catalog,
-        ) {
-            Err(NoSignature::NoneFits) => {
-                return Err(annotation_error(
-                    format!("unary '{}' not supported for this type", node.op),
-                    node.span,
-                ));
-            }
-            Err(NoSignature::Tie) => {
-                return Err(annotation_error(
-                    format!(
-                        "unary '{}' is ambiguous for this type: \
-                         several signatures need the same number of conversions",
-                        node.op
-                    ),
-                    node.span,
-                ));
-            }
-            Ok(choice) => choice,
-        };
-        let signature = OpSignature::new(operator.clone(), choice.index);
-        let [conversion]: [Option<Conversion>; 1] = choice
-            .conversions
-            .try_into()
-            .expect("a unary signature converts one operand");
-        let converted_operand = self.converted(operand, conversion.as_ref(), node.operand.span());
-        let result = signature.signature().result.clone();
-        Ok(self.add_node(
-            NodeKind::UnaryExpr {
-                signature,
-                operand: converted_operand,
-            },
-            NqlType::new(
-                Element::Primitive(result),
-                operand_type.cardinality.clone(),
-                operand_type.optional,
-            ),
-        ))
+        let function = self.operator(&node.op, 1, node.span)?;
+        self.call(function, &[&node.operand], &[], scope, node.span)
     }
 
-    /// `x ?? fallback` (docs/language/resolving-optional-values.md): per row
-    /// of the context `K`, `x` is optional, and the fallback has `x`'s element
-    /// type, or one side's element converts to the other's by a conversion
-    /// declared implicit, and that side is cast. The result is optional where
-    /// the fallback is.
+    /// The scalar function the catalog has for an operator's symbol or
+    /// keyword, with a signature for `arity` operands (`-` has both).
+    fn operator(
+        &self,
+        symbol: &str,
+        arity: usize,
+        span: Span,
+    ) -> Result<Arc<ScalarFunction>, NqlError> {
+        let kind = if arity == 1 {
+            "unary operator"
+        } else {
+            "operator"
+        };
+        let unknown = || annotation_error(format!("unknown {kind} {}", py_repr_str(symbol)), span);
+        let function = self
+            .functions
+            .function(symbol)
+            .and_then(Function::as_scalar)
+            .ok_or_else(unknown)?;
+        let takes_arity = function
+            .signatures
+            .iter()
+            .any(|signature| signature.parameters.len() == arity);
+        if !takes_arity {
+            return Err(unknown());
+        }
+        Ok(function)
+    }
+
+    /// `x ?? fallback` (docs/language/resolving-optional-values.md): it
+    /// resolves the outermost `?` of `x` going inward from the context `K`,
+    /// the value per row of `K` or, on a list that is not optional, the first
+    /// optional level inside it. The fallback is one value per row of `K`,
+    /// lifted to each value resolved, and has the element type of `x`, or one
+    /// side's element converts to the other's by a conversion declared
+    /// implicit, and that side is cast. The result is optional where the
+    /// fallback is.
     fn visit_coalesce(&mut self, node: &ast::Coalesce, scope: &Scope) -> Result<NodeId, NqlError> {
         let mut value = self.visit(&node.value, scope)?;
         let mut fallback = self.visit(&node.fallback, scope)?;
@@ -556,42 +422,47 @@ impl<'a> Builder<'a> {
         let fallback_type = self.ty(fallback).clone();
         let depth = scope.context().cardinality().len();
 
-        // The value must be optional per row of the context.
-        if !is_optional_at(&value_type, depth) {
+        // The level resolved: the outermost optional one from `K` inward.
+        let Some(resolved_depth) = outermost_optional_depth(&value_type, depth) else {
             return Err(annotation_error(
                 "'??' needs an optional value on its left",
                 node.value.span(),
             ));
-        }
+        };
 
         let mismatch = || {
             annotation_error(
-                "'??' fallback must have the type of the value on its left",
+                "'??' fallback must have the type of the optional value on its left",
                 node.fallback.span(),
             )
         };
-        let value_is_list = value_type.cardinality.len() > depth;
-        let fallback_is_list = fallback_type.cardinality.len() > depth;
+        let value_is_one_per_row = list_depth(&value_type) == depth;
+        let resolved_is_list = list_depth(&value_type) > resolved_depth;
+        let fallback_is_list = list_depth(&fallback_type) > depth;
 
-        // One value and a list never match.
-        if value_is_list != fallback_is_list {
-            return Err(mismatch());
-        }
-
-        // Two lists: the result would need a fresh alignment, not implemented
-        // yet.
-        if value_is_list {
+        // A list fallback never matches one value per row; with a list value,
+        // or for a list's elements, the result would need a fresh alignment or
+        // a pairing, not implemented yet.
+        if fallback_is_list {
+            if value_is_one_per_row {
+                return Err(mismatch());
+            }
             return Err(unsupported_error(
                 "'??' on lists is not supported yet",
                 node.span,
             ));
         }
 
+        // A value resolved that is a list never matches one value.
+        if resolved_is_list {
+            return Err(mismatch());
+        }
+
         // The element: the same on both sides, or the side whose element
         // converts to the other's by an implicit conversion is cast.
-        let value_element = &value_type.element;
-        let fallback_element = &fallback_type.element;
-        if !same_element(value_element, fallback_element) {
+        let value_element = element_kind(&value_type);
+        let fallback_element = element_kind(&fallback_type);
+        if !same_kind(value_element, fallback_element) {
             let to_fallback = self
                 .type_catalog
                 .implicit_conversion(value_element, fallback_element);
@@ -614,15 +485,21 @@ impl<'a> Builder<'a> {
                 (None, None) => return Err(mismatch()),
             }
         }
-        let output_type = NqlType::new(
-            self.ty(fallback).element.clone(),
-            value_type.cardinality.clone(),
-            fallback_type.optional,
+
+        // The fallback, one value per row of `K`, lifted to each value
+        // resolved.
+        let fallback = self.lift_operand(fallback, value, node.fallback.span());
+        let element = NqlType::new(
+            element_kind(self.ty(fallback)).clone(),
+            element_of(&fallback_type).optional,
         );
+        let output_type = wrap(element, &cardinality_of(&value_type));
         Ok(self.add_node(NodeKind::Coalesce { value, fallback }, output_type))
     }
 
-    /// `x!`: `x`, optional per row of the context `K`, made present there.
+    /// `x!`: `x` with its outermost `?` going inward from the context `K` made
+    /// present: the value per row of `K` or, on a list that is not optional,
+    /// the first optional level inside it.
     fn visit_assert_present(
         &mut self,
         node: &ast::AssertPresent,
@@ -630,14 +507,110 @@ impl<'a> Builder<'a> {
     ) -> Result<NodeId, NqlError> {
         let operand = self.visit(&node.operand, scope)?;
         let depth = scope.context().cardinality().len();
-        if !is_optional_at(self.ty(operand), depth) {
+        let Some(resolved_depth) = outermost_optional_depth(self.ty(operand), depth) else {
             return Err(annotation_error(
                 "'!' needs an optional value",
                 node.operand.span(),
             ));
+        };
+        Ok(self.cast_present(operand, resolved_depth, node.span))
+    }
+
+    /// `x::T` and `x::?T`: the value of `x` per row of the context `K`,
+    /// converted to the type `T` names, which is found while the plan is
+    /// built. `T` names the whole value: one list level per list level of the
+    /// value past `K`, and each level is optional where `T` says (`::?` makes
+    /// the outermost one optional). A level that may be null in the value and
+    /// is not optional in `T` fails the value when it is null. The output keeps
+    /// the value's axes and is optional where `T` is.
+    fn visit_cast(&mut self, node: &ast::Cast, scope: &Scope) -> Result<NodeId, NqlError> {
+        let operand = self.visit(&node.operand, scope)?;
+        let target_lqp = self.visit(&node.target, scope)?;
+        let target = type_of_target(
+            &self.plan,
+            target_lqp,
+            scope,
+            self.catalog,
+            node.target.span(),
+        )?;
+
+        // The target's levels: one per list level of the value, then the
+        // element.
+        let depth = scope.context().cardinality().len();
+        let operand_type = self.ty(operand).clone();
+        let operand_axes = cardinality_of(&operand_type);
+        let value_axes = &operand_axes[depth..];
+        let mut target_levels: Vec<&TypeValue> = vec![&target];
+        while let TypeKind::List(item) = &target_levels[target_levels.len() - 1].kind {
+            target_levels.push(item);
         }
-        let output_type = present_at(self.ty(operand), depth);
-        Ok(self.add_node(NodeKind::AssertPresent { operand, depth }, output_type))
+        let target_list_levels = target_levels.len() - 1;
+        if target_list_levels != value_axes.len() {
+            let plural = if target_list_levels == 1 { "" } else { "s" };
+            return Err(annotation_error(
+                format!(
+                    "the cast's target has {target_list_levels} list level{plural}, \
+                     but the value has {}",
+                    value_axes.len()
+                ),
+                node.target.span(),
+            ));
+        }
+
+        // A struct has no conversion.
+        let source = element_kind(&operand_type);
+        let TypeKind::Primitive(target_element) = &target_levels[target_list_levels].kind else {
+            panic!("the last level of a type is a primitive");
+        };
+        let Some(source) = source.as_primitive() else {
+            return Err(annotation_error(
+                format!("cannot cast a struct to {}", target_element.name()),
+                node.span,
+            ));
+        };
+
+        // The element: kept, or converted as the type catalog declares.
+        let mut conversion: Option<Conversion> = None;
+        if source != target_element {
+            let Some(declared) = self.type_catalog.conversion(source, target_element) else {
+                return Err(annotation_error(
+                    format!(
+                        "no conversion from {} to {}",
+                        source.name(),
+                        target_element.name()
+                    ),
+                    node.span,
+                ));
+            };
+            conversion = Some(declared);
+        }
+
+        // The output: the value's axes, optional where the target is, `::?`
+        // making the outermost level optional.
+        let mut optional_levels: Vec<bool> =
+            target_levels.iter().map(|level| level.optional).collect();
+        if node.cast_if {
+            optional_levels[0] = true;
+        }
+        let mut output_axes = operand_axes[..depth].to_vec();
+        output_axes.extend(
+            value_axes
+                .iter()
+                .zip(&optional_levels)
+                .map(|(axis, optional)| Axis::new(axis.alignment.clone(), *optional)),
+        );
+        let output_element =
+            NqlType::primitive(target_element, optional_levels[target_list_levels]);
+        let output_type = wrap(output_element, &output_axes);
+        Ok(self.add_node(
+            NodeKind::Cast {
+                operand,
+                conversion,
+                cast_if: node.cast_if,
+                depth,
+            },
+            output_type,
+        ))
     }
 
     /// A struct literal is one struct per row of its context K (`()` outside
@@ -654,8 +627,8 @@ impl<'a> Builder<'a> {
                 binder.span,
             ));
         }
-        let (projection, _) = self.visit_struct(&node.fields, scope)?;
-        Ok(projection)
+        let (struct_node, _) = self.visit_struct(&node.fields, scope, node.span)?;
+        Ok(struct_node)
     }
 
     /// `[e1, e2, ...]` is one list per row of its context `K`: each element is
@@ -689,16 +662,12 @@ impl<'a> Builder<'a> {
         };
 
         // One list per row of `K`, holding their common type.
-        let list_axis = Axis::new(Alignment::minted(Minted::Literal), false);
         let mut cardinality: Cardinality = context.to_vec();
-        cardinality.push(list_axis);
-        cardinality.extend(common.cardinality.iter().cloned());
+        cardinality.push(Axis::new(Alignment::minted(Minted::Literal), false));
+        let depth = context.len();
         Ok(self.add_node(
-            NodeKind::ListLiteral {
-                elements,
-                depth: context.len(),
-            },
-            NqlType::new(common.element, cardinality, common.optional),
+            NodeKind::ListLiteral { elements, depth },
+            wrap(common, &cardinality),
         ))
     }
 
@@ -708,8 +677,13 @@ impl<'a> Builder<'a> {
     /// a frame whose context has length `d`, is at `K` followed by `c[d:]`
     /// here; when `d` is shorter than `K` it is lifted with zip depth `d`.
     fn visit_name_ref(&mut self, node: &ast::NameRef, scope: &Scope) -> Result<NodeId, NqlError> {
-        let Some((resolution, zip_depth)) = resolve(&self.plan, self.catalog, scope, &node.name)
-        else {
+        let Some((resolution, zip_depth)) = resolve(
+            &self.plan,
+            self.catalog,
+            self.type_catalog,
+            scope,
+            &node.name,
+        ) else {
             if node.name == IT {
                 // `resolve` finds `it` only in the innermost bound-name frame,
                 // and only when that frame binds `it`. If such a frame
@@ -737,7 +711,8 @@ impl<'a> Builder<'a> {
                 field_name,
             } => self.field_access(producer, &field_name),
             Resolution::Node(node) => node,
-            Resolution::Catalog(name) => {
+            Resolution::Type(primitive) => self.type_literal(&primitive),
+            Resolution::Table(name) => {
                 let output_type = self
                     .catalog
                     .get_type(&name)
@@ -747,9 +722,23 @@ impl<'a> Builder<'a> {
             }
         };
         assert!(zip_depth <= scope.context().cardinality().len());
-        assert!(zip_depth <= self.ty(stored).cardinality.len());
+        assert!(zip_depth <= list_depth(self.ty(stored)));
         self.set_default_span(stored, node.span);
         Ok(self.lift_to_context(stored, zip_depth, scope.context(), node.span))
+    }
+
+    /// The type the name of `primitive` names.
+    fn type_literal(&mut self, primitive: &PrimitiveType) -> NodeId {
+        let value = TypeValue {
+            kind: TypeKind::Primitive(primitive.clone()),
+            optional: false,
+        };
+        self.add_node(
+            NodeKind::Literal {
+                value: Value::Type(Arc::new(value)),
+            },
+            NqlType::new(PrimitiveType::type_(), false),
+        )
     }
 
     /// `stored`, the value of a name or literal, read in `context`: zipped
@@ -767,21 +756,7 @@ impl<'a> Builder<'a> {
             return stored;
         }
         let input = context.input.expect("a context with axes has an input");
-        self.lift(stored, input, zip_depth, span)
-    }
-
-    /// `operand` cast by `conversion` (`cast`), or `operand` itself where a
-    /// signature takes it as it is.
-    fn converted(
-        &mut self,
-        operand: NodeId,
-        conversion: Option<&Conversion>,
-        span: Span,
-    ) -> NodeId {
-        match conversion {
-            None => operand,
-            Some(conversion) => self.cast(operand, conversion, span),
-        }
+        self.lift(stored, input, zip_depth, context.depth, span)
     }
 
     /// `operand` converted by `conversion`, an implicit cast whose source is
@@ -789,16 +764,31 @@ impl<'a> Builder<'a> {
     /// the operand's axes, and its element is optional where the operand's is.
     fn cast(&mut self, operand: NodeId, conversion: &Conversion, span: Span) -> NodeId {
         let operand_type = self.ty(operand);
-        let output_type = NqlType::new(
-            Element::Primitive(conversion.target.clone()),
-            operand_type.cardinality.clone(),
-            operand_type.optional,
-        );
+        let element = NqlType::new(conversion.target.clone(), element_of(operand_type).optional);
+        let cardinality = cardinality_of(operand_type);
         let cast = self.add_node(
             NodeKind::Cast {
                 operand,
-                conversion: conversion.clone(),
+                conversion: Some(conversion.clone()),
                 cast_if: false,
+                depth: cardinality.len(),
+            },
+            wrap(element, &cardinality),
+        );
+        self.set_span(cast, span);
+        cast
+    }
+
+    /// `operand` with the value `depth` levels in made present, which `x!` is:
+    /// a cast without a conversion, whose source is `span`.
+    fn cast_present(&mut self, operand: NodeId, depth: usize, span: Span) -> NodeId {
+        let output_type = present_at(self.ty(operand), depth);
+        let cast = self.add_node(
+            NodeKind::Cast {
+                operand,
+                conversion: None,
+                cast_if: false,
+                depth,
             },
             output_type,
         );
@@ -806,33 +796,40 @@ impl<'a> Builder<'a> {
         cast
     }
 
-    /// `operand` lifted to `other` when it is shorter: it is one value per row
+    /// `producer` lifted to `donor` when it is shorter: it is one value per row
     /// of the context, so it is zipped with all its axes.
-    fn lift_operand(&mut self, operand: NodeId, other: NodeId, span: Span) -> NodeId {
-        let operand_depth = self.ty(operand).cardinality.len();
-        if operand_depth >= self.ty(other).cardinality.len() {
-            return operand;
+    fn lift_operand(&mut self, producer: NodeId, donor: NodeId, span: Span) -> NodeId {
+        let producer_depth = list_depth(self.ty(producer));
+        let donor_depth = list_depth(self.ty(donor));
+        if producer_depth >= donor_depth {
+            return producer;
         }
-        self.lift(operand, other, operand_depth, span)
+        self.lift(producer, donor, producer_depth, donor_depth, span)
     }
 
     /// `producer` zipped with the first `zip_depth` axes of `donor` and
-    /// broadcast over the rest; its source is `span`.
-    fn lift(&mut self, producer: NodeId, donor: NodeId, zip_depth: usize, span: Span) -> NodeId {
+    /// broadcast over the rest of its first `depth`; its source is `span`.
+    fn lift(
+        &mut self,
+        producer: NodeId,
+        donor: NodeId,
+        zip_depth: usize,
+        depth: usize,
+        span: Span,
+    ) -> NodeId {
         let producer_type = self.ty(producer);
-        let mut output_cardinality = self.ty(donor).cardinality.clone();
-        output_cardinality.extend(producer_type.cardinality[zip_depth..].iter().cloned());
-        // A lift repeats values: the element is optional where the producer's is.
-        let output_type = NqlType::new(
-            producer_type.element.clone(),
-            output_cardinality,
-            producer_type.optional,
-        );
+        let mut output_cardinality = cardinality_of(self.ty(donor));
+        output_cardinality.truncate(depth);
+        output_cardinality.extend(cardinality_of(producer_type).split_off(zip_depth));
+        // A lift repeats values: the element is optional where the producer's
+        // is.
+        let output_type = wrap(element_of(producer_type).clone(), &output_cardinality);
         let lift = self.add_node(
             NodeKind::Lift {
                 producer,
                 donor,
                 zip_depth,
+                depth,
             },
             output_type,
         );
@@ -841,95 +838,64 @@ impl<'a> Builder<'a> {
     }
 
     /// A call resolves its name before its arguments, so the first unknown
-    /// function in source order is reported. The arguments are checked against
-    /// the function's parameters (`bind_arguments`) before any is visited. The
-    /// function then types the call and builds its node
-    /// (`ListFunction::build`), asking for each argument when it needs it; the
-    /// builder builds it in the scoping its parameter declares.
+    /// function in source order is reported. An operator spelled as a keyword
+    /// is reached only as an operator: `and(a, b)` calls no function.
     fn visit_call(&mut self, node: &ast::Call, scope: &Scope) -> Result<NodeId, NqlError> {
-        // Resolve the function.
-        let Some(function) = self.functions.function(&node.name) else {
-            return Err(annotation_error(
+        let unknown = || {
+            annotation_error(
                 format!("unknown function {}", py_repr_str(&node.name)),
                 node.span,
-            ));
+            )
         };
-        let arguments = bind_arguments(node, function.as_ref())?;
-        let mut parameters: HashMap<&'static str, Parameter> = HashMap::new();
-        for parameter in function.positional_parameters() {
-            parameters.insert(parameter.name, *parameter);
+        if ["and", "or", "not"].contains(&node.name.as_str()) {
+            return Err(unknown());
         }
-        for named in function.named_parameters() {
-            parameters.insert(named.parameter.name, named.parameter);
-        }
-        // The parameters the call gives an argument for: the positional ones
-        // and the named ones it writes. Every other argument is a default.
-        let mut given_parameters: HashSet<String> = HashSet::new();
-        for parameter in function.positional_parameters() {
-            given_parameters.insert(parameter.name.to_string());
-        }
-        for named_arg in &node.named_args {
-            given_parameters.insert(named_arg.name.clone());
-        }
+        let function = self.functions.function(&node.name).ok_or_else(unknown)?;
+        let positional: Vec<&Expression> = node.args.iter().collect();
+        self.call(function, &positional, &node.named_args, scope, node.span)
+    }
 
-        // Every node built before the call has a span, except those that an
-        // enclosing call is still building, which reach this call only through
-        // `apply_argument`'s `to` and `it`.
-        let built_before_call: HashSet<NodeId> = self
-            .spans
+    /// A call of any function, an operator included. The arguments are checked
+    /// against the function's parameters (`call_parameters`) before any is
+    /// visited. The function then types the call and builds its node
+    /// (`Function::build`), asking for each argument when it needs it.
+    fn call(
+        &mut self,
+        function: Arc<dyn Function>,
+        positional: &[&Expression],
+        named: &[ast::NamedArgument],
+        scope: &Scope,
+        span: Span,
+    ) -> Result<NodeId, NqlError> {
+        let parameters = call_parameters(function.as_ref(), positional.len(), named, span)?;
+        // The argument the call gives for each parameter, by name.
+        let positional_names = parameters
             .iter()
-            .enumerate()
-            .filter(|(_, span)| span.is_some())
-            .map(|(index, _)| NodeId(index as u32))
-            .chain(self.argument_inputs.iter().copied())
-            .collect();
+            .filter(|p| p.passed_by == PassedBy::Position)
+            .map(|p| p.name.to_string());
+        let mut given: HashMap<String, &Expression> =
+            positional_names.zip(positional.iter().copied()).collect();
+        for argument in named {
+            given.insert(argument.name.clone(), &argument.expr);
+        }
+        let argument_ids: Vec<AstId> = given.values().map(|e| e.id()).collect();
 
-        let given_arguments: Vec<(String, AstId)> = given_parameters
-            .iter()
-            .map(|name| (name.clone(), arguments[name.as_str()].id()))
-            .collect();
         let mut call = BuilderCall {
             builder: self,
-            node,
-            scope,
-            arguments,
             parameters,
-            given_parameters,
+            given,
+            scope,
+            span,
             function_spans: HashMap::new(),
         };
         let result = function.build(&mut call)?;
 
-        // The nodes the function built that no query text produced, such as
-        // its own node, span the call.
-        self.give_call_span(result, node.span, &built_before_call);
-        // Every given argument is built, so its errors are reported and it has
-        // a type to show.
-        for (name, id) in &given_arguments {
-            assert!(
-                self.built.contains_key(id),
-                "argument {name:?} was not built"
-            );
+        // Every argument the call gives is built, so its errors are reported
+        // and it has a type to show.
+        for id in argument_ids {
+            assert!(self.built.contains_key(&id), "an argument was not built");
         }
         Ok(result)
-    }
-
-    /// Gives a call's span to the nodes its function built that have none. It
-    /// visits the call's result and, through slots, the nodes it reads, but
-    /// neither visits nor goes through the nodes in `built_before_call`: nodes
-    /// that had a span before the call's function ran, and nodes an enclosing
-    /// call's function is still building, which get that call's span when it
-    /// returns. Nodes given a span during the call, such as its arguments'
-    /// projections, are still visited.
-    fn give_call_span(&mut self, result: NodeId, span: Span, built_before_call: &HashSet<NodeId>) {
-        let mut visited: HashSet<NodeId> = HashSet::new();
-        let mut stack = vec![result];
-        while let Some(node) = stack.pop() {
-            if built_before_call.contains(&node) || !visited.insert(node) {
-                continue;
-            }
-            self.set_default_span(node, span);
-            stack.extend(slots(self.plan.kind(node)).into_iter().map(|s| s.child));
-        }
     }
 
     /// The bracket `[p]` over `input`: it filters the immediate elements of
@@ -943,7 +909,7 @@ impl<'a> Builder<'a> {
         context: Context,
     ) -> Result<NodeId, NqlError> {
         let input_type = self.ty(input).clone();
-        let input_cardinality = &input_type.cardinality;
+        let input_cardinality = cardinality_of(&input_type);
         let depth = context.cardinality().len();
 
         self.record_binder(node.binder.as_ref(), input);
@@ -952,19 +918,19 @@ impl<'a> Builder<'a> {
         let predicate_type = self.ty(predicate);
         // The predicate starts with the context's axes; it must be one bool
         // per row of them, not a list per row.
-        if predicate_type.cardinality.len() != depth {
+        if list_depth(predicate_type) != depth {
             return Err(annotation_error(
                 "filter predicate has incompatible cardinality: it's a list for each element",
                 node.expr.span(),
             ));
         }
-        if predicate_type.element != Element::bool() {
+        if !element_kind(predicate_type).is_primitive(&PrimitiveType::bool()) {
             return Err(annotation_error(
                 "filter predicate must be bool",
                 node.expr.span(),
             ));
         }
-        if predicate_type.optional {
+        if element_of(predicate_type).optional {
             return Err(annotation_error(
                 "filter predicate must be bool, not bool?",
                 node.expr.span(),
@@ -981,7 +947,7 @@ impl<'a> Builder<'a> {
         cardinality.extend(input_cardinality[depth..].iter().cloned());
         Ok(self.add_node(
             NodeKind::Filter { input, predicate },
-            NqlType::new(input_type.element.clone(), cardinality, input_type.optional),
+            wrap(element_of(&input_type).clone(), &cardinality),
         ))
     }
 
@@ -997,74 +963,89 @@ impl<'a> Builder<'a> {
         self.visit(&node.body, &body_scope)
     }
 
-    /// The step `.{...}`: `struct_` applied to `input`, the source of the dot
-    /// whose body it starts, once per row of the context of `scope`, the dot's
-    /// body.
+    /// The step `.{b => fields}`, which is `.(b => {fields})`: the struct is
+    /// built once per element of `input`, the source of the dot whose body it
+    /// starts.
     fn struct_projection(
         &mut self,
-        struct_: &ast::Struct,
+        node: &StructProjection,
         input: NodeId,
         scope: &Scope,
     ) -> Result<NodeId, NqlError> {
-        self.record_binder(struct_.binder.as_ref(), input);
-        let frames = vec![
-            Frame::Input(InputFrame { input }),
-            Frame::BoundName(BoundNameFrame::bound(input, struct_.binder.as_ref())),
-        ];
-        let struct_scope = scope.push(&self.plan, frames);
-        let (projection, _) = self.visit_struct(&struct_.fields, &struct_scope)?;
-        Ok(projection)
+        let struct_ = &node.struct_;
+        self.projection(
+            input,
+            scope,
+            struct_.binder.as_ref(),
+            node.suffix_span,
+            |builder, element_scope| {
+                let (node, _) =
+                    builder.visit_struct(&struct_.fields, element_scope, struct_.span)?;
+                Ok(node)
+            },
+        )
     }
 
-    /// The step `.(expr)`, typed like one struct projection field
-    /// (docs/language/projection.md): `expr` is visited once per row of the
-    /// context of `scope`, the body of the dot whose source is `input`, so its
-    /// type starts with that context's cardinality. There is no node to
-    /// assemble a struct: the value per element is its node.
+    /// The step `.(b => expr)`, typed like one struct projection field
+    /// (docs/language/projection.md): `expr` is built once per element of
+    /// `input`, the source of the dot whose body it is.
     fn value_projection(
         &mut self,
         node: &ValueProjection,
         input: NodeId,
         scope: &Scope,
     ) -> Result<NodeId, NqlError> {
-        self.record_binder(node.binder.as_ref(), input);
-        let element_scope =
-            self.element_scope(input, scope, scope.context().clone(), node.binder.as_ref());
-        self.visit(&node.expr, &element_scope)
+        self.projection(
+            input,
+            scope,
+            node.binder.as_ref(),
+            node.suffix_span,
+            |builder, element_scope| builder.visit(&node.expr, element_scope),
+        )
     }
 
-    /// The input of a step, a dot's source or a filter's operand, built in
-    /// `context`, is one steps support yet: no axis of `context` is optional,
-    /// the input is not optional there (the list along the next axis, or the
-    /// value when there is none), and no list inside its immediate elements is
-    /// optional. Skipping null, and binding `it` to each optional inner list
-    /// (docs/language/optional-values.md), are not supported yet. A list that
-    /// is not optional may have optional elements; the step binds each as it
-    /// is.
-    fn check_step_input(
-        &self,
+    /// A projection step applied to `input` in `scope`, the body of the dot
+    /// whose source is `input`: its value is built by `build_value` once per
+    /// row of the context of `scope`, with the element's fields in scope and
+    /// the element bound to `binder`, or `it` without one. The projection's
+    /// input is that context's input.
+    fn projection(
+        &mut self,
         input: NodeId,
-        context: &Context,
+        scope: &Scope,
+        binder: Option<&Binder>,
         span: Span,
-    ) -> Result<(), NqlError> {
-        let input_type = self.ty(input);
-        let depth = context.cardinality().len();
-        if context.cardinality().iter().any(|axis| axis.optional)
-            || is_optional_at(input_type, depth)
-        {
-            return Err(unsupported_error(
-                "steps on an optional value are not supported yet",
-                span,
-            ));
+        build_value: impl FnOnce(&mut Self, &Scope) -> Result<NodeId, NqlError>,
+    ) -> Result<NodeId, NqlError> {
+        let context = scope.context().clone();
+        let context_input = context
+            .input
+            .expect("a projection step outside a dot's body");
+        let depth = context.depth;
+        // Where the element may be null, one optional value per row or a
+        // list's optional element, the step skips null: the value is built
+        // over `input!`, spanned at the step's own text `span`, and the step
+        // gives null where `input` is.
+        let skips_null = is_optional_at(self.ty(input), depth);
+        let mut element = input;
+        if skips_null {
+            element = self.cast_present(input, depth, span);
         }
-        let inner = input_type.cardinality.get(depth + 1..).unwrap_or(&[]);
-        if inner.iter().any(|axis| axis.optional) {
-            return Err(unsupported_error(
-                "steps on a list of optional lists are not supported yet",
-                span,
-            ));
+        self.record_binder(binder, element);
+        let element_scope = self.element_scope(element, scope, context, binder);
+        let value = build_value(self, &element_scope)?;
+        let mut output_type = self.ty(value).clone();
+        if skips_null {
+            output_type = optional_at(&output_type, depth);
         }
-        Ok(())
+        Ok(self.add_node(
+            NodeKind::Projection {
+                input: context_input,
+                value,
+                depth,
+            },
+            output_type,
+        ))
     }
 
     /// The scope of a body evaluated once per element of `input`, per row of
@@ -1106,23 +1087,20 @@ impl<'a> Builder<'a> {
     /// (docs/implementation/scope.md). `*` expands the fields of the innermost
     /// bound value, what `it` or the binder names.
     ///
-    /// Fields are stored relative to the context by dropping its axes: in
-    /// context `(K,)`, a field `name: text @ (K,)` stores as `text @ ()`, and
-    /// a nested field `orders: {...} @ (K, B)` as `{...} @ (B,)`.
+    /// A field's type is its value's type under the context's list levels.
     ///
-    /// Returns the struct's projection and, per output field, the span of the
-    /// field that produced it.
+    /// A struct without fields is one `{}`, lifted to the context as a literal
+    /// is. The struct and its lift come from `span`, the struct's.
+    ///
+    /// Returns the struct's node and, per output field, the span of the field
+    /// that produced it.
     fn visit_struct(
         &mut self,
         fields: &[Field],
         scope: &Scope,
+        span: Span,
     ) -> Result<(NodeId, HashMap<String, Span>), NqlError> {
         let input_cardinality: Cardinality = scope.context().cardinality().to_vec();
-        let projection_input = if input_cardinality.is_empty() {
-            None
-        } else {
-            scope.context().input
-        };
 
         let output_frame = OutputFrame::new();
         let field_scope = scope.push(&self.plan, vec![Frame::Output(output_frame.clone())]);
@@ -1138,7 +1116,8 @@ impl<'a> Builder<'a> {
                         return Err(annotation_error("'*' has nothing to expand", star.span));
                     };
                     let bound_input = bound_frame.input;
-                    let Element::Struct(star_struct) = self.ty(bound_input).element.clone() else {
+                    let Kind::Struct(star_struct) = element_kind(self.ty(bound_input)).clone()
+                    else {
                         return Err(annotation_error("'*' needs a struct to expand", star.span));
                     };
                     for field_def in &star_struct.fields {
@@ -1181,19 +1160,21 @@ impl<'a> Builder<'a> {
             }
         }
 
-        let output_type = NqlType::new(
-            Element::Struct(StructType::new(out_fields)),
-            input_cardinality,
-            false,
-        );
-        let projection = self.add_node(
-            NodeKind::Projection {
-                fields: output_frame.entries(),
-                input: projection_input,
-            },
-            output_type,
-        );
-        Ok((projection, spans))
+        let struct_type = NqlType::structure(out_fields, false);
+        let entries = output_frame.entries();
+
+        // A struct without fields has nothing to give its rows.
+        if entries.is_empty() {
+            let empty = self.add_node(NodeKind::Struct { fields: entries }, struct_type);
+            self.set_default_span(empty, span);
+            let lifted = self.lift_to_context(empty, 0, scope.context(), span);
+            return Ok((lifted, spans));
+        }
+
+        let output_type = wrap(struct_type, &input_cardinality);
+        let node = self.add_node(NodeKind::Struct { fields: entries }, output_type);
+        self.set_default_span(node, span);
+        Ok((node, spans))
     }
 
     /// Adds the field `name` built as `node` to the struct being built.
@@ -1217,22 +1198,33 @@ impl<'a> Builder<'a> {
     }
 }
 
-/// The call as `ListFunction::build` sees it (Python's inner `_Call`).
+/// The call as `Function::build` sees it (Python's inner `_BuilderCall`): it
+/// gives each of `parameters` its argument, built in `scope` when the function
+/// asks for it; `span` is the call's.
 struct BuilderCall<'c, 'a> {
     builder: &'c mut Builder<'a>,
-    node: &'c ast::Call,
+    parameters: Vec<Parameter>,
+    given: HashMap<String, &'c Expression>,
     scope: &'c Scope,
-    arguments: HashMap<&'static str, Cow<'c, Expression>>,
-    parameters: HashMap<&'static str, Parameter>,
-    given_parameters: HashSet<String>,
-    /// Per function argument applied so far, the span of the field that
-    /// produced each output field.
+    span: Span,
+    /// Per argument applied so far, the span of the field that produced each
+    /// output field.
     function_spans: HashMap<String, HashMap<String, Span>>,
+}
+
+impl BuilderCall<'_, '_> {
+    /// The parameter the call binds that is called `name`.
+    fn parameter(&self, name: &str) -> &Parameter {
+        self.parameters
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap_or_else(|| panic!("the call binds no parameter {name:?}"))
+    }
 }
 
 impl Call for BuilderCall<'_, '_> {
     fn span(&self) -> Span {
-        self.node.span
+        self.span
     }
 
     fn context(&self) -> Cardinality {
@@ -1243,16 +1235,24 @@ impl Call for BuilderCall<'_, '_> {
         self.builder.type_catalog
     }
 
+    fn parameter_names(&self) -> Vec<&'static str> {
+        self.parameters.iter().map(|p| p.name).collect()
+    }
+
     fn uses_default_argument(&self, name: &str) -> bool {
-        !self.given_parameters.contains(name)
+        self.parameter(name);
+        !self.given.contains_key(name)
     }
 
     fn argument(&mut self, name: &str) -> Result<Argument, NqlError> {
-        assert!(self.parameters[name].scoping == Scoping::Value);
-        let argument = &self.arguments[name];
-        let span = argument.span();
-        let node = self.builder.visit(argument, self.scope)?;
+        let expression = self.given[name];
+        let span = expression.span();
+        let node = self.builder.visit(expression, self.scope)?;
         Ok(Argument { node, span })
+    }
+
+    fn lift(&mut self, producer: NodeId, donor: NodeId, span: Span) -> NodeId {
+        self.builder.lift_operand(producer, donor, span)
     }
 
     fn cast(&mut self, operand: NodeId, conversion: &Conversion, span: Span) -> NodeId {
@@ -1265,24 +1265,36 @@ impl Call for BuilderCall<'_, '_> {
         to: NodeId,
         it: Option<NodeId>,
     ) -> Result<NodeId, NqlError> {
-        let parameter = self.parameters[name];
-        assert!(parameter.scoping == Scoping::Function);
-        self.builder.argument_inputs.insert(to);
-        if let Some(it) = it {
-            self.builder.argument_inputs.insert(it);
-        }
-        let argument = &self.arguments[name];
-        let Expression::Struct(struct_) = &**argument else {
-            return Err(annotation_error(
-                format!(
-                    "'{name}:' must be a struct, e.g. {name}: {}",
-                    parameter.example
-                ),
-                argument.span(),
-            ));
+        // The struct the call gives, or else the default `{*}`.
+        let parameter = self.parameter(name).clone();
+        let uses_default = self.uses_default_argument(name);
+        let struct_ = if uses_default {
+            assert!(
+                parameter.default == Some(ParameterDefault::AllFields),
+                "parameter {name:?} left out has no default `{{*}}`"
+            );
+            let star = Field::Star(ast::Star::new(AstId::SYNTHETIC, self.span));
+            Cow::Owned(ast::Struct::new(
+                AstId::SYNTHETIC,
+                self.span,
+                vec![star],
+                None,
+            ))
+        } else {
+            let given = self.given[name];
+            let Expression::Struct(struct_) = given else {
+                let example = parameter
+                    .example
+                    .expect("an argument that is a struct has one");
+                return Err(annotation_error(
+                    format!("'{name}:' must be a struct, e.g. {name}: {example}"),
+                    given.span(),
+                ));
+            };
+            Cow::Borrowed(struct_)
         };
         // Applied to each element of `to`, in the context of `to`: an input
-        // frame for the element then, given `it`, one over `it`, paired with
+        // frame for the element, then, given `it`, one over `it`, paired with
         // the same rows. `*` expands the last, and the binder names it.
         let mut frames = vec![Frame::Input(InputFrame { input: to })];
         if let Some(it) = it {
@@ -1290,30 +1302,37 @@ impl Call for BuilderCall<'_, '_> {
         }
         // The struct's input: the element, or the `it` given.
         let struct_input = it.unwrap_or(to);
-        frames.push(Frame::BoundName(BoundNameFrame::bound(
-            struct_input,
-            struct_.binder.as_ref(),
-        )));
-        let context = Context::of(&self.builder.plan, to);
+        frames.push(Frame::BoundName(BoundNameFrame {
+            input: struct_input,
+            bound_name: bound_name(struct_.binder.as_ref()),
+        }));
+        let depth = list_depth(self.builder.ty(to));
+        let context = Context::new(&self.builder.plan, to, depth);
         let argument_scope = self.scope.enter(&self.builder.plan, context, frames);
-        let (projection, spans) = self
-            .builder
-            .visit_struct(&struct_.fields, &argument_scope)?;
-        self.builder.set_default_span(projection, struct_.span);
+        let (node, spans) =
+            self.builder
+                .visit_struct(&struct_.fields, &argument_scope, struct_.span)?;
+        assert!(
+            same_cardinality(
+                &cardinality_of(self.builder.ty(node)),
+                &cardinality_of(self.builder.ty(to))
+            ),
+            "a function argument's struct is not one per element of what it is applied to"
+        );
         if let Some(it) = it {
             // `it` spans its first read and, when the struct does not read
             // it, the struct.
             self.builder.set_default_span(it, struct_.span);
         }
-        if self.given_parameters.contains(name) {
+        if !uses_default {
             // A given argument has a type to show. A default is synthesized
             // for this call only, so it is not recorded.
-            self.builder.built.insert(struct_.id, projection);
+            self.builder.built.insert(struct_.id, node);
             self.builder
                 .record_binder(struct_.binder.as_ref(), struct_input);
         }
         self.function_spans.insert(name.to_string(), spans);
-        Ok(projection)
+        Ok(node)
     }
 
     fn set_span(&mut self, node: NodeId, span: Span) {

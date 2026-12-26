@@ -41,6 +41,9 @@ extern {
         "," => Tok::Comma,
         ":" => Tok::Colon,
         "." => Tok::Dot,
+        "?" => Tok::Question,
+        "::" => Tok::Cast,
+        "::?" => Tok::CastIf,
     }
 }
 
@@ -99,18 +102,45 @@ Factor: Expression = {
 };
 
 // `x.body`: the body is applied to each element of `x`, and dots group to the
-// right. Outside a body, `x[p]` filters the whole expression before it, and
-// `x!` asserts it is present.
+// right. Outside a body, `x[p]` filters the whole expression before it, `x!`
+// asserts it is present, `t?` is the optional type of the type `t`, and
+// `x::T` and `x::?T` cast `x` to the type `T`. `!`, `?` and casts take
+// everything before them.
+//
+// A `?` after a cast target belongs to the target (`x::int?` is
+// `x::(int?)`), so `?` follows only what does not end in a target.
 Postfix: Expression = {
+    PostfixNoCast,
+    CastExpr,
+};
+
+PostfixNoCast: Expression = {
     <l:@L> <source:Base> <body:Body> <r:@R> => ctx.dot(Span::new(l, r), source, body),
-    Base,
+    BaseNoCast,
 };
 
 Base: Expression = {
+    BaseNoCast,
+    CastExpr,
+};
+
+BaseNoCast: Expression = {
     <l:@L> <e:Postfix> "!" <r:@R> => ctx.assert_present(Span::new(l, r), e),
+    <l:@L> <e:PostfixNoCast> "?" <r:@R> => ctx.unary(Span::new(l, r), "?", e),
     <l:@L> <operand:Base> <lb:@L> "[" <binder:Binder?> <e:PipeExpr> "]" <r:@R> =>
         ctx.bracket(Span::new(l, r), operand, lb, binder, e),
     Atom,
+};
+
+CastExpr: Expression = {
+    <l:@L> <e:Postfix> "::" <t:CastTarget> <r:@R> => ctx.cast(Span::new(l, r), e, t, false),
+    <l:@L> <e:Postfix> "::?" <t:CastTarget> <r:@R> => ctx.cast(Span::new(l, r), e, t, true),
+};
+
+// A cast target is an atom followed by any number of `?`.
+CastTarget: Expression = {
+    Atom,
+    <l:@L> <t:CastTarget> "?" <r:@R> => ctx.unary(Span::new(l, r), "?", t),
 };
 
 Body: Expression = {
@@ -169,8 +199,8 @@ NamedArgs: Vec<CallArg> = {
 };
 
 NamedArg: NamedArgument = {
-    <l:@L> <name:"ident"> ":" <e:PipeExpr> <r:@R> =>
-        ctx.named_argument(Span::new(l, r), name, e),
+    <l:@L> <name:"ident"> <m:@R> ":" <e:PipeExpr> <r:@R> =>
+        ctx.named_argument(Span::new(l, r), name, Span::new(l, m), e),
 };
 
 // A list literal's elements.

@@ -2,18 +2,17 @@
 
 use std::collections::HashMap;
 
-use super::cardinality::{Alignment, Axis, Minted};
-use super::ty::NqlType;
+use super::cardinality::{Alignment, Minted};
+use super::ty::{cardinality_of, element_of, wrap, NqlType};
 use super::walk::{rewrite, walk_leave};
 
 /// Every alignment in `ty`: its axes', then those of its struct fields'
 /// types, recursively.
 pub fn alignments_of(ty: &NqlType) -> Vec<Alignment> {
     walk_leave(ty, |here: &NqlType, fields: Vec<Vec<Alignment>>| {
-        let mut out: Vec<Alignment> = here
-            .cardinality
-            .iter()
-            .map(|a| a.alignment.clone())
+        let mut out: Vec<Alignment> = cardinality_of(here)
+            .into_iter()
+            .map(|a| a.alignment)
             .collect();
         out.extend(fields.into_iter().flatten());
         out
@@ -26,7 +25,7 @@ pub fn alignments_of(ty: &NqlType) -> Vec<Alignment> {
 /// lists.
 pub fn first_lists(ty: &NqlType) -> Vec<NqlType> {
     walk_leave(ty, |here: &NqlType, fields: Vec<Vec<NqlType>>| {
-        if here.cardinality.is_empty() {
+        if cardinality_of(here).is_empty() {
             // Not a list: its first lists are those its fields hold.
             fields.into_iter().flatten().collect()
         } else {
@@ -43,18 +42,14 @@ pub fn first_lists(ty: &NqlType) -> Vec<NqlType> {
 pub fn with_fresh_first_lists(ty: &NqlType, origin: Minted) -> NqlType {
     let mut fresh: HashMap<Alignment, Alignment> = HashMap::new();
     rewrite(ty, &mut |here: &NqlType| {
-        let (first, rest) = here.cardinality.split_first()?;
+        let mut cardinality = cardinality_of(here);
+        // Not a list: rebuilt from its fields.
+        let first = cardinality.first_mut()?;
         // A first list: a fresh alignment, one per alignment it had.
-        let alignment = fresh
+        first.alignment = fresh
             .entry(first.alignment.clone())
             .or_insert_with(|| Alignment::minted(origin))
             .clone();
-        let mut cardinality = vec![Axis::new(alignment, first.optional)];
-        cardinality.extend(rest.iter().cloned());
-        Some(NqlType {
-            element: here.element.clone(),
-            cardinality,
-            optional: here.optional,
-        })
+        Some(wrap(element_of(here).clone(), &cardinality))
     })
 }

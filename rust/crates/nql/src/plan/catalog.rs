@@ -3,12 +3,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::types::element::{Element, PrimitiveType, BOOL_NAME};
+use crate::types::element::{Kind, PrimitiveType, RESERVED_NAMES};
 use crate::types::ty::NqlType;
 use crate::types::value::{LiteralForm, Value};
-
-/// Names no type catalog may declare: the language's own types.
-pub const RESERVED_NAMES: [&str; 3] = [BOOL_NAME, "struct", "list"];
 
 /// A conversion's implementation: converts one value that is present and
 /// not an error value; `Err` gives an error value.
@@ -46,7 +43,7 @@ impl Conversion {
     }
 }
 
-/// The primitives a query's values can have besides `bool`, the conversions
+/// The primitives a query's values can have besides `bool` and `type`, the conversions
 /// between primitives, and the type and value of each literal form: `3`,
 /// `3.0` (also `.5`, `1e3`) and `"three"`. Each type catalog says by `literal`
 /// what its literals are.
@@ -70,8 +67,8 @@ pub trait TypeCatalog: Send + Sync {
 
     /// The conversion declared implicit from `source` to `target`: None also
     /// where either is a struct, since conversions are between primitives.
-    fn implicit_conversion(&self, source: &Element, target: &Element) -> Option<Conversion> {
-        let (Element::Primitive(source), Element::Primitive(target)) = (source, target) else {
+    fn implicit_conversion(&self, source: &Kind, target: &Kind) -> Option<Conversion> {
+        let (Some(source), Some(target)) = (source.as_primitive(), target.as_primitive()) else {
             return None;
         };
         self.conversion(source, target).filter(|c| c.implicit)
@@ -99,7 +96,12 @@ pub fn check_type_catalog(catalog: &dyn TypeCatalog) {
         "reserved names declared as primitives: {reserved:?}"
     );
 
-    let declared = |p: &PrimitiveType| p.is_bool() || unique.contains(p.name());
+    let declared = |p: &PrimitiveType| {
+        if p.is_bool() {
+            return true;
+        }
+        unique.contains(p.name())
+    };
     let mut pairs = HashSet::new();
     for conversion in catalog.conversions() {
         for end in [&conversion.source, &conversion.target] {

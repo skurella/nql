@@ -9,6 +9,7 @@ pub mod functions;
 pub mod node;
 pub mod scope;
 pub mod slots;
+pub mod target;
 
 #[cfg(test)]
 mod tests;

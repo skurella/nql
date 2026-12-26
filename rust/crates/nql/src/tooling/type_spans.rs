@@ -78,6 +78,10 @@ impl SpanWalker<'_> {
             }
             Expression::UnaryExpr(u) => self.walk(&u.operand),
             Expression::AssertPresent(a) => self.walk(&a.operand),
+            Expression::Cast(c) => {
+                self.walk(&c.operand);
+                self.walk(&c.target);
+            }
             Expression::BinaryExpr(b) => {
                 self.walk(&b.left);
                 self.walk(&b.right);
