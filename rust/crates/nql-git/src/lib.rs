@@ -40,6 +40,13 @@ impl Package for Git {
             )
     }
 
+    /// A directory that holds `.git`, or a bare repository.
+    fn recognizes(&self, location: &str) -> bool {
+        let directory = path_of(location);
+        let bare = directory.join("HEAD").is_file() && directory.join("objects").is_dir();
+        directory.join(".git").exists() || bare
+    }
+
     fn open(&self, options: Options, _context: &Context) -> Result<Source> {
         let options: GitOptions = options.parse()?;
         let location = match (&options.location, &options.path) {

@@ -104,21 +104,30 @@ impl Session {
         Ok(package.open(options, &Context::new(&parse_type))?)
     }
 
+    /// The source bound as `name`.
+    pub fn source(&self, name: &str) -> Option<Source> {
+        self.catalog.get_source(name).cloned()
+    }
+
     /// The package for `location`: by its scheme, then its extension, then
     /// what a package recognizes.
-    fn package_of(&self, location: &str) -> Result<String, Error> {
+    pub fn package_of(&self, location: &str) -> Result<String, Error> {
         let scheme = location.split_once(':').map(|(scheme, _)| scheme);
-        let extension = Path::new(location).extension().and_then(|e| e.to_str());
+        // An extension may have two parts, as `json.gz`.
+        let file = Path::new(location)
+            .file_name()
+            .and_then(|f| f.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         let manifests: Vec<_> = self.packages.iter().map(|p| p.manifest()).collect();
         let by_scheme = manifests
             .iter()
             .find(|m| scheme.is_some_and(|s| m.schemes.iter().any(|other| other == s)));
         let by_extension = || {
             manifests.iter().find(|m| {
-                extension.is_some_and(|e| {
-                    m.extensions
-                        .iter()
-                        .any(|other| other.eq_ignore_ascii_case(e))
+                m.extensions.iter().any(|extension| {
+                    let stem = file.strip_suffix(&extension.to_ascii_lowercase());
+                    stem.is_some_and(|stem| stem.ends_with('.'))
                 })
             })
         };

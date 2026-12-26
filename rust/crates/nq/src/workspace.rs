@@ -1,0 +1,417 @@
+//! The session a command runs in: the packages, the configuration and the
+//! inputs. A configured source is opened only when a query names it.
+
+use std::collections::HashSet;
+use std::io::{Cursor, IsTerminal};
+use std::time::{Duration, Instant};
+
+use nql::package::prelude::*;
+use nql::package::{expand_environment, Package as _};
+use nql::session::{Error, Prepared, Session};
+use nql::syntax::parser::parse;
+
+use crate::args::{Args, Bound, Config as ConfigChoice, InputArg};
+use crate::config::{Config, Place};
+use crate::failure::{Failure, Result};
+use crate::inputs::{self, Target};
+use crate::refs::Refs;
+
+/// A session with every package of this repository.
+pub fn session() -> Session {
+    Session::new()
+        .with(nql_json::package())
+        .with(nql_csv::package())
+        .with(nql_arrow::parquet())
+        .with(nql_arrow::package())
+        .with(nql_sqlite::package())
+        .with(nql_postgres::package())
+        .with(nql_git::package())
+}
+
+pub struct Workspace {
+    pub session: Session,
+    pub config: Option<Config>,
+    /// The names bound from the command line.
+    pub bound: Vec<String>,
+    /// The configured sources that are open, and the links and queries added.
+    opened: HashSet<String>,
+    linked: HashSet<String>,
+    defined: HashSet<String>,
+    /// Whether standard input may still become `it`.
+    stdin_free: bool,
+    has_inputs: bool,
+    follow: bool,
+    /// How long opening sources took.
+    pub opening: Duration,
+}
+
+fn load_config(choice: &ConfigChoice) -> Result<Option<Config>> {
+    let here = std::env::current_dir().map_err(|e| Failure::source(e.to_string()))?;
+    let path = match choice {
+        ConfigChoice::None => None,
+        ConfigChoice::File(file) => Some(here.join(file)),
+        ConfigChoice::Discover => Config::discover(&here),
+    };
+    path.map(|path| Config::load(&path, &here)).transpose()
+}
+
+impl Workspace {
+    pub fn new(args: &Args) -> Result<Workspace> {
+        let mut workspace = Workspace {
+            session: session(),
+            config: load_config(&args.config)?,
+            bound: Vec::new(),
+            opened: HashSet::new(),
+            linked: HashSet::new(),
+            defined: HashSet::new(),
+            stdin_free: true,
+            has_inputs: !args.inputs.is_empty(),
+            follow: args.follow,
+            opening: Duration::ZERO,
+        };
+        workspace.name_types()?;
+        let start = Instant::now();
+        workspace.open_inputs(&args.inputs)?;
+        for bound in &args.bound {
+            workspace.bind_value(bound)?;
+        }
+        workspace.opening += start.elapsed();
+        Ok(workspace)
+    }
+
+    fn name_types(&mut self) -> Result<()> {
+        let Some(config) = &self.config else {
+            return Ok(());
+        };
+        for (name, entry) in &config.types {
+            let fail = |message: &str| config.fail(entry.line, &format!("types.{name}"), message);
+            let ty = self
+                .session
+                .parse_type(&entry.value)
+                .map_err(|e| fail(&e.message))?;
+            let primitive = ty.kind.as_primitive().filter(|_| !ty.optional);
+            let primitive = primitive.ok_or_else(|| {
+                fail("a type named here is a primitive type, without '?', list or struct")
+            })?;
+            self.session.name_type(name, primitive.clone());
+        }
+        Ok(())
+    }
+
+    fn open_target(&mut self, name: &str, target: Target) -> std::result::Result<(), Error> {
+        let mut options = target.options;
+        if self.follow && target.package == "json" {
+            options = options.with("follow", true);
+        }
+        self.session.open(name, &target.package, options)
+    }
+
+    fn open_inputs(&mut self, inputs: &[InputArg]) -> Result<()> {
+        let manifests = inputs::manifests(&self.session);
+        let unnamed = inputs.iter().filter(|i| i.name.is_none()).count();
+        for input in inputs {
+            let location = expand_environment(&input.location)?;
+            let target = inputs::target(&self.session, None, &location, &input.options)?;
+            if location.ends_with('-') {
+                self.stdin_free = false;
+            }
+            let stem = inputs::stem(&location, &manifests);
+            let name = match &input.name {
+                Some(name) => name.clone(),
+                None if unnamed == 1 => "it".to_string(),
+                None => stem.clone(),
+            };
+            if self.bound.contains(&name) {
+                return Err(Failure::wrong(format!(
+                    "two inputs are named '{name}'; name them, as a=… b=…"
+                )));
+            }
+            self.open_target(&name, target)?;
+            self.bound.push(name.clone());
+            if input.name.is_none() && unnamed == 1 {
+                let source = self.session.source("it").expect("just opened");
+                self.session.bind_input(source.clone());
+                if stem != "it" && !self.bound.contains(&stem) {
+                    self.session.bind(&stem, source);
+                    self.bound.push(stem);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn bind_value(&mut self, bound: &Bound) -> Result<()> {
+        let source = if bound.json {
+            let text = Cursor::new(bound.text.clone().into_bytes());
+            let flag = format!("--json-arg {}", bound.name);
+            nql_json::package()
+                .open_stream(
+                    &flag,
+                    text,
+                    Options::new().with("infer", true),
+                    &Context::none(),
+                )
+                .map_err(|error| Failure::wrong(error.0))?
+        } else {
+            let ty = primitive(&PrimitiveType::new("text"));
+            Source::value(ty, Value::Text(bound.text.as_str().into()))
+        };
+        self.session.bind(&bound.name, source);
+        self.bound.push(bound.name.clone());
+        Ok(())
+    }
+
+    /// The package and options of a configured source or sink.
+    pub fn place(&self, key: &str, line: u64, place: &Place) -> Result<Target> {
+        let config = self.config.as_ref().expect("a configured place");
+        let fail = |message: String| config.fail(line, key, message);
+        let expand = |text: &str| expand_environment(text).map_err(|e| fail(e.0));
+        match place {
+            Place::Location(location) => {
+                let location = config.resolve(&expand(location)?);
+                inputs::target(&self.session, None, &location, &[]).map_err(|e| fail(e.message))
+            }
+            Place::Options(map) => {
+                let mut options = Options::new();
+                let mut package = None;
+                let mut location = None;
+                for (name, value) in map {
+                    let value = match value.as_str() {
+                        Some(text) => serde_json::Value::String(expand(text)?),
+                        None => value.clone(),
+                    };
+                    let text = value.as_str();
+                    match name.as_str() {
+                        "package" => package = text.map(str::to_string),
+                        "location" | "path" => {
+                            let resolved = config.resolve(text.unwrap_or_default());
+                            location = Some(resolved.clone());
+                            options = options.with(name, resolved);
+                        }
+                        _ => options = options.with(name, value),
+                    }
+                }
+                let package = match (package, location) {
+                    (Some(package), _) => package,
+                    (None, Some(location)) => {
+                        inputs::target(&self.session, None, &location, &[])
+                            .map_err(|e| fail(e.message))?
+                            .package
+                    }
+                    (None, None) => {
+                        return Err(fail("give a 'package', or a 'path' or 'location'".into()))
+                    }
+                };
+                Ok(Target { package, options })
+            }
+        }
+    }
+
+    /// Opens the configured source `name`, once.
+    fn open_configured(&mut self, name: &str) -> Result<()> {
+        let Some(entry) = self.config.as_ref().and_then(|c| c.sources.get(name)) else {
+            return Ok(());
+        };
+        if self.opened.contains(name) || self.bound.iter().any(|b| b == name) {
+            return Ok(());
+        }
+        let key = format!("sources.{name}");
+        let target = self.place(&key, entry.line, &entry.value)?;
+        let line = entry.line;
+        let start = Instant::now();
+        let result = self.open_target(name, target);
+        self.opening += start.elapsed();
+        result.map_err(|error| {
+            let config = self.config.as_ref().expect("a configured source");
+            config.fail(line, &key, error.message)
+        })?;
+        self.opened.insert(name.to_string());
+        Ok(())
+    }
+
+    /// Defines the named query `name`, and adds what it names to `refs`.
+    fn define(&mut self, name: &str, refs: &mut Refs) -> Result<()> {
+        let Some(config) = &self.config else {
+            return Ok(());
+        };
+        let Some(entry) = config.queries.get(name) else {
+            return Ok(());
+        };
+        let key = format!("queries.{name}");
+        let ast = parse(&entry.value).map_err(|error| {
+            let error = Error::of_query(error, &entry.value);
+            config.fail(entry.line, &key, error.report())
+        })?;
+        refs.add(&ast);
+        if self.defined.insert(name.to_string()) {
+            self.session.define(name, &entry.value)?;
+        }
+        Ok(())
+    }
+
+    fn is_bound(&self, name: &str) -> bool {
+        self.opened.contains(name) || self.bound.iter().any(|b| b == name)
+    }
+
+    /// Adds the configured links that `refs` may read; with `every`, all.
+    fn link(&mut self, refs: &Refs, every: bool) -> Result<()> {
+        let keys: Vec<String> = match &self.config {
+            Some(config) => config.links.keys().cloned().collect(),
+            None => return Ok(()),
+        };
+        // A link may lead to the records another link is from.
+        loop {
+            let mut changed = false;
+            let mut failed = None;
+            for key in &keys {
+                if self.linked.contains(key) {
+                    continue;
+                }
+                let config = self.config.as_ref().expect("links");
+                let entry = &config.links[key];
+                let full = format!("links.{key}");
+                let Some((from, name)) = key.rsplit_once('.') else {
+                    return Err(config.fail(entry.line, &full, "a link is named record.name"));
+                };
+                if !every && !refs.mentions(name) {
+                    continue;
+                }
+                let root = from.split('.').next().unwrap_or(from);
+                if config.sources.contains_key(root) && !self.is_bound(root) {
+                    if !every {
+                        continue;
+                    }
+                    self.open_configured(root)?;
+                }
+                let config = self.config.as_ref().expect("links");
+                let entry = &config.links[key];
+                let line = entry.line;
+                let to = entry.value.to.clone();
+                let one = entry.value.one;
+                let on: Vec<(String, String)> = entry
+                    .value
+                    .on
+                    .iter()
+                    .map(|(a, b)| (a.clone(), b.clone()))
+                    .collect();
+                let target = to.split('.').next().unwrap_or(&to).to_string();
+                self.open_configured(&target)?;
+                let on: Vec<(&str, &str)> =
+                    on.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+                let related = match one {
+                    true => self.session.relate_one(from, name, &to, &on),
+                    false => self.session.relate(from, name, &to, &on),
+                };
+                match related {
+                    Ok(()) => {
+                        self.linked.insert(key.clone());
+                        changed = true;
+                    }
+                    Err(error) => {
+                        let config = self.config.as_ref().expect("links");
+                        failed = Some((config.fail(line, &full, error.message), root.to_string()));
+                    }
+                }
+            }
+            if !changed {
+                return match failed {
+                    // Its source is not here: the query cannot read it.
+                    Some((failure, root)) if every || self.is_bound(&root) => Err(failure),
+                    _ => Ok(()),
+                };
+            }
+        }
+    }
+
+    /// Opens what `query` names.
+    pub fn open_for(&mut self, query: &str) -> Result<()> {
+        // A query that does not parse is reported when it is prepared.
+        let Ok(ast) = parse(query) else {
+            return Ok(());
+        };
+        let mut refs = Refs::default();
+        refs.add(&ast);
+        let mut seen: HashSet<String> = HashSet::new();
+        loop {
+            let next = refs.names.iter().find(|n| !seen.contains(*n)).cloned();
+            let Some(name) = next else {
+                break;
+            };
+            seen.insert(name.clone());
+            self.define(&name, &mut refs)?;
+            self.open_configured(&name)?;
+        }
+        self.open_stdin(&refs)?;
+        self.link(&refs, false)
+    }
+
+    /// With no input, what is piped in is `it`.
+    fn open_stdin(&mut self, refs: &Refs) -> Result<()> {
+        let free = self.stdin_free && !self.has_inputs;
+        if !free || std::io::stdin().is_terminal() {
+            return Ok(());
+        }
+        let wanted = match self.config {
+            None => !refs.names.is_empty(),
+            Some(_) => refs.names.contains("it"),
+        };
+        if !wanted {
+            return Ok(());
+        }
+        let start = Instant::now();
+        let target = inputs::target(&self.session, None, "-", &[])?;
+        self.open_target("it", target)?;
+        let source = self.session.source("it").expect("just opened");
+        self.session.bind_input(source);
+        self.stdin_free = false;
+        self.opening += start.elapsed();
+        Ok(())
+    }
+
+    /// Opens every configured source and adds every link and query; what fails
+    /// is given back, and the rest is there.
+    pub fn open_all(&mut self) -> Vec<Failure> {
+        let mut failures = Vec::new();
+        let (sources, queries): (Vec<String>, Vec<String>) = match &self.config {
+            Some(config) => (
+                config.sources.keys().cloned().collect(),
+                config.queries.keys().cloned().collect(),
+            ),
+            None => Default::default(),
+        };
+        for name in sources {
+            failures.extend(self.open_configured(&name).err());
+        }
+        failures.extend(self.link(&Refs::default(), true).err());
+        for name in queries {
+            failures.extend(self.define(&name, &mut Refs::default()).err());
+        }
+        if let Err(failure) = self.open_stdin(&Refs {
+            names: ["it".to_string()].into(),
+            ..Refs::default()
+        }) {
+            failures.push(failure);
+        }
+        failures
+    }
+
+    /// The names the configuration has that a query may not have opened.
+    pub fn configured_names(&self) -> Vec<String> {
+        let Some(config) = &self.config else {
+            return Vec::new();
+        };
+        config
+            .sources
+            .keys()
+            .chain(config.queries.keys())
+            .cloned()
+            .collect()
+    }
+
+    pub fn prepare(&mut self, query: &str) -> Result<Prepared> {
+        self.open_for(query)?;
+        self.session
+            .prepare(query)
+            .map_err(|error| crate::report::failure(self, query, error))
+    }
+}
