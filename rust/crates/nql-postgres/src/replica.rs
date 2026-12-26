@@ -24,7 +24,7 @@ struct KeepOptions {
     url: Option<String>,
     schema: Option<String>,
     table: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nql::package::one_or_many")]
     key: Vec<String>,
     #[serde(default)]
     replace: bool,
