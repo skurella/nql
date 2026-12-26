@@ -109,15 +109,10 @@ impl Walker<String> for FormatWalker<'_> {
     }
 }
 
-/// What a read does, as its reader says it. Without `whole`, nothing for a
-/// read of every row whole.
-fn request_text(
-    request: &Request,
-    reader: Option<&Arc<dyn Reader>>,
-    by: &[String],
-    whole: bool,
-) -> String {
-    if request.is_empty() && !whole {
+/// What a read does, as its reader says it. Without a reader to say it,
+/// nothing for a read of every row whole.
+fn request_text(request: &Request, reader: Option<&Arc<dyn Reader>>, by: &[String]) -> String {
+    if request.is_empty() && reader.is_none() {
         return String::new();
     }
     let mut request = request.clone();
@@ -136,33 +131,12 @@ pub fn format_lqp(plan: &Plan, root: NodeId, type_formatter: &mut TypeFormatter)
     format_lqp_in(plan, root, type_formatter, None)
 }
 
-/// `format_lqp`, with the sources of `catalog` to say what a read does beyond
-/// reading every row whole.
+/// `format_lqp`, with the sources of `catalog` to say what each read does.
 pub fn format_lqp_in(
     plan: &Plan,
     root: NodeId,
     type_formatter: &mut TypeFormatter,
     catalog: Option<&SchemaCatalog>,
-) -> String {
-    format_with(plan, root, type_formatter, catalog, false)
-}
-
-/// `format_lqp_in`, saying of every read what it does: the file or the SQL.
-pub fn format_lqp_reads(
-    plan: &Plan,
-    root: NodeId,
-    type_formatter: &mut TypeFormatter,
-    catalog: &SchemaCatalog,
-) -> String {
-    format_with(plan, root, type_formatter, Some(catalog), true)
-}
-
-fn format_with(
-    plan: &Plan,
-    root: NodeId,
-    type_formatter: &mut TypeFormatter,
-    catalog: Option<&SchemaCatalog>,
-    whole: bool,
 ) -> String {
     let mut lines: Vec<String> = Vec::new();
     let mut numbered: HashMap<NodeId, usize> = HashMap::new();
@@ -189,7 +163,7 @@ fn format_with(
         }
         let node = *node;
         stack.pop();
-        let line = format_node(plan, node, &numbered, type_formatter, catalog, whole);
+        let line = format_node(plan, node, &numbered, type_formatter, catalog);
         numbered.insert(node, lines.len());
         lines.push(format!("%{} = {line}", lines.len()));
     }
@@ -205,7 +179,6 @@ fn format_node(
     numbered: &HashMap<NodeId, usize>,
     type_formatter: &mut TypeFormatter,
     catalog: Option<&SchemaCatalog>,
-    whole: bool,
 ) -> String {
     let r = |child: &NodeId| format!("%{}", numbered[child]);
     let node = plan.node(id);
@@ -216,19 +189,18 @@ fn format_node(
             let reader = catalog
                 .and_then(|catalog| catalog.get_source(key))
                 .map(|source| &source.reader);
-            let text = request_text(request, reader, &[], whole);
+            let text = request_text(request, reader, &[]);
             format!("scan \"{key}\"{text}")
         }
         NodeKind::Link {
             producer,
             link,
             request,
-        } => format!(
-            "link {} \"{}\"{}",
-            r(producer),
-            link.name,
-            request_text(request, Some(&link.reader), &link.to, whole)
-        ),
+        } => format!("link {} \"{}\"{}", r(producer), link.name, {
+            // Without a catalog, only what was pushed is said.
+            let whole = request.is_empty() && catalog.is_none();
+            request_text(request, (!whole).then_some(&link.reader), &link.to)
+        }),
         NodeKind::Struct { fields } => {
             let fields: Vec<String> = fields
                 .iter()

@@ -375,6 +375,77 @@ fn exact_total(values: &[Value]) -> Option<Decimal> {
         .try_fold(Decimal::ZERO, |total, v| total.rounded_add(&to_decimal(v)))
 }
 
+/// A sum and count of numbers taken a part at a time, which gives what `sum`
+/// and `avg` give of all of them at once.
+#[derive(Clone, Debug)]
+pub struct Total {
+    count: usize,
+    float: f64,
+    /// None once it is past what a decimal holds.
+    exact: Option<Decimal>,
+}
+
+impl Default for Total {
+    fn default() -> Total {
+        Total {
+            count: 0,
+            float: 0.0,
+            exact: Some(Decimal::ZERO),
+        }
+    }
+}
+
+impl Total {
+    pub fn add(&mut self, values: &[Value]) {
+        self.count += values.len();
+        // Left to right, one addition at a time, as the sum of them all is.
+        if values.iter().any(|v| matches!(v, Value::Float(_))) {
+            self.float = values
+                .iter()
+                .fold(self.float, |total, v| total + to_float(v));
+        } else {
+            self.exact = values.iter().fold(self.exact, |total, v| {
+                total.and_then(|total| total.checked_add(&to_decimal(v)))
+            });
+        }
+    }
+
+    /// The sum, of elements of the type `element`, by its `sum`'s kernel.
+    pub fn sum(&self, element: &PrimitiveType, kernel: &Fold) -> KernelResult {
+        if is_float(element) {
+            return kernel.call(&[Value::Float(self.float)]);
+        }
+        let overflow = || "integer overflow".to_string();
+        let total = self.exact.ok_or_else(overflow)?;
+        let integer = matches!(element.domain(), Domain::Integer { .. });
+        let small = total.to_i128().and_then(|n| i64::try_from(n).ok());
+        match (small, integer) {
+            (Some(n), true) => kernel.call(&[Value::Int(n)]),
+            // The standard `int`'s own kernel takes nothing wider.
+            (None, true) if element.widest().qualified_name() == "int" => Err(overflow()),
+            _ => kernel.call(&[Value::Decimal(total)]),
+        }
+    }
+
+    /// The mean of elements of the type `element`: null of none.
+    pub fn mean(&self, element: &PrimitiveType) -> KernelResult {
+        if self.count == 0 {
+            return Ok(Value::Null);
+        }
+        let count = self.count;
+        if is_float(element) {
+            return Ok(Value::Float(self.float / count as f64));
+        }
+        if matches!(element.domain(), Domain::Decimal { .. }) {
+            let ty = element.widest();
+            let count = Decimal::from_i128(count as i128);
+            return exact(self.exact.and_then(|total| total.checked_div(&count)), ty);
+        }
+        let total = self.exact.ok_or_else(|| "integer overflow".to_string())?;
+        Ok(Value::Float(total.to_f64() / count as f64))
+    }
+}
+
 /// The sum of numbers, in the type the element widens to.
 pub fn sum(element: &PrimitiveType) -> Option<(PrimitiveType, Fold)> {
     if !is_number(element) {
@@ -430,25 +501,13 @@ pub fn avg(element: &PrimitiveType) -> Option<(PrimitiveType, Fold)> {
         float()
     };
     // Integers are summed exactly, then divided as floats.
-    let floats = is_float(element);
-    let result = ty.clone();
+    let element = element.clone();
     let fold = Fold::new(move |values: &[Value]| {
-        if values.is_empty() {
-            return Ok(Value::Null);
-        }
-        let count = values.len();
-        if floats {
-            return Ok(Value::Float(float_total(values) / count as f64));
-        }
-        let total = exact_total(values);
-        if decimal {
-            let count = Decimal::from_i128(count as i128);
-            return exact(total.and_then(|total| total.checked_div(&count)), &ty);
-        }
-        let total = total.ok_or_else(|| "integer overflow".to_string())?;
-        Ok(Value::Float(total.to_f64() / count as f64))
+        let mut total = Total::default();
+        total.add(values);
+        total.mean(&element)
     });
-    Some((result, fold))
+    Some((ty, fold))
 }
 
 /// `any` and `all` of the bools of any package.

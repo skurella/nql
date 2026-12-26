@@ -88,7 +88,8 @@ impl State {
                 if rest.is_empty() {
                     return Err(needs("a query"));
                 }
-                print!("{}", self.workspace.prepare(rest)?.explain_reads());
+                let prepared = self.workspace.prepare(rest)?;
+                print!("{}", crate::explain::explain(&prepared, rest, self.paint));
             }
             ":let" => {
                 let (name, query) = rest
@@ -173,7 +174,7 @@ pub fn run(args: Args) -> Result<()> {
     let terminal = std::io::stdin().is_terminal();
     if !terminal && args.command != args::Command::Repl {
         return Err(Failure::wrong(
-            "no query: nq QUERY [INPUT…]  (standard input is not a terminal)",
+            "no query: nq QUERY [INPUT…]  (to see what is piped in: nq it)",
         ));
     }
     let paint = crate::paint(args.color, std::io::stdout().is_terminal());

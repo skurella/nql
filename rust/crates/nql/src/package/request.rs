@@ -8,18 +8,40 @@ use crate::types::value::Value;
 
 /// What the plan asks of one read, done in this order, for each key by itself.
 /// An empty request asks for every row whole.
+///
+/// **Errors.** A field may hold an error value (`Value::Error`), where the data
+/// is not of the column's type. It is an error only where the result needs it:
+///
+/// - a filter over such a field is that error, for the whole list of the key:
+///   a reader that filters keeps the rows whose filtered fields hold errors
+///   and answers `AtLeast`, so that the plan sees them;
+/// - a sort by such a key is that error: a reader accepts an order only by
+///   fields that hold none;
+/// - an aggregate over one is that error (`count` counts it as any row; `any`
+///   and `all` are decided by a deciding element all the same): a reader that
+///   aggregates gives the `Value::Error` in the aggregate's place.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Request {
     /// The fields that a key holds the values of: a relational link reads its
     /// target's rows `by` these. Empty for a source read whole, and for a reader
     /// made for one link, which knows what its keys are.
     pub by: Vec<String>,
-    /// Conditions that must all be `true`.
+    /// Conditions that must all be `true`: a row where one is false or null is
+    /// left out.
     pub filter: Vec<RowExpr>,
+    /// The order of the rows: by the first expression, equals by the next. NQL's
+    /// order of values: numbers by magnitude, NaN after every float and equal
+    /// to itself, `-0.0` equal to `0.0`; text by code point, whatever the
+    /// source's collation; `false` before `true`; an enum as it is declared.
+    /// Nulls are last ascending and first descending. Rows with equal keys
+    /// keep the order they have without the order.
     pub order: Vec<(RowExpr, Direction)>,
+    /// The rows taken, after the filter and the order, of each key.
     pub limit: Option<Limit>,
-    /// One row per key, of these aggregates, in place of its rows. A key with no
-    /// rows may be left out: the session fills it in.
+    /// One row per key, of these aggregates, in place of its rows, over the
+    /// rows left by the filter and the limit: a struct of one value for each
+    /// aggregate, in this order. A key with no rows may be left out: the
+    /// session fills it in with each aggregate's `empty`.
     pub aggregate: Option<Vec<Aggregation>>,
     /// The stored fields the plan uses. Every row keeps its type's shape; the
     /// fields not named here may be null.
@@ -39,13 +61,19 @@ impl Request {
     }
 }
 
-/// How much of a request a reader does itself.
+/// How much of a request a reader does itself: one verdict for the whole
+/// request. The planner asks with the filter alone first, then with what comes
+/// after it added.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Accept {
     /// None of it: the plan does it.
     No,
-    /// It gives at least the rows asked for, as a file whose parts are skipped by
-    /// their statistics does: the plan does it again.
+    /// It gives at least the rows the filter keeps, perhaps more, as a file
+    /// whose parts are skipped by their statistics does: the plan filters
+    /// again. Nothing that depends on which rows the filter keeps is pushed
+    /// after that (an order, a limit, an aggregate: the plan does them), so a
+    /// reader answers `AtLeast` only where the request holds none of them, and
+    /// otherwise `No`. `fields` may still be added.
     AtLeast,
     /// All of it.
     Exactly,
@@ -65,15 +93,33 @@ pub struct Limit {
 }
 
 /// `sum(total)`: the function's name, and what it folds, None for `count`.
+///
+/// `count` counts rows, those with a null or an error value in the operand
+/// included. The operand of every other aggregate is never null: the query
+/// does not type otherwise. A sum of integers or decimals is exact, and an
+/// error value where `ty` does not hold it; a sum of floats adds one at a
+/// time; `min` and `max` follow the order of values that `order` does, the
+/// first of equals.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Aggregation {
     pub name: String,
     pub function: Arc<str>,
     pub operand: Option<RowExpr>,
+    /// The type of the result.
     pub ty: PrimitiveType,
+    /// What it gives of no rows: 0 for `count` and `sum`, null for `min`.
+    pub empty: Value,
 }
 
-/// An expression over one row, made from the plan, in NQL's own function names.
+/// An expression over one row, made from the plan, in NQL's own function names,
+/// which mean what they do in NQL:
+///
+/// - a null operand gives null, except to `has_value`, which says whether there
+///   is a value, and `??`, which gives its second operand for a null first;
+/// - numbers of different types compare by value; a NaN is neither before,
+///   after nor equal to anything (`!=` is true of it);
+/// - text compares by code point; `starts_with` and `contains` too;
+/// - `and` and `or` are only of operands that are not null.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RowExpr {
     Field(String, PrimitiveType),
@@ -108,7 +154,7 @@ impl fmt::Display for RowExpr {
                 [left, right] if !name.starts_with(char::is_alphabetic) => {
                     write!(f, "({left} {name} {right})")
                 }
-                [left, right] if &**name == "and" || &**name == "or" => {
+                [left, right] if matches!(&**name, "and" | "or" | "??") => {
                     write!(f, "({left} {name} {right})")
                 }
                 arguments => {

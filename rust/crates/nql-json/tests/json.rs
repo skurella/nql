@@ -220,6 +220,31 @@ fn broken_input_names_the_line() {
 }
 
 #[test]
+fn a_column_is_of_the_line_not_of_the_value() {
+    for (content, expected) in [
+        // Several values on a line.
+        (
+            &b"{\"a\":1},{\"a\":2}"[..],
+            ":1:8: expected a value, found ','",
+        ),
+        (b"1 2 [3,]\n", ":1:8: expected a value, found ']'"),
+        (b"1\n  [1] {\"a\" 2}", ":2:12: expected ':', found '2'"),
+        // After a value that ends on a later line.
+        (b"[\n1] x", ":2:4: expected a value, found 'x'"),
+        (b"[\n1] [2,\n}", ":3:1: expected a value, found '}'"),
+        // Characters are counted, not bytes, and not a byte order mark.
+        (
+            b"\"\xc3\xa9\xc3\xa9\" ]",
+            ":1:6: expected a value, found ']'",
+        ),
+        (b"\xef\xbb\xbf1 }", ":1:3: expected a value, found '}'"),
+    ] {
+        let message = failure(&file("col.json", content), Options::new());
+        assert!(message.ends_with(expected), "{message} != {expected}");
+    }
+}
+
+#[test]
 fn deep_nesting_is_an_error() {
     let deep = |open: &str, close: &str| {
         format!("{}{}", open.repeat(10_000), close.repeat(10_000)).into_bytes()

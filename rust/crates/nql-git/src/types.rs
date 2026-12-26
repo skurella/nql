@@ -29,9 +29,19 @@ pub(crate) fn repository(repo: &Arc<Repo>) -> NqlType {
             field("sha", string.clone()),
         ],
     );
-    file.link("text", maybe(&string), &["sha"], per_key(Table::Text));
-    file.link("bytes", maybe(&bytes), &["sha"], per_key(Table::Bytes));
-    file.link("lines", list(line), &["sha"], per_key(Table::Lines));
+    file.link(
+        "text",
+        maybe(&string),
+        &["sha", "kind"],
+        per_key(Table::Text),
+    );
+    file.link(
+        "bytes",
+        maybe(&bytes),
+        &["sha", "kind"],
+        per_key(Table::Bytes),
+    );
+    file.link("lines", list(line), &["sha", "kind"], per_key(Table::Lines));
 
     let change = record(
         "change",

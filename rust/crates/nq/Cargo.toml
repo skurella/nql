@@ -13,6 +13,7 @@ nql-csv = { path = "../nql-csv" }
 nql-git = { path = "../nql-git" }
 nql-json = { path = "../nql-json" }
 nql-postgres = { path = "../nql-postgres" }
+nql-serve = { version = "0.1.0", path = "../nql-serve" }
 nql-sqlite = { path = "../nql-sqlite" }
 rustyline = "19"
 serde = { version = "1", features = ["derive"] }
