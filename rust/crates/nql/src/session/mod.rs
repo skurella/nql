@@ -32,6 +32,7 @@ use crate::plan::builder::{Builder, Built};
 use crate::plan::catalog::SchemaCatalog;
 use crate::plan::format::{format_lqp_in, TypeFormatter};
 use crate::plan::functions::FunctionCatalog;
+use crate::plan::lifts::lift_late;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::syntax::parser::parse;
 use crate::syntax::span::Span;
@@ -268,6 +269,9 @@ impl Session {
     /// Parses, types and plans `query`.
     pub fn prepare(&self, query: &str) -> Result<Prepared, Error> {
         let mut built = self.build(query)?;
+        // Work that no row changes is done once; an aggregate over a whole
+        // source may then be pushed to it.
+        lift_late(&mut built);
         if self.pushes_down {
             push_down(&mut built.plan, built.root, &self.catalog);
         }
