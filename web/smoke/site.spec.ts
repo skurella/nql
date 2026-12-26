@@ -47,6 +47,17 @@ test("landing and language pages render", async ({ page }) => {
   }
 });
 
+// A page built ahead of time would show the commit variable's build-time value.
+test("every page's footer shows the commit the site runs", async ({ page, request }) => {
+  const { git_sha: commit } = await (await request.get("/api/health")).json();
+  expect(commit).not.toBe("dev");
+  for (const path of ["/", "/language", "/playground"]) {
+    await page.goto(path);
+    await expect(page.getByTestId("commit"), path).toHaveText(commit);
+    await page.waitForLoadState("networkidle");
+  }
+});
+
 test("playground runs queries", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto(playgroundHref('customers.{name: "Zoë"}'));
