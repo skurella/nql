@@ -3,7 +3,7 @@
 //! place that of its places. While an inner list is an error, the value is the
 //! first such, by place.
 
-use super::{entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
+use super::{entry, extend, rows, way, At, Forward, Keeping, Look, Rule, Updated, When};
 use crate::change::{diff, Change, Entry, Held, Key, Step};
 use crate::maintain::motion::{erring, per_row, ListMotion, Motion};
 use crate::maintain::tables::{path_key, Kept, Table};
@@ -169,6 +169,10 @@ impl Flatten {
 }
 
 impl Rule for Flatten {
+    fn keeping(&self) -> Option<(&'static str, Keeping)> {
+        None
+    }
+
     /// The inner lists' elements as one list: an element comes between those
     /// there are where an inner list gains one.
     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {

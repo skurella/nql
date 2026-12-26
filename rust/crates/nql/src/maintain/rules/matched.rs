@@ -10,7 +10,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 
-use super::{absence, entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
+use super::{absence, entry, extend, rows, way, At, Forward, Keeping, Look, Rule, Updated, When};
 use crate::change::{diff, Change, Entry, Held, Key, Step};
 use crate::exec::read::missing;
 use crate::maintain::motion::{spread, Inside, ListMotion, Motion};
@@ -309,6 +309,10 @@ impl Matched {
 }
 
 impl Rule for Matched {
+    fn keeping(&self) -> Option<(&'static str, Keeping)> {
+        Some(("the rows matched by key", Keeping::Elements))
+    }
+
     /// Rows of the output are the donor's, each with the target rows of its
     /// key, which come, go and change as those do and as keys change.
     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {

@@ -164,17 +164,22 @@ impl Prepared {
     /// Follows the query: opens the log of every source that has one. Sources
     /// without are read once, by the first step. Cancelling `run` ends it.
     pub fn follow(&self, run: Run) -> Result<Following, Error> {
-        self.following(run, true)
+        self.following(run, true, false)
     }
 
-    /// `follow` for a caller who takes the changes and never asks for the
-    /// whole value, which then is not kept. Where the result's rows only come,
-    /// they are given as soon as they are read.
+    /// `follow` for a caller that keeps the value itself, from the changes:
+    /// the whole value is not kept here.
+    pub fn follow_replica(&self, run: Run) -> Result<Following, Error> {
+        self.following(run, false, false)
+    }
+
+    /// `follow_replica` where, if the result's rows only come, they are given
+    /// as soon as they are read and not once all there are have been.
     pub fn follow_changes(&self, run: Run) -> Result<Following, Error> {
-        self.following(run, false)
+        self.following(run, false, true)
     }
 
-    fn following(&self, run: Run, whole: bool) -> Result<Following, Error> {
+    fn following(&self, run: Run, whole: bool, at_once: bool) -> Result<Following, Error> {
         let view = self.view(whole)?;
 
         // The sources that change, by their log.
@@ -220,7 +225,7 @@ impl Prepared {
         // Where every log only grows and so does the result, no log's first
         // rows need be waited for.
         let grows = logs.iter().all(|(_, feed, ..)| feed.grows);
-        let streams = !whole && grows && view.rows_only_come();
+        let streams = at_once && grows && view.rows_only_come();
 
         // A thread for each log.
         let (send, commits) = sync_channel(WAITING);
@@ -271,7 +276,7 @@ impl Following {
         &self.shape
     }
 
-    /// The whole result now; None before the first step.
+    /// The whole result now; None before the first step. Only of `follow`.
     pub fn value(&self) -> Option<Held> {
         self.started.then(|| self.view.value())
     }

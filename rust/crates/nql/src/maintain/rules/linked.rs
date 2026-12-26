@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
-use super::{absence, way, At, Look, Rule, Updated, When};
+use super::{absence, way, At, Keeping, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
 use crate::exec::Executor;
 use crate::maintain::motion::{per_row, Motion};
@@ -145,6 +145,10 @@ impl Linked {
 }
 
 impl Rule for Linked {
+    fn keeping(&self) -> Option<(&'static str, Keeping)> {
+        Some(("what the link read for each key", Keeping::Elements))
+    }
+
     /// The link's data does not change: its value does where the producer
     /// does.
     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {

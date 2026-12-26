@@ -101,7 +101,7 @@ pub fn follow(
 /// The result as a table on the terminal, drawn again as it changes, and once
 /// more whole at the end.
 fn redraw(prepared: &Prepared, paint: Paint, run: &Run) -> Result<()> {
-    let mut following = prepared.follow(run.clone())?;
+    let mut following = prepared.follow_replica(run.clone())?;
     let mut screen = Screen::new(io::stdout());
     let mut said = Said::default();
     let mut shown: Option<Held> = None;
