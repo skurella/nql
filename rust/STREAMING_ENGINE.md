@@ -194,3 +194,12 @@ lists. A dynamic object is compared without the order of its keys.
 A step whose result holds an error takes effect like any other: the tables are right, and `step` says the result is an error
 and why. What was given before stands, and the next good step gives the change from that. An error that can never go (it
 fails for good) ends the view, naming the row. A source's option `on_error: skip` is for rows known to be bad.
+
+## 9. Why a value is what it is
+
+`View::why` (`maintain/why.rs`, `nq why`) takes a path into the result and gives
+the source rows the value is made of, traced down the plan through the rules
+(`forward`, or `behind` where a rule computes its own value), and the source
+fields that chose them, read off the nodes each rule says it `chooses`. It needs
+a view that keeps every node's rows. A change of a field neither names leaves
+the value as it is; `tests/maintaining/why.rs` checks that.

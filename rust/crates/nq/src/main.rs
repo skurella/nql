@@ -21,6 +21,7 @@ mod shape;
 mod state;
 mod table;
 mod views;
+mod why;
 mod workspace;
 mod write;
 
@@ -172,7 +173,7 @@ fn run(mut args: Args) -> Result<()> {
         Command::Repl => return repl::run(args),
         Command::Serve => return serve::run(&args),
         Command::Run => return views::run(&args),
-        Command::Query | Command::Explain => {}
+        Command::Query | Command::Explain | Command::Why => {}
     }
     if let Some(file) = &args.file {
         let query = std::fs::read_to_string(file)
@@ -206,6 +207,10 @@ fn run(mut args: Args) -> Result<()> {
     let prepared = workspace.prepare(&query)?;
     let planned = start.elapsed();
 
+    if args.command == Command::Why {
+        let path = args.path.as_deref().unwrap_or_default();
+        return emit(&why::why(&prepared, &query, path, args.format, color)?);
+    }
     if args.command == Command::Explain && args.follow {
         let standing = prepared.standing()?;
         return emit(&explain::follow(&standing, &query, color));
