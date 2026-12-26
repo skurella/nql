@@ -241,3 +241,64 @@ fn a_reader_that_fails_is_its_packages_error() {
         assert_eq!(error.message, "the disk is gone");
     }
 }
+
+#[test]
+fn filters_and_aggregates_of_nulls_give_the_same_whoever_does_them() {
+    let item = record(
+        "item_row",
+        vec![
+            field("kind", ty("int")),
+            field("n", optional(ty("int"))),
+            field("x", optional(ty("float"))),
+            field("b", optional(ty("bool"))),
+        ],
+    );
+    let item_ty = list(item.ty());
+    let float = Value::Float;
+    let bool = Value::Bool;
+    let rows = vec![
+        row(vec![Int(1), Int(3), float(1.5), bool(true)]),
+        row(vec![Int(1), Null, Null, Null]),
+        row(vec![Int(1), Int(1), float(2.5), bool(false)]),
+        row(vec![Int(2), Null, Null, Null]),
+    ];
+    let queries = [
+        "items[n = 1 or kind = 2].kind",
+        "items[not(n > 1 and x > 0.0)].kind",
+        "items[n > 0 and x > 2.0].n",
+        "items[n > 0 and (b or kind = 2)].kind",
+        "sum(items.n)",
+        "sum(items.x)",
+        "min(items.n)",
+        "max(items.x)",
+        "avg(items.n)",
+        "any(items.b)",
+        "all(items.b)",
+        "sum(items[kind = 2].n)",
+        "sum(items[kind = 2].x)",
+        "min(items[kind = 2].n)",
+        "avg(items[kind = 2].n)",
+        "any(items[kind = 2].b)",
+        "all(items[kind = 2].b)",
+        "count(items.n)",
+    ];
+    for query in queries {
+        let mut results = Vec::new();
+        for mode in MODES {
+            let log = Log::default();
+            let mut session = Session::new();
+            let reader = Rows::new("i", &item_ty, rows.clone(), mode, &log);
+            session.bind("items", Source::new(item_ty.clone(), reader));
+            results.push(run(&session, query));
+            // A reader that does what it is asked is asked all of it.
+            if mode == Mode::Honest && query != "count(items.n)" {
+                let asked = log.reads();
+                let (_, _, request) = &asked[0];
+                let pushed = !request.filter.is_empty() || request.aggregate.is_some();
+                assert!(pushed, "{query}: {request:?}");
+            }
+        }
+        assert_eq!(results[0], results[1], "{query}");
+        assert_eq!(results[1], results[2], "{query}");
+    }
+}

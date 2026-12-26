@@ -582,16 +582,6 @@ impl Query<'_> {
             return Some(());
         };
         let sql = builder.expression(operand)?;
-        // SQL leaves nulls out, which NQL has no rule for: the operand must
-        // be present, by its type or by the filter.
-        let present = !sql.nullable
-            || self.request.filter.iter().any(|condition| {
-                matches!(condition, RowExpr::Call(call, arguments, _)
-                    if &**call == "has_value" && arguments.first() == Some(operand))
-            });
-        if !present {
-            return None;
-        }
         let column = format!("c{}", select.len());
         let integer = matches!(sql.kind, SqlKind::Int { .. });
         match name {

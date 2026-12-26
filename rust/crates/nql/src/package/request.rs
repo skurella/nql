@@ -140,8 +140,9 @@ impl Limit {
 /// `sum(total)`: the function's name, and what it folds, None for `count`.
 ///
 /// `count` counts rows, those with a null or an error value in the operand
-/// included. Every other aggregate leaves nulls out, and is not offered an
-/// operand that may be null. A sum of integers or decimals is exact, and an
+/// included. Every other aggregate leaves nulls out, as SQL does: of no rows,
+/// or of nulls alone, it gives `empty` (where SQL gives a null `sum`, 0). A
+/// sum of integers or decimals is exact, and an
 /// error value where `ty` does not hold it; a sum of floats adds one at a
 /// time; `min` and `max` follow the order of values that `order` does, the
 /// first of equals.
@@ -164,7 +165,8 @@ pub struct Aggregation {
 /// - numbers of different types compare by value; a NaN is neither before,
 ///   after nor equal to anything (`!=` is true of it);
 /// - text compares by code point; `starts_with` and `contains` too;
-/// - `and` and `or` are only of operands that are not null.
+/// - but `and` and `or` take a null as unknown, as SQL does: `false and null`
+///   is false and `true or null` is true.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RowExpr {
     Field(String, PrimitiveType),

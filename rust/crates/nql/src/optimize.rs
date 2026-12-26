@@ -310,11 +310,7 @@ fn split_and(plan: &Plan, node: NodeId, conjuncts: &mut Vec<NodeId>) {
         NodeKind::Function {
             signature,
             arguments,
-        } if signature.function.name == "and"
-            // Of a null and a failing condition NQL says the error, and two
-            // conditions would drop the row instead.
-            && !arguments.iter().any(|&a| element_of(plan.ty(a)).optional) =>
-        {
+        } if signature.function.name == "and" => {
             for argument in arguments {
                 split_and(plan, *argument, conjuncts);
             }
@@ -345,12 +341,6 @@ fn row_expr(plan: &Plan, node: NodeId, read: NodeId) -> Option<RowExpr> {
         } => {
             let name = signature.function.name.as_str();
             if !FILTER_FUNCTIONS.contains(&name) {
-                return None;
-            }
-            // NQL's `and` and `or` of a null are null, where a database's may
-            // not be: they are offered only of values that are present.
-            let nulls = arguments.iter().any(|&a| element_of(plan.ty(a)).optional);
-            if nulls && matches!(name, "and" | "or") {
                 return None;
             }
             let arguments = arguments
@@ -884,11 +874,6 @@ fn push_aggregate(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: No
             let Some(field_ty) = primitive_of(plan.ty(field_node)) else {
                 return;
             };
-            // NQL's aggregates leave nulls out, and give 0 or `false` of
-            // nulls alone, which a reader may not: only `count` is offered.
-            if function != "count" && element_of(plan.ty(field_node)).optional {
-                return;
-            }
             chain.push(*producer);
             (
                 *producer,
