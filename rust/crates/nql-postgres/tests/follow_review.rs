@@ -158,21 +158,70 @@ fn every_array_is_read_from_changes_as_a_read_reads_it() {
     let tables = [Followed::new(table(&db.open(), "t"))];
     let mut f = Follower::new(&tables);
     f.check();
-    for (n, row) in [
-        ("bxs", "'{(1,1),(0,0);(2.5,2),(1,1)}'"), ("bx", "'(1,1),(0,0.1)'"), ("ch", "'x'"), ("nm", "'ab c'"), ("o", "4000000000"),
-        ("ttz", "'01:02:03+05'"), ("bt", "B'10101'"), ("vb", "B'1'"), ("v", "'a:1 b'"), ("q", "'a & b'"), ("iv", "'1 2'"), ("ov", "'1 2'"), ("l", "'0/16'"),
-        ("rc", "'pg_class'"), ("h", "'a=>\"x\\\"y\", b=>NULL'"), ("hs", "ARRAY['a=>1, b=>\"q,r\"'::hstore]"), ("dint", "'{1,2}'"), ("ddn", "1.5"), ("ddns", "'{1.5,NULL}'"),
-        ("dp", "ROW(1,'x\"y')"), ("dps", "ARRAY[ROW(1,'x,y')::dpt]"),
-        ("ot", r#"ROW(ROW(1,'q"\,)(')::pt, ARRAY[ROW(2,NULL)::pt, ROW(NULL,'')::pt, ROW(NULL,NULL)::pt], '(1,1),(0,0)', '10.0.0.1', '{"a":"b\"c"}', '\x00ff')"#),
-        ("ots", r#"ARRAY[ROW(ROW(1,'q"\,)(')::pt, ARRAY[ROW(2,E'a\nb')::pt], '(1,1),(0,0)', '::1/64', '["x"]', '\x5c')::outerr, NULL]"#),
-        ("ivs", "'{1 day,2 mons}'"), ("ms", "'{1.5,\"$1,000.00\"}'"), ("ranges", "'{\"[1,3)\",empty}'"), ("mr", "'{[1,3),[5,9)}'"), ("ds", "'[2020-01-01,)'"),
-        ("us", "'{12345678-9abc-def0-1234-56789abcdef0}'"), ("js", "ARRAY['{\"a\":[1,\"x,y\"]}'::jsonb,'null']"), ("jns", "ARRAY['{\"a\" : 1.0}'::json]"),
-        ("mm", "'a b'"), ("mms", "'{\"a b\",c}'"), ("fs", "'{0.1,NaN,-Infinity}'"), ("fd", "'{0.1,1e-300,-0}'"), ("pth", "'[(0,0),(1,1)]'"),
-        ("tzs", "'{\"2020-01-01 00:00:00.5+03\",\"0044-01-01 00:00:00 BC\"}'"), ("tss", "'{\"12020-01-01 00:00:00.5\"}'"), ("nms", "'{\"a b\",c}'"), ("chs", "'{a,\" \"}'"),
-        ("chp", "'a'"), ("mac", "'08:00:2b:01:02:03'"), ("x", "ARRAY['<a b=\"1\"/>'::xml]"), ("n0", "12345"), ("bits", "'{101,111}'"), ("nm", "''"), ("ch", "''"), ("vb", "B''"), ("ts", ""),
-    ].iter().enumerate().filter(|(_, r)| !r.1.is_empty()).map(|(i, r)| (i, r)) {
-        let sql = format!("INSERT INTO t (id, {}) VALUES ({n}, {})", row.0, row.1);
-        db.client().batch_execute(&sql).unwrap_or_else(|e| panic!("{sql}: {e:?}"));
+    let values = [
+        ("bxs", "'{(1,1),(0,0);(2.5,2),(1,1)}'"),
+        ("bx", "'(1,1),(0,0.1)'"),
+        ("ch", "'x'"),
+        ("nm", "'ab c'"),
+        ("o", "4000000000"),
+        ("ttz", "'01:02:03+05'"),
+        ("bt", "B'10101'"),
+        ("vb", "B'1'"),
+        ("v", "'a:1 b'"),
+        ("q", "'a & b'"),
+        ("iv", "'1 2'"),
+        ("ov", "'1 2'"),
+        ("l", "'0/16'"),
+        ("rc", "'pg_class'"),
+        ("h", "'a=>\"x\\\"y\", b=>NULL'"),
+        ("hs", "ARRAY['a=>1, b=>\"q,r\"'::hstore]"),
+        ("dint", "'{1,2}'"),
+        ("ddn", "1.5"),
+        ("ddns", "'{1.5,NULL}'"),
+        ("dp", "ROW(1,'x\"y')"),
+        ("dps", "ARRAY[ROW(1,'x,y')::dpt]"),
+        (
+            "ot",
+            r#"ROW(ROW(1,'q"\,)(')::pt, ARRAY[ROW(2,NULL)::pt, ROW(NULL,'')::pt, ROW(NULL,NULL)::pt], '(1,1),(0,0)', '10.0.0.1', '{"a":"b\"c"}', '\x00ff')"#,
+        ),
+        (
+            "ots",
+            r#"ARRAY[ROW(ROW(1,'q"\,)(')::pt, ARRAY[ROW(2,E'a\nb')::pt], '(1,1),(0,0)', '::1/64', '["x"]', '\x5c')::outerr, NULL]"#,
+        ),
+        ("ivs", "'{1 day,2 mons}'"),
+        ("ms", "'{1.5,\"$1,000.00\"}'"),
+        ("ranges", "'{\"[1,3)\",empty}'"),
+        ("mr", "'{[1,3),[5,9)}'"),
+        ("ds", "'[2020-01-01,)'"),
+        ("us", "'{12345678-9abc-def0-1234-56789abcdef0}'"),
+        ("js", "ARRAY['{\"a\":[1,\"x,y\"]}'::jsonb,'null']"),
+        ("jns", "ARRAY['{\"a\" : 1.0}'::json]"),
+        ("mm", "'a b'"),
+        ("mms", "'{\"a b\",c}'"),
+        ("fs", "'{0.1,NaN,-Infinity}'"),
+        ("fd", "'{0.1,1e-300,-0}'"),
+        ("pth", "'[(0,0),(1,1)]'"),
+        (
+            "tzs",
+            "'{\"2020-01-01 00:00:00.5+03\",\"0044-01-01 00:00:00 BC\"}'",
+        ),
+        ("tss", "'{\"12020-01-01 00:00:00.5\"}'"),
+        ("nms", "'{\"a b\",c}'"),
+        ("chs", "'{a,\" \"}'"),
+        ("chp", "'a'"),
+        ("mac", "'08:00:2b:01:02:03'"),
+        ("x", "ARRAY['<a b=\"1\"/>'::xml]"),
+        ("n0", "12345"),
+        ("bits", "'{101,111}'"),
+        ("nm", "''"),
+        ("ch", "''"),
+        ("vb", "B''"),
+    ];
+    for (n, (column, value)) in values.iter().enumerate() {
+        let sql = format!("INSERT INTO t (id, {column}) VALUES ({n}, {value})");
+        db.client()
+            .batch_execute(&sql)
+            .unwrap_or_else(|e| panic!("{sql}: {e:?}"));
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f.check()));
 
         db.client().batch_execute("TRUNCATE t").unwrap();
@@ -279,7 +328,7 @@ fn a_slot_of_another_program_is_not_dropped() {
         .feed
         .log
         .open(&support::follow::wanted(&tables), None, &Run::new())
-        .map(|c| drop(c));
+        .map(drop);
     std::thread::sleep(Duration::from_millis(200));
     let now: String = db
         .client()
