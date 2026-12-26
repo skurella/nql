@@ -77,6 +77,17 @@ impl Rule for Projection {
         Held::Value(Value::Null)
     }
 
+    fn columnar(&self) -> bool {
+        true
+    }
+
+    fn combine(&self, values: &[Held], _look: &Look, _when: When) -> Held {
+        match values[1].is_null() {
+            true => Held::Value(Value::Null),
+            false => values[0].clone(),
+        }
+    }
+
     fn forward(&self, at: At, rest: &[Step], look: &Look, when: When) -> Option<Forward> {
         let value = || Forward::Value(self.inputs[0], extend(&way(at.row), rest));
         (!self.is_null(at, look, when)).then(value)

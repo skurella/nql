@@ -1,6 +1,6 @@
 //! A call of a scalar function, called again for a touched row.
 
-use super::{way, At, Look, Rule, Updated, When};
+use super::{At, Look, Rule, Updated, When};
 use crate::change::{Change, Held};
 use crate::exec::attempt;
 use crate::maintain::motion::{per_row, Motion};
@@ -56,13 +56,12 @@ impl Rule for Function {
         &self.arguments
     }
 
-    fn value(&self, at: At, look: &Look, when: When) -> Held {
-        let row = way(at.row);
-        let values: Vec<Value> = self
-            .arguments
-            .iter()
-            .map(|&argument| look.get(argument, &row, when).to_value())
-            .collect();
+    fn columnar(&self) -> bool {
+        true
+    }
+
+    fn combine(&self, values: &[Held], _look: &Look, _when: When) -> Held {
+        let values: Vec<Value> = values.iter().map(Held::to_value).collect();
 
         // An error, then a null, decides where the function does not take them.
         if !self.signature.function.takes_null_and_error_elements {

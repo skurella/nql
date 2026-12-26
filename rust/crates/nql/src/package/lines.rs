@@ -1,15 +1,25 @@
 //! The whole lines of a file that grows, or of a pipe, as they come: what a
 //! log in lines is followed with. Offsets count the bytes of the lines, after
 //! unpacking.
+//!
+//! A file may only be appended to. One that is shorter than what was read,
+//! another file at the path, and other bytes where the last ones were read, are
+//! errors. A truncated file that grows again with the same [`CHECKED`] bytes
+//! before the place read to is not noticed.
 
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, TryRecvError};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use super::{PackageError, Result};
+use crate::types::value::{Object, Value};
+
+/// How many of the bytes before a place are looked at again.
+const CHECKED: usize = 64;
 
 /// How often a file is looked at.
 const POLL: Duration = Duration::from_millis(20);
@@ -26,6 +36,8 @@ enum From {
         file: File,
         /// The bytes of the file read.
         read: u64,
+        /// The last of them, up to [`CHECKED`].
+        last: Vec<u8>,
     },
     Stream(Receiver<io::Result<Vec<u8>>>),
 }
@@ -43,6 +55,8 @@ pub struct Lines {
     searched: usize,
     /// The offset of that line.
     offset: u64,
+    /// The bytes before it, up to [`CHECKED`].
+    before: Vec<u8>,
     /// The pipe is closed.
     closed: bool,
 }
@@ -55,6 +69,7 @@ impl Lines {
             path,
             file,
             read: 0,
+            last: Vec::new(),
         };
         Ok(Lines::new(name, from))
     }
@@ -97,6 +112,7 @@ impl Lines {
             start: 0,
             searched: 0,
             offset: 0,
+            before: Vec::new(),
             closed: false,
         }
     }
@@ -106,30 +122,54 @@ impl Lines {
         self
     }
 
-    /// Goes on at `offset`, where a line started. Only of a file that is not
-    /// packed, before any line is taken.
-    pub fn start_at(&mut self, offset: u64) -> Result<()> {
-        let From::File { file, read, .. } = &mut self.from else {
+    /// The place after the last line taken, to [`resume`](Lines::resume) at:
+    /// `{byte, tail}`, `tail` a hash of the bytes before it. A copy of the file
+    /// has the same marks.
+    pub fn mark(&self) -> Value {
+        let entries = [("byte", self.offset as i64), ("tail", hash(&self.before))];
+        let entries = entries.map(|(name, n)| (name, Value::Int(n)));
+        Value::Object(Arc::new(Object::from_pairs(entries)))
+    }
+
+    /// Goes on at a [`mark`](Lines::mark) of the same file. Only of a file that
+    /// is not packed, before any line is taken.
+    pub fn resume(&mut self, mark: &Value) -> Result<()> {
+        let name = &self.name;
+        let From::File {
+            file, read, last, ..
+        } = &mut self.from
+        else {
             return Err(PackageError(format!(
-                "{}: cannot be read again from a position",
-                self.name
+                "{name}: cannot be read again from a position"
             )));
         };
-        let fail = |e: io::Error| PackageError(format!("{}: {e}", self.name));
+        let number = |key: &str| match mark {
+            Value::Object(object) => match object.get(key) {
+                Some(&Value::Int(n)) => Some(n),
+                _ => None,
+            },
+            _ => None,
+        };
+        let (Some(offset), Some(tail)) = (number("byte"), number("tail")) else {
+            return Err(PackageError(format!("{name}: not a position of a file")));
+        };
+        let offset = offset as u64;
+        let fail = |e: io::Error| PackageError(format!("{name}: {e}"));
         let length = file.metadata().map_err(fail)?.len();
-        let mut before = *b"\n";
-        if offset > 0 && offset <= length {
-            file.seek(SeekFrom::Start(offset - 1)).map_err(fail)?;
+        let mut before = vec![0; offset.min(CHECKED as u64) as usize];
+        if offset <= length {
+            file.seek(SeekFrom::Start(offset - before.len() as u64))
+                .map_err(fail)?;
             file.read_exact(&mut before).map_err(fail)?;
         }
-        if offset > length || before != *b"\n" {
+        if offset > length || hash(&before) != tail {
             return Err(PackageError(format!(
-                "{}: no line starts at byte {offset} any more: the file was truncated or replaced",
-                self.name
+                "{name}: byte {offset} is not where it was: the file was truncated or replaced"
             )));
         }
         file.seek(SeekFrom::Start(offset)).map_err(fail)?;
-        (*read, self.offset) = (offset, offset);
+        (*read, *last) = (offset, before.clone());
+        (self.offset, self.before) = (offset, before);
         Ok(())
     }
 
@@ -148,15 +188,22 @@ impl Lines {
         self.buffer[self.searched.max(self.start)..].contains(&b'\n')
     }
 
-    /// The next whole line, without its new line, and its offset; None where
-    /// none is there now.
-    pub fn take(&mut self) -> Result<Option<(u64, &[u8])>> {
+    /// Reads until a whole line is at hand, or nothing more is there now;
+    /// whether one is.
+    pub fn ready(&mut self) -> Result<bool> {
         while !self.has_line() {
             self.searched = self.buffer.len();
             if !self.fill(Duration::ZERO)? {
                 break;
             }
         }
+        Ok(self.has_line())
+    }
+
+    /// The next whole line, without its new line, and its offset; None where
+    /// none is there now.
+    pub fn take(&mut self) -> Result<Option<(u64, &[u8])>> {
+        self.ready()?;
         let from = self.searched.max(self.start);
         let (length, used) = match self.buffer[from..].iter().position(|b| *b == b'\n') {
             Some(end) => (from + end - self.start, from + end + 1 - self.start),
@@ -170,6 +217,7 @@ impl Lines {
         self.start += used;
         self.searched = self.start;
         self.offset += used as u64;
+        keep_last(&mut self.before, &self.buffer[start..start + used]);
         Ok(Some((offset, &self.buffer[start..start + length])))
     }
 
@@ -195,13 +243,32 @@ impl Lines {
         let name = &self.name;
         let fail = |e: io::Error| PackageError(format!("{name}: {e}"));
         let chunk = match &mut self.from {
-            From::File { path, file, read } => {
+            From::File {
+                path,
+                file,
+                read,
+                last,
+            } => {
                 let mut chunk = vec![0; CHUNK];
                 let n = file.read(&mut chunk).map_err(fail)?;
                 chunk.truncate(n);
-                *read += n as u64;
                 if n == 0 {
                     check_same(name, path, file, *read)?;
+                }
+                // Looked at after the read, so that what it gave follows these.
+                let mut again = vec![0; last.len()];
+                file.seek(SeekFrom::Start(*read - last.len() as u64))
+                    .map_err(fail)?;
+                let same = file.read_exact(&mut again).is_ok() && again == *last;
+                if !same {
+                    return Err(PackageError(format!(
+                        "{name}: the file was truncated and written again"
+                    )));
+                }
+                *read += n as u64;
+                file.seek(SeekFrom::Start(*read)).map_err(fail)?;
+                keep_last(last, &chunk);
+                if n == 0 {
                     thread::sleep(wait);
                     return Ok(false);
                 }
@@ -237,6 +304,22 @@ impl Lines {
         }
         Ok(true)
     }
+}
+
+/// `bytes` added to `last`, of which the last [`CHECKED`] are kept.
+fn keep_last(last: &mut Vec<u8>, bytes: &[u8]) {
+    let bytes = &bytes[bytes.len().saturating_sub(CHECKED)..];
+    let over = (last.len() + bytes.len()).saturating_sub(CHECKED);
+    last.drain(..over);
+    last.extend_from_slice(bytes);
+}
+
+/// FNV-1a.
+fn hash(bytes: &[u8]) -> i64 {
+    let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3)
+    });
+    hash as i64
 }
 
 /// An error where the file at `path` is not the one being read, or is shorter

@@ -4,9 +4,9 @@
 
 use std::collections::BTreeSet;
 
-use super::{entry, extend, way, At, Forward, Look, Rule, Updated, When};
+use super::{entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, ListChange, Step};
-use crate::maintain::motion::{per_row, Inside, Motion};
+use crate::maintain::motion::{per_row, spread, Motion};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 
 pub(super) struct Lift {
@@ -89,6 +89,22 @@ impl Lift {
     }
 }
 
+/// `value` at each row `levels` axes into `donor`.
+fn repeat(value: &Held, donor: &Held, levels: usize) -> Held {
+    if levels == 0 {
+        return value.clone();
+    }
+    match donor {
+        Held::List(found) => Held::List(rows(
+            found
+                .iter()
+                .map(|(id, place, donor)| (id, place, repeat(value, donor, levels - 1)))
+                .collect(),
+        )),
+        absent => absent.clone(),
+    }
+}
+
 impl Rule for Lift {
     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
         Some(per_row(inputs, self.zip_depth, &|row| {
@@ -126,6 +142,14 @@ impl Rule for Lift {
         unreachable!("a lift is always forwarded")
     }
 
+    fn columnar(&self) -> bool {
+        true
+    }
+
+    fn combine(&self, values: &[Held], _look: &Look, _when: When) -> Held {
+        repeat(&values[0], &values[1], self.levels)
+    }
+
     fn forward(&self, at: At, rest: &[Step], _look: &Look, _when: When) -> Option<Forward> {
         let row = way(at.row);
         Some(match rest.get(self.levels..) {
@@ -137,19 +161,5 @@ impl Rule for Lift {
     fn update(&self, at: At, changes: &[Option<&Change>], look: &Look) -> Updated {
         let changes = [changes[0], changes[1]];
         Updated::Change(self.change(at.node, &mut way(at.row), 0, changes, look))
-    }
-}
-
-/// The producer's motion under `levels` of the donor's lists.
-fn spread(donor: &Motion, levels: usize, producer: &Motion) -> Motion {
-    if levels == 0 {
-        return producer.clone();
-    }
-    let mut list = donor.rows();
-    list.element = Box::new(spread(&list.element, levels - 1, producer));
-    Motion {
-        replaced: donor.replaced,
-        fails: donor.fails,
-        inside: Inside::List(list),
     }
 }

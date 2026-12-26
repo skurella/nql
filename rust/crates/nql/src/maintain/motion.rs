@@ -280,6 +280,20 @@ pub(super) fn per_row(
     }
 }
 
+/// `producer`'s motion under `levels` of the donor's lists.
+pub(super) fn spread(donor: &Motion, levels: usize, producer: &Motion) -> Motion {
+    if levels == 0 {
+        return producer.clone();
+    }
+    let mut list = donor.rows();
+    list.element = Box::new(spread(&list.element, levels - 1, producer));
+    Motion {
+        replaced: donor.replaced,
+        fails: donor.fails,
+        inside: Inside::List(list),
+    }
+}
+
 /// A list that elements can make an error: it is replaced where the error can
 /// go again, as elements go or change, and else fails for good.
 pub(super) fn erring(list: ListMotion, inputs: &[&Motion]) -> Motion {

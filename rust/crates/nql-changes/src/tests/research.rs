@@ -15,7 +15,7 @@ fn named(name: &str) -> nql::package::Result<NqlType> {
 }
 
 fn line(ty: &NqlType, n: u64, at: Value, change: &Change) -> String {
-    crate::message::message(n, Some(&at), |out| {
+    crate::message::message(n, Some(&at), None, |out| {
         out.push_str(",\"change\":");
         encode::change(out, ty, change);
     })

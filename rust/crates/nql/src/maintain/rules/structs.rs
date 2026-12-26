@@ -46,10 +46,12 @@ impl Rule for Struct {
         &self.fields
     }
 
-    fn value(&self, at: At, look: &Look, when: When) -> Held {
-        let row = way(at.row);
-        let fields = self.fields.iter();
-        Held::Struct(fields.map(|&field| look.get(field, &row, when)).collect())
+    fn columnar(&self) -> bool {
+        true
+    }
+
+    fn combine(&self, values: &[Held], _look: &Look, _when: When) -> Held {
+        Held::Struct(values.into())
     }
 
     fn forward(&self, at: At, rest: &[Step], _look: &Look, _when: When) -> Option<Forward> {
@@ -123,14 +125,12 @@ impl Rule for ListLiteral {
         &self.elements
     }
 
-    fn value(&self, at: At, look: &Look, when: When) -> Held {
-        let row = way(at.row);
-        let elements = self.elements.iter();
-        Held::List(Rows::from_items(
-            elements
-                .map(|&element| look.get(element, &row, when))
-                .collect(),
-        ))
+    fn columnar(&self) -> bool {
+        true
+    }
+
+    fn combine(&self, values: &[Held], _look: &Look, _when: When) -> Held {
+        Held::List(Rows::from_items(values.to_vec()))
     }
 
     fn forward(&self, at: At, rest: &[Step], _look: &Look, _when: When) -> Option<Forward> {

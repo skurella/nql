@@ -54,6 +54,14 @@ impl Rule for Access {
         unreachable!("a field is always forwarded")
     }
 
+    fn columnar(&self) -> bool {
+        true
+    }
+
+    fn combine(&self, values: &[Held], _look: &Look, _when: When) -> Held {
+        values[0].field(self.field as usize).clone()
+    }
+
     fn forward(&self, at: At, rest: &[Step], _look: &Look, _when: When) -> Option<Forward> {
         let field = extend(&way(at.row), &[Step::Field(self.field)]);
         Some(Forward::Value(self.inputs[0], extend(&field, rest)))

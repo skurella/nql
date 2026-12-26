@@ -2,9 +2,9 @@
 //! inputs' changes, with reset (a list replaced as a whole) and the one place
 //! that writes entries for lists whose ids a rule chooses.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use super::lookup::{absence, extend, rows, way, Look};
+use super::lookup::{absence, extend, way, Look};
 use super::rules::{At, Rule, Updated};
 use super::tables::When;
 use crate::change::{Change, Entry, Held, Key, ListChange, Step};
@@ -17,6 +17,28 @@ pub(super) struct Walk<'w, 'a> {
     pub rule: &'a dyn Rule,
     /// A source the rule reads changed: every row is touched.
     pub all: bool,
+}
+
+/// Rows below a path that a change of an outer input touches, as a tree of
+/// their ids; the key None says the row at the path itself.
+#[derive(Default)]
+pub(super) struct Touched(BTreeMap<Option<Key>, Touched>);
+
+impl Touched {
+    /// The tree of the paths `rows`; `here` says whether they end at rows of
+    /// `K` already.
+    fn of(here: bool, rows: Vec<Vec<Key>>) -> Touched {
+        let mut tree = Touched::default();
+        for row in rows {
+            let mut at = &mut tree;
+            for id in row {
+                at = at.0.entry(Some(id)).or_default();
+            }
+            at.0.entry(None).or_default();
+        }
+        debug_assert!(!here || tree.0.keys().all(Option::is_none));
+        tree
+    }
 }
 
 /// The entry of `id` in a change of a list.
@@ -35,64 +57,87 @@ impl Walk<'_, '_> {
     /// The node's value in the rows under `path`, all of them new; what later
     /// changes need is kept.
     pub fn insert(&self, path: &mut Vec<Key>) -> Held {
-        let ids = way(path);
-        let inputs = self.rule.inputs();
-        if path.len() < self.rule.depth() {
-            if let Some(value) = self.look.combined_absence(inputs, &ids, When::After) {
-                return Held::Value(value);
-            }
-            let found = self.look.ids(inputs[0], &ids, When::After);
-            let elements: Vec<(Key, Key, Held)> = found
-                .into_iter()
-                .map(|(id, place)| {
-                    path.push(id.clone());
-                    let value = self.insert(path);
-                    path.pop();
-                    (id, place, value)
-                })
-                .collect();
-            return Held::List(rows(elements));
-        }
-        if self.rule.skips_absent() {
-            if let Some(value) = self.look.combined_absence(inputs, &ids, When::After) {
-                return Held::Value(value);
-            }
-        }
-        let at = At {
-            node: self.node,
-            row: path,
-        };
-        self.rule.insert(at, self.look)
+        self.keep(path);
+        self.look.get(self.node, &way(path), When::After)
     }
 
-    /// Drops what is kept for the rows there were under `path`.
-    fn remove(&self, path: &mut Vec<Key>) {
-        // Nothing is kept: the rows there were need not be asked for.
+    /// Keeps what later changes need for the rows under `path`, all new.
+    pub fn keep(&self, path: &mut Vec<Key>) {
         if !self.rule.keeps() {
             return;
         }
         let ids = way(path);
         let inputs = self.rule.inputs();
-        let absent = || self.look.combined_absence(inputs, &ids, When::Before);
+        if self.outer_depth() == Some(path.len()) {
+            self.rule.outer_insert(self.at(path), self.look);
+        }
         if path.len() < self.rule.depth() {
-            if absent().is_some() {
+            if self
+                .look
+                .above_absence(self.rule, &ids, When::After)
+                .is_some()
+            {
                 return;
             }
-            for (id, _) in self.look.ids(inputs[0], &ids, When::Before) {
+            for (id, _) in self.look.ids(inputs[0], &ids, When::After) {
                 path.push(id);
-                self.remove(path);
+                self.keep(path);
                 path.pop();
             }
             return;
         }
-        if self.rule.skips_absent() && absent().is_some() {
+        if self.rule.skips_absent()
+            && self
+                .look
+                .combined_absence(inputs, &ids, When::After)
+                .is_some()
+        {
             return;
         }
-        let at = At {
+        self.rule.keep(self.at(path), self.look);
+    }
+
+    /// Drops what is kept for the rows there were under `path`.
+    fn remove(&self, path: &mut Vec<Key>) {
+        if !self.rule.keeps() {
+            return;
+        }
+        let ids = way(path);
+        let inputs = self.rule.inputs();
+        if path.len() < self.rule.depth() {
+            if self
+                .look
+                .above_absence(self.rule, &ids, When::Before)
+                .is_none()
+            {
+                for (id, _) in self.look.ids(inputs[0], &ids, When::Before) {
+                    path.push(id);
+                    self.remove(path);
+                    path.pop();
+                }
+            }
+        } else if !(self.rule.skips_absent()
+            && self
+                .look
+                .combined_absence(inputs, &ids, When::Before)
+                .is_some())
+        {
+            self.rule.remove(self.at(path), self.look);
+        }
+        if self.outer_depth() == Some(path.len()) {
+            self.rule.outer_remove(self.at(path));
+        }
+    }
+
+    fn at<'p>(&self, path: &'p [Key]) -> At<'p> {
+        At {
             node: self.node,
             row: path,
-        };
-        self.rule.remove(at, self.look);
+        }
+    }
+
+    fn outer_depth(&self) -> Option<usize> {
+        self.rule.outer().map(|(depth, _)| depth)
     }
 
     /// Everything under `path` made again: what was there removed, what is
@@ -118,46 +163,82 @@ impl Walk<'_, '_> {
             .any(|when| self.look.combined_absence(inputs, path, when).is_some())
     }
 
-    /// The node's change under `path`, from each input's change there.
-    pub fn walk(&self, path: &mut Vec<Key>, changes: &[Option<&Change>]) -> Option<Change> {
-        if !self.all && changes.iter().all(Option::is_none) {
+    /// The node's change under `path`, from each input's change there and each
+    /// outer input's, with the rows below that the outer ones touch.
+    pub fn walk(
+        &self,
+        path: &mut Vec<Key>,
+        changes: &[Option<&Change>],
+        outer: &[Option<&Change>],
+        touched: &Touched,
+    ) -> Option<Change> {
+        let quiet = changes.iter().chain(outer).all(Option::is_none);
+        if !self.all && quiet && touched.0.is_empty() {
             return None;
         }
         let ids = way(path);
         let inputs = self.rule.inputs();
-        let is_set = |index: usize| matches!(changes[index], Some(Change::Set(_)));
+        let is_set = |change: &Option<&Change>| matches!(change, Some(Change::Set(_)));
+
+        // At the outer inputs' row, the rows their changes touch.
+        let found;
+        let mut touched = touched;
+        if self.outer_depth() == Some(path.len()) && outer.iter().any(Option::is_some) {
+            if outer.iter().any(is_set) {
+                return self.reset(path);
+            }
+            let rows = self.rule.outer_update(self.at(path), outer, self.look);
+            found = Touched::of(path.len() == self.rule.depth(), rows);
+            touched = &found;
+        }
 
         // Above the rows of K, a list replaced as a whole resets.
         if path.len() < self.rule.depth() {
-            if (0..changes.len()).any(is_set) || self.was_or_is_absent(inputs, &ids) {
+            let above_outer = self.outer_depth().is_some_and(|depth| path.len() < depth);
+            let replaced = changes.iter().any(is_set) || above_outer && outer.iter().any(is_set);
+            let absent = [When::Before, When::After]
+                .into_iter()
+                .any(|when| self.look.above_absence(self.rule, &ids, when).is_some());
+            if replaced || absent {
                 return self.reset(path);
             }
-            return self.entries(path, changes);
+            return self.entries(path, changes, outer, touched);
+        }
+
+        // Nothing at this row after all.
+        if !self.all && changes.iter().all(Option::is_none) && !touched.0.contains_key(&None) {
+            return None;
         }
 
         // At a row, so does a list the rule works on.
         for &index in self.rule.rows_of() {
-            if is_set(index) || self.was_or_is_absent(&inputs[index..=index], &ids) {
+            if is_set(&changes[index]) || self.was_or_is_absent(&inputs[index..=index], &ids) {
                 return self.reset(path);
             }
         }
         if self.rule.skips_absent() && self.was_or_is_absent(inputs, &ids) {
             return self.reset(path);
         }
-        let at = At {
-            node: self.node,
-            row: path,
-        };
-        match self.rule.update(at, changes, self.look) {
+        let changes: Vec<Option<&Change>> = changes.iter().chain(outer).copied().collect();
+        match self.rule.update(self.at(path), &changes, self.look) {
             Updated::Change(change) => change,
-            Updated::Touched(touched) => self.emit(path, changes, touched),
+            Updated::Touched(found) => self.emit(path, &changes, found),
         }
     }
 
     /// The change of the rows of `K`'s list at `path`, id by id.
-    fn entries(&self, path: &mut Vec<Key>, changes: &[Option<&Change>]) -> Option<Change> {
-        let mut ids: BTreeSet<Key> = BTreeSet::new();
-        for change in changes {
+    fn entries<'c>(
+        &self,
+        path: &mut Vec<Key>,
+        changes: &[Option<&'c Change>],
+        outer: &[Option<&'c Change>],
+        touched: &Touched,
+    ) -> Option<Change> {
+        // The outer inputs pair with the others above their rows.
+        let paired = self.outer_depth().is_some_and(|depth| path.len() < depth);
+        let mut ids: BTreeSet<Key> = touched.0.keys().flatten().cloned().collect();
+        let listed = changes.iter().chain(outer.iter().filter(|_| paired));
+        for change in listed {
             if let Some(Change::List(list)) = change {
                 ids.extend(list.entries().iter().map(|(id, _)| id.clone()));
             }
@@ -169,9 +250,14 @@ impl Walk<'_, '_> {
         }
 
         let mut entries = Vec::new();
+        let none = Touched::default();
         for id in ids {
             let found: Vec<Option<&Entry>> =
                 changes.iter().map(|change| entry(*change, &id)).collect();
+            let outer_found: Vec<Option<&Entry>> = match paired {
+                true => outer.iter().map(|change| entry(*change, &id)).collect(),
+                false => Vec::new(),
+            };
             let inserted = found.iter().find_map(|found| match found {
                 Some(Entry::Insert { place, .. }) => Some(place),
                 _ => None,
@@ -202,18 +288,22 @@ impl Walk<'_, '_> {
                 self.remove(path);
                 Some(Entry::Remove)
             } else {
-                let below: Vec<Option<&Change>> = found
-                    .iter()
-                    .map(|found| match found {
-                        Some(Entry::Update { change, .. }) => change.as_ref(),
-                        _ => None,
-                    })
-                    .collect();
+                let below = |found: &Option<&'c Entry>| match found {
+                    Some(Entry::Update { change, .. }) => change.as_ref(),
+                    _ => None,
+                };
+                let outer_below: Vec<Option<&Change>> = match paired {
+                    true => outer_found.iter().map(below).collect(),
+                    // Outer changes keep their place past their own rows.
+                    false => outer.to_vec(),
+                };
+                let below: Vec<Option<&Change>> = found.iter().map(below).collect();
                 let place = found.iter().find_map(|found| match found {
                     Some(Entry::Update { place, .. }) => place.clone(),
                     _ => None,
                 });
-                let change = self.walk(path, &below);
+                let next = touched.0.get(&Some(id.clone())).unwrap_or(&none);
+                let change = self.walk(path, &below, &outer_below, next);
                 Some(Entry::Update { place, change })
             };
             path.pop();

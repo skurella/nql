@@ -76,6 +76,17 @@ fn next(commits: &mut dyn Commits) -> (Vec<(i64, String)>, Value) {
     (rows, commit.position.expect("a file goes on from anywhere"))
 }
 
+/// The byte a position is at.
+fn byte(position: &Value) -> i64 {
+    let Value::Object(object) = position else {
+        panic!("{position:?}");
+    };
+    let Some(&Value::Int(byte)) = object.get("byte") else {
+        panic!("{position:?}");
+    };
+    byte
+}
+
 fn ids(rows: &[(i64, &str)]) -> Vec<(i64, String)> {
     rows.iter().map(|&(at, id)| (at, id.to_string())).collect()
 }
@@ -89,21 +100,47 @@ fn lines_come_as_they_are_appended() {
         let mut commits = follow(&source, None).unwrap();
         let (rows, position) = next(&mut *commits);
         assert_eq!(rows, ids(&[(0, "Int(1)"), (10, "Int(2)")]));
-        assert_eq!(position, Value::Int(19));
+        assert_eq!(byte(&position), 19);
+        let torn = position.clone();
 
         // A torn line waits, and is whole later.
-        assert_eq!(next(&mut *commits), (Vec::new(), Value::Int(19)));
+        assert_eq!(next(&mut *commits), (Vec::new(), position));
         append(&path, ":3}\r\n{\"id\":4}\n");
         let (rows, position) = next(&mut *commits);
         assert_eq!(rows, ids(&[(19, "Int(3)"), (29, "Int(4)")]));
-        assert_eq!(position, Value::Int(38));
+        assert_eq!(byte(&position), 38);
 
         // Going on from a position.
-        let mut resumed = follow(&source, Some(&Value::Int(19))).unwrap();
-        assert_eq!(next(&mut *resumed).0, rows);
-        let error = follow(&source, Some(&Value::Int(20))).err().unwrap();
-        assert!(error.0.contains("truncated or replaced"), "{error}");
+        let mut resumed = follow(&source, Some(&torn)).unwrap();
+        assert_eq!(next(&mut *resumed), (rows, position));
     }
+}
+
+/// Rotated by copying and truncating: the file is shorter for a moment, and
+/// longer again when it is looked at.
+#[test]
+fn a_file_truncated_and_grown_again_is_an_error() {
+    let path = file("regrown");
+    append(&path, "{\"id\":1}\n{\"id\":2}\n");
+    let source = open(&path, None);
+    let mut commits = follow(&source, None).unwrap();
+    let (_, position) = next(&mut *commits);
+    std::fs::write(&path, "").unwrap();
+    append(&path, "{\"id\":3}\n{\"id\":4}\n{\"id\":5}\n");
+    let error = commits.next(SOON).unwrap_err();
+    assert!(error.0.contains("written again"), "{error}");
+    let error = follow(&source, Some(&position)).err().unwrap();
+    assert!(error.0.contains("truncated or replaced"), "{error}");
+
+    // A copy, as one brought back from elsewhere, goes on.
+    let mut commits = follow(&source, None).unwrap();
+    let (_, position) = next(&mut *commits);
+    let other = path.with_extension("new");
+    std::fs::copy(&path, &other).unwrap();
+    std::fs::rename(&other, &path).unwrap();
+    append(&path, "{\"id\":6}\n");
+    let mut resumed = follow(&source, Some(&position)).unwrap();
+    assert_eq!(next(&mut *resumed).0, ids(&[(27, "Int(6)")]));
 }
 
 #[test]

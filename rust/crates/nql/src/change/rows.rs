@@ -179,6 +179,11 @@ impl Rows {
         }
     }
 
+    /// Whether the ids and places are the indexes.
+    pub(crate) fn is_indexed(&self) -> bool {
+        matches!(self.0, Form::Indexed(_))
+    }
+
     /// The values of an indexed list.
     pub(super) fn indexed(&self) -> Option<&[Held]> {
         match &self.0 {

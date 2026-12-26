@@ -115,6 +115,26 @@ impl Rule for Filter {
         self.errors.begin();
     }
 
+    fn columnar(&self) -> bool {
+        true
+    }
+
+    /// The input's and the predicate's lists of a row, which pair.
+    fn combine(&self, values: &[Held], _look: &Look, _when: When) -> Held {
+        let (Held::List(input), Held::List(predicate)) = (&values[0], &values[1]) else {
+            panic!("a filter of {values:?}");
+        };
+        if let Some(error) = predicate.values().find(|value| value.is_error()) {
+            return error.clone();
+        }
+        let kept = input.iter().zip(predicate.values());
+        let kept = kept.filter(|(_, keep)| matches!(keep, Held::Value(Value::Bool(true))));
+        Held::List(rows(
+            kept.map(|((id, place, value), _)| (id, place, value.clone()))
+                .collect(),
+        ))
+    }
+
     fn value(&self, at: At, look: &Look, when: When) -> Held {
         if let Some(error) = self.first_error(at, when) {
             return Held::Value(error);
@@ -145,10 +165,22 @@ impl Rule for Filter {
     }
 
     fn insert(&self, at: At, look: &Look) -> Held {
-        for (id, _) in look.ids(self.inputs[0], &way(at.row), When::After) {
-            self.note(at, &id, look);
-        }
+        self.keep(at, look);
         look.get(at.node, &way(at.row), When::After)
+    }
+
+    fn keep(&self, at: At, look: &Look) {
+        let row = way(at.row);
+        let input = look.get(self.inputs[0], &row, When::After);
+        let predicate = look.get(self.inputs[1], &row, When::After);
+        let (Held::List(input), Held::List(predicate)) = (&input, &predicate) else {
+            panic!("a filter of {input:?}");
+        };
+        for ((_, place, _), keep) in input.iter().zip(predicate.values()) {
+            if let Held::Value(error @ Value::Error(_)) = keep {
+                self.errors.note(at, &place, error.clone());
+            }
+        }
     }
 
     fn update(&self, at: At, changes: &[Option<&Change>], look: &Look) -> Updated {

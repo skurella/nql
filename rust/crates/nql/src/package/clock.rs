@@ -2,16 +2,18 @@
 //! timestamp, the time the run started. `at` fixes it, for tests.
 //!
 //! `every` says how often a followed query gets a new time; a query that runs
-//! once reads the clock once.
+//! once reads the clock once. A clock fixed with `at` does not change.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 
 use super::{
-    Batches, Context, Key, Manifest, Options, Package, PackageError, Reader, Request, Result, Run,
-    Source,
+    Batches, Commit, Commits, Context, Feed, Key, Log, Manifest, Names, Options, Package,
+    PackageError, Reader, Request, Result, Run, Source, TableChange, Wanted,
 };
+use crate::change::{Change, Held};
 use crate::types::element::PrimitiveType;
 use crate::types::time::{Length, Period, Timestamp};
 use crate::types::ty::NqlType;
@@ -58,13 +60,9 @@ impl Package for Clock {
         let at = options.at.as_deref().map(fixed).transpose()?;
         let every = options.every.as_deref().map(every).transpose()?;
         let ty = NqlType::primitive(&PrimitiveType::new("timestamp"), false);
-        Ok(Source::new(
-            ty,
-            Now {
-                at,
-                every: every.unwrap_or(EVERY),
-            },
-        ))
+        let every = every.unwrap_or(EVERY);
+        let ticks = Arc::new(Ticks { every });
+        Ok(Source::new(ty, Now { at, every, ticks }))
     }
 }
 
@@ -109,6 +107,7 @@ fn every(text: &str) -> Result<Duration> {
 struct Now {
     at: Option<Timestamp>,
     every: Duration,
+    ticks: Arc<Ticks>,
 }
 
 impl Reader for Now {
@@ -121,11 +120,77 @@ impl Reader for Now {
         Ok(Batches::of_value(Value::Timestamp(now)))
     }
 
+    fn feed(&self) -> Option<Feed> {
+        self.at.is_none().then(|| Feed {
+            log: self.ticks.clone(),
+            table: "clock".to_string(),
+            names: Names::Given,
+            grows: false,
+            appends: false,
+        })
+    }
+
     fn describe(&self, _request: &Request) -> String {
         match self.at {
             Some(at) => format!("the clock, at {}", at.format(true)),
             None => format!("the clock, every {:?}", self.every),
         }
+    }
+}
+
+/// The log of a clock: the time, again each time it moves on.
+struct Ticks {
+    every: Duration,
+}
+
+impl Log for Ticks {
+    fn open(
+        &self,
+        _tables: &[Wanted],
+        _from: Option<&Value>,
+        run: &Run,
+    ) -> Result<Box<dyn Commits>> {
+        Ok(Box::new(Ticking {
+            every: self.every,
+            due: Instant::now(),
+            run: run.clone(),
+        }))
+    }
+
+    fn describe(&self) -> String {
+        format!("the clock, every {:?}", self.every)
+    }
+}
+
+struct Ticking {
+    every: Duration,
+    /// When the time next moves on.
+    due: Instant,
+    run: Run,
+}
+
+impl Commits for Ticking {
+    fn next(&mut self, wait: Duration) -> Result<Commit> {
+        if self.run.is_cancelled() {
+            return Err(PackageError::cancelled());
+        }
+        let left = self.due.saturating_duration_since(Instant::now());
+        std::thread::sleep(left.min(wait));
+        let now = system_time()?;
+        let mut changes = Vec::new();
+        if Instant::now() >= self.due {
+            let time = Held::Value(Value::Timestamp(now));
+            changes.push((0, TableChange::Change(Change::Set(time))));
+            // Ticks missed are not made up for.
+            self.due = (self.due + self.every).max(Instant::now());
+        }
+        Ok(Commit {
+            changes,
+            position: Some(Value::Int(now.secs)),
+            time: Some(now),
+            caught_up: true,
+            ended: false,
+        })
     }
 }
 

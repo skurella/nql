@@ -45,6 +45,14 @@ impl Rule for Direction {
         unreachable!("a direction is always forwarded")
     }
 
+    fn columnar(&self) -> bool {
+        true
+    }
+
+    fn combine(&self, values: &[Held], _look: &Look, _when: When) -> Held {
+        values[0].clone()
+    }
+
     fn forward(&self, _at: At, rest: &[Step], _look: &Look, _when: When) -> Option<Forward> {
         Some(Forward::Value(self.inputs[0], rest.to_vec()))
     }

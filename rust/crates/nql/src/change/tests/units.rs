@@ -6,6 +6,7 @@ use super::*;
 use crate::change::{apply, diff, Step};
 use crate::types::cardinality::{Alignment, Minted};
 use crate::types::element::{FieldDef, PrimitiveType};
+use crate::types::order::Order;
 use crate::types::ty::NqlType;
 
 fn int_value(n: i64) -> Held {
@@ -141,4 +142,16 @@ fn time_of_a_long_list() {
     let difference = diff(&now, &next).expect("one field");
     println!("the difference of one field: {:?}", started.elapsed());
     assert_eq!(difference.size(), 1);
+}
+
+#[test]
+fn the_bytes_of_a_tuple_with_a_descending_part_are_a_key() {
+    let by = Value::Struct(vec![Value::Int(3), Value::Null]);
+    for part in [Value::Int(3), Value::Null, Value::Text("a".into()), by] {
+        let part = Key::ordered(&part, &Order::Value, true);
+        let inner = Key::tuple(&[Key::index(1), part.clone()]);
+        let key = Key::tuple(&[part.clone(), inner, Key::index(1), part]);
+        let read = Key::from_bytes(key.as_bytes()).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(read.parts(), key.parts());
+    }
 }

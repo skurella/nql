@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use super::{PackageError, Result, Writer, Written};
 use crate::change::{apply, Change, Held};
+use crate::types::time::Timestamp;
 use crate::types::ty::NqlType;
 use crate::types::value::Value;
 
@@ -29,6 +30,10 @@ pub trait Replica: Send {
     /// nothing to go on from. An error where it cannot take a value of this
     /// shape, or its changes, before anything runs.
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>>;
+
+    /// When the source committed what the next `reset` or `apply` brings; None
+    /// where it does not say. For a replica that records it.
+    fn at_time(&mut self, _time: Option<Timestamp>) {}
 
     /// The whole value anew.
     fn reset(&mut self, value: &Held, at: &Positions) -> Result<()>;

@@ -1,51 +1,55 @@
 //! `View`: a query kept current.
 
-use std::sync::Arc;
+use std::collections::BTreeSet;
 
 use super::analysis::{motions, needs, source_motion, Moves};
 use super::errors::Errors;
 use super::lookup::{way, Look};
 use super::motion::Motion;
 use super::rules::{rule_for, Reads, Rules};
+use super::sources::{self, SourceChange, SourceId, SourceInfo, SourceState, Sources};
 use super::tables::{Size, When};
-use super::walk::Walk;
-use crate::change::{apply, diff, Change, Entry, Held, Key, Rows};
+use super::walk::{Touched, Walk};
+use crate::change::{Change, Held, Rows};
 use crate::error::ExecutionError;
-use crate::exec::read::address;
 use crate::exec::recurse::placeholders;
-use crate::exec::Executor;
-use crate::package::{Reader, Request, Source};
+use crate::optimize::{lifted_out, links_as_matches, matches};
 use crate::plan::catalog::SchemaCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::{post_order, slots};
-use crate::types::element::Kind;
-use crate::types::ty::{element_of, NqlType};
 
-/// One of the things a view reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct SourceId(pub usize);
-
-/// What a source is, for whoever brings its changes.
-#[derive(Clone)]
-pub struct SourceInfo<'v> {
-    pub id: SourceId,
-    /// The catalog's name, or the link's.
-    pub name: &'v str,
-    /// The type of its whole value.
-    pub ty: &'v NqlType,
-    /// What reads it, which says how it changes.
-    pub reader: &'v Arc<dyn Reader>,
+/// The nodes of `order` that the rules read, from the root down: a rule may
+/// compute what a node below it does, which then needs no keeping current.
+fn read_by_rules(order: &[NodeId], root: NodeId, rules: &Rules) -> Vec<NodeId> {
+    let mut read = BTreeSet::from([root]);
+    for &node in order.iter().rev() {
+        if !read.contains(&node) {
+            continue;
+        }
+        let rule = rules.get(node);
+        read.extend(rule.inputs());
+        if let Some((_, outer)) = rule.outer() {
+            read.extend(outer);
+        }
+    }
+    order.iter().copied().filter(|n| read.contains(n)).collect()
 }
 
-/// What happened to a source's whole value since the last step. In the first
-/// step, `Value` says what a source holds at the start, so that it is not
-/// read, and `Change` changes what is read.
-#[derive(Clone, Debug)]
-#[non_exhaustive]
-pub enum SourceChange {
-    Change(Change),
-    /// What it holds now; the view finds what differs.
-    Value(Held),
+/// The plan a view runs: the rewrites, in one place.
+fn rewritten(plan: &Plan, root: NodeId, rewrites: bool) -> (Plan, NodeId) {
+    let (mut plan, mut root) = (plan.clone(), root);
+    if rewrites {
+        let out = lifted_out(&plan, root);
+        (plan, root) = (out.plan, out.root);
+    }
+    // A relational link is kept as a match of its target's rows.
+    let linked = links_as_matches(&plan, root);
+    (plan, root) = (linked.plan, linked.root);
+    if rewrites {
+        let matched = matches(&plan, root);
+        (plan, root) = (matched.plan, matched.root);
+    }
+    (plan, root)
 }
 
 /// What a view is asked for.
@@ -69,22 +73,6 @@ pub struct StepResult {
     /// The result holds an error value: what one of them says. The step took
     /// effect; the next good one gives the change from what was given before.
     pub error: Option<ExecutionError>,
-}
-
-pub(super) struct SourceState {
-    name: String,
-    ty: NqlType,
-    pub reader: Arc<dyn Reader>,
-    pub value: Held,
-    /// The value when the step started.
-    pub before: Held,
-    pub change: Option<Change>,
-    motion: Motion,
-    /// Its rows are dropped after each step: they only come, and nothing
-    /// asks for one again.
-    drops: bool,
-    /// The last place of a row that came, where rows only come after it.
-    last: Option<Key>,
 }
 
 /// A query kept current.
@@ -112,20 +100,45 @@ pub struct View {
 
 impl View {
     /// A view of the plan `root`, as built and not pushed down, over the
-    /// sources of `catalog`.
+    /// sources of `catalog`. Work that repeats over rows it does not depend on
+    /// is computed once, and filters by equality over a repeated list become
+    /// matches.
     pub fn new(
         plan: &Plan,
         root: NodeId,
         catalog: &SchemaCatalog,
         options: ViewOptions,
     ) -> Result<View, ExecutionError> {
-        let mut reachable = post_order(plan, root);
+        let (plan, root) = rewritten(plan, root, true);
+        View::of(plan, root, catalog, options)
+    }
+
+    /// `new` without those two rewrites, for tests: only the links are read as
+    /// matches, which keeping a query current needs.
+    #[doc(hidden)]
+    pub fn as_built(
+        plan: &Plan,
+        root: NodeId,
+        catalog: &SchemaCatalog,
+        options: ViewOptions,
+    ) -> Result<View, ExecutionError> {
+        let (plan, root) = rewritten(plan, root, false);
+        View::of(plan, root, catalog, options)
+    }
+
+    fn of(
+        plan: Plan,
+        root: NodeId,
+        catalog: &SchemaCatalog,
+        options: ViewOptions,
+    ) -> Result<View, ExecutionError> {
+        let mut reachable = post_order(&plan, root);
         reachable.sort_unstable();
-        let needed = placeholders(plan, &reachable);
+        let needed = placeholders(&plan, &reachable);
         let bound = |node: &NodeId| needed.get(node).is_some_and(|n| !n.is_empty());
 
-        // The sources, one per reader, and what reads them.
-        let mut sources: Vec<SourceState> = Vec::new();
+        // The sources, one per table or reader, and what reads them.
+        let mut sources = Sources::default();
         let mut reads = Reads::default();
         for &node in &reachable {
             match plan.kind(node) {
@@ -136,25 +149,16 @@ impl View {
                         ));
                     }
                     let source = catalog.get_source(key).expect("a source of the catalog");
-                    let id = register(&mut sources, key, &source.ty, &source.reader);
+                    let id = sources.register(key, &source.ty, &source.reader);
+                    reads.sources.insert(node, id);
+                }
+                NodeKind::Target { link } => {
+                    let id = sources.register(&link.name, plan.ty(node), &link.reader);
                     reads.sources.insert(node, id);
                 }
                 NodeKind::Link { link, .. } if link.to.is_empty() && link.on.is_empty() => {
-                    let id = register(&mut sources, &link.name, &link.ty, &link.reader);
+                    let id = sources.register(&link.name, &link.ty, &link.reader);
                     reads.sources.insert(node, id);
-                }
-                NodeKind::Link { link, .. } if !link.to.is_empty() => {
-                    let ty = match link.ty.kind {
-                        Kind::List(_) => link.ty.clone(),
-                        _ => {
-                            let mut row = element_of(&link.ty).clone();
-                            row.optional = false;
-                            let alignment = crate::types::cardinality::Alignment::catalog("target");
-                            NqlType::list(alignment, row, false)
-                        }
-                    };
-                    let id = register(&mut sources, &link.name, &ty, &link.reader);
-                    reads.others.insert(node, vec![id]);
                 }
                 _ => {}
             }
@@ -179,7 +183,7 @@ impl View {
                 if !bound(&body) {
                     read.push(body);
                 }
-                for inner in post_order(plan, body) {
+                for inner in post_order(&plan, body) {
                     if !bound(&inner) {
                         continue;
                     }
@@ -197,17 +201,19 @@ impl View {
         let order: Vec<NodeId> = reachable.iter().copied().filter(|n| !bound(n)).collect();
         let mut rules = Rules((0..plan.len()).map(|_| None).collect());
         for &node in &order {
-            rules.0[node.index()] = Some(rule_for(plan, node, &reads));
+            rules.0[node.index()] = Some(rule_for(&plan, node, &reads));
         }
+        let order = read_by_rules(&order, root, &rules);
 
         // What can happen to each node, and what is kept for that.
+        let mut sources = sources.0;
         for source in &mut sources {
-            source.motion = source_motion(&source.ty, &source.reader, options.moves);
+            source.motion = source_motion(&source.ty, source.reader(), options.moves);
         }
         let moving: Vec<Motion> = sources.iter().map(|s| s.motion.clone()).collect();
-        let motions = motions(plan, &order, &rules, &reads, &moving);
+        let motions = motions(&plan, &order, &rules, &reads, &moving);
         let needed = needs(
-            plan,
+            &plan,
             &order,
             &mut rules,
             &motions,
@@ -218,9 +224,9 @@ impl View {
         for (index, source) in sources.iter_mut().enumerate() {
             let id = SourceId(index);
             let asked = order.iter().any(|&node| {
-                let looked_up = reads.sources.get(&node) == Some(&id) && needed[node.index()];
-                looked_up
-                    || rules.get(node).sources().contains(&id) && !reads.sources.contains_key(&node)
+                let own = reads.sources.get(&node);
+                let looked_up = own == Some(&id) && needed[node.index()];
+                looked_up || own.is_none() && rules.get(node).sources().contains(&id)
             });
             source.drops = !asked && source.motion.only_come();
         }
@@ -229,13 +235,13 @@ impl View {
             motions,
             options,
             reads,
-            plan: plan.clone(),
+            changes: vec![None; plan.len()],
+            plan,
             root,
             catalog: catalog.clone(),
             order,
             rules,
             sources,
-            changes: vec![None; plan.len()],
             steps: 0,
             errors: Errors::default(),
             pending: None,
@@ -244,15 +250,8 @@ impl View {
     }
 
     pub fn sources(&self) -> impl Iterator<Item = SourceInfo<'_>> {
-        self.sources
-            .iter()
-            .enumerate()
-            .map(|(index, state)| SourceInfo {
-                id: SourceId(index),
-                name: &state.name,
-                ty: &state.ty,
-                reader: &state.reader,
-            })
+        let sources = self.sources.iter().enumerate();
+        sources.map(|(index, state)| state.info(SourceId(index)))
     }
 
     /// The change of the result that these changes of the sources make. The
@@ -270,6 +269,18 @@ impl View {
             self.failed = Some(error.clone());
         }
         result
+    }
+
+    /// Whether the result is a list whose rows only come, each after those
+    /// there are, and never change.
+    pub fn rows_only_come(&self) -> bool {
+        let motion = &self.motions[self.root.index()];
+        motion.only_come() && !motion.rows().anywhere
+    }
+
+    /// Whether an error in the result would never go again.
+    pub fn errors_stay(&self) -> bool {
+        self.motions[self.root.index()].only_come()
     }
 
     /// Each source's name, whether it changes, and whether its rows are kept.
@@ -319,7 +330,7 @@ impl View {
         changes: Vec<(SourceId, SourceChange)>,
     ) -> Result<StepResult, ExecutionError> {
         let first = self.steps == 0;
-        self.take(changes, first)?;
+        sources::take(&mut self.sources, &self.catalog, changes, first)?;
         for &node in &self.order {
             self.rules.get(node).begin();
         }
@@ -329,6 +340,7 @@ impl View {
         let look = Look::new(&self.plan, &self.catalog, &self.rules, &self.sources);
         for &node in &self.order {
             let rule = self.rules.get(node);
+            let outer = rule.outer().map_or(&[][..], |(_, outer)| outer);
             let all = rule
                 .sources()
                 .iter()
@@ -339,21 +351,22 @@ impl View {
                 rule,
                 all,
             };
+            let changes_of = |inputs: &[NodeId]| {
+                let inputs = inputs.iter();
+                let changes: Vec<Option<&Change>> =
+                    inputs.map(|input| made[input.index()].as_ref()).collect();
+                changes
+            };
             made[node.index()] = if first {
-                // Rows are inserted where a rule keeps something, and the
-                // result is given whole.
-                let inserted = rule.keeps().then(|| walk.insert(&mut Vec::new()));
-                (node == self.root).then(|| {
-                    let value = inserted.unwrap_or_else(|| look.get(node, &[], When::After));
-                    Change::Set(value)
-                })
+                // Rows are kept where a rule needs it, and the result is given
+                // whole.
+                rule.prepare(&look, None);
+                walk.keep(&mut Vec::new());
+                (node == self.root).then(|| Change::Set(look.get(node, &[], When::After)))
             } else {
-                let inputs: Vec<Option<&Change>> = rule
-                    .inputs()
-                    .iter()
-                    .map(|input| made[input.index()].as_ref())
-                    .collect();
-                walk.walk(&mut Vec::new(), &inputs)
+                let (inputs, outer) = (changes_of(rule.inputs()), changes_of(outer));
+                rule.prepare(&look, Some(&inputs));
+                walk.walk(&mut Vec::new(), &inputs, &outer, &Touched::default())
             };
         }
         if let Some(error) = look.failure.borrow_mut().take() {
@@ -399,145 +412,12 @@ impl View {
             self.rules.get(node).end();
         }
         for state in &mut self.sources {
-            if state.drops {
+            // A null stays a null: only a list has rows to drop.
+            if state.drops && matches!(state.value, Held::List(_)) {
                 state.value = Held::List(Rows::from_keyed([]));
                 state.before = state.value.clone();
                 state.change = None;
             }
         }
     }
-
-    /// Brings each source to what it holds now, keeping what it held before.
-    fn take(
-        &mut self,
-        changes: Vec<(SourceId, SourceChange)>,
-        first: bool,
-    ) -> Result<(), ExecutionError> {
-        // At the start, the sources not given are read.
-        if first {
-            let given: Vec<SourceId> = changes
-                .iter()
-                .filter(|(_, change)| matches!(change, SourceChange::Value(_)))
-                .map(|(id, _)| *id)
-                .collect();
-            for (index, state) in self.sources.iter_mut().enumerate() {
-                if given.contains(&SourceId(index)) {
-                    continue;
-                }
-                let source = Source {
-                    ty: state.ty.clone(),
-                    reader: state.reader.clone(),
-                };
-                let value = Executor::new(&self.catalog).scan(&source, &Request::default())?;
-                state.value = Held::new(value, &state.ty);
-                state.last = last_place(&state.value);
-            }
-        }
-        for state in &mut self.sources {
-            state.before = state.value.clone();
-            state.change = None;
-        }
-
-        for (id, change) in changes {
-            let Some(state) = self.sources.get_mut(id.0) else {
-                return Err(ExecutionError(format!("no source {}", id.0)));
-            };
-            let change = match change {
-                SourceChange::Change(change) => Some(change),
-                SourceChange::Value(value) if first => {
-                    state.last = last_place(&value);
-                    state.value = value;
-                    state.before = state.value.clone();
-                    None
-                }
-                SourceChange::Value(_) if state.drops => {
-                    return Err(ExecutionError(format!(
-                        "source '{}': given whole, though its rows only come",
-                        state.name
-                    )));
-                }
-                SourceChange::Value(value) => diff(&state.value, &value),
-            };
-            let Some(change) = change else {
-                continue;
-            };
-            state.follow_motion(&change)?;
-            state.value = apply(&state.value, &change)
-                .map_err(|e| ExecutionError(format!("source '{}': {e}", state.name)))?;
-            state.change = match state.change.take() {
-                Some(earlier) => earlier.then(change),
-                None => Some(change),
-            };
-        }
-        Ok(())
-    }
-}
-
-/// The last place of a list.
-fn last_place(value: &Held) -> Option<Key> {
-    match value {
-        Held::List(rows) => rows.last().map(|(_, place, _)| place),
-        _ => None,
-    }
-}
-
-impl SourceState {
-    /// Refuses a change that the source's motion says cannot come, on which
-    /// what was dropped depends.
-    fn follow_motion(&mut self, change: &Change) -> Result<(), ExecutionError> {
-        let refuse = |what: &str| Err(ExecutionError(format!("source '{}': {what}", self.name)));
-        if !self.motion.changes() {
-            return refuse("changed, though nothing said it would");
-        }
-        if !self.motion.only_come() {
-            return Ok(());
-        }
-        let Change::List(list) = change else {
-            return refuse("its value is replaced, though its rows only come");
-        };
-        let grows = !self.motion.rows().anywhere;
-        let mut last = self.last.clone();
-        for (id, entry) in list.entries() {
-            let Entry::Insert { place, .. } = entry else {
-                return refuse("a row changes or goes, though its rows only come");
-            };
-            let place = place.as_ref().unwrap_or(id);
-            if grows && self.last.as_ref().is_some_and(|before| place <= before) {
-                return refuse("a row comes before the last, though it only grows");
-            }
-            if last.as_ref().is_none_or(|last| place > last) {
-                last = Some(place.clone());
-            }
-        }
-        self.last = last;
-        Ok(())
-    }
-}
-
-/// The source read by `reader`, registered once.
-fn register(
-    sources: &mut Vec<SourceState>,
-    name: &str,
-    ty: &NqlType,
-    reader: &Arc<dyn Reader>,
-) -> SourceId {
-    let found = sources
-        .iter()
-        .position(|state| address(&state.reader) == address(reader));
-    if let Some(index) = found {
-        return SourceId(index);
-    }
-    let nothing = Held::Value(crate::types::value::Value::Null);
-    sources.push(SourceState {
-        name: name.to_string(),
-        ty: ty.clone(),
-        reader: reader.clone(),
-        value: nothing.clone(),
-        before: nothing,
-        change: None,
-        motion: Motion::leaf(false),
-        drops: false,
-        last: None,
-    });
-    SourceId(sources.len() - 1)
 }

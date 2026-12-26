@@ -3,7 +3,7 @@
 //! indexes, except where it has its input's alignment: then it keeps that
 //! list's ids.
 
-use super::{way, At, Look, Reads, Rule, SourceId, Updated, When};
+use super::{At, Look, Reads, Rule, SourceId, Updated, When};
 use crate::change::{Change, Held, Rows};
 use crate::maintain::motion::{per_row, Motion};
 use crate::plan::node::{NodeId, NodeKind, Plan};
@@ -18,6 +18,8 @@ pub(super) struct Default {
     depth: usize,
     inputs: Vec<NodeId>,
     sources: Vec<SourceId>,
+    /// The node's type, and each input's.
+    full: (NqlType, Vec<NqlType>),
     /// The type of one row's value, and of each input's.
     element: NqlType,
     input_types: Vec<NqlType>,
@@ -40,6 +42,10 @@ impl Default {
             node,
             depth,
             sources: reads.others.get(&node).cloned().unwrap_or_default(),
+            full: (
+                plan.ty(node).clone(),
+                inputs.iter().map(|&input| plan.ty(input).clone()).collect(),
+            ),
             element: strip(plan.ty(node), depth).clone(),
             input_types: inputs
                 .iter()
@@ -47,6 +53,35 @@ impl Default {
                 .collect(),
             inputs,
         }
+    }
+}
+
+impl Default {
+    /// The kernel on the inputs' values `levels` axes above its rows, whose
+    /// types are `element` and `types`.
+    fn run(
+        &self,
+        inputs: &[Held],
+        levels: usize,
+        (element, types): (&NqlType, &[NqlType]),
+        look: &Look,
+        when: When,
+    ) -> Held {
+        let values: Vec<(NodeId, Value)> = self
+            .inputs
+            .iter()
+            .zip(inputs)
+            .map(|(&input, held)| (input, held.to_value()))
+            .collect();
+        // Values above the rows are wrapped that much less.
+        let depth = self.depth - levels;
+        let result = look.evaluate(self.node, depth, &values, &self.sources, when);
+        let mut result = Held::new(result, element);
+        if list_depth(element) > 0 || matches!(element.kind, Kind::Struct(_)) {
+            let candidates: Vec<(&NqlType, &Held)> = types.iter().zip(inputs).collect();
+            adopt(&mut result, element, &candidates);
+        }
+        result
     }
 }
 
@@ -110,26 +145,25 @@ impl Rule for Default {
         &self.sources
     }
 
-    fn value(&self, at: At, look: &Look, when: When) -> Held {
-        let row = way(at.row);
-        let inputs: Vec<Held> = self
-            .inputs
+    fn columnar(&self) -> bool {
+        true
+    }
+
+    fn combine(&self, inputs: &[Held], look: &Look, when: When) -> Held {
+        self.run(inputs, 0, (&self.element, &self.input_types), look, when)
+    }
+
+    /// The kernel runs once over all the rows.
+    fn columns(&self, inputs: Vec<Held>, levels: usize, look: &Look, when: When) -> Held {
+        let above = self.depth - levels;
+        let element = strip(&self.full.0, above);
+        let types: Vec<NqlType> = self
+            .full
+            .1
             .iter()
-            .map(|&input| look.get(input, &row, when))
+            .map(|ty| strip(ty, above).clone())
             .collect();
-        let values: Vec<(NodeId, Value)> = self
-            .inputs
-            .iter()
-            .zip(&inputs)
-            .map(|(&input, held)| (input, held.to_value()))
-            .collect();
-        let result = look.evaluate(self.node, self.depth, &values, &self.sources, when);
-        let mut result = Held::new(result, &self.element);
-        if list_depth(&self.element) > 0 || matches!(self.element.kind, Kind::Struct(_)) {
-            let candidates: Vec<(&NqlType, &Held)> = self.input_types.iter().zip(&inputs).collect();
-            adopt(&mut result, &self.element, &candidates);
-        }
-        result
+        self.run(&inputs, levels, (element, &types), look, when)
     }
 
     fn update(&self, at: At, _changes: &[Option<&Change>], look: &Look) -> Updated {

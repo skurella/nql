@@ -203,6 +203,24 @@ impl Size for Held {
     }
 }
 
+impl Size for () {
+    fn bytes(&self) -> usize {
+        0
+    }
+}
+
+impl Size for bool {
+    fn bytes(&self) -> usize {
+        size_of::<bool>()
+    }
+}
+
+impl Size for (Key, Key) {
+    fn bytes(&self) -> usize {
+        self.0.bytes() + self.1.bytes()
+    }
+}
+
 impl Size for (Key, Held) {
     fn bytes(&self) -> usize {
         self.0.bytes() + self.1.bytes()

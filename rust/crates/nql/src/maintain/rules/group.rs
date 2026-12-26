@@ -275,7 +275,7 @@ impl Rule for Group {
         self.touched.borrow_mut().clear();
         if self.compact {
             self.members.clear();
-            // The groups stay listed, in order, and with their keys.
+            // What says which groups there are, and their keys.
             if self.idle {
                 self.order.clear();
                 self.keys.clear();

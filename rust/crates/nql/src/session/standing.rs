@@ -57,7 +57,7 @@ impl Prepared {
                 "nothing this query reads can change: there is nothing to follow",
             ));
         }
-        let view = self.view()?;
+        let view = self.view(false)?;
         let explained = view.explain();
         let span = |node: NodeId| self.as_built_spans.get(node.index()).copied().flatten();
         let grows = |growth: &Growth| match growth {
@@ -77,7 +77,7 @@ impl Prepared {
                 keeps.push(one);
             }
         }
-        let feeds: Vec<_> = view.sources().map(|source| source.reader.feed()).collect();
+        let feeds: Vec<_> = view.sources().map(|source| source.feed.cloned()).collect();
         let sources = explained.sources.into_iter().zip(feeds);
         let sources = sources.map(|((name, changes, keeps_rows), feed)| Source {
             name,

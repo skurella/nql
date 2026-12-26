@@ -184,6 +184,10 @@ impl Reader for TableReader {
         compile(&self.table, request, self.dialect).map_or(Accept::No, |query| query.accept())
     }
 
+    fn arrives(&self) -> bool {
+        false
+    }
+
     fn feed(&self) -> Option<Feed> {
         let connection = match &self.connection {
             Held::Owned(connection) => connection.clone(),

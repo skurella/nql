@@ -1,6 +1,7 @@
-//! The type a log's header names: as a query writes it, a field whose name is
-//! no word quoted, and an enum followed by its texts, `postgres.mood["a","b"]`,
-//! since only its database knows it.
+//! A type as a log writes it: as a query does, a field's or a type's name that
+//! is no word quoted. An enum is followed by its texts, `postgres.mood["a","b"]`,
+//! and a type whose values only its package reads by `{}`, since a reader may
+//! not know either: only one database has them.
 
 use nql::package::prelude::*;
 use nql::package::Result;
@@ -25,7 +26,13 @@ pub(crate) fn write(ty: &NqlType) -> String {
 fn write_into(out: &mut String, ty: &NqlType) {
     match &ty.kind {
         Kind::Primitive(p) => {
-            out.push_str(p.qualified_name());
+            match is_plain(p.qualified_name()) {
+                true => out.push_str(p.qualified_name()),
+                false => write_string(out, p.qualified_name()),
+            }
+            if matches!(p.domain(), Domain::Opaque(_)) && p.package().is_some() {
+                out.push_str("{}");
+            }
             if let Domain::OneOf(texts) = p.domain() {
                 out.push('[');
                 for (index, text) in texts.iter().enumerate() {
@@ -74,6 +81,34 @@ pub(crate) fn read(text: &str, named: &Named) -> Result<NqlType> {
         return Err(cursor.error());
     }
     Ok(ty)
+}
+
+/// The type a type value writes.
+pub(crate) fn of_value(t: &TypeValue) -> NqlType {
+    let ty = match &t.kind {
+        TypeKind::Primitive(p) => primitive(p),
+        TypeKind::List(item) => list(of_value(item)),
+        TypeKind::Struct(fields) => {
+            let fields = fields.iter().map(|(name, ty)| field(name, of_value(ty)));
+            NqlType::structure(fields.collect(), false)
+        }
+    };
+    NqlType {
+        kind: ty.kind,
+        optional: t.optional,
+    }
+}
+
+/// Whether a type's name reads back as it is: words and dots, perhaps with
+/// parameters, and not `list` or `struct`.
+fn is_plain(name: &str) -> bool {
+    let (base, parameters) = match name.find('(') {
+        Some(at) => name.split_at(at),
+        None => (name, ""),
+    };
+    let closed = parameters.is_empty() || parameters.find(')') == Some(parameters.len() - 1);
+    let words = base.chars().all(|c| is_word(c) || c == '.');
+    closed && words && !matches!(base, "" | "list" | "struct")
 }
 
 /// `ty` as a type that is a value.
@@ -165,6 +200,11 @@ impl<'a> Cursor<'a> {
                 false => Ok(word.to_string()),
             };
         }
+        self.quoted()
+    }
+
+    /// The string that starts here.
+    fn quoted(&mut self) -> Result<String> {
         // Past the opening quote, up to the closing one.
         let opening = self.take(1);
         debug_assert_eq!(opening, "\"");
@@ -190,7 +230,12 @@ impl<'a> Cursor<'a> {
     }
 
     fn ty(&mut self, named: &Named) -> Result<NqlType> {
-        let name = self.word(true);
+        self.rest = self.rest.trim_start();
+        let quoted = self.rest.starts_with('"');
+        let name = match quoted {
+            true => "",
+            false => self.word(true),
+        };
         let mut ty = match name {
             "list" => {
                 self.expect('(')?;
@@ -209,6 +254,10 @@ impl<'a> Cursor<'a> {
                 }
                 NqlType::structure(fields, false)
             }
+            "" if quoted => {
+                let name = self.quoted()?;
+                self.primitive(&name, named)?
+            }
             "" => return Err(self.error()),
             name => self.primitive(name, named)?,
         };
@@ -224,6 +273,13 @@ impl<'a> Cursor<'a> {
             let length = self.bracket(')')?;
             written.push_str(self.take(length));
         }
+        if let Some(rest) = self.rest.strip_prefix("{}") {
+            self.rest = rest;
+            return match named(&written) {
+                Ok(ty) => Ok(ty),
+                Err(_) => self.of_package(&written, |local| Domain::Opaque(local.into())),
+            };
+        }
         if !self.rest.starts_with('[') {
             return named(&written);
         }
@@ -238,8 +294,13 @@ impl<'a> Cursor<'a> {
             _ => Err(self.error()),
         });
         let domain = Domain::OneOf(texts.collect::<Result<Vec<_>>>()?.into());
+        self.of_package(&written, |_| domain)
+    }
+
+    /// The type `package.local` of texts.
+    fn of_package(&self, written: &str, domain: impl FnOnce(&str) -> Domain) -> Result<NqlType> {
         let (package, local) = written.split_once('.').ok_or_else(|| self.error())?;
-        let ty = PrimitiveType::of_package(package, local, domain, Storage::Utf8);
+        let ty = PrimitiveType::of_package(package, local, domain(local), Storage::Utf8);
         Ok(primitive(&ty))
     }
 }

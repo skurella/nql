@@ -67,6 +67,12 @@ pub trait Commits: Send {
     /// `Err(PackageError::cancelled())`.
     fn next(&mut self, wait: Duration) -> Result<Commit>;
 
+    /// No row will come with an event time before this, in the tables the log
+    /// was opened for: none where nothing says so.
+    fn watermark(&self) -> Option<Timestamp> {
+        None
+    }
+
     /// Everything up to `position` is stored by whoever needs it: the log may
     /// forget it.
     fn stored(&mut self, _position: &Value) -> Result<()> {

@@ -5,7 +5,6 @@ use super::lookup::Look;
 use super::tables::When;
 use super::view::View;
 use crate::change::{apply, Held};
-use crate::exec::read::address;
 use crate::exec::Executor;
 use crate::types::value::Value;
 
@@ -23,7 +22,7 @@ impl View {
             .sources
             .iter()
             .fold(Executor::new(&self.catalog), |executor, state| {
-                executor.with_source(address(&state.reader), state.value.to_value())
+                state.given(executor, &state.value)
             });
         let expected = executor
             .values(&self.plan, self.root)
