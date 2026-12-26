@@ -1,7 +1,7 @@
 ---
 title: NQL in Rust
 summary: Embed NQL in a program, bind your values, read results into structs.
-order: 33
+order: 42
 section: Packages
 rust-crate: nql-rust
 ---

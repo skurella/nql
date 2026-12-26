@@ -1,7 +1,7 @@
 ---
 title: Types
 summary: How types from different packages work together.
-order: 32
+order: 41
 section: Packages
 rust-crate: nql-rust
 ---
