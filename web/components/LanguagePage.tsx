@@ -88,6 +88,7 @@ export default function LanguagePage() {
           <div className="footerLinks">
             <a href="https://github.com/skurella/nql" target="_blank" rel="noopener noreferrer">GitHub</a>
             <a href="/language">Language</a>
+            <a href="/docs">Docs</a>
             <a href="/playground">Playground</a>
           </div>
         </div>

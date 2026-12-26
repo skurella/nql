@@ -1536,3 +1536,5 @@ span.pgSchemaTwisty { cursor: default; }
 .gdCards a { display: block; height: 100%; }
 .gdCards a:hover { border-color: var(--blue); }
 .gdCards .cardTitle, .gdCards .prose { display: block; }
+.codeBlock .wrapPre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.textLink { color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }

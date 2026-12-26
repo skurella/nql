@@ -1,6 +1,6 @@
 ---
 title: Recursion
-summary: recurse walks a tree or a graph, such as a git history or a chain of managers.
+summary: Recurse walks a tree or a graph, such as a git history or a chain of managers.
 order: 18
 section: The language
 ---

@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import FadeObserver from "@/components/FadeObserver";
 import Nav from "@/components/Nav";
 import NqlCode from "@/components/NqlCode";
@@ -278,6 +280,24 @@ export default function LandingPage({ turnstileSiteKey }: { turnstileSiteKey: st
 
         <div className="rule" />
 
+        {/* ── Command line ────────────────────────────────────────── */}
+        <section id="nq" className="section">
+          <div className="wrap" style={{ maxWidth: "44rem" }}>
+            <span className="eyebrow">Command line</span>
+            <h2 className="sectionTitle">The same queries on your own data.</h2>
+            <p className="lead">
+              <code>nq</code> runs NQL on JSON, CSV, Parquet, SQLite, Postgres and git repositories.
+              The <Link className="textLink" href="/docs">docs</Link> start with how to build it, and
+              the <Link className="textLink" href="/tutorials">tutorials</Link> walk through real tasks.
+            </p>
+            <div className="codeBlock">
+              <pre className="wrapPre"><span className="sc">$ </span>nq <span className="nql-string">&apos;</span><NqlCode code="customers.{name, orders: count(orders)}" /><span className="nql-string">&apos;</span> shop.db</pre>
+            </div>
+          </div>
+        </section>
+
+        <div className="rule" />
+
         {/* ── Internals ───────────────────────────────────────────── */}
         <section id="design" className="section">
           <div className="wrap">
@@ -390,6 +410,7 @@ export default function LandingPage({ turnstileSiteKey }: { turnstileSiteKey: st
           <div className="footerLinks">
             <a href="https://github.com/skurella/nql" target="_blank" rel="noopener noreferrer">GitHub</a>
             <a href="/language">Language</a>
+            <a href="/docs">Docs</a>
             <a href="/playground">Playground</a>
           </div>
         </div>
