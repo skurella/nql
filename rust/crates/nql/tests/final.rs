@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use nql::change::{apply, Held, Key as Id};
+use nql::change::{apply, Change, Held, Key as Id};
 use nql::package::prelude::*;
 use nql::package::{Commit, Commits, Facts, Feed, Log, Names, Replicated, TableChange, Wanted};
 use nql::session::{Following, Keeping, Prepared, Session};
@@ -482,4 +482,41 @@ fn an_open_window_keeps_totals_and_no_rows() {
     };
     let (few, many) = (kept(100), kept(3000));
     assert!(many < 40, "{few} entries, then {many}");
+}
+
+#[test]
+fn a_final_row_that_is_an_error_is_left_out_and_following_goes_on() {
+    let logs = logs(6, 200);
+    let session = session(&logs, 15);
+    // Windows with a row of `v` 0 divide by it.
+    let query =
+        r#"group(orders, by: {h: truncate(ts, "10 seconds")}).{h, s: sum(value.(10 // v))}"#;
+    let prepared = session.prepare(query).unwrap();
+    let whole = prepared.run().expect_err("an error somewhere");
+    let mut following = prepared.follow_final(Run::new()).unwrap();
+    let (mut given, mut left) = (0, 0);
+    loop {
+        let moved = following.next(Duration::from_millis(5)).expect("a step");
+        assert_eq!(moved.error, None, "{whole:?}");
+        given += match moved.change {
+            Some(Change::Set(Held::List(rows))) => rows.len(),
+            Some(Change::List(list)) => list.entries().len(),
+            Some(other) => panic!("final rows only come: {other:?}"),
+            None => 0,
+        };
+        left += moved.left_out.len();
+        if moved.ended {
+            break;
+        }
+    }
+    // The same windows, counted where no row can be an error.
+    let windows =
+        r#"group(orders, by: {h: truncate(ts, "10 seconds")}).{h, zero: any(value.v = 0)}"#;
+    let Value::List(rows) = session.prepare(windows).unwrap().run().unwrap() else {
+        panic!("rows");
+    };
+    let zero = |row: &Value| matches!(row, Value::Struct(f) if f[1] == Value::Bool(true));
+    let zeros = rows.iter().filter(|row| zero(row)).count();
+    assert!(zeros > 0);
+    assert_eq!((given, left), (rows.len() - zeros, zeros));
 }

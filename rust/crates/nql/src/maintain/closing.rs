@@ -18,6 +18,7 @@ use super::view::View;
 use crate::change::bytes::{self, decode, encode};
 use crate::change::{apply, Change, Entry, Held, Key, ListChange, Rows};
 use crate::error::ExecutionError;
+use crate::exec::first_error;
 use crate::package::TableChange;
 use crate::plan::node::NodeId;
 use crate::types::time::{Length, Timestamp};
@@ -214,6 +215,8 @@ pub struct Closing {
     started: bool,
     /// Rows that came after what they belong to was given.
     late: u64,
+    /// The errors of the rows left out since they were last asked for.
+    errors: Vec<String>,
 }
 
 impl Closing {
@@ -263,11 +266,18 @@ impl Closing {
             count: 0,
             started: false,
             late: 0,
+            errors: Vec::new(),
         }
     }
 
     pub fn sources(&self) -> impl Iterator<Item = SourceInfo<'_>> {
         self.view.sources()
+    }
+
+    /// For each final row that held an error, and so was not given, what it
+    /// said; each once.
+    pub fn take_errors(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.errors)
     }
 
     /// Rows that came after the rows they belong to were given, and were left
@@ -577,6 +587,10 @@ impl Closing {
             self.note_sessions();
         }
         match stepped.change {
+            // An error that is no one row's: the list itself is one.
+            Some(Change::Set(Held::Value(Value::Error(message)))) => {
+                Err(ExecutionError(message.to_string()))
+            }
             Some(change) => self.follow(&change, leaving),
             None => Ok(()),
         }
@@ -602,7 +616,7 @@ impl Closing {
             Passed::Time(time) => nanos(time),
             Passed::Everything => i128::MAX,
         });
-        let mut ready = Vec::new();
+        let mut ready: Vec<Held> = Vec::new();
         while let Some((wait, _, _)) = self.queue.first() {
             if *wait > self.passed {
                 break;
@@ -618,10 +632,14 @@ impl Closing {
             };
             if self.until.forgets() {
                 self.waiting.rows.remove(&id);
-                ready.push(row);
             } else if self.waiting.given.get(When::After, &id).is_none() {
                 self.waiting.given.insert(id, ());
-                ready.push(row);
+            } else {
+                continue;
+            }
+            match first_error(&row.to_value()) {
+                Some(message) => self.errors.push(message.to_string()),
+                None => ready.push(row),
             }
         }
 

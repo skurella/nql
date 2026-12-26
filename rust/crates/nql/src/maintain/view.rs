@@ -102,6 +102,9 @@ pub struct View {
     /// What can happen to each node's value.
     pub(super) motions: Vec<Motion>,
     pub(super) options: ViewOptions,
+    /// The result's change is given though it holds errors, for a caller that
+    /// judges each row.
+    passes_errors: bool,
     /// Nodes whose changes are kept beside the root's.
     watched: Vec<NodeId>,
     pub(super) reads: Reads,
@@ -158,7 +161,8 @@ impl View {
             (Some(sessions), _) => vec![sessions.node, sessions.times],
             (None, groups) => groups.iter().map(|(group, ..)| *group).collect(),
         };
-        let view = View::of((plan, root, from), catalog, options, &watched, &leaving)?;
+        let mut view = View::of((plan, root, from), catalog, options, &watched, &leaving)?;
+        view.passes_errors = true;
         Ok(Closing::new(view, until))
     }
 
@@ -286,6 +290,7 @@ impl View {
 
         Ok(View {
             from,
+            passes_errors: false,
             watched: watched.to_vec(),
             motions,
             options,
@@ -481,6 +486,12 @@ impl View {
 
         // Where the result holds an error, its change waits.
         let change = self.changes[self.root.index()].clone();
+        if self.passes_errors {
+            return Ok(StepResult {
+                change,
+                error: None,
+            });
+        }
         if let Some(change) = &change {
             self.errors.apply(change);
         }
