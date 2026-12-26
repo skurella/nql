@@ -280,10 +280,15 @@ pub trait Replica {
 - A `Position` is an opaque NQL value: `{"0": 1234, "1": 98}` for a topic, a byte offset, an LSN.
 - A package with only a `Writer` still takes a view: the whole result is written again at most
   every so often.
-- **Restart.** State is loaded with its positions and each log opened after them. A replica
-  that is ahead (it committed, the state did not) names its own positions; the logs are replayed up to
-  there with nothing sent on. That is exactly-once without a two-phase commit, for logs that can
-  be read again.
+- **State and restart.** What the rules keep is one flat keyed list, `list(struct(node: text, key: bytes, value: bytes))`, so
+  any package that can keep and read a keyed list can hold it. At most every `every:`, the changes since the last time are
+  composed and written in this order: (1) the state's own changes, with that composed change and the positions, in one commit;
+  (2) the change to the view's place, with the same positions; (3) the logs are told they may forget. The state is
+  thus never behind the place. Started again, the place is either at the state's positions, or at the ones before: then the
+  change kept in the state is given again. That is exactly-once without a two-phase commit, and without the logs having to cut
+  their commits the same way twice. A place at any other position is set anew from the whole value.
+- The state names the plan it belongs to. Another query, or other facts of its sources, is refused with what would have to be read
+  again; `--rebuild` does it.
 
 ## 6. Changes on the wire
 
