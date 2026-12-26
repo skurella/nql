@@ -123,6 +123,24 @@ impl SourceState {
         Ok(())
     }
 
+    /// Rows that came at these places, which the source does not keep.
+    pub fn arrived(&mut self, places: &[Key]) -> Result<(), ExecutionError> {
+        let grows = !self.motion.rows().anywhere;
+        let mut last = self.last.take();
+        for place in places {
+            if grows && last.as_ref().is_some_and(|before| place <= before) {
+                return Err(self.error("a row comes before the last, though it only grows".into()));
+            }
+            if last.as_ref().is_none_or(|last| place > last) {
+                last = Some(place.clone());
+            }
+        }
+        self.last = last;
+        self.before = self.value.clone();
+        self.change = None;
+        Ok(())
+    }
+
     pub fn info(&self, id: SourceId) -> SourceInfo<'_> {
         SourceInfo {
             id,

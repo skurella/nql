@@ -9,7 +9,7 @@ use super::rules::{Reads, Rule, Rules};
 use crate::package::{Names, Reader};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::element::Kind;
-use crate::types::ty::NqlType;
+use crate::types::ty::{list_depth, NqlType};
 
 /// How the sources of a view change, where its caller says so and not their
 /// readers' feeds.
@@ -159,5 +159,7 @@ fn reads_group_key(plan: &Plan, node: NodeId) -> bool {
     else {
         return false;
     };
-    field_name == "key" && matches!(plan.kind(*producer), NodeKind::GroupBy { .. })
+    // Below another axis a group no one asks for drops its groups too.
+    let of_group = matches!(plan.kind(*producer), NodeKind::GroupBy { .. });
+    field_name == "key" && of_group && list_depth(plan.ty(*producer)) == 1
 }

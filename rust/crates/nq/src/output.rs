@@ -85,8 +85,12 @@ fn each_followed(
     following: &mut Following,
     with: &mut dyn FnMut(Vec<Value>) -> Result<()>,
 ) -> Result<()> {
+    following.give_rows();
     loop {
         let moved = following.next(WAIT)?;
+        if !moved.rows.is_empty() {
+            with(moved.rows)?;
+        }
         if let Some(change) = moved.change {
             with(come(change)?)?;
         }
