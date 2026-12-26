@@ -1,7 +1,7 @@
 //! The operations of an `Apply` node: what the library computes once per row
 //! from whole values, lists included (indexing, slicing, sorting, splitting).
 
-use std::sync::Arc;
+pub use crate::types::order::Order;
 
 use crate::plan::node::{NodeId, Plan};
 use crate::types::cardinality::{prefix, same_cardinality};
@@ -59,19 +59,6 @@ pub enum SortKeys {
 pub struct SortKey {
     pub order: Order,
     pub descending: bool,
-}
-
-/// How present values of one type compare. Null comes after every present
-/// value.
-#[derive(Clone, Debug)]
-pub enum Order {
-    /// By the value: numbers by magnitude (NaN after every float), text by
-    /// code point, `false` before `true`, dates and timestamps by time.
-    Value,
-    /// By the place among the texts of an enum.
-    Listed(Arc<[Arc<str>]>),
-    /// Field by field.
-    Fields(Vec<Order>),
 }
 
 /// The arguments start with the same first `depth` axes.

@@ -44,16 +44,17 @@ otherwise, or when no declared one fits.
 | Function | Derived for | Result |
 | --- | --- | --- |
 | `+ - *` | numbers | the common type of the arguments' `widest()`; computed exactly for integers and decimals, outside the domain an error value `integer overflow` or `out of range for postgres.numeric` |
-| `/` | numbers | a float where one is a float; two integers: `float`, as today; else the common decimal type, rounded to 28 digits |
+| `/` | numbers | two integers: `float`, as today; else the common type, as for `+` (a decimal with a float has none), a decimal quotient rounded to 28 digits |
 | `// %` | numbers | as `+` |
 | `= !=` | two of one family, or one type | `bool`; exact numbers compare by value without a conversion |
-| `< <= > >=` | numbers, text (by code point), dates and timestamps, `bool` no | `bool` |
+| `< <= > >=` | numbers, text (by code point; a one-of type by declaration), dates and timestamps, `bool` no | `bool` |
 | `sum` | a list of numbers | the element's `widest()` |
 | `min max` | a list of anything ordered | the element's type, optional |
 | `avg` | a list of numbers | `float?`; of decimals the decimal's `widest()?` |
 
-Common type: the first of the types, then of the types they widen to, that all the others
-convert to implicitly; a standard type wins among equal domains. No common type is an
+Common type: of the types and the types they widen to, those that all the types convert to
+implicitly; of these the narrowest, then, among equal domains, a standard type, then the
+first by qualified name. No common type is an
 annotation error that names both: `operator '+' takes no text and int`; where a cast would
 do, `postgres.int8 and rust.u64 have no common type; cast one of them`.
 

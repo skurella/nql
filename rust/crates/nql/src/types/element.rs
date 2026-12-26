@@ -3,7 +3,7 @@
 use std::cmp::Ordering;
 use std::fmt;
 use std::hash::{Hash, Hasher};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use super::cardinality::Alignment;
 use super::domain::{Domain, Storage};
@@ -124,9 +124,15 @@ impl PrimitiveType {
         &self.0.storage
     }
 
-    /// The type that arithmetic and sums of this one are done in.
+    /// The type that arithmetic and sums of this one are done in: the one it
+    /// declares, else itself, except that 32-bit floats are done in `float`.
     pub fn widest(&self) -> &PrimitiveType {
-        self.0.widens_to.as_ref().unwrap_or(self)
+        static FLOAT: OnceLock<PrimitiveType> = OnceLock::new();
+        match (&self.0.widens_to, &self.0.domain) {
+            (Some(wider), _) => wider,
+            (None, Domain::Float { bits: 32 }) => FLOAT.get_or_init(|| PrimitiveType::new("float")),
+            (None, _) => self,
+        }
     }
 
     pub fn is_bool(&self) -> bool {

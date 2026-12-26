@@ -6,8 +6,9 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::{error_among, first_error};
-use crate::plan::ops::{Operation, Order, SortKey, SortKeys};
+use crate::plan::ops::{Operation, SortKey, SortKeys};
 use crate::stdlib::text::slice_range;
+use crate::types::order::compare;
 use crate::types::value::{Value, ValueKey};
 
 pub fn apply(operation: &Operation, row: &[&Value]) -> Value {
@@ -159,51 +160,5 @@ fn compare_key(a: &Value, b: &Value, key: &SortKey) -> Ordering {
         ordering.reverse()
     } else {
         ordering
-    }
-}
-
-/// The order of two values of one type: null after every present value.
-pub fn compare(a: &Value, b: &Value, order: &Order) -> Ordering {
-    match (a, b) {
-        (Value::Null, Value::Null) => Ordering::Equal,
-        (Value::Null, _) => Ordering::Greater,
-        (_, Value::Null) => Ordering::Less,
-        _ => match order {
-            Order::Value => compare_present(a, b),
-            Order::Listed(texts) => {
-                let place = |value: &Value| texts.iter().position(|t| &**t == text(value));
-                place(a).cmp(&place(b))
-            }
-            Order::Fields(orders) => {
-                let (Value::Struct(a), Value::Struct(b)) = (a, b) else {
-                    panic!("{a:?} and {b:?} are not structs");
-                };
-                orders
-                    .iter()
-                    .zip(a.iter().zip(b))
-                    .map(|(order, (a, b))| compare(a, b, order))
-                    .find(|ordering| ordering.is_ne())
-                    .unwrap_or(Ordering::Equal)
-            }
-        },
-    }
-}
-
-fn compare_present(a: &Value, b: &Value) -> Ordering {
-    match (a, b) {
-        (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
-        (Value::Int(a), Value::Int(b)) => a.cmp(b),
-        // NaN equals itself and comes after every other float; `-0.0` equals
-        // `0.0`.
-        (Value::Float(a), Value::Float(b)) => a
-            .partial_cmp(b)
-            .unwrap_or_else(|| a.is_nan().cmp(&b.is_nan())),
-        (Value::Decimal(a), Value::Decimal(b)) => a.cmp(b),
-        // UTF-8 bytes order as code points do.
-        (Value::Text(a), Value::Text(b)) => a.cmp(b),
-        (Value::Bytes(a), Value::Bytes(b)) => a.cmp(b),
-        (Value::Date(a), Value::Date(b)) => a.cmp(b),
-        (Value::Timestamp(a), Value::Timestamp(b)) => a.cmp(b),
-        _ => panic!("cannot order {a:?} and {b:?}"),
     }
 }

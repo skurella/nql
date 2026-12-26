@@ -6,13 +6,12 @@ use std::sync::Arc;
 
 use crate::error::{singleton_message, ErrorKind, NqlError};
 use crate::plan::direction::descending;
-use crate::plan::functions::{Call, Doc, Function, Parameter, PassedBy};
+use crate::plan::functions::{is_opaque, no_order, Call, Doc, Function, Parameter, PassedBy};
 use crate::plan::node::{NodeId, NodeKind};
 use crate::plan::ops::{Operation, Order, SortKey, SortKeys};
 use crate::syntax::span::Span;
 use crate::types::cardinality::{Alignment, Axis, Cardinality, Minted};
-use crate::types::domain::Domain;
-use crate::types::element::Kind;
+use crate::types::element::{Kind, PrimitiveType};
 use crate::types::ty::{
     cardinality_of, common_type, element_of, list_depth, relative_field_type, strip,
     struct_element, wrap, NqlType,
@@ -33,12 +32,21 @@ pub fn order_of(ty: &NqlType) -> Option<Order> {
             .map(|field| order_of(&field.ty))
             .collect::<Option<Vec<Order>>>()
             .map(Order::Fields),
-        Kind::Primitive(p) => match p.domain() {
-            Domain::Type | Domain::Dynamic => None,
-            Domain::OneOf(texts) => Some(Order::Listed(texts.clone())),
-            _ => Some(Order::Value),
-        },
+        Kind::Primitive(p) => Order::of(p.domain()),
     }
+}
+
+/// What a key of type `ty`, which `order_of` gives no order, says: that the
+/// values of an opaque type in it have none, or else `otherwise`.
+fn unordered(ty: &NqlType, otherwise: &str) -> String {
+    fn opaque(ty: &NqlType) -> Option<&PrimitiveType> {
+        match &ty.kind {
+            Kind::List(_) => None,
+            Kind::Struct(s) => s.fields.iter().find_map(|field| opaque(&field.ty)),
+            Kind::Primitive(p) => is_opaque(p).then_some(p),
+        }
+    }
+    opaque(ty).map_or_else(|| otherwise.to_string(), no_order)
 }
 
 /// The list `name` is applied to: the node of its argument `parameter`, which
@@ -116,10 +124,11 @@ impl Function for SortFunction {
         let (input, context) = list_argument(call, "sort", "input")?;
         let depth = context.len();
         let input_type = call.plan().ty(input).clone();
-        let not_orderable = |span| annotation_error("sort key is not orderable", span);
+        let not_orderable =
+            |ty: &NqlType, span| annotation_error(unordered(ty, "sort key is not orderable"), span);
         let (keys, key_node) = if call.uses_default_argument("by") {
             let element = strip(&input_type, depth + 1);
-            let order = order_of(element).ok_or_else(|| not_orderable(call.span()))?;
+            let order = order_of(element).ok_or_else(|| not_orderable(element, call.span()))?;
             let key = SortKey {
                 order,
                 descending: descending(call.plan(), input, depth),
@@ -136,7 +145,7 @@ impl Function for SortFunction {
             let mut keys = Vec::new();
             for (field, (name, node)) in key_struct.fields.iter().zip(&fields) {
                 let order = order_of(&field.ty)
-                    .ok_or_else(|| not_orderable(call.function_span("by", name)))?;
+                    .ok_or_else(|| not_orderable(&field.ty, call.function_span("by", name)))?;
                 keys.push(SortKey {
                     order,
                     descending: descending(call.plan(), *node, depth),
@@ -220,8 +229,9 @@ impl Function for DirectionFunction {
             ));
         }
         if order_of(element_of(&operand_type)).is_none() {
+            let otherwise = format!("'{name}' takes a list of orderable values");
             return Err(annotation_error(
-                format!("'{name}' takes a list of orderable values"),
+                unordered(element_of(&operand_type), &otherwise),
                 call.span(),
             ));
         }

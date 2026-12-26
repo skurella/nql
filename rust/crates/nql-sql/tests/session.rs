@@ -55,7 +55,7 @@ const QUERIES: &[(&str, &str)] = &[
     ),
     (
         r##"products.{name, gross: round(price * 1.2, 2)}"##,
-        r##"[{"name":"Espresso beans 1kg","gross":22.20},{"name":"Filter beans 1kg","gross":19.2},{"name":"Decaf beans 500g","gross":11.70},{"name":"Green tea 100g","gross":7.68},{"name":"Earl Grey 100g","gross":7.08},{"name":"Moka pot","gross":38.4},{"name":"Hand grinder","gross":94.8},{"name":"Paper filters","gross":5.10}]"##,
+        r##"[{"name":"Espresso beans 1kg","gross":22.20},{"name":"Filter beans 1kg","gross":19.20},{"name":"Decaf beans 500g","gross":11.70},{"name":"Green tea 100g","gross":7.68},{"name":"Earl Grey 100g","gross":7.08},{"name":"Moka pot","gross":38.40},{"name":"Hand grinder","gross":94.80},{"name":"Paper filters","gross":5.10}]"##,
     ),
     (
         r##"{dearest: max(products.price), average: avg(products.price)}"##,

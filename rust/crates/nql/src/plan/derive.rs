@@ -33,10 +33,16 @@ pub fn implicitly(from: &PrimitiveType, to: &PrimitiveType) -> bool {
     }
 }
 
-/// The one type of several: of the types and those they widen to, one that
-/// all of them convert to implicitly, the narrowest of those. Among types of
-/// that domain a standard one wins, then the first name, so that the order of
-/// `types` does not matter.
+/// The one type of several, or None. The candidates are the types and those
+/// they widen to, of which only those that all of `types` convert to
+/// implicitly are kept. Of these:
+///
+/// 1. the narrowest: one that converts implicitly to every other candidate
+///    (else the first candidate);
+/// 2. among the candidates of its domain, a standard type;
+/// 3. then the first by qualified name.
+///
+/// So the order of `types` does not matter between types of one domain.
 pub fn common_primitive(types: &[&PrimitiveType]) -> Option<PrimitiveType> {
     let holds_all = |to: &PrimitiveType| types.iter().all(|from| implicitly(from, to));
     let candidates: Vec<&PrimitiveType> = types

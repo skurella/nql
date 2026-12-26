@@ -3,15 +3,17 @@
 //! made with (`ScalarAggregateFunction`, `CountFunction`, `SingleFunction` of
 //! `declarations.py`).
 
+use std::cmp::Ordering;
 use std::sync::Arc;
 
 use crate::plan::catalog::TypeCatalog;
 use crate::plan::derive::is_reference;
 use crate::plan::functions::{
-    check_signatures, choose_signature, Aggregate, AggregateKernel, AggregateSignature, Fold,
-    NoSignature, Signature,
+    check_signatures, choose_signature, is_opaque, no_order, Aggregate, AggregateKernel,
+    AggregateSignature, Fold, NoSignature, Signature,
 };
 use crate::types::element::PrimitiveType;
+use crate::types::order::compare_present;
 use crate::types::ty::{element_kind, element_of, list_depth, NqlType};
 use crate::types::value::Value;
 
@@ -107,7 +109,9 @@ impl Aggregate for ScalarAggregate {
                     let (result, fold) = derive.and_then(|derive| derive(p))?;
                     Some((p.clone(), result, fold))
                 });
+                let orders = matches!(&*self.name, "min" | "max");
                 derived.ok_or_else(|| match primitive {
+                    Some(p) if orders && is_opaque(p) => no_order(p),
                     Some(p) if !reference => {
                         format!("aggregate '{}' takes no {}", self.name, p.qualified_name())
                     }
@@ -258,8 +262,20 @@ pub fn sum_float(values: &[Value]) -> KernelResult {
     Ok(Value::Float(total))
 }
 
-/// Python's `min`: the first of equal elements; a later element replaces the
-/// current one only when it is less, so NaN follows the order of the list.
+/// The first of the least (`wanted` `Less`) or greatest floats, in the one
+/// order of values: NaN is after every other float.
+fn extreme(values: &[Value], wanted: Ordering) -> Value {
+    let found = values.iter().reduce(|current, value| {
+        if compare_present(value, current) == wanted {
+            value
+        } else {
+            current
+        }
+    });
+    found.cloned().unwrap_or(Value::Null)
+}
+
+/// The first of equal elements.
 pub fn min_int(values: &[Value]) -> KernelResult {
     Ok(int_elements(values)
         .reduce(|current, n| if n < current { n } else { current })
@@ -267,9 +283,7 @@ pub fn min_int(values: &[Value]) -> KernelResult {
 }
 
 pub fn min_float(values: &[Value]) -> KernelResult {
-    Ok(float_elements(values)
-        .reduce(|current, x| if x < current { x } else { current })
-        .map_or(Value::Null, Value::Float))
+    Ok(extreme(values, Ordering::Less))
 }
 
 pub fn max_int(values: &[Value]) -> KernelResult {
@@ -279,9 +293,7 @@ pub fn max_int(values: &[Value]) -> KernelResult {
 }
 
 pub fn max_float(values: &[Value]) -> KernelResult {
-    Ok(float_elements(values)
-        .reduce(|current, x| if x > current { x } else { current })
-        .map_or(Value::Null, Value::Float))
+    Ok(extreme(values, Ordering::Greater))
 }
 
 /// The sum from `0.0`, left to right, divided by the count.
