@@ -9,6 +9,7 @@ ctrlc = "3"
 indexmap = { version = "2.15.0", features = ["serde"] }
 nql = { path = "../nql" }
 nql-arrow = { path = "../nql-arrow" }
+nql-changes = { path = "../nql-changes" }
 nql-csv = { path = "../nql-csv" }
 nql-git = { path = "../nql-git" }
 nql-json = { path = "../nql-json" }

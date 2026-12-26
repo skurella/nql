@@ -14,6 +14,8 @@ use nql::types::syntax::type_syntax;
 use nql::types::ty::NqlType;
 use nql::types::value::{Object, Value};
 
+pub mod raw;
+
 /// Deeper than this is refused: parsing, and every walk of a value, recurses.
 pub(crate) const MAX_DEPTH: u32 = 512;
 

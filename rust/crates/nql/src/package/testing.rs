@@ -1,5 +1,10 @@
 //! Helpers for a package's own tests: reading a source, following a link and
-//! checking that what a reader gives has the type it says.
+//! checking that what a reader gives has the type it says; and [`Tables`],
+//! tables in memory that change.
+
+mod table;
+
+pub use table::Tables;
 
 use super::{Request, Result, Run, Source};
 use crate::types::domain::{holds, Domain};

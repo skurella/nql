@@ -6,12 +6,18 @@
 //! some keys, it gives the rows of each. A source is read with one empty key; a
 //! link ([`Record::link`]) with the values of some fields of its row.
 //!
+//! A source that changes says so ([`Reader::feed`]), and a package that can
+//! keep a value current gives a [`Replica`] ([`Package::keep`]).
+//!
 //! `rust/PACKAGES_PLAN.md` explains the design.
 
 mod atomic;
 mod batch;
+mod feed;
+mod lines;
 mod options;
 mod record;
+mod replica;
 mod request;
 pub mod testing;
 
@@ -22,10 +28,14 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+pub use crate::change::{Change, Held, Key as Id};
 pub use atomic::AtomicFile;
 pub use batch::{Batch, Batches, BATCH_ROWS};
+pub use feed::{Commit, Commits, Feed, Log, Names, RowChange, TableChange, Wanted};
+pub use lines::{Lines, Unpack};
 pub use options::{expand_environment, Options};
 pub use record::{field, list, optional, primitive, record, LinkDef, Links, Record};
+pub use replica::{Positions, Replica, Rewritten, Shape};
 pub use request::{Accept, Aggregation, Direction, Limit, Request, RowExpr};
 
 use crate::types::element::PrimitiveType;
@@ -35,9 +45,10 @@ use crate::types::value::Value;
 /// What a package author needs in scope.
 pub mod prelude {
     pub use super::{
-        field, list, optional, primitive, record, Accept, AtomicFile, Batch, Batches, Context,
-        Direction, Key, Limit, Manifest, OptionDoc, Options, Package, PackageError, Reader, Record,
-        Request, Result, RowExpr, Run, Source, Writer, Written,
+        field, list, optional, primitive, record, Accept, AtomicFile, Batch, Batches, Change,
+        Commit, Commits, Context, Direction, Feed, Held, Id, Key, Limit, Log, Manifest, Names,
+        OptionDoc, Options, Package, PackageError, Positions, Reader, Record, Replica, Request,
+        Result, RowChange, RowExpr, Run, Shape, Source, TableChange, Wanted, Writer, Written,
     };
     pub use crate::types::domain::{Domain, Storage};
     pub use crate::types::element::{FieldDef, Kind, PrimitiveType, StructType};
@@ -202,6 +213,14 @@ pub trait Package: Send + Sync {
             self.manifest().name
         )))
     }
+
+    /// Somewhere a value is kept current.
+    fn keep(&self, _options: Options) -> Result<Box<dyn Replica>> {
+        Err(PackageError(format!(
+            "package '{}' does not keep values current",
+            self.manifest().name
+        )))
+    }
 }
 
 /// A typed value, read when a query needs it: a list of rows where `ty` is a
@@ -259,6 +278,11 @@ pub trait Reader: Send + Sync {
 
     /// What a read does, in one line of the plan: the SQL, the file's path.
     fn describe(&self, request: &Request) -> String;
+
+    /// Where the changes of its rows come from; None: they are read once.
+    fn feed(&self) -> Option<Feed> {
+        None
+    }
 
     /// The value itself where it is already in memory (`Source::value`).
     fn constant(&self) -> Option<&Value> {

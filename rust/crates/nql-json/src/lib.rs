@@ -1,5 +1,6 @@
 //! JSON and NDJSON, in and out.
 
+mod feed;
 mod infer;
 mod input;
 mod parse;
@@ -12,7 +13,8 @@ use nql::package::prelude::*;
 use nql::package::Result;
 use serde::Deserialize;
 
-pub use write::{to_json, Style};
+pub use parse::raw;
+pub use write::{to_json, write_base64, write_string, Style};
 
 pub fn package() -> Json {
     Json

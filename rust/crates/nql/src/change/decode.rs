@@ -215,6 +215,136 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// Whether `bytes` are components one after another, which `Reader` can read:
+/// it panics on what is not, so this reads them and says whether it did.
+pub(super) fn is_key(bytes: &[u8]) -> bool {
+    let mut at = 0;
+    while at < bytes.len() {
+        let flip = match bytes[at] {
+            NULL => 0,
+            byte if byte == !NULL || byte >= 0x80 => 0xFF,
+            _ => 0,
+        };
+        let mut check = Check {
+            bytes,
+            at: &mut at,
+            flip,
+        };
+        if check.component(0).is_none() {
+            return false;
+        }
+    }
+    true
+}
+
+/// A walk of one component that stops, rather than panics, at a wrong byte.
+struct Check<'a, 'p> {
+    bytes: &'a [u8],
+    at: &'p mut usize,
+    flip: u8,
+}
+
+impl Check<'_, '_> {
+    fn byte(&mut self) -> Option<u8> {
+        let byte = self.bytes.get(*self.at)? ^ self.flip;
+        *self.at += 1;
+        Some(byte)
+    }
+
+    fn skip(&mut self, n: usize) -> Option<()> {
+        (0..n).try_for_each(|_| self.byte().map(drop))
+    }
+
+    fn component(&mut self, depth: u32) -> Option<()> {
+        let tag = self.byte()?;
+        self.value(tag, depth)
+    }
+
+    fn value(&mut self, tag: u8, depth: u32) -> Option<()> {
+        if depth > 600 {
+            return None;
+        }
+        match tag {
+            NULL | FALSE | TRUE | ZERO | NAN => Some(()),
+            NEGATIVE | POSITIVE => {
+                let outer = self.flip;
+                if tag == NEGATIVE {
+                    self.flip = !outer;
+                }
+                let length = self.byte()?;
+                if length != INFINITE {
+                    self.skip(usize::from(length))?;
+                    loop {
+                        match self.byte()? {
+                            END => break,
+                            pair if pair > 100 => return None,
+                            _ => {}
+                        }
+                    }
+                }
+                self.flip = outer;
+                Some(())
+            }
+            TEXT | ERROR => std::str::from_utf8(&self.escaped()?).ok().map(drop),
+            BYTES => self.escaped().map(drop),
+            DATE => self.skip(4),
+            TIMESTAMP => self.skip(12),
+            STRUCT | LIST => loop {
+                match self.byte()? {
+                    END => break Some(()),
+                    tag => self.value(tag, depth + 1)?,
+                }
+            },
+            OBJECT => loop {
+                match self.byte()? {
+                    END => break Some(()),
+                    TEXT => {
+                        std::str::from_utf8(&self.escaped()?).ok()?;
+                        self.component(depth + 1)?;
+                    }
+                    _ => break None,
+                }
+            },
+            TYPE => {
+                self.escaped()?;
+                self.structure(depth)
+            }
+            _ => None,
+        }
+    }
+
+    fn structure(&mut self, depth: u32) -> Option<()> {
+        if depth > 600 {
+            return None;
+        }
+        self.byte()?;
+        match self.byte()? {
+            1 => std::str::from_utf8(&self.escaped()?).ok().map(drop),
+            2 => self.structure(depth + 1),
+            _ => loop {
+                if self.byte()? == END {
+                    break Some(());
+                }
+                std::str::from_utf8(&self.escaped()?).ok()?;
+                self.structure(depth + 1)?;
+            },
+        }
+    }
+
+    fn escaped(&mut self) -> Option<Vec<u8>> {
+        let mut out = Vec::new();
+        loop {
+            match self.byte()? {
+                0 => match self.byte()? {
+                    0xFF => out.push(0),
+                    _ => return Some(out),
+                },
+                byte => out.push(byte),
+            }
+        }
+    }
+}
+
 /// The decimal digits of an integer of big-endian bytes.
 fn decimal_digits(mut bytes: Vec<u8>) -> String {
     let mut digits = Vec::new();

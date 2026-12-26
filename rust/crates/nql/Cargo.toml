@@ -9,6 +9,8 @@ default = ["exec", "std", "tooling"]
 # dependents that name it.
 exec = ["std"]
 std = ["dep:regex"]
+# What other crates' tests use: random values and changes.
+testing = []
 tooling = ["serde_json/preserve_order"]
 
 [dependencies]
