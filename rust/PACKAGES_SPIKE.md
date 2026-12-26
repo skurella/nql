@@ -228,10 +228,10 @@ build, on a loaded 4-core machine, so ranges:
 
 | Query | NQL in memory | NQL with DataFusion | DataFusion alone | duckdb alone |
 | --- | --- | --- | --- | --- |
-| `sum` | 1.4–1.7 s | 27–35 ms | 10–20 ms | 17–26 ms |
-| a filtered `count` | 2.6–3.1 s | 20–30 ms | 11–31 ms | 27–45 ms |
+| `sum` | 1.4–1.7 s | 10–35 ms | 10–20 ms | 17–26 ms |
+| a filtered `count` | 2.6–3.1 s | 10–30 ms | 11–31 ms | 27–45 ms |
 | two filtered columns, 45k rows | 2.3–2.9 s | 120–305 ms | 69–190 ms | 127–160 ms |
-| top 10, asked of the reader directly | 14–21 s | 134–185 ms | 62–222 ms | 107–139 ms |
+| top 10 | 14–21 s | 92 ms (one run) | 62–222 ms | 107–139 ms |
 | `group` with aggregates, written by hand as one subplan | 5.5–6.5 s | 133–228 ms | | |
 
 616 generated and hand-written queries equal the in-memory results. Getting there took work that a
