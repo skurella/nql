@@ -226,11 +226,7 @@ impl<'a> RowBatches<'a> {
     }
 
     /// Puts one batch through the streamed nodes.
-    fn evaluate(
-        &self,
-        streaming: &mut Streaming,
-        rows: Vec<Value>,
-    ) -> Result<(), ExecutionError> {
+    fn evaluate(&self, streaming: &mut Streaming, rows: Vec<Value>) -> Result<(), ExecutionError> {
         let batch = Value::List(rows);
         for &id in &streaming.analysis.streamed {
             if streaming.analysis.drivers.contains(&id) {

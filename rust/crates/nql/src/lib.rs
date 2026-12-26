@@ -10,9 +10,9 @@ pub mod syntax;
 pub mod types;
 
 #[cfg(feature = "std")]
+pub mod session;
+#[cfg(feature = "std")]
 #[path = "std/mod.rs"]
 pub mod stdlib;
-#[cfg(feature = "std")]
-pub mod session;
 #[cfg(feature = "tooling")]
 pub mod tooling;

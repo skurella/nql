@@ -12,7 +12,13 @@ use crate::types::ty::cardinality_of;
 use crate::types::value::{TypeKind, TypeValue};
 
 fn scan(plan: &mut Plan, ty: NqlType) -> NodeId {
-    plan.add(NodeKind::Scan { key: "x".into() }, ty)
+    plan.add(
+        NodeKind::Scan {
+            key: "x".into(),
+            request: Default::default(),
+        },
+        ty,
+    )
 }
 
 /// A plan with one scan of each type.

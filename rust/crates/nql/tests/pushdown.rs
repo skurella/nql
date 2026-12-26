@@ -22,8 +22,14 @@ const CORPUS: &str = include_str!("../../../corpus/corpus.json");
 const EXTRA: &[(&str, &str)] = &[
     ("university", "students[cohort > 2023]"),
     ("university", "students[cohort > 2023].{name}"),
-    ("university", "students[cohort = 2023 and name != \"Alice\"].name"),
-    ("university", "students[not (cohort < 2024) or name = \"Alice\"].name"),
+    (
+        "university",
+        "students[cohort = 2023 and name != \"Alice\"].name",
+    ),
+    (
+        "university",
+        "students[not (cohort < 2024) or name = \"Alice\"].name",
+    ),
     ("university", "students[cohort > 2023][name != \"x\"].name"),
     ("university", "students[cohort > 9999].name"),
     ("university", "students[cohort + 1 > 2023].name"),
@@ -35,23 +41,47 @@ const EXTRA: &[(&str, &str)] = &[
     ("university", "min(results.grade)"),
     ("university", "max(results[grade < 0].grade)"),
     ("university", "avg(results.grade)"),
-    ("university", "{n: count(results), s: sum(results.grade), c: students.cohort}"),
-    ("university", "results.{student_name, passed: grade >= grading.pass_mark}"),
-    ("university", "results[grade >= grading.pass_mark].student_name"),
-    ("university", "students.{name, n: count(results[student_name = name])}"),
+    (
+        "university",
+        "{n: count(results), s: sum(results.grade), c: students.cohort}",
+    ),
+    (
+        "university",
+        "results.{student_name, passed: grade >= grading.pass_mark}",
+    ),
+    (
+        "university",
+        "results[grade >= grading.pass_mark].student_name",
+    ),
+    (
+        "university",
+        "students.{name, n: count(results[student_name = name])}",
+    ),
     ("university", "students.{name, n: count(students)}"),
-    ("university", "courses.{title, n: count(lectures), w: sum(lectures.week)}"),
+    (
+        "university",
+        "courses.{title, n: count(lectures), w: sum(lectures.week)}",
+    ),
     ("university", "courses.lectures[week > 1].title"),
     ("university", "flatten(courses.lectures.title)"),
     ("university", "count(flatten(courses.lectures))"),
-    ("university", "group(results, by: {course_title}).{course_title, top: max(value.grade)}"),
+    (
+        "university",
+        "group(results, by: {course_title}).{course_title, top: max(value.grade)}",
+    ),
     ("university", "results.{student_name} | count(it)"),
-    ("university", "students.{name, c: cohort, both: [cohort, cohort + 1]}"),
+    (
+        "university",
+        "students.{name, c: cohort, both: [cohort, cohort + 1]}",
+    ),
     ("university", "students.name[it != \"Alice\"]"),
     ("sample", "customers[country = \"UK\"].name"),
     ("sample", "customers[has_value(phone)].name"),
     ("sample", "customers.{name, n: count(orders)}"),
-    ("sample", "customers.{name, o: orders[status != \"x\"].{status}}"),
+    (
+        "sample",
+        "customers.{name, o: orders[status != \"x\"].{status}}",
+    ),
     ("sample", "count(customers[id > 1])"),
     ("sample", "sum(flatten(customers.orders.items).quantity)"),
     ("casts", "rows[mark > 1].name"),
@@ -71,9 +101,9 @@ fn corpus_queries() -> Vec<(String, String)> {
             queries.push((catalog.to_string(), query.as_str().unwrap().to_string()));
         }
     }
-    for equivalence in corpus["equivalences"].as_object().unwrap().values() {
-        let catalog = equivalence["catalog"].as_str().unwrap();
-        for query in equivalence["pairs"]
+    for (name, pairs) in corpus["equivalences"].as_object().unwrap() {
+        let catalog = corpus["equivalence_catalogs"][name].as_str().unwrap();
+        for query in pairs
             .as_array()
             .unwrap()
             .iter()

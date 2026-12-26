@@ -108,7 +108,9 @@ impl Session {
         let by_extension = || {
             manifests.iter().find(|m| {
                 extension.is_some_and(|e| {
-                    m.extensions.iter().any(|other| other.eq_ignore_ascii_case(e))
+                    m.extensions
+                        .iter()
+                        .any(|other| other.eq_ignore_ascii_case(e))
                 })
             })
         };

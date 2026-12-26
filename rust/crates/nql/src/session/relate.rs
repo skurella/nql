@@ -4,9 +4,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::error::{session_error, Error};
-use crate::package::{
-    optional, Batch, Batches, Key, LinkDef, Links, Reader, Request, Run, Source,
-};
+use crate::package::{optional, Batch, Batches, Key, LinkDef, Links, Reader, Request, Run, Source};
 use crate::plan::catalog::SchemaCatalog;
 use crate::types::cardinality::Alignment;
 use crate::types::element::{Kind, StructType};
@@ -121,7 +119,12 @@ struct FieldReader {
 }
 
 impl Reader for FieldReader {
-    fn read(&self, _keys: &[Key], _request: &Request, run: &Run) -> crate::package::Result<Batches> {
+    fn read(
+        &self,
+        _keys: &[Key],
+        _request: &Request,
+        run: &Run,
+    ) -> crate::package::Result<Batches> {
         let rows = self
             .source
             .reader

@@ -5,9 +5,7 @@ use std::sync::Arc;
 
 use super::{apply_per_row, frozen, Executor, Frozen};
 use crate::error::ExecutionError;
-use crate::package::{
-    Accept, Aggregation, Key, LinkDef, PackageError, Reader, Request, Source,
-};
+use crate::package::{Accept, Aggregation, Key, LinkDef, PackageError, Reader, Request, Source};
 use crate::types::decimal::Decimal;
 use crate::types::domain::Domain;
 use crate::types::element::Kind;
@@ -37,16 +35,16 @@ fn failed(error: PackageError) -> ExecutionError {
 impl Executor<'_> {
     /// The value of a scan: the source's rows as its type says, or what
     /// `request` asks of them.
-    pub(super) fn scan(
-        &self,
-        source: &Source,
-        request: &Request,
-    ) -> Result<Value, ExecutionError> {
+    pub(super) fn scan(&self, source: &Source, request: &Request) -> Result<Value, ExecutionError> {
         if request.is_empty() {
             return self.read_whole(source);
         }
         let rows = self.read_rows(&source.reader, &[Vec::new()], request)?;
-        assemble(&source.ty, request, rows.into_iter().next().unwrap_or_default())
+        assemble(
+            &source.ty,
+            request,
+            rows.into_iter().next().unwrap_or_default(),
+        )
     }
 
     /// The source's whole value, read once per run.
@@ -166,12 +164,15 @@ impl Executor<'_> {
                 }
             })
             .collect();
-        Ok(apply_per_row(depth, &[&numbered], false, &mut |row| {
-            match row[0] {
+        Ok(apply_per_row(
+            depth,
+            &[&numbered],
+            false,
+            &mut |row| match row[0] {
                 Value::Int(number) => values[*number as usize].clone(),
                 other => other.clone(),
-            }
-        }))
+            },
+        ))
     }
 
     /// The rows of each key of `link`: asked of its reader, or, for a

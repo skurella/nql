@@ -142,7 +142,13 @@ impl Rows {
             values
                 .iter()
                 .cloned()
-                .reduce(|a, b| if compare(&b, &a) == Some(better) { b } else { a })
+                .reduce(|a, b| {
+                    if compare(&b, &a) == Some(better) {
+                        b
+                    } else {
+                        a
+                    }
+                })
                 .expect("rows")
         };
         match &*aggregation.function {
@@ -237,7 +243,7 @@ impl Reader for Rows {
             parts.push(format!("where {condition}"));
         }
         for aggregation in request.aggregate.iter().flatten() {
-            parts.push(format!("{}", aggregation.name));
+            parts.push(aggregation.name.clone());
         }
         if let Some(fields) = &request.fields {
             parts.push(format!("fields {}", fields.join(", ")));

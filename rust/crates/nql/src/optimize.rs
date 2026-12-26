@@ -85,7 +85,12 @@ impl Read {
         let (reader, by, request, ty) = match plan.kind(id) {
             NodeKind::Scan { key, request } => {
                 let source = catalog.get_source(key)?;
-                (source.reader.clone(), Vec::new(), request, source.ty.clone())
+                (
+                    source.reader.clone(),
+                    Vec::new(),
+                    request,
+                    source.ty.clone(),
+                )
             }
             NodeKind::Link { link, request, .. } => (
                 link.reader.clone(),
@@ -339,7 +344,10 @@ fn push_aggregate(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog, id: No
                 return;
             };
             chain.push(*producer);
-            (*producer, Some(RowExpr::Field(field_name.clone(), field_ty)))
+            (
+                *producer,
+                Some(RowExpr::Field(field_name.clone(), field_ty)),
+            )
         }
         _ if function == "count" => (operand, None),
         _ => return,
@@ -410,7 +418,9 @@ fn push_fields(plan: &mut Plan, root: NodeId, catalog: &SchemaCatalog) {
         let Some(key) = shared(plan, *id) else {
             continue;
         };
-        let union = by_source.entry(key).or_insert_with(|| Some(BTreeSet::new()));
+        let union = by_source
+            .entry(key)
+            .or_insert_with(|| Some(BTreeSet::new()));
         match (union.as_mut(), fields) {
             (Some(union), Some(fields)) => union.extend(fields.iter().cloned()),
             _ => *union = None,

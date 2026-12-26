@@ -185,7 +185,11 @@ fn links_read_the_same_whatever_the_reader_takes() {
                 session = session.without_pushdown();
             }
             for (query, expected) in queries {
-                assert_eq!(result(&session, query), expected, "{query} {mode:?} {pushdown}");
+                assert_eq!(
+                    result(&session, query),
+                    expected,
+                    "{query} {mode:?} {pushdown}"
+                );
             }
         }
     }
@@ -195,9 +199,7 @@ fn links_read_the_same_whatever_the_reader_takes() {
 fn a_link_reads_each_key_once_in_one_call_and_nothing_for_no_keys() {
     let log = Log::default();
     let session = shop(Mode::Honest, &log);
-    let prepared = session
-        .prepare("orders[id < 14].customer.name")
-        .unwrap();
+    let prepared = session.prepare("orders[id < 14].customer.name").unwrap();
     assert!(prepared.run().is_err());
     let reads = log.reads();
     let customers: Vec<usize> = reads
@@ -210,7 +212,11 @@ fn a_link_reads_each_key_once_in_one_call_and_nothing_for_no_keys() {
     let log = Log::default();
     let session = shop(Mode::Honest, &log);
     result(&session, "customers[id > 100].orders.total");
-    assert!(log.reads().iter().all(|r| r.0 == "customers"), "{:?}", log.reads());
+    assert!(
+        log.reads().iter().all(|r| r.0 == "customers"),
+        "{:?}",
+        log.reads()
+    );
 
     // A reader that takes no keys is read whole, once per run, and paired.
     let log = Log::default();
@@ -221,7 +227,10 @@ fn a_link_reads_each_key_once_in_one_call_and_nothing_for_no_keys() {
     prepared.run().unwrap();
     let mut names: Vec<(String, usize)> = log.reads().into_iter().map(|r| (r.0, r.1)).collect();
     names.sort();
-    assert_eq!(names, [("customers".to_string(), 1), ("orders".to_string(), 1)]);
+    assert_eq!(
+        names,
+        [("customers".to_string(), 1), ("orders".to_string(), 1)]
+    );
 }
 
 #[test]
@@ -232,8 +241,14 @@ fn the_plan_shows_what_each_read_is_asked() {
         .prepare("customers[id > 1].{name, spent: sum(orders.total)}")
         .unwrap()
         .explain();
-    assert!(plan.contains("scan \"customers\" [customers where (id > 1)]"), "{plan}");
-    assert!(plan.contains("\"orders\" [orders by customer_id sum]"), "{plan}");
+    assert!(
+        plan.contains("scan \"customers\" [customers where (id > 1)]"),
+        "{plan}"
+    );
+    assert!(
+        plan.contains("\"orders\" [orders by customer_id sum]"),
+        "{plan}"
+    );
     // Without a request, a read prints as before.
     let plan = shop(Mode::Nothing, &log)
         .prepare("customers.orders.total")
@@ -259,7 +274,13 @@ fn computed_links_nest_on_one_struct() {
         "commits",
         list(commit.ty()),
         &[],
-        Rows::new("commits", &list(commit.ty()), rows, Mode::Nothing, &Log::default()),
+        Rows::new(
+            "commits",
+            &list(commit.ty()),
+            rows,
+            Mode::Nothing,
+            &Log::default(),
+        ),
     );
     let mut session = Session::new();
     session.bind("repo", Source::value(repo.ty(), row(vec![])));
@@ -275,8 +296,10 @@ fn computed_links_nest_on_one_struct() {
     session.bind_input(Source::value(repo.ty(), row(vec![])));
     assert_eq!(result(&session, "commits.sha"), "[4, 3]");
     assert_eq!(result(&session, "count(it.commits)"), "2");
-    assert_eq!(result(&session, "commits.{sha, n: count(commits)}"), 
-        r#"[{"n": 2, "sha": 4}, {"n": 2, "sha": 3}]"#);
+    assert_eq!(
+        result(&session, "commits.{sha, n: count(commits)}"),
+        r#"[{"n": 2, "sha": 4}, {"n": 2, "sha": 3}]"#
+    );
 }
 
 #[test]
@@ -298,7 +321,10 @@ fn named_queries_are_names() {
     session.define("big_ids", "big.id").unwrap();
     assert_eq!(result(&session, "big_ids"), "[11, 12]");
     // One node per query, however often it is named.
-    let plan = session.prepare("{a: big.id, b: big.total}").unwrap().explain();
+    let plan = session
+        .prepare("{a: big.id, b: big.total}")
+        .unwrap()
+        .explain();
     assert_eq!(plan.matches("where").count(), 1, "{plan}");
     session.define("one", "1 + 1").unwrap();
     assert_eq!(result(&session, "[one, one]"), "[2, 2]");
@@ -310,11 +336,17 @@ fn named_queries_are_names() {
     session.define("b", "a.{id}").unwrap();
     let error = session.prepare("count(a)").err().unwrap();
     assert_eq!(error.kind, ErrorKind::Annotation);
-    assert!(error.message.ends_with("the query 'a' refers to itself"), "{error}");
+    assert!(
+        error.message.ends_with("the query 'a' refers to itself"),
+        "{error}"
+    );
     session.define("wrong", "orders.nothing").unwrap();
     let error = session.prepare("count(wrong)").err().unwrap();
     assert_eq!(error.message, "in query 'wrong': no field 'nothing'");
-    assert_eq!(error.report(), "in query 'wrong': no field 'nothing'\n\n1 | count(wrong)\n  |       ^^^^^");
+    assert_eq!(
+        error.report(),
+        "in query 'wrong': no field 'nothing'\n\n1 | count(wrong)\n  |       ^^^^^"
+    );
     assert_eq!(
         session.define("x", "(").err().map(|e| e.kind),
         Some(ErrorKind::Parse)
@@ -364,13 +396,22 @@ fn packages_name_types_and_open_locations() {
     assert_eq!(result(&session, "x"), "7");
     session.bind("y", Source::value(primitive(&Pg::int4()), Int(3)));
     assert_eq!(result(&session, "y::(postgres.int4)"), "3");
-    assert_eq!(result(&session, "{t: postgres.int4}"), r#"{"t": "postgres.int4"}"#);
+    assert_eq!(
+        result(&session, "{t: postgres.int4}"),
+        r#"{"t": "postgres.int4"}"#
+    );
     session.name_type("small", Pg::int4());
     assert_eq!(result(&session, "{t: small}"), r#"{"t": "postgres.int4"}"#);
     let error = session.prepare("postgres.int9").err().unwrap();
     assert_eq!(error.message, "no type 'int9' in package 'postgres'");
     // A source of the package's name wins.
-    session.bind("postgres", Source::value(record("p", vec![field("int4", int())]).ty(), row(vec![Int(1)])));
+    session.bind(
+        "postgres",
+        Source::value(
+            record("p", vec![field("int4", int())]).ty(),
+            row(vec![Int(1)]),
+        ),
+    );
     assert_eq!(result(&session, "postgres.int4"), "1");
     let ty = session
         .parse_type("list(struct(a: postgres.int4?, b: small))?")
@@ -408,7 +449,13 @@ fn the_schema_names_each_record_once() {
         "orders",
         list(order.ty()),
         &[],
-        Rows::new("orders", &list(order.ty()), vec![], Mode::Nothing, &Log::default()),
+        Rows::new(
+            "orders",
+            &list(order.ty()),
+            vec![],
+            Mode::Nothing,
+            &Log::default(),
+        ),
     );
     let mut session = Session::new();
     session.bind("shop", Source::value(shop.ty(), row(vec![])));
@@ -490,7 +537,10 @@ fn a_streamable_plan_holds_one_batch_at_a_time() {
         ("max(numbers[n > 5000].n)", "null"),
         ("sum(numbers[n > 5000].n)", "0"),
     ] {
-        assert!(session.prepare(query).unwrap().batches().streams(), "{query}");
+        assert!(
+            session.prepare(query).unwrap().batches().streams(),
+            "{query}"
+        );
         assert_eq!(result(&session, query), expected, "{query}");
     }
     // An error part way stops the writer.
