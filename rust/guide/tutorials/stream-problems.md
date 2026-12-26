@@ -51,7 +51,8 @@ $ nq 'sessions[user = "ann"]' --config streaming/sessions/nq.yaml -t ndjson
 clicks: set aside 1 row late
 ```
 
-A late click can join two sessions into one, so a followed view changes rows it has given.
+A late click can join two sessions into one, so a followed view changes rows it has given. A
+group by user alone is never closed, so this view cannot be `final: true` yet.
 
 ## Account takeover
 
@@ -87,7 +88,35 @@ keeps    grows with the input  a running total
          grows with the input  one value, for s
          grows with the input  the rows matched by key
          grows with the input  the rows matched by key, for logins
+final    when the watermarks pass `ts` of its row of logins
+         with --final, what is kept for a row goes when it is given
+         a row of logins looks at logins before `ts`
+kept     a row of logins until no row that looks at it is open: 10m after its ts
+         a row of logins looks at logins before `ts`
+kept     every row of logins: nothing bounds its ts from below, so a later row may look at it
 follows  logins as rows are appended; its rows are kept
 ```
 
 Here that is every login, though no filter looks back further than ten minutes.
+
+## Each answer once
+
+`final: true` on a view, or `--final`, gives each row once, when
+[nothing that can still come would change it](../docs/event-time.md#final-rows), and then drops
+what it needed. A window is final when the watermark passes its end; a row matched against
+another source, when the watermarks pass the latest time a match can have.
+
+```console
+$ nq explain --follow --final per_window --config streaming/clicks-per-window/nq.yaml
+gives    rows that come, change and go
+keeps    grows with the number of `{user, start: truncate(ts, "5 minutes")}`  a running total, for count(value)
+         grows with the number of `{user, start: truncate(ts, "5 minutes")}`  a running total, for sum(value.price)
+         grows with the number of `{user, start: truncate(ts, "5 minutes")}`  the groups' keys, for group(clicks, by: {user, start: truncate(ts, "5 minutes")})
+final    when the watermarks pass the end of its window, `truncate(ts, "5 minutes")`
+         with --final, what is kept for a row goes when it is given
+follows  clicks as rows are appended; no rows are kept
+```
+
+All but sessions and customer documents can be final. For account takeover, the count's own filter has to
+say how far back it looks, `ts >= add(s.ts, "-10 minutes") and ts >= since`: `since` is not
+read as a bound, and without one every login is kept.

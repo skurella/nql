@@ -277,11 +277,16 @@ pub fn keep(
         reader,
     } = keeper;
 
+    if rebuild {
+        replica.rebuild();
+    }
+
     // A query that reads nothing that changes is written once.
     if !prepared.can_change() {
         let value = Held::new(prepared.run_in(run.clone())?, prepared.ty());
         let shape = Shape {
             ty: prepared.ty().clone(),
+            // A value read once names its rows by nothing of theirs.
             key: None,
             grows: false,
         };

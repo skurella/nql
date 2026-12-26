@@ -27,16 +27,16 @@ $ head -9 app.ndjson | tail -1 >> live.ndjson
 $ nq run --once --config changes.yaml
 levels: 3 rows, up to date
 levels: wrote 1 message to out/levels.changes
-$ sed -E 's/"stream":"[^"]*"/"stream":"…"/g; s/,"#":"[^"]*"//; s/,"tail":-?[0-9]+//' out/levels.changes
+$ sed -E 's/"stream":"[^"]*"/"stream":"…"/g; s/,"#":"[^"]*"//' out/levels.changes
 {"nql":1,"stream":"…","type":"list(struct(level: text, n: int))"}
-{"n":0,"at":{"log":{"byte":396}},"set":{"rows":[[["info"],{"level":"info","n":2},0],[["error"],{"level":"error","n":1},101]]}}
+{"n":0,"at":{"log":"396:5a4a67e6"},"set":{"rows":[[["info"],{"level":"info","n":2},0],[["error"],{"level":"error","n":1},101]]}}
 {"nql":1,"stream":"…","type":"list(struct(level: text, n: int))","after":{"stream":"…","n":0}}
-{"n":1,"at":{"log":{"byte":955}},"change":{"each":[[["info"],{"in":{"n":{"set":7}}}]]}}
+{"n":1,"at":{"log":"955:eecd3d1d"},"change":{"each":[[["info"],{"in":{"n":{"set":7}}}]]}}
 {"nql":1,"stream":"…","type":"list(struct(level: text, n: int))","after":{"stream":"…","n":1}}
-{"n":2,"at":{"log":{"byte":1075}},"change":{"each":[[["warn"],{"add":{"level":"warn","n":1}},955]]}}
+{"n":2,"at":{"log":"1075:ad820894"},"change":{"each":[[["warn"],{"add":{"level":"warn","n":1}},955]]}}
 ```
 
-The names of the runs and two more internal fields are cut out above.
+The names of the runs and one more internal field are cut out above.
 
 - The first line of each run is a **header**: the type, a name for the run and, after the first,
   which message it goes on from.

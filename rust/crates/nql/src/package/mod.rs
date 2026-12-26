@@ -40,7 +40,7 @@ pub use facts::{Aside, Clock, Counts, Facts};
 pub use feed::{Commit, Commits, Feed, Log, Names, RowChange, TableChange, Wanted};
 pub use function::{function, FunctionBuilder};
 pub use lines::{Lines, Unpack};
-pub use options::{expand_environment, redact, Options};
+pub use options::{expand_environment, one_or_many, redact, Options};
 pub use record::{field, list, optional, primitive, record, LinkDef, Links, Record};
 pub use replica::{Positions, Replica, Rewritten, Shape};
 pub use request::{Accept, Aggregation, Direction, Limit, Part, Request, RowExpr};
