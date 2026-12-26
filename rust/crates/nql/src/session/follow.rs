@@ -149,17 +149,22 @@ impl Prepared {
             })
     }
 
-    /// Follows the query: opens the log of every source that has one. Sources
-    /// without are read once, by the first step. Cancelling `run` ends it.
-    pub fn follow(&self, run: Run) -> Result<Following, Error> {
+    /// The view that `follow` keeps current. Changes are all that is given,
+    /// so the whole result is not kept.
+    pub(super) fn view(&self) -> Result<View, Error> {
         let (plan, root) = &self.as_built;
-        // Changes are all that is given, so the whole result is not kept.
         let options = ViewOptions {
             whole: false,
             moves: None,
             every_node: false,
         };
-        let view = View::new(plan, *root, &self.catalog, options)?;
+        Ok(View::new(plan, *root, &self.catalog, options)?)
+    }
+
+    /// Follows the query: opens the log of every source that has one. Sources
+    /// without are read once, by the first step. Cancelling `run` ends it.
+    pub fn follow(&self, run: Run) -> Result<Following, Error> {
+        let view = self.view()?;
 
         // The sources that change, by their log.
         let mut sources = Vec::new();

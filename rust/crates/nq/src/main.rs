@@ -192,6 +192,10 @@ fn run(mut args: Args) -> Result<()> {
     let prepared = workspace.prepare(&query)?;
     let planned = start.elapsed();
 
+    if args.command == Command::Explain && args.follow {
+        let standing = prepared.standing()?;
+        return emit(&explain::follow(&standing, &query, color));
+    }
     if args.command == Command::Explain {
         return emit(&match args.full {
             true => prepared.explain(),

@@ -156,7 +156,6 @@ fn what_is_kept_does_not_grow_with_the_log() {
 
 #[test]
 fn what_is_given_whole_is_kept() {
-    for query in ["sort(it, by: {ms})[1:3].id"] {
-        assert!(kept(query, 600, 7) >= 600, "{query}");
-    }
+    let query = "sort(it, by: {ms})[1:3].id";
+    assert!(kept(query, 600, 7) >= 600, "{query}");
 }

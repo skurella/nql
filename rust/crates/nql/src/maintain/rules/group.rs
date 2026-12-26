@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::ordered::{changed_ids, Failures};
+use super::Keeping;
 use super::{
     entry, extend, idle, listed, navigate, rows, way, At, Forward, Look, Rule, Updated, When,
 };
@@ -218,6 +219,14 @@ fn identify(key: &Value) -> (Key, Option<Value>) {
 }
 
 impl Rule for Group {
+    fn keeping(&self) -> Option<(&'static str, Keeping)> {
+        match self.compact {
+            _ if self.idle => None,
+            true => Some(("the groups' keys", Keeping::Each(self.inputs[1]))),
+            false => Some(("every group's members", Keeping::Elements)),
+        }
+    }
+
     fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
         Some(per_row(inputs, self.depth, &|row| {
             let (input, keys) = (row[0].rows(), row[1].rows());

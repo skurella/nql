@@ -1,6 +1,8 @@
 //! `nq explain`: what each source is asked, and what is done in memory.
 
-use nql::session::{Prepared, Step};
+use nql::maintain::Gives;
+use nql::package::Names;
+use nql::session::{Grows, Prepared, Standing, Step};
 use nql::syntax::span::Span;
 use unicode_width::UnicodeWidthStr;
 
@@ -52,6 +54,83 @@ pub fn explain(prepared: &Prepared, query: &str, paint: Paint) -> String {
             }
         })
         .collect();
+    let width = lines.iter().map(|l| l.0.width()).max().unwrap_or(0);
+    let mut out = String::new();
+    for (verb, rest) in lines {
+        let pad = " ".repeat(width - verb.width());
+        let line = format!("{}{pad}  {rest}", paint.bold(verb));
+        out.push_str(line.trim_end());
+        out.push('\n');
+    }
+    out
+}
+
+/// `explain --follow`: what following gives, keeps and computes again, and
+/// what it does with each source.
+pub fn follow(standing: &Standing, query: &str, paint: Paint) -> String {
+    let gives = match standing.gives {
+        Gives::RowsCome => "rows that only come",
+        Gives::RowsChange => "rows that come, change and go",
+        Gives::Value => "one value that changes",
+    };
+    let mut lines: Vec<(&str, String)> = vec![("gives", gives.to_string())];
+
+    // The worst first.
+    let mut keeps: Vec<(u8, String, String)> = standing
+        .keeps
+        .iter()
+        .map(|keeps| {
+            let (rank, grows) = match &keeps.grows {
+                Grows::WithInput => (0, "grows with the input".to_string()),
+                Grows::WithNumberOf(of) => {
+                    let of = text(query, *of);
+                    (1, format!("grows with the number of `{of}`"))
+                }
+                Grows::Bounded(None) => (2, "bounded".to_string()),
+                Grows::Bounded(Some(1)) => (2, "bounded: one entry".to_string()),
+                Grows::Bounded(Some(n)) => (2, format!("bounded: {n} entries")),
+            };
+            let mut what = keeps.what.to_string();
+            if keeps.span.is_some() {
+                what = format!("{what}, for {}", text(query, keeps.span));
+            }
+            (rank, grows, what)
+        })
+        .collect();
+    keeps.sort();
+    if keeps.is_empty() {
+        lines.push(("keeps", "nothing".to_string()));
+    }
+    let width = keeps.iter().map(|k| k.1.width()).max().unwrap_or(0);
+    for (index, (_, grows, what)) in keeps.into_iter().enumerate() {
+        let pad = " ".repeat(width - grows.width());
+        let verb = if index == 0 { "keeps" } else { "" };
+        lines.push((verb, format!("{grows}{pad}  {what}")));
+    }
+    for (index, span) in standing.again.iter().enumerate() {
+        let verb = if index == 0 { "computes again" } else { "" };
+        lines.push((verb, text(query, Some(*span))));
+    }
+    for source in &standing.sources {
+        let rows = match source.keeps_rows {
+            true => "its rows are kept",
+            false => "no rows are kept",
+        };
+        let how = match &source.follows {
+            None => format!("{}, read once", source.name),
+            Some(names) => {
+                let by = match names {
+                    Names::Given if source.grows => "as rows are appended".to_string(),
+                    Names::Given => "by the ids its log gives".to_string(),
+                    Names::Fields(fields) => format!("by its key {}", fields.join(", ")),
+                    Names::Whole => "by whole rows".to_string(),
+                };
+                format!("{} {by}; {rows}", source.name)
+            }
+        };
+        lines.push(("follows", how));
+    }
+
     let width = lines.iter().map(|l| l.0.width()).max().unwrap_or(0);
     let mut out = String::new();
     for (verb, rest) in lines {

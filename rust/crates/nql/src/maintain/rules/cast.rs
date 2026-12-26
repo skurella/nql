@@ -3,6 +3,7 @@
 //! A cast of a list with a conversion converts element by element.
 
 use super::ordered::{changed_ids, Failures};
+use super::Keeping;
 use super::{diff, extend, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Held, Key, Step};
 use crate::exec::cast_whole;
@@ -198,6 +199,10 @@ impl Rule for ListCast {
 
     fn settle(&mut self, inputs: &[&Motion], _needed: bool) {
         self.failures.least = !inputs[0].disturbs(self.depth);
+    }
+
+    fn keeping(&self) -> Option<(&'static str, Keeping)> {
+        None
     }
 
     fn kept(&self) -> Kept {

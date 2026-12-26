@@ -15,6 +15,7 @@
 mod analysis;
 mod check;
 mod errors;
+mod explain;
 mod lookup;
 mod motion;
 mod rules;
@@ -24,5 +25,6 @@ mod walk;
 
 pub use analysis::Moves;
 pub use check::approximately;
+pub use explain::{Explained, Gives, Growth, Holds};
 pub use motion::{Inside, ListMotion, Motion};
 pub use view::{SourceChange, SourceId, SourceInfo, StepResult, View, ViewOptions};

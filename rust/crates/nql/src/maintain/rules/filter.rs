@@ -3,6 +3,7 @@
 //! kept.
 
 use super::ordered::Failures;
+use super::Keeping;
 use super::{entry, extend, rows, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, Step};
 use crate::maintain::motion::{erring, per_row, ListMotion, Motion};
@@ -80,6 +81,10 @@ impl Rule for Filter {
 
     fn settle(&mut self, inputs: &[&Motion], _needed: bool) {
         self.errors.least = !inputs.iter().any(|input| input.disturbs(self.depth));
+    }
+
+    fn keeping(&self) -> Option<(&'static str, Keeping)> {
+        None
     }
 
     fn kept(&self) -> Kept {
