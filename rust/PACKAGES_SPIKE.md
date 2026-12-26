@@ -97,3 +97,20 @@ Awkward: a type that links to itself is a reference cycle, so each `open` leaks
 its types and handles (the source should own the links); an optional list link
 cannot tell null from empty; `accept` gives one verdict for a whole request.
 libgit2's rename detection differs from git's in 4 of 400 commits, so git's was ported.
+
+**JSON, CSV, Rust.** Easy: options read into the package's own struct with
+unknown names refused; streams are iterators; `testing::read` checks every row
+against its type. Asked for, and added to the API: what the session knows
+(`Context`), a file written beside its target and renamed (`AtomicFile`), keys that hash
+(`ValueKey`), a cancelled read that is an error.
+
+**Arrow and Parquet.** The mapping by domain and storage writes any package's
+types: a `postgres.numeric(10,2)` is a `Decimal128(10,2)` with no code that knows
+both. Asked for: a verdict per part of a request; an order that a type may lack,
+as text order is wrong for durations (added: opaque types have none).
+
+**SQLite and Postgres.** Foreign keys as links needed no new API. Half the
+work is saying no: what SQL and NQL compute differently (NaN, collations, `char(n)`,
+overflow, division by zero, SQLite's typing) is refused, and a differential test
+over generated requests decides. Asked for: state that lives as long as a run (one
+snapshot for all reads of a query), and links that do not keep their target alive.
