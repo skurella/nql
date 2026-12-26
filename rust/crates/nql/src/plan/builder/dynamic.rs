@@ -194,9 +194,7 @@ impl<'a> Builder<'a> {
             }
             let value = self.visit(&argument.expr, scope)?;
             let ty = self.ty(value);
-            let is_type = element_kind(ty)
-                .as_primitive()
-                .is_some_and(|p| p.is_type());
+            let is_type = element_kind(ty).as_primitive().is_some_and(|p| p.is_type());
             if !is_type || element_of(ty).optional {
                 return Err(annotation_error(
                     format!("struct() takes types, but {} is not one", argument.name),
@@ -279,18 +277,26 @@ impl<'a> Builder<'a> {
                         continue;
                     }
                     let types = signature.parameter_types();
-                    let others_fit = positional.iter().zip(&types).enumerate().all(|(i, (e, t))| {
-                        let Some(node) = built(e) else { return false };
-                        if i == position || is_dynamic(self.ty(node)) {
-                            return true;
-                        }
-                        let element = element_kind(self.ty(node));
-                        element.is_primitive(t)
-                            || self
-                                .type_catalog
-                                .implicit_conversion(element, &Kind::Primitive((*t).clone()))
-                                .is_some()
-                    });
+                    let others_fit =
+                        positional
+                            .iter()
+                            .zip(&types)
+                            .enumerate()
+                            .all(|(i, (e, t))| {
+                                let Some(node) = built(e) else { return false };
+                                if i == position || is_dynamic(self.ty(node)) {
+                                    return true;
+                                }
+                                let element = element_kind(self.ty(node));
+                                element.is_primitive(t)
+                                    || self
+                                        .type_catalog
+                                        .implicit_conversion(
+                                            element,
+                                            &Kind::Primitive((*t).clone()),
+                                        )
+                                        .is_some()
+                            });
                     if others_fit {
                         fitting.push(types[position]);
                     }
@@ -300,7 +306,9 @@ impl<'a> Builder<'a> {
                     .find(|t| t.name() == "float")
                     .or_else(|| fitting.first())
                     .map_or("float".to_string(), |t| t.qualified_name().to_string());
-                let kind = if function.chars().all(|c| c.is_ascii_alphabetic() || c == '_')
+                let kind = if function
+                    .chars()
+                    .all(|c| c.is_ascii_alphabetic() || c == '_')
                     && !["and", "or", "not"].contains(&function)
                 {
                     "function"

@@ -63,7 +63,10 @@ pub enum DynamicNode {
 pub(crate) fn check(plan: &Plan, node: &DynamicNode, output_type: &NqlType) {
     match node {
         DynamicNode::Field { producer, .. } => {
-            assert!(is_dynamic(plan.ty(*producer)), "a dynamic field of a typed value");
+            assert!(
+                is_dynamic(plan.ty(*producer)),
+                "a dynamic field of a typed value"
+            );
             assert!(is_dynamic(output_type));
             assert_eq!(list_depth(output_type), list_depth(plan.ty(*producer)));
         }

@@ -7,8 +7,8 @@
 use std::collections::{HashMap, HashSet};
 
 use nql::plan::builder::Built;
-use nql::plan::format::{format_lqp, TypeFormatter};
 use nql::plan::dynamic::DynamicNode;
+use nql::plan::format::{format_lqp, TypeFormatter};
 use nql::plan::node::{NodeId, NodeKind, Plan};
 use nql::plan::slots::slots;
 use nql::tooling::plan_graph;

@@ -46,12 +46,9 @@ pub(super) fn eval(
         DynamicNode::Collect { input, value } => {
             let depth = depth_of(*input);
             let item_type = strip(plan.ty(*value), depth + 1);
-            apply_per_row(
-                depth,
-                &[child(*input), child(*value)],
-                false,
-                &mut |row| collect(row[0], row[1], item_type),
-            )
+            apply_per_row(depth, &[child(*input), child(*value)], false, &mut |row| {
+                collect(row[0], row[1], item_type)
+            })
         }
         DynamicNode::Cast {
             operand,
@@ -235,7 +232,11 @@ fn cast(
         let mut wanted = target.clone();
         wanted.optional = false;
         let found = shown(value, &Domain::Dynamic);
-        format!("cannot cast {found} to {}{}", cast_target_syntax(&wanted), at(path))
+        format!(
+            "cannot cast {found} to {}{}",
+            cast_target_syntax(&wanted),
+            at(path)
+        )
     };
     if let Value::Null = value {
         if target.optional {
