@@ -1,8 +1,10 @@
 //! Running a plan batch by batch, where its result comes from the rows of one
 //! source. The source's rows go a batch at a time through the nodes that act on
 //! each row by itself, slices counting them as they pass. The batches end in the
-//! result's rows, or in folds: aggregates and an index, which keep a value and
-//! not the rows, and whose results the rest of the plan then runs on once. When
+//! result's rows, or are accumulated, keeping less than the rows, and the rest
+//! of the plan then runs once on what was kept: by aggregates and an index, by a
+//! `group` whose groups are only aggregated (each group keeping its aggregates),
+//! and by a `sort` of which a bounded slice is taken (keeping those rows). When
 //! a slice or index has all it takes, no more is read. Only one batch is held at
 //! a time, besides what a link's target or another source needs. Any other plan
 //! runs whole and gives one batch.
@@ -10,15 +12,17 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use super::ops::compare_keys;
 use super::{first_error, post_order, slots, Executor};
 use crate::error::ExecutionError;
 use crate::optimize::constant_limit;
 use crate::package::{Batches, Limit, LinkDef, Reader, Request};
 use crate::plan::node::{NodeId, NodeKind, Plan};
-use crate::plan::ops::Operation;
+use crate::plan::ops::{Operation, SortKeys};
+use crate::stdlib::derived::Total;
 use crate::types::element::Kind;
 use crate::types::ty::{element_kind, list_depth};
-use crate::types::value::Value;
+use crate::types::value::{Value, ValueKey};
 
 /// The list that is read a batch at a time: a source, or a table of a source
 /// that is one struct.
@@ -105,8 +109,30 @@ impl Driver {
 enum Stage {
     /// One part per batch.
     Batch,
+    /// A sort of the batches' rows, of which a bounded slice is kept.
+    Sorted,
+    /// A `group` of the batches' rows: the node itself; its key, and reads of
+    /// it; and its rows per group and what is made of each.
+    Group,
+    Key(NodeId),
+    Grouped(NodeId),
     /// One value, once all batches are through.
     End,
+}
+
+/// A `group` of the batches' rows.
+struct Grouping {
+    node: NodeId,
+    /// The nodes evaluated per batch, on the batch's groups, in order.
+    nodes: Vec<NodeId>,
+    /// The aggregates of each group's rows.
+    aggregates: Vec<NodeId>,
+}
+
+/// A slice or index of a sort.
+struct Top {
+    sort: NodeId,
+    take: NodeId,
 }
 
 /// Which nodes a batch of the driver goes through, and what runs after.
@@ -123,6 +149,17 @@ struct Analysis {
     limits: HashMap<NodeId, Limit>,
     /// The aggregates and indexes that fold the batches.
     folds: Vec<NodeId>,
+    groups: Vec<Grouping>,
+    tops: Vec<Top>,
+}
+
+impl Analysis {
+    fn grouping(&mut self, node: NodeId) -> &mut Grouping {
+        self.groups
+            .iter_mut()
+            .find(|group| group.node == node)
+            .expect("a grouping")
+    }
 }
 
 fn analyze(executor: &Executor, plan: &Plan, root: NodeId) -> Option<Analysis> {
@@ -160,6 +197,8 @@ fn analyze_from(
         end: Vec::new(),
         limits: HashMap::new(),
         folds: Vec::new(),
+        groups: Vec::new(),
+        tops: Vec::new(),
     };
     let mut stages: HashMap<NodeId, Stage> = HashMap::new();
     for &id in nodes {
@@ -182,23 +221,127 @@ fn analyze_from(
             analysis.fixed.push(id);
             continue;
         }
-        let stage = if children.contains(&Stage::End) {
-            // It runs once, so it pairs nothing with the rows of a batch.
-            if children.contains(&Stage::Batch) {
+        let grouped = children.iter().find_map(|stage| match stage {
+            Stage::Grouped(group) => Some(*group),
+            _ => None,
+        });
+        let stage = if children.contains(&Stage::Sorted) {
+            top_stage(plan, id, &stages, &mut analysis)?
+        } else if let Some(group) = grouped {
+            grouped_stage(plan, id, group, &stages, &mut analysis)?
+        } else if children.contains(&Stage::Batch) {
+            // What runs once pairs nothing with the rows of a batch.
+            if children.iter().any(|stage| *stage != Stage::Batch) {
                 return None;
             }
-            Stage::End
-        } else {
             batch_stage(plan, id, &stages, &mut analysis)?
+        } else {
+            after_stage(plan, id, &stages)
         };
         match stage {
             Stage::Batch => analysis.batch.push(id),
-            Stage::End if !analysis.folds.contains(&id) => analysis.end.push(id),
-            Stage::End => {}
+            Stage::Key(group) => {
+                analysis.grouping(group).nodes.push(id);
+                analysis.end.push(id);
+            }
+            Stage::Grouped(group) => analysis.grouping(group).nodes.push(id),
+            Stage::End => {
+                let folded = analysis.folds.contains(&id)
+                    || analysis.tops.iter().any(|top| top.take == id)
+                    || analysis.groups.iter().any(|g| g.aggregates.contains(&id));
+                if !folded {
+                    analysis.end.push(id);
+                }
+            }
+            Stage::Sorted | Stage::Group => {}
         }
         stages.insert(id, stage);
     }
-    stages.contains_key(&root).then_some(analysis)
+    matches!(stages.get(&root), Some(Stage::Batch | Stage::End)).then_some(analysis)
+}
+
+/// The stage of a slice or index of a sort of the batches' rows.
+fn top_stage(
+    plan: &Plan,
+    id: NodeId,
+    stages: &HashMap<NodeId, Stage>,
+    analysis: &mut Analysis,
+) -> Option<Stage> {
+    let NodeKind::Apply {
+        arguments,
+        depth: 0,
+        ..
+    } = plan.kind(id)
+    else {
+        return None;
+    };
+    let sort = arguments[0];
+    if stages.get(&sort) != Some(&Stage::Sorted) {
+        return None;
+    }
+    constant_limit(plan, id)?.take?;
+    analysis.tops.push(Top { sort, take: id });
+    Some(Stage::End)
+}
+
+/// The stage of a node made of each group's rows: an aggregate of them, which
+/// folds, or more of the same rows.
+fn grouped_stage(
+    plan: &Plan,
+    id: NodeId,
+    group: NodeId,
+    stages: &HashMap<NodeId, Stage>,
+    analysis: &mut Analysis,
+) -> Option<Stage> {
+    // It may read the group's key and what is the same in every batch.
+    let own = slots(plan.kind(id))
+        .iter()
+        .all(|slot| match stages.get(&slot.child) {
+            Some(Stage::Grouped(g) | Stage::Key(g)) => *g == group,
+            stage => stage.is_none(),
+        });
+    if !own {
+        return None;
+    }
+    if let NodeKind::Aggregate { operand, .. } = plan.kind(id) {
+        if plan.context_depth(id) == 1 && list_depth(plan.ty(id)) == 1 {
+            let of_rows = matches!(stages.get(operand), Some(Stage::Grouped(_)));
+            if !of_rows || !folds(plan, id) {
+                return None;
+            }
+            analysis.grouping(group).aggregates.push(id);
+            return Some(Stage::End);
+        }
+    }
+    // Past the group and its rows, one value per row.
+    let as_batch: HashMap<NodeId, Stage> = slots(plan.kind(id))
+        .iter()
+        .map(|slot| (slot.child, Stage::Batch))
+        .collect();
+    let per_row = match plan.kind(id) {
+        NodeKind::Lift {
+            zip_depth, depth, ..
+        } => *zip_depth <= 1 && *depth >= 2,
+        _ => acts_per_row(plan, id, &as_batch),
+    };
+    (per_row && list_depth(plan.ty(id)) >= 2).then_some(Stage::Grouped(group))
+}
+
+/// The stage of a node that reads neither a batch nor a group's rows.
+fn after_stage(plan: &Plan, id: NodeId, stages: &HashMap<NodeId, Stage>) -> Stage {
+    let NodeKind::FieldAccess {
+        producer,
+        field_name,
+    } = plan.kind(id)
+    else {
+        return Stage::End;
+    };
+    match stages.get(producer) {
+        Some(Stage::Group) if field_name == "key" => Stage::Key(*producer),
+        Some(Stage::Group) if field_name == "value" => Stage::Grouped(*producer),
+        Some(Stage::Key(group)) => Stage::Key(*group),
+        _ => Stage::End,
+    }
 }
 
 /// The stage of a node whose inputs come batch by batch.
@@ -224,27 +367,43 @@ fn batch_stage(
                 Some(Stage::End)
             }
         }
-        NodeKind::Aggregate { operand, .. } if is_fold(plan, id) && batched(operand) => {
+        NodeKind::Aggregate { operand, .. }
+            if plan.context_depth(id) == 0
+                && list_depth(plan.ty(id)) == 0
+                && folds(plan, id)
+                && batched(operand) =>
+        {
             analysis.folds.push(id);
             Some(Stage::End)
         }
+        NodeKind::GroupBy { input, key }
+            if list_depth(plan.ty(id)) == 1 && batched(input) && batched(key) =>
+        {
+            analysis.groups.push(Grouping {
+                node: id,
+                nodes: Vec::new(),
+                aggregates: Vec::new(),
+            });
+            Some(Stage::Group)
+        }
+        NodeKind::Apply {
+            operation: Operation::Sort { .. },
+            arguments,
+            depth: 0,
+        } if arguments.iter().all(batched) => Some(Stage::Sorted),
         _ => acts_per_row(plan, id, stages).then_some(Stage::Batch),
     }
 }
 
-/// Whether the node `id` is an aggregate that can fold batches.
-fn is_fold(plan: &Plan, id: NodeId) -> bool {
+/// Whether the aggregate `id` can take its elements a part at a time.
+fn folds(plan: &Plan, id: NodeId) -> bool {
     let NodeKind::Aggregate { signature, operand } = plan.kind(id) else {
         return false;
     };
-    if plan.context_depth(id) != 0 || list_depth(plan.ty(id)) != 0 {
-        return false;
-    }
+    let number = element_kind(plan.ty(*operand)).as_primitive().is_some();
     match signature.declared_by.name() {
-        "count" | "sum" | "min" | "max" | "any" | "all" => true,
-        "avg" => element_kind(plan.ty(*operand))
-            .as_primitive()
-            .is_some_and(|p| p.qualified_name() == "float"),
+        "count" | "min" | "max" | "any" | "all" => true,
+        "sum" | "avg" => number,
         _ => false,
     }
 }
@@ -290,6 +449,12 @@ fn acts_per_row(plan: &Plan, id: NodeId, stages: &HashMap<NodeId, Stage>) -> boo
         // Groups of one row each of the source's lists.
         NodeKind::GroupBy { input, key } => depth >= 2 && all(&[*input, *key]),
         NodeKind::Dynamic(node) => node.children().iter().all(|(_, child)| batched(child)),
+        // A direction changes no value.
+        NodeKind::Apply {
+            operation: Operation::Direct { .. },
+            arguments,
+            ..
+        } => all(arguments),
         NodeKind::Apply {
             arguments, depth, ..
         } => *depth >= 1 && all(arguments),
@@ -324,6 +489,148 @@ struct Streaming {
     /// Per counting slice, the rows it still skips and takes.
     left: HashMap<NodeId, (u64, Option<u64>)>,
     folds: Vec<Fold>,
+    groups: Vec<Groups>,
+    tops: Vec<Kept>,
+}
+
+/// The groups of the batches so far, in order of first occurrence, each with
+/// its key and what its aggregates keep.
+#[derive(Default)]
+struct Groups {
+    places: HashMap<ValueKey, usize>,
+    keys: Vec<Value>,
+    folds: Vec<Vec<Fold>>,
+    /// The error that the grouping is, once it is one.
+    error: Option<Value>,
+}
+
+impl Groups {
+    /// Takes in the groups of one batch.
+    fn add(&mut self, plan: &Plan, grouping: &Grouping, values: &[Option<Value>]) {
+        let value = |node: NodeId| values[node.index()].as_ref().expect("evaluated");
+        let groups = match value(grouping.node) {
+            _ if self.error.is_some() => return,
+            Value::Error(message) => {
+                self.error = Some(Value::Error(message.clone()));
+                return;
+            }
+            Value::List(groups) => groups,
+            other => panic!("groups are {other:?}"),
+        };
+        for (in_batch, group) in groups.iter().enumerate() {
+            let Value::Struct(parts) = group else {
+                panic!("a group is {group:?}");
+            };
+            let place = *self
+                .places
+                .entry(ValueKey::exact(&parts[0]))
+                .or_insert_with(|| {
+                    self.keys.push(parts[0].clone());
+                    let folds = grouping.aggregates.iter();
+                    self.folds
+                        .push(folds.map(|&node| Fold::new(plan, node)).collect());
+                    self.keys.len() - 1
+                });
+            for fold in &mut self.folds[place] {
+                let operand = slots(plan.kind(fold.node))[0].child;
+                match value(operand) {
+                    Value::List(rows) => fold.add(plan, &rows[in_batch]),
+                    other => fold.add(plan, other),
+                }
+            }
+        }
+    }
+
+    /// Gives the group node and its aggregates their values over all batches.
+    fn finish(mut self, plan: &Plan, grouping: &Grouping, values: &mut [Option<Value>]) {
+        let results: Vec<Value> = (0..grouping.aggregates.len())
+            .map(|i| {
+                Value::List(
+                    self.folds
+                        .iter_mut()
+                        .map(|group| group[i].finish(plan))
+                        .collect(),
+                )
+            })
+            .collect();
+        for (&node, result) in grouping.aggregates.iter().zip(results) {
+            let result = self.error.clone().unwrap_or(result);
+            values[node.index()] = Some(result);
+        }
+        // Each group without its rows, which nothing after reads.
+        let groups = self
+            .keys
+            .into_iter()
+            .map(|key| Value::Struct(vec![key, Value::List(Vec::new())]))
+            .collect();
+        values[grouping.node.index()] = Some(self.error.unwrap_or(Value::List(groups)));
+    }
+}
+
+/// The first rows of a sort, each with its key.
+#[derive(Default)]
+struct Kept {
+    rows: Vec<(Value, Value)>,
+    error: Option<Value>,
+}
+
+impl Kept {
+    fn add(&mut self, plan: &Plan, top: &Top, values: &[Option<Value>]) {
+        let NodeKind::Apply {
+            operation: Operation::Sort { keys },
+            arguments,
+            ..
+        } = plan.kind(top.sort)
+        else {
+            panic!("a top of what is not a sort");
+        };
+        let value = |i: usize| values[arguments[i].index()].as_ref().expect("evaluated");
+        if self.error.is_some() {
+            return;
+        }
+        let (elements, by) = match (value(0), value(1)) {
+            (Value::Error(message), _) | (_, Value::Error(message)) => {
+                self.error = Some(Value::Error(message.clone()));
+                return;
+            }
+            (Value::List(elements), Value::List(by)) => (elements, by),
+            other => panic!("a sort of {other:?}"),
+        };
+        if let Some(message) = by.iter().find_map(first_error) {
+            self.error = Some(Value::Error(message.clone()));
+            return;
+        }
+        // Those kept come first among equals, as in the list.
+        self.rows
+            .extend(elements.iter().cloned().zip(by.iter().cloned()));
+        self.sort(keys);
+        let limit = constant_limit(plan, top.take).expect("a bounded slice");
+        let end = limit.skip.saturating_add(limit.take.expect("a bound"));
+        self.rows.truncate(end.try_into().unwrap_or(usize::MAX));
+    }
+
+    fn sort(&mut self, keys: &SortKeys) {
+        self.rows.sort_by(|a, b| compare_keys(&a.1, &b.1, keys));
+    }
+
+    fn finish(self, plan: &Plan, top: &Top) -> Value {
+        if let Some(error) = self.error {
+            return error;
+        }
+        let limit = constant_limit(plan, top.take).expect("a bounded slice");
+        let mut rows = self
+            .rows
+            .into_iter()
+            .map(|(element, _)| element)
+            .skip(limit.skip.try_into().unwrap_or(usize::MAX));
+        match plan.kind(top.take) {
+            NodeKind::Apply {
+                operation: Operation::Slice { .. },
+                ..
+            } => Value::List(rows.collect()),
+            _ => rows.next().unwrap_or(Value::Null),
+        }
+    }
 }
 
 /// What an aggregate or index keeps of the batches.
@@ -332,7 +639,7 @@ struct Fold {
     /// The result, once it cannot change.
     decided: Option<Value>,
     count: i64,
-    total: f64,
+    total: Total,
     /// The result of the batches so far, where the kernel folds them.
     folded: Option<Value>,
     error: Option<Value>,
@@ -345,7 +652,7 @@ impl Fold {
             node,
             decided: None,
             count: 0,
-            total: 0.0,
+            total: Total::default(),
             folded: None,
             error: None,
             skip: constant_limit(plan, node).map_or(0, |limit| limit.skip),
@@ -381,15 +688,7 @@ impl Fold {
         }
         match signature.declared_by.name() {
             "count" => self.count += elements.len() as i64,
-            "avg" => {
-                for element in elements {
-                    let Value::Float(x) = element else {
-                        panic!("avg of {element:?}");
-                    };
-                    self.total += x;
-                    self.count += 1;
-                }
-            }
+            "sum" | "avg" => self.total.add(elements),
             _ => {
                 let mut all = Vec::with_capacity(elements.len() + 1);
                 // An empty list's `any` and `all` is no element to fold.
@@ -416,13 +715,20 @@ impl Fold {
         if let Some(value) = self.decided.take() {
             return value;
         }
-        let NodeKind::Aggregate { signature, .. } = plan.kind(self.node) else {
+        let NodeKind::Aggregate { signature, operand } = plan.kind(self.node) else {
             return Value::Null;
+        };
+        let element = element_kind(plan.ty(*operand)).as_primitive();
+        let computed = |result: Result<Value, String>| {
+            result.unwrap_or_else(|message| Value::Error(message.into()))
         };
         match signature.declared_by.name() {
             "count" => Value::Int(self.count),
-            "avg" if self.count == 0 => Value::Null,
-            "avg" => Value::Float(self.total / self.count as f64),
+            "sum" => {
+                let element = element.expect("a sum of numbers");
+                computed(self.total.sum(element, &signature.kernel))
+            }
+            "avg" => computed(self.total.mean(element.expect("a mean of numbers"))),
             name => {
                 let folded = self.folded.take().unwrap_or(Value::Null);
                 match self.error.take() {
@@ -487,12 +793,16 @@ impl<'a> RowBatches<'a> {
             .iter()
             .map(|&id| Fold::new(self.plan, id))
             .collect();
+        let groups = analysis.groups.iter().map(|_| Groups::default()).collect();
+        let tops = analysis.tops.iter().map(|_| Kept::default()).collect();
         Ok(Some(Streaming {
             analysis,
             values,
             batches,
             left,
             folds,
+            groups,
+            tops,
         }))
     }
 
@@ -534,6 +844,18 @@ impl<'a> RowBatches<'a> {
                 .expect("a fold's operand was evaluated");
             fold.add(self.plan, value);
         }
+        for (grouping, groups) in streaming.analysis.groups.iter().zip(&mut streaming.groups) {
+            self.executor
+                .eval_into(self.plan, grouping.node, &mut streaming.values, &no_bodies)?;
+            for &id in &grouping.nodes {
+                self.executor
+                    .eval_into(self.plan, id, &mut streaming.values, &no_bodies)?;
+            }
+            groups.add(self.plan, grouping, &streaming.values);
+        }
+        for (top, kept) in streaming.analysis.tops.iter().zip(&mut streaming.tops) {
+            kept.add(self.plan, top, &streaming.values);
+        }
         Ok(())
     }
 
@@ -555,13 +877,22 @@ impl<'a> RowBatches<'a> {
                 drained.insert(id);
             }
         }
-        if streaming.folds.is_empty() {
+        let analysis = &streaming.analysis;
+        if analysis.batch.contains(&self.root) {
             return drained.contains(&self.root);
         }
-        streaming.folds.iter().all(|fold| {
+        let done = |node: NodeId| {
+            slots(self.plan.kind(node))
+                .iter()
+                .all(|slot| drained.contains(&slot.child))
+        };
+        let folded = streaming.folds.iter().all(|fold| {
             let operand = slots(self.plan.kind(fold.node))[0].child;
             fold.decided.is_some() || drained.contains(&operand)
-        })
+        });
+        folded
+            && analysis.groups.iter().all(|group| done(group.node))
+            && analysis.tops.iter().all(|top| done(top.sort))
     }
 
     /// Puts the next batch through, or says that there is none to read.
@@ -592,6 +923,14 @@ impl<'a> RowBatches<'a> {
         }
         for fold in &mut streaming.folds {
             streaming.values[fold.node.index()] = Some(fold.finish(self.plan));
+        }
+        let groups = std::mem::take(&mut streaming.groups);
+        for (grouping, groups) in streaming.analysis.groups.iter().zip(groups) {
+            groups.finish(self.plan, grouping, &mut streaming.values);
+        }
+        let tops = std::mem::take(&mut streaming.tops);
+        for (top, kept) in streaming.analysis.tops.iter().zip(tops) {
+            streaming.values[top.take.index()] = Some(kept.finish(self.plan, top));
         }
         for &id in &streaming.analysis.end {
             self.executor

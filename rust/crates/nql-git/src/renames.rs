@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use git2::{Oid, Repository};
 use nql::package::prelude::*;
 
-use crate::repo::fail;
+use crate::repo::present;
 
 /// The score of identical contents.
 const MAX: u64 = 60_000;
@@ -78,23 +78,30 @@ fn spans(content: &[u8]) -> Spans {
 struct Contents<'r> {
     repository: &'r Repository,
     read: HashMap<Oid, Spans>,
+    /// One that was needed and is not in the clone.
+    missing: Option<Oid>,
 }
 
 impl Contents<'_> {
-    fn load(&mut self, id: Oid) -> Result<()> {
+    /// Whether the content is there to compare.
+    fn load(&mut self, id: Oid) -> Result<bool> {
         if !self.read.contains_key(&id) {
-            let blob = self.repository.find_blob(id).map_err(fail)?;
+            let Some(blob) = present(self.repository.find_blob(id))? else {
+                self.missing = Some(id);
+                return Ok(false);
+            };
             self.read.insert(id, spans(blob.content()));
         }
-        Ok(())
+        Ok(true)
     }
 
     fn score(&mut self, from: &Side, to: &Side) -> Result<u64> {
         if !from.is_regular() || !to.is_regular() {
             return Ok(0);
         }
-        self.load(from.id)?;
-        self.load(to.id)?;
+        if !self.load(from.id)? || !self.load(to.id)? {
+            return Ok(0);
+        }
         let (from, to) = (&self.read[&from.id], &self.read[&to.id]);
         let largest = from.size.max(to.size);
         // Sizes this far apart cannot keep half.
@@ -123,16 +130,17 @@ fn only<'a>(sides: &'a [Side], free: impl Fn(usize) -> bool) -> HashMap<&'a [u8]
     names
 }
 
-/// For each of `added`, the index in `deleted` of what it was renamed from.
+/// For each of `added`, the index in `deleted` of what it was renamed from; or
+/// a blob that telling so needs and the clone does not have.
 pub(crate) fn renames(
     repository: &Repository,
     deleted: &[Side],
     added: &[Side],
-) -> Result<Vec<Option<usize>>> {
+) -> Result<std::result::Result<Vec<Option<usize>>, Oid>> {
     let mut from = vec![None; added.len()];
     let mut taken = vec![false; deleted.len()];
     if deleted.is_empty() || added.is_empty() {
-        return Ok(from);
+        return Ok(Ok(from));
     }
 
     // The same object, of the same name if there is one.
@@ -153,6 +161,7 @@ pub(crate) fn renames(
     let mut contents = Contents {
         repository,
         read: HashMap::new(),
+        missing: None,
     };
     // A name that moved, when it is the only one of its name on both sides.
     let olds = only(deleted, |i| !taken[i]);
@@ -170,7 +179,7 @@ pub(crate) fn renames(
     let sources = taken.iter().filter(|t| !**t).count();
     let targets = from.iter().filter(|f| f.is_none()).count();
     if sources.saturating_mul(targets) > LIMIT * LIMIT {
-        return Ok(from);
+        return Ok(contents.missing.map_or(Ok(from), Err));
     }
     let mut pairs = Vec::new();
     for (to, side) in added.iter().enumerate() {
@@ -197,5 +206,5 @@ pub(crate) fn renames(
             (from[to], taken[i]) = (Some(i), true);
         }
     }
-    Ok(from)
+    Ok(contents.missing.map_or(Ok(from), Err))
 }

@@ -48,6 +48,14 @@ pub fn reply(error: &Error, query: &str) -> ErrorReply {
         (Some(_), Some(_)) => reply.detail = Some(error.report()),
         _ => {}
     }
+    // What the error knows beside its message: the types, the names there are.
+    let names = (!error.names.is_empty()).then(|| {
+        let shown = error.names.iter().take(12).map(String::as_str);
+        format!("names here: {}", shown.collect::<Vec<_>>().join(", "))
+    });
+    let note = error.note.as_deref().map(str::to_string);
+    let hints: Vec<String> = note.into_iter().chain(names).collect();
+    reply.hint = (!hints.is_empty()).then(|| hints.join("\n"));
     reply
 }
 

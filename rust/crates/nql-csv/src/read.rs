@@ -140,19 +140,22 @@ fn kind_of(text: &str) -> Seen {
     if !is_number(text) {
         return Seen::Text;
     }
-    if text.bytes().any(|b| matches!(b, b'.' | b'e' | b'E')) {
-        // Too large for a float is kept as it is written.
-        return match text.parse::<f64>() {
-            Ok(x) if x.is_finite() => Seen::Float,
-            _ => Seen::Text,
-        };
+    // With an exponent, a float; one too large for it is kept as written.
+    let float = || match text.parse::<f64>() {
+        Ok(x) if x.is_finite() => Seen::Float,
+        _ => Seen::Text,
+    };
+    if text.contains(['e', 'E']) {
+        return float();
     }
-    if text.parse::<i64>().is_ok() {
-        Seen::Int
-    } else if text.parse::<Decimal>().is_ok() {
-        Seen::Decimal
-    } else {
-        Seen::Text
+    match text.parse::<Decimal>() {
+        // Only a float has a negative zero.
+        Ok(d) if d.is_zero() && text.starts_with('-') && text.contains('.') => Seen::Float,
+        Ok(_) if text.contains('.') => Seen::Decimal,
+        Ok(_) if text.parse::<i64>().is_ok() => Seen::Int,
+        Ok(_) => Seen::Decimal,
+        // More digits than a decimal holds.
+        Err(_) => Seen::Text,
     }
 }
 

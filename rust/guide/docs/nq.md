@@ -29,6 +29,7 @@ nq explain QUERY [INPUT…]       the plan, with what each source is asked
 nq packages [NAME]              the packages, their options and types
 nq functions [NAME]             the functions, each with an example
 nq repl [INPUT…]                a prompt (also `nq` alone)
+nq serve [INPUT…]               answer queries from psql and HTTP
 ```
 
 ## Inputs
@@ -209,19 +210,17 @@ v1.0.1  Fix a slug collision: eight characters     0
 
 ## What a source is asked
 
-`nq explain` shows the plan. A database is asked for the columns and rows the
-query needs.
+`nq explain` shows what each source is asked, a database in SQL, and what is
+left to do in memory. `--full` shows the whole plan, with every type.
 
 ```console
-$ nq explain 'orders[status = "paid"].id' shop.db
-%0 = scan "it" [the database] : {}
-%1 = link %0 "orders" [SELECT t."id" AS c0, t."status" AS c1 FROM "orders" AS t WHERE (((t."status" COLLATE BINARY = ?1)) OR typeof(t."status") NOT IN ('text', 'null'))] : {id: sqlite.integer, customer_id: sqlite.integer, status: sqlite.text, placed_at: sqlite.datetime, shipped_at: sqlite.datetime?} @ (A,)
-%2 = field_access %1 "status" : sqlite.text @ (A,)
-%3 = literal "paid" : sqlite.text
-%4 = lift %3 to %1 zip_depth 0 depth 1 : sqlite.text @ (A,)
-%5 = function = (%2, %4) : bool @ (A,)
-%6 = filter %1 by %5 : {id: sqlite.integer, customer_id: sqlite.integer, status: sqlite.text, placed_at: sqlite.datetime, shipped_at: sqlite.datetime?} @ (B,)
-%7 = field_access %6 "id" : sqlite.integer @ (B,)
+$ nq explain 'orders[status = "paid"].{id, total: sum(order_items.(quantity * product.price))}' shop.db
+read       orders: SELECT t."id" AS c0, t."status" AS c1 FROM "orders" AS t WHERE (((t."status" COLLATE BINARY = ?1)) OR typeof(t."status") NOT IN ('text', 'null'))
+filter     status = "paid"
+read       order_items of orders: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT k.ord AS nq_key, t."product_id" AS c0, t."quantity" AS c1 FROM k JOIN "order_items" AS t ON t."order_id" = k.k0
+read       product of order_items: WITH k(ord, k0) AS (VALUES (0, ?1)) SELECT k.ord AS nq_key, t."price" AS c0 FROM k JOIN "products" AS t ON t."id" = k.k0
+compute    quantity * product.price
+aggregate  sum(order_items.(quantity * product.price))
 ```
 
 `--time` says where the time went.
@@ -245,6 +244,11 @@ names here: name, it, id, country, email, phone, joined, orders, customers, empl
 | 1 | a source or a sink failed |
 | 2 | the query is wrong |
 | 3 | the query failed while running |
+
+## At a prompt
+
+`nq repl shop.db` (or `nq` alone, at a terminal) is a prompt that completes names
+with Tab.
 
 Results are [written](output.md) as JSON, or as `-t` and `-o` say. To query from
 `psql` or a program, see [serving](serve.md).

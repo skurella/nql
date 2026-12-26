@@ -55,6 +55,13 @@ impl fmt::Debug for LinkDef {
 /// The links of a struct type. Shared by the type's copies, and filled in after
 /// the type is made, so that a type can link to itself. Never entered when types
 /// are compared or walked.
+///
+/// Records that link to themselves or to each other hold each other, so they,
+/// and the readers of their links, live as long as the program. A reader that
+/// holds something to be closed, such as a connection, should hold it weakly
+/// from such links, and strongly from a link that no cycle passes through (as
+/// `nql-sql` does). A session's `relate` adds to the session's own copy of the
+/// records, never to these.
 #[derive(Default)]
 pub struct Links(RwLock<Vec<Arc<LinkDef>>>);
 

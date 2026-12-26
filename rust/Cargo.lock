@@ -1026,6 +1026,7 @@ dependencies = [
  "nql-git",
  "nql-json",
  "nql-postgres",
+ "nql-serve",
  "nql-sqlite",
  "postgres",
  "rusqlite",

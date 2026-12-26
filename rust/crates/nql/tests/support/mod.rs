@@ -213,6 +213,14 @@ fn compare(a: &Value, b: &Value) -> Option<std::cmp::Ordering> {
 
 fn call(name: &str, values: &[Value]) -> Value {
     use std::cmp::Ordering::*;
+    if name == "??" {
+        let taken = usize::from(values[0] == Value::Null);
+        return values[taken].clone();
+    }
+    // Any other function of a null is null, as NQL's are.
+    if name != "has_value" && values.contains(&Value::Null) {
+        return Value::Null;
+    }
     let order = || compare(&values[0], &values[1]);
     Value::Bool(match name {
         "=" => order() == Some(Equal),

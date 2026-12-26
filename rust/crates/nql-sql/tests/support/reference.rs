@@ -590,6 +590,7 @@ impl Generator<'_> {
             function: name.into(),
             operand,
             ty,
+            empty: Value::Null,
         }
     }
 

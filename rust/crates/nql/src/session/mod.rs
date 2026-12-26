@@ -11,6 +11,7 @@
 mod error;
 mod relate;
 mod schema;
+mod steps;
 mod types;
 
 use std::path::Path;
@@ -18,6 +19,7 @@ use std::sync::Arc;
 
 pub use error::{Error, ErrorKind};
 pub use schema::Schema;
+pub use steps::Step;
 
 use error::session_error;
 use types::{SessionTypes, TypeText};
@@ -28,7 +30,7 @@ use crate::optimize::push_down;
 use crate::package::{Context, Options, Package, PackageError, Run, Source, Writer, Written};
 use crate::plan::builder::{Builder, Built};
 use crate::plan::catalog::SchemaCatalog;
-use crate::plan::format::{format_lqp_in, format_lqp_reads, TypeFormatter};
+use crate::plan::format::{format_lqp_in, TypeFormatter};
 use crate::plan::functions::FunctionCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::syntax::parser::parse;
@@ -183,6 +185,23 @@ impl Session {
         self.catalog_mut().set_input(INPUT);
     }
 
+    /// The input, if one is bound.
+    pub fn input(&self) -> Option<Input<'_>> {
+        let name = self.catalog.input()?;
+        let ty = self.catalog.get_type(name).expect("the input is a source");
+        let mut names = Vec::new();
+        if let (Kind::Struct(record), false) = (&ty.kind, ty.optional) {
+            let fields = record.fields.iter();
+            names.extend(fields.map(|field| (field.name.clone(), field.ty.clone())));
+            for link in record.links.iter().flat_map(|links| links.all()) {
+                if record.link(&link.name).is_some() {
+                    names.push((link.name.clone(), link.ty.clone()));
+                }
+            }
+        }
+        Some(Input { name, ty, names })
+    }
+
     /// Names a query: naming `name` is naming what it gives.
     pub fn define(&mut self, name: &str, query_text: &str) -> Result<(), Error> {
         let query = parse(query_text).map_err(|e| Error::of_query(e, query_text))?;
@@ -269,6 +288,17 @@ impl Session {
     }
 }
 
+/// The source a session's queries read as `it`.
+#[derive(Debug)]
+pub struct Input<'a> {
+    /// What it is called in the plan.
+    pub name: &'a str,
+    pub ty: &'a NqlType,
+    /// Where it is one struct, the names it adds: its fields, then its links,
+    /// each with its type.
+    pub names: Vec<(String, NqlType)>,
+}
+
 /// A query that is typed and planned, over the sources as they were.
 pub struct Prepared {
     catalog: Arc<SchemaCatalog>,
@@ -290,7 +320,14 @@ impl Prepared {
         self.built.source_span(node)
     }
 
-    /// The plan, with what each read asks of its reader.
+    /// The plan in short: what is read, and what is left to do in memory.
+    pub fn steps(&self) -> Vec<Step> {
+        steps::steps(&self.built.plan, self.built.root, &self.catalog, |node| {
+            self.built.source_span(node)
+        })
+    }
+
+    /// The plan, with what each read asks of its reader: the file, the SQL.
     pub fn explain(&self) -> String {
         format_lqp_in(
             &self.built.plan,
@@ -300,18 +337,13 @@ impl Prepared {
         )
     }
 
-    /// `explain`, saying of every read what it does: the file or the SQL.
-    pub fn explain_reads(&self) -> String {
-        format_lqp_reads(
-            &self.built.plan,
-            self.built.root,
-            &mut TypeFormatter::new(),
-            &self.catalog,
-        )
-    }
-
     fn executor(&self, run: Run) -> Executor<'_> {
         Executor::new(&self.catalog).in_run(run)
+    }
+
+    /// Whether `batches` holds one batch at a time.
+    pub fn streams(&self) -> bool {
+        self.batches().streams()
     }
 
     pub fn run(&self) -> Result<Value, Error> {
@@ -322,7 +354,7 @@ impl Prepared {
     pub fn run_in(&self, run: Run) -> Result<Value, Error> {
         // Where a slice needs only the start of a source, only that is read.
         let mut batches = self.batches_in(run.clone());
-        if batches.0.stops_early() {
+        if batches.rows().stops_early() {
             let is_list = matches!(self.ty().kind, Kind::List(_));
             let mut rows = Vec::new();
             for batch in &mut batches {
@@ -333,9 +365,11 @@ impl Prepared {
                 false => rows.pop().expect("one value"),
             });
         }
-        Ok(self
-            .executor(run)
-            .execute(&self.built.plan, self.built.root)?)
+        let value = self
+            .executor(run.clone())
+            .execute(&self.built.plan, self.built.root);
+        run.end();
+        Ok(value?)
     }
 
     /// The result's rows batch by batch: the root's rows where it is a list,
@@ -345,11 +379,15 @@ impl Prepared {
     }
 
     pub fn batches_in(&self, run: Run) -> Batched<'_> {
-        Batched(RowBatches::new(
-            self.executor(run),
+        let rows = RowBatches::new(
+            self.executor(run.clone()),
             &self.built.plan,
             self.built.root,
-        ))
+        );
+        Batched {
+            rows: Some(rows),
+            run,
+        }
     }
 
     /// Writes the result. The writer is told the type before anything runs,
@@ -391,13 +429,20 @@ fn field_of(plan: &Plan, node: NodeId, name: &str) -> Option<NodeId> {
     }
 }
 
-/// The batches of a run.
-pub struct Batched<'a>(RowBatches<'a>);
+/// The batches of a run, which ends when this is dropped.
+pub struct Batched<'a> {
+    rows: Option<RowBatches<'a>>,
+    run: Run,
+}
 
-impl Batched<'_> {
+impl<'a> Batched<'a> {
+    fn rows(&self) -> &RowBatches<'a> {
+        self.rows.as_ref().expect("held until dropped")
+    }
+
     /// Whether the plan runs batch by batch, holding one at a time.
     pub fn streams(&self) -> bool {
-        self.0.streams()
+        self.rows().streams()
     }
 }
 
@@ -405,6 +450,15 @@ impl Iterator for Batched<'_> {
     type Item = Result<Vec<Value>, Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        Some(self.0.next()?.map_err(Error::from))
+        let rows = self.rows.as_mut().expect("held until dropped");
+        Some(rows.next()?.map_err(Error::from))
+    }
+}
+
+impl Drop for Batched<'_> {
+    fn drop(&mut self) {
+        // What holds the run's state goes first.
+        self.rows = None;
+        self.run.end();
     }
 }

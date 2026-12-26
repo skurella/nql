@@ -68,11 +68,10 @@ total in every group.
 which was built on the commit before it, and only polishes wording and an
 internal helper.
 
-**D12. A filter's condition stays `bool`.** `customers[country = "DE"]` over a
-nullable column is an annotation error today, by a deliberate rule
-(`filter.md`). In a database most columns are nullable, so this is met in almost
-every first query. Kept, as the spike should not bend a core rule; **the
-strongest language question the spike raises**.
+**D12. A filter skips nulls** (decided by the owner for the spike, 2026-12-26: "let's make filters skip
+nulls in the spike"). A condition may be `bool?`, and a row whose condition is null is not
+kept, so `customers[email = "x"]` works on a nullable column. See
+[Recommended language changes](#recommended-language-changes).
 
 **D13. JSON without a schema is `dynamic`,** as decided for semi-structured
 data; `infer: true` reads the file first and gives it a type, with `dynamic`
@@ -99,7 +98,7 @@ an enum becomes one: `placed_at >= "2026-01-01"`. One that is not a value of the
 is an annotation error, so `status = "shiped"` is caught.
 
 **D19. Order.** One order per type, for `<`, `min`, `max` and `sort`: numbers by value, text by
-code point, an enum as declared, null last. Types that only their package
+code point, an enum as declared, `false` before `true`, null last. Types that only their package
 understands (uuid, interval) have none: as text, `"PT10S"` comes before `"PT9S"`.
 
 **D20. `[e]` is an index** when `e` is an integer that reads nothing of the element, and
@@ -134,6 +133,51 @@ language, and Postgres's `jsonb` needs the same type.
 
 **D28. Pushing down a filter needs every condition expressible,** or none is pushed: a condition
 left behind might have failed on a row that the others drop.
+
+**D29. A table is read in the order of its primary key** when a query asks for no order (SQLite
+without one: by rowid). A database promises none, and the order then depends on which index it
+picks, so `customers[0]` changed with the fields a query used. Costs an index scan.
+
+**D30. A package's types are the same when their names and domains are.** Two databases may
+each have an enum `mood` with different values.
+
+**D31. CSV numbers with a point are decimals,** as written, not floats. Empty is null, so an empty
+text does not survive a round trip through CSV.
+
+**D32. One common-type rule** for operators, `??`, list literals, `union` and `recurse`, structs field by
+field included.
+
+**D33. A literal written with a point never becomes an integer.** `id * 1.0` is a float, whatever
+type `id` has. (`quantity * 2.0` was an `int8`, and `quantity * 2.5` a float.)
+
+**D34. `[0]` and slices work on a `dynamic` value,** as its other steps do: `orders[0]` on a JSON
+object is the first of its orders, null where it is not an array.
+
+**D35. Equal `dynamic` values** for `group` and `distinct`: numbers by value, so `1` and `1.0` are
+one; a field that is null and one that is missing are the same, as "one null" says.
+
+**D36. Comparing needs what converting needs.** A naive and a zoned timestamp, or a date and
+a timestamp, are compared after a cast, not silently as UTC. A literal still takes the
+other side's type.
+
+**D37. An opaque type checks its texts,** and gives them one form: `"garbage"::(postgres.uuid)` fails, and
+an uppercase uuid equals the lowercase one.
+
+**D38. Descending puts null first,** as the sort design settled: `desc` reverses the whole order.
+
+## Recommended language changes
+
+Where the spike departs from what `main` does or specifies, on purpose. The owner allowed such
+changes without asking, to be listed here.
+
+| Change | `main` today | The spike | Why | What is lost |
+| --- | --- | --- | --- | --- |
+| **Filters skip nulls** | `customers[email = "x"]` with `email: text?` is an annotation error (`filter.md`) | the condition may be `bool?`; null drops the row | nearly every database column is nullable, and this met every user in the first minutes; steps already skip null | a missing value no longer has to be thought about where it is filtered: `[x != 1]` silently drops the rows without an `x` |
+| **Aggregates skip nulls** | `sum(marks)` with `marks: list(int?)` is an annotation error | `sum avg min max any all` act on the elements that are present; `count` counts all | the same, and as SQL does | an average over few present values looks like any other; `count(xs[has_value(it)])` says how many |
+| **`sort` by a value** | planned with `by: {…}` only | `by: desc(price)`; a struct for several keys | a single key needed a made-up name, `by: {p: desc(price)}` | nothing; `group` keeps the struct, whose fields become columns |
+| **Index and slice on `dynamic`** | not decided | `orders[0]` looks inside an array as other steps do | the first thing someone coming from jq types | nothing |
+| **A literal with a point is never an integer** | `n * 1.0` is a float | the same for every package's types | the type must not depend on the digits after the point | `quantity * 2.0` is a float where an integer could have held it |
+| **One order for each type** | `<` on numbers only | text, dates, bools and enums too, in the order `sort` uses | `min(orders.placed_at)`, `name < "M"` | nothing |
 
 ## What writing the packages taught about the API
 
