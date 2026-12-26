@@ -186,6 +186,7 @@ impl Connection for Postgres {
             table: table.name.clone(),
             names,
             grows: false,
+            appends: false,
         })
     }
 

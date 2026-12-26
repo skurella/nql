@@ -87,9 +87,6 @@ pub struct Workspace {
     stdin_free: bool,
     has_inputs: bool,
     follow: bool,
-    /// Whether a source that changes is one that following by its rows does
-    /// not follow: any package but `json`.
-    pub other_feeds: bool,
     /// How long opening sources took.
     pub opening: Duration,
 }
@@ -117,7 +114,6 @@ impl Workspace {
             stdin_free: true,
             has_inputs: !args.inputs.is_empty(),
             follow: args.follow || args.command == Command::Run,
-            other_feeds: false,
             opening: Duration::ZERO,
         };
         if let Some(config) = &workspace.config {
@@ -178,8 +174,6 @@ impl Workspace {
             return Err(Error::new(ErrorKind::Session, message));
         }
         self.session.open(name, &target.package, options)?;
-        let source = self.session.source(name).expect("just opened");
-        self.other_feeds |= target.package != "json" && source.reader.feed().is_some();
         Ok(())
     }
 

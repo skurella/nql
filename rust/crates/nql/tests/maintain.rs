@@ -7,7 +7,7 @@ mod maintaining;
 
 use std::sync::{Arc, Mutex};
 
-use maintaining::{generated, run, Entry, Shared, Tally, World};
+use maintaining::{generated, run, Entry, Shared, Tally, World, MODES};
 use nql::package::prelude::*;
 use nql::plan::catalog::SchemaCatalog;
 use nql::stdlib::corpus::{load_catalog_text, load_catalogs};
@@ -39,11 +39,13 @@ fn check(worlds: &[(&World, String)]) {
             continue;
         }
         tally.queries += 1;
-        for seed in 0..seeds as u64 {
-            tally.runs += 1;
-            if let Err(failure) = run(world, query, seed, steps, &mut tally) {
-                failures.push(failure);
-                break;
+        'modes: for mode in MODES {
+            for seed in 0..seeds as u64 {
+                tally.runs += 1;
+                if let Err(failure) = run(world, query, mode, seed, steps, &mut tally) {
+                    failures.push(failure);
+                    break 'modes;
+                }
             }
         }
     }

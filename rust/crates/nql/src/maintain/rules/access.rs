@@ -2,6 +2,7 @@
 
 use super::{extend, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Held, Step};
+use crate::maintain::motion::{per_row, Motion};
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::ty::{list_depth, struct_element};
 
@@ -32,6 +33,15 @@ impl Access {
 }
 
 impl Rule for Access {
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        let field = self.field as usize;
+        Some(per_row(inputs, self.depth, &|row| row[0].field(field)))
+    }
+
+    fn needs(&self, _inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        vec![needed]
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }

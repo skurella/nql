@@ -12,13 +12,17 @@
 //! looked up through the plan (`lookup`): from what its rule keeps, or
 //! computed from its inputs.
 
+mod analysis;
 mod check;
 mod errors;
 mod lookup;
+mod motion;
 mod rules;
 mod tables;
 mod view;
 mod walk;
 
+pub use analysis::Moves;
 pub use check::approximately;
-pub use view::{SourceChange, SourceId, SourceInfo, StepResult, View};
+pub use motion::{Inside, ListMotion, Motion};
+pub use view::{SourceChange, SourceId, SourceInfo, StepResult, View, ViewOptions};

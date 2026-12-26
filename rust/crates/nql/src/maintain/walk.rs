@@ -67,6 +67,10 @@ impl Walk<'_, '_> {
 
     /// Drops what is kept for the rows there were under `path`.
     fn remove(&self, path: &mut Vec<Key>) {
+        // Nothing is kept: the rows there were need not be asked for.
+        if !self.rule.keeps() {
+            return;
+        }
         let ids = way(path);
         let inputs = self.rule.inputs();
         let absent = || self.look.combined_absence(inputs, &ids, When::Before);

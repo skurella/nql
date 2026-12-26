@@ -36,6 +36,7 @@ pub(crate) fn feed(input: &Input, row: &NqlType, fit: Fit) -> Option<Feed> {
         table: input.name.to_string(),
         names: Names::Given,
         grows: true,
+        appends: false,
     })
 }
 

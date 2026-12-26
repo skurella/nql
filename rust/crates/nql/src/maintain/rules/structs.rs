@@ -3,8 +3,9 @@
 
 use super::{extend, way, At, Forward, Look, Rule, Updated, When};
 use crate::change::{Change, Entry, Held, Key, ListChange, Rows, Step};
+use crate::maintain::motion::{per_row, Inside, ListMotion, Motion};
 use crate::plan::node::{NodeId, NodeKind, Plan};
-use crate::types::ty::list_depth;
+use crate::types::ty::{list_depth, strip, NqlType};
 use crate::types::value::Value;
 
 pub(super) struct Struct {
@@ -25,6 +26,18 @@ impl Struct {
 }
 
 impl Rule for Struct {
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        Some(per_row(inputs, self.depth, &|fields| Motion {
+            replaced: false,
+            fails: false,
+            inside: Inside::Struct(fields.iter().map(|&field| field.clone()).collect()),
+        }))
+    }
+
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        vec![needed; inputs.len()]
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }
@@ -66,6 +79,7 @@ impl Rule for Struct {
 
 pub(super) struct ListLiteral {
     depth: usize,
+    element: NqlType,
     elements: Vec<NodeId>,
 }
 
@@ -76,12 +90,31 @@ impl ListLiteral {
         };
         ListLiteral {
             depth: *depth,
+            element: strip(plan.ty(node), *depth + 1).clone(),
             elements: elements.clone(),
         }
     }
 }
 
 impl Rule for ListLiteral {
+    fn motion(&self, inputs: &[&Motion]) -> Option<Motion> {
+        let still = Motion::still(&self.element);
+        Some(per_row(inputs, self.depth, &|elements| {
+            let element = elements.iter().fold(still.clone(), |all, one| all.or(one));
+            Motion::list(ListMotion {
+                end: false,
+                anywhere: false,
+                go: false,
+                moves: false,
+                element: Box::new(element),
+            })
+        }))
+    }
+
+    fn needs(&self, inputs: &[&Motion], needed: bool) -> Vec<bool> {
+        vec![needed; inputs.len()]
+    }
+
     fn depth(&self) -> usize {
         self.depth
     }

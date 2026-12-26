@@ -15,6 +15,10 @@ impl View {
     /// inputs a node pairs have the same ids at the axes of `K`.
     #[doc(hidden)]
     pub fn check_nodes(&self) -> Result<(), String> {
+        assert!(
+            self.options.every_node,
+            "a view that drops what it need not keep"
+        );
         let executor = self
             .sources
             .iter()
@@ -41,6 +45,12 @@ impl View {
             }
             let before = look.get(node, &[], When::Before);
             let change = &self.changes[node.index()];
+            if let Some(change) = change {
+                let motion = &self.motions[node.index()];
+                motion.allows(&before, change).map_err(|e| {
+                    format!("{}\n{e}\nbefore {before:?}\nchange {change:?}", kind())
+                })?;
+            }
             let applied = match change {
                 Some(change) => apply(&before, change).map_err(|e| {
                     format!("{}\n{e}\nbefore {before:?}\nchange {change:?}", kind())

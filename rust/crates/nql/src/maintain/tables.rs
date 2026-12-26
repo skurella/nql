@@ -5,7 +5,9 @@ use std::cell::RefCell;
 
 use imbl::OrdMap;
 
-use crate::change::Key;
+use crate::change::{Held, Key};
+use crate::stdlib::accumulator::Accumulator;
+use crate::types::value::Value;
 
 /// Before the step or after it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -102,6 +104,28 @@ impl<T: Clone> Table<T> {
         }
     }
 
+    /// Drops every entry, in both versions.
+    pub fn clear(&self) {
+        let mut versions = self.0.borrow_mut();
+        versions.before = OrdMap::new();
+        versions.now = OrdMap::new();
+    }
+
+    /// The entries it keeps now, and about how many bytes they are.
+    pub fn kept(&self) -> Kept
+    where
+        T: Size,
+    {
+        let versions = self.0.borrow();
+        let entries = versions.now.iter();
+        entries
+            .map(|(key, value)| Kept {
+                entries: 1,
+                bytes: key.bytes() + value.bytes(),
+            })
+            .fold(Kept::default(), |sum, one| sum + one)
+    }
+
     /// Drops every entry under `prefix`.
     pub fn remove_under(&self, prefix: &Key) {
         while let Some((key, _)) = self.first_under(When::After, prefix) {
@@ -113,4 +137,80 @@ impl<T: Clone> Table<T> {
 /// The ids of a path, joined into one key.
 pub(crate) fn path_key(ids: &[Key]) -> Key {
     ids.iter().fold(Key::empty(), |path, id| path.join(id))
+}
+
+/// How much is kept.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Kept {
+    pub entries: usize,
+    /// About the memory of the entries: their keys and values, without what
+    /// holds them.
+    pub bytes: usize,
+}
+
+impl std::ops::Add for Kept {
+    type Output = Kept;
+
+    fn add(self, other: Kept) -> Kept {
+        Kept {
+            entries: self.entries + other.entries,
+            bytes: self.bytes + other.bytes,
+        }
+    }
+}
+
+/// About how many bytes a value takes.
+pub(crate) trait Size {
+    fn bytes(&self) -> usize;
+}
+
+impl Size for Key {
+    fn bytes(&self) -> usize {
+        size_of::<Key>() + self.as_bytes().len()
+    }
+}
+
+impl Size for usize {
+    fn bytes(&self) -> usize {
+        size_of::<usize>()
+    }
+}
+
+impl Size for Value {
+    fn bytes(&self) -> usize {
+        let inside = match self {
+            Value::Text(text) => text.len(),
+            Value::Bytes(bytes) => bytes.len(),
+            Value::Error(message) => message.len(),
+            Value::Struct(values) | Value::List(values) => values.iter().map(Size::bytes).sum(),
+            Value::Object(object) => object
+                .iter()
+                .map(|(key, value)| key.len() + value.bytes())
+                .sum(),
+            _ => 0,
+        };
+        size_of::<Value>() + inside
+    }
+}
+
+impl Size for Held {
+    fn bytes(&self) -> usize {
+        match self {
+            Held::Value(value) => value.bytes(),
+            Held::Struct(fields) => fields.iter().map(Size::bytes).sum(),
+            Held::List(rows) => rows.values().map(Size::bytes).sum(),
+        }
+    }
+}
+
+impl Size for (Key, Held) {
+    fn bytes(&self) -> usize {
+        self.0.bytes() + self.1.bytes()
+    }
+}
+
+impl Size for Accumulator {
+    fn bytes(&self) -> usize {
+        size_of::<Accumulator>()
+    }
 }
