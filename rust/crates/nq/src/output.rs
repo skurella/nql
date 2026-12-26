@@ -265,7 +265,8 @@ fn csv(session: &Session, prepared: &Prepared, run: &Run) -> Result<()> {
             return Failure::from(io::Error::from(io::ErrorKind::BrokenPipe));
         }
         let mut message = error.0;
-        if message.starts_with("CSV cannot hold") {
+        let nested = ["CSV cannot hold", "cannot write a struct", "cannot write a list"];
+        if nested.iter().any(|start| message.starts_with(start)) {
             message.push_str("\nCSV has one value per cell: pick scalar fields, or use -t ndjson");
         }
         Failure::source(message)
