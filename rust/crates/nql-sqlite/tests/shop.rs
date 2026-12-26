@@ -481,3 +481,32 @@ fn a_read_that_is_over_has_let_go_of_the_file() {
         "times the file was still locked, of 20, 20 and 2"
     );
 }
+
+/// Runs that share a database keep each their own snapshot.
+#[test]
+fn another_run_leaves_a_run_its_snapshot() {
+    let path = file(
+        "runs",
+        "PRAGMA journal_mode = wal; CREATE TABLE t (id INTEGER PRIMARY KEY);",
+    );
+    let database = open(&path);
+    let t = table(&database, "t");
+    let count = |run: &Run| {
+        let read = t.reader.read(&[Vec::new()], &Request::default(), run);
+        read.unwrap().collect_rows().unwrap().len()
+    };
+    let writer = rusqlite::Connection::open(&path).unwrap();
+    let insert = || {
+        writer
+            .execute_batch("INSERT INTO t DEFAULT VALUES")
+            .unwrap()
+    };
+    let (first, second) = (Run::new(), Run::new());
+    assert_eq!(count(&first), 0);
+    insert();
+    assert_eq!(count(&second), 1);
+    insert();
+    assert_eq!((count(&first), count(&second)), (0, 1));
+    first.end();
+    assert_eq!((count(&first), count(&second)), (2, 1));
+}

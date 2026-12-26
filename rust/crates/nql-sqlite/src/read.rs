@@ -33,14 +33,14 @@ pub fn open(path: &Path) -> Result<Source> {
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("database");
+    let (shared, idle) = match snapshots {
+        true => (None, vec![connection]),
+        false => (Some(Mutex::new(connection)), Vec::new()),
+    };
     let database = Sqlite {
-        state: Arc::new(Mutex::new(State {
-            connection,
-            open: None,
-            taken: 0,
-        })),
+        shared,
+        idle: Arc::new(Mutex::new(idle)),
         path: path.to_path_buf(),
-        snapshots,
     };
     Ok(nql_sql::database(name, schema, database))
 }
@@ -433,35 +433,53 @@ fn utf8(bytes: &[u8]) -> Option<&str> {
 }
 
 struct Sqlite {
-    state: Arc<Mutex<State>>,
+    /// The connection all reads take turns at; None in WAL mode, where each
+    /// run has its own.
+    shared: Option<Mutex<rusqlite::Connection>>,
+    /// In WAL mode, the connections no run is reading with.
+    idle: Arc<Mutex<Vec<rusqlite::Connection>>>,
     path: PathBuf,
-    snapshots: bool,
 }
 
-struct State {
-    connection: rusqlite::Connection,
-    /// The snapshot whose read transaction is open, and how many there were.
-    open: Option<u64>,
-    taken: u64,
-}
-
-/// A run's read transaction, ended with the run.
+/// A run's connection, in the read transaction that all its reads see one
+/// snapshot by. It ends with the run.
 struct Snapshot {
-    state: Arc<Mutex<State>>,
-    number: u64,
+    /// None only as it is dropped.
+    connection: Mutex<Option<rusqlite::Connection>>,
+    idle: Arc<Mutex<Vec<rusqlite::Connection>>>,
 }
 
 impl Drop for Snapshot {
     fn drop(&mut self) {
         // A poisoned lock: a panic is already on its way.
-        let Ok(mut state) = self.state.lock() else {
+        let (Ok(mut connection), Ok(mut idle)) = (self.connection.lock(), self.idle.lock()) else {
             return;
         };
-        if state.open == Some(self.number) {
-            state.open = None;
-            // Where this fails the next statement says why.
-            let _ = state.connection.execute_batch("COMMIT");
+        // Where this fails the connection is closed, which ends its snapshot.
+        if let Some(connection) = connection.take() {
+            if connection.execute_batch("COMMIT").is_ok() {
+                idle.push(connection);
+            }
         }
+    }
+}
+
+impl Sqlite {
+    fn snapshot(&self, run: &Run) -> Result<Arc<Snapshot>> {
+        let error = |e: rusqlite::Error| PackageError(e.to_string());
+        let key = format!("sqlite:{:p}", Arc::as_ptr(&self.idle));
+        run.state(&key, || {
+            let idle = self.idle.lock().expect("the connections").pop();
+            let connection = match idle {
+                Some(connection) => connection,
+                None => read_only(&self.path).map_err(error)?,
+            };
+            connection.execute_batch("BEGIN").map_err(error)?;
+            Ok(Snapshot {
+                connection: Mutex::new(Some(connection)),
+                idle: self.idle.clone(),
+            })
+        })
     }
 }
 
@@ -471,36 +489,23 @@ impl Connection for Sqlite {
     }
 
     fn fetch(&self, statement: &Statement, run: &Run) -> Result<Vec<Vec<Value>>> {
-        let error = |e: rusqlite::Error| PackageError(e.to_string());
-        let snapshot = match self.snapshots {
-            true => {
-                let key = format!("sqlite:{:p}", Arc::as_ptr(&self.state));
-                Some(run.state(&key, || {
-                    let mut state = self.state.lock().expect("the connection");
-                    state.taken += 1;
-                    Ok(Snapshot {
-                        state: self.state.clone(),
-                        number: state.taken,
-                    })
-                })?)
-            }
-            false => None,
-        };
-        let mut state = self.state.lock().expect("the connection");
-        if let Some(snapshot) = &snapshot {
-            if state.open != Some(snapshot.number) {
-                if state.open.take().is_some() {
-                    state.connection.execute_batch("COMMIT").map_err(error)?;
-                }
-                state.connection.execute_batch("BEGIN").map_err(error)?;
-                state.open = Some(snapshot.number);
-            }
-        }
         let mut rows = Vec::new();
-        step(&state.connection, statement, run, |row| {
+        let take = |row| {
             rows.push(row);
             Ok(())
-        })?;
+        };
+        match &self.shared {
+            Some(shared) => {
+                let connection = shared.lock().expect("the connection");
+                step(&connection, statement, run, take)?;
+            }
+            None => {
+                let snapshot = self.snapshot(run)?;
+                let connection = snapshot.connection.lock().expect("the connection");
+                let connection = connection.as_ref().expect("held until dropped");
+                step(connection, statement, run, take)?;
+            }
+        }
         Ok(rows)
     }
 
@@ -509,7 +514,7 @@ impl Connection for Sqlite {
     /// between. In WAL mode a writer does not wait for that lock, and only the
     /// run's one transaction gives one snapshot: the rows are read at once.
     fn stream(&self, statement: Statement, run: &Run) -> Result<Rows> {
-        if self.snapshots {
+        if self.shared.is_none() {
             let mut rows = self.fetch(&statement, run)?.into_iter();
             return Ok(Box::new(std::iter::from_fn(move || {
                 let chunk: Vec<Vec<Value>> = rows.by_ref().take(BATCH_ROWS).collect();
