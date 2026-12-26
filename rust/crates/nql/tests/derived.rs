@@ -673,8 +673,8 @@ fn opaque_values_are_equal_or_not() {
             "list(arrow.duration) = [\"PT9S\", \"PT10S\"]",
         ),
         (
-            "group(waits, by: {d: it}).{d, n: count(value)}",
-            "group requires a struct",
+            "group(waits.{d: it}, by: {d}).{d, n: count(value)}",
+            "list(struct{d: arrow.duration, n: int}) = [{d: \"PT9S\", n: 2}, {d: \"PT10S\", n: 1}]",
         ),
         (
             "waits[it = wait]",
