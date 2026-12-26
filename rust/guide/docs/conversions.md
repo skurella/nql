@@ -31,8 +31,8 @@ Each type has a [domain](types.md#domain-and-storage), the values it holds. From
 | `postgres.int8` ↔ `rust.i64` | implicit, both ways |
 | `postgres.int8` → `rust.u64` | explicit: negative values fail |
 | `postgres.numeric` → `rust.u64` | explicit: fractions and negatives fail |
-| `postgres.numeric(10,2)` → `postgres.numeric` | implicit |
-| `postgres.numeric` → `postgres.numeric(10,2)` | explicit |
+| ``postgres.`numeric(10,2)` `` → `postgres.numeric` | implicit |
+| `postgres.numeric` → ``postgres.`numeric(10,2)` `` | explicit |
 | `int` → `float` | implicit, though large values round |
 | `float` → `int`, a decimal | explicit |
 | `text` ↔ `postgres.varchar` | implicit |
@@ -60,8 +60,20 @@ error: cannot cast 1.5 to postgres.int4
   | ^^^^^^^^^^^^^^^^^^^^
 ```
 
-A package type is written in parentheses, `x::(postgres.int4)`. Over a list, cast
-each element, `orders.(customer_id::(postgres.int2))`, or name the list type.
+A package type is written in parentheses, `x::(postgres.int4)`, and a name that
+is no bare word in backticks, as errors and schemas print it:
+
+```console
+$ nq --no-config '"12.5"::(postgres.`numeric(10,2)`)'
+12.50
+```
+
+A type that comes with a source, such as a Postgres enum `mood`, is named the
+same way, `x::(postgres.mood)`, in a query that names the source. Where two
+sources have different types of one name, naming it is an error.
+
+Over a list, cast each element, `orders.(customer_id::(postgres.int2))`, or name
+the list type.
 
 ## A common type
 
@@ -71,7 +83,7 @@ If none does, you cast.
 
 ```console
 $ nq 'products[0].price * 1.5::float' shop.db
-error: sqlite.numeric(8,2) and float have no common type; cast one of them
+error: sqlite.`numeric(8,2)` and float have no common type; cast one of them
 
 1 | products[0].price * 1.5::float
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

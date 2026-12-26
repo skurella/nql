@@ -368,11 +368,11 @@ fn arithmetic() {
         ("price % 0.3", "pg.numeric = 0.20"),
         (
             "price + factor",
-            "pg.numeric(10,2) and pg.float8 have no common type; cast one of them",
+            "pg.`numeric(10,2)` and pg.float8 have no common type; cast one of them",
         ),
         (
             "price / factor",
-            "pg.numeric(10,2) and pg.float8 have no common type; cast one of them",
+            "pg.`numeric(10,2)` and pg.float8 have no common type; cast one of them",
         ),
         ("factor / quantity", "pg.float8 = 0.03333333333333333"),
         ("quantity / factor", "pg.float8 = 30.0"),
@@ -386,7 +386,7 @@ fn arithmetic() {
         ),
         (
             "price + \"1\"",
-            "operator '+' takes no pg.numeric(10,2) and text",
+            "operator '+' takes no pg.`numeric(10,2)` and text",
         ),
         ("price + none", "pg.numeric? = null"),
         ("some + some", "pg.int8? = 10"),
@@ -443,7 +443,7 @@ fn comparisons_and_logic() {
         ("flag < true", "bool = false"),
         (
             "price = status",
-            "operator '=' takes no pg.numeric(10,2) and pg.order_status",
+            "operator '=' takes no pg.`numeric(10,2)` and pg.order_status",
         ),
     ]);
 }
@@ -451,16 +451,16 @@ fn comparisons_and_logic() {
 #[test]
 fn coalesce_and_lists() {
     check(&[
-        ("none ?? 0", "pg.numeric(10,2) = 0.00"),
+        ("none ?? 0", "pg.`numeric(10,2)` = 0.00"),
         ("none ?? 0.125", "pg.numeric = 0.125"),
-        ("none ?? price", "pg.numeric(10,2) = 12.50"),
+        ("none ?? price", "pg.`numeric(10,2)` = 12.50"),
         ("none ?? cost", "pg.numeric = 12.5000"),
         ("some ?? 0", "pg.int4 = 5"),
         ("some ?? price", "pg.numeric = 5"),
         ("some ?? factor", "pg.float8 = 5.0"),
         (
             "none ?? \"x\"",
-            "pg.numeric(10,2) and text have no common type; cast one of them",
+            "pg.`numeric(10,2)` and text have no common type; cast one of them",
         ),
         ("[1, quantity]", "list(pg.int4) = [1, 3]"),
         ("[quantity, 1.5]", "list(float) = [3.0, 1.5]"),
@@ -477,7 +477,7 @@ fn coalesce_and_lists() {
         ("[1, 2.5]", "list(float) = [1.0, 2.5]"),
         (
             "[price, factor]",
-            "pg.numeric(10,2) and pg.float8 have no common type; cast one of them",
+            "pg.`numeric(10,2)` and pg.float8 have no common type; cast one of them",
         ),
     ]);
 }
@@ -557,7 +557,7 @@ fn aggregates_and_lifts() {
         ("sum(orders.price)", "pg.numeric = 11.35"),
         ("avg(orders.price)", "pg.numeric? = 3.783333333333333333333333333"),
         ("avg(orders.qty)", "float? = 2.6666666666666665"),
-        ("min(orders.price)", "pg.numeric(10,2)? = 0.10"),
+        ("min(orders.price)", "pg.`numeric(10,2)`? = 0.10"),
         ("max(orders.status)", "pg.order_status? = \"shipped\""),
         ("min(orders.day)", "pg.date? = 2023-12-31"),
         ("max(orders.ok)", "pg.bool? = true"),
@@ -574,7 +574,7 @@ fn aggregates_and_lifts() {
         ("orders.(tags[it > 2])", "list(list(pg.int4)) = [[], [], [7, 3, 5]]"),
         ("orders.tags.(it + 1.5)", "list(list(float)) = [[2.5, 3.5], [], [8.5, 4.5, 6.5]]"),
         ("orders[ok].qty", "list(pg.int4) = [2, 5]"),
-        ("orders[status = \"paid\"].price", "list(pg.numeric(10,2)) = [10.00]"),
+        ("orders[status = \"paid\"].price", "list(pg.`numeric(10,2)`) = [10.00]"),
         ("orders[day >= \"2024-01-01\"].day", "list(pg.date) = [2024-01-05, 2024-02-01]"),
         (
             "group(orders, by: {status}).{status, total: sum(value.qty)}",
@@ -588,7 +588,7 @@ fn aggregates_and_lifts() {
         ("orders.(tags.(it * (1 + 1)))", "list(list(pg.int8)) = [[2, 4], [], [14, 6, 10]]"),
         ("orders.(tags.([it, 1]))", "list(list(list(pg.int4))) = [[[1, 1], [2, 1]], [], [[7, 1], [3, 1], [5, 1]]]"),
         ("orders.([qty, 2 * 3])", "list(list(pg.int4)) = [[2, 6], [1, 6], [5, 6]]"),
-        ("orders.(none ?? 0)", "list(pg.numeric(10,2)) = [0.00, 0.00, 0.00]"),
+        ("orders.(none ?? 0)", "list(pg.`numeric(10,2)`) = [0.00, 0.00, 0.00]"),
         ("orders.(tags.(some ?? it))", "list(list(pg.int4)) = [[5, 5], [], [5, 5, 5]]"),
         ("orders.(price > 1)", "list(bool) = [true, true, false]"),
     ]);

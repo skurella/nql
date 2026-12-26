@@ -19,8 +19,9 @@ use crate::shape::{self, Shape};
 const INLINE: usize = 60;
 
 /// The records named so far, each under its label.
-#[derive(Default)]
-pub struct Records {
+pub struct Records<'a> {
+    /// What says which types only a source makes known.
+    session: &'a Session,
     labels: HashMap<usize, String>,
     taken: HashMap<String, usize>,
     queue: VecDeque<(String, StructType)>,
@@ -30,7 +31,18 @@ pub struct Records {
     hint: String,
 }
 
-impl Records {
+impl<'a> Records<'a> {
+    pub fn new(session: &'a Session) -> Records<'a> {
+        Records {
+            session,
+            labels: HashMap::new(),
+            taken: HashMap::new(),
+            queue: VecDeque::new(),
+            unnamed: HashMap::new(),
+            hint: String::new(),
+        }
+    }
+
     fn label(&mut self, record: &StructType) -> Option<String> {
         let name = record.name.as_deref()?;
         let key = match &record.links {
@@ -114,6 +126,9 @@ impl Records {
 
     pub fn ty(&mut self, ty: &NqlType) -> String {
         let mut text = match &ty.kind {
+            // A package's own types go by their names in it; one only the
+            // source has is written whole, as a query names it.
+            Kind::Primitive(p) if self.session.is_of_a_source(p) => p.qualified_name().to_string(),
             Kind::Primitive(p) => p.name().to_string(),
             Kind::List(list) => format!("list({})", self.ty(&list.item)),
             Kind::Struct(record) => match self.label(record) {
@@ -232,7 +247,7 @@ fn written(names: &[String]) -> String {
 
 /// What the session has: the roots named in `only`, or where that is empty all.
 pub fn describe(session: &Session, only: &[String], paint: Paint) -> Result<String> {
-    let mut records = Records::default();
+    let mut records = Records::new(session);
     let mut out = String::new();
     let shown = |root: &Root| only.is_empty() || root.names.iter().any(|n| only.contains(n));
     for root in roots(session).into_iter().filter(shown) {
@@ -268,8 +283,8 @@ pub fn describe(session: &Session, only: &[String], paint: Paint) -> Result<Stri
 }
 
 /// A type, and the records it names.
-pub fn type_text(ty: &NqlType, paint: Paint) -> String {
-    let mut records = Records::default();
+pub fn type_text(session: &Session, ty: &NqlType, paint: Paint) -> String {
+    let mut records = Records::new(session);
     let mut out = records.hinted("row", ty);
     out.push('\n');
     // The records the type itself names, not all they lead to.

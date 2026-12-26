@@ -8,6 +8,8 @@ use crate::package::Source;
 use crate::plan::derive::implicitly;
 use crate::plan::dynamic::dynamic;
 use crate::syntax::ast::Expression;
+use crate::syntax::names::quoted;
+use crate::syntax::pychar::py_repr_str;
 use crate::types::domain::{relation, Relation};
 use crate::types::element::{Kind, PrimitiveType, RESERVED_NAMES};
 use crate::types::ty::NqlType;
@@ -97,6 +99,16 @@ pub trait TypeCatalog: Send + Sync {
             .into_iter()
             .chain(self.primitives().iter().cloned())
             .find(|primitive| primitive.qualified_name() == name)
+    }
+
+    /// The type a query writes as `package.name`, or what to say where there
+    /// is none.
+    fn qualified(&self, package: &str, name: &str) -> Result<PrimitiveType, String> {
+        self.named(&format!("{package}.{}", quoted(name)))
+            .ok_or_else(|| {
+                let (name, package) = (py_repr_str(name), py_repr_str(package));
+                format!("no type {name} in package {package}")
+            })
     }
 
     /// Whether `name` is a package whose types are written `name.type`.
