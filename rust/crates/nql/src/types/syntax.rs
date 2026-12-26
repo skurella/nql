@@ -1,5 +1,7 @@
 //! A type in the language's type notation (`types/syntax.py`).
 
+use crate::syntax::names::quoted;
+
 use super::element::Kind;
 use super::ty::NqlType;
 
@@ -23,7 +25,7 @@ fn written(ty: &NqlType, brackets: (char, char)) -> String {
             let entries: Vec<String> = s
                 .fields
                 .iter()
-                .map(|f| format!("{}: {}", f.name, written(&f.ty, brackets)))
+                .map(|f| format!("{}: {}", quoted(&f.name), written(&f.ty, brackets)))
                 .collect();
             format!("struct{}{}{}", brackets.0, entries.join(", "), brackets.1)
         }

@@ -124,6 +124,7 @@ function significantToken(stream: StringStream, state: State): NqlToken {
     stream.match(IDENT);
     return "param";
   }
+  if (stream.match(/^`(?:``|[^`])*`?/)) return afterDot ? "field" : stream.match(/^\s*:(?!:)/, false) ? "fieldDef" : "name";
   if (stream.match(IDENT)) {
     if ((afterCast || state.castDepth > 0) && !afterDot) {
       stream.match(/^\?(?!\?)/);

@@ -2,6 +2,9 @@
 //! definitions of numbers and strings. It is an iterator the parser pulls, so
 //! an error is found where Lark finds it. Offsets count code points.
 //!
+//! Any text in backticks is an identifier too (`syntax/names.rs`), never a
+//! keyword.
+//!
 //! A word that is a keyword in Python's grammar (`true`, `false`, `and`, `or`,
 //! `not`) is an identifier where Python's contextual lexer would not read it
 //! as the keyword, decided from the token stream alone (decision 3):
@@ -12,6 +15,7 @@
 
 use std::cell::Cell;
 
+use crate::syntax::names;
 use crate::syntax::pychar::py_isspace;
 use crate::syntax::span::Span;
 
@@ -56,8 +60,8 @@ pub enum Tok<'a> {
     CastIf,
 }
 
-/// A character no terminal starts with, or an unterminated text literal's
-/// opening quote.
+/// A character no terminal starts with, or the opening quote of an unterminated
+/// text literal or name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LexError {
     pub span: Span,
@@ -332,6 +336,19 @@ impl<'a> Lexer<'a> {
                 None => Err(LexError {
                     span: Span::new(start, start + 1),
                     ch: '"',
+                }),
+            });
+        }
+        if first == '`' {
+            return Some(match names::quoted_len(rest) {
+                Some(len) => {
+                    let text = &self.src[start_byte..start_byte + len];
+                    self.bump(len, text.chars().count());
+                    self.finish(start, Tok::Ident(text))
+                }
+                None => Err(LexError {
+                    span: Span::new(start, start + 1),
+                    ch: '`',
                 }),
             });
         }

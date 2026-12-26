@@ -1,6 +1,8 @@
 //! A session's type catalog, the standard one with its packages' types and the
 //! names the configuration gives, and reading a type written as text.
 
+use crate::syntax::names;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -117,6 +119,19 @@ impl<'a> TypeText<'a> {
         word
     }
 
+    /// A struct field's name: a word, or any text in backticks.
+    fn field_name(&mut self) -> Cow<'a, str> {
+        self.rest = self.rest.trim_start();
+        match names::quoted_len(self.rest) {
+            Some(len) => {
+                let (written, rest) = self.rest.split_at(len);
+                self.rest = rest;
+                names::unquoted(written)
+            }
+            None => Cow::Borrowed(self.word()),
+        }
+    }
+
     pub(super) fn whole(mut self) -> Result<NqlType, Error> {
         let ty = self.ty()?;
         if !self.rest.trim().is_empty() {
@@ -144,11 +159,11 @@ impl<'a> TypeText<'a> {
                 }
                 let mut fields = Vec::new();
                 while !self.eat(')') {
-                    let field = self.word();
+                    let field = self.field_name();
                     if field.is_empty() || !self.eat(':') {
                         return Err(self.error("a field that is not 'name: type'"));
                     }
-                    fields.push(FieldDef::new(field, self.ty()?));
+                    fields.push(FieldDef::new(&field, self.ty()?));
                     self.eat(',');
                 }
                 NqlType::structure(fields, false)

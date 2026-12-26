@@ -1,6 +1,7 @@
 //! The plan's text: types (`TypeFormatter`) and SSA-style nodes
 //! (`format_lqp`).
 
+use crate::syntax::names::quoted;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -96,7 +97,7 @@ impl Walker<String> for FormatWalker<'_> {
                     .fields
                     .iter()
                     .zip(&fields)
-                    .map(|(field, text)| format!("{}: {text}", field.name))
+                    .map(|(field, text)| format!("{}: {text}", quoted(&field.name)))
                     .collect();
                 format!("{{{}}}", entries.join(", "))
             }
@@ -220,8 +221,12 @@ fn format_node(
                 .keys
                 .iter()
                 .map(|key| {
-                    let path: String = key.path.iter().map(|(f, _)| format!(".{f}")).collect();
-                    format!("{} = {}{path}", key.field, r(&key.value))
+                    let path: String = key
+                        .path
+                        .iter()
+                        .map(|(f, _)| format!(".{}", quoted(f)))
+                        .collect();
+                    format!("{} = {}{path}", quoted(&key.field), r(&key.value))
                 })
                 .collect();
             let reader = match &lookup.list {
@@ -248,7 +253,7 @@ fn format_node(
         NodeKind::Struct { fields } => {
             let fields: Vec<String> = fields
                 .iter()
-                .map(|(name, child)| format!("{name}: {}", r(child)))
+                .map(|(name, child)| format!("{}: {}", quoted(name), r(child)))
                 .collect();
             format!("struct {{{}}}", fields.join(", "))
         }
@@ -326,7 +331,7 @@ fn format_node(
             let fields: Vec<String> = names
                 .iter()
                 .zip(arguments)
-                .map(|(name, child)| format!("{name}: {}", r(child)))
+                .map(|(name, child)| format!("{}: {}", quoted(name), r(child)))
                 .collect();
             format!("struct_type ({})", fields.join(", "))
         }
