@@ -205,7 +205,7 @@ fn run(mut args: Args) -> Result<()> {
         });
     }
     if args.show_type {
-        return emit(&schema::type_text(prepared.ty(), color));
+        return emit(&schema::type_text(&workspace.session, prepared.ty(), color));
     }
     execute(&args, &workspace, &prepared, color)?;
     // A followed query says it as it goes.

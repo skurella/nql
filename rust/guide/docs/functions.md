@@ -35,7 +35,7 @@ skip null elements.
 | --- | --- | --- |
 | `count(x)` | the number of elements | 0 |
 | `sum(x)` | the total of the numbers | 0 |
-| `avg(x)` | the mean, a float | null |
+| `avg(x)` | the mean: a float, or a decimal for decimals | null |
 | `min(x)`, `max(x)` | the smallest, the largest | null |
 | `any(x)`, `all(x)` | whether one, or all, of the bools are true | `false`, `true` |
 | `single(x)` | the one element | an error |
@@ -59,8 +59,6 @@ $ nq 'single([7])'
 7
 ```
 
-`distinct` and `group` count the JSON numbers 1 and 1.0 as equal.
-
 ## Lists
 
 | Function | Gives |
@@ -73,6 +71,8 @@ $ nq 'single([7])'
 | `union(a, b)` | the elements of both lists, each once |
 | `union_all(a, b)` | the elements of `a`, then those of `b` |
 | `recurse(start, step, [distinct: {…}], [max_depth: n])` | what `step` reaches, see [Recursion](recursion.md) |
+
+`distinct` and `group` count the numbers 1 and 1.0 as one value.
 
 ```console
 $ nq 'flatten([[1, 2], [3]])'
@@ -184,7 +184,7 @@ $ nq 'ceil(2.5)'
 
 ## Dates and times
 
-These take a timestamp. A text literal needs a cast, a source's date or time does not.
+These take a date or a timestamp. Text needs a cast, CSV dates included.
 
 | Function | Gives |
 | --- | --- |
@@ -194,7 +194,7 @@ These take a timestamp. A text literal needs a cast, a source's date or time doe
 | `hour(t)`, `minute(t)`, `second(t)` | that part |
 | `truncate(t, unit)` | the start of the `"year"`, `"quarter"`, `"month"`, `"week"`, `"day"`, `"hour"`, `"minute"` or `"second"` |
 | `add_days(t, n)`, `add_seconds(t, n)` | a later time |
-| `seconds_between(a, b)` | whole seconds from `a` to `b` |
+| `seconds_between(a, b)` | whole seconds from `a` to `b`: how to subtract two times |
 | `epoch(t)` | seconds since 1970 |
 
 ```console
@@ -229,7 +229,7 @@ See [Data without a schema](dynamic.md).
 
 | Function | Gives |
 | --- | --- |
-| `kind(d)` | `"object"`, `"list"`, `"text"`, `"int"`, `"float"`, `"bool"` |
+| `kind(d)` | `"object"`, `"list"`, `"text"`, `"int"`, `"float"`, `"decimal"`, `"bool"`, `"date"` |
 | `entries(d)` | the keys and values of an object |
 | `list(T)` | the type of a list of `T` |
 
@@ -271,5 +271,7 @@ $ nq '[1, 2] + 1'
 [2, 3]
 ```
 
-Numbers compare with numbers and texts with texts. There is no `in`: write
-`any(["NL", "DE"] = country)`. There is no `if` or `case` yet.
+Numbers compare with numbers, and texts, dates, timestamps, bools and enums each with their
+own kind. A date and a timestamp need a cast, and structs and lists do not compare. There is
+no `in`: in a filter write `any(["NL", "DE"] = country)`. There is no `if` or `case` yet,
+see [From SQL and jq](coming-from.md).

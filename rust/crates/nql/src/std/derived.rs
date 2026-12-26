@@ -296,7 +296,7 @@ fn comparison(
 }
 
 /// `= !=` take two of one family, or of one domain.
-fn equatable(a: &PrimitiveType, b: &PrimitiveType) -> bool {
+pub(crate) fn equatable(a: &PrimitiveType, b: &PrimitiveType) -> bool {
     let bytes = |t: &PrimitiveType| matches!(t.domain(), Domain::Bytes { .. });
     let family = [is_number, is_text, is_time, is_bool, bytes]
         .iter()

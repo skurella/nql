@@ -5,6 +5,7 @@
 
 use nql::package::prelude::*;
 use nql::package::Result;
+use nql::syntax::names::unquoted;
 use nql::types::element::Kind;
 use nql::types::value::{TypeKind, TypeValue};
 use nql_json::raw::{self, Raw};
@@ -300,7 +301,9 @@ impl<'a> Cursor<'a> {
     /// The type `package.local` of texts.
     fn of_package(&self, written: &str, domain: impl FnOnce(&str) -> Domain) -> Result<NqlType> {
         let (package, local) = written.split_once('.').ok_or_else(|| self.error())?;
-        let ty = PrimitiveType::of_package(package, local, domain(local), Storage::Utf8);
+        // The name is written as a query writes it, perhaps in backticks.
+        let local = unquoted(local);
+        let ty = PrimitiveType::of_package(package, &local, domain(&local), Storage::Utf8);
         Ok(primitive(&ty))
     }
 }

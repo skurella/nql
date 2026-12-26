@@ -1,5 +1,6 @@
 //! `nq.yaml`: named sources, types, links, queries and sinks.
 
+use nql::syntax::names::quoted;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -10,7 +11,6 @@ use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_saphyr::Spanned;
 
-use crate::args::is_name;
 use crate::failure::{Failure, Result};
 
 pub const FILE: &str = "nq.yaml";
@@ -179,9 +179,9 @@ impl Config {
     /// `standard` says whether a name is a type's already.
     pub fn check(&self, standard: impl Fn(&str) -> bool) -> Result<()> {
         let named = |section: &str, name: &str, line: u64, written: &str| {
-            let text = written.replace("{}", name);
+            let text = written.replace("{}", &quoted(name));
             match parse(&text) {
-                Ok(_) if is_name(name) && name != "it" => Ok(()),
+                Ok(_) if !name.is_empty() && name != "it" => Ok(()),
                 _ => Err(self.fail(
                     line,
                     &format!("{section}.{name}"),

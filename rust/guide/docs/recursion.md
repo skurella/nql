@@ -1,6 +1,6 @@
 ---
 title: Recursion
-summary: recurse walks a tree or a graph, such as a git history or a chain of managers.
+summary: Recurse walks a tree or a graph, such as a git history or a chain of managers.
 order: 18
 section: The language
 ---
@@ -115,6 +115,9 @@ A walk that never ends stops with an error:
 ```console
 $ nq 'recurse(1, n => [n + 1])'
 error: recurse did not finish: too many levels
+
+1 | recurse(1, n => [n + 1])
+  | ^^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
 `max_depth:` bounds the number of steps. Only breadth-first order is there, and every level

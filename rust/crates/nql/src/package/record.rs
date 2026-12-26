@@ -37,7 +37,11 @@ pub struct LinkDef {
     /// The stored fields whose values are the key.
     pub on: Vec<String>,
     /// For a relational link, the fields of the target's rows that equal them, in
-    /// the same order. Empty where `reader` was made for this link.
+    /// the same order. Empty where `reader` was made for this link. Such a
+    /// link means `target[to = on]`: a reader that takes keys is given each in
+    /// its `to` field's type (no read for a key with no equal there), and
+    /// where several values of that type equal one key, the pairs are found in
+    /// memory.
     pub to: Vec<String>,
     pub reader: Arc<dyn Reader>,
 }

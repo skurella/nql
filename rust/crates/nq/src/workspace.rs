@@ -298,6 +298,15 @@ impl Workspace {
         }
     }
 
+    /// Whether the configured source `name` has a `type:` option.
+    fn is_typed(&self, name: &str) -> bool {
+        let entry = self.config.as_ref().and_then(|c| c.sources.get(name));
+        matches!(
+            entry.map(|entry| &entry.value),
+            Some(Place::Options(map)) if map.keys().any(|key| key == "type")
+        )
+    }
+
     /// Opens the configured source `name`, once.
     fn open_configured(&mut self, name: &str) -> Result<()> {
         let Some(entry) = self.config.as_ref().and_then(|c| c.sources.get(name)) else {
@@ -462,6 +471,17 @@ impl Workspace {
         };
         let mut refs = Refs::default();
         refs.add(&ast);
+        // A `type:` option may name a type that another source brings, as a
+        // database's enum: what the query names without one is opened first.
+        let untyped: Vec<String> = refs
+            .names
+            .iter()
+            .filter(|name| !self.is_typed(name))
+            .cloned()
+            .collect();
+        for name in untyped {
+            self.open_configured(&name)?;
+        }
         let mut seen: HashSet<String> = HashSet::new();
         loop {
             let next = refs.names.iter().find(|n| !seen.contains(*n)).cloned();

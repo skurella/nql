@@ -15,7 +15,8 @@ north     286
 south     273
 ```
 
-`.csv` and `.tsv` files. The first line names the columns, and the types are
+`.csv` and `.tsv` files, gzipped as `.gz` or not; a glob or a directory
+(`csv:dir`) of files with the same header is one list. The first line names the columns, and the types are
 inferred from the whole file.
 
 ```console
@@ -92,5 +93,6 @@ Nothing. The file is parsed line by line and NQL does the rest.
 ## Not supported
 
 - Other quote characters, comment lines, multiple header lines.
-- A column with an empty name cannot be named in a query.
+- A column whose name is not a word (`order id`, `2x`) shows in `*`. Name it in
+  [backticks](steps.md#any-name-in-backticks), as `` it.`order id` ``. A column with an empty name cannot be named.
 - Every row must have as many fields as the first line.

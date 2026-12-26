@@ -1,6 +1,6 @@
 ---
 title: Sorting
-summary: sort by one key or several, ascending or descending, and set operations.
+summary: Sort by one key or several, ascending or descending.
 order: 14
 section: The language
 ---
@@ -94,16 +94,4 @@ There are no locale collations yet.
 Without `sort`, a list from a source comes in the order the source gives it. A database
 table comes in primary key order.
 
-## Distinct and union
-
-```console
-$ nq 'distinct(orders.status)' shop.db
-["shipped", "cancelled", "paid", "new"]
-$ nq 'union([1, 2, 2], [2, 3])'
-[1, 2, 3]
-$ nq 'union_all([1, 2], [2, 3])'
-[1, 2, 2, 3]
-```
-
-`distinct` keeps the first of each. `union` joins two lists and drops repeats, `union_all`
-keeps them. The two lists need the same type.
+For `distinct` and `union`, see [Aggregates and group](aggregates.md#distinct-and-union).

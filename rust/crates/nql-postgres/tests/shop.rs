@@ -108,7 +108,7 @@ fn every_type() {
     };
     let text = |s: &str| Value::Text(s.into());
     let decimal = |s: &str| Value::Decimal(s.parse().unwrap());
-    assert!(named("n2").contains("postgres.numeric(10,2)"));
+    assert!(named("n2").contains("postgres.`numeric(10,2)`"));
     assert!(named("pos").contains("postgres.int4"));
     assert!(!named("pos").ends_with('?'));
     assert!(named("money").contains("postgres.money"));
@@ -321,4 +321,80 @@ fn rows_come_in_the_order_of_the_primary_key_as_nql_orders_it() {
         format!("{:?} {:?}", text(word), text(size))
     });
     assert_eq!(found, wanted);
+}
+
+/// A read that is over, its run too, holds no lock: what drops or cancels it
+/// may replace the table at once.
+#[test]
+fn a_read_that_is_over_has_let_go_of_the_table() {
+    // No autovacuum, whose lock would be taken for a reader's.
+    let sql = "CREATE TABLE t (id int4 PRIMARY KEY) WITH (autovacuum_enabled = false);
+               INSERT INTO t SELECT generate_series(1, 20000);";
+    let Some(db) = TestDatabase::new("release", sql) else {
+        return;
+    };
+    let t = table(&db.open(), "t");
+    let mut other = db.client();
+    let mut locked = || {
+        other
+            .batch_execute("BEGIN; LOCK TABLE t IN ACCESS EXCLUSIVE MODE NOWAIT; ROLLBACK")
+            .map_err(|_| other.batch_execute("ROLLBACK").unwrap())
+            .is_err()
+    };
+    let read = |run: &Run| {
+        t.reader
+            .read(&[Vec::new()], &Request::default(), run)
+            .unwrap()
+    };
+    let mut times = 0;
+    for _ in 0..20 {
+        let mut half = read(&Run::new());
+        half.next().unwrap().unwrap();
+        drop(half);
+        times += usize::from(locked());
+
+        let run = Run::new();
+        let mut stopped = read(&run);
+        stopped.next().unwrap().unwrap();
+        run.cancel();
+        assert!(stopped.next().unwrap().is_err());
+        run.end();
+        times += usize::from(locked());
+
+        let run = Run::new();
+        assert_eq!(read(&run).collect_rows().unwrap().len(), 20_000);
+        run.end();
+        times += usize::from(locked());
+    }
+    assert_eq!(times, 0, "times the table was still locked, of 60");
+}
+
+#[test]
+fn a_databases_enum_is_named_once_it_is_open() {
+    let setup = "CREATE TYPE mood AS ENUM ('happy', 'sad');
+                 CREATE TABLE t (m mood NOT NULL); INSERT INTO t VALUES ('happy');";
+    let Some(db) = TestDatabase::new("named", setup) else {
+        return;
+    };
+    let mut session = nql::session::Session::new().with(nql_postgres::package());
+    let query = "db.t.(m = \"happy\"::(postgres.mood))";
+    let error = session.parse_type("postgres.mood").unwrap_err();
+    assert!(
+        error.message.starts_with("no type 'mood'"),
+        "{}",
+        error.message
+    );
+    session
+        .open_location(Some("db"), &db.url, Options::new())
+        .unwrap();
+    let prepared = session.prepare(query).unwrap();
+    assert_eq!(
+        prepared.run().unwrap(),
+        Value::List(vec![Value::Bool(true)])
+    );
+    let row = session.parse_type("struct(m: postgres.mood)").unwrap();
+    assert_eq!(
+        nql::types::syntax::cast_target_syntax(&row),
+        "struct(m: postgres.mood)"
+    );
 }

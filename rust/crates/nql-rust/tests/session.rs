@@ -84,8 +84,13 @@ fn a_value_that_does_not_fit_fails_the_run() {
     let nql = shop(&[("ann", "-1")]);
     let error = refused::<Charge>(&nql, "orders.{customer, total::(rust.u64)}");
     assert_eq!(error.kind(), ErrorKind::Execution);
-    // The executor's message: it does not say where.
-    assert_eq!(error.to_string(), "cannot cast -1 to rust.u64");
+    // The executor's message, the row and the place.
+    let report = error.to_string();
+    assert!(
+        report.starts_with("cannot cast -1 to rust.u64\nin row [0]\n"),
+        "{report}"
+    );
+    assert!(report.ends_with("^^^^^^^^^^^^^^^^^"), "{report}");
 }
 
 #[test]

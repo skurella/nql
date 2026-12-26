@@ -6,7 +6,9 @@ use std::sync::Arc;
 
 use super::{apply_per_row, read::missing};
 use crate::package::LinkDef;
-use crate::plan::node::MatchRows;
+use crate::plan::keys;
+use crate::plan::node::{MatchRows, NodeId, Plan};
+use crate::types::ty::element_kind;
 use crate::types::value::{Value, ValueKey};
 
 /// One key of one row.
@@ -18,12 +20,12 @@ enum Part {
     Error(Arc<str>),
 }
 
-fn part(value: &Value, nan_matches: bool) -> Part {
+/// `value` as a key, compared as a float where `float`: as a link and `=`
+/// match (`plan::keys`).
+fn part(value: &Value, float: bool) -> Part {
     match value {
         Value::Error(message) => Part::Error(message.clone()),
-        Value::Null => Part::Nothing,
-        Value::Float(x) if x.is_nan() && !nan_matches => Part::Nothing,
-        value => Part::Is(ValueKey::matching(value)),
+        value => keys::matched(value, float).map_or(Part::Nothing, Part::Is),
     }
 }
 
@@ -39,7 +41,7 @@ struct Index {
 
 impl Index {
     /// The rows of `keys`, one list of `length` per key column.
-    fn new(length: usize, keys: &[&Value], nan_matches: bool) -> Index {
+    fn new(length: usize, keys: &[&Value], floats: &[bool]) -> Index {
         let columns: Vec<&[Value]> = keys
             .iter()
             .map(|column| match column {
@@ -55,7 +57,8 @@ impl Index {
         for row in 0..length {
             let parts: Vec<Part> = columns
                 .iter()
-                .map(|column| part(&column[row], nan_matches))
+                .zip(floats)
+                .map(|(column, &float)| part(&column[row], float))
                 .collect();
             let values = parts.iter().map(|part| match part {
                 Part::Is(key) => Some(key.clone()),
@@ -118,10 +121,9 @@ pub(super) fn eval(
     (target, donor): (&Value, &Value),
     (zip_depth, depth): (usize, usize),
     on: &[(&Value, &Value)],
+    floats: &[bool],
     rows: &MatchRows,
 ) -> Value {
-    // A link matches NaN with NaN, as it reads it; `=` does not.
-    let nan_matches = !matches!(rows, MatchRows::All);
     let mut paired = vec![target, donor];
     paired.extend(on.iter().map(|&(target_key, _)| target_key));
     paired.extend(on.iter().map(|&(_, donor_key)| donor_key));
@@ -130,7 +132,7 @@ pub(super) fn eval(
         let (target, donor) = (row[0], row[1]);
         let (target_keys, donor_keys) = row[2..].split_at(on.len());
         let index = match target {
-            Value::List(items) => Some(Index::new(items.len(), target_keys, nan_matches)),
+            Value::List(items) => Some(Index::new(items.len(), target_keys, floats)),
             _ => None,
         };
         let mut donor_rows = vec![donor];
@@ -150,7 +152,8 @@ pub(super) fn eval(
             };
             let wanted: Vec<Part> = row[1..]
                 .iter()
-                .map(|value| part(value, nan_matches))
+                .zip(floats)
+                .map(|(value, &float)| part(value, float))
                 .collect();
             match rows {
                 MatchRows::All => match index.filtered(&wanted) {
@@ -168,6 +171,17 @@ pub(super) fn eval(
             }
         })
     })
+}
+
+/// For each pair of keys, whether the two are compared as floats.
+pub(super) fn as_floats(plan: &Plan, on: &[(NodeId, NodeId)]) -> Vec<bool> {
+    let primitive = |node: NodeId| {
+        let element = element_kind(plan.ty(node)).as_primitive();
+        element.expect("a match's key is a scalar")
+    };
+    on.iter()
+        .map(|&(target, donor)| keys::as_floats(primitive(target), primitive(donor)))
+        .collect()
 }
 
 fn taken(items: &[Value], found: &[usize]) -> Value {
