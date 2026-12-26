@@ -193,11 +193,7 @@ fn format_node(
         NodeKind::Function {
             signature,
             arguments,
-        } => format!(
-            "function {} ({})",
-            signature.function.name,
-            list(arguments)
-        ),
+        } => format!("function {} ({})", signature.function.name, list(arguments)),
         NodeKind::Aggregate { signature, operand } => {
             format!("aggregate {} {}", signature.declared_by.name(), r(operand))
         }

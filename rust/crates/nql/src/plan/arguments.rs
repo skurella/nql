@@ -91,7 +91,11 @@ pub fn call_parameters(
     } else {
         "positional argument"
     };
-    let plural = if counts.iter().eq([1].iter()) { "" } else { "s" };
+    let plural = if counts.iter().eq([1].iter()) {
+        ""
+    } else {
+        "s"
+    };
     let counts: Vec<String> = counts.iter().map(usize::to_string).collect();
     Err(annotation_error(
         format!(

@@ -192,7 +192,10 @@ fn conformance(wanted: &[String]) -> ExitCode {
             };
             // A family may list a query twice, which pytest numbers: the
             // entries must then say the same.
-            if by_query.get(&query.text).is_some_and(|other| other != &body) {
+            if by_query
+                .get(&query.text)
+                .is_some_and(|other| other != &body)
+            {
                 malformed += 1;
                 eprintln!(
                     "duplicate snapshot entry in {}: {:?}",

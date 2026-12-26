@@ -47,8 +47,7 @@ use crate::error::{ErrorKind, NqlError};
 use crate::plan::arguments::call_parameters;
 use crate::plan::catalog::{Conversion, SchemaCatalog, TypeCatalog};
 use crate::plan::functions::{
-    Argument, Call, Default as ParameterDefault, Function, FunctionCatalog, Parameter,
-    PassedBy,
+    Argument, Call, Default as ParameterDefault, Function, FunctionCatalog, Parameter, PassedBy,
     ScalarFunction,
 };
 use crate::plan::node::{NodeId, NodeKind, Plan};
@@ -365,13 +364,7 @@ impl<'a> Builder<'a> {
         scope: &Scope,
     ) -> Result<NodeId, NqlError> {
         let function = self.operator(&node.op, 2, node.span)?;
-        self.call(
-            function,
-            &[&node.left, &node.right],
-            &[],
-            scope,
-            node.span,
-        )
+        self.call(function, &[&node.left, &node.right], &[], scope, node.span)
     }
 
     /// `op operand`: a call of the scalar function the catalog has for the
@@ -606,7 +599,8 @@ impl<'a> Builder<'a> {
                 .zip(&optional_levels)
                 .map(|(axis, optional)| Axis::new(axis.alignment.clone(), *optional)),
         );
-        let output_element = NqlType::primitive(target_element, optional_levels[target_list_levels]);
+        let output_element =
+            NqlType::primitive(target_element, optional_levels[target_list_levels]);
         let output_type = wrap(output_element, &output_axes);
         Ok(self.add_node(
             NodeKind::Cast {
@@ -770,10 +764,7 @@ impl<'a> Builder<'a> {
     /// the operand's axes, and its element is optional where the operand's is.
     fn cast(&mut self, operand: NodeId, conversion: &Conversion, span: Span) -> NodeId {
         let operand_type = self.ty(operand);
-        let element = NqlType::new(
-            conversion.target.clone(),
-            element_of(operand_type).optional,
-        );
+        let element = NqlType::new(conversion.target.clone(), element_of(operand_type).optional);
         let cardinality = cardinality_of(operand_type);
         let cast = self.add_node(
             NodeKind::Cast {
@@ -1027,7 +1018,9 @@ impl<'a> Builder<'a> {
         build_value: impl FnOnce(&mut Self, &Scope) -> Result<NodeId, NqlError>,
     ) -> Result<NodeId, NqlError> {
         let context = scope.context().clone();
-        let context_input = context.input.expect("a projection step outside a dot's body");
+        let context_input = context
+            .input
+            .expect("a projection step outside a dot's body");
         let depth = context.depth;
         // Where the element may be null, one optional value per row or a
         // list's optional element, the step skips null: the value is built
@@ -1290,7 +1283,9 @@ impl Call for BuilderCall<'_, '_> {
         } else {
             let given = self.given[name];
             let Expression::Struct(struct_) = given else {
-                let example = parameter.example.expect("an argument that is a struct has one");
+                let example = parameter
+                    .example
+                    .expect("an argument that is a struct has one");
                 return Err(annotation_error(
                     format!("'{name}:' must be a struct, e.g. {name}: {example}"),
                     given.span(),

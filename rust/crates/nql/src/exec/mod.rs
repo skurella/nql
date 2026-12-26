@@ -215,7 +215,9 @@ impl<'a> Executor<'a> {
                     false,
                     &mut |row| {
                         let value_row = row[0];
-                        apply_per_row(broadcast_depth, &[row[1]], false, &mut |_| value_row.clone())
+                        apply_per_row(broadcast_depth, &[row[1]], false, &mut |_| {
+                            value_row.clone()
+                        })
                     },
                 )
             }
@@ -368,12 +370,9 @@ fn cast_whole(
 
     // Each element converted; a failure anywhere fails the whole value.
     let apply = conversion.apply;
-    let converted = apply_per_row(
-        cardinality_of(target).len(),
-        &[whole],
-        true,
-        &mut |row| attempt(apply(row[0])),
-    );
+    let converted = apply_per_row(cardinality_of(target).len(), &[whole], true, &mut |row| {
+        attempt(apply(row[0]))
+    });
     match first_error(&converted) {
         Some(_) if cast_if => Value::Null,
         Some(message) => Value::Error(message.clone()),
