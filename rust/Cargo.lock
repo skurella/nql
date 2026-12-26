@@ -925,6 +925,10 @@ name = "nql-sql"
 version = "0.1.0"
 dependencies = [
  "nql",
+ "nql-postgres",
+ "nql-sqlite",
+ "postgres",
+ "rusqlite",
  "serde_json",
 ]
 
