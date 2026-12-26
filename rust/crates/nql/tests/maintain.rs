@@ -16,6 +16,8 @@ use nql::plan::catalog::SchemaCatalog;
 use nql::plan::node::NodeKind;
 use nql::plan::slots::post_order;
 use nql::stdlib::corpus::{load_catalog_text, load_catalogs};
+use nql::types::element::PrimitiveType;
+use nql::types::time::Timestamp;
 
 const CORPUS: &str = include_str!("../../../corpus/corpus.json");
 
@@ -27,8 +29,13 @@ fn setting(name: &str, default: usize) -> usize {
 /// Runs each query over its world with several seeds, and reports the
 /// failures.
 fn check(worlds: &[(&World, String)]) {
-    let seeds = setting("NQL_MAINTAIN_SEEDS", 2);
-    let steps = setting("NQL_MAINTAIN_STEPS", 8);
+    check_runs(worlds, 2, 8);
+}
+
+/// `check` with so many seeds and steps, unless the environment says.
+fn check_runs(worlds: &[(&World, String)], seeds: usize, steps: usize) {
+    let seeds = setting("NQL_MAINTAIN_SEEDS", seeds);
+    let steps = setting("NQL_MAINTAIN_STEPS", steps);
     let mut tally = Tally::default();
     let mut failures = Vec::new();
     let only = std::env::var("NQL_MAINTAIN_QUERY").ok();
@@ -772,4 +779,60 @@ fn why_names_what_a_value_depends_on() {
         ];
         !others.iter().any(|other| query.contains(other))
     });
+}
+
+// --- Sessions ------------------------------------------------------------------
+
+/// Events whose times are often equal, exactly the gap of 10 s apart, a second
+/// more, and far enough that one time between two of them joins their
+/// sessions.
+fn events() -> SchemaCatalog {
+    let int = || primitive(&PrimitiveType::new("int"));
+    let ts = primitive(&PrimitiveType::new("timestamp"));
+    let row = NqlType::structure(
+        vec![
+            field("id", int()),
+            field("user", int()),
+            field("ts", ts),
+            field("v", int()),
+        ],
+        false,
+    );
+    let times = [0, 0, 10, 21, 30, 40, 51, 61, 61, 80, 90, 100];
+    let rows = times.iter().enumerate().map(|(i, &secs)| {
+        let at = Timestamp { secs, nanos: 0 };
+        let n = i as i64;
+        Value::Struct(vec![
+            Value::Int(n),
+            Value::Int(n % 3),
+            Value::Timestamp(at),
+            Value::Int(n * 7 % 5),
+        ])
+    });
+    let mut catalog = SchemaCatalog::new();
+    catalog.register("events", list(row), Value::List(rows.collect()));
+    catalog
+}
+
+const SESSIONS: &[&str] = &[
+    r#"sessions(events, at: ts, gap: "10 seconds")"#,
+    r#"sessions(events, at: ts, gap: "10 seconds").{start, end, n: count(value), s: sum(value.v)}"#,
+    r#"sessions(events, at: ts, gap: "0 seconds").{start, ids: value.id}"#,
+    r#"sessions(events[v > 1], at: ts, gap: "10 seconds").value.{id, twice: v * 2}"#,
+    r#"sessions(events, at: add_seconds(ts, 100 // v), gap: "10 seconds").{start, ids: value.id}"#,
+    r#"sessions(events, at: ts, gap: "10 seconds")[0].value"#,
+    r#"sessions(events, at: ts, gap: "10 seconds")[-1].{end, n: count(value)}"#,
+    r#"group(events, by: {user}).{user, s: sessions(value, at: ts, gap: "10 seconds")}"#,
+    r#"flatten(group(events, by: {user}).(sessions(value, at: ts, gap: "10 seconds").{user, start, end, n: count(value)}))"#,
+    r#"(sessions(events, at: ts, gap: "10 seconds").{start, n: count(value)})[n > 1]"#,
+];
+
+#[test]
+fn sessions_queries() {
+    let world = World::of(&events());
+    let queries: Vec<(&World, String)> = SESSIONS.iter().map(|q| (&world, q.to_string())).collect();
+    for (world, query) in &queries {
+        assert!(world.build(query).is_some(), "{query} does not build");
+    }
+    check_runs(&queries, 8, 30);
 }
