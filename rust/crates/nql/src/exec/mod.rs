@@ -10,8 +10,8 @@
 mod dynamic;
 mod json;
 mod ops;
-mod read;
-mod recurse;
+pub(crate) mod read;
+pub(crate) mod recurse;
 pub mod stream;
 
 #[cfg(test)]
@@ -65,6 +65,8 @@ pub struct Executor<'a> {
     catalog: &'a SchemaCatalog,
     checked: bool,
     known: HashMap<NodeId, Value>,
+    /// What a reader's rows are now, by its address, in place of reading it.
+    overrides: HashMap<usize, Value>,
     run: Run,
     /// What this run has read whole, so that each source is read once.
     reads: RefCell<read::ReadCache>,
@@ -76,6 +78,7 @@ impl<'a> Executor<'a> {
             catalog,
             checked: false,
             known: HashMap::new(),
+            overrides: HashMap::new(),
             run: Run::new(),
             reads: RefCell::default(),
         }
@@ -102,11 +105,31 @@ impl<'a> Executor<'a> {
         self
     }
 
+    /// Gives `value` as what the reader at `address` holds.
+    pub(crate) fn with_source(mut self, address: usize, value: Value) -> Executor<'a> {
+        self.overrides.insert(address, value);
+        self
+    }
+
     /// The value of `root`; if it holds error values, the first of them
     /// (walking struct fields in type order and list elements in order) is
     /// the `ExecutionError`. Error values the value does not hold are never
     /// raised.
     pub fn execute(&self, plan: &Plan, root: NodeId) -> Result<Value, ExecutionError> {
+        let mut values = self.values(plan, root)?;
+        let value = values[root.index()].take().expect("the root was evaluated");
+        match first_error(&value) {
+            Some(message) => Err(ExecutionError(message.to_string())),
+            None => Ok(value),
+        }
+    }
+
+    /// The value of each node evaluated for `root`, errors and all.
+    pub(crate) fn values(
+        &self,
+        plan: &Plan,
+        root: NodeId,
+    ) -> Result<Vec<Option<Value>>, ExecutionError> {
         let mut values: Vec<Option<Value>> = vec![None; plan.len()];
         let reachable = match self.known.is_empty() {
             true => {
@@ -130,11 +153,7 @@ impl<'a> Executor<'a> {
             }
             self.eval_into(plan, id, &mut values, &bound)?;
         }
-        let value = values[root.index()].take().expect("the root was evaluated");
-        match first_error(&value) {
-            Some(message) => Err(ExecutionError(message.to_string())),
-            None => Ok(value),
-        }
+        Ok(values)
     }
 
     /// Evaluates the node `id`, whose children have values.
@@ -186,7 +205,9 @@ impl<'a> Executor<'a> {
         reachable
     }
 
-    fn eval(
+    /// The value of one node, not a `recurse` or a placeholder, from those of
+    /// its children in `values`.
+    pub(crate) fn eval(
         &self,
         plan: &Plan,
         id: NodeId,
@@ -395,7 +416,7 @@ impl<'a> Executor<'a> {
 
 /// An error value for the first null, at the value or at a list level inside
 /// it, where `target`, the type of `value`, has no `?`.
-fn first_absent(value: &Value, target: &NqlType) -> Option<Value> {
+pub(crate) fn first_absent(value: &Value, target: &NqlType) -> Option<Value> {
     match value {
         Value::Null if target.optional => None,
         Value::Null => Some(Value::Error(Arc::from(format!(
@@ -420,7 +441,7 @@ fn first_absent(value: &Value, target: &NqlType) -> Option<Value> {
 /// that `conversion` does not convert. Without a conversion the elements are
 /// kept. A failed value is its error value, or null under `cast_if`. A value
 /// that holds an error value is that error value when there is a conversion.
-fn cast_whole(
+pub(crate) fn cast_whole(
     whole: &Value,
     conversion: Option<&Conversion>,
     target: &NqlType,
@@ -509,7 +530,7 @@ pub fn first_error(value: &Value) -> Option<&Arc<str>> {
 }
 
 /// The value of a kernel's result: its `Err` is an error value.
-fn attempt(result: Result<Value, String>) -> Value {
+pub(crate) fn attempt(result: Result<Value, String>) -> Value {
     match result {
         Ok(value) => value,
         Err(message) => Value::Error(Arc::from(message)),
