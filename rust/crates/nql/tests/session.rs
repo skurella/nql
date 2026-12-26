@@ -729,3 +729,70 @@ fn a_slice_stops_the_read_of_a_source_that_takes_no_limit() {
         assert!(given <= most, "{query} read {given} rows");
     }
 }
+
+#[test]
+fn groups_tops_and_means_stream_with_the_same_result() {
+    use nql::types::decimal::Decimal;
+
+    let money = PrimitiveType::of_package(
+        "postgres",
+        "numeric(10,2)",
+        Domain::Decimal {
+            precision: Some(10),
+            scale: Some(2),
+        },
+        Storage::Decimal { bytes: 16 },
+    )
+    .widening_to(&PrimitiveType::new("decimal"));
+    let small = Pg::int4();
+    let line = record(
+        "line",
+        vec![
+            field("k", int()),
+            field("price", primitive(&money)),
+            field("n", primitive(&small)),
+        ],
+    );
+    let ty = list(line.ty());
+    let rows: Vec<Value> = (0..500)
+        .map(|i| {
+            let price = Decimal::from_parts(i128::from(i % 17) * 25 + 1, 2).unwrap();
+            row(vec![Int(i % 7), Value::Decimal(price), Int(i % 5)])
+        })
+        .collect();
+    let log = Log::default();
+    let mut session = Session::new().with(Pg);
+    session.bind(
+        "lines",
+        Source::new(
+            ty.clone(),
+            Rows::new("lines", &ty, rows.clone(), Mode::Nothing, &log),
+        ),
+    );
+    let mut whole = Session::new().with(Pg);
+    whole.bind("lines", Source::value(ty, Value::List(rows)));
+    for query in [
+        "avg(lines.price)",
+        "avg(lines.n)",
+        "sum(lines.price)",
+        "sum(lines.n)",
+        "group(lines, by: {k}, into: {a: avg(price), b: avg(n), s: sum(price), t: sum(n)})",
+        "group(lines, by: {k}, into: {top: max(price), c: count(it)})",
+        "sort(lines, by: {price: desc(price), n})[:4].{k, price, n}",
+        "sort(lines, by: {price})[497:].k",
+        "sort(lines, by: {price})[:0].k",
+        "sort(group(lines, by: {k}, into: {s: sum(price)}), by: {s})[0]",
+        "count(lines) > 100",
+    ] {
+        let prepared = session.prepare(query).unwrap();
+        let streams = prepared.batches().streams();
+        // A slice without an end keeps every row, so it does not stream.
+        assert_eq!(streams, !query.contains("[497:]"), "{query}");
+        let batched: Vec<Value> = prepared.batches().flat_map(|b| b.unwrap()).collect();
+        let expected = whole.prepare(query).unwrap().run().unwrap();
+        match expected {
+            Value::List(items) => assert_eq!(batched, items, "{query}"),
+            one => assert_eq!(batched, [one], "{query}"),
+        }
+    }
+}
