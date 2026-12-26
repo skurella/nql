@@ -99,7 +99,7 @@ an enum becomes one: `placed_at >= "2026-01-01"`. One that is not a value of the
 is an annotation error, so `status = "shiped"` is caught.
 
 **D19. Order.** One order per type, for `<`, `min`, `max` and `sort`: numbers by value, text by
-code point, an enum as declared, null last. Types that only their package
+code point, an enum as declared, `false` before `true`, null last. Types that only their package
 understands (uuid, interval) have none: as text, `"PT10S"` comes before `"PT9S"`.
 
 **D20. `[e]` is an index** when `e` is an integer that reads nothing of the element, and
@@ -144,6 +144,27 @@ each have an enum `mood` with different values.
 
 **D31. CSV numbers with a point are decimals,** as written, not floats. Empty is null, so an empty
 text does not survive a round trip through CSV.
+
+**D32. One common-type rule** for operators, `??`, list literals, `union` and `recurse`, structs field by
+field included.
+
+**D33. A literal written with a point never becomes an integer.** `id * 1.0` is a float, whatever
+type `id` has. (`quantity * 2.0` was an `int8`, and `quantity * 2.5` a float.)
+
+**D34. `[0]` and slices work on a `dynamic` value,** as its other steps do: `orders[0]` on a JSON
+object is the first of its orders, null where it is not an array.
+
+**D35. Equal `dynamic` values** for `group` and `distinct`: numbers by value, so `1` and `1.0` are
+one; a field that is null and one that is missing are the same, as "one null" says.
+
+**D36. Comparing needs what converting needs.** A naive and a zoned timestamp, or a date and
+a timestamp, are compared after a cast, not silently as UTC. A literal still takes the
+other side's type.
+
+**D37. An opaque type checks its texts,** and gives them one form: `"garbage"::(postgres.uuid)` fails, and
+an uppercase uuid equals the lowercase one.
+
+**D38. Descending puts null first,** as the sort design settled: `desc` reverses the whole order.
 
 ## What writing the packages taught about the API
 
