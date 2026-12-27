@@ -18,6 +18,7 @@ mod facts;
 mod feed;
 pub mod files;
 mod function;
+mod late;
 mod lines;
 mod options;
 mod record;

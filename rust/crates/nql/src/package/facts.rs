@@ -23,16 +23,13 @@
 //! that brought it: decided by the partition's rows alone, so however they are
 //! read. When the memory of it is dropped makes no difference.
 
-use std::collections::hash_map::DefaultHasher;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::fs::OpenOptions;
-use std::hash::{Hash as _, Hasher as _};
-use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use super::late::{LateFile, SetAside};
 use super::{
     Accept, Batch, Batches, Commit, Commits, Feed, Key, Log, Options, PackageError, Reader,
     Request, Result, Run, Source, TableChange, Wanted,
@@ -330,7 +327,7 @@ impl Facts {
                 keeps_all,
                 ..Aside::default()
             }),
-            written: Mutex::default(),
+            written: LateFile::default(),
         };
         Ok(Source::new(
             source.ty,
@@ -384,8 +381,8 @@ struct Rules {
     filters: bool,
     facts: Facts,
     aside: Arc<Aside>,
-    /// The lines `late` holds, by their hashes, once it has been read.
-    written: Mutex<Option<HashSet<u64>>>,
+    /// The `late` file, and what has been written to it.
+    written: LateFile,
 }
 
 /// What has been seen of a source's rows, in one read or one following.
@@ -393,6 +390,8 @@ struct Rules {
 struct Gate {
     /// Each partition's greatest event time.
     parts: BTreeMap<i64, Option<Timestamp>>,
+    /// The rows of each partition so far, which is a row's place in it.
+    rows: BTreeMap<i64, u64>,
     /// The partitions that do not count, having been quiet.
     idle: BTreeSet<i64>,
     /// The greatest watermark the source has had.
@@ -585,6 +584,9 @@ impl Rules {
         let now = (self.facts.clock)();
         let mut set_aside = Vec::new();
         for (index, row) in rows.into_iter().enumerate() {
+            let place = gate.rows.entry(part).or_default();
+            *place += 1;
+            let place = *place;
             // Every read and every log of the source passes the same rows, so
             // the source has set aside the most that one pass has.
             let (mine, all) = match gate.admit(self, part, &row, now) {
@@ -603,45 +605,38 @@ impl Rules {
                 }
             };
             *mine += 1;
-            if all.fetch_max(*mine, Ordering::Relaxed) < *mine {
-                set_aside.push(row);
-            }
+            all.fetch_max(*mine, Ordering::Relaxed);
+            set_aside.push((place, row));
         }
-        self.write_late(&set_aside)
+        self.write_late(part, &set_aside)
     }
 
-    fn write_late(&self, rows: &[Value]) -> Result<()> {
+    fn write_late(&self, part: i64, rows: &[(u64, Value)]) -> Result<()> {
         let Some(path) = self.facts.late.as_ref().filter(|_| !rows.is_empty()) else {
             return Ok(());
         };
-        let fail = |e: std::io::Error| PackageError::new(format!("late: {}: {e}", path.display()));
-        // A row is read again by a later run, and after a restart: a line the
-        // file holds is not added to it.
-        let mut written = self.written.lock().expect("the late rows written");
-        let written = match &mut *written {
-            Some(written) => written,
-            unread => unread.insert(lines_of(path).map_err(fail)?),
-        };
-        let mut lines = String::new();
-        for row in rows {
-            // One line: the writer's newlines are only between parts.
-            let pretty = format_result_json(&with_errors_said(row), &self.row);
-            let mut line = String::new();
-            for part in pretty.lines().map(str::trim_start) {
-                line.push_str(part);
-                if part.ends_with(',') {
-                    line.push(' ');
+        let rows: Vec<SetAside> = rows
+            .iter()
+            .map(|(row, value)| {
+                // One line: the writer's newlines are only between parts.
+                let pretty = format_result_json(&with_errors_said(value), &self.row);
+                let mut line = String::new();
+                for part in pretty.lines().map(str::trim_start) {
+                    line.push_str(part);
+                    if part.ends_with(',') {
+                        line.push(' ');
+                    }
                 }
-            }
-            if written.insert(hash(line.as_bytes())) {
-                lines.push_str(&line);
-                lines.push('\n');
-            }
-        }
-        let file = OpenOptions::new().create(true).append(true).open(path);
-        file.map_err(fail)?
-            .write_all(lines.as_bytes())
-            .map_err(fail)
+                SetAside {
+                    part,
+                    row: *row,
+                    line,
+                }
+            })
+            .collect();
+        self.written
+            .write(path, &rows)
+            .map_err(|e| PackageError::new(format!("late: {}: {e}", path.display())))
     }
 
     /// The rows of `rows` that are the source's.
@@ -676,23 +671,6 @@ fn with_errors_said(value: &Value) -> Value {
         Value::List(items) => Value::List(all(items)),
         other => other.clone(),
     }
-}
-
-fn hash(line: &[u8]) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    line.hash(&mut hasher);
-    hasher.finish()
-}
-
-/// The hashes of the lines of the file at `path`; none where there is no file.
-fn lines_of(path: &Path) -> std::io::Result<HashSet<u64>> {
-    let text = match std::fs::read(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(e) => return Err(e),
-    };
-    let lines = text.split(|b| *b == b'\n').filter(|line| !line.is_empty());
-    Ok(lines.map(hash).collect())
 }
 
 /// The package's reader, giving only the rows that are the source's.
@@ -956,8 +934,11 @@ fn stored(gate: &Gate, at: Value) -> Value {
     let held = gate.noted.is_none().then(|| gate.seen.iter());
     let seen = held.into_iter().flatten();
     let seen = seen.map(|(id, &time)| pair(id_value(id), time_value(time)));
+    let rows = gate.rows.iter();
+    let rows = rows.map(|(&part, &rows)| pair(Value::Int(part), Value::Int(rows as i64)));
     let pairs = [
         ("at", at),
+        ("rows", Value::List(rows.collect())),
         ("parts", Value::List(parts.collect())),
         ("reached", time_value(gate.reached)),
         ("seen", Value::List(seen.collect())),
@@ -1027,6 +1008,12 @@ fn restored(position: &Value) -> Result<(Gate, Value)> {
             return Err(wrong());
         };
         gate.parts.insert(part, time(&greatest)?);
+    }
+    for entry in list("rows")? {
+        let (Value::Int(part), Value::Int(rows)) = pair(entry)? else {
+            return Err(wrong());
+        };
+        gate.rows.insert(part, rows as u64);
     }
     for entry in list("seen")? {
         let (id, at) = pair(entry)?;

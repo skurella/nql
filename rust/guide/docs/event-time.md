@@ -60,8 +60,9 @@ $ cat late.ndjson
 {"id": 7, "ts": "2030-01-01T00:00:00Z", "user": "eve"}
 ```
 
-A late row is added to the file unless the file holds its line already, so that reading the
-source again, by another run or after a restart, does not repeat it.
+A row is written to the file once, however often the source is read again: by another run, a
+followed one or after a restart. Which rows it holds, by their places in the source, is noted
+beside it, in `late.ndjson.places`. A file that is emptied or deleted is written again.
 
 The rules are the same whether a query runs once or is [followed](following.md), so both give
 the same result.
