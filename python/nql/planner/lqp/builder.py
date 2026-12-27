@@ -1,8 +1,14 @@
 from collections.abc import Callable
-from typing import assert_never
+from typing import Protocol, assert_never
 
 from nql.catalog import SchemaCatalog
-from nql.errors import AnnotationError, UnsupportedError
+from nql.errors import (
+    AnnotationError,
+    ExecutionError,
+    NotConstantError,
+    UnsupportedError,
+)
+from nql.exec.constant import constant_value
 from nql.functions import default_catalog as default_function_catalog
 from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import (
@@ -19,7 +25,6 @@ from nql.functions.signatures import (
 )
 from nql.planner import ast, lqp
 from nql.planner.arguments import call_parameters
-from nql.planner.lqp.target import type_of_target
 from nql.planner.scope import (
     BoundNameFrame,
     Context,
@@ -35,8 +40,10 @@ from nql.planner.scope import (
 from nql.span import Span
 from nql.types import default_catalog
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
+from nql.types.cast import cast_to
 from nql.types.catalog import Conversion, TypeCatalog
-from nql.types.element import BOOL, FieldDef, PrimitiveType, StructType
+from nql.types.element import BOOL, TYPE, FieldDef, PrimitiveType, StructType
+from nql.types.syntax import type_syntax
 from nql.types.type import (
     NqlType,
     cardinality_of,
@@ -50,10 +57,21 @@ from nql.types.type import (
     present_at,
     relative_field_type,
     same_kind,
+    same_type,
+    strip,
     struct_element,
     wrap,
 )
-from nql.values import ListKind, TypeValue
+from nql.values import TypeValue, Value
+
+
+class ConstantValue(Protocol):
+    """Finds the value of a node while the plan around it is being built
+    (`nql.exec.constant.constant_value`)."""
+
+    def __call__(
+        self, node: lqp.LQPNode, *, context_inputs: frozenset[lqp.LQPNode], depth: int
+    ) -> Value: ...
 
 
 class Builder:
@@ -104,8 +122,10 @@ class Builder:
         catalog: SchemaCatalog,
         functions: FunctionCatalog | None = None,
         type_catalog: TypeCatalog | None = None,
+        constant_value: ConstantValue = constant_value,
     ) -> None:
         self._catalog = catalog
+        self._constant_value = constant_value
         self._functions = (
             functions if functions is not None else default_function_catalog.FUNCTION_CATALOG
         )
@@ -402,69 +422,48 @@ class Builder:
 
     def _visit_cast(self, node: ast.Cast, scope: Scope) -> lqp.LQPNode:
         """`x::T` and `x::?T`: the value of `x` per row of the context `K`,
-        converted to the type `T` names, which is found while the plan is
-        built. `T` names the whole value: one list level per list level of
-        the value past `K`, and each level is optional where `T` says (`::?`
-        makes the outermost one optional). A level that may be null in the
-        value and is not optional in `T` fails the value when it is null. The
-        output keeps the value's axes and is optional where `T` is."""
+        cast as a whole to the type `T` gives. Under `::?` the output is
+        optional, since a value that does not cast gives null."""
         operand = self.visit(node.operand, scope)
-        target_lqp = self.visit(node.target, scope)
-        target = type_of_target(target_lqp, scope, self._catalog, node.target.span)
+        to = self._cast_target(node.target, scope)
 
-        # The target's levels: one per list level of the value, then the element.
+        # The cast of the value per row of `K`.
         depth = len(scope.context.cardinality)
-        operand_type = operand.output_type
-        operand_axes = cardinality_of(operand_type)
-        value_axes = operand_axes[depth:]
-        target_levels: list[TypeValue] = [target]
-        while True:
-            match target_levels[-1].kind:
-                case ListKind(item=item):
-                    target_levels.append(item)
-                case PrimitiveType() as target_element:
-                    break
-        target_list_levels = len(target_levels) - 1
-        if target_list_levels != len(value_axes):
-            plural = "" if target_list_levels == 1 else "s"
+        value_type = strip(operand.output_type, depth)
+        if (value_cast := cast_to(value_type, to, self._type_catalog)) is None:
             raise AnnotationError(
-                f"the cast's target has {target_list_levels} list level{plural}, "
-                f"but the value has {len(value_axes)}",
-                node.target.span,
+                f"no conversion from {type_syntax(value_type)} to {to}", node.span
             )
-
-        # The element: kept, or converted as the type catalog declares. A
-        # struct has no conversion.
-        conversion: Conversion | None = None
-        match element_kind(operand_type):
-            case StructType():
-                raise AnnotationError(f"cannot cast a struct to {target_element.name}", node.span)
-            case source if source != target_element:
-                conversion = self._type_catalog.conversion(source, target_element)
-                if conversion is None:
-                    raise AnnotationError(
-                        f"no conversion from {source.name} to {target_element.name}", node.span
-                    )
-            case _:
-                pass
-
-        # The output: the value's axes, optional where the target is, `::?`
-        # making the outermost level optional.
-        optional_levels = [level.optional for level in target_levels]
+        output_type, conversion = value_cast
         if node.cast_if:
-            optional_levels[0] = True
-        output_axes = operand_axes[:depth] + tuple(
-            Axis(axis.alignment, optional=optional)
-            for axis, optional in zip(value_axes, optional_levels[:-1], strict=True)
-        )
-        output_element = NqlType(target_element, optional=optional_levels[-1])
+            output_type = optional_at(output_type, 0)
+
         return lqp.CastNode(
-            output_type=wrap(output_element, output_axes),
+            output_type=wrap(output_type, cardinality_of(operand.output_type)[:depth]),
             operand=operand,
             conversion=conversion,
             cast_if=node.cast_if,
             depth=depth,
         )
+
+    def _cast_target(self, node: ast.Expression, scope: Scope) -> TypeValue:
+        """The type that `T` of `x::T` gives. `T` is any expression that gives
+        a type, the same in every row of the context `K`."""
+        type_lqp = self.visit(node, scope)
+        context = scope.context.cardinality
+        if not same_type(type_lqp.output_type, wrap(NqlType(TYPE, optional=False), context)):
+            raise AnnotationError("the cast's target is not a type", node.span)
+
+        try:
+            value = self._constant_value(
+                type_lqp, context_inputs=scope.context_inputs, depth=len(context)
+            )
+        except NotConstantError as error:
+            raise AnnotationError(f"the cast's target {error}", node.span) from error
+        except ExecutionError as error:
+            raise AnnotationError(str(error), node.span) from error
+        assert isinstance(value, TypeValue)
+        return value
 
     def _visit_struct_literal(self, node: ast.Struct, scope: Scope) -> lqp.LQPNode:
         """A struct literal is one struct per row of its context K (`()`

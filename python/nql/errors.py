@@ -27,6 +27,15 @@ class ExecutionError(Exception):
     node came from."""
 
 
+class NotConstantError(Exception):
+    """An expression whose value must be known while the plan is built
+    depends on data. The message says how, as in "reads data"."""
+
+
+class ReadsRowError(NotConstantError):
+    """It depends on the row of the enclosing context that it is built in."""
+
+
 def singleton_message(construct: str, context: Cardinality) -> str:
     """The error of a `group` whose input is not longer than the
     enclosing context `context`; inside a row, a value at exactly the context

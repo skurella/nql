@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import groupby
 
 from nql.catalog import SchemaCatalog
 from nql.planner import ast, lqp
@@ -146,6 +147,28 @@ class Scope:
     def context(self) -> Context:
         """The context `K` of what is built in this scope."""
         return self.records[-1][0]
+
+    @property
+    def context_inputs(self) -> frozenset[lqp.LQPNode]:
+        """The nodes that the rows of `K` are read from: the input of each
+        context that adds an axis to `K`, and of its input frames, which
+        differs from it in `group`'s `into:`."""
+        inputs: set[lqp.LQPNode] = set()
+        outer_depth = 0
+        for context, records in groupby(self.records, key=lambda record: record[0]):
+            adds_axis = context.depth > outer_depth
+            outer_depth = context.depth
+            if not adds_axis:
+                continue
+            if context.input is not None:
+                inputs.add(context.input)
+            for _, frame in records:
+                match frame:
+                    case InputFrame(input_lqp=input_lqp):
+                        inputs.add(input_lqp)
+                    case _:
+                        pass
+        return frozenset(inputs)
 
     def enter(self, context: Context, *frames: Frame) -> Scope:
         """This scope with `frames` pushed in a new context: what is built

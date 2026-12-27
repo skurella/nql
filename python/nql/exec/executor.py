@@ -1,4 +1,4 @@
-from collections.abc import Callable, Hashable, Mapping
+from collections.abc import Callable, Hashable
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
@@ -311,13 +311,9 @@ class Executor:
     multiple parents (a sibling-ref direct edge, or a FieldAccessNode
     shared across uses within a projection) is evaluated once."""
 
-    def __init__(
-        self, catalog: SchemaCatalog, *, known: Mapping[lqp.LQPNode, Value] | None = None
-    ) -> None:
-        """`known` gives values for some nodes up front, so they are not
-        executed: the memo starts with them."""
+    def __init__(self, catalog: SchemaCatalog) -> None:
         self._catalog = catalog
-        self._values: dict[lqp.LQPNode, Value] = {} if known is None else dict(known)
+        self._values: dict[lqp.LQPNode, Value] = {}
 
     def execute(self, node: lqp.LQPNode) -> Value:
         """The value of `node`; if it holds error values, one of them is
@@ -337,6 +333,11 @@ class Executor:
                     f"{type(node).__name__} raised instead of giving an error value"
                 ) from error
         return self._values[node]
+
+    def _donor_value(self, node: lqp.LiftNode) -> Value:
+        """The value of `node`'s donor, of which the lift reads only the
+        lengths of the first `node.depth` levels."""
+        return self._value(node.donor)
 
     def _eval(self, node: lqp.LQPNode) -> Value:
         match node:
@@ -359,9 +360,9 @@ class Executor:
                     field_name,
                     len(cardinality_of(producer.output_type)),
                 )
-            case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth, depth=depth):
+            case lqp.LiftNode(producer=producer, zip_depth=zip_depth, depth=depth):
                 producer_value = self._value(producer)
-                donor_value = self._value(donor)
+                donor_value = self._donor_value(node)
                 return _lift(producer_value, donor_value, zip_depth, depth - zip_depth)
             case lqp.FilterNode(input=input_node, predicate=predicate):
                 input_value = self._value(input_node)

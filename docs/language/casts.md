@@ -64,9 +64,9 @@ the value has per row of `K`. It is not applied to each element.
 rows.mark::list(float)          -- [7.0, 8.0]
 rows.(mark::float)              -- [7.0, 8.0], one value per row
 xss::list(list(float))          -- [[1.0, 2.0], [3.0]]
-xss::list(float)                -- annotation error: the cast's target has 1 list level, but the value has 2
-rows.code::?int                 -- annotation error: the cast's target has 0 list levels, but the value has 1
-rows::list(int)                 -- annotation error: cannot cast a struct to int
+xss::list(float)                -- annotation error: no conversion from list(list(int)) to list(float)
+rows.code::?int                 -- annotation error: no conversion from list(text) to int
+rows::list(int)                 -- annotation error: no conversion from list(struct(name: text, mark: int, weight: float, bonus: int?, code: text)) to list(int)
 ```
 
 ## Optional values

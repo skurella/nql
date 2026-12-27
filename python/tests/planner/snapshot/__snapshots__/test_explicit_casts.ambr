@@ -106,7 +106,7 @@
       call "list" @25:34
         name_ref "int" @30:33
   annotation error:
-    no conversion from float to int
+    no conversion from list(float) to list(int)
   
     1 | (rows.(weight * mark))::?list(int)
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -305,7 +305,7 @@
           call "list" @35:44
             name_ref "int" @40:43
   annotation error:
-    no conversion from float to int
+    no conversion from list(float) to list(int)
   
     1 | [[0.5], [1.0][false], [2.0]].(it::?list(int))
       |                               ^^^^^^^^^^^^^^
@@ -329,7 +329,7 @@
         call "list" @36:45
           name_ref "int" @41:44
   annotation error:
-    no conversion from float to int
+    no conversion from list(list(float)) to list(list(int))
   
     1 | [[0.5], [1.0][false], [2.0]]::?list(list(int))
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -569,7 +569,7 @@
         call "list" @19:28
           name_ref "int" @24:27
   annotation error:
-    no conversion from float to int
+    no conversion from list(float) to list(int)
   
     1 | count(rows.weight::list(int))
       |       ^^^^^^^^^^^^^^^^^^^^^^
@@ -1032,7 +1032,7 @@
               call "list" @43:52
                 name_ref "int" @48:51
   annotation error:
-    no conversion from float to int
+    no conversion from list(float) to list(int)
   
     1 | group(rows, by: {code}, into: {v: weight::?list(int)})
       |                                   ^^^^^^^^^^^^^^^^^^
@@ -1357,7 +1357,7 @@
             unary_expr ? @48:52
               name_ref "int" @48:51
   annotation error:
-    no conversion from float to int
+    no conversion from list(float?) to list(int?)
   
     1 | rows.([weight * (mark - 6), bonus * 1.0]::?list(int?))
       |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1384,7 +1384,7 @@
             unary_expr ? @47:51
               name_ref "int" @47:50
   annotation error:
-    no conversion from float to int
+    no conversion from list(float?) to list(int?)
   
     1 | rows.([weight * (mark - 6), bonus * 1.0]::list(int?))
       |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1408,7 +1408,7 @@
           call "list" @34:43
             name_ref "int" @39:42
   annotation error:
-    no conversion from float to int
+    no conversion from list(float?) to list(int)
   
     1 | rows.([weight * 2, bonus * 1.0]::?list(int))
       |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1432,7 +1432,7 @@
           call "list" @33:42
             name_ref "int" @38:41
   annotation error:
-    no conversion from float to int
+    no conversion from list(float?) to list(int)
   
     1 | rows.([weight * 2, bonus * 1.0]::list(int))
       |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1457,7 +1457,7 @@
             unary_expr ? @38:42
               name_ref "int" @38:41
   annotation error:
-    no conversion from float to int
+    no conversion from list(float?) to list(int?)
   
     1 | rows.([weight * 2, bonus * 1.0]::list(int?))
       |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -2195,10 +2195,10 @@
         field_access "code" @0:9
       name_ref "int" @12:15
   annotation error:
-    the cast's target has 0 list levels, but the value has 1
+    no conversion from list(text) to int
   
     1 | rows.code::?int
-      |             ^^^
+      | ^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_explicit_casts[rows.mark | it;;list(float)]
@@ -2329,7 +2329,7 @@
       call "list" @14:23
         name_ref "int" @19:22
   annotation error:
-    no conversion from float to int
+    no conversion from list(float) to list(int)
   
     1 | rows.weight::?list(int)
       | ^^^^^^^^^^^^^^^^^^^^^^^
@@ -2346,7 +2346,7 @@
       call "list" @13:22
         name_ref "int" @18:21
   annotation error:
-    no conversion from float to int
+    no conversion from list(float) to list(int)
   
     1 | rows.weight::list(int)
       | ^^^^^^^^^^^^^^^^^^^^^^
@@ -2380,7 +2380,7 @@
       call "list" @6:15
         name_ref "int" @11:14
   annotation error:
-    cannot cast a struct to int
+    no conversion from list(struct(name: text, mark: int, weight: float, bonus: int?, code: text)) to list(int)
   
     1 | rows::list(int)
       | ^^^^^^^^^^^^^^^
@@ -2530,7 +2530,7 @@
       call "list" @10:19
         name_ref "int" @15:18
   annotation error:
-    cannot cast a struct to int
+    no conversion from list(struct(b: struct(c: float?)?)?) to list(int)
   
     1 | visits.a::list(int)
       | ^^^^^^^^^^^^^^^^^^^
@@ -2604,10 +2604,10 @@
       call "list" @5:16
         name_ref "float" @10:15
   annotation error:
-    the cast's target has 1 list level, but the value has 2
+    no conversion from list(list(int)) to list(float)
   
     1 | xss::list(float)
-      |      ^^^^^^^^^^^
+      | ^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_explicit_casts[xss;;list(list(float))]
