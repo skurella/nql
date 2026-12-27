@@ -1,7 +1,10 @@
 # Guided language tour: plan
 
 The tour becomes one story in three acts. Status: story approved by the
-owner; layout of the SQL panel and the SQL dialect are open.
+owner. SQL sits behind a tab beside NQL (owner: "I don't want this centered
+around SQL - I just want it to be available"), so the parts are named for
+NQL's ideas. Built on branch `guided-tour`, which now differs in detail from
+the tables below. The SQL is PostgreSQL, checked by a test in PGlite.
 
 Each step adds one idea and shows one query, two at most. Every NQL query
 below runs on the sample catalog at ca9b04b, except where noted.
