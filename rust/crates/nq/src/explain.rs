@@ -178,7 +178,9 @@ fn final_rows(rows: &FinalRows, query: &str) -> Vec<(&'static str, String)> {
 }
 
 pub fn follow(standing: &Standing, query: &str, asked_final: bool, paint: Paint) -> String {
+    let once = asked_final && !matches!(standing.final_rows, FinalRows::Never { .. });
     let gives = match standing.gives {
+        _ if once => "rows that only come, each once, when it is final",
         Gives::RowsCome => "rows that only come",
         Gives::RowsChange => "rows that come, change and go",
         Gives::Value => "one value that changes",

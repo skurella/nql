@@ -99,6 +99,14 @@ impl View {
         }
     }
 
+    /// The node to name a key by: of a key of one field, that field's value.
+    pub(crate) fn shown_key(&self, node: NodeId) -> NodeId {
+        match self.plan.kind(node) {
+            NodeKind::Struct { fields } if fields.len() == 1 => fields[0].1,
+            _ => node,
+        }
+    }
+
     /// How what `node` keeps grows.
     fn growth(&self, node: NodeId, keeping: Keeping) -> Growth {
         let rule = self.rules.get(node);
