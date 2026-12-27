@@ -10,7 +10,7 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 - Other orchestrators: web (session_01K7W2LYmQ4y7JdoJzxV98CZ), Rust port (session_01K7W2LZjAtXJefNyVxubmiK).
 
 - generic signatures (session_01K7W2LYRTWAw4Mqrdh197F4), child of the type catalog session: count(list(T)) -> int, single(list(T)) -> T, one declaration per aggregate. Overlaps sort's declarations (told sort) and "one equality and one order".
-- explicit casts (session_01K7W2Lb2NmdzxS6xxNX25BM), child of the type catalog session: settles `::?` etc. with the owner, then implements. Struct cast targets wait on struct(…), which waits on generic signatures. Told about the list literal follow-ups. Now three PRs: "Cast syntax" (open), "Cast node converts the whole value at its depth" (refactor), "Explicit casts" #192.
+- explicit casts (session_01K7W2Lb2NmdzxS6xxNX25BM), child of the type catalog session: settles `::?` etc. with the owner, then implements. Struct cast targets wait on struct(…), which waits on generic signatures. Told about the list literal follow-ups. Merged: #193 cast syntax, #195 `!` is a cast (f8594436; AssertPresentNode is gone). Open: #194 "Cast node converts the whole value at its depth", then #192 "Explicit casts" (draft, stacked on #194).
 
 ## Rules PR
 - None open. #177 merged as ca9b04b; #199 (Rust port rules) was reverted by #201: Rust content must not land on main (owner). The next rule needs a fresh branch and PR, after checking that no other orchestrator has one open.
@@ -50,7 +50,7 @@ Optional values and `dynamic` come first: NQL must feel good with semi-structure
 - Docs out of date since #172 (reported by the Rust port, confirmed on 421bec8): invariants.md item 3 and execution.md "Values are row-major" say the scalar kernels walk their operands' lists; the `ScalarOp` docstring says an implementation takes one element and the executor applies it pointwise. Fix with the second docs pass or the next PR that touches the executor.
 
 ## Branches the owner deletes by hand
-rules-plans-in-git, single, aggregate-signature, type-walk, type-walk-single, type-helpers, nested-list-types, list-literal, split-types-module, projection-holds-one-value, projection-holds-one-value-notes (holds the decisions log); row-access* only on the owner's word.
+rules-plans-in-git, cast-syntax, bang-is-a-cast, single, aggregate-signature, type-walk, type-walk-single, type-helpers, nested-list-types, list-literal, split-types-module, projection-holds-one-value, projection-holds-one-value-notes (holds the decisions log); row-access* only on the owner's word.
 
 ## Rule ideas the owner hasn't answered
 - From #188: re-read the owner's pending review right before merging, not only when the owner points at it.
