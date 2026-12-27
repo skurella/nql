@@ -170,24 +170,10 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         cast_if=False,
         depth=1,
     ),
-    "cast_adds_optional_at_its_depth": lambda: lqp.CastNode(
-        wrap(NqlType(FLOAT, optional=True), (_axis(a),)),
-        ints(_axis(a)),
-        conversion=_int_to_float(),
-        cast_if=False,
-        depth=1,
-    ),
     "cast_if_output_not_optional_at_its_depth": lambda: lqp.CastNode(
         wrap(NqlType(FLOAT, optional=False), (_axis(a),)),
         ints(_axis(a)),
         conversion=_int_to_float(),
-        cast_if=True,
-        depth=1,
-    ),
-    "cast_if_without_conversion": lambda: lqp.CastNode(
-        wrap(NqlType(INT, optional=True), (_axis(a),)),
-        ints(_axis(a), optional=True),
-        conversion=None,
         cast_if=True,
         depth=1,
     ),
@@ -203,19 +189,6 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
     ),
     "has_value_output_off_context": lambda: lqp.HasValueNode(
         wrap(NqlType(BOOL, optional=False), (_axis(b),)), ints(_axis(a), optional=True)
-    ),
-    "cast_without_conversion_operand_not_optional": lambda: lqp.CastNode(
-        _int(), ints(), conversion=None, cast_if=False, depth=0
-    ),
-    "cast_without_conversion_keeps_optional": lambda: lqp.CastNode(
-        _int(optional=True), ints(optional=True), conversion=None, cast_if=False, depth=0
-    ),
-    "cast_without_conversion_keeps_list_optional": lambda: lqp.CastNode(
-        _int(_axis(a, optional=True)),
-        ints(_axis(a, optional=True)),
-        conversion=None,
-        cast_if=False,
-        depth=0,
     ),
     "cast_without_conversion_changes_element": lambda: lqp.CastNode(
         NqlType(FLOAT, optional=False), ints(optional=True), conversion=None, cast_if=False, depth=0
@@ -287,4 +260,39 @@ def test_a_cast_if_over_an_operand_that_is_already_optional_at_depth() -> None:
         conversion=_int_to_float(),
         cast_if=True,
         depth=1,
+    )
+
+
+def test_a_cast_may_add_or_drop_an_optional_at_and_below_its_depth() -> None:
+    # A conversion that adds a `?` at depth, and one that adds it below.
+    lqp.CastNode(
+        wrap(NqlType(FLOAT, optional=True), (_axis(a),)),
+        ints(_axis(a)),
+        conversion=_int_to_float(),
+        cast_if=False,
+        depth=1,
+    )
+    lqp.CastNode(
+        wrap(NqlType(FLOAT, optional=True), (_axis(a),)),
+        ints(_axis(a)),
+        conversion=_int_to_float(),
+        cast_if=False,
+        depth=0,
+    )
+    # Without a conversion: a cast that keeps every `?`, one that adds a `?`
+    # (`cast_if`), and one that drops the element's `?` below its depth.
+    lqp.CastNode(_int(optional=True), ints(optional=True), conversion=None, cast_if=False, depth=0)
+    lqp.CastNode(
+        wrap(NqlType(INT, optional=True), (_axis(a),)),
+        ints(_axis(a), optional=True),
+        conversion=None,
+        cast_if=True,
+        depth=1,
+    )
+    lqp.CastNode(
+        wrap(NqlType(INT, optional=False), (_axis(a),)),
+        ints(_axis(a), optional=True),
+        conversion=None,
+        cast_if=False,
+        depth=0,
     )

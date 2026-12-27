@@ -11,9 +11,6 @@
 # name: test_node_rejects_inconsistent_optional_flags[binary_drops_optional]
   'FunctionNode output is not optional exactly where an argument is'
 # ---
-# name: test_node_rejects_inconsistent_optional_flags[cast_adds_optional_at_its_depth]
-  'CastNode output is optional at depth where its operand is not'
-# ---
 # name: test_node_rejects_inconsistent_optional_flags[cast_depth_past_cardinality]
   "CastNode depth 3 is past its operand's cardinality"
 # ---
@@ -23,20 +20,8 @@
 # name: test_node_rejects_inconsistent_optional_flags[cast_if_output_not_optional_at_its_depth]
   'CastNode with cast_if is not optional at its depth'
 # ---
-# name: test_node_rejects_inconsistent_optional_flags[cast_if_without_conversion]
-  'CastNode without a conversion does not drop the `?` at depth'
-# ---
 # name: test_node_rejects_inconsistent_optional_flags[cast_without_conversion_changes_element]
   "CastNode without a conversion changes its operand's element"
-# ---
-# name: test_node_rejects_inconsistent_optional_flags[cast_without_conversion_keeps_list_optional]
-  'CastNode without a conversion does not drop the `?` at depth'
-# ---
-# name: test_node_rejects_inconsistent_optional_flags[cast_without_conversion_keeps_optional]
-  'CastNode without a conversion does not drop the `?` at depth'
-# ---
-# name: test_node_rejects_inconsistent_optional_flags[cast_without_conversion_operand_not_optional]
-  'CastNode without a conversion does not drop the `?` at depth'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[coalesce_cardinality_differs]
   'CoalesceNode value, fallback and output differ in cardinality'

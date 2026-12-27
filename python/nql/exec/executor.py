@@ -1,4 +1,5 @@
 from collections.abc import Callable, Hashable
+from functools import partial
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
@@ -7,7 +8,7 @@ from nql.functions.kernels import AggregateSignature, attempt
 from nql.planner import lqp
 from nql.types.catalog import Conversion
 from nql.types.syntax import type_syntax
-from nql.types.type import NqlType, cardinality_of, struct_element
+from nql.types.type import NqlType, cardinality_of, strip, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
 
 
@@ -199,34 +200,85 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     return _apply_per_row(context_depth, concatenate, value, skip_nulls_and_errors=True)
 
 
-def _convert(
-    value: Value, conversion: Conversion, depth: int, input_depth: int, *, cast_if: bool
-) -> Value:
-    """Once per row of the first `depth` axes, the value there converted as a
-    whole: each element in the `input_depth - depth` list levels below it, by
-    `conversion`, nulls staying null. A value that holds an error
-    value is that error value. When an element fails to convert, the whole
-    value is that failure's error value, or null under `cast_if`."""
-
-    def convert_element(element: Value) -> Value:
-        return attempt(lambda: conversion.apply(element))
-
-    def convert_whole(whole: Value) -> Value:
-        # A value that already holds an error value is that error value.
-        if (error := first_error(whole)) is not None:
+def _error_down_to(value: Value, depth: int) -> ErrorValue | None:
+    """The first error value among the values `depth` levels in and the
+    lists on the way to them. One deeper, or in a struct's field, is not
+    looked for."""
+    if isinstance(value, ErrorValue):
+        return value
+    if depth == 0:
+        return None
+    if value is None:
+        return None
+    assert isinstance(value, list)
+    for item in value:
+        if (error := _error_down_to(item, depth - 1)) is not None:
             return error
+    return None
 
-        # Each element converted on its own; nulls stay.
-        converted = _apply_per_row(
-            input_depth - depth, convert_element, whole, skip_nulls_and_errors=True
+
+def _convert_element(conversion: Conversion, element: Value) -> Value:
+    """`element` converted, or an error value if it does not convert."""
+    return attempt(lambda: conversion.apply(element))
+
+
+def _cast(
+    value: Value,
+    conversion: Conversion | None,
+    depth: int,
+    target_type: NqlType,
+    dropped_levels: tuple[int, ...],
+    *,
+    cast_if: bool,
+) -> Value:
+    """Once per row of the first `depth` axes, the value there cast to
+    `target_type`, the type it has at `depth`, as a whole. The cast reads the
+    levels whose `?` it drops, `dropped_levels`, and with a `conversion` the
+    elements. An error value at or above the deepest level it reads is the
+    result. Otherwise a null at a dropped `?` fails the value, and so does
+    an element that does not convert. A failed value is its error value, or
+    null under `cast_if`."""
+    element_level = len(cardinality_of(target_type))
+
+    # A cast that reads nothing keeps the value.
+    read_levels = dropped_levels if conversion is None else (*dropped_levels, element_level)
+    if not read_levels:
+        return value
+    deepest_read_level = max(read_levels)
+
+    # The error value for a null at each level whose `?` the cast drops.
+    null_errors: dict[int, ErrorValue] = {}
+    for level in dropped_levels:
+        level_type = strip(target_type, level)
+        null_errors[level] = ErrorValue(
+            f"'{type_syntax(level_type)}' is not optional, but found null"
         )
 
-        # A failure anywhere fails the whole value.
-        if (failure := first_error(converted)) is not None:
-            return None if cast_if else failure
-        return converted
+    def cast_whole(whole: Value) -> Value:
+        # An error value the cast reads is the result, under `cast_if` too.
+        if (error := _error_down_to(whole, deepest_read_level)) is not None:
+            return error
 
-    return _apply_per_row(depth, convert_whole, value, skip_nulls_and_errors=True)
+        # A null at a dropped `?` becomes an error value.
+        result = whole
+        for level, null_error in null_errors.items():
+            result = _null_as_error(result, level, null_error)
+
+        # So does an element that does not convert.
+        if conversion is not None:
+            result = _apply_per_row(
+                element_level,
+                partial(_convert_element, conversion),
+                result,
+                skip_nulls_and_errors=True,
+            )
+
+        # Either fails the whole value.
+        if (failure := _error_down_to(result, deepest_read_level)) is not None:
+            return None if cast_if else failure
+        return result
+
+    return _apply_per_row(depth, cast_whole, value)
 
 
 def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) -> Value:
@@ -359,23 +411,14 @@ class Executor:
                 operand_value = self._value(operand)
                 return _aggregate(operand_value, signature, node.context_depth)
             case lqp.CastNode(operand=operand, depth=depth, conversion=conversion, cast_if=cast_if):
-                operand_value = self._value(operand)
-
-                # A null `depth` levels in, where the output has no `?`, is an
-                # error value.
-                checked = operand_value
-                if node.drops_optional:
-                    target = type_syntax(node.target_type)
-                    error = ErrorValue(f"'{target}' is not optional, but found null")
-                    checked = _null_as_error(operand_value, depth, error)
-
-                # Without a conversion the value is kept.
-                if conversion is None:
-                    return checked
-
-                # The value at `depth` converted as a whole.
-                input_depth = len(cardinality_of(operand.output_type))
-                return _convert(checked, conversion, depth, input_depth, cast_if=cast_if)
+                return _cast(
+                    self._value(operand),
+                    conversion,
+                    depth,
+                    node.target_type,
+                    node.dropped_levels,
+                    cast_if=cast_if,
+                )
             case lqp.CoalesceNode(value=value, fallback=fallback):
                 return _apply_per_row(
                     len(cardinality_of(node.output_type)),
