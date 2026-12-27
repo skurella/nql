@@ -19,6 +19,8 @@ use crate::plan::catalog::SchemaCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::types::value::Value;
 
+/// A node at a path above its rows, before or after.
+type PathKey = (NodeId, When, Vec<Step>);
 /// A row of a node, before or after.
 type RowKey = (NodeId, When, Vec<Key>);
 
@@ -32,6 +34,9 @@ pub(crate) struct Look<'a> {
     memo: RefCell<HashMap<RowKey, Held>>,
     /// Whether the inputs of a node that skips absent ones are, at a row.
     absences: RefCell<HashMap<RowKey, Option<Value>>>,
+    /// What `above_absence` found, so that a node reached on many ways is
+    /// asked once.
+    above: RefCell<HashMap<PathKey, Option<Value>>>,
     /// Nodes' whole values that were made from whole values.
     whole: RefCell<HashMap<(NodeId, When), Held>>,
     /// The first read that failed.
@@ -113,6 +118,7 @@ impl<'a> Look<'a> {
             sources,
             memo: RefCell::default(),
             absences: RefCell::default(),
+            above: RefCell::default(),
             whole: RefCell::default(),
             failure: RefCell::default(),
         }
@@ -163,14 +169,26 @@ impl<'a> Look<'a> {
 
     /// What a rule's inputs make it at a path above its rows, the outer ones
     /// among them where the path is above their rows too.
-    pub fn above_absence(&self, rule: &dyn Rule, path: &[Step], when: When) -> Option<Value> {
+    pub fn above_absence(
+        &self,
+        node: NodeId,
+        rule: &dyn Rule,
+        path: &[Step],
+        when: When,
+    ) -> Option<Value> {
+        let key = (node, when, path.to_vec());
+        if let Some(value) = self.above.borrow().get(&key) {
+            return value.clone();
+        }
         let mut inputs = rule.inputs().to_vec();
         if let Some((depth, outer)) = rule.outer() {
             if path.len() < depth {
                 inputs.extend_from_slice(outer);
             }
         }
-        self.combined_absence(&inputs, path, when)
+        let value = self.combined_absence(&inputs, path, when);
+        self.above.borrow_mut().insert(key, value.clone());
+        value
     }
 
     /// `combined_absence` of a rule's inputs at a row, found once per step.
@@ -208,7 +226,7 @@ impl<'a> Look<'a> {
     /// The null or the error the node is at `path`, without building it.
     pub fn absent(&self, node: NodeId, path: &[Step], when: When) -> Option<Value> {
         match self.resolve(node, path, when) {
-            Resolved::Above => self.above_absence(self.rule(node), path, when),
+            Resolved::Above => self.above_absence(node, self.rule(node), path, when),
             Resolved::Absent(value) => Some(value),
             Resolved::Forwarded(Forward::Value(to, path) | Forward::Shape(to, path)) => {
                 self.absent(to, &path, when)
@@ -247,7 +265,7 @@ impl<'a> Look<'a> {
                 if rule.columnar() {
                     return self.columns(rule, path, when);
                 }
-                match self.above_absence(rule, path, when) {
+                match self.above_absence(node, rule, path, when) {
                     Some(value) => Held::Value(value),
                     None => self.list(node, path, rule.inputs()[0], path, when),
                 }

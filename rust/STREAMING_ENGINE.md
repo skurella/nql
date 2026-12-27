@@ -127,6 +127,15 @@ or after; each changed donor with the rows of its key before or after. A pair wa
 equals the donor's before, both there; it is there likewise after. A null or NaN key is in neither table. `First`: the
 first row by place, before and after.
 
+Where the filter over a match compares one value of the target's rows with values of the donor's (`ts < add_seconds(t,
+-60)`), the match takes those bounds too (`within`): a pair a comparison is certainly false of is not given, which
+changes nothing the filter keeps, a false conjunct deciding over an error. The target's rows of a key are then kept by
+the bounded value, `p, key, value, place`, and the donors by one of their bounds, so that a donor reads what is within
+its bounds and a changed target row finds the donors it can be within. A null or an error on either side leaves the pair
+to the filter. With two bounds the widest distance between a donor's two is kept, so a target row does not walk every
+donor past it. A single run orders each key's rows and searches them, and takes a filter of a match a run of donor rows
+at a time, of about 100,000 pairs, keeping what passes (`exec/chunked.rs`).
+
 **Sort.** `K` as applied. Gives each entry its place: the key's bytes as ordered, then the place it had.
 
 **Slice, index.** `K` as applied. Table: `p, place -> id`. The ids in the window before and after, compared:

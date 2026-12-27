@@ -83,10 +83,10 @@ that keeps:
 ```console
 $ nq explain --follow takeovers --config streaming/account-takeover/nq.yaml
 gives    rows that come, change and go
-keeps    grows with the input  a running total
-         grows with the input  one value, for s
-         grows with the input  the rows matched by key
-         grows with the input  the rows matched by key, for logins
+keeps    grows with the input  a running total, for count(logins[user = s.user and not ok and ts >= since and ts < s.ts])
+         grows with the input  one value, for max(logins[user = s.user and ok and ts < s.ts and ts >= add(s.ts, "-10 minutes"…
+         grows with the input  the rows matched by key, for [user = s.user and not ok and ts >= since and ts < s.ts]
+         grows with the input  the rows matched by key, for [user = s.user and ok and ts < s.ts and ts >= add(s.ts, "-10 minutes")]
 final    when the watermarks pass `ts` of its row of logins
          with --final, what is kept for a row goes when it is given
          a row of logins looks at logins before `ts`

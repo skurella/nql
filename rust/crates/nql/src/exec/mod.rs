@@ -232,8 +232,9 @@ impl<'a> Executor<'a> {
         }
         // A match that a filter takes in runs is left to it, with what is
         // computed of its rows.
-        let read = slots(plan.kind(id));
-        let left = read.iter().any(|slot| values[slot.child.index()].is_none());
+        let left = slots(plan.kind(id)).iter().any(|slot| {
+            values[slot.child.index()].is_none() && chunked::left_out(plan, slot.child)
+        });
         let value = match plan.kind(id) {
             NodeKind::Match { .. } if chunked::fused(plan, id).is_some() => return Ok(()),
             NodeKind::Filter { input, .. } if left => self.filter_in_runs(plan, *input, values)?,

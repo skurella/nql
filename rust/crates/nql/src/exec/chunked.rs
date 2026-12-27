@@ -77,6 +77,24 @@ pub(super) fn fused(plan: &Plan, matched: NodeId) -> Option<(Vec<NodeId>, NodeId
         .then_some((cone, filter))
 }
 
+/// Whether the node is a match that a filter takes in runs, or is computed
+/// from the rows of one.
+pub(super) fn left_out(plan: &Plan, node: NodeId) -> bool {
+    match plan.kind(node) {
+        NodeKind::Match { .. } => fused(plan, node).is_some(),
+        NodeKind::Lift { donor, .. } => left_out(plan, *donor),
+        NodeKind::FieldAccess { .. }
+        | NodeKind::Function { .. }
+        | NodeKind::Coalesce { .. }
+        | NodeKind::HasValue { .. }
+        | NodeKind::Cast { .. } => {
+            let slots = slots(plan.kind(node));
+            !slots.is_empty() && slots.iter().all(|slot| left_out(plan, slot.child))
+        }
+        _ => false,
+    }
+}
+
 impl Executor<'_> {
     /// The value of `filter`, whose input match was left out.
     pub(super) fn filter_in_runs(

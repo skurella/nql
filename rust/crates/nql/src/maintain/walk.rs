@@ -74,7 +74,7 @@ impl Walk<'_, '_> {
         if path.len() < self.rule.depth() {
             if self
                 .look
-                .above_absence(self.rule, &ids, When::After)
+                .above_absence(self.node, self.rule, &ids, When::After)
                 .is_some()
             {
                 return;
@@ -116,7 +116,7 @@ impl Walk<'_, '_> {
         if path.len() < self.rule.depth() {
             if self
                 .look
-                .above_absence(self.rule, &ids, When::Before)
+                .above_absence(self.node, self.rule, &ids, When::Before)
                 .is_none()
             {
                 for (id, _) in self.look.ids(inputs[0], &ids, When::Before) {
@@ -206,9 +206,11 @@ impl Walk<'_, '_> {
         if path.len() < self.rule.depth() {
             let above_outer = self.outer_depth().is_some_and(|depth| path.len() < depth);
             let replaced = changes.iter().any(is_set) || above_outer && outer.iter().any(is_set);
-            let absent = [When::Before, When::After]
-                .into_iter()
-                .any(|when| self.look.above_absence(self.rule, &ids, when).is_some());
+            let absent = [When::Before, When::After].into_iter().any(|when| {
+                self.look
+                    .above_absence(self.node, self.rule, &ids, when)
+                    .is_some()
+            });
             if replaced || absent {
                 return self.reset(path);
             }

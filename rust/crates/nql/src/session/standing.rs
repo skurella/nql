@@ -101,7 +101,11 @@ impl Prepared {
         }
         let view = self.view(false)?;
         let explained = view.explain();
-        let span = |node: NodeId| self.as_built_spans.get(node.index()).copied().flatten();
+        // What is explained is named by the text of the node it stands for.
+        let span = |node: NodeId| {
+            let node = view.origin(node);
+            self.as_built_spans.get(node.index()).copied().flatten()
+        };
         let grows = |growth: &Growth| match growth {
             Growth::Bounded(most) => Grows::Bounded(*most),
             // A node the view added for itself has no text to name.

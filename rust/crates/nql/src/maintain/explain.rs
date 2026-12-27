@@ -99,6 +99,11 @@ impl View {
         }
     }
 
+    /// The node of the plan given that `node` of the view's stands for.
+    pub(crate) fn origin(&self, node: NodeId) -> NodeId {
+        self.from[node.index()]
+    }
+
     /// The node to name a key by: of a key of one field, that field's value.
     pub(crate) fn shown_key(&self, node: NodeId) -> NodeId {
         match self.plan.kind(node) {
