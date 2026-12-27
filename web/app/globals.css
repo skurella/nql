@@ -1192,6 +1192,9 @@ span.pgSchemaTwisty { cursor: default; }
   gap: 1rem;
 }
 .footerLogo { font-family: var(--mono); color: var(--blue); font-size: 1rem; }
+.footerCommit { font-family: var(--mono); color: var(--ink-3); font-size: 0.75rem; }
+/* On a phone the commit goes under the logo, so the links stay on the same row. */
+@media (min-width: 640px) { .footerSite { display: flex; align-items: center; gap: 1rem; } }
 .footerLinks { display: flex; gap: 1.25rem; margin-left: auto; }
 .footerLinks a { font-size: 0.875rem; color: var(--ink-4); transition: color 0.15s; }
 .footerLinks a:hover { color: var(--ink); }
