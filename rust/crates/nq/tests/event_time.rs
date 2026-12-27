@@ -1,9 +1,11 @@
 //! A row without a readable event time is set aside: in a single run, in a
 //! followed one, and alike in both.
 
-use std::io::Write as _;
+use std::io::{BufRead, BufReader, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::sync::mpsc::channel;
+use std::time::{Duration, Instant};
 
 const ROWS: &str = r#"{"id":1,"ts":"2026-03-01T10:00:00Z","n":1}
 {"id":2,"ts":null,"n":2}
@@ -158,4 +160,75 @@ fn the_state_counts_the_rows_set_aside() {
     let (status, _) = ran(&["status", "--config", "nq.yaml"]);
     let counts = "set aside 3 rows without an event time, 1 row seen before\n";
     assert!(status.contains(counts), "{status}");
+}
+
+/// `nq run` starts a view whose place failed again, in the same process: each
+/// late row is in the file once, two that are alike both.
+#[test]
+fn a_view_started_again_writes_each_late_row_once() {
+    let directory = directory("again");
+    let append = |rows: &str| {
+        let path = directory.join("events.ndjson");
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .unwrap();
+        file.write_all(rows.as_bytes()).unwrap();
+    };
+    let row = |id: u32, minute: u32| {
+        // The keys in order, as `late` writes them.
+        format!("{{\"id\":{id},\"n\":1,\"ts\":\"2026-03-01T10:{minute:02}:00Z\"}}\n")
+    };
+    append(&(row(1, 30) + &row(2, 0)));
+    let config = "sources:\n  events: {path: events.ndjson, \
+                  type: \"struct(id: int, ts: timestamp, n: int)\", event_time: ts, \
+                  lateness: 1m, late: late.ndjson}\nstate: state\n\
+                  queries: {ids: events.id}\nviews: {ids: {to: 'sqlite:out.db?table=t'}}\n";
+    std::fs::write(directory.join("nq.yaml"), config).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_nq"))
+        .arg("run")
+        .current_dir(&directory)
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stderr = BufReader::new(child.stderr.take().unwrap());
+    let (send, lines) = channel();
+    std::thread::spawn(move || {
+        for line in stderr.lines().map_while(Result::ok) {
+            let _ = send.send(line);
+        }
+    });
+    let wait = |what: &str| loop {
+        let line = lines.recv_timeout(Duration::from_secs(60));
+        let line = line.unwrap_or_else(|_| panic!("no '{what}'"));
+        if line.contains(what) {
+            return;
+        }
+    };
+    wait("up to date");
+
+    // Another program holds the file for longer than a write waits.
+    let other = rusqlite::Connection::open(directory.join("out.db")).unwrap();
+    other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    append(&(row(3, 31) + &row(4, 1) + &row(4, 1) + &row(5, 32)));
+    wait("trying again");
+    append(&row(6, 2));
+    other.execute_batch("COMMIT").unwrap();
+    wait("back");
+    let late = [row(2, 0), row(4, 1), row(4, 1), row(6, 2)];
+    let written = || {
+        std::fs::read_to_string(directory.join("late.ndjson"))
+            .unwrap()
+            .replace(' ', "")
+    };
+    let until = Instant::now() + Duration::from_secs(30);
+    while written().lines().count() < late.len() {
+        assert!(Instant::now() < until, "{}", written());
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert_eq!(written(), late.concat());
 }

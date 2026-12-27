@@ -3,6 +3,7 @@
 //! partition stops counting; a restart decides alike.
 
 use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -168,7 +169,15 @@ struct Given {
 }
 
 fn facts(given: Given, now: &Arc<Mutex<i64>>) -> Facts {
+    facts_late(given, now, None)
+}
+
+/// `facts`, with the rows set aside written to `late`.
+fn facts_late(given: Given, now: &Arc<Mutex<i64>>, late: Option<&Path>) -> Facts {
     let mut options = Options::new().with("event_time", "ts");
+    if let Some(late) = late {
+        options = options.with("late", late.to_str().unwrap());
+    }
     let seconds = |n: i64| format!("{n}s");
     if let Some(n) = given.lateness {
         options = options.with("lateness", seconds(n));
@@ -586,6 +595,123 @@ fn an_id_sent_again_with_a_later_time() {
         assert_eq!(ran.unwrap(), Value::Int(kept), "{times:?}");
         assert_eq!(followed(&session(one), "count(events)"), Value::Int(kept));
     }
+}
+
+/// The lines of the file at `path`, sorted.
+fn lines(path: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    lines.sort();
+    lines
+}
+
+/// Single runs, follows cut short, follows that go on from a position and runs
+/// stopped between their two writes, over a log that grows: by one source, as
+/// in one process, or by a new one, as in another.
+#[test]
+fn a_row_set_aside_is_written_once_however_it_is_read() {
+    let directory = std::env::temp_dir().join(format!("nql-late-mix-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let now = Arc::new(Mutex::new(NOW));
+    let (mut alike, mut cut_short) = (0, 0);
+    for seed in 1..250 {
+        let mut rng = Rng(seed * 2_654_435_761);
+        let lateness = rng.below(8) as i64;
+        let rows = repeated(&mut rng, lateness);
+        let given = Given {
+            lateness: Some(lateness),
+            max_ahead: Some(30),
+            unique: rng.below(2) == 0,
+            idle: None,
+        };
+        let log = Scripted {
+            rows: Arc::default(),
+            partitions: 2,
+            chunk: 1 + rng.below(5),
+        };
+        let path = directory.join(format!("{seed}.ndjson"));
+        let places = directory.join(format!("{seed}.ndjson.places"));
+        let make = |late: &Path| {
+            let ty = nql::package::list(row_type());
+            let facts = facts_late(given, &now, Some(late));
+            facts.apply(Source::new(ty, log.clone())).unwrap()
+        };
+        let wanted = [Wanted {
+            table: "events".to_string(),
+            fields: None,
+        }];
+        let same = make(&path);
+        let mut position: Option<Value> = None;
+        let mut upto = 0;
+        for pass in 0..12 {
+            let last = pass == 11;
+            upto = match last {
+                true => rows.len(),
+                false => (upto + rng.below(12) as usize).min(rows.len()),
+            };
+            *log.rows.lock().unwrap() = rows[..upto].to_vec();
+            let source = match rng.below(2) {
+                0 => same.clone(),
+                _ => make(&path),
+            };
+            match if last { 0 } else { rng.below(3) } {
+                0 => {
+                    let read = source
+                        .reader
+                        .read(&[Vec::new()], &Request::default(), &Run::new());
+                    read.unwrap().collect_rows().unwrap();
+                }
+                kind => {
+                    let from = position.as_ref().filter(|_| kind == 2);
+                    let feed = source.reader.feed().unwrap();
+                    let mut commits = feed.log.open(&wanted, from, &Run::new()).unwrap();
+                    for _ in 0..rng.below(8) {
+                        let commit = commits.next(Duration::ZERO).unwrap();
+                        position = commit.position.clone();
+                        if commit.ended {
+                            break;
+                        }
+                    }
+                    cut_short += 1;
+                }
+            }
+            // Stopped before the last notes were written.
+            if !last && rng.below(4) == 0 {
+                let notes = std::fs::read_to_string(&places).unwrap_or_default();
+                let notes: Vec<&str> = notes.split_inclusive('\n').collect();
+                let kept = notes.len() - (rng.below(3) as usize).min(notes.len());
+                std::fs::write(&places, notes[..kept].concat()).unwrap();
+            }
+        }
+
+        // What one run of it all writes, to a file of its own.
+        let once = directory.join(format!("{seed}.once"));
+        let source = make(&once);
+        let read = source
+            .reader
+            .read(&[Vec::new()], &Request::default(), &Run::new());
+        read.unwrap().collect_rows().unwrap();
+        let expected = lines(&once);
+        let (_, counts) = model(&rows, 2, given);
+        let aside = counts.late + counts.ahead + counts.untimed;
+        assert_eq!(expected.len() as u64, aside, "seed {seed} {rows:?}");
+        assert_eq!(lines(&path), expected, "seed {seed} {given:?} {rows:?}");
+        let mut distinct = expected.clone();
+        distinct.dedup();
+        alike += expected.len() - distinct.len();
+
+        // A file that is deleted is written again.
+        let _ = std::fs::remove_file(&path);
+        let read = same
+            .reader
+            .read(&[Vec::new()], &Request::default(), &Run::new());
+        read.unwrap().collect_rows().unwrap();
+        assert_eq!(lines(&path), expected, "seed {seed} again");
+    }
+    // Rows that are alike, at places of their own, and follows cut short.
+    assert!(alike > 20 && cut_short > 500, "{alike} {cut_short}");
+    std::fs::remove_dir_all(&directory).unwrap();
 }
 
 /// A log that gives the commit put in it, or an empty one.
