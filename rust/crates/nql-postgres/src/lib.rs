@@ -9,6 +9,7 @@ mod types;
 mod write;
 
 use nql::package::prelude::*;
+use nql::package::Cause;
 use serde::Deserialize;
 
 /// The `postgres` package.
@@ -54,10 +55,16 @@ fn connect(url: &str) -> Result<postgres::Client> {
     })?;
     config.connect(postgres::NoTls).map_err(|error| {
         let place = place(&config);
-        PackageError::new(format!(
+        // Without a word of a server's own, none answered.
+        let answered = error.code().is_some();
+        let failed = PackageError::new(format!(
             "connecting to Postgres {place}: {}",
             message(error)
-        ))
+        ));
+        match answered {
+            true => failed,
+            false => failed.because(Cause::Away),
+        }
     })
 }
 

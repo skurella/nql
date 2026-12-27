@@ -2,6 +2,8 @@
 //! sources grow: after the last start every place holds what the query gives,
 //! no row twice, and a change log read from its start says one sequence.
 
+mod guard;
+
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -9,6 +11,8 @@ use std::process::{ChildStderr, Command, Output, Stdio};
 use std::sync::mpsc::{channel, Receiver};
 use std::thread;
 use std::time::Duration;
+
+use guard::Guarded;
 
 const NQ: &str = env!("CARGO_BIN_EXE_nq");
 
@@ -237,7 +241,8 @@ fn killed(name: &str, state: &str, seed: u64, kills: u32, facts: bool) {
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("nq starts");
+            .expect("nq starts")
+            .guarded();
         let said = lines_of(child.stderr.take().expect("piped"));
 
         // Killed at a random moment: while it starts, or once some of its views
@@ -368,7 +373,8 @@ views:
                 .stdout(Stdio::null())
                 .stderr(Stdio::piped())
                 .spawn()
-                .expect("nq starts");
+                .expect("nq starts")
+                .guarded();
             let said = lines_of(child.stderr.take().expect("piped"));
             let up = rng.below(FINAL.len() as u64 + 1);
             let mut heard = Vec::new();
@@ -436,7 +442,8 @@ fn a_second_process_and_another_query_are_refused() {
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .expect("nq starts");
+        .expect("nq starts")
+        .guarded();
     let lock = directory.join(".nq/state/plain_table.db");
     while !lock.exists() {
         thread::sleep(Duration::from_millis(10));
@@ -499,6 +506,7 @@ fn follow_with_a_state_goes_on() {
             .stderr(Stdio::null())
             .spawn()
             .expect("nq starts")
+            .guarded()
     };
     for (args, out, kind) in [
         (&["-o", "out.ndjson"][..], "out.ndjson", "lines"),

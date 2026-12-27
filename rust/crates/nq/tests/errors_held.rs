@@ -2,12 +2,16 @@
 //! only where the result holds it; said once, what was given before stands,
 //! `nq status` says so, and the run exits with the code for it.
 
+mod guard;
+
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use guard::{Guard, Guarded};
 
 const NQ: &str = env!("CARGO_BIN_EXE_nq");
 
@@ -69,13 +73,14 @@ fn read(directory: &Path, name: &str) -> String {
     fs::read_to_string(directory.join(name)).unwrap_or_default()
 }
 
-fn start(directory: &Path) -> Child {
+fn start(directory: &Path) -> Guard {
     let log = fs::File::create(directory.join("log")).expect("a log");
     nq(directory, &["run"])
         .stdout(Stdio::null())
         .stderr(log)
         .spawn()
         .expect("nq starts")
+        .guarded()
 }
 
 #[test]

@@ -46,7 +46,7 @@ impl<'de> Deserialize<'de> for Place {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Link {
     pub to: String,
@@ -59,7 +59,7 @@ pub struct Link {
 }
 
 /// What `nq run` keeps current, and where.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct View {
     /// The name of a query, or a query; by default the query of the view's name.
@@ -97,13 +97,13 @@ struct File {
 }
 
 /// One entry, with the line it is on.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Entry<T> {
     pub line: u64,
     pub value: T,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Config {
     /// The directory its paths are relative to.
     pub directory: PathBuf,

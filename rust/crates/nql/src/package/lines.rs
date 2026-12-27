@@ -7,6 +7,7 @@
 //! errors. A truncated file that grows again with the same [`CHECKED`] bytes
 //! before the place read to is not noticed.
 
+use crate::package::Cause;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::PathBuf;
@@ -177,7 +178,8 @@ impl Lines {
         if offset > length || hash(&before) != tail {
             return Err(PackageError::new(format!(
                 "{name}: byte {offset} is not where it was: the file was truncated or replaced"
-            )));
+            ))
+            .because(Cause::StartOver));
         }
         file.seek(SeekFrom::Start(offset)).map_err(fail)?;
         (*read, *last) = (offset, before.clone());
@@ -275,7 +277,8 @@ impl Lines {
                 if !same {
                     return Err(PackageError::new(format!(
                         "{name}: the file was truncated and written again"
-                    )));
+                    ))
+                    .because(Cause::StartOver));
                 }
                 *read += n as u64;
                 file.seek(SeekFrom::Start(*read)).map_err(fail)?;
@@ -347,13 +350,15 @@ fn check_same(name: &str, path: &PathBuf, file: &File, read: u64) -> Result<()> 
         return Err(PackageError::new(format!(
             "{name}: the file was truncated: {} bytes where {read} were read",
             open.len()
-        )));
+        ))
+        .because(Cause::StartOver));
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
         if (at_path.dev(), at_path.ino()) != (open.dev(), open.ino()) {
-            return Err(PackageError::new(format!("{name}: the file was replaced")));
+            return Err(PackageError::new(format!("{name}: the file was replaced"))
+                .because(Cause::StartOver));
         }
     }
     let _ = at_path;

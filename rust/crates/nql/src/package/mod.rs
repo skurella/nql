@@ -37,7 +37,7 @@ pub use crate::change::{Change, Held, Key as Id};
 pub use atomic::AtomicFile;
 pub use batch::{Batch, Batches, BATCH_ROWS};
 pub(crate) use facts::set_aside_up_to;
-pub use facts::{Aside, Clock, Counts, Facts};
+pub use facts::{length, Aside, Clock, Counts, Facts};
 pub use feed::{Commit, Commits, Feed, Log, Names, RowChange, TableChange, Wanted};
 pub use function::{function, FunctionBuilder};
 pub use lines::{Lines, Unpack};
@@ -83,6 +83,8 @@ const _: () = assert!(size_of::<PackageError>() <= size_of::<String>());
 pub enum Cause {
     /// Someone else's write stands in the way, which ends by itself.
     Busy,
+    /// What is to be reached does not answer: it may, later.
+    Away,
     /// Going on would be wrong: trying again meets the same.
     Refused,
     /// Refused, and starting over is what goes on.

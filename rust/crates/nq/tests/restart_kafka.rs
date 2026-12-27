@@ -3,6 +3,8 @@
 //! upsert topic and an SQLite table. Runs where `NQL_TEST_KAFKA` names a
 //! broker.
 
+mod guard;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -16,6 +18,8 @@ use rdkafka::consumer::{BaseConsumer, Consumer};
 use rdkafka::message::Message;
 use rdkafka::producer::{BaseProducer, BaseRecord, Producer};
 use rdkafka::{ClientConfig, Offset, TopicPartitionList};
+
+use guard::Guarded;
 
 const NQ: &str = env!("CARGO_BIN_EXE_nq");
 
@@ -206,7 +210,8 @@ fn killed_over_a_topic() {
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("nq starts");
+            .expect("nq starts")
+            .guarded();
         let said = lines_of(child.stderr.take().expect("piped"));
         let up = if round == 0 { 3 } else { rng.below(4) };
         let mut heard = 0;

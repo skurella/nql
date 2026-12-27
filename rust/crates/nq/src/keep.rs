@@ -250,6 +250,8 @@ impl SetAside {
 pub struct Life<'a> {
     /// Following began: a failure from here on may pass.
     pub started: bool,
+    /// The state and the place have been written.
+    pub committed: bool,
     /// Called each time it is up to date again.
     pub up: Option<&'a mut dyn FnMut()>,
 }
@@ -366,6 +368,7 @@ pub fn keep(
             }
         };
         started |= moved.positions.is_some();
+        life.committed |= kept.committed();
         said.left_out(&moved, line);
         match said.news(&moved) {
             Some(Some(error)) => {
@@ -382,6 +385,9 @@ pub fn keep(
         if started && moved.caught_up && !told && said.0.is_none() {
             up_to_date(kept.rows());
             told = true;
+        }
+        // Following again, whatever the result holds.
+        if started && moved.caught_up {
             if let Some(up) = &mut life.up {
                 up();
             }
@@ -389,12 +395,11 @@ pub fn keep(
         // An error that can never go ends the following.
         let failed = said.0.is_some() && kept.errors_stay();
         if failed {
-            let row = kept.error_row();
-            let row = row.map_or(String::new(), |row| format!(" at row {row}"));
-            let stopped = format!("stopped{row}: rows only come, so this error stays");
+            let stopped = "stopped: rows only come, so this error stays: put the input right, \
+                           or leave the row out in the query, then nq run --rebuild";
             say(match view {
                 Some(view) => format!("{view}: {stopped}"),
-                None => stopped,
+                None => stopped.to_string(),
             });
         }
         if moved.ended || failed || (once && started && moved.caught_up) {

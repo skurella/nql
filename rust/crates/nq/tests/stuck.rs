@@ -1,10 +1,14 @@
 //! What a view waits for without end does not keep Ctrl-C from ending it.
 
+mod guard;
+
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use guard::Guarded;
 
 const NQ: &str = env!("CARGO_BIN_EXE_nq");
 
@@ -33,7 +37,8 @@ views:
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .expect("nq starts");
+        .expect("nq starts")
+        .guarded();
     thread::sleep(Duration::from_secs(1));
     assert!(child.try_wait().expect("a child").is_none());
     let interrupted = Command::new("kill")
@@ -93,7 +98,8 @@ views:
         .stdout(Stdio::null())
         .stderr(log)
         .spawn()
-        .expect("nq starts");
+        .expect("nq starts")
+        .guarded();
     let said = || fs::read_to_string(directory.join("log")).unwrap_or_default();
     let deadline = Instant::now() + Duration::from_secs(60);
     while !said().contains("trying again") {

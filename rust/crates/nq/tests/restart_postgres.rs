@@ -2,15 +2,19 @@
 //! at random moments while transactions commit: into a table of the database
 //! and into a change log. Runs where `NQL_TEST_POSTGRES` names a server.
 
+mod guard;
+
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStderr, Command, Output, Stdio};
+use std::process::{ChildStderr, Command, Output, Stdio};
 use std::sync::mpsc::{channel, Receiver};
 use std::thread;
 use std::time::Duration;
 
 use postgres::{Client, NoTls};
+
+use guard::{Guard, Guarded};
 
 const NQ: &str = env!("CARGO_BIN_EXE_nq");
 
@@ -168,7 +172,7 @@ fn lines_of(stderr: ChildStderr) -> Receiver<String> {
     receive
 }
 
-fn start(directory: &Path) -> (Child, Receiver<String>) {
+fn start(directory: &Path) -> (Guard, Receiver<String>) {
     let mut child = Command::new(NQ)
         .args(["run"])
         .current_dir(directory)
@@ -176,7 +180,8 @@ fn start(directory: &Path) -> (Child, Receiver<String>) {
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("nq starts");
+        .expect("nq starts")
+        .guarded();
     let said = lines_of(child.stderr.take().expect("piped"));
     (child, said)
 }

@@ -265,6 +265,8 @@ pub struct Kept {
     time: Option<Timestamp>,
     /// A commit failed part of the way: nothing more is written.
     broken: bool,
+    /// The state and the place have been written since this began.
+    committed: bool,
 }
 
 impl Prepared {
@@ -319,6 +321,7 @@ impl Prepared {
                 positioned,
                 ready: false,
                 broken: false,
+                committed: false,
                 time: None,
             });
         };
@@ -411,7 +414,11 @@ impl Prepared {
         let mut ready = false;
         if let Some(now) = meta.given.now.as_ref().filter(|_| positioned) {
             if !same(at.as_ref(), Some(now)) {
-                if !same(at.as_ref(), meta.given.before.as_ref()) {
+                // A place at no position, as one cut short while it was
+                // written anew, can be set whole.
+                let anew = at.is_none() && matches!(meta.given.change, Some(Change::Set(_)));
+                let before = same(at.as_ref(), meta.given.before.as_ref());
+                if !before && !anew {
                     return Err(start_over(
                         "the place is not where the state left it: it was changed or replaced",
                     ));
@@ -442,20 +449,22 @@ impl Prepared {
             positioned,
             ready,
             broken: false,
+            committed: false,
             time: None,
         })
     }
 }
 
 impl Kept {
+    /// Whether the state and the place have been written since this began: a
+    /// state started anew then holds what to go on from.
+    pub fn committed(&self) -> bool {
+        self.committed
+    }
+
     /// Whether an error in the result would never go again.
     pub fn errors_stay(&self) -> bool {
         self.following.errors_stay()
-    }
-
-    /// The row of the result with the error that is given, where it is one's.
-    pub fn error_row(&self) -> Option<String> {
-        self.following.error_row()
     }
 
     /// The rows of a result that is a list; None for another, and until it has
@@ -520,6 +529,7 @@ impl Kept {
         self.place.at_time(self.time.take());
         self.commit()?;
         self.broken = false;
+        self.committed = true;
         Ok(())
     }
 

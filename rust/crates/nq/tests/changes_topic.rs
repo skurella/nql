@@ -3,9 +3,11 @@
 //! once, and the reader ends with what the writer's query gives. Runs where
 //! `NQL_TEST_KAFKA` names a broker.
 
+mod guard;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -13,6 +15,8 @@ use rdkafka::admin::{AdminClient, AdminOptions};
 use rdkafka::client::DefaultClientContext;
 use rdkafka::producer::{BaseProducer, BaseRecord, Producer};
 use rdkafka::{ClientConfig, Offset, TopicPartitionList};
+
+use guard::{Guard, Guarded};
 
 const NQ: &str = env!("CARGO_BIN_EXE_nq");
 
@@ -40,16 +44,17 @@ fn rows(directory: &Path, args: &[&str]) -> Result<Vec<String>, String> {
     Ok(rows)
 }
 
-fn start(directory: &Path) -> Child {
+fn start(directory: &Path) -> Guard {
     let log = fs::File::create(directory.join("log")).expect("a log");
     nq(directory, &["run"])
         .stdout(Stdio::null())
         .stderr(log)
         .spawn()
         .expect("nq starts")
+        .guarded()
 }
 
-fn kill(directory: &Path, child: &mut Child) {
+fn kill(directory: &Path, child: &mut Guard) {
     let ended = child.try_wait().expect("a child");
     let said = fs::read_to_string(directory.join("log")).unwrap_or_default();
     assert!(ended.is_none(), "nq ended on its own: {said}");

@@ -22,6 +22,9 @@ use crate::write;
 
 /// A view ready to be kept.
 pub struct Job {
+    /// A source it reads that cannot be read again: such a view is not
+    /// started again.
+    pub once_only: Option<String>,
     pub name: String,
     pub prepared: Prepared,
     pub keeper: Keeper,
@@ -107,6 +110,8 @@ pub fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> 
     let (every, each_commit) = Every::split(every);
     let state = state_of(config, name);
     let query = query_of(config, name)?;
+    let once_only = state::read_once(workspace, &query);
+    let config = workspace.config.as_ref().expect("views are configured");
     let final_rows = config.views[name].value.final_rows;
     // A source that infers its type is read with the one the state began with.
     let types = match &state {
@@ -141,6 +146,7 @@ pub fn job(workspace: &mut Workspace, name: &str, rebuild: bool) -> Result<Job> 
     (keeper.rebuild, keeper.each_commit) = (rebuild, each_commit);
     keeper.reader = Some(name.to_string());
     Ok(Job {
+        once_only,
         name: name.to_string(),
         prepared,
         keeper,
@@ -282,6 +288,8 @@ pub fn run(args: &Args) -> Result<()> {
         }
     }
 
+    // A view that starts again reads this, not the file as it has become.
+    let config = workspace.config.clone();
     let cancel = Run::new();
     crate::interrupt_following(&cancel);
     thread::scope(|scope| {
@@ -293,7 +301,9 @@ pub fn run(args: &Args) -> Result<()> {
             let builder = thread::Builder::new()
                 .name(format!("view {name}"))
                 .stack_size(64 << 20);
-            let spawned = builder.spawn_scoped(scope, move || live::live(args, job, &cancel));
+            let config = config.clone();
+            let spawned =
+                builder.spawn_scoped(scope, move || live::live(args, config, job, &cancel));
             (name, spawned)
         };
         threads.extend(jobs.into_iter().map(start));

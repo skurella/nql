@@ -560,11 +560,6 @@ impl Following {
         }
     }
 
-    /// The row of the result with the error that is given, where it is one's.
-    pub fn error_row(&self) -> Option<String> {
-        self.view.view().error_row()
-    }
-
     /// Asks for the rows that come, where the result's rows only come: they
     /// are then given as `rows` and in no change, where that costs less.
     pub fn give_rows(&mut self) {

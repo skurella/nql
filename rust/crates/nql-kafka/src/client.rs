@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use nql::package::{PackageError, Result};
+use nql::package::{Cause, PackageError, Result};
 use rdkafka::admin::{AdminClient, AdminOptions, NewTopic, TopicReplication};
 use rdkafka::client::DefaultClientContext;
 use rdkafka::consumer::{BaseConsumer, Consumer};
@@ -78,6 +78,14 @@ impl Cluster {
         options.create().map_err(|e| self.unmade(e))
     }
 
+    /// A failure to ask the brokers: they may answer later.
+    fn unanswered(&self, error: &KafkaError, said: impl std::fmt::Display) -> PackageError {
+        match passing(error) {
+            true => self.failed(said).because(Cause::Away),
+            false => self.failed(said),
+        }
+    }
+
     /// The numbers of the topic's partitions, in order.
     pub fn partitions(&self, consumer: &BaseConsumer, topic: &str) -> Result<Vec<i32>> {
         self.partitions_within(consumer, topic, TIMEOUT)
@@ -91,7 +99,7 @@ impl Cluster {
     ) -> Result<Vec<i32>> {
         let metadata = consumer
             .fetch_metadata(Some(topic), wait)
-            .map_err(|e| self.failed(e))?;
+            .map_err(|e| self.unanswered(&e, &e))?;
         let found = metadata.topics().iter().find(|t| t.name() == topic);
         let mut partitions: Vec<i32> = found
             .map(|t| t.partitions().iter().map(|p| p.id()).collect())
@@ -112,7 +120,7 @@ impl Cluster {
     ) -> Result<(i64, i64)> {
         consumer
             .fetch_watermarks(topic, partition, TIMEOUT)
-            .map_err(|e| self.failed(format!("{topic}[{partition}]: {e}")))
+            .map_err(|e| self.unanswered(&e, format!("{topic}[{partition}]: {e}")))
     }
 
     /// The id of a topic that is there, where the broker gives ids.

@@ -5,6 +5,7 @@ mod infer;
 mod input;
 mod keep;
 mod parse;
+mod pipe;
 mod read;
 mod value;
 mod write;
@@ -133,6 +134,12 @@ impl Package for Json {
                     .iter()
                     .map(|file| input::Input::file(&file.to_string_lossy()));
                 (inputs.collect(), true)
+            }
+            // A named pipe is a stream: opening it waits for who writes to it,
+            // and what it gives is given once.
+            path if pipe::is(path) => {
+                let stream = Box::new(pipe::Pipe::new(path));
+                (vec![input::Input::stream(path, stream)], false)
             }
             path => (vec![input::Input::file(path)], false),
         };

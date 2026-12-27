@@ -103,10 +103,12 @@ impl Log for LineLog {
         let length = std::fs::metadata(path)
             .map_err(|e| PackageError::new(format!("{}: {e}", self.input.name)))?
             .len();
-        Ok(Some(match length.checked_sub(at) {
-            Some(bytes) => format!("{bytes} bytes"),
-            None => "the file is shorter than what was read".to_string(),
-        }))
+        match length.checked_sub(at) {
+            Some(bytes) => Ok(Some(format!("{bytes} bytes"))),
+            None => Err(PackageError::new(
+                "the file is shorter than what was read: nq run --rebuild starts it over",
+            )),
+        }
     }
 
     fn shown(&self, from: &Value) -> Value {

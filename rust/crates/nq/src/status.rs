@@ -130,6 +130,9 @@ fn said(name: &str, query: &str, status: &Status, file: Option<u64>) -> String {
             "  source {}: at {at}{behind}{aside}\n",
             source.name
         ));
+        if let Some(problem) = &source.problem {
+            out.push_str(&format!("    {problem}\n"));
+        }
     }
 
     let entries: usize = status.tables.iter().map(|t| t.entries).sum();

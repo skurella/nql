@@ -1,6 +1,8 @@
 //! `nq run` stopped with Ctrl-C again and again while rows come and are held
 //! back by `every:`: none is lost.
 
+mod guard;
+
 use std::fs;
 use std::io::Write as _;
 use std::path::Path;
@@ -9,6 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
+
+use guard::Guarded;
 
 const NQ: &str = env!("CARGO_BIN_EXE_nq");
 
@@ -48,7 +52,10 @@ views:
         }
     });
     for round in 0..12 {
-        let mut child = nq(&directory, &["run"]).spawn().expect("nq starts");
+        let mut child = nq(&directory, &["run"])
+            .spawn()
+            .expect("nq starts")
+            .guarded();
         thread::sleep(Duration::from_millis(150 + 37 * (round % 5)));
         let interrupted = Command::new("kill")
             .args(["-INT", &child.id().to_string()])
@@ -92,7 +99,8 @@ views:
     let mut child = nq(&directory, &["run"])
         .stderr(log)
         .spawn()
-        .expect("nq starts");
+        .expect("nq starts")
+        .guarded();
     let said = || fs::read_to_string(directory.join("log")).unwrap_or_default();
     let until = |what: &str| {
         let deadline = Instant::now() + Duration::from_secs(60);

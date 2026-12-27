@@ -22,6 +22,8 @@ pub struct SourceStatus {
     /// What has come since, as the log says it: `12 records`. None: the log
     /// cannot say.
     pub behind: Option<String>,
+    /// What is wrong with it, where the log cannot say how far it is.
+    pub problem: Option<String>,
     /// The rows set aside since the state began, of a source with facts.
     pub aside: Option<Counts>,
 }
@@ -200,16 +202,19 @@ fn sources(view: &View, positions: Option<&Value>) -> Vec<SourceStatus> {
                 Some(Value::Object(positions)) => positions.get(&name).cloned(),
                 _ => None,
             };
-            let behind = position.as_ref().and_then(|from| {
-                let behind = log.behind(&tables, from);
-                behind.unwrap_or_else(|error| Some(error.0.into()))
-            });
+            let found = position.as_ref().map(|from| log.behind(&tables, from));
+            let (behind, problem) = match found {
+                Some(Ok(behind)) => (behind, None),
+                Some(Err(error)) => (None, Some(error.0.into())),
+                None => (None, None),
+            };
             let aside = position.as_ref().and_then(set_aside_up_to);
             let position = position.map(|from| log.shown(&from));
             SourceStatus {
                 name,
                 position,
                 behind,
+                problem,
                 aside,
             }
         })

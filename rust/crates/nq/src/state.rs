@@ -4,12 +4,14 @@
 //! process is refused by. In a database, each view has a table of its own, and
 //! a second process is refused as of a kept table: by its commit number.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use nql::maintain::Stored;
-use nql::package::{Cause, Context, Options, PackageError, Replicated, Request, Run, StateStore};
+use nql::package::{
+    length, Cause, Context, Options, PackageError, Replicated, Request, Run, StateStore,
+};
 use nql::session::saved_types;
 use nql::syntax::parser::parse;
 use nql::types::syntax::type_syntax;
@@ -205,92 +207,157 @@ fn rows(
         .collect())
 }
 
-/// What of the sources that `query` reads a state belongs to: what each was
-/// opened from, and each link of `nq.yaml` that it may follow. Empty where
-/// nothing was opened by a name, where the readers say it.
-pub fn source_facts(workspace: &Workspace, query: &str) -> Vec<(String, String)> {
+/// What a query reads by the names of `nq.yaml`, or of the command line.
+struct Reads {
+    /// The sources and named queries, whether open or not.
+    names: BTreeSet<String>,
+    /// The links it may follow, by their keys.
+    links: BTreeSet<String>,
+}
+
+/// What `query` reads, and what that leads to: worked out from its text and
+/// the configuration alone, never from what else the process has opened.
+fn reads(workspace: &Workspace, query: &str) -> Reads {
+    let config = workspace.config.as_ref();
     let mut refs = Refs::default();
     let mut texts = vec![query.to_string()];
-    let mut seen = HashSet::new();
-    let mut followed = BTreeSet::new();
-    let mut facts = Vec::new();
-    while let Some(text) = texts.pop() {
-        if let Ok(ast) = parse(&text) {
-            refs.add(&ast);
+    let mut names = BTreeSet::new();
+    let mut links = BTreeSet::new();
+    loop {
+        while let Some(text) = texts.pop() {
+            if let Ok(ast) = parse(&text) {
+                refs.add(&ast);
+            }
+            for name in &refs.names {
+                if !names.insert(name.clone()) {
+                    continue;
+                }
+                let named = config.and_then(|config| config.queries.get(name));
+                texts.extend(named.map(|named| named.value.clone()));
+            }
         }
 
-        // A link whose name is read may be followed, to what it leads to.
-        let links = workspace.config.iter().flat_map(|config| &config.links);
-        let mut targets = Vec::new();
-        for (key, link) in links {
-            let name = key.rsplit_once('.').map_or(key.as_str(), |(_, name)| name);
-            if !refs.mentions(name) || !followed.insert(key.clone()) {
+        // A link whose name is read may be followed, where what it starts
+        // from is read too.
+        for (key, link) in config.iter().flat_map(|config| &config.links) {
+            let (from, name) = key.rsplit_once('.').unwrap_or(("", key));
+            let root = from.split('.').next().unwrap_or(from);
+            let source = config.is_some_and(|config| config.sources.contains_key(root));
+            let started = !source || names.contains(root);
+            if !refs.mentions(name) || !started || !links.insert(key.clone()) {
                 continue;
             }
-            let link = &link.value;
-            let on = link.on.iter().map(|(own, other)| format!("{own}={other}"));
-            let mut on: Vec<String> = on.collect();
-            on.sort();
-            let fact = format!(
-                "to {} on {}, one: {}, replace: {}",
-                link.to,
-                on.join(","),
-                link.one,
-                link.replace
-            );
-            facts.push((format!("link '{key}'"), fact));
-            targets.push(link.to.clone());
+            let to = &link.value.to;
+            refs.names
+                .insert(to.split('.').next().unwrap_or(to).to_string());
         }
-
-        // The names read, and what named queries among them read.
-        let targets = targets.iter().map(|to| to.split('.').next().unwrap_or(to));
-        let targets = targets.map(str::to_string);
-        let names: Vec<String> = refs.names.iter().cloned().chain(targets).collect();
-        for name in names {
-            if !seen.insert(name.clone()) {
-                continue;
-            }
-            let queries = workspace.config.as_ref().map(|config| &config.queries);
-            if let Some(query) = queries.and_then(|queries| queries.get(&name)) {
-                texts.push(query.value.clone());
-            }
+        // What the links lead to may read more.
+        let more = refs.names.iter().any(|name| !names.contains(name));
+        if !more {
+            return Reads { names, links };
         }
+        texts.push(String::new());
     }
+}
 
-    for name in BTreeSet::from_iter(seen) {
-        if let Some(target) = workspace.targets.get(&name) {
-            facts.push((format!("source '{name}'"), written(workspace, target)));
+/// The source `name` as it is opened: as `nq.yaml` says, or as the command
+/// line did.
+fn opened(workspace: &Workspace, name: &str) -> Option<Target> {
+    let config = workspace.config.as_ref();
+    match config.and_then(|config| config.sources.get(name)) {
+        Some(entry) => {
+            let key = format!("sources.{name}");
+            workspace.place(&key, entry.line, &entry.value).ok()
+        }
+        None => workspace.targets.get(name).cloned(),
+    }
+}
+
+/// What of what `query` reads a state belongs to: what each source is opened
+/// from, and each link of `nq.yaml` that it may follow. Empty where nothing is
+/// opened by a name, where the readers say it.
+pub fn source_facts(workspace: &Workspace, query: &str) -> Vec<(String, String)> {
+    let reads = reads(workspace, query);
+    let mut facts = Vec::new();
+    for key in &reads.links {
+        let config = workspace.config.as_ref().expect("a link is configured");
+        let link = &config.links[key].value;
+        let on = link.on.iter().map(|(own, other)| format!("{own}={other}"));
+        let mut on: Vec<String> = on.collect();
+        on.sort();
+        let fact = format!(
+            "to {} on {}, one: {}, replace: {}",
+            link.to,
+            on.join(","),
+            link.one,
+            link.replace
+        );
+        facts.push((format!("link '{key}'"), fact));
+    }
+    for name in &reads.names {
+        if let Some(target) = opened(workspace, name) {
+            facts.push((format!("source '{name}'"), written(workspace, &target)));
         }
     }
     facts.sort();
     facts
 }
 
+/// The source that `query` reads and that cannot be read again: standard
+/// input, or a named pipe.
+pub fn read_once(workspace: &Workspace, query: &str) -> Option<String> {
+    let once = |name: &&String| {
+        let Some(target) = opened(workspace, name) else {
+            return false;
+        };
+        let options = &target.options;
+        let location = options.text("location").or_else(|| options.text("path"));
+        let Some(location) = location else {
+            return false;
+        };
+        let path = location.strip_prefix("changes:").unwrap_or(location);
+        let standard = matches!(path, "" | "-") && target.package != "kafka";
+        let pipe = fs::metadata(path).is_ok_and(|m| !m.is_file() && !m.is_dir());
+        standard || pipe
+    };
+    reads(workspace, query).names.iter().find(once).cloned()
+}
+
 /// A source's package and options, written one way however they were: by name,
-/// paths whole, a type as the session writes it.
+/// a path from `nq.yaml`'s directory where it is under it, a type as the
+/// session writes it, a length of time in milliseconds. Where rows that are
+/// set aside are written is no part of the result.
 fn written(workspace: &Workspace, target: &Target) -> String {
     let options = target.options.clone().parse::<BTreeMap<String, Json>>();
     let mut options = options.expect("options are a map");
+    options.remove("late");
+    let base = workspace.config.as_ref().map(|config| &config.directory);
     for (name, value) in &mut options {
         let Some(text) = value.as_str() else {
             continue;
         };
-        let text = match name.as_str() {
-            "location" | "path" | "late" => whole_path(text),
+        let written = match name.as_str() {
+            "location" | "path" => Json::String(path_from(text, base)),
             "type" => match workspace.session.parse_type(text) {
-                Ok(ty) => type_syntax(&ty),
-                Err(_) => text.to_string(),
+                Ok(ty) => Json::String(type_syntax(&ty)),
+                Err(_) => continue,
             },
+            "lateness" | "idle" | "max_ahead" => match length(text) {
+                Some(length) => Json::from(length.as_millis() as u64),
+                None => continue,
+            },
+            "unique" => Json::Array(vec![value.clone()]),
             _ => continue,
         };
-        *value = Json::String(text);
+        *value = written;
     }
     let options = serde_json::to_string(&options).expect("options as JSON");
     format!("{} {options}", target.package)
 }
 
-/// `location`, where it is a path, from the root.
-fn whole_path(location: &str) -> String {
+/// `location`, where it is a path: from `base` where it is under it, so that
+/// the two can be moved together, else from the root.
+fn path_from(location: &str, base: Option<&PathBuf>) -> String {
     if location == "-" || location.contains("://") || location.starts_with('~') {
         return location.to_string();
     }
@@ -304,9 +371,13 @@ fn whole_path(location: &str) -> String {
     if matches!(path, "" | "-") {
         return location.to_string();
     }
-    let whole = std::fs::canonicalize(path).or_else(|_| std::path::absolute(path));
-    match whole {
-        Ok(whole) => format!("{prefix}{}", whole.display()),
-        Err(_) => location.to_string(),
-    }
+    let whole = |path: &Path| fs::canonicalize(path).or_else(|_| std::path::absolute(path));
+    let Ok(found) = whole(Path::new(path)) else {
+        return location.to_string();
+    };
+    let under = base.and_then(|base| {
+        let base = whole(base).ok()?;
+        found.strip_prefix(&base).ok().map(Path::to_path_buf)
+    });
+    format!("{prefix}{}", under.unwrap_or(found).display())
 }

@@ -154,3 +154,44 @@ fn a_state_of_another_format_is_refused() {
     assert!(said.contains("another version of nql"), "{said}");
     assert!(said.contains("--rebuild starts it over"), "{said}");
 }
+
+/// What cannot change the result is not refused: where rows set aside are
+/// written, a length of time spelled otherwise, a link that no query follows,
+/// the directory moved.
+#[test]
+fn what_cannot_change_the_result_goes_on() {
+    let base = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("state_identity")
+        .join("harmless");
+    let _ = fs::remove_dir_all(&base);
+    let first = base.join("here");
+    fs::create_dir_all(&first).expect("a directory");
+    let config = |late: &str, lateness: &str| {
+        format!(
+            "sources:
+  orders: {{path: orders.ndjson, type: \"struct(id: int, n: int, ts: timestamp)\", event_time: ts, lateness: {lateness}, late: {late}}}
+  other: {{path: other.ndjson, type: \"struct(id: int)\"}}
+state: state
+views:
+  v: {{query: \"orders.{{id, n}}\", to: out.ndjson}}
+"
+        )
+    };
+    let write = |text: String| fs::write(first.join("nq.yaml"), text).expect("nq.yaml");
+    let row = "{\"id\":1,\"n\":2,\"ts\":\"2026-01-01T00:00:00Z\"}\n";
+    fs::write(first.join("orders.ndjson"), row).expect("rows");
+    fs::write(first.join("other.ndjson"), "").expect("rows");
+    write(config("late.ndjson", "1h"));
+    assert_eq!(once(&first), Ok(()));
+    write(config("aside.ndjson", "1h"));
+    assert_eq!(once(&first), Ok(()), "late:");
+    write(config("aside.ndjson", "\"60 minutes\""));
+    assert_eq!(once(&first), Ok(()), "lateness");
+    let linked = config("aside.ndjson", "\"60 minutes\"")
+        + "links:\n  other.n: {to: orders, on: {id: id}}\n";
+    write(linked);
+    assert_eq!(once(&first), Ok(()), "a link");
+    let moved = base.join("there");
+    fs::rename(&first, &moved).expect("moved");
+    assert_eq!(once(&moved), Ok(()), "moved");
+}

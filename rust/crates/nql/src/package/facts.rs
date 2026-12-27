@@ -340,7 +340,7 @@ impl Facts {
 }
 
 /// `500ms`, `30s`, `1m`, `2h`, `1d`, or `5 minutes`.
-fn length(text: &str) -> Option<Duration> {
+pub fn length(text: &str) -> Option<Duration> {
     let digits = text.len() - text.trim_start_matches(|c: char| c.is_ascii_digit()).len();
     let (count, unit) = text.split_at(digits);
     let count: u64 = count.parse().ok()?;

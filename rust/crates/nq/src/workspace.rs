@@ -115,9 +115,14 @@ fn load_config(choice: &ConfigChoice) -> Result<Option<Config>> {
 
 impl Workspace {
     pub fn new(args: &Args) -> Result<Workspace> {
+        Workspace::of(args, load_config(&args.config)?)
+    }
+
+    /// A workspace over a configuration that was read before.
+    pub fn of(args: &Args, config: Option<Config>) -> Result<Workspace> {
         let mut workspace = Workspace {
             session: session(),
-            config: load_config(&args.config)?,
+            config,
             bound: Vec::new(),
             opened: HashSet::new(),
             targets: BTreeMap::new(),
