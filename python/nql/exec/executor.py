@@ -1,4 +1,4 @@
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Mapping
 from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
@@ -311,9 +311,13 @@ class Executor:
     multiple parents (a sibling-ref direct edge, or a FieldAccessNode
     shared across uses within a projection) is evaluated once."""
 
-    def __init__(self, catalog: SchemaCatalog) -> None:
+    def __init__(
+        self, catalog: SchemaCatalog, *, known: Mapping[lqp.LQPNode, Value] | None = None
+    ) -> None:
+        """`known` gives values for some nodes up front, so they are not
+        executed: the memo starts with them."""
         self._catalog = catalog
-        self._values: dict[lqp.LQPNode, Value] = {}
+        self._values: dict[lqp.LQPNode, Value] = {} if known is None else dict(known)
 
     def execute(self, node: lqp.LQPNode) -> Value:
         """The value of `node`; if it holds error values, one of them is

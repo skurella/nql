@@ -22,7 +22,7 @@ class Slot(NamedTuple):
     child: lqp.LQPNode
 
 
-def _slots(node: lqp.LQPNode) -> tuple[Slot, ...]:
+def slots_of(node: lqp.LQPNode) -> tuple[Slot, ...]:
     """`node`'s slots, in the order the text plan numbers them."""
     match node:
         case lqp.LiteralNode() | lqp.ScanNode():
@@ -75,7 +75,7 @@ class LQPVisitor[R](ABC):
     def visit(self, node: lqp.LQPNode) -> R:
         if node in self._results:
             return self._results[node]
-        node_slots = _slots(node)
+        node_slots = slots_of(node)
         for slot in node_slots:
             self.visit(slot.child)
         result = self.visit_node(node, node_slots)

@@ -13319,31 +13319,2258 @@ hover (none)
 
 exports[`python/tests/queries.py > explicit_casts 1`] = `
 
+query "rows.mark::list(float)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to list(float) : float @ (A,)
+graph root %2
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 0-9  tree int@(A)
+  %2 cast "list(float)"  : float @ (A,)  alignments (A)  span 0-22  tree float@(A) other cast_if=false depth=0
+  %0 -> %1 producer
+  %1 -> %2 operand
+result type float@(A)
+result [7,8]
+hover
+  0-22 float@(A)
+  0-9 int@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  11-22 type
+  16-21 type
+
 query "rows.(mark::float)"
-error annotation at 6-17: "casts are not implemented yet"
-  1 | rows.(mark::float)
-    |       ^^^^^^^^^^^
-check error: the run's error
-hover (none)
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to float : float @ (A,)
+  %3 = projection %2 over %0 depth 1 : float @ (A,)
+graph root %3
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-17  tree float@(A) other cast_if=false depth=1
+  %3 projection  : float @ (A,)  alignments (A)  span 4-18  tree float@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type float@(A)
+result [7,8]
+hover
+  0-18 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-17 float@(A)
+  6-10 int@(A)
+  12-17 type@(A)
 
 query "rows.(code::?int)"
-error annotation at 6-16: "casts are not implemented yet"
+error annotation at 6-16: "no conversion from text to int"
   1 | rows.(code::?int)
     |       ^^^^^^^^^^
 check error: the run's error
 hover (none)
 
 query "rows.mark::list(float)?"
-error annotation at 0-23: "casts are not implemented yet"
-  1 | rows.mark::list(float)?
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to list(float)? : float @ (A?,)
+graph root %2
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 0-9  tree int@(A)
+  %2 cast "list(float)?"  : float @ (A?,)  alignments (A)  span 0-23  tree float@(A?) other cast_if=false depth=0
+  %0 -> %1 producer
+  %1 -> %2 operand
+result type float@(A?)
+result [7,8]
+hover
+  0-23 float@(A?)
+  0-9 int@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  11-23 type
+  11-22 type
+  16-21 type
+
+query "rows.(mark::text)"
+error annotation at 6-16: "no conversion from int to text"
+  1 | rows.(mark::text)
+    |       ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.(mark::float?)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to float? : float? @ (A,)
+  %3 = projection %2 over %0 depth 1 : float? @ (A,)
+graph root %3
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
+  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 6-18  tree float?@(A) other cast_if=false depth=1
+  %3 projection  : float? @ (A,)  alignments (A)  span 4-19  tree float?@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type float?@(A)
+result [7,8]
+hover
+  0-19 float?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-18 float?@(A)
+  6-10 int@(A)
+  12-18 type@(A)
+  12-17 type@(A)
+
+query "rows.mark::list(int)?"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to list(int)? : int @ (A?,)
+graph root %2
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 0-9  tree int@(A)
+  %2 cast "list(int)?"  : int @ (A?,)  alignments (A)  span 0-21  tree int@(A?) other cast_if=false depth=0
+  %0 -> %1 producer
+  %1 -> %2 operand
+result type int@(A?)
+result [7,8]
+hover
+  0-21 int@(A?)
+  0-9 int@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  11-21 type
+  11-20 type
+  16-19 type
+
+query "visits.a::list(int)"
+error annotation at 0-19: "cannot cast a struct to int"
+  1 | visits.a::list(int)
+    | ^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.mark::list(float?)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to list(float?) : float? @ (A,)
+graph root %2
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 0-9  tree int@(A)
+  %2 cast "list(float?)"  : float? @ (A,)  alignments (A)  span 0-23  tree float?@(A) other cast_if=false depth=0
+  %0 -> %1 producer
+  %1 -> %2 operand
+result type float?@(A)
+result [7,8]
+hover
+  0-23 float?@(A)
+  0-9 int@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  11-23 type
+  16-22 type
+  16-21 type
+
+query "rows.(mark::int)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to int : int @ (A,)
+  %3 = projection %2 over %0 depth 1 : int @ (A,)
+graph root %3
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
+  %2 cast "int"  : int @ (A,)  alignments (A)  span 6-15  tree int@(A) other cast_if=false depth=1
+  %3 projection  : int @ (A,)  alignments (A)  span 4-16  tree int@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type int@(A)
+result [7,8]
+hover
+  0-16 int@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-15 int@(A)
+  6-10 int@(A)
+  12-15 type@(A)
+
+query "rows.(mark::float::int::text)"
+error annotation at 6-22: "no conversion from float to int"
+  1 | rows.(mark::float::int::text)
+    |       ^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.(weight::int)"
+error annotation at 6-17: "no conversion from float to int"
+  1 | rows.(weight::int)
+    |       ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.(weight::?int)"
+error annotation at 6-18: "no conversion from float to int"
+  1 | rows.(weight::?int)
+    |       ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.weight::?list(int)"
+error annotation at 0-23: "no conversion from float to int"
+  1 | rows.weight::?list(int)
     | ^^^^^^^^^^^^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 
+query "rows.((weight * mark)::?int)"
+error annotation at 6-27: "no conversion from float to int"
+  1 | rows.((weight * mark)::?int)
+    |       ^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "(rows.(weight * mark))::?list(int)"
+error annotation at 0-34: "no conversion from float to int"
+  1 | (rows.(weight * mark))::?list(int)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.((weight * 2)::int)"
+error annotation at 6-23: "no conversion from float to int"
+  1 | rows.((weight * 2)::int)
+    |       ^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "(1e308 * 10.0)::?int"
+error annotation at 0-20: "no conversion from float to int"
+  1 | (1e308 * 10.0)::?int
+    | ^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "2.0::int"
+error annotation at 0-8: "no conversion from float to int"
+  1 | 2.0::int
+    | ^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "true::text"
+error annotation at 0-10: "no conversion from bool to text"
+  1 | true::text
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "(-7)::text"
+error annotation at 0-10: "no conversion from int to text"
+  1 | (-7)::text
+    | ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "true::int"
+error annotation at 0-9: "no conversion from bool to int"
+  1 | true::int
+    | ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "\\"1.0\\"::float::int"
+error annotation at 0-12: "no conversion from text to float"
+  1 | "1.0"::float::int
+    | ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "-1::text"
+error annotation at 1-8: "no conversion from int to text"
+  1 | -1::text
+    |  ^^^^^^^
+check error: the run's error
+hover (none)
+
+query "int::text"
+error annotation at 0-9: "no conversion from type to text"
+  1 | int::text
+    | ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.(bonus::float?)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "bonus" : int? @ (A,)
+  %2 = cast %1 to float? : float? @ (A,)
+  %3 = projection %2 over %0 depth 1 : float? @ (A,)
+graph root %3
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
+  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 6-19  tree float?@(A) other cast_if=false depth=1
+  %3 projection  : float? @ (A,)  alignments (A)  span 4-20  tree float?@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type float?@(A)
+result [2,null]
+hover
+  0-20 float?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-19 float?@(A)
+  6-11 int?@(A)
+  13-19 type@(A)
+  13-18 type@(A)
+
+query "rows.(bonus::?float)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "bonus" : int? @ (A,)
+  %2 = cast? %1 to float? : float? @ (A,)
+  %3 = projection %2 over %0 depth 1 : float? @ (A,)
+graph root %3
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
+  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 6-19  tree float?@(A) other cast_if=true depth=1
+  %3 projection  : float? @ (A,)  alignments (A)  span 4-20  tree float?@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type float?@(A)
+result [2,null]
+hover
+  0-20 float?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-19 float?@(A)
+  6-11 int?@(A)
+  14-19 type@(A)
+
+query "rows.(bonus::float)"
+error execution at (none): "'float' is not optional, but found null"
+hover
+  0-19 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-18 float@(A)
+  6-11 int?@(A)
+  13-18 type@(A)
+
+query "rows.(bonus!::float)"
+error execution at (none): "'int' is not optional, but found null"
+hover
+  0-20 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-19 float@(A)
+  6-12 int@(A)
+  6-11 int?@(A)
+  14-19 type@(A)
+
+query "rows.bonus!::list(float)"
+error execution at (none): "'int' is not optional, but found null"
+hover
+  0-24 float@(A)
+  0-11 int@(A)
+  0-10 int?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  13-24 type
+  18-23 type
+
+query "rows.(bonus.(it::float))"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "bonus" : int? @ (A,)
+  %2 = cast %1 to int : int @ (A,)
+  %3 = cast %2 to float : float @ (A,)
+  %4 = projection %3 over %1 depth 1 : float? @ (A,)
+  %5 = projection %4 over %0 depth 1 : float? @ (A,)
+graph root %5
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
+  %2 cast "int"  : int @ (A,)  alignments (A)  span 11-23  tree int@(A) other cast_if=false depth=1
+  %3 cast "float"  : float @ (A,)  alignments (A)  span 13-22  tree float@(A) other cast_if=false depth=1
+  %4 projection  : float? @ (A,)  alignments (A)  span 11-23  tree float?@(A) other depth=1
+  %5 projection  : float? @ (A,)  alignments (A)  span 4-24  tree float?@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 operand
+  %3 -> %4 value
+  %1 -> %4 input shape=true
+  %4 -> %5 value
+  %0 -> %5 input shape=true
+result type float?@(A)
+result [2,null]
+hover
+  0-24 float?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-23 float?@(A)
+  6-11 int?@(A)
+  13-22 float@(A)
+  13-15 int@(A)
+  17-22 type@(A)
+
+query "rows.(mark::?int!)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast? %1 to int? : int? @ (A,)
+  %3 = cast %2 to int : int @ (A,)
+  %4 = projection %3 over %0 depth 1 : int @ (A,)
+graph root %4
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
+  %2 cast "int?"  : int? @ (A,)  alignments (A)  span 6-16  tree int?@(A) other cast_if=true depth=1
+  %3 cast "int"  : int @ (A,)  alignments (A)  span 6-17  tree int@(A) other cast_if=false depth=1
+  %4 projection  : int @ (A,)  alignments (A)  span 4-18  tree int@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 operand
+  %3 -> %4 value
+  %0 -> %4 input shape=true
+result type int@(A)
+result [7,8]
+hover
+  0-18 int@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-17 int@(A)
+  6-16 int?@(A)
+  6-10 int@(A)
+  13-16 type@(A)
+
+query "rows.(weight::?int ?? 0)"
+error annotation at 6-18: "no conversion from float to int"
+  1 | rows.(weight::?int ?? 0)
+    |       ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.(mark::int??)"
+error parse at 17-18: "unexpected token ')' at line 1, column 18"
+  1 | rows.(mark::int??)
+    |                  ^
+check error: the run's error
+hover (none)
+
+query "1::(int?)"
+plan
+  %0 = literal 1 : int
+  %1 = cast %0 to int? : int?
+graph root %1
+  %0 literal "1"  : int  span 0-1  tree int
+  %1 cast "int?"  : int?  span 0-9  tree int? other cast_if=false depth=0
+  %0 -> %1 operand
+result type int?
+result 1
+hover
+  0-9 int?
+  0-1 int
+  4-8 type
+  4-7 type
+
+query "rows.(bonus::?int)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "bonus" : int? @ (A,)
+  %2 = cast? %1 to int? : int? @ (A,)
+  %3 = projection %2 over %0 depth 1 : int? @ (A,)
+graph root %3
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
+  %2 cast "int?"  : int? @ (A,)  alignments (A)  span 6-17  tree int?@(A) other cast_if=true depth=1
+  %3 projection  : int? @ (A,)  alignments (A)  span 4-18  tree int?@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type int?@(A)
+result [2,null]
+hover
+  0-18 int?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-17 int?@(A)
+  6-11 int?@(A)
+  14-17 type@(A)
+
+query "rows.bonus::list(int)"
+error execution at (none): "'int' is not optional, but found null"
+hover
+  0-21 int@(A)
+  0-10 int?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  12-21 type
+  17-20 type
+
+query "rows.bonus::?list(int)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "bonus" : int? @ (A,)
+  %2 = cast? %1 to list(int)? : int @ (A?,)
+graph root %2
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 0-10  tree int?@(A)
+  %2 cast "list(int)?"  : int @ (A?,)  alignments (A)  span 0-22  tree int@(A?) other cast_if=true depth=0
+  %0 -> %1 producer
+  %1 -> %2 operand
+result type int@(A?)
+result null
+hover
+  0-22 int@(A?)
+  0-10 int?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  13-22 type
+  18-21 type
+
+query "rows.bonus::list(float)?"
+error execution at (none): "'float' is not optional, but found null"
+hover
+  0-24 float@(A?)
+  0-10 int?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  12-24 type
+  12-23 type
+  17-22 type
+
+query "rows.(bonus::float ?? 0.5)"
+error annotation at 6-18: "'??' needs an optional value on its left"
+  1 | rows.(bonus::float ?? 0.5)
+    |       ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "count(rows.(bonus::?float))"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "bonus" : int? @ (A,)
+  %2 = cast? %1 to float? : float? @ (A,)
+  %3 = projection %2 over %0 depth 1 : float? @ (A,)
+  %4 = aggregate count %3 : int
+graph root %4
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 12-17  tree int?@(A)
+  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 12-25  tree float?@(A) other cast_if=true depth=1
+  %3 projection  : float? @ (A,)  alignments (A)  span 10-26  tree float?@(A) other depth=1
+  %4 aggregate "count"  : int  span 0-27  tree int
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+  %3 -> %4 operand
+result type int
+result 2
+hover
+  0-27 int
+  6-26 float?@(A)
+  6-10 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  12-25 float?@(A)
+  12-17 int?@(A)
+  20-25 type@(A)
+
+query "zs::list(float?)?"
+plan
+  %0 = scan 'zs' : int? @ (A?,)
+  %1 = cast %0 to list(float?)? : float? @ (A?,)
+graph root %1
+  %0 scan "zs"  : int? @ (A?,)  alignments (A)  span 0-2  tree int?@(A?)
+  %1 cast "list(float?)?"  : float? @ (A?,)  alignments (A)  span 0-17  tree float?@(A?) other cast_if=false depth=0
+  %0 -> %1 operand
+result type float?@(A?)
+result [1,null]
+hover
+  0-17 float?@(A?)
+  0-2 int?@(A?)
+  4-17 type
+  4-16 type
+  9-15 type
+  9-14 type
+
+query "zs::?list(float?)"
+plan
+  %0 = scan 'zs' : int? @ (A?,)
+  %1 = cast? %0 to list(float?)? : float? @ (A?,)
+graph root %1
+  %0 scan "zs"  : int? @ (A?,)  alignments (A)  span 0-2  tree int?@(A?)
+  %1 cast "list(float?)?"  : float? @ (A?,)  alignments (A)  span 0-17  tree float?@(A?) other cast_if=true depth=0
+  %0 -> %1 operand
+result type float?@(A?)
+result [1,null]
+hover
+  0-17 float?@(A?)
+  0-2 int?@(A?)
+  5-17 type
+  10-16 type
+  10-15 type
+
+query "zn::list(float?)?"
+plan
+  %0 = scan 'zn' : int? @ (A?,)
+  %1 = cast %0 to list(float?)? : float? @ (A?,)
+graph root %1
+  %0 scan "zn"  : int? @ (A?,)  alignments (A)  span 0-2  tree int?@(A?)
+  %1 cast "list(float?)?"  : float? @ (A?,)  alignments (A)  span 0-17  tree float?@(A?) other cast_if=false depth=0
+  %0 -> %1 operand
+result type float?@(A?)
+result null
+hover
+  0-17 float?@(A?)
+  0-2 int?@(A?)
+  4-17 type
+  4-16 type
+  9-15 type
+  9-14 type
+
+query "zs::list(float?)"
+plan
+  %0 = scan 'zs' : int? @ (A?,)
+  %1 = cast %0 to list(float?) : float? @ (A,)
+graph root %1
+  %0 scan "zs"  : int? @ (A?,)  alignments (A)  span 0-2  tree int?@(A?)
+  %1 cast "list(float?)"  : float? @ (A,)  alignments (A)  span 0-16  tree float?@(A) other cast_if=false depth=0
+  %0 -> %1 operand
+result type float?@(A)
+result [1,null]
+hover
+  0-16 float?@(A)
+  0-2 int?@(A?)
+  4-16 type
+  9-15 type
+  9-14 type
+
+query "zs::?list(float)"
+plan
+  %0 = scan 'zs' : int? @ (A?,)
+  %1 = cast? %0 to list(float)? : float @ (A?,)
+graph root %1
+  %0 scan "zs"  : int? @ (A?,)  alignments (A)  span 0-2  tree int?@(A?)
+  %1 cast "list(float)?"  : float @ (A?,)  alignments (A)  span 0-16  tree float@(A?) other cast_if=true depth=0
+  %0 -> %1 operand
+result type float@(A?)
+result null
+hover
+  0-16 float@(A?)
+  0-2 int?@(A?)
+  5-16 type
+  10-15 type
+
+query "ys::list(float)?"
+plan
+  %0 = scan 'ys' : int @ (A?,)
+  %1 = cast %0 to list(float)? : float @ (A?,)
+graph root %1
+  %0 scan "ys"  : int @ (A?,)  alignments (A)  span 0-2  tree int@(A?)
+  %1 cast "list(float)?"  : float @ (A?,)  alignments (A)  span 0-16  tree float@(A?) other cast_if=false depth=0
+  %0 -> %1 operand
+result type float@(A?)
+result [1,2]
+hover
+  0-16 float@(A?)
+  0-2 int@(A?)
+  4-16 type
+  4-15 type
+  9-14 type
+
+query "zn::list(float)"
+error execution at (none): "'list(float)' is not optional, but found null"
+hover
+  0-15 float@(A)
+  0-2 int?@(A?)
+  4-15 type
+  9-14 type
+
+query "zn::?list(float)"
+plan
+  %0 = scan 'zn' : int? @ (A?,)
+  %1 = cast? %0 to list(float)? : float @ (A?,)
+graph root %1
+  %0 scan "zn"  : int? @ (A?,)  alignments (A)  span 0-2  tree int?@(A?)
+  %1 cast "list(float)?"  : float @ (A?,)  alignments (A)  span 0-16  tree float@(A?) other cast_if=true depth=0
+  %0 -> %1 operand
+result type float@(A?)
+result null
+hover
+  0-16 float@(A?)
+  0-2 int?@(A?)
+  5-16 type
+  10-15 type
+
+query "zn::list(float?)"
+error execution at (none): "'list(float?)' is not optional, but found null"
+hover
+  0-16 float?@(A)
+  0-2 int?@(A?)
+  4-16 type
+  9-15 type
+  9-14 type
+
+query "zn::?list(float?)"
+plan
+  %0 = scan 'zn' : int? @ (A?,)
+  %1 = cast? %0 to list(float?)? : float? @ (A?,)
+graph root %1
+  %0 scan "zn"  : int? @ (A?,)  alignments (A)  span 0-2  tree int?@(A?)
+  %1 cast "list(float?)?"  : float? @ (A?,)  alignments (A)  span 0-17  tree float?@(A?) other cast_if=true depth=0
+  %0 -> %1 operand
+result type float?@(A?)
+result null
+hover
+  0-17 float?@(A?)
+  0-2 int?@(A?)
+  5-17 type
+  10-16 type
+  10-15 type
+
+query "zs::list(float)?"
+error execution at (none): "'float' is not optional, but found null"
+hover
+  0-16 float@(A?)
+  0-2 int?@(A?)
+  4-16 type
+  4-15 type
+  9-14 type
+
+query "ys::list(float)"
+plan
+  %0 = scan 'ys' : int @ (A?,)
+  %1 = cast %0 to list(float) : float @ (A,)
+graph root %1
+  %0 scan "ys"  : int @ (A?,)  alignments (A)  span 0-2  tree int@(A?)
+  %1 cast "list(float)"  : float @ (A,)  alignments (A)  span 0-15  tree float@(A) other cast_if=false depth=0
+  %0 -> %1 operand
+result type float@(A)
+result [1,2]
+hover
+  0-15 float@(A)
+  0-2 int@(A?)
+  4-15 type
+  9-14 type
+
+query "ys::?list(float)"
+plan
+  %0 = scan 'ys' : int @ (A?,)
+  %1 = cast? %0 to list(float)? : float @ (A?,)
+graph root %1
+  %0 scan "ys"  : int @ (A?,)  alignments (A)  span 0-2  tree int@(A?)
+  %1 cast "list(float)?"  : float @ (A?,)  alignments (A)  span 0-16  tree float@(A?) other cast_if=true depth=0
+  %0 -> %1 operand
+result type float@(A?)
+result [1,2]
+hover
+  0-16 float@(A?)
+  0-2 int@(A?)
+  5-16 type
+  10-15 type
+
+query "ys::list(float?)"
+plan
+  %0 = scan 'ys' : int @ (A?,)
+  %1 = cast %0 to list(float?) : float? @ (A,)
+graph root %1
+  %0 scan "ys"  : int @ (A?,)  alignments (A)  span 0-2  tree int@(A?)
+  %1 cast "list(float?)"  : float? @ (A,)  alignments (A)  span 0-16  tree float?@(A) other cast_if=false depth=0
+  %0 -> %1 operand
+result type float?@(A)
+result [1,2]
+hover
+  0-16 float?@(A)
+  0-2 int@(A?)
+  4-16 type
+  9-15 type
+  9-14 type
+
+query "ys::list(float?)?"
+plan
+  %0 = scan 'ys' : int @ (A?,)
+  %1 = cast %0 to list(float?)? : float? @ (A?,)
+graph root %1
+  %0 scan "ys"  : int @ (A?,)  alignments (A)  span 0-2  tree int@(A?)
+  %1 cast "list(float?)?"  : float? @ (A?,)  alignments (A)  span 0-17  tree float?@(A?) other cast_if=false depth=0
+  %0 -> %1 operand
+result type float?@(A?)
+result [1,2]
+hover
+  0-17 float?@(A?)
+  0-2 int@(A?)
+  4-17 type
+  4-16 type
+  9-15 type
+  9-14 type
+
+query "ys::?list(float?)"
+plan
+  %0 = scan 'ys' : int @ (A?,)
+  %1 = cast? %0 to list(float?)? : float? @ (A?,)
+graph root %1
+  %0 scan "ys"  : int @ (A?,)  alignments (A)  span 0-2  tree int@(A?)
+  %1 cast "list(float?)?"  : float? @ (A?,)  alignments (A)  span 0-17  tree float?@(A?) other cast_if=true depth=0
+  %0 -> %1 operand
+result type float?@(A?)
+result [1,2]
+hover
+  0-17 float?@(A?)
+  0-2 int@(A?)
+  5-17 type
+  10-16 type
+  10-15 type
+
+query "[1, 2]::list(float?)"
+plan
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+  %3 = cast %2 to list(float?) : float? @ (A,)
+graph root %3
+  %0 literal "1"  : int  span 1-2  tree int
+  %1 literal "2"  : int  span 4-5  tree int
+  %2 list_literal  : int @ (A,)  alignments (A)  span 0-6  tree int@(A) other depth=0
+  %3 cast "list(float?)"  : float? @ (A,)  alignments (A)  span 0-20  tree float?@(A) other cast_if=false depth=0
+  %0 -> %2 0
+  %1 -> %2 1
+  %2 -> %3 operand
+result type float?@(A)
+result [1,2]
+hover
+  0-20 float?@(A)
+  0-6 int@(A)
+  1-2 int
+  4-5 int
+  8-20 type
+  13-19 type
+  13-18 type
+
+query "xss::list(list(float?))"
+plan
+  %0 = scan 'xss' : int @ (A, B)
+  %1 = cast %0 to list(list(float?)) : float? @ (A, B)
+graph root %1
+  %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 0-3  tree int@(A, B)
+  %1 cast "list(list(float?))"  : float? @ (A, B)  alignments (A, B)  span 0-23  tree float?@(A, B) other cast_if=false depth=0
+  %0 -> %1 operand
+result type float?@(A, B)
+result [[1,2],[3]]
+hover
+  0-23 float?@(A, B)
+  0-3 int@(A, B)
+  5-23 type
+  10-22 type
+  15-21 type
+  15-20 type
+
+query "xss::list(list(float?))?"
+plan
+  %0 = scan 'xss' : int @ (A, B)
+  %1 = cast %0 to list(list(float?))? : float? @ (A?, B)
+graph root %1
+  %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 0-3  tree int@(A, B)
+  %1 cast "list(list(float?))?"  : float? @ (A?, B)  alignments (A, B)  span 0-24  tree float?@(A?, B) other cast_if=false depth=0
+  %0 -> %1 operand
+result type float?@(A?, B)
+result [[1,2],[3]]
+hover
+  0-24 float?@(A?, B)
+  0-3 int@(A, B)
+  5-24 type
+  5-23 type
+  10-22 type
+  15-21 type
+  15-20 type
+
+query "rows.(zs::list(int))"
+error execution at (none): "'int' is not optional, but found null"
+hover
+  0-20 int@(A, B)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-19 int@(A, B)
+  6-8 int?@(A, B?)
+  10-19 type@(A)
+  15-18 type@(A)
+
+query "zs.(it::float?)"
+plan
+  %0 = scan 'zs' : int? @ (A?,)
+  %1 = cast %0 to int : int @ (A?,)
+  %2 = cast %1 to float? : float? @ (A?,)
+  %3 = projection %2 over %0 depth 1 : float? @ (A?,)
+graph root %3
+  %0 scan "zs"  : int? @ (A?,)  alignments (A)  span 0-2  tree int?@(A?)
+  %1 cast "int"  : int @ (A?,)  alignments (A)  span 2-15  tree int@(A?) other cast_if=false depth=1
+  %2 cast "float?"  : float? @ (A?,)  alignments (A)  span 4-14  tree float?@(A?) other cast_if=false depth=1
+  %3 projection  : float? @ (A?,)  alignments (A)  span 2-15  tree float?@(A?) other depth=1
+  %0 -> %1 operand
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type float?@(A?)
+result [1,null]
+hover
+  0-15 float?@(A?)
+  0-2 int?@(A?)
+  4-14 float?@(A?)
+  4-6 int@(A?)
+  8-14 type@(A?)
+  8-13 type@(A?)
+
+query "zn.(it::float?)"
+plan
+  %0 = scan 'zn' : int? @ (A?,)
+  %1 = cast %0 to int : int @ (A?,)
+  %2 = cast %1 to float? : float? @ (A?,)
+  %3 = projection %2 over %0 depth 1 : float? @ (A?,)
+graph root %3
+  %0 scan "zn"  : int? @ (A?,)  alignments (A)  span 0-2  tree int?@(A?)
+  %1 cast "int"  : int @ (A?,)  alignments (A)  span 2-15  tree int@(A?) other cast_if=false depth=1
+  %2 cast "float?"  : float? @ (A?,)  alignments (A)  span 4-14  tree float?@(A?) other cast_if=false depth=1
+  %3 projection  : float? @ (A?,)  alignments (A)  span 2-15  tree float?@(A?) other depth=1
+  %0 -> %1 operand
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type float?@(A?)
+result null
+hover
+  0-15 float?@(A?)
+  0-2 int?@(A?)
+  4-14 float?@(A?)
+  4-6 int@(A?)
+  8-14 type@(A?)
+  8-13 type@(A?)
+
+query "xss::list(list(float))"
+plan
+  %0 = scan 'xss' : int @ (A, B)
+  %1 = cast %0 to list(list(float)) : float @ (A, B)
+graph root %1
+  %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 0-3  tree int@(A, B)
+  %1 cast "list(list(float))"  : float @ (A, B)  alignments (A, B)  span 0-22  tree float@(A, B) other cast_if=false depth=0
+  %0 -> %1 operand
+result type float@(A, B)
+result [[1,2],[3]]
+hover
+  0-22 float@(A, B)
+  0-3 int@(A, B)
+  5-22 type
+  10-21 type
+  15-20 type
+
+query "xss::list(float)"
+error annotation at 5-16: "the cast's target has 1 list level, but the value has 2"
+  1 | xss::list(float)
+    |      ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "xss.(it::list(float))"
+plan
+  %0 = scan 'xss' : int @ (A, B)
+  %1 = cast %0 to list(float) : float @ (A, B)
+  %2 = projection %1 over %0 depth 1 : float @ (A, B)
+graph root %2
+  %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 0-3  tree int@(A, B)
+  %1 cast "list(float)"  : float @ (A, B)  alignments (A, B)  span 5-20  tree float@(A, B) other cast_if=false depth=1
+  %2 projection  : float @ (A, B)  alignments (A, B)  span 3-21  tree float@(A, B) other depth=1
+  %0 -> %1 operand
+  %1 -> %2 value
+  %0 -> %2 input shape=true
+result type float@(A, B)
+result [[1,2],[3]]
+hover
+  0-21 float@(A, B)
+  0-3 int@(A, B)
+  5-20 float@(A, B)
+  5-7 int@(A, B)
+  9-20 type@(A)
+  14-19 type@(A)
+
+query "xss.(it.(it::float))"
+plan
+  %0 = scan 'xss' : int @ (A, B)
+  %1 = cast %0 to float : float @ (A, B)
+  %2 = projection %1 over %0 depth 2 : float @ (A, B)
+  %3 = projection %2 over %0 depth 1 : float @ (A, B)
+graph root %3
+  %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 0-3  tree int@(A, B)
+  %1 cast "float"  : float @ (A, B)  alignments (A, B)  span 9-18  tree float@(A, B) other cast_if=false depth=2
+  %2 projection  : float @ (A, B)  alignments (A, B)  span 7-19  tree float@(A, B) other depth=2
+  %3 projection  : float @ (A, B)  alignments (A, B)  span 3-20  tree float@(A, B) other depth=1
+  %0 -> %1 operand
+  %1 -> %2 value
+  %0 -> %2 input shape=true
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type float@(A, B)
+result [[1,2],[3]]
+hover
+  0-20 float@(A, B)
+  0-3 int@(A, B)
+  5-19 float@(A, B)
+  5-7 int@(A, B)
+  9-18 float@(A, B)
+  9-11 int@(A, B)
+  13-18 type@(A, B)
+
+query "rows.(xss::list(list(float)))"
+plan
+  %0 = scan 'xss' : int @ (A, B)
+  %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (C, A, B)
+  %3 = cast %2 to list(list(float)) : float @ (C, A, B)
+  %4 = projection %3 over %1 depth 1 : float @ (C, A, B)
+graph root %4
+  %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 6-9  tree int@(A, B)
+  %1 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)  alignments (C)  span 0-4  tree struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %2 lift  : int @ (C, A, B)  alignments (C, A, B)  zip_depth 0  span 6-9  tree int@(C, A, B) other depth=1
+  %3 cast "list(list(float))"  : float @ (C, A, B)  alignments (C, A, B)  span 6-28  tree float@(C, A, B) other cast_if=false depth=1
+  %4 projection  : float @ (C, A, B)  alignments (C, A, B)  span 4-29  tree float@(C, A, B) other depth=1
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 operand
+  %3 -> %4 value
+  %1 -> %4 input shape=true
+result type float@(C, A, B)
+result [[[1,2],[3]],[[1,2],[3]]]
+hover
+  0-29 float@(A, B, C)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-28 float@(A, B, C)
+  6-9 int@(A, B, C)
+  11-28 type@(A)
+  16-27 type@(A)
+  21-26 type@(A)
+
+query "posts.(tags.(it::text))"
+plan
+  %0 = scan 'posts' : {title: text, tags: text @ (B,)} @ (A,)
+  %1 = field_access %0 "tags" : text @ (A, B)
+  %2 = cast %1 to text : text @ (A, B)
+  %3 = projection %2 over %1 depth 2 : text @ (A, B)
+  %4 = projection %3 over %0 depth 1 : text @ (A, B)
+graph root %4
+  %0 scan "posts"  : {title: text, tags: text @ (B,)} @ (A,)  alignments (A)  span 0-5  tree struct@(A){title: text, tags: text@(B)}
+  %1 field_access "tags"  : text @ (A, B)  alignments (A, B)  span 7-11  tree text@(A, B)
+  %2 cast "text"  : text @ (A, B)  alignments (A, B)  span 13-21  tree text@(A, B) other cast_if=false depth=2
+  %3 projection  : text @ (A, B)  alignments (A, B)  span 11-22  tree text@(A, B) other depth=2
+  %4 projection  : text @ (A, B)  alignments (A, B)  span 5-23  tree text@(A, B) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %1 -> %3 input shape=true
+  %3 -> %4 value
+  %0 -> %4 input shape=true
+result type text@(A, B)
+result [["x","y"],["y"]]
+hover
+  0-23 text@(A, B)
+  0-5 struct@(A){title: text, tags: text@(B)}
+  7-22 text@(A, B)
+  7-11 text@(A, B)
+  13-21 text@(A, B)
+  13-15 text@(A, B)
+  17-21 type@(A, B)
+
+query "[[0.5], [1.0][false], [2.0]]::?list(list(int))"
+error annotation at 0-46: "no conversion from float to int"
+  1 | [[0.5], [1.0][false], [2.0]]::?list(list(int))
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "[[0.5], [1.0][false], [2.0]].(it::?list(int))"
+error annotation at 30-44: "no conversion from float to int"
+  1 | [[0.5], [1.0][false], [2.0]].(it::?list(int))
+    |                               ^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "[1, 2].(it::float)"
+plan
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+  %3 = cast %2 to float : float @ (A,)
+  %4 = projection %3 over %2 depth 1 : float @ (A,)
+graph root %4
+  %0 literal "1"  : int  span 1-2  tree int
+  %1 literal "2"  : int  span 4-5  tree int
+  %2 list_literal  : int @ (A,)  alignments (A)  span 0-6  tree int@(A) other depth=0
+  %3 cast "float"  : float @ (A,)  alignments (A)  span 8-17  tree float@(A) other cast_if=false depth=1
+  %4 projection  : float @ (A,)  alignments (A)  span 6-18  tree float@(A) other depth=1
+  %0 -> %2 0
+  %1 -> %2 1
+  %2 -> %3 operand
+  %3 -> %4 value
+  %2 -> %4 input shape=true
+result type float@(A)
+result [1,2]
+hover
+  0-18 float@(A)
+  0-6 int@(A)
+  1-2 int
+  4-5 int
+  8-17 float@(A)
+  8-10 int@(A)
+  12-17 type@(A)
+
+query "[]::list(int)"
+error annotation at 0-2: "'[]' has no element type"
+  1 | []::list(int)
+    | ^^
+check error: the run's error
+hover (none)
+
+query "rows.([weight * 2, bonus * 1.0]::list(int?))"
+error annotation at 6-43: "no conversion from float to int"
+  1 | rows.([weight * 2, bonus * 1.0]::list(int?))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.([weight * 2, bonus * 1.0]::list(int))"
+error annotation at 6-42: "no conversion from float to int"
+  1 | rows.([weight * 2, bonus * 1.0]::list(int))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.([weight * 2, bonus * 1.0]::?list(int))"
+error annotation at 6-43: "no conversion from float to int"
+  1 | rows.([weight * 2, bonus * 1.0]::?list(int))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.([weight * (mark - 6), bonus * 1.0]::?list(int?))"
+error annotation at 6-53: "no conversion from float to int"
+  1 | rows.([weight * (mark - 6), bonus * 1.0]::?list(int?))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.([weight * (mark - 6), bonus * 1.0]::list(int?))"
+error annotation at 6-52: "no conversion from float to int"
+  1 | rows.([weight * (mark - 6), bonus * 1.0]::list(int?))
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.([mark, bonus]::?list(int))"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = field_access %0 "bonus" : int? @ (A,)
+  %3 = list_literal [%1, %2] depth 1 : int? @ (A, B)
+  %4 = cast? %3 to list(int)? : int @ (A, B?)
+  %5 = projection %4 over %0 depth 1 : int @ (A, B?)
+graph root %5
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 7-11  tree int@(A)
+  %2 field_access "bonus"  : int? @ (A,)  alignments (A)  span 13-18  tree int?@(A)
+  %3 list_literal  : int? @ (A, B)  alignments (A, B)  span 6-19  tree int?@(A, B) other depth=1
+  %4 cast "list(int)?"  : int @ (A, B?)  alignments (A, B)  span 6-31  tree int@(A, B?) other cast_if=true depth=1
+  %5 projection  : int @ (A, B?)  alignments (A, B)  span 4-32  tree int@(A, B?) other depth=1
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %1 -> %3 0
+  %2 -> %3 1
+  %3 -> %4 operand
+  %4 -> %5 value
+  %0 -> %5 input shape=true
+result type int@(A, B?)
+result [[7,2],null]
+hover
+  0-32 int@(A, B?)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-31 int@(A, B?)
+  6-19 int?@(A, B)
+  7-11 int@(A)
+  13-18 int?@(A)
+  22-31 type@(A)
+  27-30 type@(A)
+
+query "rows.code::?int"
+error annotation at 12-15: "the cast's target has 0 list levels, but the value has 1"
+  1 | rows.code::?int
+    |             ^^^
+check error: the run's error
+hover (none)
+
+query "rows::list(int)"
+error annotation at 0-15: "cannot cast a struct to int"
+  1 | rows::list(int)
+    | ^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.(mark::mark)"
+error annotation at 12-16: "the cast's target is not a type"
+  1 | rows.(mark::mark)
+    |             ^^^^
+check error: the run's error
+hover (none)
+
+query "rows[false].(weight::int)"
+error annotation at 13-24: "no conversion from float to int"
+  1 | rows[false].(weight::int)
+    |              ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows[false].(mark::float)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = literal False : bool
+  %2 = lift %1 to %0 zip_depth 0 depth 1 : bool @ (A,)
+  %3 = filter %0 by %2 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+  %4 = field_access %3 "mark" : int @ (B,)
+  %5 = cast %4 to float : float @ (B,)
+  %6 = projection %5 over %3 depth 1 : float @ (B,)
+graph root %6
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 literal "false"  : bool  span 5-10  tree bool
+  %2 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 5-10  tree bool@(A) other depth=1
+  %3 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 4-11  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %4 field_access "mark"  : int @ (B,)  alignments (B)  span 13-17  tree int@(B)
+  %5 cast "float"  : float @ (B,)  alignments (B)  span 13-24  tree float@(B) other cast_if=false depth=1
+  %6 projection  : float @ (B,)  alignments (B)  span 11-25  tree float@(B) other depth=1
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 input
+  %2 -> %3 predicate
+  %3 -> %4 producer
+  %4 -> %5 operand
+  %5 -> %6 value
+  %3 -> %6 input shape=true
+result type float@(B)
+result []
+hover
+  0-25 float@(A)
+  0-11 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  0-4 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  5-10 bool@(B)
+  13-24 float@(A)
+  13-17 int@(A)
+  19-24 type@(A)
+
+query "count(rows.(weight::int))"
+error annotation at 12-23: "no conversion from float to int"
+  1 | count(rows.(weight::int))
+    |             ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "count(rows.weight::list(int))"
+error annotation at 6-28: "no conversion from float to int"
+  1 | count(rows.weight::list(int))
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "count(rows.(1 // (mark - 7))::?list(float))"
+error execution at (none): "division by zero"
+hover
+  0-43 int?
+  6-42 float@(A?)
+  6-28 int@(A)
+  6-10 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  12-27 int@(A)
+  12-13 int@(A)
+  18-26 int@(A)
+  18-22 int@(A)
+  25-26 int@(A)
+  31-42 type
+  36-41 type
+
+query "(rows.(1 // (mark - 7)))::list(int)?"
+error execution at (none): "division by zero"
+hover
+  0-36 int@(A?)
+  1-23 int@(A)
+  1-5 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  7-22 int@(A)
+  7-8 int@(A)
+  13-21 int@(A)
+  13-17 int@(A)
+  20-21 int@(A)
+  26-36 type
+  26-35 type
+  31-34 type
+
+query "count((zs.(1 // (it - 1)))!)"
+plan
+  %0 = literal 1 : int
+  %1 = scan 'zs' : int? @ (A?,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A?,)
+  %3 = cast %1 to int : int @ (A?,)
+  %4 = literal 1 : int
+  %5 = lift %4 to %1 zip_depth 0 depth 1 : int @ (A?,)
+  %6 = function - (%3, %5) : int @ (A?,)
+  %7 = function // (%2, %6) : int @ (A?,)
+  %8 = projection %7 over %1 depth 1 : int? @ (A?,)
+  %9 = cast %8 to list(int?) : int? @ (A,)
+  %10 = aggregate count %9 : int
+graph root %10
+  %0 literal "1"  : int  span 11-12  tree int
+  %1 scan "zs"  : int? @ (A?,)  alignments (A)  span 7-9  tree int?@(A?)
+  %2 lift  : int @ (A?,)  alignments (A)  zip_depth 0  span 11-12  tree int@(A?) other depth=1
+  %3 cast "int"  : int @ (A?,)  alignments (A)  span 9-25  tree int@(A?) other cast_if=false depth=1
+  %4 literal "1"  : int  span 22-23  tree int
+  %5 lift  : int @ (A?,)  alignments (A)  zip_depth 0  span 22-23  tree int@(A?) other depth=1
+  %6 function "-"  : int @ (A?,)  alignments (A)  span 17-23  tree int@(A?)
+  %7 function "//"  : int @ (A?,)  alignments (A)  span 11-24  tree int@(A?)
+  %8 projection  : int? @ (A?,)  alignments (A)  span 9-25  tree int?@(A?) other depth=1
+  %9 cast "list(int?)"  : int? @ (A,)  alignments (A)  span 6-27  tree int?@(A) other cast_if=false depth=0
+  %10 aggregate "count"  : int  span 0-28  tree int
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %1 -> %3 operand
+  %4 -> %5 producer
+  %1 -> %5 donor shape=true
+  %3 -> %6 left
+  %5 -> %6 right
+  %2 -> %7 left
+  %6 -> %7 right
+  %7 -> %8 value
+  %1 -> %8 input shape=true
+  %8 -> %9 operand
+  %9 -> %10 operand
+result type int
+result 2
+hover
+  0-28 int
+  6-27 int?@(A)
+  7-25 int?@(A?)
+  7-9 int?@(A?)
+  11-24 int@(A?)
+  11-12 int@(A?)
+  17-23 int@(A?)
+  17-19 int@(A?)
+  22-23 int@(A?)
+
+query "count(zs.(1 // (it - 1))::list(int?))"
+plan
+  %0 = literal 1 : int
+  %1 = scan 'zs' : int? @ (A?,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A?,)
+  %3 = cast %1 to int : int @ (A?,)
+  %4 = literal 1 : int
+  %5 = lift %4 to %1 zip_depth 0 depth 1 : int @ (A?,)
+  %6 = function - (%3, %5) : int @ (A?,)
+  %7 = function // (%2, %6) : int @ (A?,)
+  %8 = projection %7 over %1 depth 1 : int? @ (A?,)
+  %9 = cast %8 to list(int?) : int? @ (A,)
+  %10 = aggregate count %9 : int
+graph root %10
+  %0 literal "1"  : int  span 10-11  tree int
+  %1 scan "zs"  : int? @ (A?,)  alignments (A)  span 6-8  tree int?@(A?)
+  %2 lift  : int @ (A?,)  alignments (A)  zip_depth 0  span 10-11  tree int@(A?) other depth=1
+  %3 cast "int"  : int @ (A?,)  alignments (A)  span 8-24  tree int@(A?) other cast_if=false depth=1
+  %4 literal "1"  : int  span 21-22  tree int
+  %5 lift  : int @ (A?,)  alignments (A)  zip_depth 0  span 21-22  tree int@(A?) other depth=1
+  %6 function "-"  : int @ (A?,)  alignments (A)  span 16-22  tree int@(A?)
+  %7 function "//"  : int @ (A?,)  alignments (A)  span 10-23  tree int@(A?)
+  %8 projection  : int? @ (A?,)  alignments (A)  span 8-24  tree int?@(A?) other depth=1
+  %9 cast "list(int?)"  : int? @ (A,)  alignments (A)  span 6-36  tree int?@(A) other cast_if=false depth=0
+  %10 aggregate "count"  : int  span 0-37  tree int
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %1 -> %3 operand
+  %4 -> %5 producer
+  %1 -> %5 donor shape=true
+  %3 -> %6 left
+  %5 -> %6 right
+  %2 -> %7 left
+  %6 -> %7 right
+  %7 -> %8 value
+  %1 -> %8 input shape=true
+  %8 -> %9 operand
+  %9 -> %10 operand
+result type int
+result 2
+hover
+  0-37 int
+  6-36 int?@(A)
+  6-24 int?@(A?)
+  6-8 int?@(A?)
+  10-23 int@(A?)
+  10-11 int@(A?)
+  16-22 int@(A?)
+  16-18 int@(A?)
+  21-22 int@(A?)
+  26-36 type
+  31-35 type
+  31-34 type
+
+query "count(rows.(1 // (mark - 7))::list(int))"
+plan
+  %0 = literal 1 : int
+  %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A,)
+  %3 = field_access %1 "mark" : int @ (A,)
+  %4 = literal 7 : int
+  %5 = lift %4 to %1 zip_depth 0 depth 1 : int @ (A,)
+  %6 = function - (%3, %5) : int @ (A,)
+  %7 = function // (%2, %6) : int @ (A,)
+  %8 = projection %7 over %1 depth 1 : int @ (A,)
+  %9 = cast %8 to list(int) : int @ (A,)
+  %10 = aggregate count %9 : int
+graph root %10
+  %0 literal "1"  : int  span 12-13  tree int
+  %1 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 12-13  tree int@(A) other depth=1
+  %3 field_access "mark"  : int @ (A,)  alignments (A)  span 18-22  tree int@(A)
+  %4 literal "7"  : int  span 25-26  tree int
+  %5 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 25-26  tree int@(A) other depth=1
+  %6 function "-"  : int @ (A,)  alignments (A)  span 18-26  tree int@(A)
+  %7 function "//"  : int @ (A,)  alignments (A)  span 12-27  tree int@(A)
+  %8 projection  : int @ (A,)  alignments (A)  span 10-28  tree int@(A) other depth=1
+  %9 cast "list(int)"  : int @ (A,)  alignments (A)  span 6-39  tree int@(A) other cast_if=false depth=0
+  %10 aggregate "count"  : int  span 0-40  tree int
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %1 -> %3 producer
+  %4 -> %5 producer
+  %1 -> %5 donor shape=true
+  %3 -> %6 left
+  %5 -> %6 right
+  %2 -> %7 left
+  %6 -> %7 right
+  %7 -> %8 value
+  %1 -> %8 input shape=true
+  %8 -> %9 operand
+  %9 -> %10 operand
+result type int
+result 2
+hover
+  0-40 int
+  6-39 int@(A)
+  6-28 int@(A)
+  6-10 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  12-27 int@(A)
+  12-13 int@(A)
+  18-26 int@(A)
+  18-22 int@(A)
+  25-26 int@(A)
+  30-39 type
+  35-38 type
+
+query "count(rows.(1 // (mark - 7))::list(float))"
+error execution at (none): "division by zero"
+hover
+  0-42 int
+  6-41 float@(A)
+  6-28 int@(A)
+  6-10 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  12-27 int@(A)
+  12-13 int@(A)
+  18-26 int@(A)
+  18-22 int@(A)
+  25-26 int@(A)
+  30-41 type
+  35-40 type
+
+query "count(xss.(it[1 // (it - 3) > 0])::list(list(float)))"
+error execution at (none): "division by zero"
+hover
+  0-53 int
+  6-52 float@(A, B)
+  6-33 int@(A, B)
+  6-9 int@(A, C)
+  11-32 int@(A, B)
+  11-13 int@(A, C)
+  14-31 bool@(A, C)
+  14-27 int@(A, C)
+  14-15 int@(A, C)
+  20-26 int@(A, C)
+  20-22 int@(A, C)
+  25-26 int@(A, C)
+  30-31 int@(A, C)
+  35-52 type
+  40-51 type
+  45-50 type
+
+query "count(xss.(it[1 // (it - 3) > 0])::list(list(int)))"
+plan
+  %0 = scan 'xss' : int @ (A, B)
+  %1 = literal 1 : int
+  %2 = lift %1 to %0 zip_depth 0 depth 2 : int @ (A, B)
+  %3 = literal 3 : int
+  %4 = lift %3 to %0 zip_depth 0 depth 2 : int @ (A, B)
+  %5 = function - (%0, %4) : int @ (A, B)
+  %6 = function // (%2, %5) : int @ (A, B)
+  %7 = literal 0 : int
+  %8 = lift %7 to %0 zip_depth 0 depth 2 : int @ (A, B)
+  %9 = function > (%6, %8) : bool @ (A, B)
+  %10 = filter %0 by %9 : int @ (A, C)
+  %11 = projection %10 over %0 depth 1 : int @ (A, C)
+  %12 = cast %11 to list(list(int)) : int @ (A, C)
+  %13 = aggregate count %12 : int
+graph root %13
+  %0 scan "xss"  : int @ (A, B)  alignments (A, B)  span 6-9  tree int@(A, B)
+  %1 literal "1"  : int  span 14-15  tree int
+  %2 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 14-15  tree int@(A, B) other depth=2
+  %3 literal "3"  : int  span 25-26  tree int
+  %4 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 25-26  tree int@(A, B) other depth=2
+  %5 function "-"  : int @ (A, B)  alignments (A, B)  span 20-26  tree int@(A, B)
+  %6 function "//"  : int @ (A, B)  alignments (A, B)  span 14-27  tree int@(A, B)
+  %7 literal "0"  : int  span 30-31  tree int
+  %8 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 30-31  tree int@(A, B) other depth=2
+  %9 function ">"  : bool @ (A, B)  alignments (A, B)  span 14-31  tree bool@(A, B)
+  %10 filter  : int @ (A, C)  alignments (A, C)  span 13-32  tree int@(A, C)
+  %11 projection  : int @ (A, C)  alignments (A, C)  span 9-33  tree int@(A, C) other depth=1
+  %12 cast "list(list(int))"  : int @ (A, C)  alignments (A, C)  span 6-50  tree int@(A, C) other cast_if=false depth=0
+  %13 aggregate "count"  : int  span 0-51  tree int
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %3 -> %4 producer
+  %0 -> %4 donor shape=true
+  %0 -> %5 left
+  %4 -> %5 right
+  %2 -> %6 left
+  %5 -> %6 right
+  %7 -> %8 producer
+  %0 -> %8 donor shape=true
+  %6 -> %9 left
+  %8 -> %9 right
+  %0 -> %10 input
+  %9 -> %10 predicate
+  %10 -> %11 value
+  %0 -> %11 input shape=true
+  %11 -> %12 operand
+  %12 -> %13 operand
+result type int
+result 2
+hover
+  0-51 int
+  6-50 int@(A, B)
+  6-33 int@(A, B)
+  6-9 int@(A, C)
+  11-32 int@(A, B)
+  11-13 int@(A, C)
+  14-31 bool@(A, C)
+  14-27 int@(A, C)
+  14-15 int@(A, C)
+  20-26 int@(A, C)
+  20-22 int@(A, C)
+  25-26 int@(A, C)
+  30-31 int@(A, C)
+  35-50 type
+  40-49 type
+  45-48 type
+
+query "rows.(bonus // (mark - 7))::?list(int)"
+error execution at (none): "division by zero"
+hover
+  0-38 int@(A?)
+  0-26 int?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-25 int?@(A)
+  6-11 int?@(A)
+  16-24 int@(A)
+  16-20 int@(A)
+  23-24 int@(A)
+  29-38 type
+  34-37 type
+
+query "rows.(bonus // (mark - 7))::?list(float)"
+error execution at (none): "division by zero"
+hover
+  0-40 float@(A?)
+  0-26 int?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-25 int?@(A)
+  6-11 int?@(A)
+  16-24 int@(A)
+  16-20 int@(A)
+  23-24 int@(A)
+  29-40 type
+  34-39 type
+
+query "has_value(rows[mark = 7].(bonus // (mark - 7))::?list(int))"
+error execution at (none): "division by zero"
+hover
+  0-59 bool
+  10-58 int@(A?)
+  10-46 int?@(A)
+  10-24 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  10-14 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  15-23 bool@(B)
+  15-19 int@(B)
+  22-23 int@(B)
+  26-45 int?@(A)
+  26-31 int?@(A)
+  36-44 int@(A)
+  36-40 int@(A)
+  43-44 int@(A)
+  49-58 type
+  54-57 type
+
+query "has_value(rows[mark = 7].(bonus // (mark - 7))::?list(float))"
+error execution at (none): "division by zero"
+hover
+  0-61 bool
+  10-60 float@(A?)
+  10-46 int?@(A)
+  10-24 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  10-14 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  15-23 bool@(B)
+  15-19 int@(B)
+  22-23 int@(B)
+  26-45 int?@(A)
+  26-31 int?@(A)
+  36-44 int@(A)
+  36-40 int@(A)
+  43-44 int@(A)
+  49-60 type
+  54-59 type
+
 query "rows.{mark::text}"
-error annotation at 6-16: "casts are not implemented yet"
+error annotation at 6-16: "no conversion from int to text"
   1 | rows.{mark::text}
     |       ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.(mark::float + 1)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to float : float @ (A,)
+  %3 = literal 1 : int
+  %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
+  %5 = cast %4 to float : float @ (A,)
+  %6 = function + (%2, %5) : float @ (A,)
+  %7 = projection %6 over %0 depth 1 : float @ (A,)
+graph root %7
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 6-10  tree int@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 6-17  tree float@(A) other cast_if=false depth=1
+  %3 literal "1"  : int  span 20-21  tree int
+  %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 20-21  tree int@(A) other depth=1
+  %5 cast "float"  : float @ (A,)  alignments (A)  span 20-21  tree float@(A) other cast_if=false depth=1
+  %6 function "+"  : float @ (A,)  alignments (A)  span 6-21  tree float@(A)
+  %7 projection  : float @ (A,)  alignments (A)  span 4-22  tree float@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %3 -> %4 producer
+  %0 -> %4 donor shape=true
+  %4 -> %5 operand
+  %2 -> %6 left
+  %5 -> %6 right
+  %6 -> %7 value
+  %0 -> %7 input shape=true
+result type float@(A)
+result [8,9]
+hover
+  0-22 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-21 float@(A)
+  6-17 float@(A)
+  6-10 int@(A)
+  12-17 type@(A)
+  20-21 int@(A)
+
+query "rows[mark::float > 7.5]"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to float : float @ (A,)
+  %3 = literal 7.5 : float
+  %4 = lift %3 to %0 zip_depth 0 depth 1 : float @ (A,)
+  %5 = function > (%2, %4) : bool @ (A,)
+  %6 = filter %0 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+graph root %6
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 5-9  tree int@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 5-16  tree float@(A) other cast_if=false depth=1
+  %3 literal "7.5"  : float  span 19-22  tree float
+  %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 19-22  tree float@(A) other depth=1
+  %5 function ">"  : bool @ (A,)  alignments (A)  span 5-22  tree bool@(A)
+  %6 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 4-23  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %3 -> %4 producer
+  %0 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+  %0 -> %6 input
+  %5 -> %6 predicate
+result type struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+result [{"name":"Bob","mark":8,"weight":1.5,"bonus":null,"code":"x"}]
+hover
+  0-23 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  0-4 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  5-22 bool@(B)
+  5-16 float@(B)
+  5-9 int@(B)
+  11-16 type@(B)
+  19-22 float@(B)
+
+query "group(rows, by: {k: mark::text})"
+error annotation at 20-30: "no conversion from int to text"
+  1 | group(rows, by: {k: mark::text})
+    |                     ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.mark | it::list(float)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to list(float) : float @ (A,)
+graph root %2
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 0-9  tree int@(A)
+  %2 cast "list(float)"  : float @ (A,)  alignments (A)  span 12-27  tree float@(A) other cast_if=false depth=0
+  %0 -> %1 producer
+  %1 -> %2 operand
+result type float@(A)
+result [7,8]
+hover
+  0-27 float@(A)
+  0-9 int@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  12-27 float@(A)
+  12-14 int@(A)
+  16-27 type
+  21-26 type
+
+query "rows.(big::float)"
+plan
+  %0 = scan 'big' : int
+  %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A,)
+  %3 = cast %2 to float : float @ (A,)
+  %4 = projection %3 over %1 depth 1 : float @ (A,)
+graph root %4
+  %0 scan "big"  : int  span 6-9  tree int
+  %1 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 6-9  tree int@(A) other depth=1
+  %3 cast "float"  : float @ (A,)  alignments (A)  span 6-16  tree float@(A) other cast_if=false depth=1
+  %4 projection  : float @ (A,)  alignments (A)  span 4-17  tree float@(A) other depth=1
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 operand
+  %3 -> %4 value
+  %1 -> %4 input shape=true
+result type float@(A)
+result [9007199254740992,9007199254740992]
+hover
+  0-17 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-16 float@(A)
+  6-9 int@(A)
+  11-16 type@(A)
+
+query "{t: float, v: 1::t}"
+plan
+  %0 = literal float : type
+  %1 = literal 1 : int
+  %2 = cast %1 to float : float
+  %3 = struct {t: %0, v: %2} : {t: type, v: float}
+graph root %3
+  %0 literal "float"  : type  span 4-9  tree type
+  %1 literal "1"  : int  span 14-15  tree int
+  %2 cast "float"  : float  span 14-18  tree float other cast_if=false depth=0
+  %3 struct  : {t: type, v: float}  span 0-19  tree struct{t: type, v: float}
+  %1 -> %2 operand
+  %0 -> %3 t
+  %2 -> %3 v
+result type struct{t: type, v: float}
+result {"t":"float","v":1}
+hover
+  0-19 struct{t: type, v: float}
+  1-9 type
+  4-9 type
+  11-18 float
+  14-18 float
+  14-15 int
+  17-18 type
+
+query "{t: float}.(1::t)"
+plan
+  %0 = literal 1 : int
+  %1 = cast %0 to float : float
+  %2 = literal float : type
+  %3 = struct {t: %2} : {t: type}
+  %4 = projection %1 over %3 depth 0 : float
+graph root %4
+  %0 literal "1"  : int  span 12-13  tree int
+  %1 cast "float"  : float  span 12-16  tree float other cast_if=false depth=0
+  %2 literal "float"  : type  span 4-9  tree type
+  %3 struct  : {t: type}  span 0-10  tree struct{t: type}
+  %4 projection  : float  span 10-17  tree float other depth=0
+  %0 -> %1 operand
+  %2 -> %3 t
+  %1 -> %4 value
+  %3 -> %4 input shape=true
+result type float
+result 1
+hover
+  0-17 float
+  0-10 struct{t: type}
+  1-9 type
+  4-9 type
+  12-16 float
+  12-13 int
+  15-16 type
+
+query "1::single([float])"
+plan
+  %0 = literal 1 : int
+  %1 = cast %0 to float : float
+graph root %1
+  %0 literal "1"  : int  span 0-1  tree int
+  %1 cast "float"  : float  span 0-18  tree float other cast_if=false depth=0
+  %0 -> %1 operand
+result type float
+result 1
+hover
+  0-18 float
+  0-1 int
+  3-18 type
+  10-17 type@(A)
+  11-16 type
+
+query "rows.(1::single([float]))"
+plan
+  %0 = literal 1 : int
+  %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A,)
+  %3 = cast %2 to float : float @ (A,)
+  %4 = projection %3 over %1 depth 1 : float @ (A,)
+graph root %4
+  %0 literal "1"  : int  span 6-7  tree int
+  %1 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 6-7  tree int@(A) other depth=1
+  %3 cast "float"  : float @ (A,)  alignments (A)  span 6-24  tree float@(A) other cast_if=false depth=1
+  %4 projection  : float @ (A,)  alignments (A)  span 4-25  tree float@(A) other depth=1
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 operand
+  %3 -> %4 value
+  %1 -> %4 input shape=true
+result type float@(A)
+result [1,1]
+hover
+  0-25 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-24 float@(A)
+  6-7 int@(A)
+  9-24 type@(A)
+  16-23 type@(A, B)
+  17-22 type@(A)
+
+query "rows.({t: float}.(mark::t))"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to float : float @ (A,)
+  %3 = literal float : type
+  %4 = lift %3 to %0 zip_depth 0 depth 1 : type @ (A,)
+  %5 = struct {t: %4} : {t: type} @ (A,)
+  %6 = projection %2 over %5 depth 1 : float @ (A,)
+  %7 = projection %6 over %0 depth 1 : float @ (A,)
+graph root %7
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 18-22  tree int@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 18-25  tree float@(A) other cast_if=false depth=1
+  %3 literal "float"  : type  span 10-15  tree type
+  %4 lift  : type @ (A,)  alignments (A)  zip_depth 0  span 10-15  tree type@(A) other depth=1
+  %5 struct  : {t: type} @ (A,)  alignments (A)  span 6-16  tree struct@(A){t: type}
+  %6 projection  : float @ (A,)  alignments (A)  span 16-26  tree float@(A) other depth=1
+  %7 projection  : float @ (A,)  alignments (A)  span 4-27  tree float@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %3 -> %4 producer
+  %0 -> %4 donor shape=true
+  %4 -> %5 t
+  %2 -> %6 value
+  %5 -> %6 input shape=true
+  %6 -> %7 value
+  %0 -> %7 input shape=true
+result type float@(A)
+result [7,8]
+hover
+  0-27 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-26 float@(A)
+  6-16 struct@(A){t: type}
+  7-15 type@(A)
+  10-15 type@(A)
+  18-25 float@(A)
+  18-22 int@(A)
+  24-25 type@(A)
+
+query "[1, 2].(float | t => rows.(mark::t))"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = literal 1 : int
+  %2 = literal 2 : int
+  %3 = list_literal [%1, %2] depth 0 : int @ (B,)
+  %4 = lift %0 to %3 zip_depth 0 depth 1 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, A)
+  %5 = field_access %4 "mark" : int @ (B, A)
+  %6 = cast %5 to float : float @ (B, A)
+  %7 = projection %6 over %4 depth 2 : float @ (B, A)
+  %8 = projection %7 over %3 depth 1 : float @ (B, A)
+graph root %8
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 21-25  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 literal "1"  : int  span 1-2  tree int
+  %2 literal "2"  : int  span 4-5  tree int
+  %3 list_literal  : int @ (B,)  alignments (B)  span 0-6  tree int@(B) other depth=0
+  %4 lift  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, A)  alignments (B, A)  zip_depth 0  span 21-25  tree struct@(B, A){name: text, mark: int, weight: float, bonus: int?, code: text} other depth=1
+  %5 field_access "mark"  : int @ (B, A)  alignments (B, A)  span 27-31  tree int@(B, A)
+  %6 cast "float"  : float @ (B, A)  alignments (B, A)  span 27-34  tree float@(B, A) other cast_if=false depth=2
+  %7 projection  : float @ (B, A)  alignments (B, A)  span 25-35  tree float@(B, A) other depth=2
+  %8 projection  : float @ (B, A)  alignments (B, A)  span 6-36  tree float@(B, A) other depth=1
+  %1 -> %3 0
+  %2 -> %3 1
+  %0 -> %4 producer
+  %3 -> %4 donor shape=true
+  %4 -> %5 producer
+  %5 -> %6 operand
+  %6 -> %7 value
+  %4 -> %7 input shape=true
+  %7 -> %8 value
+  %3 -> %8 input shape=true
+result type float@(B, A)
+result [[7,8],[7,8]]
+hover
+  0-36 float@(A, B)
+  0-6 int@(A)
+  1-2 int
+  4-5 int
+  8-35 float@(A, B)
+  8-13 type@(A)
+  16-17 type@(A)
+  21-35 float@(A, B)
+  21-25 struct@(A, B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  27-34 float@(A, B)
+  27-31 int@(A, B)
+  33-34 type@(A, B)
+
+query "rows.(1::single([float][count([1, 2].(float)) > 1]))"
+plan
+  %0 = literal 1 : int
+  %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A,)
+  %3 = cast %2 to float : float @ (A,)
+  %4 = projection %3 over %1 depth 1 : float @ (A,)
+graph root %4
+  %0 literal "1"  : int  span 6-7  tree int
+  %1 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 6-7  tree int@(A) other depth=1
+  %3 cast "float"  : float @ (A,)  alignments (A)  span 6-51  tree float@(A) other cast_if=false depth=1
+  %4 projection  : float @ (A,)  alignments (A)  span 4-52  tree float@(A) other depth=1
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 operand
+  %3 -> %4 value
+  %1 -> %4 input shape=true
+result type float@(A)
+result [1,1]
+hover
+  0-52 float@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-51 float@(A)
+  6-7 int@(A)
+  9-51 type@(A)
+  16-50 type@(A, B)
+  16-23 type@(A, C)
+  17-22 type@(A)
+  24-49 bool@(A, C)
+  24-45 int@(A, C)
+  30-44 type@(A, C, D)
+  30-36 int@(A, C, D)
+  31-32 int@(A, C)
+  34-35 int@(A, C)
+  38-43 type@(A, C, D)
+  48-49 int@(A, C)
+
+query "[int, float].(1::it)"
+error annotation at 17-19: "the cast's target depends on its row"
+  1 | [int, float].(1::it)
+    |                  ^^
+check error: the run's error
+hover (none)
+
+query "[int].(1::it)"
+error annotation at 10-12: "the cast's target depends on its row"
+  1 | [int].(1::it)
+    |           ^^
+check error: the run's error
+hover (none)
+
+query "rows.(mark::single(rows.(float)))"
+error annotation at 12-32: "the cast's target reads data"
+  1 | rows.(mark::single(rows.(float)))
+    |             ^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "{int: 1}.(2.0::int)"
+error annotation at 15-18: "the cast's target is not a type"
+  1 | {int: 1}.(2.0::int)
+    |                ^^^
+check error: the run's error
+hover (none)
+
+query "1::list(int? ?)"
+error annotation at 3-15: "type 'int?' is already optional"
+  1 | 1::list(int? ?)
+    |    ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group([{t: float, n: 1}], by: {n}, into: {v: 1::single(t)})"
+error annotation at 48-57: "the cast's target depends on its row"
+  1 | group([{t: float, n: 1}], by: {n}, into: {v: 1::single(t)})
+    |                                                 ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group([{t: float, n: 1}, {t: int, n: 2}], by: {n}, into: {v: 1::single(t)})"
+error annotation at 64-73: "the cast's target depends on its row"
+  1 | group([{t: float, n: 1}, {t: int, n: 2}], by: {n}, into: {v: 1::single(t)})
+    |                                                                 ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group([{t: float, n: 1}], by: {n}, into: {v: 1::single(it.(float))})"
+error annotation at 48-66: "the cast's target depends on its row"
+  1 | group([{t: float, n: 1}], by: {n}, into: {v: 1::single(it.(float))})
+    |                                                 ^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group([{t: float, n: 1}], by: {n}, into: {g => v: 1::single(g.t)})"
+error annotation at 53-64: "the cast's target depends on its row"
+  1 | group([{t: float, n: 1}], by: {n}, into: {g => v: 1::single(g.t)})
+    |                                                      ^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group([{t: float, n: 1}], by: {n}, into: {c: count(it), v: 1::single([float][c > 0])})"
+error annotation at 62-84: "the cast's target depends on its row"
+  1 | group([{t: float, n: 1}], by: {n}, into: {c: count(it), v: 1::single([float][c > 0])})
+    |                                                               ^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group([{t: float, n: 1}], by: {n}, into: {v: t | f => 1.0::single(f)})"
+error annotation at 59-68: "the cast's target depends on its row"
+  1 | group([{t: float, n: 1}], by: {n}, into: {v: t | f => 1.0::single(f)})
+    |                                                            ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group([{t: float, n: 1}], by: {n}, into: {v: [1, 2].(1::single(t))})"
+error annotation at 56-65: "the cast's target depends on its row"
+  1 | group([{t: float, n: 1}], by: {n}, into: {v: [1, 2].(1::single(t))})
+    |                                                         ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(rows, by: {code}, into: {v: weight::?list(int)})"
+error annotation at 34-52: "no conversion from float to int"
+  1 | group(rows, by: {code}, into: {v: weight::?list(int)})
+    |                                   ^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "group(rows, by: {code}, into: {v: 1::float})"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "code" : text @ (A,)
+  %2 = struct {code: %1} : {code: text} @ (A,)
+  %3 = group %0 by %2 : {key: {code: text}, value: {name: text, mark: int, weight: float, bonus: int?} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {code: text} @ (B,)
+  %5 = field_access %4 "code" : text @ (B,)
+  %6 = literal 1 : int
+  %7 = lift %6 to %4 zip_depth 0 depth 1 : int @ (B,)
+  %8 = cast %7 to float : float @ (B,)
+  %9 = struct {v: %8} : {v: float} @ (B,)
+  %10 = field_access %9 "v" : float @ (B,)
+  %11 = struct {code: %5, v: %10} : {code: text, v: float} @ (B,)
+graph root %11
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "code"  : text @ (A,)  alignments (A)  span 17-21  tree text@(A)
+  %2 struct  : {code: text} @ (A,)  alignments (A)  span 16-22  tree struct@(A){code: text}
+  %3 group  : {key: {code: text}, value: {name: text, mark: int, weight: float, bonus: int?} @ (C,)} @ (B,)  alignments (B)  span 0-44  tree struct@(B){key: struct{code: text}, value: struct@(C){name: text, mark: int, weight: float, bonus: int?}}
+  %4 field_access "key"  : {code: text} @ (B,)  alignments (B)  span 0-44  tree struct@(B){code: text}
+  %5 field_access "code"  : text @ (B,)  alignments (B)  span 17-21  tree text@(B)
+  %6 literal "1"  : int  span 34-35  tree int
+  %7 lift  : int @ (B,)  alignments (B)  zip_depth 0  span 34-35  tree int@(B) other depth=1
+  %8 cast "float"  : float @ (B,)  alignments (B)  span 34-42  tree float@(B) other cast_if=false depth=1
+  %9 struct  : {v: float} @ (B,)  alignments (B)  span 30-43  tree struct@(B){v: float}
+  %10 field_access "v"  : float @ (B,)  alignments (B)  span 31-42  tree float@(B)
+  %11 struct  : {code: text, v: float} @ (B,)  alignments (B)  span 0-44  tree struct@(B){code: text, v: float}
+  %0 -> %1 producer
+  %1 -> %2 code
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+  %4 -> %5 producer
+  %6 -> %7 producer
+  %4 -> %7 donor shape=true
+  %7 -> %8 operand
+  %8 -> %9 v
+  %9 -> %10 producer
+  %5 -> %11 code
+  %10 -> %11 v
+result type struct@(B){code: text, v: float}
+result [{"code":"12","v":1},{"code":"x","v":1}]
+hover
+  0-44 struct@(A){code: text, v: float}
+  6-10 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  12-22 struct@(B){code: text}
+  16-22 struct@(B){code: text}
+  17-21 text@(B)
+  24-43 struct@(A){v: float}
+  30-43 struct@(A){v: float}
+  31-42 float@(A)
+  34-42 float@(A)
+  34-35 int@(A)
+  37-42 type@(A)
+
+query "group(rows, by: {code}, into: {v: weight::?list(float)})"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "code" : text @ (A,)
+  %2 = struct {code: %1} : {code: text} @ (A,)
+  %3 = group %0 by %2 : {key: {code: text}, value: {name: text, mark: int, weight: float, bonus: int?} @ (C,)} @ (B,)
+  %4 = field_access %3 "key" : {code: text} @ (B,)
+  %5 = field_access %4 "code" : text @ (B,)
+  %6 = field_access %3 "value" : {name: text, mark: int, weight: float, bonus: int?} @ (B, C)
+  %7 = field_access %6 "weight" : float @ (B, C)
+  %8 = cast? %7 to list(float)? : float @ (B, C?)
+  %9 = struct {v: %8} : {v: float @ (C?,)} @ (B,)
+  %10 = field_access %9 "v" : float @ (B, C?)
+  %11 = struct {code: %5, v: %10} : {code: text, v: float @ (C?,)} @ (B,)
+graph root %11
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 6-10  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "code"  : text @ (A,)  alignments (A)  span 17-21  tree text@(A)
+  %2 struct  : {code: text} @ (A,)  alignments (A)  span 16-22  tree struct@(A){code: text}
+  %3 group  : {key: {code: text}, value: {name: text, mark: int, weight: float, bonus: int?} @ (C,)} @ (B,)  alignments (B)  span 0-56  tree struct@(B){key: struct{code: text}, value: struct@(C){name: text, mark: int, weight: float, bonus: int?}}
+  %4 field_access "key"  : {code: text} @ (B,)  alignments (B)  span 0-56  tree struct@(B){code: text}
+  %5 field_access "code"  : text @ (B,)  alignments (B)  span 17-21  tree text@(B)
+  %6 field_access "value"  : {name: text, mark: int, weight: float, bonus: int?} @ (B, C)  alignments (B, C)  span 30-55  tree struct@(B, C){name: text, mark: int, weight: float, bonus: int?}
+  %7 field_access "weight"  : float @ (B, C)  alignments (B, C)  span 34-40  tree float@(B, C)
+  %8 cast "list(float)?"  : float @ (B, C?)  alignments (B, C)  span 34-54  tree float@(B, C?) other cast_if=true depth=1
+  %9 struct  : {v: float @ (C?,)} @ (B,)  alignments (B)  span 30-55  tree struct@(B){v: float@(C?)}
+  %10 field_access "v"  : float @ (B, C?)  alignments (B, C)  span 31-54  tree float@(B, C?)
+  %11 struct  : {code: text, v: float @ (C?,)} @ (B,)  alignments (B)  span 0-56  tree struct@(B){code: text, v: float@(C?)}
+  %0 -> %1 producer
+  %1 -> %2 code
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+  %4 -> %5 producer
+  %3 -> %6 producer
+  %6 -> %7 producer
+  %7 -> %8 operand
+  %8 -> %9 v
+  %9 -> %10 producer
+  %5 -> %11 code
+  %10 -> %11 v
+result type struct@(B){code: text, v: float@(C?)}
+result [{"code":"12","v":[0.5]},{"code":"x","v":[1.5]}]
+hover
+  0-56 struct@(A){code: text, v: float@(B?)}
+  6-10 struct@(C){name: text, mark: int, weight: float, bonus: int?, code: text}
+  12-22 struct@(C){code: text}
+  16-22 struct@(C){code: text}
+  17-21 text@(C)
+  24-55 struct@(A){v: float@(B?)}
+  30-55 struct@(A){v: float@(B?)}
+  31-54 float@(A, B?)
+  34-54 float@(A, B?)
+  34-40 float@(A, B)
+  43-54 type@(A)
+  48-53 type@(A)
+
+query "rows.(bonus::?float?)"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "bonus" : int? @ (A,)
+  %2 = cast? %1 to float? : float? @ (A,)
+  %3 = projection %2 over %0 depth 1 : float? @ (A,)
+graph root %3
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "bonus"  : int? @ (A,)  alignments (A)  span 6-11  tree int?@(A)
+  %2 cast "float?"  : float? @ (A,)  alignments (A)  span 6-20  tree float?@(A) other cast_if=true depth=1
+  %3 projection  : float? @ (A,)  alignments (A)  span 4-21  tree float?@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type float?@(A)
+result [2,null]
+hover
+  0-21 float?@(A)
+  0-4 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  6-20 float?@(A)
+  6-11 int?@(A)
+  14-20 type@(A)
+  14-19 type@(A)
+
+query "rows.weight::list(int)"
+error annotation at 0-22: "no conversion from float to int"
+  1 | rows.weight::list(int)
+    | ^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows[mark::float > 7.5].name"
+plan
+  %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+  %1 = field_access %0 "mark" : int @ (A,)
+  %2 = cast %1 to float : float @ (A,)
+  %3 = literal 7.5 : float
+  %4 = lift %3 to %0 zip_depth 0 depth 1 : float @ (A,)
+  %5 = function > (%2, %4) : bool @ (A,)
+  %6 = filter %0 by %5 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
+  %7 = field_access %6 "name" : text @ (B,)
+graph root %7
+  %0 scan "rows"  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)  alignments (A)  span 0-4  tree struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %1 field_access "mark"  : int @ (A,)  alignments (A)  span 5-9  tree int@(A)
+  %2 cast "float"  : float @ (A,)  alignments (A)  span 5-16  tree float@(A) other cast_if=false depth=1
+  %3 literal "7.5"  : float  span 19-22  tree float
+  %4 lift  : float @ (A,)  alignments (A)  zip_depth 0  span 19-22  tree float@(A) other depth=1
+  %5 function ">"  : bool @ (A,)  alignments (A)  span 5-22  tree bool@(A)
+  %6 filter  : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)  alignments (B)  span 4-23  tree struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  %7 field_access "name"  : text @ (B,)  alignments (B)  span 0-28  tree text@(B)
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %3 -> %4 producer
+  %0 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+  %0 -> %6 input
+  %5 -> %6 predicate
+  %6 -> %7 producer
+result type text@(B)
+result ["Bob"]
+hover
+  0-28 text@(A)
+  0-23 struct@(A){name: text, mark: int, weight: float, bonus: int?, code: text}
+  0-4 struct@(B){name: text, mark: int, weight: float, bonus: int?, code: text}
+  5-22 bool@(B)
+  5-16 float@(B)
+  5-9 int@(B)
+  11-16 type@(B)
+  19-22 float@(B)
+
+query "\\"1.0\\"::float"
+error annotation at 0-12: "no conversion from text to float"
+  1 | "1.0"::float
+    | ^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "rows.(1::(mark.(float)))"
+error annotation at 10-22: "the cast's target depends on its row"
+  1 | rows.(1::(mark.(float)))
+    |           ^^^^^^^^^^^^
 check error: the run's error
 hover (none)
 

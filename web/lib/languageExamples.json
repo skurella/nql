@@ -44,6 +44,12 @@
           "comment": "the whole list, by name, inside its own rows"
         }
       ]
+    },
+    {
+      "name": "Casts",
+      "examples": [
+        { "query": "flatten(customers.orders.items).{name, price: price::text}", "comment": "planned: float to text, and from text such as \"12\"::int" }
+      ]
     }
   ]
 }
