@@ -145,7 +145,7 @@ fn finding(table: &KeptTable, id: &[u8]) -> std::result::Result<Vec<SqlValue>, F
     if !table.keyed {
         return Ok(vec![SqlValue::Blob(id.to_vec())]);
     }
-    let cells = key_values(id).map_err(|e| Failure::Other(e.0))?;
+    let cells = key_values(id).map_err(|e| Failure::Other(e.0.into()))?;
     let row = Row {
         id: Vec::new(),
         cells,
@@ -374,7 +374,10 @@ impl SqliteStore {
             )?,
         };
         if marked != 1 {
-            return Err(Failure::Refused(fenced(&self.name()).0, Cause::Refused));
+            return Err(Failure::Refused(
+                fenced(&self.name()).0.into(),
+                Cause::Refused,
+            ));
         }
         let target = quote(&self.table);
         if kept.create {

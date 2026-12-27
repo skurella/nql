@@ -84,17 +84,21 @@ fn a_type_is_inferred_over_every_file() {
 fn errors_name_the_file() {
     let logs = dir("broken", &[("a.ndjson", "1\n"), ("b.ndjson", "2\n{\n")]);
     let all = format!("{}/*.ndjson", logs.display());
-    let message = open(&all, Options::new()).unwrap_err().0;
+    let message = open(&all, Options::new()).unwrap_err().0.to_string();
     assert!(message.contains("b.ndjson:2:2: "), "{message}");
     let none = format!("{}/*.json", logs.display());
-    let message = open(&none, Options::new()).unwrap_err().0;
+    let message = open(&none, Options::new()).unwrap_err().0.to_string();
     assert_eq!(message, format!("{none}: no file matches"));
     let empty = dir("none", &[]);
-    let message = open(empty.to_str().unwrap(), Options::new()).unwrap_err().0;
+    let message = open(empty.to_str().unwrap(), Options::new())
+        .unwrap_err()
+        .0
+        .to_string();
     assert!(message.ends_with(": no JSON files"), "{message}");
     let message = open(&all, Options::new().with("follow", true))
         .unwrap_err()
-        .0;
+        .0
+        .to_string();
     assert_eq!(message, "options: 'follow' reads one file");
 }
 

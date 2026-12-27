@@ -191,7 +191,7 @@ fn sources(view: &View, positions: Option<&Value>) -> Vec<SourceStatus> {
             };
             let behind = position.as_ref().and_then(|from| {
                 let behind = log.behind(&tables, from);
-                behind.unwrap_or_else(|error| Some(error.0))
+                behind.unwrap_or_else(|error| Some(error.0.into()))
             });
             let position = position.map(|from| log.shown(&from));
             SourceStatus {

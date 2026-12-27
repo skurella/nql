@@ -232,7 +232,7 @@ fn widenings_are_made() {
     let message = from_value::<i64>(&int, Value::Error("boom".into()))
         .unwrap_err()
         .0;
-    assert_eq!(message, "the result: boom");
+    assert_eq!(&*message, "the result: boom");
 }
 
 trait ToDecimal {
@@ -301,7 +301,7 @@ fn relations_and_links() {
 
     let wrong = customers.link_many("bad", &["name"], |_: &[u64]| Vec::<Vec<u64>>::new());
     assert_eq!(
-        wrong.unwrap_err().0,
+        &*wrong.unwrap_err().0,
         "link 'bad': the result: text does not fit u64; write it::(rust.u64)"
     );
     customers
@@ -310,7 +310,7 @@ fn relations_and_links() {
     let message = follow(&customers.source().ty, &customer_rows, "short")
         .unwrap_err()
         .0;
-    assert_eq!(message, "link 'short': 0 results for 2 keys");
+    assert_eq!(&*message, "link 'short': 0 results for 2 keys");
 }
 
 #[test]

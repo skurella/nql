@@ -72,7 +72,7 @@ impl Log for LineLog {
                 let input = self.input.clone();
                 Lines::stream(&name, move || match input.read() {
                     Ok(bytes) => Ok(Box::new(bytes)),
-                    Err(error) => Err(io::Error::other(error.0)),
+                    Err(error) => Err(io::Error::other(error.0.to_string())),
                 })
             }
         };

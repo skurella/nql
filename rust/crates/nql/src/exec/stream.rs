@@ -996,7 +996,9 @@ impl<'a> RowBatches<'a> {
         let Some(batch) = streaming.batches.next() else {
             return Ok(false);
         };
-        let rows = batch.map_err(|error| ExecutionError(error.0))?.into_rows();
+        let rows = batch
+            .map_err(|error| ExecutionError(error.0.into()))?
+            .into_rows();
         self.evaluate(streaming, rows)?;
         Ok(true)
     }

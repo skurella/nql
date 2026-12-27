@@ -112,7 +112,7 @@ impl Keeper {
             // A result that changes is a file written whole.
             Ok(_) if name == "json" && !rows => None,
             Ok(replica) => Some(replica),
-            Err(error) if error.0 == none => None,
+            Err(error) if *error.0 == *none => None,
             Err(error) => return Err(failed(error)),
         };
         let replica = match replica {

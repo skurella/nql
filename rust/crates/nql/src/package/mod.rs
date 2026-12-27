@@ -71,7 +71,10 @@ pub mod prelude {
 /// refused connection, a malformed line. It ends the query, unlike an error
 /// *value*, which only matters where the result holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PackageError(pub String, Option<Cause>);
+pub struct PackageError(pub Box<str>, Option<Cause>);
+
+// Deep values are read by recursion that returns this: no larger than a text.
+const _: () = assert!(size_of::<PackageError>() <= size_of::<String>());
 
 /// What one who tries again is to know of a failure; nothing is said of one
 /// that may or may not pass.
@@ -87,7 +90,7 @@ pub enum Cause {
 
 impl PackageError {
     pub fn new(message: impl Into<String>) -> PackageError {
-        PackageError(message.into(), None)
+        PackageError(message.into().into_boxed_str(), None)
     }
 
     /// This error, known to be of `cause`.
@@ -107,7 +110,7 @@ impl PackageError {
 
     /// This error, saying first what was being done: `reading a.json: …`.
     pub fn while_(self, doing: impl fmt::Display) -> PackageError {
-        PackageError(format!("{doing}: {}", self.0), self.1)
+        PackageError(format!("{doing}: {}", self.0).into(), self.1)
     }
 }
 

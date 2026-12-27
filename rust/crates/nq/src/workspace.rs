@@ -254,7 +254,7 @@ impl Workspace {
     pub fn place(&self, key: &str, line: u64, place: &Place) -> Result<Target> {
         let config = self.config.as_ref().expect("a configured place");
         let fail = |message: String| config.fail(line, key, message);
-        let expand = |text: &str| expand_environment(text).map_err(|e| fail(e.0));
+        let expand = |text: &str| expand_environment(text).map_err(|e| fail(e.0.into()));
         match place {
             Place::Location(location) => {
                 let location = config.resolve(&expand(location)?);

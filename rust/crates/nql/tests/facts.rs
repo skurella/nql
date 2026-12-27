@@ -539,7 +539,7 @@ fn facts_that_do_not_fit_are_refused() {
         let ty = nql::package::list(row_type());
         let applied =
             Facts::take(&mut options).and_then(|facts| facts.apply(Source::new(ty, log.clone())));
-        applied.err().map(|e| e.0).unwrap_or_default()
+        applied.err().map(|e| e.0.to_string()).unwrap_or_default()
     };
     let with = |pairs: &[(&str, &str)]| {
         pairs.iter().fold(Options::new(), |options, (name, value)| {
