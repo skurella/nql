@@ -172,6 +172,30 @@ impl Sessions {
         touched.entry(path_key(at.row).join(start)).or_default()
     }
 
+    /// Writes the sessions of a row whose order is whole.
+    fn write_all(&self, at: At) {
+        let row = path_key(at.row);
+        let mut open: Option<(Value, Value)> = None;
+        let write = |(start, end): &(Value, Value)| {
+            let keys = (Key::of_value(start), Key::of_value(end));
+            self.write(at, (&keys.0, start), (&keys.1, end));
+        };
+        for (_, (_, time)) in self.order.under(When::After, &row) {
+            let time = time.to_value();
+            match &mut open {
+                Some((_, last)) if !ends(instant(last), instant(&time), self.gap) => *last = time,
+                _ => {
+                    if let Some(done) = open.replace((time.clone(), time)) {
+                        write(&done);
+                    }
+                }
+            }
+        }
+        if let Some(done) = open {
+            write(&done);
+        }
+    }
+
     /// Puts the element `id`, at `place` and of the time `written`, in the
     /// order and in the session it extends, joins or opens.
     fn add(
@@ -496,11 +520,20 @@ impl Rule for Sessions {
         let Held::List(times) = look.get(self.inputs[1], &row, When::After) else {
             panic!("the times of sessions are a list");
         };
-        let mut touched = BTreeMap::new();
+        // The order, whole.
         for (id, place) in look.ids(self.inputs[0], &row, When::After) {
-            let time = times.get(&id).expect("a time per element").to_value();
-            self.add(at, id, &place, time, &mut touched);
+            let written = times.get(&id).expect("a time per element").to_value();
+            match time_of(&written) {
+                Ok(_) => {
+                    let key = path_key(at.row).join(&Key::of_value(&written)).join(&place);
+                    self.order.insert(key, (id, Held::Value(written)));
+                }
+                Err(error) => self.errors.note(at, &place, error),
+            }
         }
+
+        // The sessions, in one pass over it.
+        self.write_all(at);
         look.row(self, at, When::After)
     }
 
