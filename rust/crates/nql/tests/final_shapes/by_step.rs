@@ -676,7 +676,7 @@ pub fn run(query: &str, seed: u64, how: &How) -> std::result::Result<Did, String
                 };
                 if let Some(row) = less(&given, &future) {
                     return Err(format!("given, and not in a run with rows that can still come: {row}\n  over {:?}\n  single {}",
-                        rows.iter().map(|r| r.iter().map(|r| shown(&Value::List(r.clone().into()))).collect::<Vec<_>>()).collect::<Vec<_>>(), shown(&single)));
+                        rows.iter().map(|r| r.iter().map(|r| shown(&Value::List(r.clone()))).collect::<Vec<_>>()).collect::<Vec<_>>(), shown(&single)));
                 }
             }
             if how.load {
