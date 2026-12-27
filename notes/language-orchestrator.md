@@ -10,7 +10,7 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 - Other orchestrators: web (session_01K7W2LYmQ4y7JdoJzxV98CZ), Rust port (session_01K7W2LZjAtXJefNyVxubmiK).
 
 - generic signatures (session_01K7W2LYRTWAw4Mqrdh197F4), child of the type catalog session: count(list(T)) -> int, single(list(T)) -> T, one declaration per aggregate. Overlaps sort's declarations (told sort) and "one equality and one order".
-- explicit casts (session_01K7W2Lb2NmdzxS6xxNX25BM), child of the type catalog session: settles `::?` etc. with the owner, then implements. Struct cast targets wait on struct(…), which waits on generic signatures. Told about the list literal follow-ups. Merged: #193 cast syntax, #195 `!` is a cast (f8594436; AssertPresentNode is gone), #194 cast node depth (3bd59640). #204 one rule for nulls and errors in casts (c63b4f1a). Open: #192 "Explicit casts", then #205 "Casts from float to int, and from int and bool to text" (stacked; holds the tour step). Both overlap web #203 guided tour (tour step in #205, Language page in #192): whichever lands second adapts; web told.
+- explicit casts (session_01K7W2Lb2NmdzxS6xxNX25BM), child of the type catalog session: settles `::?` etc. with the owner, then implements. Struct cast targets wait on struct(…), which waits on generic signatures. Told about the list literal follow-ups. Merged: #193 cast syntax, #195 `!` is a cast (f8594436; AssertPresentNode is gone), #194 cast node depth (3bd59640). #204 one rule for nulls and errors in casts (c63b4f1a). #192 "Explicit casts" (e9b2b33e). Open: #205 "Casts from float to int, and from int and bool to text" (the last one; holds the tour step). Overlaps web #203 guided tour: whichever lands second adapts; web told.
 
 ## Under discussion with the owner
 - Nested lists (2026-12-27): owner leans to keeping them, because valid JSON has them ("we should probably keep support for them"). Expects list gotchas to trip new users, agents included.
@@ -31,7 +31,7 @@ Optional values and `dynamic` come first: NQL must feel good with semi-structure
 
 ## Remind the owner
 - Second pass over the direction docs, after a few more PRs merge (owner deferred, 2026-12-18): there, decide whether implementation pages may link to direction pages (docs/implementation/alignments.md links the alignment identity page), and whether check_docs.py rejects language->directions links.
-- When explicit casts merge: list literal follow-up 2, `[]::list(int)` giving `[]`.
+- Unblocked by #192, not raised with the owner yet: `[]::list(int)` giving `[]` (still "has no element type").
 - List literal follow-up 1, `[1, 2.5]` giving `[1.0, 2.5]`: the owner hasn't said who does it. I recommended the type catalog session.
 
 ## Leftover work, no session
@@ -58,7 +58,7 @@ Optional values and `dynamic` come first: NQL must feel good with semi-structure
 - Struct type notation. Owner (2026-12-27, via semi-structured): "We'll never have this syntax: either `list(struct(id: int))` or possibly also handle `list({id: int})`, but not `struct{...}`." #138's page is done; the type catalog session was told about its direction page. No session: the language pages (data-model, structs, optional-values, aggregates, field-access, error-propagation), and the type display (result and hover types print `struct{...}`; changing it regenerates snapshots and is a display change the owner confirms). Open: whether the internal `struct{...} @ (A,)` notation in docs/implementation changes too. Do after #192 and #203 land, to avoid snapshot conflicts.
 
 ## Branches the owner deletes by hand
-rules-plans-in-git, cast-syntax, bang-is-a-cast, cast-node-depth, single, aggregate-signature, type-walk, type-walk-single, type-helpers, nested-list-types, list-literal, split-types-module, projection-holds-one-value, projection-holds-one-value-notes (holds the decisions log); row-access* only on the owner's word.
+rules-plans-in-git, explicit-casts, cast-syntax, bang-is-a-cast, cast-node-depth, single, aggregate-signature, type-walk, type-walk-single, type-helpers, nested-list-types, list-literal, split-types-module, projection-holds-one-value, projection-holds-one-value-notes (holds the decisions log); row-access* only on the owner's word.
 
 ## Rule ideas the owner hasn't answered
 - From #188: re-read the owner's pending review right before merging, not only when the owner points at it.
