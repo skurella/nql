@@ -280,8 +280,9 @@ These apply to every agent that prepares a PR:
 ## The Rust port
 
 Rust is built on the long-lived branch `rust-port`, which reaches
-`main` through one merge pull request; its plan is the direction page
-on that branch, under `docs/directions/`.
+`main` through one merge pull request; its plan is
+`docs/directions/2026-12-09-rust-port.md`. These rules live on
+`rust-port` only: nothing about the port goes to `main`.
 
 - **Only Rust-port work and catch-ups merge into `rust-port`.**
   Python, docs and web changes land on `main` first and reach
