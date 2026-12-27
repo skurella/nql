@@ -315,8 +315,10 @@ CPU time of one changed row, the median in µs:
 
 - **Mostly it grows with the change.** The two in bold do not: a share of a total changes every row, and is then slower than running the query
   again; `join` has no rule of its own, so its whole group is joined again.
-- **The first run costs 2 to 8 times a single run,** since it builds what later changes look up. Where rows only come and nothing is kept, it is run as
-  columns and costs about the same.
+- **The first run,** a million lines read by `nq --follow` from a pipe against a single run: a filter 1.1 s against 1.0 s; `group` into 4 groups 2.5 s against
+  2.5 s; into 50,000 groups 8.0 s against 3.9 s. These are rows that only come and are taken as columns. A keyed table or a join goes row by row, and
+  costs 2 to 8 times a single run.
+- **Started again,** the same views read their state in 0.2 to 0.7 s, where the log has nothing new.
 - **The allocator matters.** The first changes after a first run over a million rows cost up to 186 ms with glibc's `malloc` and 0.2 ms with jemalloc. I recommend
   jemalloc for `nq`; the branch does not have it, as it is a new dependency.
 - **Memory:** nothing for a filter or projection of a log; the open windows for final rows; else 100 to 135 bytes for each row in each table it is in,
