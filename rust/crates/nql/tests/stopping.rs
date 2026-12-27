@@ -5,6 +5,7 @@
 #[path = "restarting/faults.rs"]
 mod faults;
 #[path = "restarting/script.rs"]
+#[allow(dead_code)]
 mod script;
 #[path = "restarting/shop.rs"]
 #[allow(dead_code)]
