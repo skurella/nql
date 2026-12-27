@@ -74,9 +74,6 @@
       "title": "Referencing an outer value",
       "examples": [
         {
-          "query": "customers.{\n  customer: name,\n  lines: orders.items.{customer, name, quantity}\n}"
-        },
-        {
           "query": "customers.{c =>\n  name,\n  lines: orders.items.{customer: c.name, name, quantity}\n}"
         }
       ]
