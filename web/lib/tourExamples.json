@@ -20,13 +20,10 @@
       "title": "Paths",
       "examples": [
         {
-          "query": "customers->name"
+          "query": "customers.name"
         },
         {
-          "query": "customers->orders->status"
-        },
-        {
-          "query": "customers->[orders->status]"
+          "query": "customers.orders.status"
         }
       ]
     },
@@ -35,16 +32,16 @@
       "title": "Filters",
       "examples": [
         {
-          "query": "customers[country = \"NL\"]->name"
+          "query": "customers[country = \"NL\"].name"
         },
         {
-          "query": "customers[any(orders->status = \"pending\")]->name"
+          "query": "customers[any(orders.status = \"pending\")].name"
         },
         {
-          "query": "customers->orders->items[price > 50]"
+          "query": "customers.orders.items[price > 50]"
         },
         {
-          "query": "customers[any([\"NL\", \"DE\"] = country)]->name"
+          "query": "customers[any([\"NL\", \"DE\"] = country)].name"
         }
       ]
     },
@@ -53,7 +50,7 @@
       "title": "Projection to a struct",
       "examples": [
         {
-          "query": "customers->{name, country}"
+          "query": "customers.{name, country}"
         },
         {
           "query": "{x: 2}.{z: x * 3}"
@@ -65,10 +62,10 @@
       "title": "Projection to arbitrary types",
       "examples": [
         {
-          "query": "customers->(count(orders))"
+          "query": "customers.(count(orders))"
         },
         {
-          "query": "customers->orders->items->(price * quantity)"
+          "query": "customers.orders.items.(price * quantity)"
         }
       ]
     },
@@ -77,7 +74,10 @@
       "title": "Referencing an outer value",
       "examples": [
         {
-          "query": "customers->{\n  customer: name,\n  lines: orders->items->{customer, name, quantity}\n}"
+          "query": "customers.{\n  customer: name,\n  lines: orders.items.{customer, name, quantity}\n}"
+        },
+        {
+          "query": "customers.{c =>\n  name,\n  lines: orders.items.{customer: c.name, name, quantity}\n}"
         }
       ]
     },
@@ -86,16 +86,16 @@
       "title": "Aggregates",
       "examples": [
         {
-          "query": "sum(customers->orders->items->(price * quantity))"
+          "query": "sum(flatten(customers.orders.items).(price * quantity))"
         },
         {
-          "query": "customers->{name, spent: sum(orders->items->(price * quantity))}"
+          "query": "customers.{name, spent: sum(flatten(orders.items).(price * quantity))}"
         },
         {
-          "query": "customers->orders->{status, spent: sum(items->(price * quantity))}"
+          "query": "customers.orders.{status, spent: sum(items.(price * quantity))}"
         },
         {
-          "query": "single(customers[email = \"bob@example.com\"]).orders->status"
+          "query": "single(customers[email = \"bob@example.com\"]).orders.status"
         }
       ]
     },
@@ -104,13 +104,13 @@
       "title": "Grouping",
       "examples": [
         {
-          "query": "group(customers, by: {country})->{country, n: count(value)}"
+          "query": "group(customers, by: {country}).{country, n: count(value)}"
         },
         {
           "query": "group(customers, by: {country}, into: {n: count(it), names: name})"
         },
         {
-          "query": "group(customers->orders, by: {status}, into: {o =>\n  n: count(o),\n  share: o->(\n    sum(items->(price * quantity))\n      / sum(o->items->(price * quantity))\n  )\n})"
+          "query": "group(flatten(customers.orders), by: {status}, into: {o =>\n  n: count(o),\n  share: o.(\n    sum(items.(price * quantity))\n      / sum(flatten(o.items).(price * quantity))\n  )\n})"
         }
       ]
     },
@@ -119,7 +119,7 @@
       "title": "The pipe",
       "examples": [
         {
-          "query": "customers->orders->items[price > 50] | count(it)"
+          "query": "flatten(customers.orders.items)[price > 50] | count(it)"
         }
       ]
     },
@@ -128,10 +128,10 @@
       "title": "Flattening",
       "examples": [
         {
-          "query": "flatten([[36, 38], [40]])"
+          "query": "flatten(customers.orders.items).name"
         },
         {
-          "query": "customers->(orders->items->{name, country})"
+          "query": "customers.(orders.items.{name, country}) | flatten(it)"
         }
       ]
     },
@@ -140,25 +140,25 @@
       "title": "Optional values",
       "examples": [
         {
-          "query": "customers->{name, phone}"
+          "query": "customers.{name, phone}"
         },
         {
-          "query": "customers->phone ?? \"none\""
+          "query": "customers.phone ?? \"none\""
         },
         {
-          "query": "customers[has_value(phone)]->{name, phone!}"
+          "query": "customers[has_value(phone)].{name, phone!}"
         },
         {
-          "query": "customers[has_value(phone) and phone! != \"\"]->name"
+          "query": "customers[has_value(phone) and phone! != \"\"].name"
         },
         {
-          "query": "customers->orders->items->{name, net: price - (discount ?? 0.0)}"
+          "query": "flatten(customers.orders.items).{name, net: price - (discount ?? 0.0)}"
         },
         {
-          "query": "customers->orders->items->{\n  name,\n  off: discount.{amount: it, net: price - it}\n}"
+          "query": "flatten(customers.orders.items).{\n  name,\n  off: discount.{amount: it, net: price - it}\n}"
         },
         {
-          "query": "customers->{\n  name,\n  top_discounted: max(\n    orders->items[has_value(discount)]->price\n  )\n}"
+          "query": "customers.{\n  name,\n  top_discounted: max(\n    flatten(orders.items)[has_value(discount)].price\n  )\n}"
         }
       ]
     },
@@ -167,13 +167,13 @@
       "title": "Casts",
       "examples": [
         {
-          "query": "customers->orders->items->{name, label: quantity::text}"
+          "query": "flatten(customers.orders.items).{name, label: quantity::text}"
         },
         {
-          "query": "customers->orders->items->{name, price, whole: price::?int}"
+          "query": "flatten(customers.orders.items).{name, price, whole: price::?int}"
         },
         {
-          "query": "customers->orders->items->quantity::list(text)"
+          "query": "flatten(customers.orders.items).quantity::list(text)"
         }
       ]
     },
@@ -182,7 +182,7 @@
       "title": "Putting it together",
       "examples": [
         {
-          "query": "customers->{\n  name,  -- one row per customer\n  -- Each total sums its own path.\n  order_count:    count(orders),\n  items_total:    sum(\n    orders->items->(price * quantity)\n  ),\n  shipping_total: sum(\n    orders->shipments->cost\n  )\n}"
+          "query": "customers.{\n  name,  -- one row per customer\n  -- Each total sums its own path.\n  order_count:    count(orders),\n  items_total:    sum(\n    flatten(orders.items).(price * quantity)\n  ),\n  shipping_total: sum(\n    flatten(orders.shipments).cost\n  )\n}"
         }
       ]
     }

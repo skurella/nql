@@ -94,13 +94,6 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Naming values">
-                <p className="prose">
-                  <code>x | name =&gt; body</code>{" "}names a value for the body, making it
-                  referenceable inside nested scopes.
-                </p>
-              </FeatureBlock>
-
             </div>
           </div>
         </section>
