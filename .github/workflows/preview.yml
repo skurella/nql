@@ -40,6 +40,24 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
+      # For a branch whose site is built from rust/, by the staging below.
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+        working-directory: rust
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      # The version rust/Cargo.lock pins; none where the site uses no Rust.
+      - name: Install wasm-bindgen
+        run: |
+          version=$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)
+          [ -z "$version" ] || cargo install wasm-bindgen-cli --version "$version" --locked
+        working-directory: rust
+
       # Staged once: --ignore-scripts skips the staging in `prebuild` (run by cf-build).
       - name: Stage assets
         run: npm run stage-assets
