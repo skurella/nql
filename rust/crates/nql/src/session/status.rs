@@ -158,7 +158,11 @@ impl Prepared {
             }
         }
         if node.starts_with(RESULT) {
-            return ("rows of the result".to_string(), None);
+            let what = match node.ends_with(".given") {
+                true => "that there is a result",
+                false => "rows of the result",
+            };
+            return (what.to_string(), None);
         }
         let index = node.strip_prefix('s').unwrap_or_default();
         let index = index.strip_suffix(".whole").unwrap_or(index);

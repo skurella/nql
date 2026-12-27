@@ -135,6 +135,7 @@ fn nested_moving_and_plain_results_come_back() {
         "{n: count(a), top: max(a.total), low: a[total > 50].id}",
         "a.total",
         "max(a.total) ?? 0",
+        "a[total > 1000].id",
     ];
     for query in moving.into_iter().chain(AGGREGATES) {
         kept_over_restarts(query, false);
