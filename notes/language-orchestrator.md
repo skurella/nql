@@ -10,7 +10,10 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 - Other orchestrators: web (session_01K7W2LYmQ4y7JdoJzxV98CZ), Rust port (session_01K7W2LZjAtXJefNyVxubmiK).
 
 - generic signatures (session_01K7W2LYRTWAw4Mqrdh197F4), child of the type catalog session: count(list(T)) -> int, single(list(T)) -> T, one declaration per aggregate. Overlaps sort's declarations (told sort) and "one equality and one order".
-- explicit casts (session_01K7W2Lb2NmdzxS6xxNX25BM), child of the type catalog session: settles `::?` etc. with the owner, then implements. Struct cast targets wait on struct(…), which waits on generic signatures. Told about the list literal follow-ups. Merged: #193 cast syntax, #195 `!` is a cast (f8594436; AssertPresentNode is gone), #194 cast node depth (3bd59640). Open and ready: #192 "Explicit casts", the last one. It conflicts with web's #203 guided tour (tour files, "Casts" step): whichever lands second adapts; web told.
+- explicit casts (session_01K7W2Lb2NmdzxS6xxNX25BM), child of the type catalog session: settles `::?` etc. with the owner, then implements. Struct cast targets wait on struct(…), which waits on generic signatures. Told about the list literal follow-ups. Merged: #193 cast syntax, #195 `!` is a cast (f8594436; AssertPresentNode is gone), #194 cast node depth (3bd59640). #204 one rule for nulls and errors in casts (c63b4f1a). Open: #192 "Explicit casts", then #205 "Casts from float to int, and from int and bool to text" (stacked; holds the tour step). Both overlap web #203 guided tour (tour step in #205, Language page in #192): whichever lands second adapts; web told.
+
+## Under discussion with the owner
+- Disallowing nested lists (2026-12-27). Two readings: a nested list is an error, or `.` concatenates. I recommended keeping them, and a shorter way to write `flatten` if that is the pain. Asked what prompted it: the `count(customers.orders)` = 3 surprise, too much `flatten`, or the complexity of the types. No answer yet. Measured on 3bd59640: 161 of 1,300 corpus queries and 5 of 32 tour queries that build give a nested list.
 
 ## Rules PR
 - None open. #177 merged as ca9b04b; #199 (Rust port rules) was reverted by #201: Rust content must not land on main (owner). The next rule needs a fresh branch and PR, after checking that no other orchestrator has one open.
