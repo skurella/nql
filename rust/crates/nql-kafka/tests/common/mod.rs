@@ -38,7 +38,9 @@ fn admin(brokers: &str) -> AdminClient<DefaultClientContext> {
 
 pub fn create(brokers: &str, name: &str, partitions: i32) -> String {
     let topic = unique(name);
+    // The times of `sent` are old: retention by time would delete the records.
     let new = NewTopic::new(&topic, partitions, TopicReplication::Fixed(1));
+    let new = new.set("retention.ms", "-1");
     let admin = admin(brokers);
     let made = admin.create_topics([&new], &AdminOptions::new());
     futures_executor::block_on(made).unwrap()[0]
@@ -192,6 +194,7 @@ pub fn create_named(brokers: &str, topic: &str, partitions: i32) {
         .create()
         .unwrap();
     let new = NewTopic::new(topic, partitions, TopicReplication::Fixed(1));
+    let new = new.set("retention.ms", "-1");
     for _ in 0..50 {
         let made =
             futures_executor::block_on(admin.create_topics([&new], &AdminOptions::new())).unwrap();

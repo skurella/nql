@@ -327,7 +327,8 @@ impl Tail {
         Ok((id, records))
     }
 
-    /// Takes up partitions the topic has got, from their start.
+    /// Takes up partitions the topic has got, from the first record each still
+    /// has: retention may have deleted some before the partition was known of.
     fn refresh(&mut self) -> Result<()> {
         if self.away || self.refreshed.elapsed() < REFRESH {
             return Ok(());
@@ -340,10 +341,15 @@ impl Tail {
         let Ok(found) = found else {
             return Ok(());
         };
+        // One that cannot say yet where it starts, as one with no leader, is
+        // left for the next look.
         let new: Vec<(i32, i64)> = found
             .into_iter()
             .filter(|id| self.parts.iter().all(|p| p.id != *id))
-            .map(|id| (id, 0))
+            .filter_map(|id| {
+                let found = self.consumer.fetch_watermarks(&self.topic, id, ANSWER);
+                Some((id, found.ok()?.0))
+            })
             .collect();
         if new.is_empty() {
             return Ok(());
