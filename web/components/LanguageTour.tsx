@@ -45,9 +45,9 @@ const PROSE: Record<string, ReactNode> = {
     <p className="prose">
       Inside nested structs, names from the outer structs stay visible: each outer
       element&rsquo;s fields and the fields defined before it. An inner name shadows an outer
-      one. Here, items have their own <code>name</code>, so the first query gives the
-      customer&rsquo;s name an alias. In the second, <code>c =&gt;</code> names the customer
-      itself, so <code>c.name</code> reaches its name from inside the items.
+      one. Here, items have their own <code>name</code>, so <code>name</code> inside
+      them is the item&rsquo;s. <code>c =&gt;</code> names the customer itself,
+      and <code>c.name</code> reaches its name from inside the items.
     </p>
   ),
   aggregates: (
