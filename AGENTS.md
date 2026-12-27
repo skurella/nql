@@ -62,9 +62,18 @@ These apply to every agent that prepares a PR:
   into PRs, are assumptions for the reviewer to question. Iterate until a round has no substantive
   findings; record any rejected finding and why. After each revision,
   re-check every example in the plan against the rules as now
-  written before the next round.
+  written before the next round. A round of fixes is not exempt: it
+  gets its own review, since reviews of the Rust spike found real bugs
+  in fixes twice.
   Ask the reviewer to look for siblings of the changed case, not only
   the case itself: other failures or inputs of the same kind.
+- **A subagent's worktree starts where its brief says.** A new
+  worktree can start from an old commit, so the brief starts with `git
+  fetch` and a hard reset to the commit to work on (`origin/<branch>`,
+  or the commit the brief names). Remove a worktree (`git worktree
+  remove`) once its work is pushed or its review is done. A subagent
+  stopped by the usage limit is resumed with SendMessage, not
+  restarted: its work survives in its worktree.
 - **PR descriptions do not restate CI.** No "Verification" section
   listing ruff, pyright or pytest. Describe testing only when it is
   non-trivial or not automated in CI: a complex test plan, a manual
@@ -144,7 +153,9 @@ These apply to every agent that prepares a PR:
 - **A PR's description is its merge commit message.** A squash
   merge uses the PR title with ` (#N)` appended as the commit title
   and the PR description verbatim as the body. Do not write a shorter
-  or different message by hand.
+  or different message by hand. Re-read the description against the
+  final diff just before merging: a stale sentence otherwise becomes
+  history.
 - **Refactors go first, in their own PR.** A behaviour change does
   not carry the restructuring that prepares for it. A refactor that
   rewrites executor code compares old against new on generated
@@ -265,6 +276,46 @@ These apply to every agent that prepares a PR:
   home page in `docs/` (see `docs/README.md`). Code and tests never
   refer to a page in `docs/directions/`. Before editing a direction
   page, ask the owner whether to.
+
+## The Rust port
+
+Rust is built on the long-lived branch `rust-port`, which reaches
+`main` through one merge pull request; its plan is the direction page
+on that branch, under `docs/directions/`.
+
+- **Only Rust-port work and catch-ups merge into `rust-port`.**
+  Python, docs and web changes land on `main` first and reach
+  `rust-port` through a catch-up.
+- **For a PR into `rust-port`, read `origin/rust-port` wherever this
+  file names `origin/main` as a PR's base:** the fresh branch, keeping
+  it current, reviewing the diff, stacked PRs and the orchestrator's
+  check that a merge landed. Such a PR is squash-merged, like one into
+  `main`. A catch-up is the exception, below.
+- **A catch-up brings `main` in with a merge commit.** On a branch
+  made from `origin/rust-port`, it merges the `main` commit of one
+  Python PR, or of a few small ones, past what `rust-port` holds. In
+  later commits on the same branch it ports to Rust what they change
+  in a part Rust already implements (syntax, types, plans, results,
+  tooling, the playground), and updates the plan's direction page
+  where they make it false. Its review reads each merge commit's
+  conflict resolutions (`git show --remerge-diff`) and the port (`git
+  log -p --first-parent --no-merges` after the merge of `main`), not
+  the diff against `origin/rust-port`, which shows all of `main`'s
+  changes. It is never rebased: when `rust-port` moves under
+  it, it merges `origin/rust-port` in. It is merged with "Create a
+  merge commit", the PR title plus ` (#N)` as the commit title and the description
+  verbatim as the body, and never squashed or rebase-merged. A session
+  that finds that merge method unavailable stops and tells the owner.
+- **Python and Rust are compared on raw values with exact equality**
+  (type, bits, key order): rendering through JSON hid differences in
+  NaN, large integers, `-0` and key order. A classifier that files
+  differences under the departures from Python that the plan records
+  matches on both sides' outcomes (result or error), not on the query
+  text: one that read the text filed 57% of a planted bug's
+  differences as departures.
+- **Cargo runs two jobs at a time.** Run it with `CARGO_BUILD_JOBS=2`
+  and set that in every brief: parallel builds on a 4-core, 15 GB
+  container got processes killed for lack of memory.
 
 ## Orchestrated multi-PR work
 
