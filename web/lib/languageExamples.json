@@ -35,15 +35,6 @@
           "comment": "depth-annotated traversal with cycle detection"
         }
       ]
-    },
-    {
-      "name": "Naming values",
-      "examples": [
-        {
-          "query": "union(orders_2024, orders_2025) | combined =>\n    combined.items.{\n        *,\n        vs_max: price - max(flatten(combined.items.price))\n    }",
-          "comment": "the whole list, by name, inside its own rows"
-        }
-      ]
     }
   ]
 }
