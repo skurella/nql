@@ -354,6 +354,9 @@ CPU time of one changed row, the median in µs:
   [streaming-research/](streaming-research/) (`review-*.md`, `engine-review.md`). They found what the tests did not: the engine was right for one kind of source
   at a time and wrong where kinds met; restarts were right after `kill -9` and lost rows after Ctrl-C; and final rows accepted queries they could not give
   rightly. Nearly every finding is now a test.
+- **At the end,** on the final code: 927 Rust tests with a real Postgres and Kafka, none failing, and 35 left out (measurements and what the machine lacks);
+  412 of the site; the demo with its seven kills; and the 1,752 queries of the corpus, none differing from the Python implementation. The
+  tables of measurements were taken along the way and not all again at the end.
 
 ## Bugs found in existing code
 
@@ -371,7 +374,7 @@ CPU time of one changed row, the median in µs:
 
 - **The first run over a table or a join goes row by row,** not through columns: only rows that come and need not be kept do.
 - **A value that every row uses,** such as a total, is applied row by row when it changes. It should be one column operation.
-- **A followed join takes matched rows one pair at a time,** 20 to 80 µs each, where a single run filters them as columns. This is the slowest thing left.
+- **A followed join takes matched rows one pair at a time,** 20 to 80 µs each, where a single run filters them as columns.
 - **A join with a bound on one side only,** followed, walks every row of that side when a row comes late; and a predicate that is no bound still builds each row's whole list in the first step.
 - **`recurse`**, `join` and functions without a rule are computed again whole for each touched row. Right, and as slow as a single run.
 - **Final rows** are given by the whole row: a nested `group` or `sort` inside a row that is still open waits with it.
