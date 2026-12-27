@@ -461,8 +461,8 @@ def test_not_with_parentheses_is_the_operator(parser: Parser) -> None:
             "error: the cast's target depends on its row",
         ),
         (
-            "group(rows, by: {code}, into: {v: mark::?list(float)})",
-            "{code: text, v: float @ (B?,)} @ (A,)",
+            "group(rows, by: {code}, into: {v: weight::?list(int)})",
+            "{code: text, v: int @ (B?,)} @ (A,)",
         ),
         ("group(rows, by: {code}, into: {v: 1::float})", "{code: text, v: float} @ (A,)"),
         # An error value the target gives.

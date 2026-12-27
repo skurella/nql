@@ -846,8 +846,8 @@ class NumericGenerator:
         return context.format(C=f"{operand}{self.cast_operator()}{target}")
 
     def cast_of_field(self) -> str:
-        """A cast of a row's field (an optional one, a computed one, or one
-        that is an error value) inside a projection,
+        """A cast of a row's field (an optional one, a computed one that can
+        fail to convert, or one that is an error value) inside a projection,
         a struct projection, a `??` or a `count`."""
         field, element = self.random.choice(list(ROW_FIELDS.items()))
         operand = field

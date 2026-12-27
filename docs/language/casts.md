@@ -30,8 +30,9 @@ xss: list(list(int)) = [[1, 2], [3]]
 
 ```
 rows.(mark::float + 1)          -- [8.0, 9.0], as (mark::float) + 1
+rows.(mark::float::int::text)   -- ["7", "8"]
 rows.(mark::float?)             -- [7.0, 8.0], the target is float?
-rows.{mark::float}              -- [{mark: 7.0}, {mark: 8.0}]; the field takes the operand's name
+rows.{mark::text}               -- [{mark: "7"}, {mark: "8"}]; the field takes the operand's name
 rows[mark::float > 7.5].name    -- ["Bob"]
 ```
 
@@ -114,11 +115,15 @@ kept unless the value fails ([error propagation](error-propagation.md)), and
 `count(rows.(1 // (mark - 7))::list(float))` raises `division by zero`.
 
 ```
-rows.bonus::list(float)             -- execution error: 'float' is not optional, but found null
-rows.bonus::?list(float)            -- null: Bob's bonus is null, so the whole list fails
-rows.([mark, bonus]::?list(float))  -- [[7.0, 2.0], null]: one list per row, and only Bob's fails
-rows.(bonus!::float)                -- execution error: 'int' is not optional, but found null
-rows[false].(bonus::float)          -- []
+rows.(weight::int)               -- execution error: cannot cast 0.5 to int
+rows.(weight::?int)              -- [null, null]
+rows.((weight * 2)::int)         -- [1, 3]
+rows.((weight * mark)::?int)     -- [null, 12], 3.5 and 12.0
+rows.weight::list(int)           -- execution error: cannot cast 0.5 to int
+rows.weight::?list(int)          -- null: one element fails, so the whole list does
+(1e308 * 10.0)::?int             -- null: infinity is no int
+rows.(bonus!::float)             -- execution error: 'int' is not optional, but found null
+rows[false].(weight::int)        -- []
 ```
 
 ## Conversions
@@ -129,11 +134,14 @@ type is the target's. No conversion, no cast:
 | From | To | Result |
 | --- | --- | --- |
 | `int` | `float` | the nearest float: `big::float` is `9007199254740992.0` |
+| `float` | `int` | only a number without a fraction; a fraction, infinity and NaN fail |
+| `int` | `text` | decimal digits, `-` for a negative number: `(-7)::text` is `"-7"` |
+| `bool` | `text` | `"true"` or `"false"` |
 
 ```
-2::float                -- 2.0
-rows.(mark::float)      -- [7.0, 8.0]
-2.0::int                -- annotation error: no conversion from float to int
+2.0::int                -- 2
+true::text              -- "true"
+rows.(mark::text)       -- ["7", "8"]
 true::int               -- annotation error: no conversion from bool to int
 "1.0"::float            -- annotation error: no conversion from text to float
 int::text               -- annotation error: no conversion from type to text
@@ -141,7 +149,6 @@ int::text               -- annotation error: no conversion from type to text
 
 ## Not implemented yet
 
-- The conversions `float` to `int`, `int` to `text` and `bool` to `text`.
 - Conversions from text, and from `float` and `timestamp` to text.
 - Struct targets.
 - A `type` namespace, so that `type.timestamp` names the type when a field
