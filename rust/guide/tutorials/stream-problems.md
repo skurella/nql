@@ -105,7 +105,7 @@ another source, when the watermarks pass the latest time a match can have.
 
 ```console
 $ nq explain --follow --final per_window --config streaming/clicks-per-window/nq.yaml
-gives    rows that come, change and go
+gives    rows that only come, each once, when it is final
 keeps    grows with the number of `{user, start: truncate(ts, "5 minutes")}`  a running total, for count(value)
          grows with the number of `{user, start: truncate(ts, "5 minutes")}`  a running total, for sum(value.price)
          grows with the number of `{user, start: truncate(ts, "5 minutes")}`  the groups' keys, for group(clicks, by: {user, start: truncate(ts, "5 minutes")})
@@ -114,6 +114,7 @@ final    when the watermarks pass the end of its window, `truncate(ts, "5 minute
 follows  clicks as rows are appended; no rows are kept
 ```
 
-All but sessions and customer documents can be final. For account takeover, the count's own filter has to
+All but the customer documents can be final; a session is, once the watermark passes its last
+row by the gap. For account takeover, the count's own filter has to
 say how far back it looks, `ts >= add(s.ts, "-10 minutes") and ts >= since`: `since` is not
 read as a bound, and without one every login is kept.

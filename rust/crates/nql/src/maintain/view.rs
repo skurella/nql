@@ -11,6 +11,7 @@ use super::errors::Errors;
 use super::finality::Until;
 use super::lookup::{way, Look};
 use super::motion::Motion;
+use super::rules::filter::Filter;
 use super::rules::{rule_for, At, Grouped, Reads, Rules, Updated, Was};
 use super::save::Told;
 use super::sources::{self, SourceChange, SourceId, SourceInfo, SourceState, Sources};
@@ -27,8 +28,7 @@ use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::Operation;
 use crate::plan::slots::{post_order, slots};
 use crate::types::element::Kind;
-use crate::types::ty::list_depth;
-use crate::types::ty::strip;
+use crate::types::ty::{list_depth, strip};
 use crate::types::value::Value;
 
 /// The nodes of `order` that the rules read, from the root down: a rule may
@@ -72,6 +72,30 @@ fn rewritten(plan: &Plan, root: NodeId, rewrites: bool) -> (Plan, NodeId, Vec<No
         apply(next, &mut plan, &mut root);
     }
     (plan, root, from)
+}
+
+/// The filters of the result's rows: those reached from the root without
+/// passing what reads many rows into one.
+fn result_filters(plan: &Plan, root: NodeId) -> Vec<NodeId> {
+    let mut found = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut open = vec![root];
+    while let Some(node) = open.pop() {
+        if !seen.insert(node) {
+            continue;
+        }
+        match plan.kind(node) {
+            NodeKind::GroupBy { .. } | NodeKind::Aggregate { .. } | NodeKind::Match { .. } => {
+                continue;
+            }
+            NodeKind::Filter { predicate, .. } if list_depth(plan.ty(*predicate)) == 1 => {
+                found.push(node);
+            }
+            _ => {}
+        }
+        open.extend(slots(plan.kind(node)).iter().map(|slot| slot.child));
+    }
+    found
 }
 
 /// What a view is asked for.
@@ -196,7 +220,7 @@ impl View {
         options: ViewOptions,
     ) -> Result<View, ExecutionError> {
         let (plan, root, from) = rewritten(plan, root, true);
-        View::of((plan, root, from), catalog, options, &[], &[])
+        View::of((plan, root, from), catalog, options, &[], &[], &[])
     }
 
     /// The view that gives final rows, as `until`, which a view of the same
@@ -227,7 +251,15 @@ impl View {
             (Some(sessions), _) => vec![sessions.node, sessions.times],
             (None, groups) => groups.iter().map(|(group, ..)| *group).collect(),
         };
-        let mut view = View::of((plan, root, from), catalog, options, &watched, &leaving)?;
+        let by_row = result_filters(&plan, root);
+        let mut view = View::of(
+            (plan, root, from),
+            catalog,
+            options,
+            &watched,
+            &leaving,
+            &by_row,
+        )?;
         view.passes_errors = true;
         // Rows of sessions that are given leave their group, whose key stays
         // written as its first member had it.
@@ -251,7 +283,7 @@ impl View {
         options: ViewOptions,
     ) -> Result<View, ExecutionError> {
         let (plan, root, from) = rewritten(plan, root, false);
-        View::of((plan, root, from), catalog, options, &[], &[])
+        View::of((plan, root, from), catalog, options, &[], &[], &[])
     }
 
     fn of(
@@ -260,6 +292,7 @@ impl View {
         options: ViewOptions,
         watched: &[NodeId],
         leaving: &[SourceId],
+        by_row: &[NodeId],
     ) -> Result<View, ExecutionError> {
         let mut reachable = post_order(&plan, root);
         reachable.sort_unstable();
@@ -338,7 +371,10 @@ impl View {
         let order: Vec<NodeId> = reachable.iter().copied().filter(|n| !bound(n)).collect();
         let mut rules = Rules((0..plan.len()).map(|_| None).collect());
         for &node in &order {
-            rules.0[node.index()] = Some(rule_for(&plan, node, &reads));
+            rules.0[node.index()] = Some(match by_row.contains(&node) {
+                true => Box::new(Filter::new(&plan, node).errors_by_row()),
+                false => rule_for(&plan, node, &reads),
+            });
         }
         let order = read_by_rules(&order, root, &rules);
 
