@@ -7,6 +7,7 @@
 //!
 //! The builder runs it too, on a cast's target, so it is part of the planner.
 
+mod chunked;
 mod dynamic;
 mod json;
 mod lookup;
@@ -229,7 +230,15 @@ impl<'a> Executor<'a> {
         if self.run.is_cancelled() {
             return Err(ExecutionError("cancelled".to_string()));
         }
+        // A match that a filter takes in runs is left to it, with what is
+        // computed of its rows.
+        let left = slots(plan.kind(id)).iter().any(|slot| {
+            values[slot.child.index()].is_none() && chunked::left_out(plan, slot.child)
+        });
         let value = match plan.kind(id) {
+            NodeKind::Match { .. } if chunked::fused(plan, id).is_some() => return Ok(()),
+            NodeKind::Filter { input, .. } if left => self.filter_in_runs(plan, *input, values)?,
+            _ if left => return Ok(()),
             NodeKind::Recurse { .. } => self.recurse(plan, id, values, bound)?,
             _ => self.eval(plan, id, values)?,
         };
@@ -374,6 +383,7 @@ impl<'a> Executor<'a> {
                 zip_depth,
                 depth,
                 on,
+                within,
                 rows,
             } => matching::eval(
                 (child(*target), child(*donor)),
@@ -382,6 +392,11 @@ impl<'a> Executor<'a> {
                     .map(|&(target, donor)| (child(target), child(donor)))
                     .collect::<Vec<_>>(),
                 &matching::as_floats(plan, on),
+                within.as_ref().map(|within| {
+                    let bounds = within.bounds.iter();
+                    let bounds = bounds.map(|&(how, bound)| (how, child(bound)));
+                    (child(within.target), bounds.collect())
+                }),
                 rows,
             ),
             NodeKind::Target { link } => self.target(link)?,

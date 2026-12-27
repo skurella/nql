@@ -288,6 +288,7 @@ fn format_node(
             zip_depth,
             depth,
             on,
+            within,
             rows,
         } => {
             let on: Vec<String> = on
@@ -300,6 +301,16 @@ fn format_node(
                 r(donor),
                 on.join(" and ")
             );
+            if let Some(within) = within {
+                let bounds: Vec<String> = within
+                    .bounds
+                    .iter()
+                    .map(|(how, bound)| {
+                        format!("{} {} {}", r(&within.target), how.sign(), r(bound))
+                    })
+                    .collect();
+                text += &format!(" within {}", bounds.join(" and "));
+            }
             match rows {
                 MatchRows::All => {}
                 MatchRows::Linked(link) => text += &format!(" link \"{}\"", link.name),

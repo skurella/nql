@@ -6,6 +6,11 @@
 //! change of the target touches the donors of the keys it changes, before or
 //! after. A donor's rows were there where their keys equal before, and are
 //! where they equal after.
+//!
+//! Where the match has bounds, the target's rows of a key are kept by the
+//! bounded value, so that a donor reads only those within its bounds; and the
+//! donors by one of their bounds, so that a changed target row finds only
+//! those it can be within.
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
@@ -16,7 +21,7 @@ use crate::exec::read::missing;
 use crate::maintain::motion::{spread, Inside, ListMotion, Motion};
 use crate::maintain::tables::{path_key, Kept, Saved, Table};
 use crate::plan::keys;
-use crate::plan::node::{MatchRows, NodeId, NodeKind, Plan};
+use crate::plan::node::{Compared, MatchRows, NodeId, NodeKind, Plan};
 use crate::types::decimal::Decimal;
 use crate::types::element::PrimitiveType;
 use crate::types::time::Timestamp;
@@ -87,35 +92,100 @@ fn pair_error(target: &[Part], donor: &[Part]) -> Option<Value> {
 enum Leaf {
     /// A null or an error in place of rows.
     Is(Value),
-    /// The target's rows of a key; none without one.
-    Rows(Option<Key>),
+    /// The target's rows of a key, within bounds; none without one.
+    Rows(Option<Sought>),
     /// The one row of a link to one.
     One(Key),
 }
 
-/// What a step changed of the target under one row of its axes: the ids by
-/// each key they had or have.
-type Changed = HashMap<Key, Vec<Key>>;
+/// The rows of the target that a donor row has.
+#[derive(PartialEq)]
+struct Sought {
+    key: Key,
+    /// Each bound's value; None for a null or an error, which leaves out
+    /// nothing.
+    bounds: Vec<Option<Value>>,
+}
+
+/// What a donor row is matched by.
+#[derive(PartialEq)]
+struct Donor {
+    parts: Vec<Part>,
+    bounds: Vec<Option<Value>>,
+}
+
+/// What a step changed of the target under one row of its axes: by each key
+/// that rows had or have, their ids and bounded values.
+type Changed = HashMap<Key, Vec<(Key, Option<Value>)>>;
+
+/// A bounded value or a bound that there is.
+fn bound_value(value: &Held) -> Option<Value> {
+    match value.to_value() {
+        Value::Null | Value::Error(_) => None,
+        value => Some(value),
+    }
+}
+
+/// Where a value of a type that can be subtracted lies.
+fn instant(value: &Value) -> Option<i128> {
+    match value {
+        Value::Int(n) => Some(i128::from(*n)),
+        Value::Date(days) => Some(i128::from(*days)),
+        Value::Timestamp(t) => Some(i128::from(t.secs) * 1_000_000_000 + i128::from(t.nanos)),
+        _ => None,
+    }
+}
+
+/// `value` moved up by `by` of its units; None past what its type holds.
+fn moved(value: &Value, by: i128) -> Option<Value> {
+    let at = instant(value)?.checked_add(by)?;
+    match value {
+        Value::Int(_) => i64::try_from(at).ok().map(Value::Int),
+        Value::Date(_) => i32::try_from(at).ok().map(Value::Date),
+        Value::Timestamp(_) => Some(Value::Timestamp(Timestamp {
+            secs: i64::try_from(at.div_euclid(1_000_000_000)).ok()?,
+            nanos: u32::try_from(at.rem_euclid(1_000_000_000)).ok()?,
+        })),
+        _ => None,
+    }
+}
+
+/// The part of a key that sets those with a value apart from those without.
+fn rank(present: bool) -> Key {
+    Key::of_value(&Value::Int(i64::from(present)))
+}
+
+/// A key part after every other.
+fn last() -> Key {
+    Key::of_value(&Value::Null)
+}
 
 pub(super) struct Matched {
     zip_depth: usize,
     depth: usize,
     /// Neither the target nor its keys change, so no donor is looked for.
     fixed: bool,
-    /// The donor, then its keys.
+    /// The donor, then its keys, then its bounds.
     inputs: Vec<NodeId>,
-    /// The target, then its keys.
+    /// The target, then its keys, then its bounded value.
     outer: Vec<NodeId>,
+    /// How the bounded value stands to each bound; empty without bounds.
+    bounds: Vec<Compared>,
     kind: MatchRows,
     /// The type of the node at one donor row.
     element: NqlType,
     /// For each pair of keys, whether the two are compared as floats.
     floats: Vec<bool>,
-    /// Row, key and place: the target row's id and place.
+    /// Row, key and place, or with bounds the bounded value and place: the
+    /// target row's id and place.
     target: Table<(Key, Key)>,
+    /// Row: how far the bound that donors are kept by lies from the other
+    /// way's, at most; null where some donor has none.
+    widest: Table<Value>,
     /// Row and place, for a filter: a target row with an error in a key.
     errors: Table<Key>,
-    /// Row, key and the donor's path from it.
+    /// Row, key, with bounds one of the donor's, and the donor's path from the
+    /// row.
     donors: Table<()>,
     /// Row and the donor's path, for a filter: a donor without a key, and
     /// whether one is an error.
@@ -131,6 +201,7 @@ impl Matched {
             zip_depth,
             depth,
             on,
+            within,
             rows,
         } = plan.kind(node)
         else {
@@ -140,12 +211,21 @@ impl Matched {
         inputs.extend(on.iter().map(|&(_, donor)| donor));
         let mut outer = vec![*target];
         outer.extend(on.iter().map(|&(target, _)| target));
+        let mut bounds = Vec::new();
+        if let Some(within) = within {
+            outer.push(within.target);
+            for &(how, bound) in &within.bounds {
+                bounds.push(how);
+                inputs.push(bound);
+            }
+        }
         Matched {
             zip_depth: *zip_depth,
             depth: *depth,
             fixed: false,
             inputs,
             outer,
+            bounds,
             kind: rows.clone(),
             element: strip(plan.ty(node), *depth).clone(),
             floats: on
@@ -155,6 +235,7 @@ impl Matched {
                 })
                 .collect(),
             target: Table::default(),
+            widest: Table::default(),
             errors: Table::default(),
             donors: Table::default(),
             keyless: Table::default(),
@@ -180,29 +261,89 @@ impl Matched {
         }
     }
 
-    /// The keys of the donor row at `row`.
-    fn donor_parts(&self, row: &[Key], look: &Look, when: When) -> Vec<Part> {
+    fn keys(&self) -> usize {
+        self.floats.len()
+    }
+
+    /// What the donor row at `row` is matched by.
+    fn donor(&self, row: &[Key], look: &Look, when: When) -> Donor {
         let path = way(row);
-        let keys = self.inputs[1..].iter();
-        keys.enumerate()
+        let (keys, bounds) = self.inputs[1..].split_at(self.keys());
+        let parts = keys.iter().enumerate();
+        let parts = parts
             .map(|(column, &key)| self.part(&look.get(key, &path, when), column))
-            .collect()
+            .collect();
+        let bounds = bounds.iter();
+        let bounds = bounds
+            .map(|&bound| bound_value(&look.get(bound, &path, when)))
+            .collect();
+        Donor { parts, bounds }
     }
 
     /// The keys of the target's row `id`, under the row `above`.
     fn target_parts(&self, above: &[Key], id: &Key, look: &Look, when: When) -> Vec<Part> {
         let path = extend(&way(above), &[Step::Id(id.clone())]);
-        let keys = self.outer[1..].iter();
+        let keys = self.outer[1..=self.keys()].iter();
         keys.enumerate()
             .map(|(column, &key)| self.part(&look.get(key, &path, when), column))
             .collect()
     }
 
-    /// The target's rows of `key` under `above`, as (id, place), by place.
-    fn found(&self, above: &[Key], key: &Key, when: When) -> Vec<(Key, Key)> {
-        let prefix = path_key(above).join(key);
-        let found = self.target.under(when, &prefix).into_iter();
-        found.map(|(_, row)| row).collect()
+    /// The bounded value of the target's row `id`, where there are bounds.
+    fn target_value(&self, above: &[Key], id: &Key, look: &Look, when: When) -> Option<Value> {
+        let bounded = *self.outer.get(self.keys() + 1)?;
+        let path = extend(&way(above), &[Step::Id(id.clone())]);
+        bound_value(&look.get(bounded, &path, when))
+    }
+
+    /// Whether no bound certainly leaves a row of this value out.
+    fn passes(&self, value: Option<&Value>, bounds: &[Option<Value>]) -> bool {
+        let Some(value) = value else {
+            return true;
+        };
+        let value = Key::of_value(value);
+        self.bounds.iter().zip(bounds).all(|(how, bound)| {
+            let bound = bound.as_ref();
+            bound.is_none_or(|bound| how.holds(value.cmp(&Key::of_value(bound))))
+        })
+    }
+
+    /// The target's rows of a key within its bounds under `above`, as (id,
+    /// place), by place.
+    fn found(&self, above: &[Key], sought: &Sought, when: When) -> Vec<(Key, Key)> {
+        let prefix = path_key(above).join(&sought.key);
+        if self.bounds.is_empty() {
+            let found = self.target.under(when, &prefix).into_iter();
+            return found.map(|(_, row)| row).collect();
+        }
+
+        // The run of values that every bound lets through: a key of a value
+        // alone comes before those of the value with a place.
+        let at = |parts: &[Key]| prefix.join(&Key::tuple(parts));
+        let mut from = at(&[rank(true)]);
+        let mut to = at(&[rank(true), last()]);
+        for (how, bound) in self.bounds.iter().zip(&sought.bounds) {
+            let Some(bound) = bound else { continue };
+            let value = Key::of_value(bound);
+            let before = at(&[rank(true), value.clone()]);
+            let after = at(&[rank(true), value, last()]);
+            match how {
+                Compared::Less => to = to.min(before),
+                Compared::AtMost => to = to.min(after),
+                Compared::More => from = from.max(after),
+                Compared::AtLeast => from = from.max(before),
+            }
+        }
+        // A donor none of whose bounds has a value leaves out nothing.
+        let mut found = self
+            .target
+            .between(when, &at(&[rank(false)]), &at(&[rank(false), last()]));
+        if from <= to {
+            found.extend(self.target.between(when, &from, &to));
+        }
+        let mut found: Vec<(Key, Key)> = found.into_iter().map(|(_, row)| row).collect();
+        found.sort_by(|a, b| a.1.cmp(&b.1));
+        found
     }
 
     /// What the donor row `row` has.
@@ -219,11 +360,11 @@ impl Matched {
         if let Some(value) = look.absent(self.outer[0], &way(above), when) {
             return Leaf::Is(value);
         }
-        let parts = self.donor_parts(row, look, when);
+        let Donor { parts, bounds } = self.donor(row, look, when);
         match &self.kind {
             MatchRows::All => match self.filter_error(above, &parts, look, when) {
                 Some(error) => Leaf::Is(error),
-                None => Leaf::Rows(whole_key(&parts)),
+                None => Leaf::Rows(whole_key(&parts).map(|key| Sought { key, bounds })),
             },
             MatchRows::Linked(_) | MatchRows::First(_) => {
                 for part in &parts {
@@ -233,7 +374,11 @@ impl Matched {
                 }
                 let key = whole_key(&parts);
                 let MatchRows::First(link) = &self.kind else {
-                    return Leaf::Rows(key);
+                    let sought = key.map(|key| Sought {
+                        key,
+                        bounds: Vec::new(),
+                    });
+                    return Leaf::Rows(sought);
                 };
                 let first = key.and_then(|key| {
                     let prefix = path_key(above).join(&key);
@@ -243,7 +388,7 @@ impl Matched {
                     return Leaf::One(id);
                 }
                 // A null in the key has no row to miss.
-                let values: Vec<Value> = self.inputs[1..]
+                let values: Vec<Value> = self.inputs[1..=self.keys()]
                     .iter()
                     .map(|&key| look.get(key, &path, when).to_value())
                     .collect();
@@ -283,26 +428,93 @@ impl Matched {
         look.get(self.outer[0], &path, when)
     }
 
-    /// Keeps the target's row `id`, at `place`, under `above`.
-    fn index(&self, above: &[Key], id: &Key, place: &Key, parts: &[Part]) {
-        let above = path_key(above);
-        if let Some(key) = whole_key(parts) {
-            let at = above.join(&key).join(place);
-            self.target.insert(at, (id.clone(), place.clone()));
-        } else if self.filters() && parts.iter().any(|p| matches!(p, Part::Error(_))) {
-            self.errors.insert(above.join(place), id.clone());
+    /// Where the target's row of `key`, at `place`, with this bounded value is
+    /// kept, under `above`.
+    fn entry_at(&self, above: &[Key], key: &Key, place: &Key, value: Option<&Value>) -> Key {
+        let prefix = path_key(above).join(key);
+        if self.bounds.is_empty() {
+            return prefix.join(place);
+        }
+        match value {
+            Some(value) => {
+                let parts = [rank(true), Key::of_value(value), place.clone()];
+                prefix.join(&Key::tuple(&parts))
+            }
+            None => prefix.join(&Key::tuple(&[rank(false), place.clone()])),
         }
     }
 
+    /// Keeps the target's row `id`, at `place`, under `above`.
+    fn index(
+        &self,
+        above: &[Key],
+        id: &Key,
+        place: &Key,
+        (parts, value): (&[Part], Option<&Value>),
+    ) {
+        if let Some(key) = whole_key(parts) {
+            let at = self.entry_at(above, &key, place, value);
+            self.target.insert(at, (id.clone(), place.clone()));
+        } else if self.filters() && parts.iter().any(|p| matches!(p, Part::Error(_))) {
+            self.errors.insert(path_key(above).join(place), id.clone());
+        }
+    }
+
+    /// The bound that donors are kept by: the first from above, else the
+    /// first.
+    fn lead(&self) -> Option<usize> {
+        let above = self.bounds.iter().position(|how| how.from_above());
+        above.or_else(|| (!self.bounds.is_empty()).then_some(0))
+    }
+
+    /// Notes how far the lead bound of a donor lies from those from below.
+    fn widen(&self, above: &Key, bounds: &[Option<Value>]) {
+        let Some(lead) = self.lead() else { return };
+        let below = self.bounds.iter().position(|how| !how.from_above());
+        let Some(below) = below.filter(|_| self.bounds[lead].from_above()) else {
+            return;
+        };
+        let Some(high) = &bounds[lead] else { return };
+        let width = bounds[below]
+            .as_ref()
+            .and_then(|low| Some((instant(high)? - instant(low)?).max(0)));
+        let widest = self.widest.get(When::After, above);
+        let wider = match (&widest, width) {
+            (Some(Value::Null), _) => return,
+            (_, None) => Value::Null,
+            (Some(Value::Bytes(old)), Some(width)) => {
+                let old = i128::from_be_bytes(old[..].try_into().expect("a width"));
+                if old >= width {
+                    return;
+                }
+                Value::Bytes(width.to_be_bytes().as_slice().into())
+            }
+            (_, Some(width)) => Value::Bytes(width.to_be_bytes().as_slice().into()),
+        };
+        self.widest.insert(above.clone(), wider);
+    }
+
     /// Keeps the donor row `row` by its keys, or drops it.
-    fn note_donor(&self, row: &[Key], parts: &[Part], kept: bool) {
+    fn note_donor(&self, row: &[Key], donor: &Donor, kept: bool) {
         if self.fixed {
             return;
         }
+        let Donor { parts, bounds } = donor;
         let above = path_key(&row[..self.zip_depth]);
         let below = path_key(&row[self.zip_depth..]);
         if let Some(key) = whole_key(parts) {
-            let at = above.join(&key).join(&below);
+            let mut at = above.join(&key);
+            if let Some(lead) = self.lead() {
+                let mark = match &bounds[lead] {
+                    Some(bound) => [rank(true), Key::of_value(bound)],
+                    None => [rank(false), last()],
+                };
+                at = at.join(&Key::tuple(&mark));
+                if kept {
+                    self.widen(&above, bounds);
+                }
+            }
+            let at = at.join(&below);
             match kept {
                 true => self.donors.insert(at, ()),
                 false => self.donors.remove(&at),
@@ -316,23 +528,80 @@ impl Matched {
         }
     }
 
-    /// The paths from the row `above` of the donors in `keys`, under `prefix`.
+    /// The donor's path of each entry of `donors`, whose keys start with
+    /// `prefix`.
+    fn donor_paths(&self, prefix: &Key, found: Vec<(Key, ())>) -> Vec<Vec<Key>> {
+        found
+            .into_iter()
+            .map(|(at, ())| {
+                let rest = at.strip_prefix(prefix).expect("under the prefix");
+                let mut parts = rest.components();
+                // Past the row come the donor's key and bound, where not said,
+                // and path.
+                let skip = parts.len() - (self.depth - self.zip_depth);
+                parts.split_off(skip)
+            })
+            .collect()
+    }
+
+    /// The paths from the row `above` of the donors in `keys`.
     fn donor_rows(&self, above: &[Key], key: Option<&Key>) -> Vec<Vec<Key>> {
         let prefix = path_key(above);
         let prefix = match key {
             Some(key) => prefix.join(key),
             None => prefix,
         };
-        let found = self.donors.under(When::After, &prefix).into_iter();
-        found
-            .map(|(at, ())| {
-                let rest = at.strip_prefix(&prefix).expect("under the prefix");
-                let mut parts = rest.components();
-                // Past the row come the donor's key, where not said, and path.
-                let skip = parts.len() - (self.depth - self.zip_depth);
-                parts.split_off(skip)
-            })
-            .collect()
+        let found = self.donors.under(When::After, &prefix);
+        self.donor_paths(&prefix, found)
+    }
+
+    /// The donors of `key` whose bounds a target row of this value can be
+    /// within.
+    fn donors_around(&self, above: &[Key], key: &Key, value: Option<&Value>) -> Vec<Vec<Key>> {
+        let (Some(lead), Some(value)) = (self.lead(), value) else {
+            return self.donor_rows(above, Some(key));
+        };
+        let above = path_key(above);
+        let prefix = above.join(key);
+        let at = |parts: &[Key]| prefix.join(&Key::tuple(parts));
+        let bound = Key::of_value(value);
+        let how = self.bounds[lead];
+        let (from, to) = if how.from_above() {
+            // Bounds past the value; and no further than the widest reaches.
+            let from = match how {
+                Compared::Less => at(&[rank(true), bound, last()]),
+                _ => at(&[rank(true), bound]),
+            };
+            let widest = self.widest.get(When::After, &above);
+            let reach = match widest {
+                Some(Value::Bytes(width)) => {
+                    let width = i128::from_be_bytes(width[..].try_into().expect("a width"));
+                    moved(value, width)
+                }
+                _ => None,
+            };
+            let to = match reach {
+                Some(reach) => at(&[rank(true), Key::of_value(&reach), last()]),
+                None => at(&[rank(true), last()]),
+            };
+            (from, to)
+        } else {
+            let to = match how {
+                Compared::More => at(&[rank(true), bound]),
+                _ => at(&[rank(true), bound, last()]),
+            };
+            (at(&[rank(true)]), to)
+        };
+        // A donor without the bound can have any row.
+        let mut found = self.donors.between(
+            When::After,
+            &at(&[rank(false)]),
+            &at(&[rank(false), last(), last()]),
+        );
+        if from <= to {
+            found.extend(self.donors.between(When::After, &from, &to));
+        }
+        self.donor_paths(&prefix, found)
     }
 }
 
@@ -393,7 +662,8 @@ impl Rule for Matched {
     }
 
     fn kept(&self) -> Kept {
-        self.target.kept() + self.errors.kept() + self.donors.kept() + self.keyless.kept()
+        let kept = self.target.kept() + self.errors.kept() + self.donors.kept();
+        kept + self.keyless.kept() + self.widest.kept()
     }
 
     fn depth(&self) -> usize {
@@ -407,6 +677,7 @@ impl Rule for Matched {
     /// The keys of both sides.
     fn chooses(&self) -> Vec<NodeId> {
         let keys = self.inputs[1..].iter().chain(&self.outer[1..]);
+        // The bounds and the bounded value choose as the keys do.
         keys.copied().collect()
     }
 
@@ -425,6 +696,7 @@ impl Rule for Matched {
 
     fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
         vec![
+            ("widest", Saved::Values(&self.widest)),
             ("target", Saved::Pairs(&self.target)),
             ("errors", Saved::Keys(&self.errors)),
             ("donors", Saved::Marks(&self.donors)),
@@ -434,6 +706,7 @@ impl Rule for Matched {
 
     fn begin(&self) {
         self.target.begin();
+        self.widest.begin();
         self.errors.begin();
         self.donors.begin();
         self.keyless.begin();
@@ -445,8 +718,8 @@ impl Rule for Matched {
         match self.leaf(at.row, look, when) {
             Leaf::Is(value) => Held::Value(value),
             Leaf::One(id) => self.element(above, &id, look, when),
-            Leaf::Rows(key) => {
-                let found = key.map(|key| self.found(above, &key, when));
+            Leaf::Rows(sought) => {
+                let found = sought.map(|sought| self.found(above, &sought, when));
                 let elements = found.into_iter().flatten().map(|(id, place)| {
                     let value = self.element(above, &id, look, when);
                     (id, place, value)
@@ -481,12 +754,14 @@ impl Rule for Matched {
     }
 
     fn place(&self, at: At, _rest: &[Step], id: &Key, look: &Look, when: When) -> Option<Key> {
-        let Leaf::Rows(Some(key)) = self.leaf(at.row, look, when) else {
+        let Leaf::Rows(Some(sought)) = self.leaf(at.row, look, when) else {
             return None;
         };
         let above = &at.row[..self.zip_depth];
         let place = look.place(self.outer[0], &way(above), id, when)?;
-        let kept = whole_key(&self.target_parts(above, id, look, when))? == key;
+        let key = whole_key(&self.target_parts(above, id, look, when))?;
+        let value = self.target_value(above, id, look, when);
+        let kept = key == sought.key && self.passes(value.as_ref(), &sought.bounds);
         kept.then_some(place)
     }
 
@@ -497,7 +772,7 @@ impl Rule for Matched {
         }
         // The rows and their keys, each read whole.
         let target = look.get(self.outer[0], &path, When::After);
-        let keys: Vec<Held> = self.outer[1..]
+        let keys: Vec<Held> = self.outer[1..=self.keys()]
             .iter()
             .map(|&key| look.get(key, &path, When::After))
             .collect();
@@ -511,18 +786,29 @@ impl Rule for Matched {
                 other => panic!("the keys of a match's target are {other:?}"),
             })
             .collect();
+        let bounded = self.outer.get(self.keys() + 1);
+        let bounded = bounded.map(|&node| look.get(node, &path, When::After));
+        let mut bounded = match &bounded {
+            Some(Held::List(values)) => Some(values.values()),
+            Some(other) => panic!("the bounded values of a match's target are {other:?}"),
+            None => None,
+        };
         for (id, place, _) in target.iter() {
+            let value = bounded
+                .as_mut()
+                .and_then(|values| bound_value(values.next().expect("a value per row")));
             let parts: Vec<Part> = columns
                 .iter_mut()
                 .enumerate()
                 .map(|(at, column)| self.part(column.next().expect("a key per row"), at))
                 .collect();
-            self.index(at.row, &id, &place, &parts);
+            self.index(at.row, &id, &place, (&parts, value.as_ref()));
         }
     }
 
     fn outer_remove(&self, at: At) {
         self.target.remove_under(&path_key(at.row));
+        self.widest.remove(&path_key(at.row));
         self.errors.remove_under(&path_key(at.row));
     }
 
@@ -542,42 +828,52 @@ impl Rule for Matched {
         let path = way(above);
         let row = |id: &Key, when: When| {
             let place = look.place(self.outer[0], &path, id, when)?;
-            Some((place, self.target_parts(above, id, look, when)))
+            let parts = self.target_parts(above, id, look, when);
+            Some((place, parts, self.target_value(above, id, look, when)))
         };
         let mut changed = Changed::new();
         let mut errored = false;
-        let mut note = |id: &Key, parts: &[Part]| {
+        let mut note = |id: &Key, parts: &[Part], value: &Option<Value>| {
             if let Some(key) = whole_key(parts) {
-                let ids = changed.entry(key).or_default();
-                if ids.last() != Some(id) {
-                    ids.push(id.clone());
+                let rows = changed.entry(key).or_default();
+                let row = (id.clone(), value.clone());
+                if rows.last() != Some(&row) {
+                    rows.push(row);
                 }
             }
             errored |= parts.iter().any(|p| matches!(p, Part::Error(_)));
         };
         let mut after = Vec::new();
         for id in &ids {
-            if let Some((place, parts)) = row(id, When::Before) {
-                note(id, &parts);
-                let prefix = path_key(above);
+            if let Some((place, parts, value)) = row(id, When::Before) {
+                note(id, &parts, &value);
                 match whole_key(&parts) {
-                    Some(key) => self.target.remove(&prefix.join(&key).join(&place)),
-                    None => self.errors.remove(&prefix.join(&place)),
+                    Some(key) => {
+                        let at = self.entry_at(above, &key, &place, value.as_ref());
+                        self.target.remove(&at);
+                    }
+                    None => self.errors.remove(&path_key(above).join(&place)),
                 }
             }
-            if let Some((place, parts)) = row(id, When::After) {
-                note(id, &parts);
-                after.push((id.clone(), place, parts));
+            if let Some((place, parts, value)) = row(id, When::After) {
+                note(id, &parts, &value);
+                after.push((id.clone(), place, parts, value));
             }
         }
-        for (id, place, parts) in after {
-            self.index(above, &id, &place, &parts);
+        for (id, place, parts, value) in after {
+            self.index(above, &id, &place, (&parts, value.as_ref()));
         }
 
         // The donors of the keys that changed, and those an error reaches.
         let mut touched: BTreeSet<Vec<Key>> = BTreeSet::new();
-        for key in changed.keys() {
-            touched.extend(self.donor_rows(above, Some(key)));
+        for (key, rows) in &changed {
+            if self.bounds.is_empty() {
+                touched.extend(self.donor_rows(above, Some(key)));
+                continue;
+            }
+            for (_, value) in rows {
+                touched.extend(self.donors_around(above, key, value.as_ref()));
+            }
         }
         if self.filters() {
             let errored = errored && !ids.is_empty();
@@ -602,20 +898,20 @@ impl Rule for Matched {
     }
 
     fn keep(&self, at: At, look: &Look) {
-        let parts = self.donor_parts(at.row, look, When::After);
-        self.note_donor(at.row, &parts, true);
+        let donor = self.donor(at.row, look, When::After);
+        self.note_donor(at.row, &donor, true);
     }
 
     fn remove(&self, at: At, look: &Look) {
-        let parts = self.donor_parts(at.row, look, When::Before);
-        self.note_donor(at.row, &parts, false);
+        let donor = self.donor(at.row, look, When::Before);
+        self.note_donor(at.row, &donor, false);
     }
 
     fn update(&self, at: At, changes: &[Option<&Change>], look: &Look) -> Updated {
-        // A donor whose keys changed moves in the index.
+        // A donor whose keys or bounds changed moves in the index.
         if changes[1..self.inputs.len()].iter().any(Option::is_some) {
-            let before = self.donor_parts(at.row, look, When::Before);
-            let after = self.donor_parts(at.row, look, When::After);
+            let before = self.donor(at.row, look, When::Before);
+            let after = self.donor(at.row, look, When::After);
             if before != after {
                 self.note_donor(at.row, &before, false);
                 self.note_donor(at.row, &after, true);
@@ -628,15 +924,21 @@ impl Rule for Matched {
             (Leaf::Rows(before), Leaf::Rows(after)) => {
                 let mut touched = Vec::new();
                 if before != after {
-                    for (key, when) in [(&before, When::Before), (&after, When::After)] {
-                        let found = key.iter().flat_map(|key| self.found(above, key, when));
+                    for (sought, when) in [(&before, When::Before), (&after, When::After)] {
+                        let found = sought.iter();
+                        let found = found.flat_map(|sought| self.found(above, sought, when));
                         touched.extend(found.map(|(id, _)| id));
                     }
                 }
                 if let Some(changed) = self.changed.borrow().get(&path_key(above)) {
-                    let keys = [before, after];
-                    let ids = keys.iter().flatten().filter_map(|key| changed.get(key));
-                    touched.extend(ids.flatten().cloned());
+                    let sought = [before, after];
+                    let rows = sought.iter().flatten();
+                    for sought in rows {
+                        let changed = changed.get(&sought.key).into_iter().flatten();
+                        let within = changed
+                            .filter(|(_, value)| self.passes(value.as_ref(), &sought.bounds));
+                        touched.extend(within.map(|(id, _)| id.clone()));
+                    }
                 }
                 Updated::Touched(touched)
             }

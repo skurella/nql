@@ -41,6 +41,8 @@ given to the view as a follow gives it: no rows, then appends. The rows for
 | per-minute window, log: event appended | 20.5 / 109 | 21.0 / 121 | 23.4 / 107 | 26.2 / 96.8 |
 | join of two logs: payment appended | 32.5 / 113 | 42.6 / 137 | 53.9 / 168 | 70.4 / 113774 |
 | join of two logs: order appended | 20.1 / 92.4 | 22.8 / 113 | 28.8 / 99.7 | 35.0 / 104 |
+| join of two logs in a time, 3 keys: payment appended | 9.8 / 48.6 | 12.1 / 51.9 | 14.7 / 7340 | 16.6 / 20653 |
+| join of two logs in a time, 3 keys: order appended | 90.7 / 149 | 113 / 161 | 121 / 189 | 130 / 210 |
 | sessions, log: event appended | 22.4 / 108 | 26.7 / 118 | 28.1 / 86.9 | 29.0 / 135 |
 | sessions per user, log: event appended | 181 / 362 | 179 / 353 | 136 / 411 | 221 / 2650 |
 
@@ -72,6 +74,8 @@ customer with 10k of them. "Sessions, log" is
 | per-minute window, log: event appended | 165 | 148 | 156 | 186 |
 | join of two logs: payment appended | 2576 | 3824 | 5526 | 7629 |
 | join of two logs: order appended | 1218 | 1417 | 1625 | 2047 |
+| join of two logs in a time, 3 keys: payment appended | 409 | 467 | 529 | 601 |
+| join of two logs in a time, 3 keys: order appended | 4532 | 6004 | 6443 | 7766 |
 | sessions, log: event appended | 713 | 630 | 759 | 802 |
 | sessions per user, log: event appended | 9017 | 10522 | 9070 | 15950 |
 
@@ -119,6 +123,8 @@ array until their first change turns them into a tree (`change::Rows`).
 | per-minute window, log: event appended | 233 | 108 | 515 | 6435 |
 | join of two logs: payment appended | 138 | 958 | 25783 | 185925 |
 | join of two logs: order appended | 137 | 489 | 902 | 1192 |
+| join of two logs in a time, 3 keys: payment appended | 55.3 | 1606 | 26452 | 50736 |
+| join of two logs in a time, 3 keys: order appended | 159 | 197 | 212 | 226 |
 | sessions, log: event appended | 65.1 | 134 | 163 | 268 |
 | sessions per user, log: event appended | 291 | 302 | 309 | 600 |
 
@@ -154,11 +160,12 @@ is not done.
 | share of total | 2.39 / 0.88 | 19 / 8.77 | 276 / 112 | 2734 / 1094 |
 | per-minute window, log | 1.32 / 0.79 | 12 / 7.52 | 166 / 94 | 1922 / 1006 |
 | join of two logs | 11 / 1.46 | 145 / 19 | 1770 / 301 | 18284 / 3749 |
+| join of two logs in a time, 3 keys | 30 / 2.56 | 377 / 25 | 4041 / 289 | 44144 / 2994 |
 | sessions, log | 2.13 / 0.23 | 23 / 2.51 | 229 / 34 | 2430 / 333 |
 | sessions per user, log | 40 / 3.19 | 87 / 9.07 | 791 / 113 | 10462 / 916 |
 
 The single run is the executor with the rewrites a session makes. The first step
-takes 2x to 11x as long (the most for sessions per user), and grows with the data as it does: besides the result
+takes 2x to 15x as long (the most for the join bounded in time), and grows with the data as it does: besides the result
 it builds what later changes look up, as persistent trees filled one row at a
 time. For the filtered log at 100k, about half of the first step's instructions
 are those inserts, though that query keeps nothing: the result itself is built that
@@ -182,6 +189,7 @@ what is measured here.)
 | share of total | 1001 / 0.1 | 10001 / 1.3 | 100001 / 13.4 | 1000001 / 134.9 |
 | per-minute window, log | 116 / 0.0 | 716 / 0.1 | 6716 / 1.3 | 66716 / 12.9 |
 | join of two logs | 8505 / 0.9 | 53505 / 5.7 | 503505 / 54.1 | 5003505 / 541.9 |
+| join of two logs in a time, 3 keys | 8506 / 1.1 | 53506 / 6.8 | 503506 / 63.9 | 5003506 / 638.1 |
 | sessions, log | 3438 / 0.3 | 21618 / 1.7 | 203418 / 15.7 | 2021418 / 157.4 |
 | sessions per user, log | 8103 / 0.8 | 36505 / 3.0 | 324505 / 25.8 | 3204505 / 256.0 |
 
@@ -204,10 +212,49 @@ deleted, one field deep in a large document. It does not hold where the query
 has no rule (`join`), which then costs more than running again, nor
 where one change alters every row, where the output alone is as large as the
 data but we take 8x longer to make it than a single run does. The price is the
-first step (2x to 11x a single run) and memory in proportion to the data for
+first step (2x to 15x a single run) and memory in proportion to the data for
 every query but a filter or projection of a log. Next, by what these numbers
 show: a column path for a broadcast value that changes, a rule for `join`, and
 filling the first step's trees in bulk.
+
+## A join of two logs bounded in time
+
+`orders.{id, t: ts, o: k, x: count(pays[k = o and ts < add_seconds(t, -60) and ts > add_seconds(t, -120)])}`, rows
+every 10 s, the match by `k` alone. Before, the match gave each order every payment of its key and the filter then
+looked at their times; now the match takes the bounds (STREAMING_ENGINE.md, section 4). CPU seconds and peak resident
+memory of `nq`: a single run, `run --once` of a view, and of the same with `final: true`, under 8 GB of address space
+and at most 150 s. The join rows of the tables above are this query as a view.
+
+| rows a side, keys | | single run | follow | follow, final |
+|---|---|---|---|---|
+| 2,000, 3 | before | 0.50 s, 445 MB | 9.3 s, 1.4 GB | 23 s, 2.0 GB |
+| | now | 0.01 s, 18 MB | 0.08 s, 31 MB | 0.59 s, 35 MB |
+| 20,000, 3 | before | over 8 GB | over 8 GB | over 8 GB |
+| | now | 0.10 s, 31 MB | 0.89 s, 180 MB | 2 to 8 s, 90 MB |
+| 200,000, 3 | before | over 8 GB | over 8 GB | over 8 GB |
+| | now | 3.3 s, 126 MB | 14 s, 1.6 GB | 33 s, 112 MB |
+| 2,000, 1000 | before | 0.01 s, 17 MB | 0.07 s, 29 MB | 0.25 s, 33 MB |
+| | now | 0.01 s, 17 MB | 0.10 s, 25 MB | 0.16 s, 27 MB |
+| 20,000, 1000 | before | 0.21 s, 63 MB | 3.6 s, 404 MB | 3.6 s, 69 MB |
+| | now | 0.11 s, 28 MB | 0.74 s, 113 MB | 1.9 s, 51 MB |
+| 200,000, 1000 | before | 16 s, 471 MB | over 8 GB | 45 s, 193 MB |
+| | now | 3.8 s, 116 MB | 8.7 s, 988 MB | 17 s, 62 MB |
+
+A final view's time varies from run to run, four times over in the case marked,
+with how the two files are read in turns; I did not profile that.
+
+A view that is not final keeps both logs, the match's index and every row of the result, about 4 KB an order and its
+payment: it grows with the rows, not with their pairs. A changed row costs the rows within its bounds: 17 µs for a
+payment and 130 µs for an order, from 1k rows to 1M. That is so where the logs keep step. A row that comes late walks
+the donors from its time on, as far as the widest window reaches; where the bounds are on one side only, or are of
+text, there is no such reach, and it walks every donor on that side.
+
+Where no bound helps (`x: pays`, or a predicate that is no comparison with the donor), the result holds what it holds;
+a single run of a filtered one still never holds more than a run of about 100,000 pairs beside what passes. A view
+does: its first step builds each donor's whole list before the filter reads it.
+
+A step's time also multiplied with each further step above a match, as whether a list is an error was asked on every
+way to it. It is kept per step now: with ten filters over a match, grouped and followed, 0.16 s became 0.02 s.
 
 ## Found while measuring
 

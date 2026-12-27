@@ -227,6 +227,11 @@ fn user_events(n: i64) -> (SchemaCatalog, Logs) {
     logs(vec![("events", of, rows)])
 }
 
+/// A row of one of two logs, one every 10 s, of three keys.
+fn keyed_event(i: i64) -> Value {
+    row(vec![int(i), time(10 * i), int(i % 3)])
+}
+
 fn payment(i: i64, orders: i64) -> Value {
     row(vec![int(i), int(some(i, orders)), int(i % 50)])
 }
@@ -410,6 +415,20 @@ fn cases() -> Vec<(&'static str, Over)> {
                         ("payment appended", "payments", paid),
                         ("order appended", "orders", ordered),
                     ],
+                )
+            }),
+        ),
+        (
+            "join of two logs in a time, 3 keys",
+            Box::new(move |n| {
+                let of = shape(&[("id", "int"), ("ts", "timestamp"), ("k", "int")]);
+                let rows: Vec<Value> = (0..n).map(keyed_event).collect();
+                let new =
+                    move || -> Make { Box::new(move |i| Delta::Append(n + i, keyed_event(n + i))) };
+                log(
+                    "orders.{id, t: ts, o: k, x: count(payments[k = o and ts < add_seconds(t, -60) and ts > add_seconds(t, -120)])}",
+                    logs(vec![("orders", of.clone(), rows.clone()), ("payments", of, rows)]),
+                    vec![("payment appended", "payments", new()), ("order appended", "orders", new())],
                 )
             }),
         ),

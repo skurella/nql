@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::package::LinkDef;
-use crate::plan::node::{MatchRows, NodeId, NodeKind, Plan};
+use crate::plan::node::{Compared, MatchRows, NodeId, NodeKind, Plan, Within};
 use crate::plan::slots::{map_children, post_order, slots};
 use crate::types::cardinality::{same_alignment, same_cardinality, Alignment, Axis, Minted};
 use crate::types::domain::Domain;
@@ -326,6 +326,7 @@ fn match_filter(
         zip_depth,
         depth,
         on: equalities.iter().map(|e| (e.target, e.donor)).collect(),
+        within: within(new, &lifted, &rest),
         rows: MatchRows::All,
     };
     let matched_type = wrap(element_of(output_type).clone(), &cardinality);
@@ -366,6 +367,87 @@ fn match_filter(
         predicate: kept,
     };
     Some(new.add(kind, output_type.clone(), filter))
+}
+
+/// The bounds that the conjuncts `rest` put on one value of the target's rows
+/// by values of the donor's: what the match need not give rows outside of. The
+/// conjuncts stay, and are evaluated on the rows it gives.
+fn within(new: &mut Rewrite, lifted: &Lifted, rest: &[NodeId]) -> Option<Within> {
+    let mut found: Option<(NodeId, Vec<(Compared, NodeId)>)> = None;
+    for &conjunct in rest {
+        let NodeKind::Function {
+            signature,
+            arguments,
+        } = new.plan.kind(conjunct)
+        else {
+            continue;
+        };
+        let Some(how) = Compared::of(&signature.function.name) else {
+            continue;
+        };
+        let &[left, right] = arguments.as_slice() else {
+            continue;
+        };
+        if !ordered_alike(&new.plan, left, right) {
+            continue;
+        }
+        let sides = (
+            side(&new.plan, lifted, left),
+            side(&new.plan, lifted, right),
+        );
+        let (target, donor, how) = match sides {
+            (Some(Side::Target), Some(Side::Donor)) => (left, right, how),
+            (Some(Side::Donor), Some(Side::Target)) => (right, left, how.flipped()),
+            _ => continue,
+        };
+        let target = unlift(new, lifted, target, Side::Target);
+        let donor = unlift(new, lifted, donor, Side::Donor);
+        match &mut found {
+            None => found = Some((target, vec![(how, donor)])),
+            Some((first, bounds)) => {
+                if same_read(&new.plan, *first, target) {
+                    bounds.push((how, donor));
+                }
+            }
+        }
+    }
+    found.map(|(target, bounds)| Within { target, bounds })
+}
+
+/// Whether values of the two nodes are of one type whose keys order as they
+/// compare.
+fn ordered_alike(plan: &Plan, a: NodeId, b: NodeId) -> bool {
+    let domain = |node: NodeId| {
+        let primitive = element_kind(plan.ty(node)).as_primitive()?;
+        match primitive.domain() {
+            Domain::Integer { .. } => Some(0),
+            Domain::Date => Some(1),
+            Domain::Timestamp { .. } => Some(2),
+            Domain::Text { .. } => Some(3),
+            _ => None,
+        }
+    };
+    domain(a).is_some() && domain(a) == domain(b)
+}
+
+/// Whether the two read the same field of the same value.
+fn same_read(plan: &Plan, a: NodeId, b: NodeId) -> bool {
+    if a == b {
+        return true;
+    }
+    match (plan.kind(a), plan.kind(b)) {
+        (
+            NodeKind::FieldAccess {
+                producer,
+                field_name,
+            },
+            NodeKind::FieldAccess {
+                producer: other,
+                field_name: name,
+            },
+        ) => field_name == name && same_read(plan, *producer, *other),
+        _ => false,
+    }
 }
 
 /// The operands of the `and`s of `node`. Those of an operand that may be null
@@ -902,6 +984,7 @@ pub fn links_as_matches(plan: &Plan, root: NodeId) -> Rewritten {
             zip_depth: 0,
             depth: list_depth(new.plan.ty(*producer)),
             on,
+            within: None,
             rows,
         };
         Some(new.add(kind, output_type.clone(), id))

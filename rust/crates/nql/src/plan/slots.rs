@@ -64,12 +64,22 @@ pub fn slots(kind: &NodeKind) -> Vec<Slot> {
         }
         NodeKind::GroupBy { input, key } => vec![slot("input", *input), slot("key", *key)],
         NodeKind::Match {
-            target, donor, on, ..
+            target,
+            donor,
+            on,
+            within,
+            ..
         } => {
             let mut slots = vec![slot("target", *target), slot("donor", *donor)];
             for &(target_key, donor_key) in on {
                 slots.push(slot("target_key", target_key));
                 slots.push(slot("donor_key", donor_key));
+            }
+            if let Some(within) = within {
+                slots.push(slot("target_bounded", within.target));
+                for &(_, bound) in &within.bounds {
+                    slots.push(slot("donor_bound", bound));
+                }
             }
             slots
         }
@@ -190,13 +200,23 @@ pub fn map_children(kind: &NodeKind, child: &mut dyn FnMut(NodeId) -> NodeId) ->
             *key = child(*key);
         }
         NodeKind::Match {
-            target, donor, on, ..
+            target,
+            donor,
+            on,
+            within,
+            ..
         } => {
             *target = child(*target);
             *donor = child(*donor);
             for (target_key, donor_key) in on {
                 *target_key = child(*target_key);
                 *donor_key = child(*donor_key);
+            }
+            if let Some(within) = within {
+                within.target = child(within.target);
+                for (_, bound) in &mut within.bounds {
+                    *bound = child(*bound);
+                }
             }
         }
         NodeKind::Coalesce { value, fallback } => {
