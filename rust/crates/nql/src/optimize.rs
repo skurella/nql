@@ -14,7 +14,7 @@
 mod lifting;
 mod matching;
 
-pub use lifting::lifted_out;
+pub use lifting::{lifted_out, tables_once};
 pub use matching::{links_as_matches, matches, Rewritten};
 
 use std::collections::{BTreeSet, HashMap, HashSet};

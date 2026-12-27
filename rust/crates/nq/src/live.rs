@@ -23,6 +23,25 @@ use crate::workspace::Workspace;
 const SOON: Duration = Duration::from_secs(1);
 const LONGEST: Duration = Duration::from_secs(60);
 
+/// Runs `work`, which is one view's: a panic in it fails that view and no
+/// other, and is not tried again.
+pub fn guarded<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|panic| Err(bug(panic.as_ref())))
+}
+
+fn bug(panic: &(dyn Any + Send)) -> Failure {
+    let text = panic.downcast_ref::<String>().map(String::as_str);
+    let text = text.or_else(|| panic.downcast_ref::<&str>().copied());
+    Failure {
+        code: RUNNING,
+        message: format!(
+            "a bug in nq stopped this view: {}",
+            redact(text.unwrap_or("it panicked"))
+        ),
+        cause: None,
+    }
+}
+
 /// Whether someone else's write is what stood in the way, which ends by itself
 /// whenever it happens.
 fn busy(failure: &Failure) -> bool {
@@ -122,16 +141,6 @@ fn attempt(args: &Args, ready: Job, cancel: &Run, life: &mut Life) -> Result<()>
     )
 }
 
-/// What a panic said.
-fn said(panic: Box<dyn Any + Send>) -> Failure {
-    let text = panic.downcast_ref::<&str>().map(ToString::to_string);
-    let text = text.or_else(|| panic.downcast_ref::<String>().cloned());
-    let message = format!("nq broke: {}", text.unwrap_or_default());
-    let mut failure = Failure::source(message).because(Cause::Refused);
-    failure.code = RUNNING;
-    failure
-}
-
 /// Keeps the view of `first` until it ends for good; its exit code. A start
 /// after a failure is by `config`, as `nq run` read it.
 pub fn live(args: &Args, config: Option<Config>, first: Job, cancel: &Run) -> u8 {
@@ -168,15 +177,12 @@ pub fn live(args: &Args, config: Option<Config>, first: Job, cancel: &Run) -> u8
         let mut workspace = None;
         let again = match ready.take() {
             Some(job) => Ok(job),
-            None => Workspace::of(args, config.clone()).and_then(|new| {
-                let new = workspace.insert(new);
+            None => guarded(|| {
+                let new = workspace.insert(Workspace::of(args, config.clone())?);
                 job(new, &name, rebuild)
             }),
         };
-        let outcome = catch_unwind(AssertUnwindSafe(|| {
-            again.and_then(|job| attempt(args, job, cancel, &mut life))
-        }));
-        let outcome = outcome.unwrap_or_else(|panic| Err(said(panic)));
+        let outcome = guarded(|| again.and_then(|job| attempt(args, job, cancel, &mut life)));
         started |= life.started;
         committed |= life.committed;
         let Err(mut failure) = outcome else {
@@ -228,5 +234,18 @@ pub fn live(args: &Args, config: Option<Config>, first: Job, cancel: &Run) -> u8
             thread::sleep(Duration::from_millis(50));
         }
         pause = (pause * 2).min(LONGEST);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panic_fails_its_view() {
+        let failure = guarded::<()>(|| panic!("no rule")).unwrap_err();
+        assert_eq!(failure.code, RUNNING);
+        assert_eq!(failure.message, "a bug in nq stopped this view: no rule");
+        assert!(!passes(&failure, true));
     }
 }

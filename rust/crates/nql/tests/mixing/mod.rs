@@ -253,6 +253,10 @@ impl Holding {
     }
 
     pub fn now(&self) -> Value {
+        // The database holds no field of its own.
+        if self.name == "db" {
+            return Value::Struct(Vec::new());
+        }
         match self.kind {
             SourceKind::Value => self.value.clone(),
             _ => Value::List(self.rows.values().cloned().collect()),
@@ -314,9 +318,13 @@ impl Holding {
             SourceKind::Value => {
                 self.value = match self.name {
                     "now" => Value::Timestamp(at(clock)),
+                    "w" => {
+                        let rows = (0..rng.below(5) as i64).map(|id| row(rng, id, clock));
+                        Value::Struct(vec![Value::List(rows.collect())])
+                    }
                     _ => Value::Int(rng.below(6) as i64),
                 };
-                let set = Change::Set(Held::Value(self.value.clone()));
+                let set = Change::Set(Held::new(self.value.clone(), &self.ty));
                 table(vec![TableChange::Change(set)])
             }
             SourceKind::Table => {
@@ -324,7 +332,8 @@ impl Holding {
                 for _ in 0..1 + rng.below(3) {
                     let id = rng.below(5) as i64;
                     let key = Id::of_value(&Value::Int(id));
-                    let new = row(rng, id, clock);
+                    let back = (rng.below(5) * rng.below(4)) as i64 * 5;
+                    let new = row(rng, id, clock - back);
                     match (self.rows.get(&key).cloned(), rng.below(3)) {
                         (None, _) => {
                             self.rows.insert(key, new.clone());
@@ -333,6 +342,21 @@ impl Holding {
                         (Some(old), 0) => {
                             self.rows.remove(&key);
                             changes.push(RowChange::Delete(old));
+                        }
+                        (Some(old), 1) if rng.one_in(3) => {
+                            // The key itself changes.
+                            let to = rng.below(5) as i64;
+                            let other = Id::of_value(&Value::Int(to));
+                            if to != id && !self.rows.contains_key(&other) {
+                                let moved = row(rng, to, clock);
+                                self.rows.remove(&key);
+                                self.rows.insert(other, moved.clone());
+                                changes.push(RowChange::Update {
+                                    before: Some(old),
+                                    after: moved,
+                                    unchanged: Vec::new(),
+                                });
+                            }
                         }
                         (Some(old), _) => {
                             self.rows.insert(key, new.clone());
@@ -344,7 +368,19 @@ impl Holding {
                         }
                     }
                 }
-                table(vec![TableChange::Rows(changes)])
+                let mut all = vec![TableChange::Rows(changes)];
+                if rng.one_in(12) {
+                    // All go, and some come back in the same step.
+                    self.rows.clear();
+                    all.push(TableChange::Clear);
+                    if rng.one_in(2) {
+                        let id = rng.below(5) as i64;
+                        let new = row(rng, id, clock);
+                        self.rows.insert(Id::of_value(&Value::Int(id)), new.clone());
+                        all.push(TableChange::Rows(vec![RowChange::Insert(new)]));
+                    }
+                }
+                table(all)
             }
         }
     }
@@ -364,12 +400,33 @@ impl World {
             .map(|(name, _)| (*name, record(&format!("row of {name}"), row_fields())))
             .collect();
         let mut sources: BTreeMap<&str, Source> = BTreeMap::new();
+        let o_read: Partitions = Arc::default();
         for &(name, kind) in kinds {
             let mut hold = Holding::new(name, kind);
             if kind != SourceKind::Value {
                 hold.ty = list(records[name].ty());
             }
             let log: Arc<dyn Log> = Arc::new(NoLog);
+            // The database is one struct, whose table `o` is a link: read as a
+            // field of it, and so for each row where it is.
+            if name == "db" {
+                let database = record("database", Vec::new());
+                let told = Told("o", SourceKind::Table, log, o_read.clone());
+                database.link("o", list(records["o"].ty()), &[], told);
+                hold.ty = database.ty();
+                catalog.register("db", hold.ty.clone(), hold.now());
+                holds.push(hold);
+                continue;
+            }
+            if name == "o" {
+                hold.read = o_read.clone();
+                holds.push(hold);
+                continue;
+            }
+            if name == "w" {
+                let rows = field("rows", list(records[name].ty()));
+                hold.ty = NqlType::structure(vec![rows], false);
+            }
             let mut source = Source::new(hold.ty.clone(), Told(name, kind, log, hold.read.clone()));
             if let SourceKind::Log { late, .. } = kind {
                 let mut options = Options::new()
@@ -432,7 +489,7 @@ impl World {
                 SourceKind::Value => {
                     hold.change(rng, 0);
                 }
-                SourceKind::Still | SourceKind::Table => {
+                SourceKind::Still | SourceKind::Table if hold.name != "db" => {
                     for id in 0..rng.below(5) as i64 {
                         let key = Id::of_value(&Value::Int(id));
                         let new = row(rng, id, 0);
@@ -440,6 +497,7 @@ impl World {
                     }
                     *hold.read.lock().unwrap() = hold.by_partition();
                 }
+                SourceKind::Still | SourceKind::Table => {}
                 SourceKind::Log { .. } => {}
             }
         }
@@ -701,11 +759,14 @@ pub fn current(
                     ))
                 }
             }
-            if load {
+            if load && rng.one_in(2) {
                 save(&mut saved, view.changes());
-                view = View::new(&built.plan, built.root, &catalog, options).map_err(|e| e.0)?;
-                view.load(stored(&saved)).map_err(|e| e.0)?;
-                view.note_changes();
+                if rng.one_in(2) {
+                    view =
+                        View::new(&built.plan, built.root, &catalog, options).map_err(|e| e.0)?;
+                    view.load(stored(&saved)).map_err(|e| e.0)?;
+                    view.note_changes();
+                }
             }
         }
         Ok(())

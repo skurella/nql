@@ -155,7 +155,7 @@ impl Gen {
     fn source(&mut self) -> String {
         let names: &[&str] = match self.plain {
             true => &["a"],
-            false => &["a", "a", "a", "b", "u", "s"],
+            false => &["a", "a", "a", "b", "u", "s", "db.o", "w.rows"],
         };
         self.rng.pick(names).to_string()
     }
@@ -268,7 +268,10 @@ impl Gen {
             }
             // Rows of another list that go with each row.
             4 | 5 => {
-                let own = self.field(&of, |t| matches!(t, T::Int));
+                let own = self.field(&of, |t| matches!(t, T::Int | T::Dec | T::Flt));
+                let own_ty = own
+                    .as_ref()
+                    .map(|o| of.iter().find(|(n, _)| n == o).unwrap().1.clone());
                 let time = self.field(&of, |t| matches!(t, T::Time));
                 let (Some(own), Some(time)) = (own, time) else {
                     return (list, of);
@@ -277,8 +280,14 @@ impl Gen {
                 let other = self.source();
                 let mut tests = Vec::new();
                 if !self.rng.one_in(6) {
-                    let key = *self.rng.pick(&["id", "v"]);
-                    tests.push(format!("{key} = {o}"));
+                    let key = *self
+                        .rng
+                        .pick(&["id", "v", "d", "f", "(k ?? 1)", "(d + 0.50)"]);
+                    let eq = match self.rng.below(4) {
+                        0 => format!("(k = {o}) ?? false"),
+                        _ => format!("{key} = {o}"),
+                    };
+                    tests.push(eq);
                 }
                 if self.rng.one_in(4) {
                     let by = self.rng.below(4) as i64 * 10;
@@ -308,7 +317,7 @@ impl Gen {
                     }
                 }
                 let keep = keep.iter().map(|k| format!(", {k}")).collect::<String>();
-                fields.push((o.clone(), T::Int));
+                fields.push((o.clone(), own_ty.unwrap()));
                 fields.push((t.clone(), T::Time));
                 let (found, ty) = match tail {
                     "" if self.rng.one_in(2) => self.folded(&found, &stored_fields()),

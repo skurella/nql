@@ -19,12 +19,13 @@ use super::walk::{Touched, Walk};
 use crate::change::{diff, Change, Entry, Held, Key, ListChange, Rows, Step};
 use crate::error::ExecutionError;
 use crate::exec::recurse::placeholders;
-use crate::optimize::{lifted_out, links_as_matches, matches, Rewritten};
+use crate::optimize::{lifted_out, links_as_matches, matches, tables_once, Rewritten};
 use crate::package::TableChange;
 use crate::plan::catalog::SchemaCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::Operation;
 use crate::plan::slots::{post_order, slots};
+use crate::types::ty::list_depth;
 use crate::types::ty::strip;
 use crate::types::value::Value;
 
@@ -54,6 +55,9 @@ fn rewritten(plan: &Plan, root: NodeId, rewrites: bool) -> (Plan, NodeId, Vec<No
         from = next.from.iter().map(|node| from[node.index()]).collect();
         (*plan, *root) = (next.plan, next.root);
     };
+    // A database's table is kept as one source, however many rows read it.
+    let next = tables_once(&plan, root);
+    apply(next, &mut plan, &mut root);
     if rewrites {
         let next = lifted_out(&plan, root);
         apply(next, &mut plan, &mut root);
@@ -279,7 +283,15 @@ impl View {
                     let id = sources.register(&link.name, plan.ty(node), &link.reader);
                     reads.sources.insert(node, id);
                 }
-                NodeKind::Link { link, .. } if link.to.is_empty() && link.on.is_empty() => {
+                NodeKind::Link { producer, link, .. }
+                    if link.to.is_empty() && link.on.is_empty() =>
+                {
+                    if list_depth(plan.ty(*producer)) > 0 {
+                        return Err(ExecutionError(format!(
+                            "'{}' is read for each row of a list, which a view does not do",
+                            link.name
+                        )));
+                    }
                     let id = sources.register(&link.name, &link.ty, &link.reader);
                     reads.sources.insert(node, id);
                 }

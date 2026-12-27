@@ -6,6 +6,7 @@
 //! come as one step of the view; a commit is never split over two.
 
 use std::collections::HashMap;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::sync::Arc;
@@ -20,7 +21,7 @@ use crate::maintain::{
     Why,
 };
 use crate::package::{
-    Commit, Commits, Feed, PackageError, Positions, Run, Shape, TableChange, Wanted,
+    Cause, Commit, Commits, Feed, PackageError, Positions, Run, Shape, TableChange, Wanted,
 };
 use crate::plan::node::NodeKind;
 use crate::plan::slots::post_order;
@@ -468,9 +469,20 @@ impl Prepared {
             let opened = log.open_keeping(&wanted, position.as_ref(), kept, &run)?;
             let (stored, asked) = channel();
             let (send, stop) = (send.clone(), stop.clone());
+            let reading = name.clone();
             thread::Builder::new()
                 .name(format!("log {name}"))
-                .spawn(move || read_log(index, opened, send, asked, stop))
+                .spawn(move || {
+                    // A panic is the log's error, else it would only go quiet
+                    // while the others go on.
+                    let told = send.clone();
+                    let read = || read_log(index, opened, send, asked, stop);
+                    if catch_unwind(AssertUnwindSafe(read)).is_err() {
+                        let broke = format!("a bug in nq stopped reading {reading}");
+                        let broke = PackageError::new(broke).because(Cause::Refused);
+                        let _ = told.send((index, Err(broke)));
+                    }
+                })
                 .map_err(|e| session_error(format!("a thread: {e}")))?;
             heard.push(Heard {
                 name,

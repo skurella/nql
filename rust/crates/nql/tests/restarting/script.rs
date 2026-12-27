@@ -21,6 +21,8 @@ pub enum Event {
     Fail,
     /// The run that reads this far is cancelled.
     Cancel,
+    /// The thread that reads this far panics.
+    Panic,
 }
 
 /// One log. Where it `grows` its rows are only appended.
@@ -67,7 +69,7 @@ impl Script {
             Event::Rows(changes) => {
                 !matches!(changes[..], [RowChange::Delete(ref r)] if *id(r) == Value::Int(-1))
             }
-            Event::Fail | Event::Cancel => false,
+            Event::Fail | Event::Cancel | Event::Panic => false,
         });
     }
 
@@ -157,6 +159,7 @@ impl Commits for Reading {
                 Vec::new()
             }
             Some(Event::Fail) => return Err(PackageError::new("lost")),
+            Some(Event::Panic) => panic!("a scripted panic"),
             Some(Event::Cancel) => {
                 self.run.cancel();
                 return Err(PackageError::cancelled());
