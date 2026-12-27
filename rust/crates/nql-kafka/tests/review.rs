@@ -132,6 +132,28 @@ fn a_followed_topic_that_gets_a_partition_goes_on() {
     assert_eq!(following.value().unwrap().to_value(), one);
 }
 
+/// Retention deletes records of a new partition before it is known of.
+#[test]
+fn a_new_partition_is_read_from_the_first_record_it_still_has() {
+    let Some(brokers) = brokers() else { return };
+    let topic = create(&brokers, "fx-new-low", 1);
+    produce(&brokers, &topic, [sent(0, "1")]);
+    let s = session(&brokers, &topic, &[("type", "int")]);
+    let prepared = s.prepare("t[:4]").unwrap();
+    let mut following = prepared.follow(Run::new()).unwrap();
+    while !following.next(NOW).unwrap().caught_up {}
+    add_partitions(&brokers, &topic, 2);
+    produce(&brokers, &topic, ["7", "100"].map(|v| sent(1, v)));
+    delete_records(&brokers, &topic, 1, 1);
+    let started = std::time::Instant::now();
+    while started.elapsed() < Duration::from_secs(5) {
+        following.next(NOW).expect("goes on");
+    }
+    let one = prepared.run().unwrap();
+    assert_eq!(numbers(&one), [1, 100]);
+    assert_eq!(following.value().unwrap().to_value(), one);
+}
+
 /// A truncate, in another partition than the rows.
 #[test]
 fn a_truncate_in_another_partition_than_the_rows() {
