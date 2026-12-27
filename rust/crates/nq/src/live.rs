@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use nql::package::{redact, Run};
+use nql::package::{redact, Cause, Run};
 
 use crate::args::Args;
 use crate::failure::{Failure, Result, SOURCE};
@@ -22,21 +22,14 @@ const LONGEST: Duration = Duration::from_secs(60);
 /// Whether someone else's write is what stood in the way, which ends by itself
 /// whenever it happens.
 fn busy(failure: &Failure) -> bool {
-    let locked = ["database is locked", "database table is locked"];
-    locked.iter().any(|why| failure.message.contains(why))
+    failure.cause == Some(Cause::Busy)
 }
 
 /// Whether waiting may mend `failure` of a view that had `started`: a source
 /// or a place that failed, and not a refusal, which a new start would meet
 /// again, nor another writer, which it would fight.
 fn passes(failure: &Failure, started: bool) -> bool {
-    let stays = [
-        "--rebuild",
-        "start again",
-        "another process keeps",
-        "another writer",
-    ];
-    let refused = stays.iter().any(|why| failure.message.contains(why));
+    let refused = matches!(failure.cause, Some(Cause::Refused | Cause::StartOver));
     busy(failure) || (started && failure.code == SOURCE && !refused)
 }
 

@@ -23,7 +23,7 @@ use crate::functions::{error, extreme, register};
 use crate::types::{declared_precision, declared_scale, scaled_numeric, ColumnType};
 
 pub fn open(path: &Path) -> Result<Source> {
-    let doing = |e: rusqlite::Error| PackageError(format!("opening {}: {e}", path.display()));
+    let doing = |e: rusqlite::Error| PackageError::new(format!("opening {}: {e}", path.display()));
     let connection = read_only(path).map_err(doing)?;
     let utf8 = pragma(&connection, "encoding").map_err(doing)? == "UTF-8";
     // In WAL mode a long read transaction blocks no writer.
@@ -476,7 +476,7 @@ impl Drop for Snapshot {
 
 impl Sqlite {
     fn snapshot(&self, run: &Run) -> Result<Arc<Snapshot>> {
-        let error = |e: rusqlite::Error| PackageError(e.to_string());
+        let error = |e: rusqlite::Error| PackageError::new(e.to_string());
         let key = format!("sqlite:{:p}", Arc::as_ptr(&self.idle));
         run.state(&key, || {
             let idle = self.idle.lock().expect("the connections").pop();
@@ -548,7 +548,7 @@ struct Stream {
 
 impl Stream {
     fn start(path: &Path, statement: Statement, run: &Run) -> Result<Stream> {
-        let error = |e: rusqlite::Error| PackageError(e.to_string());
+        let error = |e: rusqlite::Error| PackageError::new(e.to_string());
         let connection = read_only(path).map_err(error)?;
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = stop.clone();
@@ -640,7 +640,7 @@ fn step(
     run: &Run,
     mut take: impl FnMut(Vec<Value>) -> Result<()>,
 ) -> Result<()> {
-    let error = |e: rusqlite::Error| PackageError(e.to_string());
+    let error = |e: rusqlite::Error| PackageError::new(e.to_string());
     let parameters = statement.parameters.iter().map(|p| match p {
         Parameter::One(value) => parameter(value),
         Parameter::Many(_) => unreachable!("SQLite binds one value at a time"),

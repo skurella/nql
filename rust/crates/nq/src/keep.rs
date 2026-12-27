@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use nql::change::Held;
 use nql::package::{
-    redact, Counts, Options, Package, PackageError, Replica, Rewritten, Run, Shape, Written,
+    redact, Cause, Counts, Options, Package, PackageError, Replica, Rewritten, Run, Shape, Written,
 };
 use nql::session::{Keeping, Moved, Prepared};
 use nql::types::value::{Object, Value};
@@ -112,7 +112,7 @@ impl Keeper {
             // A result that changes is a file written whole.
             Ok(_) if name == "json" && !rows => None,
             Ok(replica) => Some(replica),
-            Err(error) if error.0 == none => None,
+            Err(error) if *error.0 == *none => None,
             Err(error) => return Err(failed(error)),
         };
         let replica = match replica {
@@ -194,6 +194,7 @@ impl Said {
             _ => Err(Failure {
                 code: RUNNING,
                 message: String::new(),
+                cause: None,
             }),
         }
     }
@@ -255,12 +256,7 @@ pub struct Life<'a> {
 
 /// `failure`, with how to go on where only starting over helps.
 fn hinted(mut failure: Failure) -> Failure {
-    let start_over = [
-        "belongs to another view",
-        "not where the state left it",
-        "a change of a row that is not there",
-    ];
-    let helps = start_over.iter().any(|why| failure.message.contains(why));
+    let helps = failure.cause == Some(Cause::StartOver);
     if helps && !failure.message.contains("--rebuild") {
         failure.message.push_str("\n--rebuild starts it over");
     }
@@ -392,6 +388,15 @@ pub fn keep(
         }
         // An error that can never go ends the following.
         let failed = said.0.is_some() && kept.errors_stay();
+        if failed {
+            let row = kept.error_row();
+            let row = row.map_or(String::new(), |row| format!(" at row {row}"));
+            let stopped = format!("stopped{row}: rows only come, so this error stays");
+            say(match view {
+                Some(view) => format!("{view}: {stopped}"),
+                None => stopped,
+            });
+        }
         if moved.ended || failed || (once && started && moved.caught_up) {
             break;
         }

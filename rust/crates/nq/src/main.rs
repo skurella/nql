@@ -282,6 +282,7 @@ fn execute(args: &Args, workspace: &Workspace, prepared: &Prepared, color: Paint
                 true => Failure {
                     code: 130,
                     message: String::new(),
+                    cause: None,
                 },
                 false => failure,
             }

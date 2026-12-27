@@ -149,7 +149,7 @@ the table is in [STREAMING_PLAN.md](STREAMING_PLAN.md#what-each-node-does).
 so any package that keeps a keyed list can hold it. State is written before the output, with the output in it (S13), which is what makes
 restarts exact without a two-phase commit.
 
-**10. What must the package API gain?** Three traits. `Log` opens at a position and gives commits; `Commits` waits for the next and is told what is
+**10. What must the package API gain?** Three traits, [written out in the plan](STREAMING_PLAN.md#5-the-package-api). `Log` opens at a position and gives commits; `Commits` waits for the next and is told what is
 stored; `Replica` keeps a value: takes a change and positions, both or neither. A source adds `feed()` to its `Reader`; a place adds `keep()`.
 Authors give rows (insert, update, delete), never trees. Six packages do it: files of lines, `changes`, `kafka`, `postgres`, `sqlite`, `clock`.
 
@@ -348,6 +348,8 @@ CPU time of one changed row, the median in µs:
 - **Kafka** over TLS and with Avro or a schema registry is untested; only a local broker was tried.
 - **A topic or file of changes grows without end.** Nothing rewrites it from a new whole value.
 - **Postgres** rejects a table keyed by a text over about 2.7 KB, its limit for an index.
+- **Account takeover keeps every login,** even with final rows: how far it looks back is worked out from other logins, and only a bound of the row itself
+  (`ts >= add(s.ts, "-10 minutes")`) is understood. `nq explain --follow` says so.
 - A plain `--follow` of a query that looks back in time (`rates` before a payment) keeps those rows for good; `--final` drops them.
 - Compressed CSV and JSON files are read once, not followed.
 - No columnar form on the wire.

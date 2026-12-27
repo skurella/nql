@@ -203,7 +203,8 @@ fn a_nested_value_is_json_and_an_error_value_is_refused() {
     let message = writer
         .write(vec![Value::Error("boom".into())])
         .unwrap_err()
-        .0;
+        .0
+        .to_string();
     assert_eq!(
         message,
         "cannot write an error value (boom) in column 'value' to CSV"

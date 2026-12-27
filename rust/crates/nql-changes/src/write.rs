@@ -9,7 +9,7 @@ use std::path::Path;
 
 use nql::change::{Change, Held, Key, Rows};
 use nql::package::prelude::*;
-use nql::package::Result;
+use nql::package::{Cause, Result};
 use nql::types::time::Timestamp;
 
 use crate::message::{
@@ -225,7 +225,8 @@ fn locked(path: &Path, name: &str) -> Result<File> {
             Err(TryLockError::WouldBlock) => {
                 return Err(PackageError::new(format!(
                     "{name}: another writer is writing this log"
-                )))
+                ))
+                .because(Cause::Refused))
             }
             Err(TryLockError::Error(e)) => return Err(fail(e)),
         }
@@ -483,9 +484,10 @@ impl LogReplica {
         let length = std::fs::metadata(path).map(|m| m.len()).ok();
         let same = same_file(file, path).unwrap_or(false);
         if length != Some(self.length) || !same {
-            return Err(PackageError::new(format!(
-                "{name}: another writer has changed the log"
-            )));
+            return Err(
+                PackageError::new(format!("{name}: another writer has changed the log"))
+                    .because(Cause::Refused),
+            );
         }
         Ok(())
     }

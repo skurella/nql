@@ -63,7 +63,8 @@ impl Line {
     pub fn parse(text: &[u8], name: &str, number: u64) -> Result<Line> {
         let fail = |what: &str| PackageError::new(format!("{name}:{number}: {what}"));
         let text = std::str::from_utf8(text).map_err(|_| fail("is not UTF-8"))?;
-        let Raw::Object(entries) = raw::parse(text, name, number).map_err(PackageError)? else {
+        let Raw::Object(entries) = raw::parse(text, name, number).map_err(PackageError::new)?
+        else {
             return Err(fail("not a line of a log of changes"));
         };
         let (mut header, mut stream, mut ty, mut n) = (false, None, None, None);

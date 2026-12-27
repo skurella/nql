@@ -24,7 +24,7 @@ const CHANGES: usize = 10_000;
 const IDLE_BYTES: u64 = 16 << 20;
 
 fn failed(error: postgres::Error) -> PackageError {
-    PackageError(message(error)).while_("reading the changes")
+    PackageError::new(message(error)).while_("reading the changes")
 }
 
 /// The reading of a slot.
@@ -199,7 +199,7 @@ impl Stream {
                     .find(|t| (&t.schema, &t.name) == (&r.schema, &r.name))
             });
             return match again {
-                Some(table) => Err(PackageError(format!(
+                Some(table) => Err(PackageError::new(format!(
                     "the schema of table {} changed: it was dropped and made again",
                     table.full_name()
                 ))),

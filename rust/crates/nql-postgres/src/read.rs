@@ -35,15 +35,15 @@ pub fn open(url: &str, schema: &str, following: Following, source: &str) -> Resu
              EXISTS (SELECT FROM pg_namespace WHERE nspname = $1)",
             &[&schema],
         )
-        .map_err(|e| PackageError(message(e)).while_(&doing))?;
+        .map_err(|e| PackageError::new(message(e)).while_(&doing))?;
     let name: String = found.get(0);
     if !found.get::<_, bool>(1) {
-        return Err(PackageError(format!(
+        return Err(PackageError::new(format!(
             "database '{name}' has no schema '{schema}'"
         )));
     }
     let tables =
-        tables(&mut client, schema).map_err(|e| PackageError(message(e)).while_(&doing))?;
+        tables(&mut client, schema).map_err(|e| PackageError::new(message(e)).while_(&doing))?;
     let log = PgLog {
         url: url.to_string(),
         tables: tables.clone(),
@@ -80,7 +80,7 @@ impl Postgres {
             };
             client
                 .batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
-                .map_err(|e| PackageError(message(e)))?;
+                .map_err(|e| PackageError::new(message(e)))?;
             let session = Session {
                 client: Some(client),
                 named: 0,
@@ -140,7 +140,7 @@ pub(crate) fn query(
     parameters: &[Parameter],
     width: usize,
 ) -> Result<Vec<Vec<Value>>> {
-    let error = |e| PackageError(message(e));
+    let error = |e| PackageError::new(message(e));
     let one: Vec<Option<String>> = parameters
         .iter()
         .map(|p| match p {

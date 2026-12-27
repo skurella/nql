@@ -24,7 +24,7 @@ impl Decoder {
         match found {
             Ok(Next::Row(value)) => Ok(value),
             Ok(_) => Err(format!("{name}: no value")),
-            Err(error) => Err(error.0),
+            Err(error) => Err(error.0.into()),
         }
     }
 }

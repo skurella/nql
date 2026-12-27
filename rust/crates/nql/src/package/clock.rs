@@ -52,7 +52,7 @@ impl Package for Clock {
         let options: ClockOptions = options.parse()?;
         if let Some(location) = &options.location {
             if location != "clock:" {
-                return Err(PackageError(format!(
+                return Err(PackageError::new(format!(
                     "the clock is at clock:, not at {location:?}"
                 )));
             }
@@ -70,7 +70,7 @@ impl Package for Clock {
 fn fixed(text: &str) -> Result<Timestamp> {
     match Timestamp::parse(text) {
         Some((at, Some(_))) => Ok(at),
-        _ => Err(PackageError(format!(
+        _ => Err(PackageError::new(format!(
             "at: {text:?} is no time with an offset, as 2026-01-01T00:00:00Z"
         ))),
     }
@@ -98,7 +98,7 @@ fn every(text: &str) -> Result<Duration> {
     };
     match millis {
         Some(millis) if millis > 0 => Ok(Duration::from_millis(millis)),
-        _ => Err(PackageError(format!(
+        _ => Err(PackageError::new(format!(
             "every: {text:?} is no length of time, as 1s or \"5 minutes\""
         ))),
     }

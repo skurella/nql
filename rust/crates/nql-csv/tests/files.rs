@@ -80,7 +80,7 @@ fn a_different_header_is_named() {
     let (_, rows) = open(files.to_str().unwrap(), bare()).unwrap();
     assert_eq!(rows.len(), 1);
     let none = format!("{}/*.csv", dir("nothing", &[]).display());
-    let message = open(&none, Options::new()).unwrap_err().0;
+    let message = open(&none, Options::new()).unwrap_err().0.to_string();
     assert_eq!(message, format!("{none}: no file matches"));
 }
 

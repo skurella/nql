@@ -72,7 +72,7 @@ impl Log for PgLog {
             ));
         }
         let mut client = crate::connect(&self.url)?;
-        let failed = |e| PackageError(message(e));
+        let failed = |e| PackageError::new(message(e));
         setup::check_wal_level(&mut client)?;
         client.batch_execute(text::SETTINGS).map_err(failed)?;
 
@@ -81,8 +81,8 @@ impl Log for PgLog {
             .iter()
             .map(|wanted| {
                 let table = self.tables.iter().find(|t| t.name == wanted.table);
-                let table =
-                    table.ok_or_else(|| PackageError(format!("no table '{}'", wanted.table)))?;
+                let table = table
+                    .ok_or_else(|| PackageError::new(format!("no table '{}'", wanted.table)))?;
                 table::describe(&mut client, table, wanted)
             })
             .collect::<Result<Vec<_>>>()?;
@@ -151,7 +151,7 @@ impl Log for PgLog {
                  AND database = current_database() ORDER BY slot_name",
                 &[],
             )
-            .map_err(|e| PackageError(message(e)))?;
+            .map_err(|e| PackageError::new(message(e)))?;
         Ok(found
             .into_iter()
             .map(|row| {
@@ -171,7 +171,7 @@ impl Log for PgLog {
                  0)::bigint",
                 &[&at],
             )
-            .map_err(|e| PackageError(message(e)))?
+            .map_err(|e| PackageError::new(message(e)))?
             .get(0);
         Ok(Some(format!("{bytes} bytes of the server's WAL")))
     }

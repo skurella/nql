@@ -13,6 +13,12 @@ By hand, against the branch that adds it (`s-time` at 77d9f2d), five of the six
 others gave their final rows; sessions could not be tried there (no `sessions`)
 and is expected to be refused.
 
+Since then: `final: true` gives all of them their final rows, sessions included,
+state survives restarts, and `sessions` has a rule of its own. A bound written as
+`ts >= add(o.ts, "-10 minutes")` lets rows be forgotten under `final: true`; the
+takeover query still keeps every login, since its lower bound, `since`, is worked
+out from other logins. The rest reads as it did then.
+
 ## Verdict
 
 | Problem | Query | What is missing |

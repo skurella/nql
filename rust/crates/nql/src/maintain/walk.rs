@@ -146,9 +146,10 @@ impl Walk<'_, '_> {
         self.remove(path);
         let value = self.insert(path);
         // A null or an error that stays is no change.
-        if absence(&value).is_some() {
-            let before = self.look.get(self.node, &way(path), When::Before);
-            if before == value {
+        if let Some(now) = absence(&value) {
+            // Asked without building what was there, which may not be had.
+            let before = self.look.absent(self.node, &way(path), When::Before);
+            if before == Some(now) {
                 return None;
             }
         }

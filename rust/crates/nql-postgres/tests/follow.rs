@@ -360,7 +360,7 @@ fn what_cannot_be_followed_says_so() {
         .unwrap();
     let error = loop {
         match follower.commits.next(Duration::from_secs(5)) {
-            Err(error) => break error.0,
+            Err(error) => break error.0.to_string(),
             Ok(commit) => assert!(commit.changes.is_empty(), "{commit:?}"),
         }
     };

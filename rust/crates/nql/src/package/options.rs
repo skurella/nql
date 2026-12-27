@@ -45,7 +45,7 @@ impl Options {
     /// that names the ones there are.
     pub fn parse<T: DeserializeOwned>(self) -> Result<T> {
         serde_json::from_value(Json::Object(self.0.into_iter().collect()))
-            .map_err(|error| PackageError(format!("options: {error}")))
+            .map_err(|error| PackageError::new(format!("options: {error}")))
     }
 }
 
@@ -86,9 +86,9 @@ pub fn expand_environment(text: &str) -> Result<String> {
     while let Some(start) = rest.find("${") {
         out.push_str(&rest[..start]);
         let after = &rest[start + 2..];
-        let end = after
-            .find('}')
-            .ok_or_else(|| PackageError(format!("'${{' without '}}' in {:?}", redact(text))))?;
+        let end = after.find('}').ok_or_else(|| {
+            PackageError::new(format!("'${{' without '}}' in {:?}", redact(text)))
+        })?;
         let (name, default) = match after[..end].split_once(":-") {
             Some((name, default)) => (name, Some(default)),
             None => (&after[..end], None),
@@ -97,7 +97,7 @@ pub fn expand_environment(text: &str) -> Result<String> {
             (Ok(value), _) => value,
             (Err(_), Some(default)) => default.to_string(),
             (Err(_), None) => {
-                return Err(PackageError(format!(
+                return Err(PackageError::new(format!(
                     "environment variable {name} is not set"
                 )))
             }

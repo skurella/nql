@@ -44,7 +44,7 @@ pub fn qualified(schema: &str, name: &str) -> String {
 }
 
 fn failed(error: postgres::Error) -> PackageError {
-    PackageError(message(error))
+    PackageError::new(message(error))
 }
 
 /// The table `table` as the server has it now, which fails where it cannot be
@@ -56,7 +56,7 @@ pub fn describe(client: &mut Client, table: &nql_sql::Table, wanted: &Wanted) ->
         .unwrap_or_else(|| "public".to_string());
     let name = table.name.clone();
     let full = qualified(&schema, &name);
-    let fail = |what: &str| PackageError(format!("table {full} {what}"));
+    let fail = |what: &str| PackageError::new(format!("table {full} {what}"));
     let found = client
         .query_opt(
             "SELECT c.oid, c.relkind::text, c.relhassubclass, c.relreplident::text, \
@@ -182,7 +182,7 @@ impl Followed {
     /// was opened with.
     pub fn check(&self, relation: &Relation) -> Result<()> {
         let fail = |what: String| {
-            PackageError(format!(
+            PackageError::new(format!(
                 "the schema of table {} changed: {what}",
                 self.full_name()
             ))
@@ -264,7 +264,7 @@ impl Followed {
     }
 
     fn wrong(&self, place: usize, what: &str) -> PackageError {
-        PackageError(format!(
+        PackageError::new(format!(
             "table {}: column '{}' {what}",
             self.full_name(),
             self.columns[place].name

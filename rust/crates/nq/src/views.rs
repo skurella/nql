@@ -323,6 +323,7 @@ pub fn run(args: &Args) -> Result<()> {
         Some(code) => Err(Failure {
             code,
             message: String::new(),
+            cause: None,
         }),
         None => Ok(()),
     }

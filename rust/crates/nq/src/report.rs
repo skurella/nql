@@ -217,6 +217,7 @@ fn described(workspace: &Workspace, query: &str, error: Error, seen: &mut Vec<St
     Failure {
         code: Failure::code_of(&error),
         message,
+        cause: error.cause,
     }
 }
 

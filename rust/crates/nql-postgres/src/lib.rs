@@ -54,7 +54,7 @@ fn connect(url: &str) -> Result<postgres::Client> {
     })?;
     config.connect(postgres::NoTls).map_err(|error| {
         let place = place(&config);
-        PackageError(format!(
+        PackageError::new(format!(
             "connecting to Postgres {place}: {}",
             message(error)
         ))

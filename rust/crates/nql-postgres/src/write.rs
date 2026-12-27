@@ -53,7 +53,7 @@ struct Open {
 
 impl PostgresWriter {
     fn error(&self, error: impl std::fmt::Display) -> PackageError {
-        PackageError(format!(
+        PackageError::new(format!(
             "writing table '{}.{}': {error}",
             self.schema, self.table
         ))

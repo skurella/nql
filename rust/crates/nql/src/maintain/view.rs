@@ -17,6 +17,7 @@ use super::save::Told;
 use super::sources::{self, SourceChange, SourceId, SourceInfo, SourceState, Sources};
 use super::tables::{path_key, Size, When};
 use super::walk::{Touched, Walk};
+use super::why::id_text;
 use crate::change::{diff, Change, Entry, Held, Key, ListChange, Rows, Step};
 use crate::error::ExecutionError;
 use crate::exec::recurse::placeholders;
@@ -26,6 +27,7 @@ use crate::plan::catalog::SchemaCatalog;
 use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::ops::Operation;
 use crate::plan::slots::{post_order, slots};
+use crate::types::element::Kind;
 use crate::types::ty::{list_depth, strip};
 use crate::types::value::Value;
 
@@ -187,6 +189,8 @@ pub struct View {
     pub(super) reads: Reads,
     /// How rows that only come are taken without a walk, where they can be.
     bulk: Option<Bulk>,
+    /// Whether columns were given up, for an error: for good, and saved.
+    pub(super) walks: bool,
     /// Whether rows that come to the result are given as rows.
     as_rows: bool,
     /// Those of the step that is being made.
@@ -254,6 +258,15 @@ impl View {
             &by_row,
         )?;
         view.passes_errors = true;
+        // Rows of sessions that are given leave their group, whose key stays
+        // written as its first member had it.
+        if until.sessions.is_some() {
+            for &node in &view.order {
+                if let Some(rule) = view.rules.get_mut(node) {
+                    rule.pin_keys();
+                }
+            }
+        }
         Ok(Closing::new(view, until))
     }
 
@@ -389,6 +402,7 @@ impl View {
 
         Ok(View {
             bulk,
+            walks: false,
             as_rows: false,
             came: Vec::new(),
             from,
@@ -446,6 +460,13 @@ impl View {
         self.bulk = None;
     }
 
+    /// Walks from here on: there has been an error where rows are taken as
+    /// columns.
+    pub(super) fn give_up_columns(&mut self) {
+        self.bulk = None;
+        self.walks = true;
+    }
+
     /// Whether rows that come are taken without a walk.
     pub fn takes_columns(&self) -> bool {
         self.bulk.is_some()
@@ -467,6 +488,15 @@ impl View {
             )
         });
         !sorts && self.motions[self.root.index()].only_come()
+    }
+
+    /// The id of the row of a result that is a list whose error is given, as a
+    /// path of [`path`](View::path) names it.
+    pub fn error_row(&self) -> Option<String> {
+        if !matches!(self.plan.ty(self.root).kind, Kind::List(_)) {
+            return None;
+        }
+        self.errors.first_path()?.first().map(id_text)
     }
 
     /// Whether an error in the result would never go again.
@@ -602,7 +632,7 @@ impl View {
             }
             // An error value: walked from here on.
             Err(came) => {
-                self.bulk = None;
+                self.give_up_columns();
                 let rows = came.places.into_iter().zip(came.rows).collect();
                 let rows = SourceChange::Table(TableChange::Append { part: 0, rows });
                 let change = self.walk_step(vec![(source, rows)])?;
@@ -801,10 +831,21 @@ impl View {
                 walk.walk(&mut Vec::new(), &inputs, &outer, &Touched::default())
             };
         }
+        // Rows are taken as columns on top of no error.
+        let errored = self.bulk.as_ref().is_some_and(|bulk| {
+            let mut taken = bulk.taken().filter(|node| self.order.contains(node));
+            taken.any(|node| match first {
+                true => holds_error(&Change::Set(look.get(node, &[], When::After))),
+                false => made[node.index()].as_ref().is_some_and(holds_error),
+            })
+        });
         if let Some(error) = look.failure.borrow_mut().take() {
             return Err(error);
         }
         drop(look);
+        if errored {
+            self.give_up_columns();
+        }
         // The result's change is the caller's alone, so that it is freed when
         // they are done with it and not in the next step.
         let root = match self.options.every_node {
@@ -842,10 +883,18 @@ impl View {
         if let Some(change) = &change {
             self.errors.apply(change);
         }
+        // What a state is to add to the change that waits.
+        let kept = self.told.pending.noting && self.errors.first().is_some();
+        let added = change.clone().filter(|_| kept);
         let change = match (self.pending.take(), change) {
             (Some(before), Some(change)) => before.then(change),
             (before, change) => before.or(change),
         };
+        if self.errors.first().is_none() || change.is_none() {
+            self.told.pending.clear();
+        } else if let Some(added) = added {
+            self.told.pending.add(added);
+        }
         match self.errors.first() {
             Some(message) => {
                 self.pending = change;
@@ -881,4 +930,11 @@ impl View {
             }
         }
     }
+}
+
+/// Whether what `change` brings holds an error value.
+fn holds_error(change: &Change) -> bool {
+    let mut errors = Errors::default();
+    errors.apply(change);
+    errors.first().is_some()
 }
