@@ -290,7 +290,8 @@ on `rust-port` only: until the switch, nothing about the port goes to
   (such as the corpus export) land on `rust-port`.
 - **Sessions doing port work follow this branch's rules.** A session
   whose checkout is `main` reads `AGENTS.md` and `.claude/commands/`
-  on `origin/rust-port` before it briefs, reviews or merges port work,
+  on `origin/rust-port` before it briefs, reviews or merges port work
+  or adds a rule for it,
   and every brief for port work says so: `main`'s `/ship` would squash
   a catch-up.
 - **Port rules have their own rules PR, into `rust-port`.** It is the
@@ -402,18 +403,20 @@ orchestrator session:
 - **Rule changes go through the orchestrator.** If the owner gives a
   child a rule meant for an `AGENTS.md` file, the child does not edit
   any `AGENTS.md`. It sends the rule to the orchestrator in the
-  owner's words. The orchestrator adds it to the open rules PR. Only
+  owner's words. The orchestrator adds it to the open rules PR of the
+  branch it applies to. Only
   rules go through the orchestrator: a PR that makes a fact in a rules
   file false (a path, a module name, the architecture) fixes that file
   itself.
 - **Orchestrators share one rules PR.** There may be several
-  orchestrators (language, web, …), but at most one open PR changes the
-  rules in the rules files (`AGENTS.md`, `web/AGENTS.md`,
+  orchestrators (language, web, …), but at most one open PR per
+  long-lived branch (`main`, and `rust-port`: see "The Rust port")
+  changes the rules in the rules files (`AGENTS.md`, `web/AGENTS.md`,
   `.claude/commands/`, `.agents/skills/`). Before opening one, look for an open rules PR from
   any orchestrator and push to it instead; only orchestrators push to
   it. Fetch it before each change, add commits on top, and push
-  without force, merging `origin/main` rather than rebasing, so no
-  orchestrator overwrites another's commits.
+  without force, merging its base branch in rather than rebasing, so
+  no orchestrator overwrites another's commits.
 - **A finishing child hands over.** When a child's work is done, it
   sends the orchestrator, in one message: everything it found but did
   not do, each item with enough context to brief a new session; and
