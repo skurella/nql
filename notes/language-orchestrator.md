@@ -10,7 +10,7 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 - Other orchestrators: web (session_01K7W2LYmQ4y7JdoJzxV98CZ), Rust port (session_01K7W2LZjAtXJefNyVxubmiK).
 
 - generic signatures (session_01K7W2LYRTWAw4Mqrdh197F4), child of the type catalog session: count(list(T)) -> int, single(list(T)) -> T, one declaration per aggregate. Overlaps sort's declarations (told sort) and "one equality and one order".
-- explicit casts (session_01K7W2Lb2NmdzxS6xxNX25BM), child of the type catalog session: settles `::?` etc. with the owner, then implements. Struct cast targets wait on struct(…), which waits on generic signatures. Told about the list literal follow-ups. Merged: #193 cast syntax, #195 `!` is a cast (f8594436; AssertPresentNode is gone), #194 cast node depth (3bd59640). #204 one rule for nulls and errors in casts (c63b4f1a). #192 "Explicit casts" (e9b2b33e). Open: #205 "Casts from float to int, and from int and bool to text" (the last one; holds the tour step). Overlaps web #203 guided tour: whichever lands second adapts; web told.
+- explicit casts (session_01K7W2Lb2NmdzxS6xxNX25BM), child of the type catalog session: DONE 2026-12-27, all merged (#193, #195, #194, #204, #192, #205 = 7e35b98f). The type catalog session asks the owner before archiving it. Web #203 must carry over the "Casts" tour step.
 
 ## Under discussion with the owner
 - Nested lists (2026-12-27): owner leans to keeping them, because valid JSON has them ("we should probably keep support for them"). Expects list gotchas to trip new users, agents included.
@@ -31,7 +31,6 @@ Optional values and `dynamic` come first: NQL must feel good with semi-structure
 
 ## Remind the owner
 - Second pass over the direction docs, after a few more PRs merge (owner deferred, 2026-12-18): there, decide whether implementation pages may link to direction pages (docs/implementation/alignments.md links the alignment identity page), and whether check_docs.py rejects language->directions links.
-- Unblocked by #192, not raised with the owner yet: `[]::list(int)` giving `[]` (still "has no element type").
 - List literal follow-up 1, `[1, 2.5]` giving `[1.0, 2.5]`: the owner hasn't said who does it. I recommended the type catalog session.
 
 ## Leftover work, no session
@@ -56,11 +55,20 @@ Optional values and `dynamic` come first: NQL must feel good with semi-structure
 - Test restructure backlog (#141): sort ERROR_QUERIES into families; standalone query tests into families; own-catalog tests into families; fold the overlap of test_parser and test_type_spans; rename test_annotator to mirror builder.py.
 - Docs out of date since #172 (reported by the Rust port, confirmed on 421bec8): invariants.md item 3 and execution.md "Values are row-major" say the scalar kernels walk their operands' lists; the `ScalarOp` docstring says an implementation takes one element and the executor applies it pointwise. Fix with the second docs pass or the next PR that touches the executor.
 - Struct type notation. Owner (2026-12-27, via semi-structured): "We'll never have this syntax: either `list(struct(id: int))` or possibly also handle `list({id: int})`, but not `struct{...}`." #138's page is done; the type catalog session was told about its direction page. No session: the language pages (data-model, structs, optional-values, aggregates, field-access, error-propagation), and the type display (result and hover types print `struct{...}`; changing it regenerates snapshots and is a display change the owner confirms). Open: whether the internal `struct{...} @ (A,)` notation in docs/implementation changes too. Do after #192 and #203 land, to avoid snapshot conflicts.
+- From explicit casts (each checked by it on main, 2026-12-27):
+  - Conversions from `text`, and from `float` or `timestamp` to `text`: blocked on the owner: which spellings are accepted ("inf", "1e3", "+5", "007", "1_000", "True"), "Exact text forms" in the casts direction page.
+  - `[]::list(int)` as a typed empty list: decided by the owner, not designed (the builder visits the operand before it knows the target).
+  - `[1, 2.5]` as `list(float)`: decided, independent of casts.
+  - Error wordings not settled with the owner: "'int' is not optional, but found null", "cannot cast 0.5 to int", "no conversion from X to Y" (prints a table's whole struct type).
+  - A cast's target may read neither data nor its row; relaxing it naively is unsound. Only if someone hits it.
+  - Implicit cast over 1,000 lists of 1,000 ints: 0.75s to 1.6s; the owner accepted the last step.
+  - Minor docs: group.md "there are no scalar functions yet"; scope.md doesn't mention `Scope.context_inputs`.
 
 ## Branches the owner deletes by hand
-rules-plans-in-git, explicit-casts, cast-syntax, bang-is-a-cast, cast-node-depth, single, aggregate-signature, type-walk, type-walk-single, type-helpers, nested-list-types, list-literal, split-types-module, projection-holds-one-value, projection-holds-one-value-notes (holds the decisions log); row-access* only on the owner's word.
+rules-plans-in-git, explicit-casts, cast-conversions, one-cast-rule, explicit-casts-old-prototype, cast-syntax, bang-is-a-cast, cast-node-depth, single, aggregate-signature, type-walk, type-walk-single, type-helpers, nested-list-types, list-literal, split-types-module, projection-holds-one-value, projection-holds-one-value-notes (holds the decisions log); row-access* only on the owner's word.
 
 ## Rule ideas the owner hasn't answered
+- From explicit casts: (a) before implementing, a reviewer judges only the design: what each abstraction is, its name, package and dependencies, and what in it is specific to this feature. Owner: "I honestly don't understand how it passed any high-level review". (b) Push the PR the owner is waiting for before restacking the ones above. Owner: "Did you push #204? Or are you blocking on non-blocking work?" (c) Split out a separable refactor before asking for review. (d) When a special case moves onto a shared path, test it with nulls and error values inside the value. (e) Site: owner: "This isn't worth mentioning as future work, too minor"; "Let's not list all individual conversions".
 - From #188: re-read the owner's pending review right before merging, not only when the owner points at it.
 - From optional (#135): screenshots of a PR are the views web/AGENTS.md lists as affected, before from origin/main and after from the branch (others only on top); a second worktree with hard-linked node_modules (`cp -al`) runs `next dev`; GitHub won't reopen a closed PR whose branch was force-pushed after closing (push old head back, reopen, force-push).
 - From #185: on an empty HTTP 500 from the merge call, check the PR is still unmerged and retry after a few minutes (auto-merge refuses a full description body, 413); /ship passes the squash body from the description file, never from the PR; web/AGENTS.md screenshot rule: a worktree with its own `npm ci` can run `next dev` on another port (symlinked node_modules fails).
