@@ -339,7 +339,7 @@ CPU time of one changed row, the median in µs:
 - **Reviews** went on in rounds, each by a fresh reader who had to show every finding with a run. They are kept in
   [streaming-research/](streaming-research/) (`review-*.md`, `engine-review.md`). They found what the tests did not: the engine was right for one kind of source
   at a time and wrong where kinds met; restarts were right after `kill -9` and lost rows after Ctrl-C; and final rows accepted queries they could not give
-  rightly. Each finding is now a test.
+  rightly. Nearly every finding is now a test.
 
 ## Bugs found in existing code
 
@@ -367,6 +367,7 @@ CPU time of one changed row, the median in µs:
 - A plain `--follow` of a query that looks back in time (`rates` before a payment) keeps those rows for good; `--final` drops them.
 - Compressed CSV and JSON files are read once, not followed.
 - No columnar form on the wire.
+- **The `late:` file** can get a row twice where a Kafka topic has dropped old records and its reader starts over.
 
 ## Before building this for real
 
