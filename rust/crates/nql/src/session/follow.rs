@@ -330,7 +330,7 @@ impl Prepared {
     /// rows are in the order they became final. Refused, before anything is
     /// read, where no row ever would be.
     pub fn follow_final(&self, run: Run) -> Result<Following, Error> {
-        let engine = self.engine(false, true)?;
+        let engine = self.engine(true)?;
         self.follow_view(engine, run, None, true, None, false)
     }
 
@@ -349,9 +349,9 @@ impl Prepared {
     }
 
     /// What keeps the result current: with `final_rows`, what gives each row
-    /// once, and otherwise the view, holding the `whole` value where asked.
-    pub(super) fn engine(&self, whole: bool, final_rows: bool) -> Result<Engine, Error> {
-        let view = self.view(whole && !final_rows)?;
+    /// once, and otherwise the view.
+    pub(super) fn engine(&self, final_rows: bool) -> Result<Engine, Error> {
+        let view = self.view(false)?;
         if !final_rows {
             return Ok(Engine::Current(Box::new(view), false));
         }

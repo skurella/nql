@@ -43,6 +43,18 @@ fn entry(node: impl Into<String>, key: &Key, value: Option<Vec<u8>>) -> Entry {
     }
 }
 
+/// A row of a list as it is saved: its id, its place and its value.
+pub(super) fn decode_row(key: Key, value: &[u8]) -> Option<(Key, Key, Held)> {
+    let (place, held) = decode(value, |r| {
+        let place = match r.number()? {
+            0 => None,
+            _ => Some(r.key()?),
+        };
+        Some((place, r.held()?))
+    })?;
+    Some((key.clone(), place.unwrap_or(key), held))
+}
+
 /// What a source held when it was last saved, and what has changed since.
 pub(super) struct Noted {
     told: Held,
@@ -54,7 +66,7 @@ pub(super) struct Noted {
 }
 
 impl Noted {
-    fn new(told: Held, all: bool) -> Noted {
+    pub fn new(told: Held, all: bool) -> Noted {
         let whole = !all && !matches!(told, Held::List(_));
         Noted {
             told,
@@ -74,7 +86,7 @@ impl Noted {
         }
     }
 
-    fn changes(&mut self, node: &str, now: &Held, out: &mut Vec<Entry>) {
+    pub fn changes(&mut self, node: &str, now: &Held, out: &mut Vec<Entry>) {
         let row = |rows: &Rows, id: &Key| {
             let value = rows.get(id)?;
             let place = rows.place(id).filter(|place| place != id);
@@ -136,7 +148,7 @@ pub(super) struct Told {
 
 /// The format of what a state holds: raised with any change of what a rule
 /// keeps, or of how it is written. A state of another is refused.
-pub const FORMAT: u64 = 0x6e71_0003;
+pub const FORMAT: u64 = 0x6e71_0004;
 
 fn unfit(what: impl std::fmt::Display) -> ExecutionError {
     ExecutionError(format!("the state does not fit the view: {what}"))
@@ -236,15 +248,7 @@ impl View {
                     let held = decode(&value, bytes::Reader::held).ok_or_else(bad)?;
                     wholes.insert(index, held);
                 } else {
-                    let (place, held) = decode(&value, |r| {
-                        let place = match r.number()? {
-                            0 => None,
-                            _ => Some(r.key()?),
-                        };
-                        Some((place, r.held()?))
-                    })
-                    .ok_or_else(bad)?;
-                    found.push((key.clone(), place.unwrap_or(key), held));
+                    found.push(decode_row(key, &value).ok_or_else(bad)?);
                 }
             } else if node == "result.walks" {
                 walks = true;

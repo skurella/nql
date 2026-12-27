@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::kept::{Meta, MEMORY, VIEW};
 use super::{session_error, Error, Prepared};
-use crate::maintain::{saved_error, Stored, View};
+use crate::maintain::{saved_error, Stored, View, RESULT};
 use crate::package::{set_aside_up_to, Counts, Log, Wanted};
 use crate::plan::node::NodeId;
 use crate::syntax::span::Span;
@@ -156,6 +156,9 @@ impl Prepared {
                 let span = self.as_built_spans.get(number as usize);
                 return (format!("{what}: {table}"), span.copied().flatten());
             }
+        }
+        if node.starts_with(RESULT) {
+            return ("rows of the result".to_string(), None);
         }
         let index = node.strip_prefix('s').unwrap_or_default();
         let index = index.strip_suffix(".whole").unwrap_or(index);

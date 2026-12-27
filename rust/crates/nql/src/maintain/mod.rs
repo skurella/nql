@@ -24,6 +24,7 @@ mod finality;
 mod lookup;
 mod motion;
 mod pending;
+mod result;
 mod rows;
 mod rules;
 mod save;
@@ -41,6 +42,7 @@ pub use explain::{Explained, Gives, Growth, Holds};
 #[cfg(feature = "std")]
 pub use finality::{Finality, Matched, Never, Sessions, Span as Window, Until};
 pub use motion::{Inside, ListMotion, Motion};
+pub use result::{Result as SavedResult, RESULT};
 pub use rows::fields_id;
 pub use save::{saved_error, Entry, Stored, FORMAT};
 pub use sources::{SourceChange, SourceId, SourceInfo};

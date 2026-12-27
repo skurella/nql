@@ -23,7 +23,7 @@ use super::identity::{difference, identity, Identity};
 use super::{session_error, start_over, Error, Prepared};
 use crate::change::bytes::{decode, encode, Reader, Writer};
 use crate::change::{Change, Entry, Held, Key};
-use crate::maintain::{self, FORMAT};
+use crate::maintain::{self, SavedResult, FORMAT, RESULT};
 use crate::package::{Positions, Replica, Run, Shape, StateStore, Written};
 use crate::types::element::Kind;
 use crate::types::time::Timestamp;
@@ -243,6 +243,9 @@ struct Saved {
     /// Where the place was when this began, which is where it is before the
     /// first change this state gives it.
     found_at: Option<Positions>,
+    /// The result, saved beside the view for a place that is written anew from
+    /// it after a restart.
+    result: Option<SavedResult>,
 }
 
 /// A followed query kept in a place.
@@ -301,7 +304,7 @@ impl Prepared {
                  as a file of lines",
             ));
         }
-        let mut view = self.engine(state.is_some() && !positioned, final_rows)?;
+        let mut view = self.engine(final_rows)?;
         let keeps = state.is_some();
         let reader = reader.as_deref().map(|reader| (reader, keeps));
         let Some(mut store) = state else {
@@ -369,8 +372,13 @@ impl Prepared {
             }
         };
         let mut remembered: HashMap<String, Vec<(Value, Value)>> = HashMap::new();
+        let mut result = SavedResult::default();
         if meta.is_some() {
             let mut of_view = Vec::new();
+            let (saved, entries): (Vec<_>, Vec<_>) =
+                entries.into_iter().partition(|e| e.0.starts_with(RESULT));
+            let damaged = || start_over("the state is damaged: a row of the result");
+            result = SavedResult::load(saved).ok_or_else(damaged)?;
             for (node, key, value) in entries {
                 let Some(log) = node.strip_prefix(MEMORY) else {
                     of_view.push((node, key, value));
@@ -438,6 +446,7 @@ impl Prepared {
                 committed: Instant::now(),
                 behind: false,
                 found_at: at,
+                result: (!positioned).then_some(result),
             }),
             buffered: None,
             good: meta_positions,
@@ -489,6 +498,10 @@ impl Kept {
         }
         let due = saved.behind && (moved.ended || saved.committed.elapsed() >= saved.every);
         if let Some(change) = &moved.change {
+            if let Some(result) = &mut saved.result {
+                let lost = |e| session_error(format!("the result: {e}"));
+                result.apply(change).map_err(lost)?;
+            }
             self.buffered = match self.buffered.take() {
                 Some(earlier) => earlier.then(change.clone()),
                 None => Some(change.clone()),
@@ -544,7 +557,8 @@ impl Kept {
         // which sets the whole.
         let anew = !self.positioned && !self.ready && !failing;
         if anew {
-            change = Some(Change::Set(view.value()));
+            let result = saved.result.as_ref().and_then(SavedResult::value);
+            change = result.map(|value| Change::Set(value.clone()));
         }
         // While the result is an error such a place gets nothing: what was
         // gathered is a change of a value it has not been given.
@@ -585,6 +599,9 @@ impl Kept {
         meta.written = Some(now());
 
         let mut entries = view.changes();
+        if let Some(result) = &mut saved.result {
+            entries.extend(result.changes());
+        }
         // What the logs gave to be kept, the last of each key.
         let remembered = self.following.take_remembered().into_iter();
         let remembered: BTreeMap<(String, Vec<u8>), Option<Vec<u8>>> = remembered
