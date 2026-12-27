@@ -334,6 +334,7 @@ CPU time of one changed row, the median in µs:
 - **Sources:** a million Kafka records counted in 2.9 s; 143,000 to 322,000 changes a second from the Postgres log.
 - **Saved state:** a million entries are 166 MB in SQLite and load in 4.4 s; a commit of 1,000 takes 67 ms.
 - **Single runs gained** from the rewrites that following needed: a filter by equality over a repeated list went from 7.6 s to 11 ms, a share of a total from 3.1 s to 5.8 ms.
+  A join of two logs of 20,000 rows by 3 keys and a stretch of time went from over 8 GB to 0.1 s and 31 MB: the bounds in time are searched, not filtered.
 
 ## How it was checked
 
@@ -363,6 +364,7 @@ CPU time of one changed row, the median in µs:
 
 - **The first run over a table or a join goes row by row,** not through columns: only rows that come and need not be kept do.
 - **A value that every row uses,** such as a total, is applied row by row when it changes. It should be one column operation.
+- **A join with a bound on one side only,** followed, walks every row of that side when a row comes late; and a predicate that is no bound still builds each row's whole list in the first step.
 - **`recurse`**, `join` and functions without a rule are computed again whole for each touched row. Right, and as slow as a single run.
 - **Final rows** are given by the whole row: a nested `group` or `sort` inside a row that is still open waits with it.
 - **Kafka** over TLS and with Avro or a schema registry is untested; only a local broker was tried.
