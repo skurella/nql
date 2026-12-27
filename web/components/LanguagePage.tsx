@@ -101,13 +101,6 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Casts">
-                <p className="prose">
-                  <code>x::T</code> converts from <code>text</code>, and from <code>float</code> to{" "}
-                  <code>text</code>, and takes struct targets.
-                </p>
-              </FeatureBlock>
-
             </div>
           </div>
         </section>
