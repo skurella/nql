@@ -343,3 +343,7 @@ field inside a struct is asked then.
   first progress and when fully done; no status replies for notifications,
   subagents or background tasks. Decisions still go to the owner. Pending
   owner question: desc inside a struct value, option 1 vs option 2.
+- Rules PR #177 merged (ca9b04b): re-read AGENTS.md from main at the next
+  rebase. Language pages never refer to docs/directions/ (check the pages
+  the rebuilt commits edit). Update playground snapshots with a recent
+  Node 22 (22.24 works; 22.12 fails 45 snapshot tests).
