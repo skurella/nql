@@ -280,21 +280,32 @@ These apply to every agent that prepares a PR:
 ## The Rust port
 
 Rust is built on the long-lived branch `rust-port`, which reaches
-`main` through one merge pull request; its plan is
-`docs/directions/2026-12-09-rust-port.md`. These rules live on
-`rust-port` only: nothing about the port goes to `main`.
+`main` through one merge pull request, at the switch. These rules live
+on `rust-port` only: until the switch, nothing about the port goes to
+`main`, not even its rules.
 
 - **Only Rust-port work and catch-ups merge into `rust-port`.**
-  Python, docs and web changes land on `main` first and reach
-  `rust-port` through a catch-up.
+  Python, docs and web changes that are not about the port land on
+  `main` first and reach `rust-port` through a catch-up; those that are
+  (such as the corpus export) land on `rust-port`.
+- **Sessions doing port work follow this branch's rules.** A session
+  whose checkout is `main` reads `AGENTS.md` and `.claude/commands/`
+  on `origin/rust-port` before it briefs, reviews or merges port work,
+  and every brief for port work says so: `main`'s `/ship` would squash
+  a catch-up.
+- **Port rules have their own rules PR, into `rust-port`.** It is the
+  one open rules PR for this branch, shared like the one for `main`,
+  but it merges `origin/rust-port` in rather than `origin/main`. The
+  rules PR for `main` never carries port rules.
 - **For a PR into `rust-port`, read `origin/rust-port` wherever this
-  file names `origin/main` as a PR's base:** the fresh branch, keeping
-  it current, reviewing the diff, stacked PRs and the orchestrator's
-  check that a merge landed. Such a PR is squash-merged, like one into
+  file names `origin/main` as a PR's base or as what to compare
+  against:** for example the fresh branch, keeping it current,
+  reviewing the diff, stacked PRs, before/after comparisons and the
+  orchestrator's check that a merge landed. Such a PR is squash-merged, like one into
   `main`. A catch-up is the exception, below.
 - **A catch-up brings `main` in with a merge commit.** On a branch
-  made from `origin/rust-port`, it merges the `main` commit of one
-  Python PR, or of a few small ones, past what `rust-port` holds. In
+  made from `origin/rust-port`, it merges `main` up to the commit of
+  one PR, or of a few small ones, past what `rust-port` holds. In
   later commits on the same branch it ports to Rust what they change
   in a part Rust already implements (syntax, types, plans, results,
   tooling, the playground), and updates the plan's direction page
