@@ -14,6 +14,9 @@ npm run deploy       # full build + wrangler deploy (requires CLOUDFLARE_API_TOK
 npm run test:smoke   # cf-build, then Playwright against wrangler dev (as CI does)
 ```
 
+Use a recent Node 22: 22.24 works, while 22.12 fails 45 snapshot tests and cannot stage
+the assets.
+
 The smoke test (`smoke/`, `playwright.config.ts`) serves the built worker with a fresh
 local D1 and test-only settings passed as `--var` flags; it needs no `.dev.vars`. First
 time locally: `npx playwright install chromium`. Every smoke test fails on a failed request
