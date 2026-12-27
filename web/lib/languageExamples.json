@@ -48,7 +48,7 @@
     {
       "name": "Casts",
       "examples": [
-        { "query": "flatten(customers.orders.items).{name, price: price::text}", "comment": "planned: float to text, and from text such as \"12\"::int" }
+        { "query": "flatten(customers.orders.items).{name, price::text}", "comment": "planned: float to text, and from text such as \"12\"::int" }
       ]
     }
   ]

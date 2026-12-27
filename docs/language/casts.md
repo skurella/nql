@@ -12,7 +12,7 @@ a value that cannot be converted gives null instead of an error. The
 examples use the casts catalog:
 
 ```
-rows: list(struct{name: text, mark: int, weight: float, bonus: int?, code: text})
+rows: list(struct(name: text, mark: int, weight: float, bonus: int?, code: text))
 rows = [{name: "Ann", mark: 7, weight: 0.5, bonus: 2,    code: "12"},
         {name: "Bob", mark: 8, weight: 1.5, bonus: null, code: "x"}]
 big: int            = 9007199254740993
