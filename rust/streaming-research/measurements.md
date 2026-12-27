@@ -1,8 +1,9 @@
 # Does the work per change grow with the change, or with the data?
 
-Mostly with the change. Three kinds of query do not: those where every row of
-the result changes, those on a node with no rule of its own, and the one step
-right after the first, which can cost in proportion to the data once.
+Mostly with the change. Two kinds of query do not: those where every row of the
+result changes, and those on a node with no rule of its own. The first few
+changes after the first step can also be slow, which is mostly glibc's
+allocator.
 
 `cargo run --release -p nql --example maintain_growth [-- case...]` gives the
 tables below.
@@ -17,7 +18,8 @@ about 1.5x, and in one case 3x. Read differences smaller than that as noise.
 where 2 s of CPU is spent sooner, at least 5). The same with 100 changed rows,
 up to 5 times. Freeing the change the step gives back is not timed. Keyed tables
 are in memory (`package::testing::Tables`) and report row changes; a log is
-given to the view as a follow gives it: no rows, then appends.
+given to the view as a follow gives it: no rows, then appends. The rows for
+`sessions` were measured later, after `sessions` got a rule of its own.
 
 ## Time of one change (µs of CPU, median / worst)
 
@@ -39,13 +41,16 @@ given to the view as a follow gives it: no rows, then appends.
 | per-minute window, log: event appended | 20.5 / 109 | 21.0 / 121 | 23.4 / 107 | 26.2 / 96.8 |
 | join of two logs: payment appended | 32.5 / 113 | 42.6 / 137 | 53.9 / 168 | 70.4 / 113774 |
 | join of two logs: order appended | 20.1 / 92.4 | 22.8 / 113 | 28.8 / 99.7 | 35.0 / 104 |
-| sessions, log: event appended | 1376 / 1716 | 12069 / 13124 | 164698 / 179706 | 1763804 / 1802236 |
+| sessions, log: event appended | 22.4 / 108 | 26.7 / 118 | 28.1 / 86.9 | 29.0 / 135 |
+| sessions per user, log: event appended | 181 / 362 | 179 / 353 | 136 / 411 | 221 / 2650 |
 
 "Join of two logs" is `orders.{id, paid: sum(payments[order_id = id].amount)}`;
 "join() of a group's texts" is
 `group(orders, by: {k}).{k, names: join(value.name, ",")}`, 100 groups. In
 "one big document" one customer has all the orders, so at 10k it is one
-customer with 10k of them.
+customer with 10k of them. "Sessions, log" is
+`sessions(events, at: ts, gap: "30 seconds").{start, n: count(value)}`, and
+"sessions per user" the same per user of 1000 under `group`, flattened.
 
 ### 100 changed rows in one step (µs)
 
@@ -67,7 +72,8 @@ customer with 10k of them.
 | per-minute window, log: event appended | 165 | 148 | 156 | 186 |
 | join of two logs: payment appended | 2576 | 3824 | 5526 | 7629 |
 | join of two logs: order appended | 1218 | 1417 | 1625 | 2047 |
-| sessions, log: event appended | 2193 | 12999 | 164831 | 1770843 |
+| sessions, log: event appended | 713 | 630 | 759 | 802 |
+| sessions per user, log: event appended | 9017 | 10522 | 9070 | 15950 |
 
 ## Where the claim does not hold
 
@@ -76,21 +82,24 @@ customer with 10k of them.
 | query | 1k | 1M | against a single run at 1M | why |
 |---|---|---|---|---|
 | `total / sum(orders.total)` | 3.8 ms | 8.7 s | 8x slower | Every row really changes, so the result is as large as the data. But the changed sum is applied row by row: each row looks up its values through a hashed memo, is noted in an ordered set and gets an entry of a change tree. A single run does the division as one column. |
-| `sessions(...)` | 1.4 ms | 1.8 s | 5x slower | No rule of its own: it runs the function on the whole list again, turns the list into values and the result back into a tree, and compares. |
 | `join(value.name, ",")` per group | 60 µs | 81 ms | 0.05x | The same default rule, once per group: a change costs its group, here n/100 rows. 100 changed rows touch about 100 groups and cost 7.7 s, 4x a single run. |
 
-In a callgrind profile at 10k rows the default rule is about 80% of a
-`sessions` step (nearly half of the whole step is giving the new result the ids
-of the old), and the row-by-row recompute is most of a share-of-total step.
-Neither is a small fix. A share of a total wants the walk to take a column of
-rows when one broadcast value changes; `sessions` and `join` want rules.
+In a callgrind profile at 10k rows the row-by-row recompute is most of a
+share-of-total step. That is no small fix: it wants the walk to take a column of
+rows when one broadcast value changes. `join` wants a rule.
 
-**Once, after the first step.** A list that came as a whole is held as an array
-until its first change turns it into a tree (`change::Rows`), which I take to
-be most of this; I did not profile each case. At 1M rows the first change cost
-186 ms for a payment (join of two logs), 23 ms for an inserted order (nested),
-6 ms for the per-minute window, 3 ms for a renamed customer and 2 ms with n/10
-groups. Every later change is as in the table above.
+`sessions` was in this table with 1.8 s a change at 1M (5x a single run). Its
+rule keeps the elements in order of time and each session's ends, and an element
+that comes or goes reads only what is next to it: now 29 µs.
+
+**Once, after the first step.** The first change can cost in proportion to the
+data: at 1M rows 186 ms for a payment (join of two logs), 23 ms for an inserted
+order (nested), 6 ms for the per-minute window. Most of this is not the engine's
+work: under jemalloc (`LD_PRELOAD`) the same three take 0.19, 0.27 and 0.2 ms.
+The first step frees millions of small values, and glibc sorts its free lists
+during the allocations that follow. What stays under jemalloc: 2 ms for a
+renamed customer and 1 ms for a moved order, probably lists that are held as an
+array until their first change turns them into a tree (`change::Rows`).
 
 | case | 1k | 10k | 100k | 1M |
 |---|---|---|---|---|
@@ -110,18 +119,23 @@ groups. Every later change is as in the table above.
 | per-minute window, log: event appended | 233 | 108 | 515 | 6435 |
 | join of two logs: payment appended | 138 | 958 | 25783 | 185925 |
 | join of two logs: order appended | 137 | 489 | 902 | 1192 |
-| sessions, log: event appended | 1231 | 12331 | 158770 | 1647334 |
+| sessions, log: event appended | 65.1 | 134 | 163 | 268 |
+| sessions per user, log: event appended | 291 | 302 | 309 | 600 |
 
-(For `share of total`, `sessions` and `join()` these are just their usual cost.)
+(For `share of total` and `join()` these are just their usual cost. The table is
+under glibc.)
 
 **Grows, but far less than the data.** Over 1000x the rows: `distinct` 18 to
 38 µs, an order moved between customers 116 to 195 µs, a payment appended 33 to
 70 µs, 100 groups 52 to 71 µs. That is what deeper trees and colder caches give.
 A step of 100 rows grows by up to 4x (an order moved: 6 ms to 25 ms).
 
-**Outliers.** The worst of the ~200 payments appended at 1M took 114 ms, against
-a median of 70 µs; earlier runs gave 49 to 171 ms. The order appends in the
-same view show nothing like it. I have not found the cause.
+**Outliers.** The worst of the ~200 payments appended at 1M took 49 to 171 ms
+across runs, against a median of 70 µs. It is the same allocator work: the slow
+steps are the second to fourth after the first, all in user time with no page
+faults, and under jemalloc no step of the run takes over 1 ms (worst 0.16 ms,
+against glibc's 114 ms). Making `nq` use jemalloc would be a new dependency; it
+is not done.
 
 ## First step against a single run (ms of CPU)
 
@@ -140,10 +154,11 @@ same view show nothing like it. I have not found the cause.
 | share of total | 2.39 / 0.88 | 19 / 8.77 | 276 / 112 | 2734 / 1094 |
 | per-minute window, log | 1.32 / 0.79 | 12 / 7.52 | 166 / 94 | 1922 / 1006 |
 | join of two logs | 11 / 1.46 | 145 / 19 | 1770 / 301 | 18284 / 3749 |
-| sessions, log | 1.23 / 0.25 | 13 / 2.63 | 156 / 34 | 1523 / 361 |
+| sessions, log | 2.13 / 0.23 | 23 / 2.51 | 229 / 34 | 2430 / 333 |
+| sessions per user, log | 40 / 3.19 | 87 / 9.07 | 791 / 113 | 10462 / 916 |
 
 The single run is the executor with the rewrites a session makes. The first step
-takes 2x to 8x as long, and grows with the data as it does: besides the result
+takes 2x to 11x as long (the most for sessions per user), and grows with the data as it does: besides the result
 it builds what later changes look up, as persistent trees filled one row at a
 time. For the filtered log at 100k, about half of the first step's instructions
 are those inserts, though that query keeps nothing: the result itself is built that
@@ -167,7 +182,8 @@ what is measured here.)
 | share of total | 1001 / 0.1 | 10001 / 1.3 | 100001 / 13.4 | 1000001 / 134.9 |
 | per-minute window, log | 116 / 0.0 | 716 / 0.1 | 6716 / 1.3 | 66716 / 12.9 |
 | join of two logs | 8505 / 0.9 | 53505 / 5.7 | 503505 / 54.1 | 5003505 / 541.9 |
-| sessions, log | 1719 / 0.1 | 10775 / 0.7 | 101520 / 6.7 | 1010209 / 67.1 |
+| sessions, log | 3438 / 0.3 | 21618 / 1.7 | 203418 / 15.7 | 2021418 / 157.4 |
+| sessions per user, log | 8103 / 0.8 | 36505 / 3.0 | 324505 / 25.8 | 3204505 / 256.0 |
 
 Entries and bytes are the view's own count of its tables and kept source rows,
 not the process's memory. A kept row costs about 100 to 135 bytes per table it
@@ -175,21 +191,23 @@ is in. A filtered log keeps nothing. A per-minute window keeps its groups (the
 result is current, so no minute is ever finished). A join of two logs keeps
 both sides and what each row matched: 5M entries and 542 MB for two logs of
 1M rows each.
+`sessions` keeps each element's place in time beside the source's row, twice the
+entries the default rule kept (157 MB against 67 MB at 1M).
 
 ## What the numbers say
 
 For filters, projections, lookups between tables, groups, top-k, `max`,
-`distinct`, windows and equality joins, a change costs between 6 and 200 µs
+`distinct`, windows, sessions and equality joins, a change costs between 6 and 220 µs
 from 1k rows to 1M, against 0.3 to 4 s to run the query again at 1M. That holds
 also where the change is awkward: a row leaving the top ten, the maximum
 deleted, one field deep in a large document. It does not hold where the query
-has no rule (`sessions`, `join`), which then costs more than running again, nor
+has no rule (`join`), which then costs more than running again, nor
 where one change alters every row, where the output alone is as large as the
 data but we take 8x longer to make it than a single run does. The price is the
-first step (2x to 8x a single run) and memory in proportion to the data for
+first step (2x to 11x a single run) and memory in proportion to the data for
 every query but a filter or projection of a log. Next, by what these numbers
-show: a column path for a broadcast value that changes, rules for `sessions`
-and `join`, and filling the first step's trees in bulk.
+show: a column path for a broadcast value that changes, a rule for `join`, and
+filling the first step's trees in bulk.
 
 ## Found while measuring
 

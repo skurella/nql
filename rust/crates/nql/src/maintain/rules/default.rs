@@ -4,10 +4,9 @@
 //! list's ids.
 
 use super::{At, Look, Reads, Rule, SourceId, Updated, When};
-use crate::change::{Change, Held, Key, Rows};
+use crate::change::{Change, Held, Rows};
 use crate::maintain::motion::{per_row, Motion};
 use crate::plan::node::{NodeId, NodeKind, Plan};
-use crate::plan::ops::Operation;
 use crate::plan::slots::slots;
 use crate::types::cardinality::Alignment;
 use crate::types::element::Kind;
@@ -81,16 +80,6 @@ impl Default {
         if list_depth(element) > 0 || matches!(element.kind, Kind::Struct(_)) {
             let candidates: Vec<(&NqlType, &Held)> = types.iter().zip(inputs).collect();
             adopt(&mut result, element, &candidates);
-        }
-        // A session keeps its id as others come and go: its start.
-        if matches!(
-            look.plan.kind(self.node),
-            NodeKind::Apply {
-                operation: Operation::Sessions { .. },
-                ..
-            }
-        ) {
-            by_start(&mut result, levels);
         }
         result
     }
@@ -180,31 +169,6 @@ impl Rule for Default {
     fn update(&self, at: At, _changes: &[Option<&Change>], look: &Look) -> Updated {
         Updated::compared(self, at, look)
     }
-}
-
-/// Gives each list of sessions `levels` lists into `value` their starts as
-/// ids and places.
-fn by_start(value: &mut Held, levels: usize) {
-    let Held::List(rows) = value else {
-        return;
-    };
-    let found = rows.iter().map(|(id, place, item)| {
-        let mut item = item.clone();
-        match levels {
-            0 => {
-                let Held::Struct(fields) = &item else {
-                    return (id, place, item);
-                };
-                let start = Key::of_value(&fields[0].to_value());
-                (start.clone(), start, item)
-            }
-            _ => {
-                by_start(&mut item, levels - 1);
-                (id, place, item)
-            }
-        }
-    });
-    *rows = Rows::from_keyed(found);
 }
 
 /// Gives each list of `value`, of type `ty`, the ids of the list of

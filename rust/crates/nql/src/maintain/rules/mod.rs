@@ -85,6 +85,7 @@ mod matched;
 mod ordered;
 mod projection;
 mod range;
+mod sessions;
 mod slice;
 mod sort;
 mod source;
@@ -541,6 +542,10 @@ pub(crate) fn rule_for(plan: &Plan, node: NodeId, reads: &Reads) -> Box<dyn Rule
             operation: Operation::Sort { .. },
             ..
         } => Box::new(sort::Sort::new(plan, node)),
+        NodeKind::Apply {
+            operation: Operation::Sessions { .. },
+            ..
+        } => Box::new(sessions::Sessions::new(plan, node)),
         NodeKind::Apply {
             operation: Operation::Slice { .. },
             ..
