@@ -13,7 +13,7 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 - explicit casts (session_01K7W2Lb2NmdzxS6xxNX25BM), child of the type catalog session: settles `::?` etc. with the owner, then implements. Struct cast targets wait on struct(…), which waits on generic signatures. Told about the list literal follow-ups. Now three PRs: "Cast syntax" (open), "Cast node converts the whole value at its depth" (refactor), "Explicit casts" #192.
 
 ## Rules PR
-- None open. #177 merged as ca9b04b (#146 as 8b8e68e). Do not push to rules-plans-in-git again: the next rule needs a fresh branch and PR, after checking that no other orchestrator has one open.
+- #199 (rules-rust-port), opened by the Rust port orchestrator, is open: push rule changes there (fetch first, no force, merge main). #177 merged as ca9b04b; do not push to rules-plans-in-git.
 
 ## Settled
 - Negative number literal: owner dropped it (2026-12-21); `-` stays a prefix operator, `(-1)::text` for casts.
