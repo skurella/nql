@@ -14,8 +14,9 @@ Settled by the owner:
 - Divergences (where Rust differs on purpose) are left to the Syntax PR, which brings the first real one.
 - The crate is `nql-conformance`.
 
-Rust cannot parse yet, so no stage is compared on real queries in this PR. What it checks for real: every family's
-queries and every snapshot match up. The comparison and the list are tested on small made-up descriptions.
+Rust cannot parse yet, so no stage of Rust's is compared in this PR. What is checked on the real files: every family's
+queries and snapshots match up, every description is read without loss, and the comparison finds no difference when
+Python's own descriptions stand in for Rust's.
 
 ## Terms
 
@@ -73,14 +74,14 @@ AGENTS.md               the command, in the Rust commands block
    ```json
    {
      "values": {
-       "{x: 1}": "plan",
-       "{a: 1, b: a + 1}": "plan result"
+       "{a: 1, b: a + 1}": "plan result",
+       "{x: 1}": "plan"
      }
    }
    ```
 
-   One line per query, so progress on a query is a one-line diff. Families in corpus order, a query once, in the order
-   of its family. The test asserts that the list equals what step 5 found, and names each query that is not listed but
+   One line per query, so progress on a query is a one-line diff. Families and queries are sorted, a query once. The test
+   asserts that the file's text is what `update` would write now, and names each query that is not listed but
    differs, is listed but matches, or is listed with other stages.
 
 `describe.rs` holds `BUILT`, the stages Rust has built (none yet), and `describe(query, catalog)`, which gives their
@@ -111,7 +112,8 @@ No change: `cargo test --workspace` in the `rust` job runs the test. That job al
 
 - The Rust commands of `AGENTS.md`, each feature alone as well.
 - `tests/conformance.rs`, on Python's real files: the list is current; and, with Python's own descriptions given as
-  Rust's for all four stages, nothing differs, while one changed character gives exactly that query and stage.
+  Rust's for all four stages (looked up by catalog and query: one query can be in families on different catalogs),
+  nothing differs, while one changed character gives exactly that query and stage.
 - Unit tests, on small made-up text: a multi-line query, blank lines in a section, each kind of error; an unknown
   header and a wrong indent fail; two descriptions that match, differ in text, differ in header, and where one side
   lacks the section; the list's three kinds of report, and writing then reading it.
