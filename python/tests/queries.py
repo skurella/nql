@@ -2028,7 +2028,7 @@ EXPLICIT_CAST_QUERIES = Queries(
         "rows.mark::list(float?)",
         "rows.(mark::int)",
         "rows.(mark::float::int::text)",
-        # From float to int, which the type catalog does not convert yet.
+        # A failed conversion: an error value, or null under `::?`.
         "rows.(weight::int)",
         "rows.(weight::?int)",
         "rows.weight::?list(int)",
@@ -2096,8 +2096,8 @@ EXPLICIT_CAST_QUERIES = Queries(
         "[1, 2].(it::float)",
         "[]::list(int)",
         # Nulls inside a value: kept where the target has a `?`, a failure of
-        # the value where it has none. Those of floats to `int` have no
-        # conversion yet.
+        # the value where it has none; a failing conversion fails the value
+        # whatever else it holds.
         "rows.([weight * 2, bonus * 1.0]::list(int?))",
         "rows.([weight * 2, bonus * 1.0]::list(int))",
         "rows.([weight * 2, bonus * 1.0]::?list(int))",
