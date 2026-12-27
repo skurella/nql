@@ -222,6 +222,16 @@ const QUERIES: &[&str] = &[
     "orders.{o: id, t: ts, near: count(payments[v = o and ts > add_seconds(t, -20) and ts <= add_seconds(t, 20)])}",
     r#"flatten(group(orders, by: {v}).(sessions(value, at: ts, gap: "20 seconds").{v, start, end, n: count(value), ids: sum(value.id)}))"#,
     r#"(flatten(group(orders, by: {v}).(sessions(value, at: ts, gap: "10 seconds").{start, n: count(value)})))[n > 1]"#,
+    // Matches that end before their row, at it, or are cut to a window.
+    "orders.{o: id, t: ts, n: count(payments[v = o and ts < t and ts > add_seconds(t, -100)])}",
+    r#"group(orders.{o: id, ts, t: ts, m: payments[v = o and ts < add_seconds(t, -60) and ts > add_seconds(t, -200)]}, by: {h: truncate(ts, "1 minute")}).{h, n: count(value)}"#,
+    r#"orders.{o: id, t: ts, n: count(payments[v = o and ts >= truncate(t, "minute") and ts <= t])}"#,
+    // A log against itself, where rows go before others are done with them.
+    "(orders.{o: id, t: ts, n: count(orders[v = o and ts > add_seconds(t, -20) and ts < add_seconds(t, 20)])})[n = 0].o",
+    // Two lists of one match, each bounded.
+    "orders.{o: id, t: ts, a: count(payments[v = o and ts >= t and ts < add_seconds(t, 5)]), b: count(payments[v = o and ts >= t and ts < add_seconds(t, 40)])}",
+    // A session's rows, flattened.
+    r#"flatten(group(orders, by: {v}).(sessions(value, at: ts, gap: "10 seconds").value.{id, v}))"#,
     r#"group(orders.{o: id, ts, t: ts, paid: payments[v = o and ts >= t and ts < add_seconds(t, 40)]}, by: {h: truncate(ts, "1 minute")}).{h, unpaid: count(value[count(paid) = 0])}"#,
 ];
 
@@ -389,6 +399,31 @@ fn a_result_no_row_of_which_is_ever_final_is_refused() {
             "flatten the sessions",
             "sessions",
         ),
+        (
+            "orders.{o: id, all: orders.id}",
+            "apart from the rows",
+            "orders",
+        ),
+        (
+            "orders.{o: id, t: ts, all: payments[v = o], near: all[ts < add_seconds(t, 5)]}.{o, n: count(all), m: count(near)}",
+            "never closes",
+            "payments[v = o]",
+        ),
+        (
+            r#"group(flatten(orders.{o: v, t: ts, m: orders[id = o and ts <= t and ts > add_seconds(t, -100)]}.m), by: {h: truncate(ts, "10 seconds")}).{h, n: count(value)}"#,
+            "never closes",
+            "{h: truncate",
+        ),
+        (
+            r#"flatten(group(flatten(group(orders, by: {v}).(sessions(value, at: ts, gap: "5 seconds").{v, start, end})), by: {v}).(sessions(value, at: end, gap: "15 seconds").{v, start}))"#,
+            "groups of groups",
+            "group",
+        ),
+        (
+            r#"flatten(group(orders, by: {v}).(sessions(value, at: ts, gap: "5 seconds").{v, start, end})).{o: v, t: start, near: orders[id = o and ts < add_seconds(t, 60)].id}"#,
+            "apart from the rows",
+            "orders",
+        ),
         ("count(orders)", "one value", "count(orders)"),
         (
             "group(orders, by: {v}).(value[0])",
@@ -537,4 +572,52 @@ fn a_final_row_that_is_an_error_is_left_out_and_following_goes_on() {
     let zeros = rows.iter().filter(|row| zero(row)).count();
     assert!(zeros > 0);
     assert_eq!((given, left), (rows.len() - zeros, zeros));
+}
+
+/// A predicate over a group is an error while the group has one row: an error
+/// only once that is so for good, and then of its row alone.
+#[test]
+fn an_error_that_a_later_row_takes_away_is_not_given() {
+    let mut one = logs(5, 40);
+    for log in &mut one {
+        log.partitions = 1;
+        // Two rows a window.
+        let rows = log.rows.iter().map(|sent| Sent {
+            part: 0,
+            at: sent.id / 2 * 20 + sent.id % 2,
+            ..*sent
+        });
+        log.rows = Arc::new(rows.collect());
+    }
+    let session = session(&one, 0);
+    let query = r#"(group(orders, by: {h: truncate(ts, "20 seconds")}).{h, n: count(value)})[10 // (n - 1) > 0].n"#;
+    let prepared = session.prepare(query).unwrap();
+    let following = prepared.follow_final(Run::new()).unwrap();
+    let (given, ..) = followed(following);
+    assert_eq!(sorted(given), sorted(prepared.run().unwrap()));
+}
+
+/// Joined to a table that never changes, a log keeps nothing for a row once it
+/// is given.
+#[test]
+fn a_table_that_never_changes_keeps_no_row_of_a_log() {
+    let kept = |count: i64| {
+        let logs = logs(2, count);
+        let mut session = session(&logs, 15);
+        let rows = (0..6).map(|id| {
+            row(&Sent {
+                part: 0,
+                id,
+                at: 0,
+                v: id,
+            })
+        });
+        let ty = nql::package::list(row_type());
+        session.bind("names", Source::value(ty, Value::List(rows.collect())));
+        let query = r#"group(orders.{o: v, ts, m: names[id = o].v}, by: {h: truncate(ts, "20 seconds")}).{h, n: sum(value.(count(m)))}"#;
+        let prepared = session.prepare(query).unwrap();
+        followed(prepared.follow_final(Run::new()).unwrap()).1
+    };
+    let (few, many) = (kept(400), kept(4000));
+    assert!(many <= few * 2 + 20, "{few} entries, then {many}");
 }

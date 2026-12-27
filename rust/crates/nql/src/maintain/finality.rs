@@ -5,6 +5,10 @@
 //! rows of the result are those of one source, the anchor, or groups of them
 //! by a window of its event time. Rows of another source that changes are read
 //! through a match whose event times are bounded against the anchor's.
+//!
+//! A wrong final row is the worst the engine can do and a refusal costs
+//! little: what is accepted is listed, node by node, and anything else is
+//! refused.
 
 use std::collections::BTreeSet;
 
@@ -95,6 +99,15 @@ pub enum Finality {
     Never(Never),
 }
 
+/// Whether an operation acts on each element by itself, though it is given
+/// lists.
+fn pointwise(operation: &Operation) -> bool {
+    matches!(
+        operation,
+        Operation::Direct { .. } | Operation::Windows | Operation::Split
+    )
+}
+
 /// Which rows the first axis of a node's value has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Axis {
@@ -102,15 +115,16 @@ enum Axis {
     Groups(SourceId, NodeId),
 }
 
-/// An event time, or what is made of one.
+/// An event time, or what is made of one: a value from `low` to `high`
+/// after the time, in nanoseconds.
 #[derive(Clone, Debug)]
 struct Time {
     source: SourceId,
     span: Span,
-    /// Added to the event time.
-    offset: i128,
-    /// Read of the rows a match found.
-    matched: bool,
+    low: i128,
+    high: i128,
+    /// The match whose found rows it is read of; None: of the row itself.
+    via: Option<NodeId>,
 }
 
 enum Read {
@@ -177,8 +191,9 @@ impl Analysis<'_> {
             let time = Time {
                 source,
                 span: Span::Instant,
-                offset: 0,
-                matched: false,
+                low: 0,
+                high: 0,
+                via: None,
             };
             return (field == name).then_some(Read::Time(time));
         }
@@ -192,7 +207,7 @@ impl Analysis<'_> {
             } => self.field(*inner, name),
             NodeKind::Match { target, .. } => match self.field(*target, name)? {
                 Read::Time(time) => Some(Read::Time(Time {
-                    matched: true,
+                    via: Some(node),
                     ..time
                 })),
                 again => Some(again),
@@ -227,7 +242,7 @@ impl Analysis<'_> {
                 arguments,
                 ..
             } => {
-                let time = self.plain(arguments[0])?;
+                let time = self.exact(arguments[0])?;
                 let length = |node| window_of(&self.constant(node)?).ok();
                 let span = Span::Sliding {
                     size: length(arguments[1])?,
@@ -239,33 +254,52 @@ impl Analysis<'_> {
         }
     }
 
-    /// The event time itself that `node` reads, moved perhaps.
-    fn plain(&self, node: NodeId) -> Option<Time> {
+    /// The event time that `node` reads, or bounds: a time moved, or cut to
+    /// the start of its window.
+    fn bounded(&self, node: NodeId) -> Option<Time> {
         match self.read(node)? {
-            Read::Time(time) if time.span == Span::Instant => Some(time),
+            Read::Time(time) if !matches!(time.span, Span::Sliding { .. }) => Some(time),
             _ => None,
         }
     }
 
+    /// The event time that `node` reads, moved by a length known exactly.
+    fn exact(&self, node: NodeId) -> Option<Time> {
+        self.bounded(node)
+            .filter(|time| time.span == Span::Instant && time.low == time.high)
+    }
+
     fn call(&self, name: &str, arguments: &[NodeId]) -> Option<Read> {
-        let time = self.plain(*arguments.first()?)?;
+        let time = self.bounded(*arguments.first()?)?;
         let constant = |at: usize| self.constant(*arguments.get(at)?);
         let truncated = |length| {
-            (time.offset == 0).then(|| {
-                let span = Span::Truncated(length);
-                Read::Time(Time { span, ..time })
+            // The start of the window is at most a length before the time.
+            let longest = match length {
+                Length::Seconds(seconds) => i128::from(seconds),
+                Length::Months(months) => i128::from(months) * 31 * 86_400,
+            };
+            let span = match (time.span, time.low, time.high) {
+                (Span::Instant, 0, 0) => Span::Truncated(length),
+                _ => Span::Instant,
+            };
+            Read::Time(Time {
+                span,
+                low: time.low - longest * SECOND,
+                ..time.clone()
             })
         };
+        // A time moved is no longer the start of a window.
         let moved = |by: i128| {
-            let offset = time.offset + by;
             Some(Read::Time(Time {
-                offset,
+                span: Span::Instant,
+                low: time.low.checked_add(by)?,
+                high: time.high.checked_add(by)?,
                 ..time.clone()
             }))
         };
         match name {
-            "truncate" => truncated(window_of(&constant(1)?).ok()?),
-            "date" => truncated(Length::Seconds(86_400)),
+            "truncate" => Some(truncated(window_of(&constant(1)?).ok()?)),
+            "date" => Some(truncated(Length::Seconds(86_400))),
             "add_seconds" | "add_days" => {
                 let Value::Int(n) = constant(1)? else {
                     return None;
@@ -327,6 +361,18 @@ impl Analysis<'_> {
         Err(Never { why, node })
     }
 
+    /// Whether a key of this time says which window of `source`'s rows a
+    /// group is: the row's own, and a window's start or the time moved.
+    fn names_window(&self, time: &Time, source: SourceId) -> bool {
+        let own = time.source == source && time.via.is_none();
+        let window = match time.span {
+            Span::Instant => time.low == time.high,
+            Span::Truncated(_) => time.low <= 0 && time.high == 0,
+            Span::Sliding { .. } => true,
+        };
+        own && window
+    }
+
     /// The window a group by `key` is closed by, over rows of `source`.
     fn window(&self, node: NodeId, key: NodeId, source: SourceId) -> Result<Axis, Never> {
         let NodeKind::Struct { fields } = self.plan.kind(key) else {
@@ -334,7 +380,7 @@ impl Analysis<'_> {
         };
         for (_, field) in fields {
             match self.read(*field) {
-                Some(Read::Time(time)) if time.source == source => {
+                Some(Read::Time(time)) if self.names_window(&time, source) => {
                     return Ok(Axis::Groups(source, node));
                 }
                 Some(Read::Again(function)) => {
@@ -360,8 +406,9 @@ impl Analysis<'_> {
         Err(Never { why, node: key })
     }
 
-    /// The axis of each node whose value changes.
-    fn axes(&self) -> Result<Vec<Option<Axis>>, Never> {
+    /// The axis of each node whose value changes. With `sessions`, groups
+    /// need no window: their sessions close them.
+    fn axes(&self, sessions: bool) -> Result<Vec<Option<Axis>>, Never> {
         let mut axes: Vec<Option<Axis>> = vec![None; self.plan.len()];
         for &node in &self.view.order {
             if !self.changes(node) {
@@ -375,31 +422,44 @@ impl Analysis<'_> {
                 let why = format!("{what}, which changes for as long as rows come");
                 Err(Never { why, node })
             };
+            let whole = "this takes the rows as a whole (their order, or which)";
             axes[node.index()] = match self.plan.kind(node) {
                 _ if self.view.reads.sources.contains_key(&node) => {
                     self.scanned(node, self.view.reads.sources[&node])?
                 }
                 NodeKind::GroupBy { input, key } if depth == 1 => match axes[input.index()] {
+                    Some(Axis::Rows(source)) if sessions => Some(Axis::Groups(source, node)),
                     Some(Axis::Rows(source)) => Some(self.window(node, *key, source)?),
                     _ => return over_all("these are groups of groups"),
                 },
                 NodeKind::Aggregate { .. } if self.plan.context_depth(node) == 0 => {
                     return over_all("this is one value over all rows");
                 }
-                // The others are pointwise; these take a list whole.
+                NodeKind::Cast { depth: 0, .. } | NodeKind::ListLiteral { depth: 0, .. } => {
+                    return over_all(whole);
+                }
                 NodeKind::Apply {
-                    operation:
-                        Operation::Sort { .. }
-                        | Operation::Slice { .. }
-                        | Operation::Distinct
-                        | Operation::Union { .. }
-                        | Operation::Index
-                        | Operation::First
-                        | Operation::Join,
-                    depth: 0,
+                    operation, depth, ..
+                } if *depth == 0 && !pointwise(operation) => return over_all(whole),
+                // A list repeated for each row is read apart from it.
+                NodeKind::Lift {
+                    producer,
+                    zip_depth: 0,
                     ..
-                } => {
-                    return over_all("this takes the rows as a whole (their order, or which)");
+                } if axes[producer.index()].is_some() => {
+                    let Some(Axis::Rows(source) | Axis::Groups(source, _)) = axes[producer.index()]
+                    else {
+                        unreachable!("an axis");
+                    };
+                    let why = format!(
+                        "this reads '{}' apart from the rows of the result, so that what comes \
+                         later changes rows already given",
+                        self.name(source)
+                    );
+                    return Err(Never {
+                        why,
+                        node: *producer,
+                    });
                 }
                 NodeKind::Match { target, donor, .. } => {
                     // The target's rows are bounded by what filters them.
@@ -409,14 +469,37 @@ impl Analysis<'_> {
                     }
                     found
                 }
-                _ => self.shared(&axes, &inputs)?,
+                // What gives for each row from that row.
+                NodeKind::FieldAccess { .. }
+                | NodeKind::Struct { .. }
+                | NodeKind::ListLiteral { .. }
+                | NodeKind::Projection { .. }
+                | NodeKind::Lift { .. }
+                | NodeKind::Filter { .. }
+                | NodeKind::Function { .. }
+                | NodeKind::Aggregate { .. }
+                | NodeKind::Apply { .. }
+                | NodeKind::Cast { .. }
+                | NodeKind::Coalesce { .. }
+                | NodeKind::HasValue { .. }
+                | NodeKind::Flatten { .. }
+                | NodeKind::GroupBy { .. } => self.shared(&axes, &inputs)?,
+                NodeKind::Link { link, .. } if link.to.is_empty() => self.shared(&axes, &inputs)?,
+                NodeKind::Dynamic(_) if depth > 0 => self.shared(&axes, &inputs)?,
+                _ => return over_all("final rows are not known for what this does"),
             };
         }
         Ok(axes)
     }
 
     /// The bounds that `filter`, over a match, sets the found rows' times to.
-    fn bounds(&self, predicate: NodeId, anchor: SourceId, matched: &mut Matched) -> Option<i128> {
+    fn bounds(
+        &self,
+        predicate: NodeId,
+        anchor: SourceId,
+        found_by: NodeId,
+        matched: &mut Matched,
+    ) -> Option<i128> {
         let NodeKind::Function {
             signature,
             arguments,
@@ -431,41 +514,56 @@ impl Analysis<'_> {
         let mut ahead = None;
         if name == "and" {
             for side in [left, right] {
-                let found = self.bounds(side, anchor, matched);
+                let found = self.bounds(side, anchor, found_by, matched);
                 ahead = [ahead, found].into_iter().flatten().min();
             }
             return ahead;
         }
-        let (left, right) = (self.plain(left)?, self.plain(right)?);
-        // As `found OP anchor + by`.
-        let (found, own, name) = match (left.matched, right.matched) {
-            (true, false) => (left, right, name),
-            (false, true) => (
-                right,
-                left,
-                match name {
-                    "<" => ">",
-                    "<=" => ">=",
-                    ">" => "<",
-                    ">=" => "<=",
-                    other => other,
-                },
-            ),
-            _ => return None,
+        let (left, right) = (self.bounded(left)?, self.bounded(right)?);
+        // As `found OP own`.
+        let of_match = |time: &Time| time.via == Some(found_by);
+        let (found, own, name) = if of_match(&left) && right.via.is_none() {
+            (left, right, name)
+        } else if of_match(&right) && left.via.is_none() {
+            let flipped = match name {
+                "<" => ">",
+                "<=" => ">=",
+                ">" => "<",
+                ">=" => "<=",
+                other => other,
+            };
+            (right, left, flipped)
+        } else {
+            return None;
         };
         if found.source != matched.source || own.source != anchor {
             return None;
         }
-        let by = own.offset - found.offset;
+        // The found row's time is before `own - found.low`, and after
+        // `own - found.high`.
         if matches!(name, ">" | ">=" | "=") {
-            let behind = matched.behind.map_or(-by, |behind| behind.min(-by));
+            let behind = found.high.checked_sub(own.low)?;
+            let behind = matched.behind.map_or(behind, |other| other.min(behind));
             matched.behind = Some(behind);
         }
+        let ahead = own.high.checked_sub(found.low)?;
         match name {
-            "<" => Some(by),
-            "<=" | "=" => Some(by + 1),
+            "<" => Some(ahead),
+            "<=" | "=" => ahead.checked_add(1),
             _ => None,
         }
+    }
+
+    /// Whether the root reads `node` other than through `but`.
+    fn reached(&self, node: NodeId, but: &[NodeId]) -> bool {
+        let mut seen: BTreeSet<NodeId> = but.iter().copied().collect();
+        let mut open = vec![self.view.root];
+        while let Some(next) = open.pop() {
+            if seen.insert(next) {
+                open.extend(slots(self.plan.kind(next)).iter().map(|slot| slot.child));
+            }
+        }
+        seen.contains(&node)
     }
 
     /// The other sources the anchor's rows look at, each bounded.
@@ -507,15 +605,31 @@ impl Analysis<'_> {
                     _ => None,
                 })
                 .collect();
+            // Each filter over the match bounds what is read through it; the
+            // widest of them all holds. Only what is filtered may be read: a
+            // way to the match past the filters sees every row of a key.
             let mut matched = Matched {
                 source,
                 field: field.to_string(),
-                behind: None,
-                ahead: 0,
+                behind: Some(i128::MIN),
+                ahead: i128::MIN,
             };
+            let past: Vec<NodeId> = filters.iter().map(|(filter, _)| *filter).collect();
             let mut ahead = None;
-            if let [(_, predicate)] = filters[..] {
-                ahead = self.bounds(predicate, anchor, &mut matched);
+            if !filters.is_empty() && !self.reached(node, &past) {
+                for &(_, predicate) in &filters {
+                    let mut own = Matched {
+                        behind: None,
+                        ahead: 0,
+                        ..matched.clone()
+                    };
+                    let Some(bound) = self.bounds(predicate, anchor, node, &mut own) else {
+                        ahead = None;
+                        break;
+                    };
+                    matched.behind = matched.behind.zip(own.behind).map(|(a, b)| a.max(b));
+                    ahead = Some(ahead.map_or(bound, |other: i128| other.max(bound)));
+                }
             }
             let Some(ahead) = ahead else {
                 let time = self.event_time(anchor).map_or("ts", |(field, _)| field);
@@ -551,6 +665,26 @@ impl Analysis<'_> {
         for &node in &self.view.order {
             let kind = self.plan.kind(node);
             let children: Vec<NodeId> = slots(kind).iter().map(|slot| slot.child).collect();
+            // Nothing else gives rows from more than the row they are of.
+            let others = match kind {
+                NodeKind::Match { target, .. } => self.changes(*target),
+                NodeKind::Lift {
+                    producer,
+                    zip_depth: 0,
+                    ..
+                } => self.changes(*producer),
+                NodeKind::Aggregate { .. } => self.plan.context_depth(node) == 0,
+                NodeKind::Cast { depth: 0, .. } | NodeKind::ListLiteral { depth: 0, .. } => {
+                    self.changes(node)
+                }
+                NodeKind::Apply {
+                    operation, depth, ..
+                } => *depth == 0 && !pointwise(operation) && self.changes(node),
+                _ => false,
+            };
+            if others {
+                return false;
+            }
             match kind {
                 NodeKind::GroupBy { input, key } => {
                     if members.contains(input) || members.contains(key) {
@@ -681,8 +815,8 @@ impl Analysis<'_> {
                 "sessions beside another source that changes are not final here",
             );
         }
-        let time = self.plain(times);
-        if !time.is_some_and(|t| t.source == anchor && t.offset == 0) {
+        let time = self.exact(times);
+        if !time.is_some_and(|t| t.source == anchor && t.low == 0 && t.via.is_none()) {
             return refuse(
                 node,
                 "sessions are final where 'at:' is the source's event time",
@@ -691,11 +825,28 @@ impl Analysis<'_> {
         self.scanned(input.expect("a group's input"), anchor)?;
         self.only_sessions_read(group, node)?;
 
+        // Nothing else gives rows from more than a row of the log: one node of
+        // sessions, and no list of the log read apart from them.
+        self.axes(true)?;
+        for &other in &self.view.order {
+            let apart = match self.plan.kind(other) {
+                NodeKind::Apply {
+                    operation: Operation::Sessions { .. },
+                    ..
+                } => other != node && self.changes(other),
+                NodeKind::Match { target, .. } => self.changes(*target),
+                _ => false,
+            };
+            if apart {
+                return refuse(other, "this reads the log apart from the sessions");
+            }
+        }
+
         // The rows are the sessions, one after another.
         let mut at = self.view.root;
         loop {
             match self.plan.kind(at) {
-                NodeKind::Flatten { .. } => break,
+                NodeKind::Flatten { input } if self.of_sessions(*input, node) => break,
                 NodeKind::Filter { input, .. } | NodeKind::Projection { input, .. } => at = *input,
                 _ => {
                     return refuse(
@@ -713,6 +864,26 @@ impl Analysis<'_> {
             matched: Vec::new(),
             sessions: Some(Sessions { node, times, gap }),
         }))
+    }
+
+    /// Whether the rows of `node`, innermost, are those of the sessions of
+    /// `sessions` or of their rows.
+    fn of_sessions(&self, node: NodeId, sessions: NodeId) -> bool {
+        let of = |input: &NodeId| self.of_sessions(*input, sessions);
+        node == sessions
+            || match self.plan.kind(node) {
+                NodeKind::Projection { input, value, .. } => of(value) || of(input),
+                NodeKind::Filter { input, .. } => of(input),
+                NodeKind::FieldAccess {
+                    producer,
+                    field_name,
+                } => match self.field_node(*producer, field_name) {
+                    Some(field) => of(&field),
+                    None => of(producer),
+                },
+                NodeKind::Struct { fields } => fields.iter().any(|(_, field)| of(field)),
+                _ => false,
+            }
     }
 
     /// Refuses a query that reads a group's members other than as sessions:
@@ -793,7 +964,7 @@ impl Analysis<'_> {
         if let Some(found) = self.sessions() {
             return found;
         }
-        let axes = self.axes()?;
+        let axes = self.axes(false)?;
         let (anchor, groups) = match axes[root.index()] {
             Some(Axis::Rows(source)) => (source, None),
             Some(Axis::Groups(source, group)) => (source, Some(group)),
@@ -810,8 +981,10 @@ impl Analysis<'_> {
                 };
                 let window = fields.iter().enumerate().find_map(|(at, (_, field))| {
                     match self.read(*field)? {
-                        Read::Time(time) => Some((group, at, time.span, time.offset)),
-                        Read::Again(_) => None,
+                        Read::Time(time) if self.names_window(&time, anchor) => {
+                            Some((group, at, time.span, time.low))
+                        }
+                        _ => None,
                     }
                 });
                 window.expect("a window the axes found")
