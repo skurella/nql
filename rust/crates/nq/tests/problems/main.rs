@@ -339,7 +339,6 @@ fn final_rows_once() {
 }
 
 #[test]
-#[ignore = "sessions are never final: a group by user alone does not close"]
 fn final_sessions_once() {
     only_final(&SESSIONS);
 }

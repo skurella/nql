@@ -149,7 +149,7 @@ the table is in [STREAMING_PLAN.md](STREAMING_PLAN.md#what-each-node-does).
 so any package that keeps a keyed list can hold it. State is written before the output, with the output in it (S13), which is what makes
 restarts exact without a two-phase commit.
 
-**10. What must the package API gain?** Three traits. `Log` opens at a position and gives commits; `Commits` waits for the next and is told what is
+**10. What must the package API gain?** Three traits, [written out in the plan](STREAMING_PLAN.md#5-the-package-api). `Log` opens at a position and gives commits; `Commits` waits for the next and is told what is
 stored; `Replica` keeps a value: takes a change and positions, both or neither. A source adds `feed()` to its `Reader`; a place adds `keep()`.
 Authors give rows (insert, update, delete), never trees. Six packages do it: files of lines, `changes`, `kafka`, `postgres`, `sqlite`, `clock`.
 

@@ -249,35 +249,50 @@ for them. It is refused, naming the list that never closes, before anything runs
 
 ## 5. The package API
 
+The heart of it; the methods with a default that say more (how far behind, what a server keeps per reader, a commit's time) are in
+`crates/nql/src/package/{feed,replica,state}.rs`.
+
 ```rust
 /// On `Reader`: where the changes of its rows come from; None: they are read once.
 fn feed(&self) -> Option<Feed> { None }
 
-pub struct Feed { pub log: Arc<dyn Log>, pub table: String, pub rows: Appends | Keyed(Vec<String>) | Whole }
+pub struct Feed { pub log: Arc<dyn Log>, pub table: String, pub names: Names, pub grows: bool, pub appends: bool }
+/// What names a row: an offset the log gives, a primary key, or the row itself.
+pub enum Names { Given, Fields(Vec<String>), Whole }
 
 /// One log: a replication slot, a file, a topic. Several readers may share it, and a
 /// transaction over several tables is then one step.
 pub trait Log: Send + Sync {
-    fn open(&self, tables: &[Wanted], from: Option<&Position>, run: &Run) -> Result<Box<dyn Commits>>;
+    fn open(&self, tables: &[Wanted], from: Option<&Value>, run: &Run) -> Result<Box<dyn Commits>>;
+    fn describe(&self) -> String;
 }
 pub trait Commits: Send {
-    /// What is there now, waiting up to `wait` for something; whether it has caught up.
+    /// What there is now, waiting up to `wait` for something.
     fn next(&mut self, wait: Duration) -> Result<Commit>;
+    fn watermark(&self) -> Option<Timestamp> { None }
     /// Everything up to here is stored by whoever needs it: the log may forget it.
-    fn stored(&mut self, position: &Position) -> Result<()>;
+    fn stored(&mut self, position: &Value) -> Result<()> { Ok(()) }
 }
-pub struct Commit { pub rows: Vec<(usize, RowChange)>, pub position: Position, pub caught_up: bool }
+pub struct Commit { pub changes: Vec<(usize, TableChange)>, pub position: Option<Value>, … }
 
-/// A place a value is kept: a table, a file, a topic.
-pub trait Replica {
+/// On `Package`: a place a value is kept, a table, a file, a topic.
+pub trait Replica: Send {
     /// What it already holds, by the positions of its last commit.
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>>;
+    fn reset(&mut self, value: &Held, at: &Positions) -> Result<()>;
     /// The change and the positions it brings the value up to, both or neither.
-    fn apply(&mut self, change: &Change, at: &Positions) -> Result<()>;
+    fn apply(&mut self, change: Option<&Change>, at: &Positions) -> Result<()>;
+    fn finish(&mut self) -> Result<Written>;
+}
+
+/// The state of a view: entries of `{node, key, value}`. Any `Replica` that can be read back is one.
+pub trait StateStore: Send {
+    fn load(&mut self) -> Result<Vec<Stored>>;
+    fn commit(&mut self, changes: Vec<Entry>) -> Result<()>;
 }
 ```
 
-- A `Position` is an opaque NQL value: `{"0": 1234, "1": 98}` for a topic, a byte offset, an LSN.
+- A position is an opaque NQL value: `{"0": 1234, "1": 98}` for a topic, a byte offset, an LSN.
 - A package with only a `Writer` still takes a view: the whole result is written again at most
   every so often.
 - **State and restart.** What the rules keep is one flat keyed list, `list(struct(node: text, key: bytes, value: bytes))`, so
