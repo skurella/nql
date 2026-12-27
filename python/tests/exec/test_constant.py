@@ -3,14 +3,14 @@
 import pytest
 
 from nql.catalog import SchemaCatalog
-from nql.errors import ExecutionError, NotConstantError, ReadsRowError
+from nql.errors import ExecutionError, ReadsDataError, ReadsRowError
 from nql.exec.constant import constant_value
 from nql.planner import lqp
 from nql.planner.lqp.builder import Builder
 from nql.planner.parser import Parser
 from nql.types.cardinality import Alignment, Axis, Minted
 from nql.types.default_catalog import INT
-from nql.types.element import BOOL, ListType
+from nql.types.element import BOOL, FieldDef, ListType, StructType
 from nql.types.type import NqlType, cardinality_of, wrap
 from tests.catalogs import table_alignment
 
@@ -41,13 +41,16 @@ def _lift(producer: lqp.LQPNode, donor: lqp.LQPNode, depth: int) -> lqp.LiftNode
     )
 
 
-def _empty_list() -> lqp.FilterNode:
-    """`[1][false]`: a list literal with no elements left."""
+def _list(*items: int) -> lqp.LQPNode:
+    """A list literal of `items`; `[0][false]` without any, since a list
+    literal holds at least one."""
     literal = lqp.ListLiteralNode(
         output_type=NqlType(ListType(Alignment(Minted.LITERAL), _INT), optional=False),
-        elements=(_literal(1),),
+        elements=tuple(_literal(item) for item in items or (0,)),
         depth=0,
     )
+    if items:
+        return literal
     predicate = lqp.LiteralNode(output_type=NqlType(BOOL, optional=False), value=False)
     return lqp.FilterNode(
         output_type=NqlType(ListType(Alignment(Minted.ROWS), _INT), optional=False),
@@ -70,13 +73,33 @@ def test_a_literal_is_its_value() -> None:
         (_scan(_axis()), 1),
         (_scan(_axis(), _axis()), 2),
         (_scan(_axis(), _axis()), 1),
-        (_empty_list(), 1),
+        (_list(), 1),
+        (_list(1, 2), 1),
     ],
-    ids=["scan", "scan of lists", "scan of lists, outer rows", "empty list"],
+    ids=["scan", "scan of lists", "scan of lists, outer rows", "empty list", "list"],
 )
 def test_a_value_lifted_onto_the_context_s_rows(rows: lqp.LQPNode, depth: int) -> None:
     lifted = _lift(_literal(3), rows, depth)
     assert constant_value(lifted, context_inputs=frozenset({rows}), depth=depth) == 3
+
+
+@pytest.mark.parametrize("items", [(), (1,), (1, 2)])
+def test_a_value_lifted_onto_a_constant_list(items: tuple[int, ...]) -> None:
+    lifted = _lift(_literal(3), _list(*items), 1)
+    assert constant_value(lifted, context_inputs=frozenset(), depth=0) == [3] * len(items)
+
+
+def test_a_value_lifted_onto_a_field_of_the_row() -> None:
+    # The lift takes the field's lengths to be one; reading the field raises.
+    structs = StructType(fields=(FieldDef("f", _INT),))
+    rows = lqp.ScanNode(output_type=wrap(NqlType(structs, optional=False), (_axis(),)), key="rows")
+    field = lqp.FieldAccessNode(
+        output_type=wrap(_INT, cardinality_of(rows.output_type)), producer=rows, field_name="f"
+    )
+    lifted = _lift(_literal(3), field, 1)
+    assert constant_value(lifted, context_inputs=frozenset({rows}), depth=1) == 3
+    with pytest.raises(ReadsRowError):
+        constant_value(field, context_inputs=frozenset({rows}), depth=1)
 
 
 def test_a_function_over_constants(parser: Parser) -> None:
@@ -86,13 +109,17 @@ def test_a_function_over_constants(parser: Parser) -> None:
 
 def test_reading_a_row_is_an_error() -> None:
     rows = _scan(_axis())
-    with pytest.raises(ReadsRowError, match="depends on its row"):
+    with pytest.raises(ReadsRowError):
         constant_value(rows, context_inputs=frozenset({rows}), depth=1)
 
 
 def test_reading_a_table_is_an_error() -> None:
-    with pytest.raises(NotConstantError, match="reads data"):
-        constant_value(_scan(_axis()), context_inputs=frozenset(), depth=0)
+    table = _scan(_axis())
+    with pytest.raises(ReadsDataError):
+        constant_value(table, context_inputs=frozenset(), depth=0)
+    # Its length is data too.
+    with pytest.raises(ReadsDataError):
+        constant_value(_lift(_literal(3), table, 1), context_inputs=frozenset(), depth=0)
 
 
 def test_an_error_value_is_raised(parser: Parser) -> None:

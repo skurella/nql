@@ -2,7 +2,7 @@
 LQP while the plan around it is still being built."""
 
 from nql.catalog import SchemaCatalog
-from nql.errors import NotConstantError, ReadsRowError
+from nql.errors import ReadsDataError, ReadsRowError
 from nql.exec.executor import Executor
 from nql.planner import lqp
 from nql.values import ErrorValue, Value
@@ -25,9 +25,10 @@ def constant_value(
 
 
 class _ConstantExecutor(Executor):
-    """Executes a node without the query's data. Reading a table or one of
-    `context_inputs` raises. A lift needs only its donor's lengths, so one
-    onto the rows of `K` takes them to be one row."""
+    """Executes a node without the query's data: reading a table or one of
+    `context_inputs` raises. A lift reads only its donor's lengths, so a donor
+    that reads a row of `K` is taken to have one element at each level. Any
+    other node that reads such a donor raises."""
 
     def __init__(self, context_inputs: frozenset[lqp.LQPNode]) -> None:
         super().__init__(SchemaCatalog())
@@ -35,10 +36,10 @@ class _ConstantExecutor(Executor):
 
     def _eval(self, node: lqp.LQPNode) -> Value:
         if node in self._context_inputs:
-            raise ReadsRowError("depends on its row")
+            raise ReadsRowError
         match node:
             case lqp.ScanNode():
-                raise NotConstantError("reads data")
+                raise ReadsDataError
             case _:
                 return super()._eval(node)
 

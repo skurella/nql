@@ -5,7 +5,8 @@ from nql.catalog import SchemaCatalog
 from nql.errors import (
     AnnotationError,
     ExecutionError,
-    NotConstantError,
+    ReadsDataError,
+    ReadsRowError,
     UnsupportedError,
 )
 from nql.exec.constant import constant_value
@@ -65,7 +66,7 @@ from nql.types.type import (
 from nql.values import TypeValue, Value
 
 
-class ConstantValue(Protocol):
+class ConstantEvaluator(Protocol):
     """Finds the value of a node while the plan around it is being built
     (`nql.exec.constant.constant_value`)."""
 
@@ -122,7 +123,7 @@ class Builder:
         catalog: SchemaCatalog,
         functions: FunctionCatalog | None = None,
         type_catalog: TypeCatalog | None = None,
-        constant_value: ConstantValue = constant_value,
+        constant_value: ConstantEvaluator = constant_value,
     ) -> None:
         self._catalog = catalog
         self._constant_value = constant_value
@@ -458,8 +459,10 @@ class Builder:
             value = self._constant_value(
                 type_lqp, context_inputs=scope.context_inputs, depth=len(context)
             )
-        except NotConstantError as error:
-            raise AnnotationError(f"the cast's target {error}", node.span) from error
+        except ReadsRowError as error:
+            raise AnnotationError("the cast's target depends on its row", node.span) from error
+        except ReadsDataError as error:
+            raise AnnotationError("the cast's target reads data", node.span) from error
         except ExecutionError as error:
             raise AnnotationError(str(error), node.span) from error
         assert isinstance(value, TypeValue)

@@ -19,7 +19,7 @@ from nql.types.catalog import Conversion, TypeCatalog
 from nql.types.default_catalog import FLOAT, INT, TEXT, DefaultTypeCatalog
 from nql.types.element import FieldDef, PrimitiveType, StructType
 from nql.types.type import NqlType, cardinality_of, element_kind, element_of, wrap
-from nql.values import Value
+from nql.values import TypeValue, Value
 from tests.catalogs import build_casts_catalog, table_alignment
 from tests.conftest import AnnotationChecker, AnnotationErrorChecker
 from tests.functions.signature_lookup import positional
@@ -475,3 +475,14 @@ def test_a_casts_target_is_one_constant_type(query: str, expected: str, parser: 
     except AnnotationError as error:
         result = f"error: {error}"
     assert result == expected
+
+
+def test_the_builder_takes_what_evaluates_a_casts_target(parser: Parser) -> None:
+    def always_float(
+        node: lqp.LQPNode, *, context_inputs: frozenset[lqp.LQPNode], depth: int
+    ) -> Value:
+        return TypeValue(FLOAT, optional=False)
+
+    assert _build("1::int", parser, constant_value=always_float).output_type == NqlType(
+        FLOAT, optional=False
+    )
