@@ -54,9 +54,11 @@ def error_among(values: tuple[Value, ...] | list[Value]) -> ErrorValue | None:
     return None
 
 
-def first_error(value: Value) -> ErrorValue | None:
+def first_error(value: Value, *, max_depth: int | None = None) -> ErrorValue | None:
     """The first ErrorValue in `value`, walking struct fields and list
-    elements in order, or None if it holds none."""
+    elements in order, or None if it holds none. With `max_depth`, only
+    that many levels of structs and lists are entered: 0 looks at `value`
+    itself."""
     match value:
         case ErrorValue():
             return value
@@ -66,8 +68,11 @@ def first_error(value: Value) -> ErrorValue | None:
             items = value
         case _:
             return None
+    if max_depth == 0:
+        return None
+    item_max_depth = None if max_depth is None else max_depth - 1
     for item in items:
-        if (error := first_error(item)) is not None:
+        if (error := first_error(item, max_depth=item_max_depth)) is not None:
             return error
     return None
 
