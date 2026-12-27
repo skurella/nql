@@ -334,6 +334,11 @@ class Executor:
                 ) from error
         return self._values[node]
 
+    def _donor_value(self, node: lqp.LiftNode) -> Value:
+        """The value of `node`'s donor, of which the lift reads only the
+        lengths of the first `node.depth` levels."""
+        return self._value(node.donor)
+
     def _eval(self, node: lqp.LQPNode) -> Value:
         match node:
             case lqp.LiteralNode(value=value):
@@ -355,9 +360,9 @@ class Executor:
                     field_name,
                     len(cardinality_of(producer.output_type)),
                 )
-            case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth, depth=depth):
+            case lqp.LiftNode(producer=producer, zip_depth=zip_depth, depth=depth):
                 producer_value = self._value(producer)
-                donor_value = self._value(donor)
+                donor_value = self._donor_value(node)
                 return _lift(producer_value, donor_value, zip_depth, depth - zip_depth)
             case lqp.FilterNode(input=input_node, predicate=predicate):
                 input_value = self._value(input_node)

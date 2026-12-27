@@ -85,11 +85,3 @@ order.{
 - `month(created)` in the `by:` example above: there are no scalar
   functions yet ([functions](functions.md)).
 - `group` over a list with optional elements.
-- Grouping by a cast ([casts](casts.md)):
-
-  ```
-  group(order.{date: created::date}, by: {date}).{
-      date,
-      order_count: count(value)
-  }
-  ```

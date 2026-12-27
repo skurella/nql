@@ -52,8 +52,8 @@ Each page says how its construct carries null:
 - an aggregate, `group` and `flatten` carry the outermost `?` of the
   list they take: [aggregates](aggregates.md#null-and-failed-elements),
   [group](group.md), [flatten](flatten.md);
-- a [cast](casts.md), whose target type says whether the result is
-  optional.
+- a [cast](casts.md), whose result is optional where its target type is,
+  and under `::?`.
 
 `and` and `or`, `??`, `has_value`, `!` and the pipe do not simply carry
 it: [operators](operators.md#optional-operands),
@@ -107,4 +107,3 @@ to work with an optional value as a whole, null included.
 
 - `??` on lists.
 - `group` over a list with optional elements.
-- [Casts](casts.md), and scalar functions ([functions](functions.md)).

@@ -27,6 +27,19 @@ class ExecutionError(Exception):
     node came from."""
 
 
+class NotConstantError(Exception):
+    """An expression whose value must be known while the plan is built depends
+    on data. The planner reports it as an `AnnotationError`."""
+
+
+class ReadsDataError(NotConstantError):
+    """The expression reads a table."""
+
+
+class ReadsRowError(NotConstantError):
+    """The expression reads a row of the enclosing context `K`."""
+
+
 def singleton_message(construct: str, context: Cardinality) -> str:
     """The error of a `group` whose input is not longer than the
     enclosing context `context`; inside a row, a value at exactly the context

@@ -610,9 +610,10 @@ class CastNode(AbstractLQPNode):
     Under `cast_if`, the output is optional at `depth`, and a failure or
     an element that does not convert makes the value null. An error value
     that the cast reads is still the result.
-    The builder makes a cast with a conversion for each implicit cast. It
-    makes one without a conversion for `x!`, including the `x!` it inserts
-    for the frames of a projection step."""
+    The builder makes a cast with a conversion for each implicit cast, and
+    for an explicit one that changes the element. It makes one without a
+    conversion for `x!`, including the `x!` it inserts for the frames of a
+    projection step, and for an explicit cast that keeps the element."""
 
     operand: LQPNode
     conversion: Conversion | None

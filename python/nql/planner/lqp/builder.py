@@ -1,8 +1,15 @@
 from collections.abc import Callable
-from typing import assert_never
+from typing import Protocol, assert_never
 
 from nql.catalog import SchemaCatalog
-from nql.errors import AnnotationError, UnsupportedError
+from nql.errors import (
+    AnnotationError,
+    ExecutionError,
+    ReadsDataError,
+    ReadsRowError,
+    UnsupportedError,
+)
+from nql.exec.constant import constant_value
 from nql.functions import default_catalog as default_function_catalog
 from nql.functions.catalog import FunctionCatalog
 from nql.functions.declarations import (
@@ -34,8 +41,10 @@ from nql.planner.scope import (
 from nql.span import Span
 from nql.types import default_catalog
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
+from nql.types.cast import cast_to
 from nql.types.catalog import Conversion, TypeCatalog
-from nql.types.element import BOOL, FieldDef, PrimitiveType, StructType
+from nql.types.element import BOOL, TYPE, FieldDef, PrimitiveType, StructType
+from nql.types.syntax import type_syntax
 from nql.types.type import (
     NqlType,
     cardinality_of,
@@ -49,9 +58,21 @@ from nql.types.type import (
     present_at,
     relative_field_type,
     same_kind,
+    same_type,
+    strip,
     struct_element,
     wrap,
 )
+from nql.values import TypeValue, Value
+
+
+class ConstantEvaluator(Protocol):
+    """Finds the value of a node while the plan around it is being built
+    (`nql.exec.constant.constant_value`)."""
+
+    def __call__(
+        self, node: lqp.LQPNode, *, context_inputs: frozenset[lqp.LQPNode], depth: int
+    ) -> Value: ...
 
 
 class Builder:
@@ -102,8 +123,10 @@ class Builder:
         catalog: SchemaCatalog,
         functions: FunctionCatalog | None = None,
         type_catalog: TypeCatalog | None = None,
+        constant_value: ConstantEvaluator = constant_value,
     ) -> None:
         self._catalog = catalog
+        self._constant_value = constant_value
         self._functions = (
             functions if functions is not None else default_function_catalog.FUNCTION_CATALOG
         )
@@ -175,7 +198,7 @@ class Builder:
             case ast.AssertPresent():
                 result = self._visit_assert_present(node, scope)
             case ast.Cast():
-                raise AnnotationError("casts are not implemented yet", node.span)
+                result = self._visit_cast(node, scope)
             case _:
                 assert_never(node)
         return self._record(node, result)
@@ -397,6 +420,53 @@ class Builder:
         if resolved_depth is None:
             raise AnnotationError("'!' needs an optional value", node.operand.span)
         return self._cast_present(operand, resolved_depth, node.span)
+
+    def _visit_cast(self, node: ast.Cast, scope: Scope) -> lqp.LQPNode:
+        """`x::T` and `x::?T`: the value of `x` per row of the context `K`,
+        cast as a whole to the type `T` gives. Under `::?` the output is
+        optional, since a value that does not cast gives null."""
+        operand = self.visit(node.operand, scope)
+        to = self._cast_target(node.target, scope)
+
+        # The cast of the value per row of `K`.
+        depth = len(scope.context.cardinality)
+        value_type = strip(operand.output_type, depth)
+        if (value_cast := cast_to(value_type, to, self._type_catalog)) is None:
+            raise AnnotationError(
+                f"no conversion from {type_syntax(value_type)} to {to}", node.span
+            )
+        output_type, conversion = value_cast
+        if node.cast_if:
+            output_type = optional_at(output_type, 0)
+
+        return lqp.CastNode(
+            output_type=wrap(output_type, cardinality_of(operand.output_type)[:depth]),
+            operand=operand,
+            conversion=conversion,
+            cast_if=node.cast_if,
+            depth=depth,
+        )
+
+    def _cast_target(self, node: ast.Expression, scope: Scope) -> TypeValue:
+        """The type that `T` of `x::T` gives. `T` is any expression that gives
+        a type, the same in every row of the context `K`."""
+        type_lqp = self.visit(node, scope)
+        context = scope.context.cardinality
+        if not same_type(type_lqp.output_type, wrap(NqlType(TYPE, optional=False), context)):
+            raise AnnotationError("the cast's target is not a type", node.span)
+
+        try:
+            value = self._constant_value(
+                type_lqp, context_inputs=scope.context_inputs, depth=len(context)
+            )
+        except ReadsRowError as error:
+            raise AnnotationError("the cast's target depends on its row", node.span) from error
+        except ReadsDataError as error:
+            raise AnnotationError("the cast's target reads data", node.span) from error
+        except ExecutionError as error:
+            raise AnnotationError(str(error), node.span) from error
+        assert isinstance(value, TypeValue)
+        return value
 
     def _visit_struct_literal(self, node: ast.Struct, scope: Scope) -> lqp.LQPNode:
         """A struct literal is one struct per row of its context K (`()`
