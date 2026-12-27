@@ -528,6 +528,8 @@ cargo build -p nql-wasm --target wasm32-unknown-unknown --locked
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps --locked
 ```
 
+`cargo run -p nql-conformance -- update` rewrites the crate's `unmatched.json`, the list of queries and stages where Rust does not match Python's snapshots yet; a test fails when it is stale.
+
 A Python change that alters what any query plans, returns or types
 also runs `npm run test:update-snapshots` in `web/` (it restages the
 Python first) and commits the snapshot diff: the playground snapshot
