@@ -21,6 +21,8 @@ pub(crate) struct ReadOptions {
     header: Option<bool>,
     delimiter: Option<String>,
     types: Option<Types>,
+    #[serde(rename = "type")]
+    ty: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Deserialize)]
@@ -232,7 +234,23 @@ fn is_number(text: &str) -> bool {
     digits(whole) && !leading_zero && fraction.is_none_or(digits) && exponent_ok
 }
 
-pub(crate) fn open(options: ReadOptions) -> Result<Source> {
+/// The columns `written` gives, a struct of primitives.
+fn columns(written: &str, context: &Context) -> Result<Vec<FieldDef>> {
+    let ty = (context.parse_type)(written)?;
+    let scalar = |f: &FieldDef| f.ty.kind.as_primitive().is_some();
+    match ty.kind.as_struct() {
+        Some(record) if record.fields.iter().all(scalar) => Ok(record.fields.clone()),
+        _ => Err(PackageError::new(format!(
+            "options: 'type' is a struct of the columns, not {written}"
+        ))),
+    }
+}
+
+pub(crate) fn open(options: ReadOptions, context: &Context) -> Result<Source> {
+    if options.types.is_some() && options.ty.is_some() {
+        return Err(PackageError::new("options: both 'type' and 'types' given"));
+    }
+    let given = options.ty.map(|ty| columns(&ty, context)).transpose()?;
     let types = options.types.unwrap_or(Types::Infer);
     let layout: Layout = Place {
         location: options.location,
@@ -279,7 +297,7 @@ pub(crate) fn open(options: ReadOptions) -> Result<Source> {
         let plain = !files::is_many(written) && !is_gzip(path);
         plain.then(|| path.clone())
     });
-    source(inputs, types == Types::Infer, followed)
+    source(inputs, types == Types::Infer, given, followed)
 }
 
 /// The names of an input's columns, empty where it has no header; None for one
@@ -331,7 +349,12 @@ fn is_gzip(path: &std::path::Path) -> bool {
     read.is_ok() && magic == [0x1f, 0x8b]
 }
 
-fn source(mut inputs: Vec<Input>, infer: bool, followed: Option<PathBuf>) -> Result<Source> {
+fn source(
+    mut inputs: Vec<Input>,
+    infer: bool,
+    given: Option<Vec<FieldDef>>,
+    followed: Option<PathBuf>,
+) -> Result<Source> {
     // Every file's columns are those of the first that has any.
     let mut first: Option<(Vec<String>, Input)> = None;
     let mut full = Vec::new();
@@ -356,7 +379,8 @@ fn source(mut inputs: Vec<Input>, infer: bool, followed: Option<PathBuf>) -> Res
     }
     let mut record = csv::StringRecord::new();
     let mut columns = vec![Column::default(); names.len()];
-    if infer {
+    if given.is_some() {
+    } else if infer {
         for input in &full {
             let mut records = input.records()?;
             while records
@@ -389,6 +413,24 @@ fn source(mut inputs: Vec<Input>, infer: bool, followed: Option<PathBuf>) -> Res
             )));
         }
         fields.push(field(&name, column.ty()));
+    }
+    if let Some(given) = given {
+        // With a header, the columns are the fields by name.
+        let same = given.len() == fields.len();
+        let other = one.header && given.iter().zip(&fields).any(|(a, b)| a.name != b.name);
+        if !same || other {
+            let names = |fields: &[FieldDef]| {
+                let names: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
+                names.join(", ")
+            };
+            return Err(PackageError::new(format!(
+                "{}: the columns are {}, and the type's are {}",
+                one.name,
+                names(&fields),
+                names(&given)
+            )));
+        }
+        fields = given;
     }
     let row = NqlType::structure(fields.clone(), false);
     let followed = followed.map(|path| {

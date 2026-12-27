@@ -1,6 +1,7 @@
 //! What following needs of the server: logical WAL, a publication of the
 //! tables and a slot.
 
+use nql::package::Cause;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -19,7 +20,7 @@ use crate::message;
 const PUBLICATION: &str = "nql";
 
 fn failed(error: postgres::Error) -> PackageError {
-    PackageError(message(error))
+    PackageError::new(message(error))
 }
 
 pub fn check_wal_level(client: &mut Client) -> Result<()> {
@@ -28,7 +29,7 @@ pub fn check_wal_level(client: &mut Client) -> Result<()> {
         .map_err(failed)?
         .get(0);
     if level != "logical" {
-        return Err(PackageError(format!(
+        return Err(PackageError::new(format!(
             "following needs wal_level = logical, and it is '{level}': set it in \
              postgresql.conf (ALTER SYSTEM SET wal_level = logical) and restart the server"
         )));
@@ -87,13 +88,14 @@ fn published(
         .map_err(failed)?;
     let Some(found) = found else {
         if !create {
-            return Err(PackageError(format!(
+            return Err(PackageError::new(format!(
                 "publication '{name}' is gone, and the changes since the position cannot be \
                  read without it: start again without a position"
-            )));
+            ))
+            .because(Cause::Refused));
         }
         client.batch_execute(&make).map_err(|e| {
-            PackageError(format!(
+            PackageError::new(format!(
                 "publication '{name}' is missing and could not be created ({}): run {make}",
                 message(e)
             ))
@@ -101,7 +103,7 @@ fn published(
         return Ok(());
     };
     if !found.get::<_, bool>(0) {
-        return Err(PackageError(format!(
+        return Err(PackageError::new(format!(
             "publication '{name}' leaves changes out: run ALTER PUBLICATION {quoted} \
              SET (publish = 'insert, update, delete, truncate')"
         )));
@@ -128,7 +130,7 @@ fn published(
             continue;
         };
         if row.get::<_, Option<String>>(2).is_some() {
-            return Err(PackageError(format!(
+            return Err(PackageError::new(format!(
                 "publication '{name}' filters the rows of {}",
                 table.full_name()
             )));
@@ -139,7 +141,7 @@ fn published(
             .iter()
             .find(|c| c.wanted && !columns.is_empty() && !columns.contains(&c.name));
         if let Some(column) = left_out {
-            return Err(PackageError(format!(
+            return Err(PackageError::new(format!(
                 "publication '{name}' leaves out column '{}' of {}",
                 column.name,
                 table.full_name()
@@ -154,7 +156,7 @@ fn published(
             )
             .map_err(failed)?;
         if !partitioned.is_empty() {
-            return Err(PackageError(format!(
+            return Err(PackageError::new(format!(
                 "publication '{name}' sends the changes of partitions as their own: run \
                  ALTER PUBLICATION {quoted} SET (publish_via_partition_root = true)"
             )));
@@ -164,13 +166,13 @@ fn published(
         let add = format!("ALTER PUBLICATION {quoted} ADD TABLE {}", list(&missing));
         // Only the default one is ours to alter.
         if named || !create {
-            return Err(PackageError(format!(
+            return Err(PackageError::new(format!(
                 "publication '{name}' does not publish {}: run {add}",
                 list(&missing)
             )));
         }
         client.batch_execute(&add).map_err(|e| {
-            PackageError(format!("publication '{name}': {}: run {add}", message(e)))
+            PackageError::new(format!("publication '{name}': {}: run {add}", message(e)))
         })?;
     }
     Ok(())
@@ -194,7 +196,7 @@ fn found(client: &mut Client, name: &str) -> Result<Option<Slot>> {
     let Some(row) = row else {
         return Ok(None);
     };
-    let fail = |what: &str| Err(PackageError(format!("slot '{name}' {what}")));
+    let fail = |what: &str| Err(PackageError::new(format!("slot '{name}' {what}")));
     if row.get::<_, String>(0) != "pgoutput" || !row.get::<_, bool>(1) {
         return fail("is not a pgoutput slot of this database");
     }
@@ -204,7 +206,8 @@ fn found(client: &mut Client, name: &str) -> Result<Option<Slot>> {
     if row.get::<_, String>(4) == "lost" {
         return fail(
             "has lost changes, as the server kept too little WAL: drop it and start again",
-        );
+        )
+        .map_err(|error| error.because(Cause::Refused));
     }
     let confirmed = parse_lsn(&row.get::<_, String>(3)).unwrap_or(0);
     Ok(Some(Slot { confirmed }))
@@ -218,7 +221,7 @@ fn create(client: &mut Client, name: &str, temporary: bool) -> Result<u64> {
             "SELECT lsn::text FROM pg_create_logical_replication_slot($1, 'pgoutput', $2)",
             &[&name, &temporary],
         )
-        .map_err(|e| PackageError(format!("creating slot '{name}': {}", message(e))))?;
+        .map_err(|e| PackageError::new(format!("creating slot '{name}': {}", message(e))))?;
     parse_lsn(&row.get::<_, String>(0)).ok_or_else(|| PackageError::new("an lsn"))
 }
 
@@ -244,7 +247,7 @@ fn lock(client: &mut Client, name: &str) -> Result<()> {
             return Ok(());
         }
         if Instant::now() >= until {
-            return Err(PackageError(format!(
+            return Err(PackageError::new(format!(
                 "slot '{name}' is being read by another process"
             )));
         }
@@ -261,7 +264,7 @@ pub fn new_slot(client: &mut Client, name: &str) -> Result<u64> {
     lock(client, name)?;
     if found(client, name)?.is_some() {
         if !name.starts_with(OWN) {
-            return Err(PackageError(format!(
+            return Err(PackageError::new(format!(
                 "slot '{name}' is there already, and without a position only a slot whose name \
                  starts with '{OWN}' is dropped and made anew, as another program may read it: \
                  name the source's slot so, or, if nothing else reads '{name}', run \
@@ -279,15 +282,17 @@ pub fn new_slot(client: &mut Client, name: &str) -> Result<u64> {
 pub fn old_slot(client: &mut Client, name: &str, lsn: u64) -> Result<()> {
     lock(client, name)?;
     let Some(slot) = found(client, name)? else {
-        return Err(PackageError(format!(
+        return Err(PackageError::new(format!(
             "slot '{name}' is gone, so the changes since the position are lost: start again \
              without a position"
-        )));
+        ))
+        .because(Cause::Refused));
     };
     if slot.confirmed > lsn {
-        return Err(PackageError(format!(
+        return Err(PackageError::new(format!(
             "slot '{name}' is already past the position: it was read on or made anew since"
-        )));
+        ))
+        .because(Cause::Refused));
     }
     Ok(())
 }

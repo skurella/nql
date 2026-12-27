@@ -1,6 +1,7 @@
 //! Keeping a table of a database equal to a value.
 
 use nql::package::prelude::*;
+use nql::package::Cause;
 use nql_sql::{
     changed_rows, fenced, key_values, quote, Found, Kept, KeptTable, Row, Store, TableReplica,
     Update, ID, POSITIONS,
@@ -113,7 +114,7 @@ fn constraints(
 
 impl PostgresStore {
     fn error(&self, error: impl std::fmt::Display) -> PackageError {
-        PackageError(format!("keeping table {}: {error}", self.name()))
+        PackageError::new(format!("keeping table {}: {error}", self.name()))
     }
 
     fn failed(&self, error: postgres::Error) -> PackageError {
@@ -344,7 +345,10 @@ impl PostgresStore {
     fn write(&self, transaction: &mut Transaction, kept: &Kept) -> Result<()> {
         let target = self.qualified(&self.table);
         let (table, writes) = (kept.table, &kept.writes);
-        let missing = || self.error("a change of a row that is not there");
+        let missing = || {
+            let error = self.error("a change of a row that is not there");
+            error.because(Cause::StartOver)
+        };
         if writes.clear && !kept.create {
             let sql = format!("DELETE FROM {target}");
             transaction

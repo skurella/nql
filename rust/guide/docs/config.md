@@ -69,7 +69,7 @@ option is an error:
 ```console
 $ printf 'sources:\n  x: {package: csv, path: sales.csv, delimeter: ";"}\n' > typo.yaml
 $ nq 'count(x)' --config typo.yaml
-error: typo.yaml:2: sources.x: options: unknown field `delimeter`, expected one of `location`, `path`, `header`, `delimiter`, `types`
+error: typo.yaml:2: sources.x: options: unknown field `delimeter`, expected one of `location`, `path`, `header`, `delimiter`, `types`, `type`
 ```
 
 ## Types

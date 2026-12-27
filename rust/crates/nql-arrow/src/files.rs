@@ -52,7 +52,7 @@ impl Format {
 
 /// An error that names the file.
 pub(crate) fn failed(path: &Path, error: impl std::fmt::Display) -> PackageError {
-    PackageError(format!("{}: {error}", path.display()))
+    PackageError::new(format!("{}: {error}", path.display()))
 }
 
 #[derive(serde::Deserialize)]
@@ -102,7 +102,7 @@ fn merge_optional(into: &mut NqlType, other: &NqlType) {
 /// Takes the columns of one more file into `fields`, or says how they differ.
 fn merge(fields: &mut [FieldDef], more: &[FieldDef], first: &Path, file: &Path) -> Result<()> {
     let differs = |what: String| {
-        Err(PackageError(format!(
+        Err(PackageError::new(format!(
             "{}: {what} in {}",
             file.display(),
             first.display()
@@ -536,7 +536,7 @@ fn rewrite(settings: &Settings, parts: Vec<Part>, schema: SchemaRef, path: &Path
 impl Writer for FileWriter {
     fn begin(&mut self, ty: &NqlType) -> Result<()> {
         let Kind::List(list) = &ty.kind else {
-            return Err(PackageError(format!(
+            return Err(PackageError::new(format!(
                 "{}: only a list can be written to a file, and the result is {}",
                 self.path.display(),
                 nql::types::syntax::type_syntax(ty)

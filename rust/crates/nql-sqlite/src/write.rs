@@ -51,7 +51,7 @@ struct Open {
 
 impl SqliteWriter {
     fn error(&self, error: impl std::fmt::Display) -> PackageError {
-        PackageError(format!(
+        PackageError::new(format!(
             "writing table '{}' of {}: {error}",
             self.table,
             self.path.display()

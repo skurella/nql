@@ -119,6 +119,7 @@ fn refusal(prepared: &Prepared, text: &str, mismatch: Mismatch) -> Error {
         names: Box::default(),
         note: None,
         also: None,
+        cause: None,
     })
 }
 

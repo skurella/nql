@@ -52,7 +52,7 @@ impl Package for Arrow {
             Some("lz4") => Some(CompressionType::LZ4_FRAME),
             Some("zstd") => Some(CompressionType::ZSTD),
             Some(other) => {
-                return Err(PackageError(format!(
+                return Err(PackageError::new(format!(
                     "compression '{other}' is not one of none, lz4, zstd"
                 )))
             }

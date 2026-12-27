@@ -71,11 +71,33 @@ pub mod prelude {
 /// refused connection, a malformed line. It ends the query, unlike an error
 /// *value*, which only matters where the result holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PackageError(pub String);
+pub struct PackageError(pub String, Option<Cause>);
+
+/// What one who tries again is to know of a failure; nothing is said of one
+/// that may or may not pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    /// Someone else's write stands in the way, which ends by itself.
+    Busy,
+    /// Going on would be wrong: trying again meets the same.
+    Refused,
+    /// Refused, and starting over is what goes on.
+    StartOver,
+}
 
 impl PackageError {
     pub fn new(message: impl Into<String>) -> PackageError {
-        PackageError(message.into())
+        PackageError(message.into(), None)
+    }
+
+    /// This error, known to be of `cause`.
+    pub fn because(mut self, cause: Cause) -> PackageError {
+        self.1 = Some(cause);
+        self
+    }
+
+    pub fn cause(&self) -> Option<Cause> {
+        self.1
     }
 
     /// What a read ends with when its run is cancelled.
@@ -85,7 +107,7 @@ impl PackageError {
 
     /// This error, saying first what was being done: `reading a.json: …`.
     pub fn while_(self, doing: impl fmt::Display) -> PackageError {
-        PackageError(format!("{doing}: {}", self.0))
+        PackageError(format!("{doing}: {}", self.0), self.1)
     }
 }
 
@@ -99,7 +121,7 @@ impl std::error::Error for PackageError {}
 
 impl From<std::io::Error> for PackageError {
     fn from(error: std::io::Error) -> PackageError {
-        PackageError(error.to_string())
+        PackageError::new(error.to_string())
     }
 }
 
@@ -191,7 +213,11 @@ impl Context<'static> {
     /// Outside a session: no type can be read.
     pub fn none() -> Context<'static> {
         Context {
-            parse_type: &|text| Err(PackageError(format!("no parser for the type {text:?}"))),
+            parse_type: &|text| {
+                Err(PackageError::new(format!(
+                    "no parser for the type {text:?}"
+                )))
+            },
             name: "",
         }
     }
@@ -236,7 +262,7 @@ pub trait Package: Send + Sync {
     /// schema, a file's header), not the data. The location `-` is standard
     /// input.
     fn open(&self, _options: Options, _context: &Context) -> Result<Source> {
-        Err(PackageError(format!(
+        Err(PackageError::new(format!(
             "package '{}' does not read",
             self.manifest().name
         )))
@@ -244,7 +270,7 @@ pub trait Package: Send + Sync {
 
     /// Creates somewhere to write a query's result to.
     fn create(&self, _options: Options) -> Result<Box<dyn Writer>> {
-        Err(PackageError(format!(
+        Err(PackageError::new(format!(
             "package '{}' does not write",
             self.manifest().name
         )))
@@ -252,7 +278,7 @@ pub trait Package: Send + Sync {
 
     /// Somewhere a value is kept current.
     fn keep(&self, _options: Options) -> Result<Box<dyn Replica>> {
-        Err(PackageError(format!(
+        Err(PackageError::new(format!(
             "package '{}' does not keep values current",
             self.manifest().name
         )))
@@ -400,7 +426,7 @@ impl Run {
         };
         value
             .downcast()
-            .map_err(|_| PackageError(format!("run state '{key}' is of another type")))
+            .map_err(|_| PackageError::new(format!("run state '{key}' is of another type")))
     }
 
     /// The run is over: what it keeps is dropped. The session calls this once

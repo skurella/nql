@@ -28,10 +28,10 @@ pub use follow::{Following, Moved, NOTHING_TO_FOLLOW};
 pub use kept::{Keeping, Kept};
 pub use schema::Schema;
 pub use standing::{FinalRows, Grows, Keeps, Source as FollowedSource, Standing, Waits, WaitsFor};
-pub use status::{SourceStatus, Status, TableStatus};
+pub use status::{saved_types, SourceStatus, Status, TableStatus};
 pub use steps::Step;
 
-use error::session_error;
+use error::{session_error, start_over};
 use types::{SessionTypes, TypeText};
 
 use crate::error::ExecutionError;
@@ -175,7 +175,7 @@ impl Session {
     ) -> Result<Source, Error> {
         let parse_type = |text: &str| {
             self.parse_type(text)
-                .map_err(|error| PackageError(error.message))
+                .map_err(|error| PackageError::new(error.message))
         };
         let facts = Facts::take(&mut options)?;
         let source = package.open(options, &Context::new(&parse_type).named(name))?;

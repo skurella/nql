@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use nql::package::{PackageError, Result};
+use nql::package::{Cause, PackageError, Result};
 use rdkafka::consumer::{BaseConsumer, Consumer};
 use rdkafka::error::{KafkaError, RDKafkaErrorCode};
 use rdkafka::message::Message;
@@ -91,7 +91,8 @@ impl Sender {
                 | RDKafkaErrorCode::InvalidProducerEpoch,
             ) => self
                 .cluster
-                .failed("another writer has taken the replica over"),
+                .failed("another writer has taken the replica over")
+                .because(Cause::Refused),
             _ => self.cluster.failed(error),
         }
     }

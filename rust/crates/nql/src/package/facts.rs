@@ -154,7 +154,7 @@ impl Facts {
             let written = value.as_str().and_then(length);
             match written.filter(|d| zero || !d.is_zero()) {
                 Some(length) => Ok(Some(length)),
-                None => Err(PackageError(format!(
+                None => Err(PackageError::new(format!(
                     "{name}: {value} is no length of time, as 30s or \"5 minutes\""
                 ))),
             }
@@ -166,7 +166,7 @@ impl Facts {
             match options.remove(name) {
                 None => Ok(None),
                 Some(serde_json::Value::String(text)) => Ok(Some(text)),
-                Some(other) => Err(PackageError(format!("{name}: {other} is no text"))),
+                Some(other) => Err(PackageError::new(format!("{name}: {other} is no text"))),
             }
         };
         let event_time = text("event_time")?;
@@ -175,13 +175,13 @@ impl Facts {
             None => Vec::new(),
             Some(serde_json::Value::String(field)) => vec![field],
             Some(value) => serde_json::from_value(value.clone()).map_err(|_| {
-                PackageError(format!("unique: {value} is no field or list of fields"))
+                PackageError::new(format!("unique: {value} is no field or list of fields"))
             })?,
         };
         let changes = match options.remove("changes") {
             None => true,
             Some(serde_json::Value::Bool(changes)) => changes,
-            Some(other) => return Err(PackageError(format!("changes: {other} is no bool"))),
+            Some(other) => return Err(PackageError::new(format!("changes: {other} is no bool"))),
         };
         Ok(Facts {
             event_time,
@@ -239,7 +239,7 @@ impl Facts {
         ];
         for (given, fact, other, there) in needs {
             if given && !there {
-                return Err(PackageError(format!("{fact} needs {other}")));
+                return Err(PackageError::new(format!("{fact} needs {other}")));
             }
         }
 
@@ -268,7 +268,9 @@ impl Facts {
                 let index = record.field_index(name)?;
                 Some((index, record.fields[index].ty.clone()))
             });
-            found.ok_or_else(|| PackageError(format!("{fact}: the rows have no field '{name}'")))
+            found.ok_or_else(|| {
+                PackageError::new(format!("{fact}: the rows have no field '{name}'"))
+            })
         };
         let event_time = match &self.event_time {
             None => None,
@@ -282,7 +284,7 @@ impl Facts {
                     )
                 });
                 if !time || ty.optional {
-                    return Err(PackageError(format!(
+                    return Err(PackageError::new(format!(
                         "event_time: '{name}' must be a date or a timestamp that is never null"
                     )));
                 }
@@ -567,7 +569,7 @@ impl Rules {
         let Some(path) = self.facts.late.as_ref().filter(|_| !rows.is_empty()) else {
             return Ok(());
         };
-        let fail = |e: std::io::Error| PackageError(format!("late: {}: {e}", path.display()));
+        let fail = |e: std::io::Error| PackageError::new(format!("late: {}: {e}", path.display()));
         // A row is read again by a later run, and after a restart: a line the
         // file holds is not added to it.
         let mut written = self.written.lock().expect("the late rows written");

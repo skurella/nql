@@ -23,7 +23,7 @@ pub fn is_many(location: &str) -> bool {
 /// error what a directory has none of.
 pub fn find(location: &str, kind: &str, extensions: &[&str]) -> Result<Vec<PathBuf>> {
     let path = path_of(location);
-    let failed = |error: &dyn std::fmt::Display| PackageError(format!("{location}: {error}"));
+    let failed = |error: &dyn std::fmt::Display| PackageError::new(format!("{location}: {error}"));
     let mut files = Vec::new();
     if path.is_dir() {
         for entry in std::fs::read_dir(&path).map_err(|e| failed(&e))? {

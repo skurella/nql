@@ -9,7 +9,8 @@ use std::fs::{self, File};
 use std::path::Path;
 
 use nql::maintain::Stored;
-use nql::package::{Context, Options, PackageError, Replicated, Request, Run, StateStore};
+use nql::package::{Cause, Context, Options, PackageError, Replicated, Request, Run, StateStore};
+use nql::session::saved_types;
 use nql::syntax::parser::parse;
 use nql::types::syntax::type_syntax;
 use nql::types::value::Value;
@@ -68,6 +69,19 @@ pub fn read(
     let mut store = store(workspace, place, key, line, view, false)?.store;
     let entries = store.load()?;
     Ok((!entries.is_empty()).then_some(Held { entries, file }))
+}
+
+/// The types of the sources as the state of `view` remembers them; none where
+/// there is no state, or it cannot be read now.
+pub fn types(
+    workspace: &Workspace,
+    place: &Place,
+    key: &str,
+    line: u64,
+    view: &str,
+) -> Vec<(String, String)> {
+    let held = read(workspace, place, key, line, view).ok().flatten();
+    held.map_or_else(Vec::new, |held| saved_types(&held.entries))
 }
 
 /// The state of `view` in `place`; `key` and `line` say where that was written.
@@ -138,7 +152,8 @@ fn locked(directory: &Path, view: &str) -> Result<File> {
                 directory.display()
             ),
             fs::TryLockError::Error(error) => format!("{}: {error}", directory.display()),
-        }));
+        })
+        .because(Cause::Refused));
     }
     Ok(lock)
 }
@@ -166,7 +181,7 @@ fn rows(
     database: nql::package::Source,
     table: &str,
 ) -> std::result::Result<Vec<Value>, PackageError> {
-    let missing = || PackageError(format!("no table '{table}' with a view's state"));
+    let missing = || PackageError::new(format!("no table '{table}' with a view's state"));
     let record = database.ty.kind.as_struct().ok_or_else(missing)?;
     let link = record.link(table).ok_or_else(missing)?;
     let fields = &nql::types::ty::struct_element(&link.ty).fields;

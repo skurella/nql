@@ -1,5 +1,8 @@
 //! Keeping a table of a file equal to a value.
 
+use nql::package::Cause;
+use rusqlite::ErrorCode;
+use std::any::Any;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -89,6 +92,8 @@ fn exists(connection: &Connection, table: &str) -> rusqlite::Result<bool> {
 
 /// Why a write did not go through.
 enum Failure {
+    /// Refused, and of what.
+    Refused(String, Cause),
     Sql(rusqlite::Error),
     Other(String),
 }
@@ -100,7 +105,8 @@ impl From<rusqlite::Error> for Failure {
 }
 
 fn missing() -> Failure {
-    Failure::Other("a change of a row that is not there".to_string())
+    let missing = "a change of a row that is not there".to_string();
+    Failure::Refused(missing, Cause::StartOver)
 }
 
 /// The values SQLite holds for the cells of `columns`.
@@ -276,8 +282,16 @@ fn write(connection: &Connection, target: &str, kept: &Kept) -> std::result::Res
 }
 
 impl SqliteStore {
-    fn error(&self, error: impl std::fmt::Display) -> PackageError {
-        PackageError(format!("keeping table {}: {error}", self.name()))
+    fn error(&self, error: impl std::fmt::Display + 'static) -> PackageError {
+        let code = (&error as &dyn Any).downcast_ref::<rusqlite::Error>();
+        let code = code.and_then(rusqlite::Error::sqlite_error_code);
+        let failed = { PackageError::new(format!("keeping table {}: {error}", self.name())) };
+        match code {
+            Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => {
+                failed.because(Cause::Busy)
+            }
+            _ => failed,
+        }
     }
 
     fn connection(&mut self) -> Result<Connection> {
@@ -360,7 +374,7 @@ impl SqliteStore {
             )?,
         };
         if marked != 1 {
-            return Err(Failure::Other(fenced(&self.name()).0));
+            return Err(Failure::Refused(fenced(&self.name()).0, Cause::Refused));
         }
         let target = quote(&self.table);
         if kept.create {
@@ -421,6 +435,7 @@ impl Store for SqliteStore {
         result.map_err(|failure| match failure {
             Failure::Sql(error) => self.error(error),
             Failure::Other(message) => self.error(message),
+            Failure::Refused(message, cause) => self.error(message).because(cause),
         })
     }
 

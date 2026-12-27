@@ -11,6 +11,7 @@
 //! A cell with a nested value is changed from the value it has, which is held
 //! here: a table with such columns starts over after a restart.
 
+use nql::package::Cause;
 use std::collections::BTreeMap;
 
 use nql::change::{apply, Change, Entry, Held, Key};
@@ -159,9 +160,10 @@ pub trait Store: Send {
 
 /// What a commit fails with where another process has written.
 pub fn fenced(table: &str) -> PackageError {
-    PackageError(format!(
+    PackageError::new(format!(
         "another process keeps the table {table}: its positions have moved on"
     ))
+    .because(Cause::Refused)
 }
 
 /// The nested cells of rows by their ids, each by the column's place among the
@@ -209,7 +211,7 @@ impl<S: Store> TableReplica<S> {
     fn commit(&mut self, at: &Positions, writes: Writes, held: NestedChanges) -> Result<()> {
         let state = self.state.as_mut().expect("begin was called");
         let dynamic = primitive(&PrimitiveType::new("dynamic"));
-        let at = json_text(at, &dynamic).map_err(PackageError)?;
+        let at = json_text(at, &dynamic).map_err(PackageError::new)?;
         let clear = writes.clear;
         let kept = Kept {
             table: &state.table,
@@ -248,7 +250,7 @@ struct Gathered {
 
 impl State {
     fn column_error(&self, column: usize, what: impl std::fmt::Display) -> PackageError {
-        PackageError(format!("column '{}': {what}", self.table.columns[column].0))
+        PackageError::new(format!("column '{}': {what}", self.table.columns[column].0))
     }
 
     fn cell(&self, column: usize, value: &Held) -> Result<Value> {
@@ -396,7 +398,7 @@ impl State {
 }
 
 fn missing() -> PackageError {
-    PackageError::new("a change of a row that is not there")
+    PackageError::new("a change of a row that is not there").because(Cause::StartOver)
 }
 
 impl Gathered {
@@ -458,13 +460,13 @@ impl<S: Store> Replica for TableReplica<S> {
 
     fn begin(&mut self, shape: &Shape) -> Result<Option<Positions>> {
         if self.store.table().eq_ignore_ascii_case(POSITIONS) {
-            return Err(PackageError(format!(
+            return Err(PackageError::new(format!(
                 "the table {POSITIONS} holds the positions of the kept tables: give another name"
             )));
         }
         let columns = ResultShape::new(&shape.ty)?.columns;
         if columns.iter().any(|c| c.0 == ID || c.0 == POSITIONS) {
-            return Err(PackageError(format!(
+            return Err(PackageError::new(format!(
                 "the column '{ID}' is the table's own: give the field another name"
             )));
         }
@@ -475,7 +477,7 @@ impl<S: Store> Replica for TableReplica<S> {
         let places = |names: &[String]| -> Result<Vec<usize>> {
             let place = |name: &String| {
                 let found = columns.iter().position(|c| c.0 == *name);
-                found.ok_or_else(|| PackageError(format!("the key has no column '{name}'")))
+                found.ok_or_else(|| PackageError::new(format!("the key has no column '{name}'")))
             };
             names.iter().map(place).collect()
         };
@@ -502,7 +504,7 @@ impl<S: Store> Replica for TableReplica<S> {
             // `nq_positions` has a row for a table nq made.
             Found::Other { n: Some(n), .. } if self.rebuild => (Some(n), true, None),
             Found::Other { why, .. } => {
-                return Err(PackageError(format!(
+                return Err(PackageError::new(format!(
                     "the table {} {why}: give the option `replace: true` to drop it and make it \
                      anew",
                     self.store.name()
@@ -512,7 +514,7 @@ impl<S: Store> Replica for TableReplica<S> {
         // Nested values are not read back, so such a table starts over.
         let at = at.filter(|_| nested.is_empty());
         let positions = at
-            .map(|at| json_value(at.as_bytes()).map_err(PackageError))
+            .map(|at| json_value(at.as_bytes()).map_err(PackageError::new))
             .transpose()?;
         self.state = Some(State {
             table,

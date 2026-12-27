@@ -9,8 +9,10 @@ mod follow;
 mod inputs;
 mod keep;
 mod layout;
+mod live;
 mod lone;
 mod output;
+mod places;
 mod refs;
 mod repl;
 mod report;
@@ -280,6 +282,7 @@ fn execute(args: &Args, workspace: &Workspace, prepared: &Prepared, color: Paint
                 true => Failure {
                     code: 130,
                     message: String::new(),
+                    cause: None,
                 },
                 false => failure,
             }

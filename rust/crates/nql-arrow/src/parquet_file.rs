@@ -39,7 +39,7 @@ fn compression(name: &str) -> Result<Compression> {
         "gzip" => Compression::GZIP(GzipLevel::default()),
         "none" => Compression::UNCOMPRESSED,
         other => {
-            return Err(PackageError(format!(
+            return Err(PackageError::new(format!(
                 "compression '{other}' is not one of zstd, snappy, lz4, gzip, none"
             )))
         }

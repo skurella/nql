@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use super::follow::{Following, Moved, Resume};
 use super::identity::{difference, identity, Identity};
-use super::{session_error, Error, Prepared};
+use super::{session_error, start_over, Error, Prepared};
 use crate::change::bytes::{decode, encode, Reader, Writer};
 use crate::change::{Change, Entry, Held, Key};
 use crate::maintain::{self, FORMAT};
@@ -344,10 +344,10 @@ impl Prepared {
         let meta = match &found {
             Some(bytes) if !rebuild => {
                 let meta = Meta::read(bytes).ok_or_else(|| {
-                    session_error("the state is of another version of nql, or is damaged")
+                    start_over("the state is of another version of nql, or is damaged")
                 })?;
                 if let Some(differs) = difference(&meta.identity, &identity) {
-                    return Err(session_error(format!(
+                    return Err(start_over(format!(
                         "the state belongs to another view: {differs}"
                     )));
                 }
@@ -376,7 +376,7 @@ impl Prepared {
                 let key = decode(&key, Reader::value);
                 let value = decode(&value, Reader::value);
                 let (Some(key), Some(value)) = (key, value) else {
-                    return Err(session_error("the state is damaged: an id of a source"));
+                    return Err(start_over("the state is damaged: an id of a source"));
                 };
                 remembered
                     .entry(log.to_string())
@@ -412,7 +412,7 @@ impl Prepared {
         if let Some(now) = meta.given.now.as_ref().filter(|_| positioned) {
             if !same(at.as_ref(), Some(now)) {
                 if !same(at.as_ref(), meta.given.before.as_ref()) {
-                    return Err(session_error(
+                    return Err(start_over(
                         "the place is not where the state left it: it was changed or replaced",
                     ));
                 }

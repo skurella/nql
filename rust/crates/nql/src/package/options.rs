@@ -45,7 +45,7 @@ impl Options {
     /// that names the ones there are.
     pub fn parse<T: DeserializeOwned>(self) -> Result<T> {
         serde_json::from_value(Json::Object(self.0.into_iter().collect()))
-            .map_err(|error| PackageError(format!("options: {error}")))
+            .map_err(|error| PackageError::new(format!("options: {error}")))
     }
 }
 
@@ -86,9 +86,9 @@ pub fn expand_environment(text: &str) -> Result<String> {
     while let Some(start) = rest.find("${") {
         out.push_str(&rest[..start]);
         let after = &rest[start + 2..];
-        let end = after
-            .find('}')
-            .ok_or_else(|| PackageError(format!("'${{' without '}}' in {:?}", redact(text))))?;
+        let end = after.find('}').ok_or_else(|| {
+            PackageError::new(format!("'${{' without '}}' in {:?}", redact(text)))
+        })?;
         let (name, default) = match after[..end].split_once(":-") {
             Some((name, default)) => (name, Some(default)),
             None => (&after[..end], None),
@@ -97,7 +97,7 @@ pub fn expand_environment(text: &str) -> Result<String> {
             (Ok(value), _) => value,
             (Err(_), Some(default)) => default.to_string(),
             (Err(_), None) => {
-                return Err(PackageError(format!(
+                return Err(PackageError::new(format!(
                     "environment variable {name} is not set"
                 )))
             }
@@ -145,10 +145,114 @@ fn percent_encode(value: &str, out: &mut String) {
     }
 }
 
-/// `text`, such as a message or a location, with the passwords of the URLs and
-/// connection strings in it replaced by `***`. Use it wherever a location a
-/// user wrote is shown.
+/// `text`, such as a message, a location or a source's options, with the
+/// passwords of the URLs and connection strings in it and the values of the
+/// options that hold secrets replaced by `***`. Use it wherever what a user
+/// wrote is shown or kept.
 pub fn redact(text: &str) -> String {
+    redact_options(&redact_urls(text))
+}
+
+/// Whether an option of this name holds a password, a secret, a token or key
+/// material.
+fn holds_secret(name: &str) -> bool {
+    const WITHIN: [&str; 5] = ["password", "passwd", "secret", "token", "jaas"];
+    const KEYS: [&str; 10] = [
+        "ssl.key.",
+        "key.pem",
+        "key_pem",
+        "private_key",
+        "private.key",
+        "api_key",
+        "api.key",
+        "apikey",
+        "access_key",
+        "access.key",
+    ];
+    let name = name.to_ascii_lowercase();
+    WITHIN.iter().chain(&KEYS).any(|part| name.contains(part))
+}
+
+/// The values of options that hold secrets: `"name":"value"` as JSON writes
+/// them, `name=value` in a location and `name: value` as a configuration has
+/// it. A `${NAME}` is no secret.
+fn redact_options(text: &str) -> String {
+    let in_location = ["://", "host=", "dbname="].iter().any(|m| text.contains(m));
+    let is_name = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    for (at, sign) in text.match_indices([':', '=']) {
+        if at < copied {
+            continue;
+        }
+        // The name before the sign, which JSON has in quotes.
+        let quoted = text[..at].ends_with('"');
+        let end = if quoted { at - 1 } else { at };
+        let start = text[..end].rfind(|c| !is_name(c)).map_or(0, |i| {
+            i + text[i..].chars().next().map_or(1, char::len_utf8)
+        });
+        let name = &text[start..end];
+        if !holds_secret(name) || (quoted && !text[..start].ends_with('"')) {
+            continue;
+        }
+        // Elsewhere the two signs are a query's and a type's own.
+        let line = &text[text[..start].rfind('\n').map_or(0, |i| i + 1)..];
+        let line = &line[..line.find('\n').unwrap_or(line.len())];
+        let indented = text[..start].rsplit('\n').next().is_some_and(|before| {
+            before
+                .chars()
+                .all(|c| c.is_whitespace() || c.is_ascii_digit() || "|-│>".contains(c))
+        });
+        let dotted = name.contains('.');
+        let written = match sign {
+            "=" => in_location || dotted,
+            _ => quoted || dotted || indented || line.contains("package:"),
+        };
+        if !written {
+            continue;
+        }
+        let mut from = at + 1;
+        from += text[from..].len() - text[from..].trim_start_matches(' ').len();
+        let quote = text[from..]
+            .chars()
+            .next()
+            .filter(|c| matches!(c, '"' | '\''));
+        let (from, length) = match quote {
+            Some(quote) => {
+                let inside = &text[from + 1..];
+                let mut escaped = false;
+                let end = inside.find(|c| {
+                    let found = c == quote && !escaped;
+                    escaped = c == '\\' && !escaped;
+                    found
+                });
+                (from + 1, end.unwrap_or(inside.len()))
+            }
+            None => {
+                let ends = |c: char| match sign {
+                    "=" => c.is_whitespace() || "&'\",;)".contains(c),
+                    _ => "\n,}'\"".contains(c),
+                };
+                let value = &text[from..];
+                if value.starts_with(['{', '[']) && !value.starts_with("{$") {
+                    continue;
+                }
+                (from, value.find(ends).unwrap_or(value.len()))
+            }
+        };
+        let value = &text[from..from + length];
+        if value.is_empty() || value.starts_with("${") || value == "***" {
+            continue;
+        }
+        out.push_str(&text[copied..from]);
+        out.push_str("***");
+        copied = from + length;
+    }
+    out.push_str(&text[copied..]);
+    out
+}
+
+fn redact_urls(text: &str) -> String {
     let mut out = text.to_string();
     // `scheme://user:password@host`.
     let mut from = 0;
@@ -180,20 +284,6 @@ pub fn redact(text: &str) -> String {
         }
         from = start;
     }
-    // `?password=…` of a URL, and `password=…` of a connection string.
-    if out.contains("://") || out.contains("host=") || out.contains("dbname=") {
-        let mut from = 0;
-        while let Some(found) = out[from..].find("password=") {
-            let start = from + found + "password=".len();
-            let end = out[start..]
-                .find(|c: char| c.is_whitespace() || matches!(c, '&' | '\'' | '"'))
-                .map_or(out.len(), |i| start + i);
-            if end > start {
-                out.replace_range(start..end, "***");
-            }
-            from = start;
-        }
-    }
     out
 }
 
@@ -217,6 +307,36 @@ mod tests {
             ("postgres://u@h/db", "postgres://u@h/db"),
             ("http://h:80/a@b", "http://h:80/a@b"),
             ("t[password=\"x\"]", "t[password=\"x\"]"),
+            (
+                r#"{"package":"kafka","config":{"sasl.username":"me","sasl.password":"hun\"t,2"}}"#,
+                r#"{"package":"kafka","config":{"sasl.username":"me","sasl.password":"***"}}"#,
+            ),
+            (
+                r#"{"client_secret":"x","key":["id"]}"#,
+                r#"{"client_secret":"***","key":["id"]}"#,
+            ),
+            ("config 'ssl.key.pem': no", "config 'ssl.key.pem': no"),
+            (
+                "  8 |     password: hunter2\n  9 |",
+                "  8 |     password: ***\n  9 |",
+            ),
+            (
+                "config: {sasl.password: hunter2}",
+                "config: {sasl.password: ***}",
+            ),
+            (
+                "sasl.password=hunter2 and more",
+                "sasl.password=*** and more",
+            ),
+            ("token: ${TOKEN}", "token: ${TOKEN}"),
+            (
+                "s3://b?access_key=AKIA&region=x",
+                "s3://b?access_key=***&region=x",
+            ),
+            (
+                "struct(id: int, password: text)",
+                "struct(id: int, password: text)",
+            ),
         ] {
             assert_eq!(redact(written), shown);
         }

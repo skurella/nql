@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use nql::package::prelude::*;
-use nql::package::{Result, BATCH_ROWS};
+use nql::package::{Cause, Result, BATCH_ROWS};
 use nql::types::time::Timestamp;
 use nql::types::value::Object;
 use nql_json::Decoder;
@@ -71,7 +71,10 @@ impl TopicLog {
             if let Some(Value::Text(read)) = object.get(TOPIC_ID) {
                 let now = self.cluster.topic_id(consumer, topic)?;
                 if now.is_some_and(|now| *now != **read) {
-                    return Err(self.cluster.failed(made_again(topic)));
+                    return Err(self
+                        .cluster
+                        .failed(made_again(topic))
+                        .because(Cause::Refused));
                 }
             }
             let known =
