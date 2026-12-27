@@ -34,6 +34,8 @@ pub(crate) struct Lines {
     file: Option<File>,
     length: u64,
     written: u64,
+    /// The positions the mark has, where it has any.
+    at: Option<Positions>,
 }
 
 impl Lines {
@@ -46,6 +48,7 @@ impl Lines {
             file: None,
             length: 0,
             written: 0,
+            at: None,
         }
     }
 
@@ -84,6 +87,21 @@ impl Lines {
         let (atomic, mut file) = AtomicFile::create(&self.mark_path()).map_err(self.failed())?;
         file.write_all(&bytes).map_err(self.failed())?;
         atomic.commit().map_err(self.failed())
+    }
+
+    /// Before the file is written anew: a stop from here on finds it at the
+    /// positions it was at and holding nothing, or at none where it was at
+    /// none, and what is kept to set it is given again.
+    fn unmark(&mut self) -> Result<()> {
+        self.file = None;
+        self.length = 0;
+        match self.at.clone() {
+            Some(at) => self.set_mark(&at),
+            None => match fs::remove_file(self.mark_path()) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(self.failed()(error)),
+                _ => Ok(()),
+            },
+        }
     }
 
     fn line(&self, row: &Held, out: &mut String) -> Result<()> {
@@ -166,6 +184,7 @@ impl Replica for Lines {
         file.set_len(mark.length).map_err(self.failed())?;
         self.file = Some(file);
         self.length = mark.length;
+        self.at = Some(mark.at.clone());
         Ok(Some(mark.at))
     }
 
@@ -177,14 +196,7 @@ impl Replica for Lines {
         for row in rows.values() {
             self.line(row, &mut text)?;
         }
-        // Without a mark a stop from here on starts over.
-        self.file = None;
-        match fs::remove_file(self.mark_path()) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => {
-                return Err(self.failed()(error))
-            }
-            _ => {}
-        }
+        self.unmark()?;
         let (atomic, mut file) = AtomicFile::create(&self.path).map_err(self.failed())?;
         file.write_all(text.as_bytes()).map_err(self.failed())?;
         atomic.commit().map_err(self.failed())?;
@@ -192,7 +204,9 @@ impl Replica for Lines {
         self.file = Some(file.map_err(self.failed())?);
         self.length = text.len() as u64;
         self.written += rows.len() as u64;
-        self.set_mark(at)
+        self.set_mark(at)?;
+        self.at = Some(at.clone());
+        Ok(())
     }
 
     fn apply(&mut self, change: Option<&Change>, at: &Positions) -> Result<()> {
@@ -236,7 +250,9 @@ impl Replica for Lines {
             .map_err(|error| PackageError::new(format!("writing {}: {error}", self.name)))?;
         self.length += text.len() as u64;
         self.written += added.len() as u64;
-        self.set_mark(at)
+        self.set_mark(at)?;
+        self.at = Some(at.clone());
+        Ok(())
     }
 
     fn finish(&mut self) -> Result<Written> {
@@ -244,5 +260,39 @@ impl Replica for Lines {
             rows: self.written,
             to: Some(self.name.clone()),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use nql::change::Rows;
+    use nql::package::{list, primitive};
+    use nql::types::element::PrimitiveType;
+
+    use super::*;
+
+    /// Killed while it is written anew: it goes on from where it was, empty.
+    #[test]
+    fn a_file_cut_short_while_it_is_written_anew_keeps_its_positions() {
+        let directory = std::env::temp_dir().join(format!("nq-lines-{}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("out.ndjson");
+        let shape = Shape {
+            ty: list(primitive(&PrimitiveType::new("int"))),
+            key: None,
+            grows: true,
+        };
+        let lines = || Lines::new(path.clone(), "out.ndjson".to_string());
+        let empty = Held::List(Rows::from_keyed([]));
+
+        let mut first = lines();
+        assert_eq!(first.begin(&shape).unwrap(), None);
+        first.reset(&empty, &Value::Int(1)).unwrap();
+        first.unmark().unwrap();
+        let mut again = lines();
+        assert_eq!(again.begin(&shape).unwrap(), Some(Value::Int(1)));
+        again.reset(&empty, &Value::Int(2)).unwrap();
+        assert_eq!(lines().begin(&shape).unwrap(), Some(Value::Int(2)));
+        fs::remove_dir_all(&directory).unwrap();
     }
 }

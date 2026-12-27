@@ -414,11 +414,7 @@ impl Prepared {
         let mut ready = false;
         if let Some(now) = meta.given.now.as_ref().filter(|_| positioned) {
             if !same(at.as_ref(), Some(now)) {
-                // A place at no position, as one cut short while it was
-                // written anew, can be set whole.
-                let anew = at.is_none() && matches!(meta.given.change, Some(Change::Set(_)));
-                let before = same(at.as_ref(), meta.given.before.as_ref());
-                if !before && !anew {
+                if !same(at.as_ref(), meta.given.before.as_ref()) {
                     return Err(start_over(
                         "the place is not where the state left it: it was changed or replaced",
                     ));

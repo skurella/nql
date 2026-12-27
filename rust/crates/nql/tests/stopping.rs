@@ -459,34 +459,3 @@ fn the_change_that_waits_for_an_error_is_not_written_whole_each_time() {
     steps(&mut kept, 50).unwrap();
     assert_eq!(world.place(), sorted(prepared.run().unwrap()));
 }
-
-/// A file that is written anew has no position while it is being written.
-#[test]
-fn a_place_cut_short_while_it_was_set_whole_is_set_again() {
-    let (a, b) = (Script::default(), Script::default());
-    a.insert(1, 10);
-    let session = session(&a, &b);
-    let prepared = session.prepare("a.total").unwrap();
-    // Started over, and killed before or after the state is written.
-    for point in 0..6 {
-        let world = World::default();
-        let mut kept = world.keep(&prepared, Duration::ZERO);
-        steps(&mut kept, 30).unwrap();
-        drop(kept);
-        world.faults.after(point);
-        let mut keeping = world.keeping(Duration::ZERO);
-        keeping.rebuild = true;
-        if let Ok(mut kept) = prepared.keep(Run::new(), keeping) {
-            let _ = steps(&mut kept, 30);
-        }
-        world.faults.none();
-        {
-            let mut place = world.place.0.lock().unwrap();
-            (place.value, place.at) = (None, None);
-        }
-        let again = prepared.keep(Run::new(), world.keeping(Duration::ZERO));
-        let mut kept = again.map_err(|e| e.message).unwrap();
-        steps(&mut kept, 30).unwrap();
-        assert_eq!(world.place(), sorted(prepared.run().unwrap()), "{point}");
-    }
-}

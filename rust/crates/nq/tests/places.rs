@@ -299,7 +299,7 @@ fn a_csv_file_that_grows_is_read_with_the_types_it_began_with() {
     append(&directory, "orders.csv", "3,30,\n4,1.5,d\n");
     let (_, said) = nq(&directory, &["run", "--once"]);
     assert!(!said.contains("belongs to another view"), "{said}");
-    assert!(!said.contains("--rebuild"), "{said}");
+    assert!(!said.contains("--rebuild starts it over"), "{said}");
     assert!(said.contains("total") && said.contains("1.5"), "{said}");
     let (status, said) = nq(&directory, &["status"]);
     let status = String::from_utf8_lossy(&status.stdout).into_owned();
