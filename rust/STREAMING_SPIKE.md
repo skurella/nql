@@ -348,6 +348,8 @@ CPU time of one changed row, the median in µs:
 - **Kafka** over TLS and with Avro or a schema registry is untested; only a local broker was tried.
 - **A topic or file of changes grows without end.** Nothing rewrites it from a new whole value.
 - **Postgres** rejects a table keyed by a text over about 2.7 KB, its limit for an index.
+- **Account takeover keeps every login,** even with final rows: how far it looks back is worked out from other logins, and only a bound of the row itself
+  (`ts >= add(s.ts, "-10 minutes")`) is understood. `nq explain --follow` says so.
 - A plain `--follow` of a query that looks back in time (`rates` before a payment) keeps those rows for good; `--final` drops them.
 - Compressed CSV and JSON files are read once, not followed.
 - No columnar form on the wire.
