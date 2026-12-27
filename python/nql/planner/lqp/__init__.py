@@ -625,7 +625,7 @@ class CastNode(AbstractLQPNode):
         return strip(self.output_type, self.depth)
 
     @property
-    def dropped_levels(self) -> tuple[int, ...]:
+    def dropped_optional_levels(self) -> tuple[int, ...]:
         """The levels of the value at `depth`, counted in list levels from
         that value, whose `?` the cast drops."""
         operand_type = strip(self.operand.output_type, self.depth)
