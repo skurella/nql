@@ -25,8 +25,11 @@ Rust has built no stage yet, so nothing of Rust's is compared in this pull reque
 
 On the real files, 1,622 snapshots: queries and snapshots pair up, every description is read without loss, nothing differs when Python's own descriptions stand in for Rust's, and one changed character is found at its query and stage.
 
+## The plan's page
+
+It drops the rows that have landed: "Workspace and CI", "The corpus as JSON" and "Conformance harness". "The playground's tests take their bridge" moves to the `rust-port` table, since it reads `rust/corpus/corpus.json`, which is only on this branch. What this pull request leaves for later is in the rows that will do it.
+
 ## Left for later rows
 
-- Divergences, where Rust differs from Python on purpose: the Syntax row, which has the first ones.
-- Printing Python's text beside Rust's for a query: the Syntax row.
-- A panic in Rust, or a malformed description from it, stops the run. The first row with a partly built stage should record it as a difference.
+- Divergences, where Rust differs from Python on purpose, and printing Python's text beside Rust's for a query: Syntax, which has the first of both.
+- Recording a panic in Rust, or a malformed description from it, as a difference; today it stops the run: Builder.
