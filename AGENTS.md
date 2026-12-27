@@ -85,8 +85,16 @@ These apply to every agent that prepares a PR:
   `.../reviews/<id>/comments`, and answer in the session chat.
 - **Never post on GitHub as the owner.** No PR comments, review
   replies or issue comments: they appear under the owner's account.
-  Report in the session chat instead. Opening a PR and editing its
-  description are the only GitHub writes.
+  Report in the session chat instead. Opening a PR, editing its
+  description and, when the owner asks for a branch preview, starting
+  the Preview workflow (`web/AGENTS.md`) are the only GitHub writes.
+- **Deployment identifiers stay private.** Never put one that is not
+  already public (the account's `workers.dev` subdomain, an account ID,
+  the address of a deployed version) in a PR, a commit, the docs or
+  anything a GitHub Action prints: the repo and its Action logs are
+  public. Check what a new or changed workflow prints before its first
+  run. The owner: "This is deployment config and it's sensitive
+  information, security-wise".
 - **Open a PR only when the owner asks for or confirms that PR.**
   The owner saying something should be done is a topic to discuss
   (when, how, in what order), never a request to open a PR now. The
