@@ -1,6 +1,7 @@
 //! A row without a readable event time is set aside: in a single run, in a
 //! followed one, and alike in both.
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -57,11 +58,13 @@ fn both(directory: &Path) -> (String, String) {
     (once.0, once.1.join("\n") + "\n" + &once.2)
 }
 
-fn configure(directory: &Path, facts: &str) {
+/// The source `events`, `path` of rows of `ROW`, with `facts`, and the view
+/// `ids` of them.
+fn configure(directory: &Path, path: &str, facts: &str, more: &str) {
     let config = format!(
-        "sources:\n  events: {{path: events.ndjson, \
+        "sources:\n  events: {{path: {path}, \
          type: \"struct(id: int, ts: timestamp, n: int)\", {facts}}}\n\
-         queries: {{ids: events.id}}\nviews: {{ids: {{to: ids.ndjson}}}}\n"
+         queries: {{ids: events.id}}\nviews: {{ids: {{to: ids.ndjson}}}}\n{more}"
     );
     std::fs::write(directory.join("nq.yaml"), config).unwrap();
 }
@@ -75,7 +78,7 @@ fn a_row_without_an_event_time_is_set_aside() {
         "event_time: ts, late: late.ndjson",
         "event_time: ts, lateness: 1h, late: late.ndjson, unique: id",
     ] {
-        configure(&directory, facts);
+        configure(&directory, "events.ndjson", facts, "");
         // The other bad field of row 6 is for a query that reads it.
         let (rows, said) = both(&directory);
         assert_eq!(rows, "1\n6\n", "{facts}: {said}");
@@ -91,14 +94,68 @@ fn a_row_without_an_event_time_is_set_aside() {
     }
 }
 
-/// CSV has no timestamps, so no field of it can be an event time.
+/// A CSV file whose columns have types reads its times as NDJSON does.
 #[test]
-fn a_csv_file_has_no_event_time() {
+fn a_typed_csv_file_has_an_event_time() {
     let directory = directory("csv");
-    std::fs::write(directory.join("events.csv"), "id,ts\n1,2026-03-01\n2,\n").unwrap();
+    let rows = "id,ts,n\n1,2026-03-01T10:00:00Z,1\n2,,2\n3,1772359200,3\n4,tomorrow,4\n\
+                \n5,2026-03-01 10:01:00,six\n6,2026-03-01T09:00:00Z,6\n";
+    std::fs::write(directory.join("events.csv"), rows).unwrap();
+    let facts = "event_time: ts, lateness: 1m, late: late.ndjson";
+    configure(&directory, "events.csv", facts, "");
+    let (ids, said) = both(&directory);
+    assert_eq!(ids, "1\n5\n", "{said}");
+    let counts = "events: set aside 1 row late, 3 rows without an event time";
+    assert!(said.contains(counts), "{said}");
+    // Each row set aside is named by its line, followed too.
+    assert!(said.contains("events.csv:4: ts: "), "{said}");
+    let output = nq(&directory, &["events.ts.(date(it))", "--config", "nq.yaml"]);
+    assert!(output.status.success(), "{output:?}");
+}
+
+/// Without `type:` nothing is guessed to be a time.
+#[test]
+fn an_untyped_csv_file_has_no_event_time() {
+    let directory = directory("untyped");
+    std::fs::write(directory.join("events.csv"), "id,ts\n1,2026-03-01\n").unwrap();
     let config = "sources:\n  events: {path: events.csv, event_time: ts}\n";
     std::fs::write(directory.join("nq.yaml"), config).unwrap();
     let output = nq(&directory, &["events.id", "--config", "nq.yaml"]);
     let error = said(&output.stderr);
     assert!(error.contains("must be a date or a timestamp"), "{error}");
+}
+
+/// `nq status` counts what was set aside over every run of a state.
+#[test]
+fn the_state_counts_the_rows_set_aside() {
+    let directory = directory("status");
+    let append = |rows: &str| {
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(directory.join("events.csv"))
+            .unwrap();
+        file.write_all(rows.as_bytes()).unwrap();
+    };
+    let ran = |arguments: &[&str]| {
+        let output = nq(&directory, arguments);
+        assert!(output.status.success(), "{output:?}");
+        (said(&output.stdout), said(&output.stderr))
+    };
+    append("id,ts,n\n1,2026-03-01T10:00:00Z,1\n2,,2\n");
+    let facts = "event_time: ts, unique: id";
+    configure(&directory, "events.csv", facts, "state: state\n");
+    ran(&["run", "ids", "--once", "--config", "nq.yaml"]);
+    let (status, _) = ran(&["status", "--config", "nq.yaml"]);
+    let counts = "set aside 1 row without an event time\n";
+    assert!(status.contains(counts), "{status}");
+
+    append("1,2026-03-01T10:00:00Z,1\n3,,3\n4,later,4\n");
+    // A run says what it set aside itself; the state, all there was.
+    let (_, run) = ran(&["run", "ids", "--once", "--config", "nq.yaml"]);
+    let new = "events: set aside 2 rows without an event time, 1 row seen before";
+    assert!(run.contains(new), "{run}");
+    let (status, _) = ran(&["status", "--config", "nq.yaml"]);
+    let counts = "set aside 3 rows without an event time, 1 row seen before\n";
+    assert!(status.contains(counts), "{status}");
 }

@@ -125,7 +125,8 @@ groups and earlier rows are not read. What says `computes again` costs as much a
 
 `nq status` says where each [view](views.md) with a state is: when it last wrote, how far it has
 read each source and how far behind that is, and what its state holds, by the part of the query
-that keeps it. It reads the state only, so it works while the view runs or after it stopped.
+that keeps it. Of a source with an [event time](event-time.md) or `unique` it also says the rows
+set aside since the state began. It reads the state only, so it works while the view runs or after it stopped.
 
 ```console
 $ head -6 app.ndjson > live.ndjson
