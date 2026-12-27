@@ -89,10 +89,10 @@ These apply to every agent that prepares a PR:
   description and, when the owner asks for a branch preview, starting
   the Preview workflow (`web/AGENTS.md`) are the only GitHub writes.
 - **Deployment identifiers stay private.** Never put one that is not
-  already public (the account's `workers.dev` subdomain, an account ID,
-  the address of a deployed version) in a PR, a commit, the docs or
-  anything a GitHub Action prints: the repo and its Action logs are
-  public. Check what a new or changed workflow prints before its first
+  already public (the account's `workers.dev` subdomain, the address of
+  a deployed version) in a PR, a commit, the docs or anything a GitHub
+  Action prints: the repo and its Action logs are public. The
+  Cloudflare account ID is not sensitive. Check what a new or changed workflow prints before its first
   run. The owner: "This is deployment config and it's sensitive
   information, security-wise".
 - **Open a PR only when the owner asks for or confirms that PR.**
