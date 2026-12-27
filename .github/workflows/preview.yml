@@ -1,0 +1,62 @@
+# Uploads a branch's site as a Cloudflare Preview, on request. GitHub runs this
+# file as it is on the chosen branch, so a branch whose build needs more tools
+# adds their steps to its own copy.
+name: Preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "latest"
+
+      - name: Install Python dependencies
+        run: uv sync
+        working-directory: python
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      # Staged once: --ignore-scripts skips the staging in `prebuild` (run by cf-build).
+      - name: Stage assets
+        run: npm run stage-assets
+
+      - name: Generate Cloudflare types
+        run: npm run cf-typegen
+
+      - name: Build the site
+        run: npm run cf-build --ignore-scripts
+
+      - name: Upload the preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BRANCH: ${{ github.ref_name }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.jsonl
+        run: |
+          npx wrangler preview --name "$BRANCH" --var "GIT_SHA:$(git rev-parse --short HEAD)"
+          # Fails if the preview has no address.
+          url=$(jq -er 'select(.type == "preview") | .preview_urls[0]' "$WRANGLER_OUTPUT_FILE_PATH")
+          echo "Preview of \`$BRANCH\`: $url" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -39,6 +39,7 @@ const server = spawn(
     "--port", port,
     "--persist-to", stateDir,
     "--var", `TURNSTILE_SITE_KEY:${turnstileSiteKey}`,
+    "--var", "GIT_SHA:smoke",
   ],
   { cwd: webDir, env, stdio: "inherit" },
 );

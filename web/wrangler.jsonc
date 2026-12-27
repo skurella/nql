@@ -14,7 +14,9 @@
   "routes": [
     {
       "pattern": "nql.dev",
-      "custom_domain": true
+      "custom_domain": true,
+      // Serves each branch's preview at <branch>.nql.dev.
+      "previews_enabled": true
     },
     {
       "pattern": "www.nql.dev",
@@ -31,5 +33,16 @@
   "vars": {
     "GIT_SHA": "dev",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGoV4Dt1q1aKYZBy"
+  },
+  // No workers.dev addresses: they would also expose each deployed version, on production's database.
+  "workers_dev": false,
+  "preview_urls": false,
+  // A branch's preview (`wrangler preview`) inherits no vars or bindings from above.
+  // It has no database and no Turnstile secret, so its feedback form shows but stores nothing.
+  "previews": {
+    "vars": {
+      "GIT_SHA": "dev",
+      "TURNSTILE_SITE_KEY": "0x4AAAAAAGoV4Dt1q1aKYZBy"
+    }
   }
 }
