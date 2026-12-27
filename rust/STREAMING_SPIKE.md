@@ -245,6 +245,10 @@ minute, saying so once. What waiting cannot help (a refused state, an error of t
 **S24. An error in a final row is reported and the row is left out;** the view goes on and `nq` ends with a failure. A final row is given once, so
 there is no later moment at which it could be put right.
 
+**S25. A single run may match a link too.** A filter of a link's rows by bounds (`pays[ts < t]` over the link `orders.pays`) was a read of the link and then
+a filter. Options: leave it; make it a match, which keeps the bounds. Chosen: the second, except where the source can seek by key, as a
+database can. It changes what a plan shows: `match … within %6 < %2 link "pays"` where it said `link`. How plans are displayed is the owner's to confirm.
+
 ## Changes in queries
 
 The owner asked whether queries should be able to obtain and apply changes. Each need below was written both ways. `changes(x)` is
@@ -334,7 +338,10 @@ CPU time of one changed row, the median in µs:
 - **Sources:** a million Kafka records counted in 2.9 s; 143,000 to 322,000 changes a second from the Postgres log.
 - **Saved state:** a million entries are 166 MB in SQLite and load in 4.4 s; a commit of 1,000 takes 67 ms.
 - **Single runs gained** from the rewrites that following needed: a filter by equality over a repeated list went from 7.6 s to 11 ms, a share of a total from 3.1 s to 5.8 ms.
-  A join of two logs of 20,000 rows by 3 keys and a stretch of time went from over 8 GB to 0.1 s and 31 MB: the bounds in time are searched, not filtered.
+  A join of two logs of 20,000 rows by 3 keys and a stretch of time ran out of 6 GB; it now takes 0.3 to 0.9 s and 77 to 194 MB in the four ways of writing
+  it that `tools/streaming/join_memory.py` runs: the bounds in time are searched, not filtered.
+- **The same join followed is slow:** 8 to 11 s, and 25 s with 40 payments in reach of each order, at 74 to 165 MB. I had aimed for 10 s, so that
+  script reports two of its eight lines as too slow.
 
 ## How it was checked
 
@@ -364,6 +371,7 @@ CPU time of one changed row, the median in µs:
 
 - **The first run over a table or a join goes row by row,** not through columns: only rows that come and need not be kept do.
 - **A value that every row uses,** such as a total, is applied row by row when it changes. It should be one column operation.
+- **A followed join takes matched rows one pair at a time,** 20 to 80 µs each, where a single run filters them as columns. This is the slowest thing left.
 - **A join with a bound on one side only,** followed, walks every row of that side when a row comes late; and a predicate that is no bound still builds each row's whole list in the first step.
 - **`recurse`**, `join` and functions without a rule are computed again whole for each touched row. Right, and as slow as a single run.
 - **Final rows** are given by the whole row: a nested `group` or `sort` inside a row that is still open waits with it.
