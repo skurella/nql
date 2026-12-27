@@ -406,6 +406,11 @@ impl Rule for Matched {
         true
     }
 
+    /// A donor is kept by its key before the rest of its path.
+    fn keyed_by_row(&self) -> bool {
+        false
+    }
+
     fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {
         vec![
             ("target", Saved::Pairs(&self.target)),

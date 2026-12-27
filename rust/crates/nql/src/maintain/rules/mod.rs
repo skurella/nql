@@ -197,6 +197,12 @@ pub(crate) trait Rule {
         true
     }
 
+    /// Whether every key of every table starts with the path of its row of
+    /// `K`, so that what is kept for the rows under a path goes by that alone.
+    fn keyed_by_row(&self) -> bool {
+        true
+    }
+
     /// Its tables, each under a name that says what it holds: what a saved
     /// view holds. Every rule that [`keeps`](Rule::keeps) gives all of them.
     fn tables(&self) -> Vec<(&'static str, Saved<'_>)> {

@@ -33,6 +33,39 @@ pub fn lifted_out(plan: &Plan, root: NodeId) -> Rewritten {
     })
 }
 
+/// Rewrites a table of a database read for each row of a context, which
+/// repeats one struct there, as the table read once and lifted: a view keeps a
+/// table as one source.
+pub fn tables_once(plan: &Plan, root: NodeId) -> Rewritten {
+    rewrite(plan, root, |new, kind, output_type, id| {
+        let NodeKind::Link {
+            producer,
+            link,
+            request,
+        } = kind
+        else {
+            return None;
+        };
+        if !link.to.is_empty() || !link.on.is_empty() {
+            return None;
+        }
+        let of = lifted(new, *producer)?;
+        let once = of.zip_depth == 0 && list_depth(new.plan.ty(of.producer)) == 0;
+        if !once {
+            return None;
+        }
+        let axes = (0, of.depth);
+        let kind = NodeKind::Link {
+            producer: of.producer,
+            link: link.clone(),
+            request: request.clone(),
+        };
+        let table = new.add(kind, dropped(output_type, axes), id);
+        let ty = output_type.clone();
+        Some(lift(new, table, of.donor, axes, ty, id))
+    })
+}
+
 /// The node of `kind` and `output_type`, as far out as it can be computed.
 fn settle(new: &mut Rewrite, kind: NodeKind, output_type: NqlType, from: NodeId) -> NodeId {
     if let NodeKind::Lift {

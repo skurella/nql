@@ -238,7 +238,8 @@ fn ready(
     claimed: &mut HashMap<String, String>,
     said: &mut HashSet<String>,
 ) -> Option<std::result::Result<Job, u8>> {
-    match job(workspace, name, args.rebuild).and_then(|job| claim(job, claimed)) {
+    let prepared = live::guarded(|| job(workspace, name, args.rebuild));
+    match prepared.and_then(|job| claim(job, claimed)) {
         Ok(job) => Some(Ok(job)),
         Err(failure) if !args.once && failure.message.contains(NOT_YET) => {
             if said.insert(name.to_string()) {

@@ -440,3 +440,25 @@ fn sessions_of_a_key_written_in_two_ways() {
         shown(&single)
     );
 }
+
+/// A row that makes a group's list an error, over a value computed of each of
+/// its elements.
+#[test]
+fn an_error_in_a_group_over_an_aggregate_of_each_element() {
+    let steps: &[Rows_] = &[&[(0, 1, 0, 2, ONE)], &[(0, 0, 0, 2, ONE)]];
+    let mut wrong = Vec::new();
+    for query in [
+        "group(a, by: {v}).{v, n: any(value[count(xs) = 1 and (10 // id) > 3].(count(xs) > 1))}",
+        "group(a, by: {v}).{v, n: sum(value[count(xs) = 1 and (10 // id) > 3].(count(xs)))}",
+        "group(group(a, by: {v}).{v, n: any(value[count(xs) = 1 and (10 // id) > 3].(count(xs) > 1))}, by: {}).{m: value.v}",
+        // The same over a match, whose donors are kept by key.
+        "group(a, by: {v}).{v, n: value[count(xs) = 1 and (10 // id) > 3].{o: id, m: a[id = o].v}}",
+    ] {
+        for how in [(false, false), (true, false), (false, true), (true, true)] {
+            if let Err(e) = stepped(query, 1, how, steps) {
+                wrong.push(format!("{query} (load, whole) {how:?}: {e}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

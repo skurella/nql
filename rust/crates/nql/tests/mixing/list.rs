@@ -153,10 +153,40 @@ pub const MIXED: &[&str] = &[
     "group(flatten(a.(windows(ts, \"20 seconds\", \"10 seconds\").{w: it, v: v})), by: {w}).{w, n: count(value)}",
     "entries({x: lim, y: count(a)}::dynamic)",
     "{d: a::dynamic}.d.v",
+    "a.{o: id, n: count(db.o[k = o])}",
+    "a.{id, n: count(db.o)}",
+    "group(a, by: {k}).{k, n: count(db.o)}",
+    "{n: count(db.o), m: count(a)}",
+    "db.o[v > lim].id",
+    "u.{id, mine: db.o[id = v].id}",
+    "group(db.o, by: {v}).{v, n: count(value)}",
+    "sort(db.o, by: {d})[:2].id",
+    "a.{id, best: sort(db.o[k = id], by: {d})[:1].id}",
+    "a.{id, s: sessions(db.o, at: ts, gap: \"5 seconds\").{start, n: count(value)}}",
+    "flatten(a.{x: db.o[v = id]}.x).id",
+    "a[count(db.o) > 1].id",
+    "a.{id, s: sum(db.o.v), t: w.rows.id}",
+    "w.rows[v > 1].id",
+    "group(w.rows, by: {v}).{v, n: count(value)}",
+    "a.{id, n: count(w.rows[id = v])}",
+    "sum(w.rows.v)",
 ];
 
 pub fn mixed_kinds(seed: u64) -> Vec<(&'static str, SourceKind)> {
     let one = 1 + ((seed / 2) % 2) as i64;
+    // Every fourth seed has tables, whose rows change and go, in place of logs.
+    if seed % 4 == 3 {
+        let b = match seed % 8 {
+            3 => SourceKind::Table,
+            _ => SourceKind::Log {
+                parts: 2,
+                late: 100,
+            },
+        };
+        let mut kinds = vec![("a", SourceKind::Table), ("b", b)];
+        kinds.extend(rest());
+        return kinds;
+    }
     vec![
         (
             "a",
@@ -172,10 +202,23 @@ pub fn mixed_kinds(seed: u64) -> Vec<(&'static str, SourceKind)> {
                 late: 100,
             },
         ),
+    ]
+    .into_iter()
+    .chain(rest())
+    .collect()
+}
+
+/// The sources that every seed has as they are.
+fn rest() -> Vec<(&'static str, SourceKind)> {
+    vec![
         ("u", SourceKind::Table),
         ("lim", SourceKind::Value),
         ("now", SourceKind::Value),
         ("s", SourceKind::Still),
+        // A database and its table, and a struct that holds a list.
+        ("db", SourceKind::Still),
+        ("o", SourceKind::Table),
+        ("w", SourceKind::Value),
     ]
 }
 
@@ -192,7 +235,9 @@ pub fn check_current(queries: &[String], seeds: u64) {
         let mut columns = false;
         let from = setting("NQL_FROM", 0);
         for seed in from..from + setting("NQL_SEEDS", seeds) {
-            match current(&mixed_kinds(seed), query, seed, 8, seed % 3 == 0) {
+            // Some runs are longer; two thirds are saved and loaded.
+            let steps = if seed % 5 == 4 { 14 } else { 8 };
+            match current(&mixed_kinds(seed), query, seed, steps, seed % 3 != 1) {
                 Ok(took) => columns |= took,
                 Err(e) => {
                     failed = Some(e);

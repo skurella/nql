@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::lookup::{absence, extend, way, Look};
 use super::rules::{At, Rule, Updated};
-use super::tables::When;
+use super::tables::{path_key, When};
 use crate::change::{Change, Entry, Held, Key, ListChange, Step};
 use crate::plan::node::NodeId;
 
@@ -98,8 +98,17 @@ impl Walk<'_, '_> {
     }
 
     /// Drops what is kept for the rows there were under `path`.
-    fn remove(&self, path: &mut Vec<Key>) {
+    fn remove(&self, path: &[Key]) {
         if !self.rule.keeps() {
+            return;
+        }
+        // Above the rows, everything kept under the path goes. The rows there
+        // were are not asked for: what gave them may keep less by now.
+        if path.len() < self.rule.depth() && self.rule.keyed_by_row() {
+            let prefix = path_key(path);
+            for (_, table) in self.rule.tables() {
+                table.forget(&prefix);
+            }
             return;
         }
         let ids = way(path);
@@ -111,9 +120,9 @@ impl Walk<'_, '_> {
                 .is_none()
             {
                 for (id, _) in self.look.ids(inputs[0], &ids, When::Before) {
-                    path.push(id);
-                    self.remove(path);
-                    path.pop();
+                    let mut below = path.to_vec();
+                    below.push(id);
+                    self.remove(&below);
                 }
             }
         } else if !(self.rule.skips_absent()

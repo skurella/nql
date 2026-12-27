@@ -2,7 +2,9 @@
 //! its state, as a new `nq run` would, later each time. What it failed of is
 //! kept beside `nq.yaml` for `nq status`.
 
+use std::any::Any;
 use std::fs;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -10,7 +12,7 @@ use std::time::{Duration, Instant};
 use nql::package::{redact, Cause, Run};
 
 use crate::args::Args;
-use crate::failure::{Failure, Result, SOURCE};
+use crate::failure::{Failure, Result, RUNNING, SOURCE};
 use crate::keep::{keep, say, Life};
 use crate::views::{job, report, Job};
 use crate::workspace::Workspace;
@@ -18,6 +20,25 @@ use crate::workspace::Workspace;
 /// The first wait before a view starts again, and the longest.
 const SOON: Duration = Duration::from_secs(1);
 const LONGEST: Duration = Duration::from_secs(60);
+
+/// Runs `work`, which is one view's: a panic in it fails that view and no
+/// other, and is not tried again.
+pub fn guarded<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|panic| Err(bug(panic.as_ref())))
+}
+
+fn bug(panic: &(dyn Any + Send)) -> Failure {
+    let text = panic.downcast_ref::<String>().map(String::as_str);
+    let text = text.or_else(|| panic.downcast_ref::<&str>().copied());
+    Failure {
+        code: RUNNING,
+        message: format!(
+            "a bug in nq stopped this view: {}",
+            redact(text.unwrap_or("it panicked"))
+        ),
+        cause: None,
+    }
+}
 
 /// Whether someone else's write is what stood in the way, which ends by itself
 /// whenever it happens.
@@ -121,12 +142,12 @@ pub fn live(args: &Args, first: Job, cancel: &Run) -> u8 {
         let mut workspace = None;
         let again = match ready.take() {
             Some(job) => Ok(job),
-            None => Workspace::new(args).and_then(|new| {
-                let new = workspace.insert(new);
+            None => guarded(|| {
+                let new = workspace.insert(Workspace::new(args)?);
                 job(new, &name, rebuild)
             }),
         };
-        let outcome = again.and_then(|job| attempt(args, job, cancel, &mut life));
+        let outcome = guarded(|| again.and_then(|job| attempt(args, job, cancel, &mut life)));
         started |= life.started;
         let Err(failure) = outcome else {
             return 0;
@@ -158,5 +179,18 @@ pub fn live(args: &Args, first: Job, cancel: &Run) -> u8 {
             thread::sleep(Duration::from_millis(50));
         }
         pause = (pause * 2).min(LONGEST);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panic_fails_its_view() {
+        let failure = guarded::<()>(|| panic!("no rule")).unwrap_err();
+        assert_eq!(failure.code, RUNNING);
+        assert_eq!(failure.message, "a bug in nq stopped this view: no rule");
+        assert!(!passes(&failure, true));
     }
 }

@@ -5,7 +5,6 @@ use super::{diff, way, At, Look, Rule, SourceId, Updated, When};
 use crate::change::{Change, Held};
 use crate::maintain::motion::Motion;
 use crate::plan::node::{NodeId, NodeKind, Plan};
-use crate::types::ty::list_depth;
 
 pub(super) struct Source {
     source: SourceId,
@@ -17,10 +16,7 @@ pub(super) struct Source {
 impl Source {
     pub fn new(plan: &Plan, node: NodeId, source: SourceId) -> Source {
         let inputs = match plan.kind(node) {
-            NodeKind::Link { producer, .. } => {
-                debug_assert_eq!(list_depth(plan.ty(*producer)), 0);
-                vec![*producer]
-            }
+            NodeKind::Link { producer, .. } => vec![*producer],
             _ => Vec::new(),
         };
         Source {
