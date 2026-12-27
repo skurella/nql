@@ -257,7 +257,9 @@ impl Closing {
         }
         Closing {
             view,
-            ahead: ahead.unwrap_or(0),
+            // Nothing is given before its own time, however early what it
+            // looks at ends.
+            ahead: ahead.unwrap_or(0).max(0),
             until,
             timed,
             waiting: Waiting::default(),
@@ -292,7 +294,7 @@ impl Closing {
         let waiting = &self.waiting;
         let held = waiting.rows.kept().entries + waiting.given.kept().entries;
         let waits = waiting.waits.kept().entries + waiting.going.kept().entries;
-        view + held + waits + self.queue.len()
+        view + held + waits + waiting.members.kept().entries + self.queue.len()
     }
 
     /// When the anchor's row of the time `at` can go: when the last row or
@@ -301,7 +303,10 @@ impl Closing {
         let after = |end: i128| end.saturating_add(self.ahead);
         match self.until.groups {
             None if self.until.matched.is_empty() => ALWAYS,
-            None => after(at),
+            // A row at the watermark is not late: it stays open past its
+            // time.
+            None => after(at).max(at.saturating_add(1)),
+            // Nor is a row that is in no window late.
             Some((_, _, span, _)) => after(match span {
                 Span::Instant => at.saturating_add(1),
                 Span::Truncated(length) => end(nanos(timestamp(at).floor(length)), length),
@@ -480,11 +485,24 @@ impl Closing {
         gone
     }
 
-    /// What the row `id` waits for: its own, or that of the group it is in,
-    /// as a row of a flattened list is.
+    /// What the row `id` waits for: its own, or that of the group or session
+    /// it is in, as a row of a flattened list is, however often flattened.
     fn wait(&self, id: &Key) -> Option<i128> {
         let of = |id: &Key| waiting(&self.waiting.waits.get(When::After, id)?);
-        of(id).or_else(|| of(id.untuple()?.first()?))
+        let mut id = id.clone();
+        loop {
+            if let Some(wait) = of(&id) {
+                return Some(wait);
+            }
+            let parts = id.untuple()?;
+            // A session is under its group and its own id.
+            if self.until.sessions.is_some() && parts.len() > 2 {
+                if let Some(wait) = of(&Key::tuple(&parts[..2])) {
+                    return Some(wait);
+                }
+            }
+            id = parts.into_iter().next()?;
+        }
     }
 
     /// Keeps the result, and notes the rows that are new. While rows are taken
@@ -504,6 +522,14 @@ impl Closing {
                 for (id, entry) in list.entries() {
                     // A group forgotten goes from nowhere.
                     if forgets && matches!(entry, Entry::Remove) {
+                        rows.remove(id);
+                        continue;
+                    }
+                    // A row that is decided, and left out, stays out: what it
+                    // looked at may go before it does, as where one log is on
+                    // both sides of a match.
+                    let decided = self.wait(id).is_none_or(|wait| wait <= self.passed);
+                    if leaving && decided && !is_given(id) {
                         rows.remove(id);
                         continue;
                     }
@@ -626,8 +652,13 @@ impl Closing {
                 break;
             }
             let (wait, _, id) = self.queue.pop_first().expect("a row that waits");
-            // It may wait longer by now.
+            // It may wait longer by now, as a row in a session that goes on.
             if self.wait(&id) != Some(wait) {
+                let later = self.wait(&id).filter(|later| *later > wait);
+                let row = self.waiting.rows.get(When::After, &id);
+                if let (Some(later), Some((place, _))) = (later, row) {
+                    self.queue.insert((later, place, id));
+                }
                 continue;
             }
             // It may be gone again, or given already.

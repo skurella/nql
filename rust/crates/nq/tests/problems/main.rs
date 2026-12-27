@@ -141,6 +141,22 @@ fn once(problem: &Problem) {
     }
 }
 
+/// What following each view does can be said, with and without final rows.
+fn explained(problem: &Problem) {
+    for (view, _) in problem.views {
+        for more in [&[][..], &["--final"]] {
+            let out = Command::new(NQ)
+                .args(["explain", view, "--follow"])
+                .args(more)
+                .current_dir(example(problem))
+                .output()
+                .expect("nq runs");
+            let said = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{view}: {said}");
+        }
+    }
+}
+
 /// `nq run` over the directory, stopped when dropped.
 struct Running(Child);
 
@@ -308,6 +324,11 @@ macro_rules! problem {
             #[test]
             fn once_over_the_files() {
                 once(&$problem);
+            }
+
+            #[test]
+            fn what_following_does() {
+                explained(&$problem);
             }
 
             #[test]

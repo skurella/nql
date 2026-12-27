@@ -74,7 +74,7 @@ mod cast;
 mod default;
 mod direction;
 mod distinct;
-mod filter;
+pub(crate) mod filter;
 mod flatten;
 mod function;
 mod group;

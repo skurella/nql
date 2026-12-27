@@ -6,7 +6,7 @@ use super::{session_error, Error, Prepared};
 use crate::error::{ErrorKind, NqlError};
 use crate::maintain::{Finality, Gives, Growth};
 use crate::package::Names;
-use crate::plan::node::{NodeId, NodeKind};
+use crate::plan::node::NodeId;
 use crate::syntax::span::Span;
 
 /// What following a query does.
@@ -104,7 +104,11 @@ impl Prepared {
         let span = |node: NodeId| self.as_built_spans.get(node.index()).copied().flatten();
         let grows = |growth: &Growth| match growth {
             Growth::Bounded(most) => Grows::Bounded(*most),
-            Growth::Values(node) => Grows::WithNumberOf(span(self.shown_key(*node))),
+            // A node the view added for itself has no text to name.
+            Growth::Values(node) => match span(view.shown_key(*node)) {
+                Some(key) => Grows::WithNumberOf(Some(key)),
+                None => Grows::WithInput,
+            },
             Growth::Input => Grows::WithInput,
         };
 
@@ -186,14 +190,6 @@ impl Prepared {
                 Error::of_query(error, &self.query)
             }
             None => session_error(why),
-        }
-    }
-
-    /// The node to name a key by: of a key of one field, that field's value.
-    fn shown_key(&self, node: NodeId) -> NodeId {
-        match self.as_built.0.kind(node) {
-            NodeKind::Struct { fields } if fields.len() == 1 => fields[0].1,
-            _ => node,
         }
     }
 }

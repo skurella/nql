@@ -100,6 +100,8 @@ type Changed = HashMap<Key, Vec<Key>>;
 pub(super) struct Matched {
     zip_depth: usize,
     depth: usize,
+    /// Neither the target nor its keys change, so no donor is looked for.
+    fixed: bool,
     /// The donor, then its keys.
     inputs: Vec<NodeId>,
     /// The target, then its keys.
@@ -141,6 +143,7 @@ impl Matched {
         Matched {
             zip_depth: *zip_depth,
             depth: *depth,
+            fixed: false,
             inputs,
             outer,
             kind: rows.clone(),
@@ -293,6 +296,9 @@ impl Matched {
 
     /// Keeps the donor row `row` by its keys, or drops it.
     fn note_donor(&self, row: &[Key], parts: &[Part], kept: bool) {
+        if self.fixed {
+            return;
+        }
         let above = path_key(&row[..self.zip_depth]);
         let below = path_key(&row[self.zip_depth..]);
         if let Some(key) = whole_key(parts) {
@@ -378,6 +384,12 @@ impl Rule for Matched {
         (0..inputs.len())
             .map(|at| needed || if at < keys { touched } else { comes })
             .collect()
+    }
+
+    fn settle(&mut self, inputs: &[&Motion], _needed: bool) {
+        // The donor, then its keys; the target, then its keys.
+        let target = &inputs[self.inputs.len()..];
+        self.fixed = !target.iter().any(|input| input.changes());
     }
 
     fn kept(&self) -> Kept {
