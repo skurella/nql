@@ -14,6 +14,7 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 
 ## Rules PR
 - None open. #177 merged as ca9b04b; #199 (Rust port rules) was reverted by #201: Rust content must not land on main (owner). The next rule needs a fresh branch and PR, after checking that no other orchestrator has one open.
+- Rust port rules live only on the rust-port branch (#202). Send any rule about the port to the Rust port orchestrator, never to the main rules PR.
 
 ## Settled
 - Negative number literal: owner dropped it (2026-12-21); `-` stays a prefix operator, `(-1)::text` for casts.
