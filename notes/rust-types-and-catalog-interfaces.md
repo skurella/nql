@@ -3,7 +3,9 @@
 Working notes, not for merging. Checked against `origin/rust-port` 886627a
 and `origin/main` e9b2b33.
 
-## Proposed split (waiting for the owner)
+## Split
+
+The owner: 1 and 2 are one PR, split again if it is too big.
 
 1. **Types.** Alignment, axis, cardinality, primitive / struct / list types,
    comparing and composing them, first lists, type text. Also corrects the

@@ -9,6 +9,12 @@ interning; values are row-major; a struct value holds its fields' values in
 the order of its type; ints are 64-bit; machine representations are a closed set.
 Everything else here is this plan's choice.
 
+## Review
+
+Round 1 (Fable) wrote the types as throwaway code: they compiled and gave
+Python's text. Its findings were about values, all taken: a `Scalar`, exact
+`==`, shared lists, and the language's primitives as variants.
+
 ## Files, in `rust/crates/nql/src/types/`
 
 `mod.rs` declares the modules and says what each holds; nothing else.
@@ -20,35 +26,44 @@ Everything else here is this plan's choice.
 - `struct Alignment(Arc<Origin>)`, `Clone`. `Alignment::new(origin)` gives a new
   alignment; `origin()` reads it. `PartialEq`, `Eq` and `Hash` are by the
   pointer (`Arc::ptr_eq`): the one place that decides what makes two
-  alignments the same. A clone is the same alignment.
+  alignments the same. A clone is the same alignment. `Debug` prints the
+  pointer with the origin, so two alignments of one entry read differently.
+  Nothing iterates a map keyed by alignments: its order follows addresses.
 
 ### `cardinality.rs`
 
 - `struct Axis { alignment, optional: bool }`, `type Cardinality = Vec<Axis>`.
   Functions take `&[Axis]`. Python's `same_axis` and `same_cardinality` are
-  `==`: every caller outside `type.py` compares exactly.
+  `==`: every caller outside `type.py` compares exactly. That a cardinality
+  starts with another is the slice's `starts_with`.
 - `has_alignment(&[Axis], &Alignment) -> bool`.
 
 ### `nql_type.rs`
 
-- `struct PrimitiveType` with a private `Arc<str>` name: `new(name)`, `name()`,
-  and the language's two, `PrimitiveType::bool()` and `PrimitiveType::type_type()`.
-  Equal when the names are.
+- `enum PrimitiveType { Bool, Type, Catalog(CatalogPrimitive) }` with `name()`: the
+  language's two, and one a type catalog declares.
+- `struct CatalogPrimitive` with a private `Arc<str>` name: `new(name)`, `name()`.
+  `new` panics on the language's own names, `bool`, `type`, `struct` and `list`
+  (Python's `RESERVED_NAMES`), so no primitive has two forms. Both are also `Hash`.
 - `struct FieldDef { name: String, field_type: NqlType }`,
   `struct StructType { fields: Vec<FieldDef> }` with
-  `field_index(name) -> Option<usize>`: a field read is an index.
+  `field_index(name) -> Option<usize>`, since a field read is an index, and
+  `field(name) -> Option<&FieldDef>`.
 - `struct ListType { alignment: Alignment, item: Box<NqlType> }`.
 - `enum Kind { Primitive(PrimitiveType), Struct(StructType), List(ListType) }`.
 - `struct NqlType { kind: Kind, optional: bool }`.
 - `enum ElementKind<'a> { Primitive(&'a PrimitiveType), Struct(&'a StructType) }`:
   what is under all of a type's outer list levels (Python's `ElementType`),
-  so that a `match` on it has no list case.
+  so that a `match` on it has no list case. `to_kind()` gives it as a `Kind`,
+  to build a type from.
 
 All derive `Clone, Debug, PartialEq, Eq`. `==` compares alignments and `?`
 at every level. Methods of `NqlType`, named as in Python:
 
 - Axis view: `cardinality()`, `element()`, `element_kind()`, `struct_element()`,
-  `strip(depth) -> &NqlType`, `wrap(self, &[Axis]) -> NqlType`.
+  `strip(depth) -> &NqlType`, `wrap(self, &[Axis]) -> NqlType`. `depth()` counts
+  the outer list levels without building the cardinality; Python writes
+  `len(cardinality_of(t))`.
 - Comparing: `same_apart_from_alignments(&other)`. The comparison without
   alignments and `?` is private to `common_type`, its only user.
 - `common_type(&[&NqlType], Minted) -> Option<NqlType>`, a function.
@@ -77,23 +92,30 @@ named, so no pointer is reused while it lives.
 
 ### `value.rs`
 
-- `enum Value { Null, Bool(bool), Int(i64), Float(f64), Text(Arc<str>), Type(TypeValue), Struct(Vec<Value>), List(Vec<Value>), Error(ErrorValue) }`.
-  A struct value has no field names; its type has them. `PartialEq` compares
-  floats as IEEE does (NaN is not itself, `0.0 == -0.0`), so it is not
-  what `group` or the conformance comparison use.
+- `enum Scalar { Bool(bool), Int(i64), Float(f64), Text(Arc<str>), Type(TypeValue) }`: a
+  value of a primitive type, present. A literal node and a type catalog's
+  `literal` hold one, so neither has to rule out a null, a list or an error.
+  Python's `Scalar` lacks the type value, which its literal node adds.
+- `enum Value { Null, Scalar(Scalar), Struct(Arc<[Value]>), List(Arc<[Value]>), Error(ErrorValue) }`,
+  with `From<Scalar>`. A struct value has no field names; its type has them.
+  Lists and structs are shared, as text is: reading a list field per row, or
+  repeating a list over a donor's rows, copies a pointer.
+- `==` on both is exact: floats are equal when their bits are, so a test sees
+  NaN equal to itself and `-0.0` apart from `0.0`. It is not the language's `=`
+  (a kernel on `f64`), nor `group`'s comparison of keys (the Executor row).
 - `struct TypeValue { kind: TypeValueKind, optional: bool }`,
   `enum TypeValueKind { Primitive(PrimitiveType), List(Box<TypeValue>) }`. `Display`
   gives the type as a query writes it, `list(int?)?`. It has no alignments.
 - `struct ErrorValue { message: Arc<str> }`.
-- `enum Representation { Bool, Int, Float, Text, Type }`: how the value of a
-  primitive is held. The core fixes `bool`'s and `type`'s; a type catalog
-  gives each of its own primitives one (next PR).
+- `enum Representation { Bool, Int, Float, Text, Type }`: how the values of a
+  primitive are held, one per variant of `Scalar`; `Scalar::representation()`.
+  The core fixes `bool`'s and `type`'s; a type catalog gives each of its own
+  primitives one (next PR).
 - `error_among(&[Value])`, `Value::first_error()`, both `Option<&ErrorValue>`.
-- `conforms(&Value, &NqlType, representation: &dyn Fn(&PrimitiveType) -> Representation) -> Result<(), String>`,
+- `conforms(&Value, &NqlType, representation: &dyn Fn(&CatalogPrimitive) -> Representation) -> Result<(), String>`,
   from `python/tests/type_checked_executor.py`: null only where the type is
   optional, an error value anywhere, as many struct values as fields, each
-  primitive in its representation. `representation` is asked only for
-  primitives other than `bool` and `type`. The Standard types row checks
+  scalar in its primitive's representation. The Standard types row checks
   every corpus catalog with it, and the executor's tests every node.
 
 Not here: a value as JSON needs its type for the field names and belongs to
@@ -107,27 +129,29 @@ the Executor row. A literal's text belongs to the LQP nodes row. `cast_to`,
   - K3: a type is a primitive, a struct or a list, optional or not; list types
     nest; the cardinality is read from the type; field types exclude the
     struct's list levels.
-  - K10: scalar functions, the operators among them, and aggregates are
-    declared by signatures.
   - "The core knows no type but `bool`": `bool` and `type`.
   - Machine representations: add a type (as a value).
-  - Kernels, "Python today": an implementation takes one untyped element per
-    argument, each signature its own, and the executor walks the lists.
-  - The function catalog bullet: scalar functions, called by symbol or name.
-  - Delivery: the row becomes "Types and values" and "Catalog interfaces", with
-    the "After" column and the diagram to match.
+  - Delivery: the row becomes "Types and values" (after nothing) and "Catalog
+    interfaces" (after Types and values). "LQP nodes and plan text" and
+    "Standard types, operators and aggregates" come after Catalog interfaces,
+    since nodes hold signatures and conversions. The diagram and the sentence
+    on the two tracks to match.
+- K10, the "Kernels" row and the function catalog bullet are about functions:
+  the Catalog interfaces PR corrects them.
 
 ## Tests
 
 In a `#[cfg(test)] mod tests` per module, without features, on primitives the
-tests name themselves. Each Python test of these modules has its counterpart
-(`test_type.py`, `test_alignments.py`, the comparisons of `test_cardinality.py`,
-`test_values.py`), plus: type text (nested struct, optional at each level, a
+tests name themselves. The tests of `test_type.py`, `test_alignments.py`, the
+comparisons of `test_cardinality.py` and the type value's text in
+`test_values.py` have counterparts. Those of `walk` and `to_json_value` do not:
+neither is ported here. Plus: `==` on floats, a reserved name, type text (nested struct, optional at each level, a
 repeated alignment, the 27th name), `conforms` with each kind of mismatch and
 an empty list, `first_error` in field order.
 
-Before the PR, a throwaway comparison: random types in Python and Rust, each
-function's output compared as text.
+Before the PR, a throwaway comparison: random types, written in the encoding
+of `rust/corpus/corpus.json` (alignments by index), read by Python and Rust, and
+each function's output compared as text.
 
 ## Conformance
 
