@@ -114,6 +114,8 @@ gh workflow run preview.yml --ref <branch>
 The preview is at `https://<branch>.nql.dev`; the run's summary gives the exact address, since a
 name with other characters than letters, digits and dashes is changed to fit. The preview keeps the commit it was built from until the workflow runs again. GitHub runs the
 branch's own copy of the workflow, so bring a branch that lacks it up to date with `main` first.
+A branch whose site is built from `rust/` needs `rust-port`'s copy, which also installs the Rust
+tools: `git checkout origin/rust-port -- .github/workflows/preview.yml`.
 
 A preview is public, sends `noindex`, and takes its vars and bindings from the `previews` block
 of `wrangler.jsonc`, not the production ones. It has no database and no Turnstile secret: the
