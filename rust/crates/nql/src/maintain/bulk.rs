@@ -270,6 +270,9 @@ pub(super) struct Batched {
     pub places: Vec<Key>,
 }
 
+/// Per node made of a group's rows, the places of each group's.
+pub(super) type Members = HashMap<NodeId, Vec<Vec<Key>>>;
+
 /// What the nodes give for the rows that came.
 pub(super) struct Computed {
     pub values: Vec<Option<Value>>,
@@ -277,6 +280,9 @@ pub(super) struct Computed {
     pub places: Vec<Option<Arc<Vec<Key>>>>,
     /// The groups of each of the plan's groups, in the executor's order.
     pub groups: Vec<Vec<Batched>>,
+    /// The places of the members of each node made of a group's rows, group
+    /// by group.
+    pub members: Members,
 }
 
 impl Bulk {
@@ -383,6 +389,14 @@ impl Bulk {
         })
     }
 
+    /// The nodes that rows are taken through: no error may be in one when
+    /// more are.
+    pub fn taken(&self) -> impl Iterator<Item = NodeId> + '_ {
+        let grouped = self.plan.groups.iter();
+        let grouped = grouped.flat_map(|group| std::iter::once(&group.node).chain(&group.nodes));
+        self.plan.rows.iter().chain(grouped).copied()
+    }
+
     /// The rows that `changes` bring, if they bring nothing but rows that
     /// come; else the changes as they were.
     pub fn came(
@@ -440,6 +454,13 @@ impl Bulk {
                 _ => {}
             }
         }
+        // A group's place and key are those of its first member by place,
+        // and rows of several partitions come in another order.
+        if !self.plan.groups.is_empty() && !came.places.is_sorted() {
+            let mut rows: Vec<(Key, Value)> = came.places.into_iter().zip(came.rows).collect();
+            rows.sort_by(|a, b| a.0.cmp(&b.0));
+            (came.places, came.rows) = rows.into_iter().unzip();
+        }
         Ok(came)
     }
 
@@ -470,10 +491,11 @@ impl Bulk {
         places[last.index()] = Some(all.clone());
 
         match self.evaluate(plan, &executor, &mut values, &mut places) {
-            Some(groups) => Ok(Computed {
+            Some((groups, members)) => Ok(Computed {
                 values,
                 places,
                 groups,
+                members,
             }),
             None => {
                 let Some(Value::List(rows)) = values[last.index()].take() else {
@@ -494,7 +516,7 @@ impl Bulk {
         executor: &Executor,
         values: &mut [Option<Value>],
         places: &mut [Option<Arc<Vec<Key>>>],
-    ) -> Option<Vec<Vec<Batched>>> {
+    ) -> Option<(Vec<Vec<Batched>>, Members)> {
         // Each node from its inputs, a filter keeping the places it keeps.
         for &node in &self.plan.rows {
             let value = executor.eval(plan, node, values).ok()?;
@@ -520,6 +542,7 @@ impl Bulk {
 
         // Each group of the rows, and what is made of each.
         let mut groups = Vec::new();
+        let mut members = Members::new();
         for group in &self.plan.groups {
             let NodeKind::GroupBy { input, key } = plan.kind(group.node) else {
                 return None;
@@ -550,6 +573,36 @@ impl Bulk {
                 }
                 values[node.index()] = Some(value);
             }
+
+            // Which rows of each group each node of them has: a filter
+            // keeps some.
+            for &node in &group.nodes {
+                if group.values.contains(&node) {
+                    let places = batched.iter().map(|batch| batch.places.clone());
+                    members.insert(node, places.collect());
+                    continue;
+                }
+                let slots = slots(plan.kind(node));
+                let from = slots.iter().find_map(|slot| members.get(&slot.child));
+                let Some(mut from) = from.cloned() else {
+                    continue;
+                };
+                if let NodeKind::Filter { predicate, .. } = plan.kind(node) {
+                    if list_depth(plan.ty(*predicate)) == 2 {
+                        let Some(Value::List(keeps)) = &values[predicate.index()] else {
+                            return None;
+                        };
+                        for (places, keeps) in from.iter_mut().zip(keeps) {
+                            let Value::List(keeps) = keeps else {
+                                return None;
+                            };
+                            let mut kept = keeps.iter();
+                            places.retain(|_| kept.next() == Some(&Value::Bool(true)));
+                        }
+                    }
+                }
+                members.insert(node, from);
+            }
             groups.push(batched);
         }
 
@@ -575,7 +628,7 @@ impl Bulk {
                 return None;
             }
         }
-        Some(groups)
+        Some((groups, members))
     }
 
     /// Hands the folds and the groups their columns; gives what rows did to
@@ -604,13 +657,15 @@ impl Bulk {
             for &aggregate in &group.aggregates {
                 let operand = slots(plan.kind(aggregate))[0].child;
                 let columns = list(value(operand));
-                for ((came, batch), column) in came.iter().zip(batched).zip(&columns) {
+                let kept = computed.members.get(&operand);
+                for (at, ((came, batch), column)) in
+                    came.iter().zip(batched).zip(&columns).enumerate()
+                {
                     let Value::List(elements) = column else {
                         panic!("a group's values are {column:?}");
                     };
                     let row = std::slice::from_ref(&came.group);
-                    // A filter inside the group gives fewer than its rows.
-                    let places = &batch.places[..elements.len().min(batch.places.len())];
+                    let places = kept.map_or(&batch.places, |kept| &kept[at]);
                     rules.get(aggregate).append(row, places, elements);
                 }
             }

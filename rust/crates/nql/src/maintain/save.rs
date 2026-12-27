@@ -7,6 +7,7 @@
 //! - `s0`, `s1`, …: the rows of a source by their ids, in the order of
 //!   [`View::sources`]; `s0.whole`: a source that is no list, whole.
 //! - `12.members`: the table `members` of the rule of the plan's node 12.
+//! - `result.walks`: rows are no longer taken as columns, after an error.
 //! - `result.errors` and `result.pending`: the errors the result holds, and its
 //!   change that waits while it is one.
 
@@ -20,6 +21,7 @@ use crate::change::bytes::{self, decode, encode};
 use crate::change::{Change, Held, Key, Rows};
 use crate::error::ExecutionError;
 use crate::plan::format::{format_lqp, TypeFormatter};
+use crate::types::value::Value;
 
 /// An entry as it is stored: its node, key and the bytes of its value.
 pub type Stored = (String, Vec<u8>, Vec<u8>);
@@ -126,6 +128,7 @@ impl Noted {
 /// What of the result was last saved.
 #[derive(Default)]
 pub(super) struct Told {
+    walks: bool,
     errors: Option<Vec<u8>>,
     pending: Option<Vec<u8>>,
 }
@@ -178,6 +181,12 @@ impl View {
             }
         }
 
+        if self.walks && !self.told.walks {
+            let value = encode(|w| w.value(&Value::Bool(true)));
+            out.push(entry("result.walks", &Key::empty(), Some(value)));
+            self.told.walks = true;
+        }
+
         let errors = self.errors.to_value().map(|v| encode(|w| w.value(&v)));
         let pending = self.pending.as_ref().map(|c| encode(|w| w.change(c)));
         for (name, told, now) in [
@@ -203,6 +212,7 @@ impl View {
             self.sources.iter().map(|_| Vec::new()).collect();
         let mut wholes: BTreeMap<usize, Held> = BTreeMap::new();
         let mut tables: BTreeMap<String, _> = BTreeMap::new();
+        let mut walks = false;
         for &node in &self.order {
             for (name, table) in self.rules.get(node).tables() {
                 tables.insert(format!("{}.{name}", node.index()), table);
@@ -233,6 +243,8 @@ impl View {
                     .ok_or_else(bad)?;
                     found.push((key.clone(), place.unwrap_or(key), held));
                 }
+            } else if node == "result.walks" {
+                walks = true;
             } else if node == "result.errors" {
                 let found = decode(&value, bytes::Reader::value).ok_or_else(bad)?;
                 self.errors.load(&found).ok_or_else(bad)?;
@@ -248,6 +260,10 @@ impl View {
         }
 
         drop(tables);
+        if walks {
+            self.give_up_columns();
+            self.told.walks = true;
+        }
         for (index, (state, rows)) in self.sources.iter_mut().zip(rows).enumerate() {
             state.value = match wholes.remove(&index) {
                 Some(whole) => whole,
@@ -257,10 +273,6 @@ impl View {
                 },
             };
             state.before = state.value.clone();
-        }
-        // The bulk path takes no rows on top of an error.
-        if self.is_error() || self.pending.is_some() {
-            self.without_bulk();
         }
         self.steps = 1;
         Ok(())

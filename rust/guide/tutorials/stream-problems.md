@@ -84,7 +84,6 @@ that keeps:
 $ nq explain --follow takeovers --config streaming/account-takeover/nq.yaml
 gives    rows that come, change and go
 keeps    grows with the input  a running total
-         grows with the input  every element, by the value compared
          grows with the input  one value, for s
          grows with the input  the rows matched by key
          grows with the input  the rows matched by key, for logins

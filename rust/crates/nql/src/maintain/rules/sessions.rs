@@ -153,7 +153,7 @@ impl Sessions {
         let last = row.join(last).after_all();
         let entries = self.order.between(when, &first, &last).into_iter();
         entries
-            .map(|(key, (id, _))| (id, key.strip_prefix(&row).expect("under the row")))
+            .map(|(key, (id, _))| (id, place(&key.strip_prefix(&row).expect("under the row"))))
             .collect()
     }
 
@@ -353,8 +353,14 @@ impl Sessions {
         let session = self.session(at, start, when)?;
         let (time, stands) = self.stands(at, id, look, when)?;
         let inside = *start <= time && time <= session.end;
-        inside.then_some(stands)
+        inside.then(|| place(&stands))
     }
+}
+
+/// A member's place in `value`, from where it stands in the order: one
+/// component, as every place is.
+fn place(stands: &Key) -> Key {
+    Key::tuple(&stands.components())
 }
 
 fn session(start: Key, (end, written): (Key, Held)) -> Session {

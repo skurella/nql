@@ -204,7 +204,8 @@ fn flipped(wanted: Wanted) -> Wanted {
 
 impl Rule for Range {
     fn keeping(&self) -> Option<(&'static str, Keeping)> {
-        Some(("every element, by the value compared", Keeping::Elements))
+        // Where no bound moves, only errors are kept.
+        (!self.fixed).then_some(("every element, by the value compared", Keeping::Elements))
     }
 
     /// As a filter; rows come and go as the bound moves too.
@@ -232,7 +233,8 @@ impl Rule for Range {
     }
 
     fn settle(&mut self, inputs: &[&Motion], _needed: bool) {
-        self.fixed = !inputs[2].changes();
+        // The bound of a row that is there.
+        self.fixed = !inputs[2].stirs(self.depth);
     }
 
     fn kept(&self) -> Kept {
@@ -357,8 +359,12 @@ impl Rule for Range {
             }
         }
 
-        let after = self.error(at, look, When::After);
-        if before.is_some() || after.is_some() {
+        // An error is told without building what was there.
+        if let Some(error) = self.error(at, look, When::After) {
+            let change = (before.as_ref() != Some(&error)).then(|| Change::Set(Held::Value(error)));
+            return Updated::Change(change);
+        }
+        if before.is_some() {
             return Updated::compared(self, at, look);
         }
         if changes[2].is_some() {
