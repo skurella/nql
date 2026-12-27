@@ -18,7 +18,10 @@
 //!
 //! **Copies.** `unique` holds within a partition, like lateness, so that what
 //! is a copy does not depend on which partition was read first. A row whose id
-//! holds a null or an error has no id, and is no copy.
+//! holds a null or an error has no id, and is no copy. With `lateness`, an id
+//! is remembered until its partition's watermark has passed the time of the row
+//! that brought it: decided by the partition's rows alone, so however they are
+//! read. When the memory of it is dropped makes no difference.
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -398,9 +401,10 @@ struct Gate {
     aside: Counts,
     /// What was set aside up to the position this pass goes on from.
     before: Counts,
-    /// The ids seen, each with its event time, and in that order too.
+    /// The ids seen, each with the event time of the row that brought it; and
+    /// those a watermark will pass, by partition and time.
     seen: BTreeMap<Id, Option<Timestamp>>,
-    by_time: BTreeSet<(Timestamp, Id)>,
+    by_time: BTreeSet<(i64, Timestamp, Id)>,
     /// Where the ids are kept entry by entry and not in the position: those
     /// that came (with their time) or went since they were last asked for.
     noted: Option<BTreeMap<Id, Option<Option<Timestamp>>>>,
@@ -418,11 +422,15 @@ impl Gate {
     fn seen_at(&mut self, id: &Value, time: &Value) -> Result<()> {
         let wrong = || PackageError::new("not an id of a source with facts");
         let id = id_of(id).ok_or_else(wrong)?;
+        let Some(&Value::Int(part)) = id.decode().first() else {
+            return Err(wrong());
+        };
         let time = match time {
             Value::Text(text) => Some(Timestamp::parse(text).ok_or_else(wrong)?.0),
             _ => None,
         };
-        self.by_time.extend(time.map(|time| (time, id.clone())));
+        self.by_time
+            .extend(time.map(|time| (part, time, id.clone())));
         self.seen.insert(id, time);
         Ok(())
     }
@@ -451,8 +459,9 @@ impl Gate {
                 return Some(Why::Ahead);
             }
         }
-        if let (Some(time), Some(lateness)) = (time, facts.lateness) {
-            let own = self.of_part(part, lateness);
+        // The partition's watermark, as the rows before this one set it.
+        let own = facts.lateness.and_then(|l| self.of_part(part, l));
+        if let (Some(time), Some(_)) = (time, facts.lateness) {
             // Where a partition can stop counting, what the source has passed
             // without it binds it when it comes back.
             let passed = facts.idle.and(self.reached);
@@ -464,11 +473,17 @@ impl Gate {
         *greatest = (*greatest).max(time);
         self.idle.remove(&part);
         if let Some(id) = rules.id(part, fields) {
-            if self.seen.contains_key(&id) {
-                return Some(Why::Copy);
+            if let Some(&first) = self.seen.get(&id) {
+                // Passed by the watermark, it is forgotten, dropped yet or not.
+                match first.zip(own) {
+                    Some((first, own)) if first < own => {
+                        self.by_time.remove(&(part, first, id.clone()));
+                    }
+                    _ => return Some(Why::Copy),
+                }
             }
             if let Some(time) = time.filter(|_| facts.lateness.is_some()) {
-                self.by_time.insert((time, id.clone()));
+                self.by_time.insert((part, time, id.clone()));
             }
             if let Some(noted) = &mut self.noted {
                 noted.insert(id.clone(), Some(time));
@@ -490,8 +505,36 @@ impl Gate {
         })
     }
 
-    /// Moves the source's watermark on, and forgets the ids of rows a copy of
-    /// which would be late anyway.
+    /// Drops the ids whose partition's watermark has passed the time of the row
+    /// that brought them: they are forgotten as of then (`admit`).
+    fn forget(&mut self, lateness: Duration) {
+        for &part in self.parts.keys() {
+            let Some(passed) = self.of_part(part, lateness) else {
+                continue;
+            };
+            let first = (
+                part,
+                Timestamp {
+                    secs: i64::MIN,
+                    nanos: 0,
+                },
+                Id::empty(),
+            );
+            while let Some(entry) = self.by_time.range(&first..).next() {
+                if entry.0 != part || entry.1 >= passed {
+                    break;
+                }
+                let entry = entry.clone();
+                self.by_time.remove(&entry);
+                if let Some(noted) = &mut self.noted {
+                    noted.insert(entry.2.clone(), None);
+                }
+                self.seen.remove(&entry.2);
+            }
+        }
+    }
+
+    /// Moves the source's watermark on.
     fn advance(&mut self, rules: &Rules, now: Timestamp, caught_up: bool) {
         let Some(lateness) = rules.facts.lateness else {
             return;
@@ -508,18 +551,7 @@ impl Gate {
             };
             self.reached = self.reached.max(Some(by_clock));
         }
-        let Some(passed) = least else { return };
-        while let Some((time, id)) = self.by_time.first() {
-            if *time >= passed {
-                break;
-            }
-            let id = id.clone();
-            if let Some(noted) = &mut self.noted {
-                noted.insert(id.clone(), None);
-            }
-            self.seen.remove(&id);
-            self.by_time.pop_first();
-        }
+        self.forget(lateness);
     }
 }
 
@@ -687,6 +719,9 @@ impl Reader for Timed {
             let batch = batch?;
             let part = batch.part();
             let rows = rules.kept(&mut gate, part, batch.into_rows(), Value::clone)?;
+            if let Some(lateness) = rules.facts.lateness {
+                gate.forget(lateness);
+            }
             Ok(Batch::of_partition(part, rows))
         })))
     }

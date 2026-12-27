@@ -262,7 +262,7 @@ sources:
     late: late.ndjson   # a file the rows set aside for their time are appended to
     max_ahead: 1h       # a row further ahead of the clock is set aside too
     idle: 1m            # a partition quiet this long stops holding the watermark back
-    unique: id          # a row whose id was seen is left out
+    unique: id          # a copy of a row, by its id, is left out
   countries:
     path: countries.csv
     changes: false      # read once
