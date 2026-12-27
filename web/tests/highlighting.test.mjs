@@ -22,7 +22,7 @@ const landing = JSON.parse(readFileSync(join(webDir, "lib/landingExamples.json")
 const tour = JSON.parse(readFileSync(join(webDir, "lib/tourExamples.json"), "utf8"));
 const queries = [
   ...examples.planned.flatMap((section) => section.examples.map((ex) => ex.query)),
-  ...tour.steps.flatMap((step) => step.examples.map((ex) => ex.query)),
+  ...tour.parts.flatMap((part) => part.steps.flatMap((step) => step.examples.map((ex) => ex.query))),
   ...landing.playground,
   ...Object.values(landing.snippets).map((s) => s.query),
 ];

@@ -1,185 +1,204 @@
 {
-  "steps": [
+  "parts": [
     {
-      "id": "values",
-      "title": "Values",
-      "examples": [
+      "id": "values-and-tables",
+      "title": "Values and tables",
+      "steps": [
         {
-          "query": "{price: 79.0, qty: 2, total: price * qty}"
+          "id": "values",
+          "title": "A query is a value",
+          "examples": [
+            {
+              "query": "42",
+              "sql": "SELECT 42"
+            }
+          ]
         },
         {
-          "query": "{a: 7 / 2, b: 7 // 2, c: 7 % 2}"
+          "id": "structs",
+          "title": "Structs",
+          "examples": [
+            {
+              "query": "{price: 79.0, qty: 2, total: price * qty}",
+              "sql": "SELECT price, qty, price * qty AS total\nFROM (SELECT 79.0 AS price, 2 AS qty) t"
+            }
+          ]
         },
         {
-          "query": "{sizes: [36, 38, 40], biggest: max(sizes)}"
+          "id": "lists",
+          "title": "Lists",
+          "examples": [
+            {
+              "query": "[36, 38, 40]",
+              "sql": "VALUES (36), (38), (40)"
+            },
+            {
+              "query": "{sizes: [36, 38, 40], biggest: max(sizes)}",
+              "sql": "SELECT array_agg(size) AS sizes, max(size) AS biggest\nFROM (VALUES (36), (38), (40)) t(size)"
+            }
+          ]
+        },
+        {
+          "id": "tables",
+          "title": "Tables",
+          "examples": [
+            {
+              "query": "customers",
+              "sql": "-- Flat columns only: orders are in another table.\nSELECT * FROM customers"
+            }
+          ]
+        },
+        {
+          "id": "fields",
+          "title": "Choosing fields",
+          "examples": [
+            {
+              "query": "customers.{name, country}",
+              "sql": "SELECT name, country\nFROM customers"
+            }
+          ]
+        },
+        {
+          "id": "filters",
+          "title": "Filtering",
+          "examples": [
+            {
+              "query": "customers[country = \"NL\"].{name, country}",
+              "sql": "SELECT name, country\nFROM customers\nWHERE country = 'NL'"
+            }
+          ]
+        },
+        {
+          "id": "group",
+          "title": "Grouping",
+          "examples": [
+            {
+              "query": "group(customers, by: {country}, into: {n: count(it)})",
+              "sql": "SELECT country, count(*) AS n\nFROM customers\nGROUP BY country"
+            }
+          ]
         }
       ]
     },
     {
-      "id": "paths",
-      "title": "Paths",
-      "examples": [
+      "id": "nested-data",
+      "title": "Nested data",
+      "steps": [
         {
-          "query": "customers.name"
+          "id": "paths",
+          "title": "Paths",
+          "examples": [
+            {
+              "query": "customers.orders.status"
+            }
+          ]
         },
         {
-          "query": "customers.orders.status"
+          "id": "per-element",
+          "title": "One value per customer",
+          "examples": [
+            {
+              "query": "customers.(count(orders))",
+              "sql": "SELECT count(o.id)\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id\nGROUP BY c.id"
+            },
+            {
+              "query": "customers.{name, order_count: count(orders)}",
+              "sql": "SELECT c.name, count(o.id) AS order_count\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id\nGROUP BY c.id"
+            }
+          ]
+        },
+        {
+          "id": "flatten",
+          "title": "Flattening",
+          "examples": [
+            {
+              "query": "flatten(customers.orders.items).{name, quantity}",
+              "sql": "SELECT name, quantity\nFROM items"
+            }
+          ]
+        },
+        {
+          "id": "totals",
+          "title": "A total per customer",
+          "examples": [
+            {
+              "query": "customers.{\n  name,\n  spent: sum(flatten(orders.items).(price * quantity))\n}",
+              "sql": "SELECT c.name, coalesce(sum(i.price * i.quantity), 0) AS spent\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id\nLEFT JOIN items i ON i.order_id = o.id\nGROUP BY c.id"
+            }
+          ]
+        },
+        {
+          "id": "together",
+          "title": "Two totals at once",
+          "examples": [
+            {
+              "query": "customers.{\n  name,\n  -- Each total follows its own path.\n  spent:    sum(flatten(orders.items).(price * quantity)),\n  shipping: sum(flatten(orders.shipments).cost)\n}",
+              "sql": "-- Joining items and shipments in one query\n-- would count some of them twice.\nSELECT\n  c.name,\n  coalesce(item_totals.spent, 0) AS spent,\n  coalesce(shipping_totals.shipping, 0) AS shipping\nFROM customers c\nLEFT JOIN (\n  SELECT o.customer_id, sum(i.price * i.quantity) AS spent\n  FROM orders o\n  JOIN items i ON i.order_id = o.id\n  GROUP BY o.customer_id\n) item_totals ON item_totals.customer_id = c.id\nLEFT JOIN (\n  SELECT o.customer_id, sum(s.cost) AS shipping\n  FROM orders o\n  JOIN shipments s ON s.order_id = o.id\n  GROUP BY o.customer_id\n) shipping_totals ON shipping_totals.customer_id = c.id"
+            }
+          ]
         }
       ]
     },
     {
-      "id": "filters",
-      "title": "Filters",
-      "examples": [
+      "id": "going-further",
+      "title": "Going further",
+      "steps": [
         {
-          "query": "customers[country = \"NL\"].name"
+          "id": "nested-filters",
+          "title": "Filtering nested data",
+          "examples": [
+            {
+              "query": "customers[any(orders.status = \"pending\")].name"
+            },
+            {
+              "query": "customers.orders.items[price > 50]"
+            }
+          ]
         },
         {
-          "query": "customers[any(orders.status = \"pending\")].name"
+          "id": "outer-names",
+          "title": "Referencing an outer value",
+          "examples": [
+            {
+              "query": "customers.{c =>\n  name,\n  lines: orders.items.{customer: c.name, name, quantity}\n}"
+            }
+          ]
         },
         {
-          "query": "customers.orders.items[price > 50]"
+          "id": "pipe",
+          "title": "The pipe",
+          "examples": [
+            {
+              "query": "flatten(customers.orders.items)[price > 50] | count(it)"
+            },
+            {
+              "query": "flatten(customers.orders.items)[price > 50]\n  | big => big.{name, share: price / sum(big.price)}"
+            }
+          ]
         },
         {
-          "query": "customers[any([\"NL\", \"DE\"] = country)].name"
-        }
-      ]
-    },
-    {
-      "id": "inside",
-      "title": "Projection to a struct",
-      "examples": [
-        {
-          "query": "customers.{name, country}"
+          "id": "single",
+          "title": "Looking up one element",
+          "examples": [
+            {
+              "query": "single(customers[email = \"bob@example.com\"]).{name, country}"
+            }
+          ]
         },
         {
-          "query": "{x: 2}.{z: x * 3}"
-        }
-      ]
-    },
-    {
-      "id": "value-projection",
-      "title": "Projection to arbitrary types",
-      "examples": [
-        {
-          "query": "customers.(count(orders))"
-        },
-        {
-          "query": "customers.orders.items.(price * quantity)"
-        }
-      ]
-    },
-    {
-      "id": "outer-names",
-      "title": "Referencing an outer value",
-      "examples": [
-        {
-          "query": "customers.{c =>\n  name,\n  lines: orders.items.{customer: c.name, name, quantity}\n}"
-        }
-      ]
-    },
-    {
-      "id": "aggregates",
-      "title": "Aggregates",
-      "examples": [
-        {
-          "query": "sum(flatten(customers.orders.items).(price * quantity))"
-        },
-        {
-          "query": "customers.{name, spent: sum(flatten(orders.items).(price * quantity))}"
-        },
-        {
-          "query": "customers.orders.{status, spent: sum(items.(price * quantity))}"
-        },
-        {
-          "query": "single(customers[email = \"bob@example.com\"]).orders.status"
-        }
-      ]
-    },
-    {
-      "id": "group",
-      "title": "Grouping",
-      "examples": [
-        {
-          "query": "group(customers, by: {country}).{country, n: count(value)}"
-        },
-        {
-          "query": "group(customers, by: {country}, into: {n: count(it), names: name})"
-        },
-        {
-          "query": "group(flatten(customers.orders), by: {status}, into: {o =>\n  n: count(o),\n  share: o.(\n    sum(items.(price * quantity))\n      / sum(flatten(o.items).(price * quantity))\n  )\n})"
-        }
-      ]
-    },
-    {
-      "id": "pipe",
-      "title": "The pipe",
-      "examples": [
-        {
-          "query": "flatten(customers.orders.items)[price > 50] | count(it)"
-        }
-      ]
-    },
-    {
-      "id": "flatten",
-      "title": "Flattening",
-      "examples": [
-        {
-          "query": "flatten(customers.orders.items).name"
-        },
-        {
-          "query": "customers.(orders.items.{name, country}) | flatten(it)"
-        }
-      ]
-    },
-    {
-      "id": "optional",
-      "title": "Optional values",
-      "examples": [
-        {
-          "query": "customers.{name, phone}"
-        },
-        {
-          "query": "customers.phone ?? \"none\""
-        },
-        {
-          "query": "customers[has_value(phone)].{name, phone!}"
-        },
-        {
-          "query": "customers[has_value(phone) and phone! != \"\"].name"
-        },
-        {
-          "query": "flatten(customers.orders.items).{name, net: price - (discount ?? 0.0)}"
-        },
-        {
-          "query": "flatten(customers.orders.items).{\n  name,\n  off: discount.{amount: it, net: price - it}\n}"
-        },
-        {
-          "query": "customers.{\n  name,\n  top_discounted: max(\n    flatten(orders.items)[has_value(discount)].price\n  )\n}"
-        }
-      ]
-    },
-    {
-      "id": "casts",
-      "title": "Casts",
-      "examples": [
-        {
-          "query": "flatten(customers.orders.items).{name, label: quantity::text}"
-        },
-        {
-          "query": "flatten(customers.orders.items).{name, price, whole: price::?int}"
-        },
-        {
-          "query": "flatten(customers.orders.items).quantity::list(text)"
-        }
-      ]
-    },
-    {
-      "id": "together",
-      "title": "Putting it together",
-      "examples": [
-        {
-          "query": "customers.{\n  name,  -- one row per customer\n  -- Each total sums its own path.\n  order_count:    count(orders),\n  items_total:    sum(\n    flatten(orders.items).(price * quantity)\n  ),\n  shipping_total: sum(\n    flatten(orders.shipments).cost\n  )\n}"
+          "id": "optional",
+          "title": "Optional values",
+          "examples": [
+            {
+              "query": "customers.{name, phone}"
+            },
+            {
+              "query": "customers.{name, phone: phone ?? \"none\"}"
+            },
+            {
+              "query": "customers[has_value(phone)].{name, phone!}"
+            }
+          ]
         }
       ]
     }

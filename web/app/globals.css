@@ -1296,6 +1296,9 @@ span.pgSchemaTwisty { cursor: default; }
 
 /* Language tour (components/LanguageTour.tsx). */
 .tourExamples { display: flex; flex-direction: column; gap: 1rem; }
+.tourPart { display: flex; flex-direction: column; gap: 2.5rem; }
+.tourPart + .tourPart { margin-top: 1.5rem; }
+.tourPartTitle { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); margin-bottom: 0.35rem; }
 .tourStepNum {
   display: inline-block;
   min-width: 1.4rem;
@@ -1312,10 +1315,11 @@ span.pgSchemaTwisty { cursor: default; }
 }
 .tourStep .prose code { white-space: nowrap; }
 /* The size of the landing page's section text (.lead). */
-.tour .ovFeatureHeader .prose { font-size: 1rem; }
+.tour .ovFeatureHeader .prose, .tourPartTitle + .prose { font-size: 1rem; }
 /* An example is a pane like the playground's (components/TourExample.tsx).
    From 960px: query and result side by side under column headers, the
-   playground link under the query. Below: Query / Result tabs. */
+   playground link under the query. Below: Query / Result tabs. An example with
+   SQL has NQL / SQL tabs over the query column at every width. */
 .tourPane {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1342,9 +1346,11 @@ span.pgSchemaTwisty { cursor: default; }
   color: var(--ink-4);
 }
 .tourPane[data-tab="query"] .tourResult,
-.tourPane[data-tab="result"] .tourQuery,
-.tourPane[data-tab="result"] .tourFoot { display: none; }
-.tourQuery {
+.tourPane[data-tab="sql"] .tourResult,
+.tourPane:not([data-tab="query"]) .tourQuery,
+.tourPane:not([data-tab="query"]) .tourFoot,
+.tourPane:not([data-tab="sql"]) .tourSql { display: none; }
+.tourQuery, .tourSql {
   margin: 0;
   padding: 0.75rem 1rem;
   overflow-x: auto;
@@ -1371,8 +1377,17 @@ span.pgSchemaTwisty { cursor: default; }
   .tourPane { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: auto 1fr auto; }
   .tourTabs { display: none; }
   .tourHead { display: block; }
-  .tourPane[data-tab] .tourQuery, .tourPane[data-tab] .tourFoot, .tourPane[data-tab] .tourResult { display: block; }
-  .tourHeadQuery, .tourQuery, .tourFoot { grid-column: 1; border-right: 1px solid var(--line); }
+  .tourPane[data-tab] .tourResult { display: block; }
+  /* The result has its own column, so its tab, if chosen before the pane grew
+     to this width, shows the query (its button stays the pressed one). */
+  .tourPane[data-tab="result"] .tourQuery, .tourPane[data-tab="result"] .tourFoot { display: block; }
+  .tourHeadQuery, .tourTabs, .tourQuery, .tourSql, .tourFoot { grid-column: 1; border-right: 1px solid var(--line); }
+  .tourPaneSql .tourTabs { display: flex; }
+  .tourPaneSql .tourHeadQuery, .tourPaneSql .tabBtn[data-value="result"] { display: none; }
+  .tourPaneSql .tourHeadResult { display: flex; align-items: center; }
+  .tourPaneSql[data-tab="result"] .tabBtn[data-value="query"] { color: var(--blue); border-bottom-color: var(--blue); }
+  /* SQL has no playground link: it takes the link's row too. */
+  .tourSql { grid-row: 2 / span 2; }
   .tourHeadResult { grid-column: 2; grid-row: 1; }
   /* The result runs the full height beside the query and its link. */
   .tourResult { grid-column: 2; grid-row: 2 / span 2; }
