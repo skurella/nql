@@ -72,6 +72,17 @@ pub struct Counts {
     pub copies: u64,
 }
 
+impl Counts {
+    fn and(self, more: Counts) -> Counts {
+        Counts {
+            late: self.late + more.late,
+            ahead: self.ahead + more.ahead,
+            untimed: self.untimed + more.untimed,
+            copies: self.copies + more.copies,
+        }
+    }
+}
+
 /// What a source with facts has set aside, in all its reads.
 #[derive(Default)]
 pub struct Aside {
@@ -383,6 +394,8 @@ struct Gate {
     reached: Option<Timestamp>,
     /// What this pass over the source has set aside.
     aside: Counts,
+    /// What was set aside up to the position this pass goes on from.
+    before: Counts,
     /// The ids seen, each with its event time, and in that order too.
     seen: BTreeMap<Id, Option<Timestamp>>,
     by_time: BTreeSet<(Timestamp, Id)>,
@@ -911,8 +924,41 @@ fn stored(gate: &Gate, at: Value) -> Value {
         ("parts", Value::List(parts.collect())),
         ("reached", time_value(gate.reached)),
         ("seen", Value::List(seen.collect())),
+        ("aside", counts_value(gate.before.and(gate.aside))),
     ];
     Value::Object(Arc::new(Object::from_pairs(pairs)))
+}
+
+fn counts_value(counts: Counts) -> Value {
+    let pairs = [
+        ("late", counts.late),
+        ("ahead", counts.ahead),
+        ("untimed", counts.untimed),
+        ("copies", counts.copies),
+    ];
+    let pairs = pairs.map(|(why, rows)| (why, Value::Int(rows as i64)));
+    Value::Object(Arc::new(Object::from_pairs(pairs)))
+}
+
+/// The rows set aside up to `position`, of all the passes that led to it; None
+/// for a position of a source without facts.
+pub(crate) fn set_aside_up_to(position: &Value) -> Option<Counts> {
+    let Value::Object(position) = position else {
+        return None;
+    };
+    let Some(Value::Object(counts)) = position.get("aside") else {
+        return None;
+    };
+    let rows = |why| match counts.get(why) {
+        Some(&Value::Int(rows)) => rows as u64,
+        _ => 0,
+    };
+    Some(Counts {
+        late: rows("late"),
+        ahead: rows("ahead"),
+        untimed: rows("untimed"),
+        copies: rows("copies"),
+    })
 }
 
 fn restored(position: &Value) -> Result<(Gate, Value)> {
@@ -936,6 +982,7 @@ fn restored(position: &Value) -> Result<(Gate, Value)> {
     };
     let mut gate = Gate {
         reached: time(object.get("reached").ok_or_else(wrong)?)?,
+        before: set_aside_up_to(position).ok_or_else(wrong)?,
         ..Gate::default()
     };
     for entry in list("parts")? {

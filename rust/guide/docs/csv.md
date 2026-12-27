@@ -74,8 +74,11 @@ $ nq 'sales[:2].(date::date)' sales.csv
 ```
 
 To fix the types, give the source a `type:` in [`nq.yaml`](config.md), as
-`type: "struct(date: date, units: int)"` with a field for each column. A field that does not read as its
-type is an error where the query uses it.
+`type: "struct(date: date, units: int)"` with a field for each column. Dates and timestamps are
+read from ISO text, as `2026-03-01` and `2026-03-01T10:00:00Z`, as from [JSON](json.md). A field
+that does not read as its type is an error where the query uses it; an empty one is null, which
+a type without `?` does not take either. A source typed so can have an
+[event time](event-time.md), and a row whose event time does not read is set aside.
 
 A view of `nq run` with a state is read with the types its state began with: rows added later do not
 change them.

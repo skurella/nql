@@ -111,9 +111,9 @@ pub(crate) struct Shape {
     pub delimiter: u8,
 }
 
-/// The row of one record, which starts at byte `at`.
-pub(crate) fn row(shape: &Shape, at: u64, text: &[u8]) -> Result<Value> {
-    let wrong = |what: String| PackageError::new(format!("{}: byte {at}: {what}", shape.name));
+/// The row of one record, which starts on line `line`.
+pub(crate) fn row(shape: &Shape, line: u64, text: &[u8]) -> Result<Value> {
+    let wrong = |what: String| PackageError::new(format!("{}:{line}: {what}", shape.name));
     let mut records = csv::ReaderBuilder::new()
         .has_headers(false)
         .delimiter(shape.delimiter)
@@ -128,7 +128,7 @@ pub(crate) fn row(shape: &Shape, at: u64, text: &[u8]) -> Result<Value> {
             "{found} fields where {expected} are expected"
         )));
     }
-    let place = format!("{}: byte {at}", shape.name);
+    let place = format!("{}:{line}", shape.name);
     Ok(values(&place, &shape.fields, &record))
 }
 

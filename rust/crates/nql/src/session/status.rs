@@ -7,7 +7,7 @@ use std::sync::Arc;
 use super::kept::{Meta, MEMORY, VIEW};
 use super::{session_error, Error, Prepared};
 use crate::maintain::{saved_error, Stored, View};
-use crate::package::{Log, Wanted};
+use crate::package::{set_aside_up_to, Counts, Log, Wanted};
 use crate::plan::node::NodeId;
 use crate::syntax::span::Span;
 use crate::types::time::Timestamp;
@@ -22,6 +22,8 @@ pub struct SourceStatus {
     /// What has come since, as the log says it: `12 records`. None: the log
     /// cannot say.
     pub behind: Option<String>,
+    /// The rows set aside since the state began, of a source with facts.
+    pub aside: Option<Counts>,
 }
 
 /// One table of the state.
@@ -178,7 +180,16 @@ fn sources(view: &View, positions: Option<&Value>) -> Vec<SourceStatus> {
         };
         match logs.iter_mut().find(same) {
             Some((_, _, tables)) => tables.push(wanted),
-            None => logs.push((source.name.to_string(), feed.log.clone(), vec![wanted])),
+            // Named apart as following names them.
+            None => {
+                let mut name = source.name.to_string();
+                let mut number = 1;
+                while logs.iter().any(|log| log.0 == name) {
+                    number += 1;
+                    name = format!("{}#{number}", source.name);
+                }
+                logs.push((name, feed.log.clone(), vec![wanted]));
+            }
         }
     }
     logs.into_iter()
@@ -191,11 +202,13 @@ fn sources(view: &View, positions: Option<&Value>) -> Vec<SourceStatus> {
                 let behind = log.behind(&tables, from);
                 behind.unwrap_or_else(|error| Some(error.0))
             });
+            let aside = position.as_ref().and_then(set_aside_up_to);
             let position = position.map(|from| log.shown(&from));
             SourceStatus {
                 name,
                 position,
                 behind,
+                aside,
             }
         })
         .collect()
