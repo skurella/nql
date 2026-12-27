@@ -434,6 +434,7 @@ uv run pytest tests/planner/lqp/test_annotator.py::test_catalog_name_resolves_to
 uv run ruff check . ../web/python && uv run ruff format --check . ../web/python
 uv run pyright
 uv run python tools/check_docs.py   # the docs collection: frontmatter, links, README.md, cited doc paths
+uv run python tools/export_corpus.py   # write rust/corpus/corpus.json from tests/queries.py, tests/catalogs.py and the sample catalog; a test fails when it is stale
 ```
 
 The conventional pre-commit verification is below; push only if the
@@ -471,8 +472,9 @@ CI is file-selective; the `changes` job in `.github/workflows/ci.yml`
 classifies a PR's files. The `docs` job always runs: it checks the
 docs collection with `tools/check_docs.py` and `mdbase validate`. The
 `rust` job builds and tests `rust/`. A PR that changes only `.md` files
-skips the Python, web and Rust jobs, and one that changes only `rust/`
-and `.md` files skips the Python and web jobs, until the playground
+skips the Python, web and Rust jobs, and one that changes only
+`rust/crates/`, the files at the top of `rust/` and `.md` files skips the
+Python and web jobs, until the playground
 runs Rust. One that changes only
 `python/`, `rust/`, `.md` files and the playground snapshot (`web/tests/playground-snapshots.test.mjs.snapshot`)
 skips the site build and the browser smoke test, but still runs the

@@ -46,8 +46,10 @@ jobs:
           # A Python change that alters what a query shows updates the playground snapshot.
           # rust/ counts with Python until "The playground runs Rust": catch-ups change both.
           python_only=$(only '^python/|^rust/|\.md$|^web/tests/playground-snapshots\.test\.mjs\.snapshot$')
-          # Neither the Python nor the web job tests Rust, until the playground runs it.
-          rust_only=$(only '^rust/|\.md$')
+          # Neither the Python nor the web job tests the crates or the files at the top of rust/,
+          # until the playground runs them. Any other folder under rust/ runs both jobs: the
+          # Python job checks that rust/corpus/ is what tools/export_corpus.py writes.
+          rust_only=$(only '^rust/(crates/|[^/]+$)|\.md$')
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
           echo "python_only=$python_only" >> "$GITHUB_OUTPUT"
           echo "rust_only=$rust_only" >> "$GITHUB_OUTPUT"
