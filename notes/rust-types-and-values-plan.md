@@ -161,3 +161,7 @@ each function's output compared as text.
 ## Conformance
 
 Adds no stage: the type of a query needs the builder.
+
+The diff was reviewed in two rounds (Fable), clean at fef06615. For the Catalog
+interfaces PR: may a catalog primitive be held as a `Representation::Type` or
+`Bool`? The plan page now reads as if it may.
