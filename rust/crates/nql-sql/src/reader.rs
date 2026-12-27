@@ -188,6 +188,10 @@ impl Reader for TableReader {
         false
     }
 
+    fn seeks_keys(&self) -> bool {
+        true
+    }
+
     fn feed(&self) -> Option<Feed> {
         let connection = match &self.connection {
             Held::Owned(connection) => connection.clone(),

@@ -352,6 +352,12 @@ pub trait Reader: Send + Sync {
         Accept::No
     }
 
+    /// Whether reading the rows of some keys costs less than reading them
+    /// all, so that a link is better read by its keys than whole.
+    fn seeks_keys(&self) -> bool {
+        false
+    }
+
     /// What a read does, in one line of the plan: the SQL, the file's path.
     /// The plan already says which source or link it is, before this, so it
     /// need not be repeated.

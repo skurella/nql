@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use nql::package::prelude::*;
-use nql::package::{Lines, Result, BATCH_ROWS};
+use nql::package::{Lines, Result};
 
 use crate::input::{whole_text, Input, Next};
 use crate::parse::{Fit, Keys};
@@ -123,6 +123,10 @@ impl Log for LineLog {
     }
 }
 
+/// The most rows of a commit. A view takes a commit in one step, and a step of
+/// more rows costs more a row and holds more at once.
+const COMMIT_ROWS: usize = 1024;
+
 struct LineCommits {
     name: Arc<str>,
     lines: Lines,
@@ -138,7 +142,7 @@ impl LineCommits {
     /// The rows of the lines at hand, at most a batch of them.
     fn rows(&mut self) -> Result<Vec<(Id, Value)>> {
         let mut rows = Vec::new();
-        while rows.len() < BATCH_ROWS {
+        while rows.len() < COMMIT_ROWS {
             let Some((offset, mut text)) = self.lines.take()? else {
                 break;
             };
@@ -179,7 +183,7 @@ impl Commits for LineCommits {
                 self.lines.wait(left.min(SLICE))?;
                 continue;
             }
-            let caught_up = rows.len() < BATCH_ROWS;
+            let caught_up = rows.len() < COMMIT_ROWS;
             let changes = match rows.is_empty() {
                 true => Vec::new(),
                 false => vec![(0, TableChange::Append { part: 0, rows })],

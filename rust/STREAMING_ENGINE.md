@@ -136,6 +136,10 @@ to the filter. With two bounds the widest distance between a donor's two is kept
 donor past it. A single run orders each key's rows and searches them, and takes a filter of a match a run of donor rows
 at a time, of about 100,000 pairs, keeping what passes (`exec/chunked.rs`).
 
+A relational link whose rows only such a filter reads is given the bounds too: a view keeps it as a match in any case,
+and a single run makes it one, reading its target whole, unless its reader seeks by key (`Reader::seeks_keys`), as a
+database's does.
+
 **Sort.** `K` as applied. Gives each entry its place: the key's bytes as ordered, then the place it had.
 
 **Slice, index.** `K` as applied. Table: `p, place -> id`. The ids in the window before and after, compared:

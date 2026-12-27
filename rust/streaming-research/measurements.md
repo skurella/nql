@@ -243,6 +243,21 @@ and at most 150 s. The join rows of the tables above are this query as a view.
 A final view's time varies from run to run, four times over in the case marked,
 with how the two files are read in turns; I did not profile that.
 
+The figures above are of sources without links. Until 2026-12-27 no bounds were taken where the rows were reached by
+a link (which `pays` names inside `orders.{…}` when `nq.yaml` declares `orders.pays`), nor where a bound was
+`add_seconds(t, -60)` and the match was made from such a link's rows. With the link, rows one a second, 3 keys, 20,000 a
+side (`tools/streaming/join_memory.py`, wall time, shared 4-core machine):
+
+| | single run | follow, final |
+|---|---|---|
+| `count(pays[…])` over the link | 0.3 s, 77 MB | 5 to 11 s, 75 MB |
+| the same with `k = o.k and`, or `orders.{o: k, …}` | 0.4 s, 99 MB | 8 to 19 s, 92 MB |
+| `ts >= o.ts and ts < add(o.ts, "2 minutes")`, 40 payments an order | 0.9 s, 195 MB | 18 to 30 s, 166 MB |
+
+A followed run's time depends on which file is read first: a payment that comes after its orders is taken one pair at a
+time, about 20 to 80 µs each. A file of lines now gives at most 1,024 rows a commit, so a step holds less: 207 to 511 MB
+became 75 to 166 MB. Gathering 2M rows before the first result holds 470 MB where it held 380 MB.
+
 A view that is not final keeps both logs, the match's index and every row of the result, about 4 KB an order and its
 payment: it grows with the rows, not with their pairs. A changed row costs the rows within its bounds: 17 µs for a
 payment and 130 µs for an order, from 1k rows to 1M. That is so where the logs keep step. A row that comes late walks

@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::package::LinkDef;
+use crate::package::Request;
 use crate::plan::node::{Compared, MatchRows, NodeId, NodeKind, Plan, Within};
 use crate::plan::slots::{map_children, post_order, slots};
 use crate::types::cardinality::{same_alignment, same_cardinality, Alignment, Axis, Minted};
@@ -114,12 +115,142 @@ pub(super) fn rewrite(
 /// predicate. What is left of the predicate is evaluated only on the rows that
 /// match, so an error it would give on another row no longer appears.
 pub fn matches(plan: &Plan, root: NodeId) -> Rewritten {
+    let alone = read_once_by_filter(plan, root);
+    let mut targets = Targets::default();
     rewrite(plan, root, |new, kind, output_type, id| {
         let NodeKind::Filter { input, predicate } = *kind else {
             return None;
         };
+        if alone.contains(&id) {
+            return bounded_link(new, &mut targets, input, predicate, output_type, id);
+        }
         match_filter(new, input, predicate, output_type, id)
     })
+}
+
+/// The filters of a link's rows where the filter and its predicate are all
+/// that reads them, so that the link may give the filter fewer.
+fn read_once_by_filter(plan: &Plan, root: NodeId) -> HashSet<NodeId> {
+    let reachable = post_order(plan, root);
+    let mut found = HashSet::new();
+    for &id in &reachable {
+        let NodeKind::Filter { input, predicate } = *plan.kind(id) else {
+            continue;
+        };
+        let linked = matches!(
+            plan.kind(input),
+            NodeKind::Link { .. }
+                | NodeKind::Match {
+                    rows: MatchRows::Linked(_),
+                    within: None,
+                    ..
+                }
+        );
+        if !linked || input == root {
+            continue;
+        }
+        // The rows, and what is computed from them for the predicate.
+        let mut own = HashSet::from([input]);
+        let mut cone = post_order(plan, predicate);
+        cone.sort_unstable();
+        for &node in &cone {
+            if slots(plan.kind(node))
+                .iter()
+                .any(|s| own.contains(&s.child))
+            {
+                own.insert(node);
+            }
+        }
+        let inside: HashSet<NodeId> = cone.iter().copied().chain([id]).collect();
+        let outside = reachable.iter().filter(|node| !inside.contains(node));
+        let mut read = outside.flat_map(|&node| slots(plan.kind(node)));
+        if !read.any(|slot| own.contains(&slot.child)) {
+            found.insert(id);
+        }
+    }
+    found
+}
+
+/// The filter of the rows of the link `input`, a `Link` or a `Match` of one,
+/// with the bounds its predicate puts on them given to the match: a link that
+/// reads its whole target in any case becomes one. None where the predicate
+/// bounds nothing.
+fn bounded_link(
+    new: &mut Rewrite,
+    targets: &mut Targets,
+    input: NodeId,
+    predicate: NodeId,
+    output_type: &NqlType,
+    filter: NodeId,
+) -> Option<NodeId> {
+    let (target, donor, depth, on, rows) = match new.plan.kind(input).clone() {
+        NodeKind::Link {
+            producer,
+            link,
+            request,
+        } => {
+            let to_many = matches!(link.ty.kind, Kind::List(_));
+            if !to_many || link.to.is_empty() || asks(&request) || link.reader.seeks_keys() {
+                return None;
+            }
+            let (target, on) = targets.pairs(new, producer, &link, filter);
+            let depth = list_depth(new.plan.ty(producer));
+            (target, producer, depth, on, MatchRows::Linked(link))
+        }
+        NodeKind::Match {
+            target,
+            donor,
+            depth,
+            on,
+            rows,
+            ..
+        } => (target, donor, depth, on, rows),
+        _ => return None,
+    };
+
+    let repeated = Repeated {
+        target,
+        donor,
+        zip_depth: 0,
+        depth,
+    };
+    let lifted = Lifted::of(new, input, repeated, predicate)?;
+    let predicate = lifted.predicate;
+    let mut conjuncts = Vec::new();
+    all_conjuncts(&new.plan, predicate, &mut conjuncts);
+    let within = within(new, &lifted, &conjuncts)?;
+    let kind = NodeKind::Match {
+        target,
+        donor,
+        zip_depth: 0,
+        depth,
+        on,
+        within: Some(within),
+        rows,
+    };
+    let ty = new.plan.ty(input).clone();
+    let matched = new.add_like(kind, ty, input);
+
+    // The predicate again, over the bounded rows.
+    let mut again = HashMap::from([(input, matched)]);
+    let mut cone = post_order(&new.plan, predicate);
+    cone.sort_unstable();
+    for node in cone {
+        if node == input || !lifted.dependent.contains(&node) {
+            continue;
+        }
+        let kind = map_children(new.plan.kind(node), &mut |child| {
+            again.get(&child).copied().unwrap_or(child)
+        });
+        let ty = new.plan.ty(node).clone();
+        let done = new.add_like(kind, ty, node);
+        again.insert(node, done);
+    }
+    let kind = NodeKind::Filter {
+        input: matched,
+        predicate: again.get(&predicate).copied().unwrap_or(predicate),
+    };
+    Some(new.add_like(kind, output_type.clone(), filter))
 }
 
 /// Which rows an expression is computed from.
@@ -177,11 +308,11 @@ fn repeated(new: &mut Rewrite, node: NodeId) -> Option<Repeated> {
         NodeKind::Filter { input, predicate } => {
             let below = repeated(new, input)?;
             let lifted = Lifted::of(new, input, below, predicate)?;
-            let side = side(&new.plan, &lifted, predicate)?;
+            let side = side(&new.plan, &lifted, lifted.predicate)?;
             if side == Side::Donor {
                 return None;
             }
-            let predicate = unlift(new, &lifted, predicate, Side::Target);
+            let predicate = unlift(new, &lifted, lifted.predicate, Side::Target);
             let mut cardinality = cardinality_of(new.plan.ty(below.target));
             cardinality[below.zip_depth] = Axis::new(
                 cardinality_of(new.plan.ty(node))[below.depth]
@@ -205,6 +336,9 @@ fn repeated(new: &mut Rewrite, node: NodeId) -> Option<Repeated> {
 struct Lifted {
     /// The repeated list: the filter's input.
     input: NodeId,
+    /// The predicate, with what it lifts to the outer rows alone lifted to
+    /// the donor's.
+    predicate: NodeId,
     target: NodeId,
     donor: NodeId,
     zip_depth: usize,
@@ -218,7 +352,12 @@ struct Lifted {
 impl Lifted {
     /// The filter of `input`, which is `repeated`, by `predicate`, where it
     /// filters the list's own rows one by one.
-    fn of(new: &Rewrite, input: NodeId, repeated: Repeated, predicate: NodeId) -> Option<Lifted> {
+    fn of(
+        new: &mut Rewrite,
+        input: NodeId,
+        repeated: Repeated,
+        predicate: NodeId,
+    ) -> Option<Lifted> {
         let Repeated {
             target,
             donor,
@@ -228,8 +367,10 @@ impl Lifted {
         if list_depth(new.plan.ty(predicate)) != depth + 1 {
             return None;
         }
+        let predicate = anchor_outer(new, input, donor, depth, predicate);
         let mut dependent = HashSet::from([input]);
-        let cone = post_order(&new.plan, predicate);
+        let mut cone = post_order(&new.plan, predicate);
+        cone.sort_unstable();
         for &node in &cone {
             let reads = slots(new.plan.kind(node));
             if reads.iter().any(|slot| dependent.contains(&slot.child)) {
@@ -238,6 +379,7 @@ impl Lifted {
         }
         let lifted = Lifted {
             input,
+            predicate,
             target,
             donor,
             zip_depth,
@@ -251,6 +393,49 @@ impl Lifted {
             .any(|&node| lifted.dependent.contains(&node) && !is_row(&new.plan, &lifted, node));
         (!folded).then_some(lifted)
     }
+}
+
+/// `predicate` with each lift to the rows of `input` that takes only its outer
+/// axes, those before `depth`, made a lift to `donor`, which has them: a
+/// literal among the donor's values is lifted so, and is none of the rows'.
+fn anchor_outer(
+    new: &mut Rewrite,
+    input: NodeId,
+    donor: NodeId,
+    depth: usize,
+    predicate: NodeId,
+) -> NodeId {
+    let mut cone = post_order(&new.plan, predicate);
+    cone.sort_unstable();
+    let mut anchored = HashMap::new();
+    for node in cone {
+        if node == input {
+            continue;
+        }
+        let mut kind = map_children(new.plan.kind(node), &mut |child| {
+            anchored.get(&child).copied().unwrap_or(child)
+        });
+        let mut changed = slots(new.plan.kind(node))
+            .iter()
+            .any(|slot| anchored.contains_key(&slot.child));
+        if let NodeKind::Lift {
+            donor: to,
+            depth: axes,
+            ..
+        } = &mut kind
+        {
+            let outer = *to == input && *axes <= depth;
+            if outer {
+                *to = donor;
+                changed = true;
+            }
+        }
+        if changed {
+            let ty = new.plan.ty(node).clone();
+            anchored.insert(node, new.add_like(kind, ty, node));
+        }
+    }
+    anchored.get(&predicate).copied().unwrap_or(predicate)
 }
 
 /// One equality of the predicate that rows can be matched by.
@@ -275,6 +460,8 @@ fn match_filter(
         zip_depth,
         depth,
     } = below;
+
+    let predicate = lifted.predicate;
 
     // The conjuncts that pair a key of the target's rows with one of the
     // donor's, and the rest.
@@ -913,8 +1100,7 @@ fn cannot_fail(plan: &Plan, node: NodeId) -> bool {
 /// `Match` of all the rows of its target on the link's fields. Links with one
 /// reader share one `Target`.
 pub fn links_as_matches(plan: &Plan, root: NodeId) -> Rewritten {
-    let mut targets: Vec<(Arc<LinkDef>, NodeId)> = Vec::new();
-    let mut fields: HashMap<(NodeId, String), NodeId> = HashMap::new();
+    let mut targets = Targets::default();
     rewrite(plan, root, |new, kind, output_type, id| {
         let NodeKind::Link {
             producer,
@@ -924,56 +1110,10 @@ pub fn links_as_matches(plan: &Plan, root: NodeId) -> Rewritten {
         else {
             return None;
         };
-        let asks = !request.filter.is_empty()
-            || !request.order.is_empty()
-            || !request.by.is_empty()
-            || request.limit.is_some()
-            || request.aggregate.is_some();
-        if link.to.is_empty() || asks {
+        if link.to.is_empty() || asks(request) {
             return None;
         }
-
-        // All the target's rows, read once for the links of one reader.
-        let record = struct_element(&link.ty);
-        let shared = targets.iter().find(|(other, node)| {
-            let element = element_kind(new.plan.ty(*node));
-            Arc::ptr_eq(&other.reader, &link.reader)
-                && same_kind_with(element, &Kind::Struct(record.clone()), false, true)
-        });
-        let target = match shared {
-            Some(&(_, node)) => node,
-            None => {
-                let ty = NqlType::list(
-                    Alignment::minted(Minted::Rows),
-                    NqlType::new(record.clone(), false),
-                    false,
-                );
-                let node = new.add(NodeKind::Target { link: link.clone() }, ty, id);
-                targets.push((link.clone(), node));
-                node
-            }
-        };
-
-        // The fields that are paired, each side's.
-        let mut field = |new: &mut Rewrite, rows: NodeId, name: &str| {
-            *fields.entry((rows, name.to_string())).or_insert_with(|| {
-                let rows_type = new.plan.ty(rows);
-                let field = &struct_element(rows_type).get_field(name).ty;
-                let ty = effective_field_type(field, rows_type);
-                let kind = NodeKind::FieldAccess {
-                    producer: rows,
-                    field_name: name.to_string(),
-                };
-                new.add(kind, ty, id)
-            })
-        };
-        let on = link
-            .to
-            .iter()
-            .zip(&link.on)
-            .map(|(to, on)| (field(new, target, to), field(new, *producer, on)))
-            .collect();
-
+        let (target, on) = targets.pairs(new, *producer, link, id);
         let rows = match link.ty.kind {
             Kind::List(_) => MatchRows::Linked(link.clone()),
             _ => MatchRows::First(link.clone()),
@@ -989,4 +1129,75 @@ pub fn links_as_matches(plan: &Plan, root: NodeId) -> Rewritten {
         };
         Some(new.add(kind, output_type.clone(), id))
     })
+}
+
+/// Whether a read asks for more than fields.
+fn asks(request: &Request) -> bool {
+    !request.filter.is_empty()
+        || !request.order.is_empty()
+        || !request.by.is_empty()
+        || request.limit.is_some()
+        || request.aggregate.is_some()
+}
+
+/// The targets of the links made matches, and the key fields read of rows.
+#[derive(Default)]
+struct Targets {
+    targets: Vec<(Arc<LinkDef>, NodeId)>,
+    fields: HashMap<(NodeId, String), NodeId>,
+}
+
+impl Targets {
+    /// All the rows of the target of `link`, read once for the links of one
+    /// reader, and the fields that pair them with `producer`'s, each side's.
+    fn pairs(
+        &mut self,
+        new: &mut Rewrite,
+        producer: NodeId,
+        link: &Arc<LinkDef>,
+        id: NodeId,
+    ) -> (NodeId, Vec<(NodeId, NodeId)>) {
+        let record = struct_element(&link.ty);
+        let shared = self.targets.iter().find(|(other, node)| {
+            let element = element_kind(new.plan.ty(*node));
+            Arc::ptr_eq(&other.reader, &link.reader)
+                && same_kind_with(element, &Kind::Struct(record.clone()), false, true)
+        });
+        let target = match shared {
+            Some(&(_, node)) => node,
+            None => {
+                let ty = NqlType::list(
+                    Alignment::minted(Minted::Rows),
+                    NqlType::new(record.clone(), false),
+                    false,
+                );
+                let node = new.add(NodeKind::Target { link: link.clone() }, ty, id);
+                self.targets.push((link.clone(), node));
+                node
+            }
+        };
+
+        let mut field = |new: &mut Rewrite, rows: NodeId, name: &str| {
+            *self
+                .fields
+                .entry((rows, name.to_string()))
+                .or_insert_with(|| {
+                    let rows_type = new.plan.ty(rows);
+                    let field = &struct_element(rows_type).get_field(name).ty;
+                    let ty = effective_field_type(field, rows_type);
+                    let kind = NodeKind::FieldAccess {
+                        producer: rows,
+                        field_name: name.to_string(),
+                    };
+                    new.add(kind, ty, id)
+                })
+        };
+        let on = link
+            .to
+            .iter()
+            .zip(&link.on)
+            .map(|(to, on)| (field(new, target, to), field(new, producer, on)))
+            .collect();
+        (target, on)
+    }
 }

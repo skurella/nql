@@ -255,19 +255,20 @@ pub(super) fn eval(
                 .zip(floats)
                 .map(|(value, &float)| part(value, float))
                 .collect();
+            let bounded = |found: &[usize]| {
+                let bounds = how.iter().zip(bounds);
+                let bounds: Vec<(Compared, Option<Key>)> = bounds
+                    .map(|(&how, &bound)| (how, bound_key(bound)))
+                    .collect();
+                taken(items, &index.within(&wanted, found, &bounds))
+            };
             match rows {
                 MatchRows::All => match index.filtered(&wanted) {
-                    Ok(found) => {
-                        let bounds = how.iter().zip(bounds);
-                        let bounds: Vec<(Compared, Option<Key>)> = bounds
-                            .map(|(&how, &bound)| (how, bound_key(bound)))
-                            .collect();
-                        taken(items, &index.within(&wanted, found, &bounds))
-                    }
+                    Ok(found) => bounded(found),
                     Err(message) => Value::Error(message),
                 },
                 MatchRows::Linked(_) => match linked(index, &wanted) {
-                    Ok(found) => taken(items, found),
+                    Ok(found) => bounded(found),
                     Err(message) => Value::Error(message),
                 },
                 MatchRows::First(link) => match linked(index, &wanted) {

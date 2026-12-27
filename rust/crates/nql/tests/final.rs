@@ -205,7 +205,37 @@ fn session(logs: &[Scripted], lateness: i64) -> Session {
         let source = facts.apply(Source::new(ty, log.clone())).unwrap();
         session.bind(log.name, source);
     }
+    // The payments of an order, by a link.
     session
+        .relate("orders", "pays", "payments", &[("id", "v")])
+        .expect("a link");
+    session
+}
+
+/// Joins of an order with payments within a time, written in several ways.
+const LINKED: &[&str] = &[
+    "orders.{id, t: ts, n: count(pays[ts >= t and ts < add_seconds(t, 30)])}",
+    "orders.(o => {id: o.id, n: count(pays[ts > add_seconds(o.ts, -20) and ts <= add_seconds(o.ts, 20)])})",
+    "orders.{o: id, t: ts, n: count(pays[v = o and ts < add_seconds(t, -60) and ts > add_seconds(t, -200)])}",
+    r#"orders.(o => o.{id, ts, paid: sort(pays[v = o.id and ts >= o.ts and ts < add(o.ts, "30 seconds")].id)})"#,
+];
+
+#[test]
+fn a_join_bounded_in_time_takes_the_bounds_however_it_is_written() {
+    let logs = logs(2, 20);
+    let (session, whole) = (session(&logs, 15), session(&logs, 15).without_matches());
+    // Bounded from above only: the newest payment before the order.
+    let newest = "orders.(o => o.{id, last: sort(pays[ts <= o.ts], by: desc(ts))[0].v})";
+    let unlinked = QUERIES
+        .iter()
+        .filter(|q| q.contains("payments[v = o and ts"));
+    for query in LINKED.iter().chain(unlinked).chain([&newest]) {
+        let plan = session.prepare(query).expect(query).explain();
+        assert!(plan.contains(" within "), "{query}\n{plan}");
+        // A single run gives what it does without matches.
+        let run = |session: &Session| sorted(session.prepare(query).expect(query).run().unwrap());
+        assert_eq!(run(&session), run(&whole), "{query}");
+    }
 }
 
 const QUERIES: &[&str] = &[
@@ -326,7 +356,7 @@ fn every_row_given_as_final_is_a_row_of_a_run_each_once() {
     for seed in 1..seeds {
         let logs = logs(seed, 10 + (seed as i64 * 13) % 90);
         let session = session(&logs, (seed % 4) as i64 * 15);
-        for query in QUERIES {
+        for query in QUERIES.iter().chain(LINKED) {
             if only.as_ref().is_some_and(|only| only != query) {
                 continue;
             }
@@ -347,7 +377,7 @@ fn every_row_given_as_final_is_a_row_of_a_run_each_once() {
 
 #[test]
 fn what_is_kept_for_final_rows_does_not_grow_with_the_logs() {
-    for query in QUERIES {
+    for query in QUERIES.iter().chain(LINKED) {
         let only = std::env::var("NQL_FINAL_QUERY").ok();
         if only.as_ref().is_some_and(|only| only != query) {
             continue;
@@ -355,7 +385,7 @@ fn what_is_kept_for_final_rows_does_not_grow_with_the_logs() {
         let kept = |count: i64| {
             let logs = logs(2, count);
             // Both logs a query joins are waited for from the start.
-            if query.contains("payments") {
+            if query.contains("pay") {
                 for log in &logs {
                     log.pace.0[log.pace.1].store(0, Ordering::Relaxed);
                 }

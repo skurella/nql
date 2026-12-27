@@ -21,7 +21,7 @@ pub(super) fn fused(plan: &Plan, matched: NodeId) -> Option<(Vec<NodeId>, NodeId
     let NodeKind::Match {
         zip_depth: 0,
         depth: 1,
-        rows: MatchRows::All,
+        rows: MatchRows::All | MatchRows::Linked(_),
         ..
     } = plan.kind(matched)
     else {

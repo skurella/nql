@@ -374,10 +374,7 @@ impl Matched {
                 }
                 let key = whole_key(&parts);
                 let MatchRows::First(link) = &self.kind else {
-                    let sought = key.map(|key| Sought {
-                        key,
-                        bounds: Vec::new(),
-                    });
+                    let sought = key.map(|key| Sought { key, bounds });
                     return Leaf::Rows(sought);
                 };
                 let first = key.and_then(|key| {

@@ -368,6 +368,10 @@ impl Reader for ReadOnce {
         self.0.accept(request)
     }
 
+    fn seeks_keys(&self) -> bool {
+        self.0.seeks_keys()
+    }
+
     fn describe(&self, request: &Request) -> String {
         format!("{}, read once", self.0.describe(request))
     }
@@ -710,6 +714,10 @@ impl Reader for Timed {
             true => Accept::No,
             false => self.inner.accept(request),
         }
+    }
+
+    fn seeks_keys(&self) -> bool {
+        self.inner.seeks_keys()
     }
 
     fn describe(&self, request: &Request) -> String {
