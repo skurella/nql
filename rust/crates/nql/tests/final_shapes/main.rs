@@ -14,7 +14,7 @@ mod queries;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-use by_step::{arrives, run, Did, How, Rng, ARRIVAL};
+use by_step::{arrives, run, takes_bounds, Did, How, Rng, ARRIVAL};
 
 fn number(name: &str) -> Option<u64> {
     std::env::var(name).ok().and_then(|v| v.parse().ok())
@@ -80,9 +80,13 @@ fn every_row_given_is_final_and_none_is_late() {
     let queries: Vec<String> = match std::env::var("NQL_Q") {
         Ok(query) => vec![query],
         Err(_) => {
-            let made = number("NQL_GEN").unwrap_or(50);
-            let reviewed = queries::REVIEWED.iter().map(|q| q.to_string());
+            let made = number("NQL_GEN").unwrap_or(100);
+            for query in queries::WITHIN {
+                assert!(takes_bounds(query), "no `within`: {query}");
+            }
+            let reviewed = queries::WITHIN.iter().chain(queries::REVIEWED);
             reviewed
+                .map(|q| q.to_string())
                 .chain((0..made).map(|_| queries::generated(&mut rng)))
                 .collect()
         }

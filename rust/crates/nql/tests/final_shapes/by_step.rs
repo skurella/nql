@@ -5,7 +5,8 @@
 //!   what came with other rows that may still come, their times about the
 //!   watermark;
 //! - every row whose time, as `Until` claims it, has passed has been given;
-//! and at the end what was given is the single run, as a multiset. The state is
+//!
+//! And at the end what was given is the single run, as a multiset. The state is
 //! saved and loaded after every step of some seeds.
 
 use std::collections::BTreeMap;
@@ -472,10 +473,7 @@ pub fn run(query: &str, seed: u64, how: &How) -> std::result::Result<Did, String
         .collect();
     let mut world = World::new(&kinds);
     let built = world.build(query).map_err(|e| format!("build: {e}"))?;
-    let (mut finals, until) = match finals_of(&world, &built) {
-        Ok(made) => made,
-        Err(e) => return Err(e),
-    };
+    let (mut finals, until) = finals_of(&world, &built)?;
     let ty = built.plan.nodes[built.root.index()].output_type.clone();
     let mut log = String::new();
     let mut did = Did::default();
@@ -722,6 +720,25 @@ pub fn run(query: &str, seed: u64, how: &How) -> std::result::Result<Did, String
             }
         )
     })
+}
+
+/// Whether the view of `query` has a match that takes the bounds of the filter
+/// that reads it.
+pub fn takes_bounds(query: &str) -> bool {
+    let one = |name| Kind_ {
+        name,
+        parts: 1,
+        late: 0,
+    };
+    let world = World::new(&["orders", "payments", "items"].map(one));
+    let built = world.build(query).expect("a query");
+    let options = ViewOptions {
+        whole: false,
+        moves: None,
+        every_node: false,
+    };
+    let view = View::new(&built.plan, built.root, &world.catalog, options).expect("a view");
+    view.plan_text().contains(" within ")
 }
 
 /// What `run` says of a query whose rows are final as they come.

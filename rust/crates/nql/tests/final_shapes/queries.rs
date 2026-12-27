@@ -290,8 +290,21 @@ pub fn generated(rng: &mut Rng) -> String {
     }
 }
 
+/// Matches that take the bounds of the filter that reads them: strict and not,
+/// of one side and of both.
+pub const WITHIN: &[&str] = &[
+    "orders.{id, t: ts, o: k, x: payments[k = o and ts < add_seconds(t, 2)].id}",
+    "orders.{id, t: ts, o: k, x: payments[k = o and ts <= t].id}",
+    "orders.{id, t: ts, o: k, x: payments[k = o and ts <= add_seconds(t, 2) and ts > t].id}",
+    "orders.{id, t: ts, o: k, x: count(payments[k = o and ts >= add_seconds(t, -2) and ts < t])}",
+];
+
 /// The queries a review found wrong, or refused though they need not be.
 pub const REVIEWED: &[&str] = &[
+    // Of a link's rows, strict and not, of one side and of both.
+    "orders.{id, t: ts, x: pays[ts < t].id}",
+    "orders.{id, t: ts, x: pays[ts < t and ts > add_seconds(t, -3)].id}",
+    "orders.{id, t: ts, x: pays[ts <= t and ts >= add_seconds(t, -3)].id}",
     // Each way a row is waited for, at its edge: a time met exactly.
     "orders.{id, t: ts, x: pays[ts <= t].id}",
     "orders.{id, t: ts, x: same[ts <= t and ts >= add_seconds(t, -3)].id}",

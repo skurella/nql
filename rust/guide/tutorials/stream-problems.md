@@ -106,9 +106,9 @@ another source, when the watermarks pass the latest time a match can have.
 ```console
 $ nq explain --follow --final per_window --config streaming/clicks-per-window/nq.yaml
 gives    rows that only come, each once, when it is final
-keeps    grows with the number of `{user, start: truncate(ts, "5 minutes")}`  a running total, for count(value)
-         grows with the number of `{user, start: truncate(ts, "5 minutes")}`  a running total, for sum(value.price)
-         grows with the number of `{user, start: truncate(ts, "5 minutes")}`  the groups' keys, for group(clicks, by: {user, start: truncate(ts, "5 minutes")})
+keeps    grows with the number of open `{user, start: truncate(ts, "5 minutes")}`  a running total, for count(value)
+         grows with the number of open `{user, start: truncate(ts, "5 minutes")}`  a running total, for sum(value.price)
+         grows with the number of open `{user, start: truncate(ts, "5 minutes")}`  the groups' keys, for group(clicks, by: {user, start: truncate(ts, "5 minutes")})
 final    when the watermarks pass the end of its window, `truncate(ts, "5 minutes")`
          with --final, what is kept for a row goes when it is given
 follows  clicks as rows are appended; no rows are kept
