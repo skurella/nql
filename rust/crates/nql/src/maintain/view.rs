@@ -164,6 +164,8 @@ pub struct View {
     pub(super) reads: Reads,
     /// How rows that only come are taken without a walk, where they can be.
     bulk: Option<Bulk>,
+    /// Whether columns were given up, for an error: for good, and saved.
+    pub(super) walks: bool,
     /// Whether rows that come to the result are given as rows.
     as_rows: bool,
     /// Those of the step that is being made.
@@ -223,6 +225,15 @@ impl View {
         };
         let mut view = View::of((plan, root, from), catalog, options, &watched, &leaving)?;
         view.passes_errors = true;
+        // Rows of sessions that are given leave their group, whose key stays
+        // written as its first member had it.
+        if until.sessions.is_some() {
+            for &node in &view.order {
+                if let Some(rule) = view.rules.get_mut(node) {
+                    rule.pin_keys();
+                }
+            }
+        }
         Ok(Closing::new(view, until))
     }
 
@@ -354,6 +365,7 @@ impl View {
 
         Ok(View {
             bulk,
+            walks: false,
             as_rows: false,
             came: Vec::new(),
             from,
@@ -409,6 +421,13 @@ impl View {
     #[doc(hidden)]
     pub fn without_bulk(&mut self) {
         self.bulk = None;
+    }
+
+    /// Walks from here on: there has been an error where rows are taken as
+    /// columns.
+    pub(super) fn give_up_columns(&mut self) {
+        self.bulk = None;
+        self.walks = true;
     }
 
     /// Whether rows that come are taken without a walk.
@@ -576,7 +595,7 @@ impl View {
             }
             // An error value: walked from here on.
             Err(came) => {
-                self.bulk = None;
+                self.give_up_columns();
                 let rows = came.places.into_iter().zip(came.rows).collect();
                 let rows = SourceChange::Table(TableChange::Append { part: 0, rows });
                 let change = self.walk_step(vec![(source, rows)])?;
@@ -775,10 +794,21 @@ impl View {
                 walk.walk(&mut Vec::new(), &inputs, &outer, &Touched::default())
             };
         }
+        // Rows are taken as columns on top of no error.
+        let errored = self.bulk.as_ref().is_some_and(|bulk| {
+            let mut taken = bulk.taken().filter(|node| self.order.contains(node));
+            taken.any(|node| match first {
+                true => holds_error(&Change::Set(look.get(node, &[], When::After))),
+                false => made[node.index()].as_ref().is_some_and(holds_error),
+            })
+        });
         if let Some(error) = look.failure.borrow_mut().take() {
             return Err(error);
         }
         drop(look);
+        if errored {
+            self.give_up_columns();
+        }
         // The result's change is the caller's alone, so that it is freed when
         // they are done with it and not in the next step.
         let root = match self.options.every_node {
@@ -863,4 +893,11 @@ impl View {
             }
         }
     }
+}
+
+/// Whether what `change` brings holds an error value.
+fn holds_error(change: &Change) -> bool {
+    let mut errors = Errors::default();
+    errors.apply(change);
+    errors.first().is_some()
 }

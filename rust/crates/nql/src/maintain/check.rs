@@ -124,7 +124,10 @@ pub fn approximately(a: &Value, b: &Value) -> bool {
     };
     match (a, b) {
         (Value::Float(a), Value::Float(b)) => {
-            let close = (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0);
+            // An infinity is close to nothing: the tolerance would be
+            // infinite too.
+            let finite = a.is_finite() && b.is_finite();
+            let close = finite && (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0);
             a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan()) || close
         }
         (Value::Error(_), Value::Error(_)) => true,

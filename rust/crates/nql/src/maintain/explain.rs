@@ -123,7 +123,16 @@ impl View {
                 _ => rows(input),
             },
             Keeping::Each(of) => rows(input).worst(Growth::Values(of)),
-            Keeping::Elements => rows(input).worst(self.elements(input, depth)),
+            Keeping::Elements => {
+                let own = rows(input).worst(self.elements(input, depth));
+                // A match keeps the rows it looks in as well.
+                match self.plan.kind(node) {
+                    NodeKind::Match {
+                        target, zip_depth, ..
+                    } => own.worst(self.elements(*target, *zip_depth)),
+                    _ => own,
+                }
+            }
         }
     }
 

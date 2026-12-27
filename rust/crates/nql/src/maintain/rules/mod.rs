@@ -222,6 +222,10 @@ pub(crate) trait Rule {
     /// the node is looked up, so as to keep less.
     fn settle(&mut self, _inputs: &[&Motion], _needed: bool) {}
 
+    /// Told before the first step that a group's key is to stay written as
+    /// its first member had it, also once that has left.
+    fn pin_keys(&mut self) {}
+
     /// Whether it takes elements that come as columns, with no walk and no
     /// lookups: `append`, or `append_groups` for a group.
     fn takes_columns(&self) -> bool {

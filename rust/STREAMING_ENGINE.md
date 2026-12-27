@@ -183,7 +183,8 @@ donors never change keeps no donors.
 
 For a query, its catalog and a random sequence of changes to the catalog's values: after every step,
 `apply(result, change)` equals what the executor gives on the changed catalog, order included. Where the executor's result is
-an error, the view's is one too (any). **Every node is checked, not only the root:** `apply(node before, its change)` equals its lookup after,
+an error, the view's is one too (any). `tests/maintain_mixed.rs` has sources that change in different ways at once,
+several partitions and single bad rows, compared as written, and saved and loaded at every step. **Every node is checked, not only the root:** `apply(node before, its change)` equals its lookup after,
 ids and places included, and inputs a node pairs have the same ids. Over the corpus and generated queries, on reshaped catalogs, with needs
 on and off, with sources that only grow and sources that do anything. Changes include several rows and several
 sources in one step, removed outer rows, keys that change, nulls and errors that come and go, and empty
@@ -194,6 +195,17 @@ lists. A dynamic object is compared without the order of its keys.
 A step whose result holds an error takes effect like any other: the tables are right, and `step` says the result is an error
 and why. What was given before stands, and the next good step gives the change from that. An error that can never go (it
 fails for good) ends the view, naming the row. A source's option `on_error: skip` is for rows known to be bad.
+
+How an error is held, in the three places it can be:
+
+- **The result's** errors are kept by their paths, from the result's changes, with the change that waits while there is
+  one. Both are saved.
+- **A kept table** is right with errors in it: a rule notes each element that makes its list one (section 4), and a step
+  drops every old error before it notes a new one, places being taken over. Whether a list is or was an error is asked
+  by itself (`absent`), never by building the value that was there: what keeps less than that may have dropped it.
+- **Columns** (rows taken without a walk) go on top of no error. The first error value among the nodes that rows are
+  taken through, computed by columns or brought by a walked step's change, gives columns up for good: the view walks
+  from then on. That is saved, since the error may be one that no result shows and no table is asked for again.
 
 ## 9. Why a value is what it is
 

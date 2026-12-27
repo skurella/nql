@@ -305,7 +305,11 @@ impl Closing {
             Some((_, _, span, _)) => after(match span {
                 Span::Instant => at.saturating_add(1),
                 Span::Truncated(length) => end(nanos(timestamp(at).floor(length)), length),
-                Span::Sliding { size, every } => end(nanos(timestamp(at).floor(every)), size),
+                // Not before its own time: windows further apart than they
+                // are long leave times in none.
+                Span::Sliding { size, every } => {
+                    end(nanos(timestamp(at).floor(every)), size).max(at.saturating_add(1))
+                }
             }),
         }
     }

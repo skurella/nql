@@ -48,6 +48,9 @@ pub(super) struct Group {
     /// The row's path and the group: its first member's place and its key,
     /// where `compact`.
     keys: Table<(Key, Held)>,
+    /// The key is kept in `keys` though members are kept too, as `pin_keys`
+    /// asks.
+    pinned: bool,
     /// A row's groups are not touched after its step.
     idle: bool,
     /// The members this step touched, by the row's path and the group.
@@ -80,6 +83,7 @@ impl Group {
             errors: Failures::default(),
             compact: false,
             keys: Table::default(),
+            pinned: false,
             idle: false,
             touched: RefCell::default(),
         }
@@ -155,7 +159,7 @@ impl Group {
 
     /// The group's key: its first member's.
     fn key(&self, at: At, group: &Key, look: &Look, when: When) -> Held {
-        if self.compact {
+        if self.compact || self.pinned {
             let stored = self.keys.get(when, &path_key(at.row).join(group));
             return stored.expect("a group with a key").1;
         }
@@ -215,6 +219,16 @@ impl Group {
     }
 }
 
+/// Whether two equal values of the type can be written differently, as
+/// decimals of two scales and the two zeros of floats are.
+fn two_ways(ty: &NqlType) -> bool {
+    match &ty.kind {
+        Kind::List(list) => two_ways(&list.item),
+        Kind::Struct(structure) => structure.fields.iter().any(|field| two_ways(&field.ty)),
+        Kind::Primitive(primitive) => matches!(primitive.qualified_name(), "float" | "decimal"),
+    }
+}
+
 /// A key value's id, equal for equal keys, and the error it holds.
 fn identify(key: &Value) -> (Key, Option<Value>) {
     let error = first_error(key).map(|message| Value::Error(message.clone()));
@@ -222,6 +236,11 @@ fn identify(key: &Value) -> (Key, Option<Value>) {
 }
 
 impl Rule for Group {
+    fn pin_keys(&mut self) {
+        // Equal keys of other types are written the same.
+        self.pinned = two_ways(&self.key_type);
+    }
+
     fn takes_columns(&self) -> bool {
         self.compact && self.depth == 0
     }
@@ -412,7 +431,7 @@ impl Rule for Group {
         };
         let row = way(at.row);
         match (*field, inside) {
-            (KEY, inside) if !self.key_has_list && !self.compact => {
+            (KEY, inside) if !self.key_has_list && !self.compact && !self.pinned => {
                 let (_, id) = self.first_member(at, group, when).expect("a member");
                 let element = extend(&row, &[Step::Id(id)]);
                 Some(Forward::Value(self.inputs[1], extend(&element, inside)))
@@ -498,7 +517,7 @@ impl Rule for Group {
             groups.insert(group);
         }
         for group in groups {
-            if self.compact {
+            if self.compact || self.pinned {
                 self.note_key(at, &group, look);
             }
             let place = self.first(at, &group, When::After).expect("a member");
@@ -538,7 +557,7 @@ impl Rule for Group {
         }
 
         // The keys of groups with a new first member.
-        if self.compact {
+        if self.compact || self.pinned {
             for group in groups.keys() {
                 self.note_key(at, group, look);
             }

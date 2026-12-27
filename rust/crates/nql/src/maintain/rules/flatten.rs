@@ -127,6 +127,7 @@ impl Flatten {
         change: &Change,
         look: &Look,
         touched: &mut Vec<Key>,
+        pass: When,
     ) {
         let Change::List(list) = change else {
             panic!("a list changed as {change:?}");
@@ -139,23 +140,21 @@ impl Flatten {
                 Entry::Update {
                     place: None,
                     change: Some(change @ Change::List(_)),
-                } if !leaf => self.follow(row, ids, change, look, touched),
+                } if !leaf => self.follow(row, ids, change, look, touched, pass),
                 _ => {
-                    for when in [When::Before, When::After] {
-                        let Some(places) = self.places(row, ids, look, when) else {
-                            continue;
-                        };
-                        touched.extend(self.elements(row, ids, look, when));
-                        if leaf {
-                            continue;
-                        }
-                        match when {
+                    let Some(places) = self.places(row, ids, look, pass) else {
+                        ids.pop();
+                        continue;
+                    };
+                    touched.extend(self.elements(row, ids, look, pass));
+                    if !leaf {
+                        match pass {
                             When::Before => self
                                 .errors
                                 .remove_under(&path_key(row).join(&path_key(&places))),
                             When::After => {
                                 let path = Flatten::inner(row, ids);
-                                let list = look.get(self.inputs[0], &path, when);
+                                let list = look.get(self.inputs[0], &path, pass);
                                 let mut places = places;
                                 self.scan(row, &list, ids.len(), &mut places);
                             }
@@ -296,7 +295,11 @@ impl Rule for Flatten {
         let before = self.first_error(at, When::Before);
         let mut touched = Vec::new();
         if let Some(change) = changes[0] {
-            self.follow(at.row, &mut Vec::new(), change, look, &mut touched);
+            // Every old error goes before a new one is kept: places are taken
+            // over.
+            for pass in [When::Before, When::After] {
+                self.follow(at.row, &mut Vec::new(), change, look, &mut touched, pass);
+            }
         }
         match (before, self.first_error(at, When::After)) {
             (before, Some(error)) => Updated::Change(
