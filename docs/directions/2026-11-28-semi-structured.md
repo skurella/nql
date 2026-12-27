@@ -149,7 +149,7 @@ typed path and a dynamic path agree once the cast succeeds, so `(d.f)::T`
 equals `(d::S).f` for the static type `S` that matches the data.
 `customers.orders.status` reads `status` through both list levels; so
 does `doc.user.name`. With opaque arrays, `doc.user.name` is null while
-`(doc::list(struct{user: struct{name: text}?})).user.name` is
+`(doc::list(struct(user: struct(name: text)?))).user.name` is
 `["Ann", "Bob", null, "Cy"]`.
 
 Cost: the steps run their body per element of an array met at run time;
@@ -202,7 +202,7 @@ cast converts). A JSON number counts as `int` when it has no fraction and
 as `float` otherwise, a string as `text`, a JSON boolean as `bool`; the
 type catalog's conversion from that type then applies, so `"12.5"::float`
 is `12.5`. An array converts to `list(T)` when every element converts to
-`T`; a single value is not wrapped. An object converts to `struct{…}` by
+`T`; a single value is not wrapped. An object converts to `struct(…)` by
 field name: extra fields are ignored, a missing field is null, so it must
 be optional, and the whole value fails when one field fails. These
 conversions from `dynamic` are explicit only.
@@ -232,7 +232,7 @@ annotation error.
 **A cast names the whole value's type**, so on one dynamic value the
 target states every list level there is: `doc::list(int)` makes the array
 a list. For `events : list(dynamic)`, write
-`events::list(struct{id: int})`. To clean a column row by row, cast inside
+`events::list(struct(id: int))`. To clean a column row by row, cast inside
 a projection: `events.(amount::?float)` is `[10.0, 12.5, null, null]`,
 while `events.amount::?list(float?)` is null as a whole, because one row
 (`[3, 4]`) does not convert.
@@ -260,7 +260,7 @@ built.
 | `events.(idd::?int)` (a typo) | annotation error | `[null, null, null, null]` | `[null, null, null, null]` |
 | `{cutoff: 2, late: events[it.id!::int > cutoff]}` | `late` holds rows 3 and 4 | annotation error: `cutoff` is `dynamic?` | as "no names" |
 | `{id: 0, rows: events.(id!::int)}` | `{id: 0, rows: [0, 0, 0, 0]}` | `{id: 0, rows: [1, 2, 3, 4]}` | `{id: 0, rows: [0, 0, 0, 0]}` |
-| `events::list(struct{id: int, user: dynamic?}).{id, name: user.name::?text}` | `[{id: 1, name: "Ann"}, {id: 2, name: "Bob"}, {id: 3, name: null}, {id: 4, name: "Cy"}]` | same | same |
+| `events::list(struct(id: int, user: dynamic?)).{id, name: user.name::?text}` | `[{id: 1, name: "Ann"}, {id: 2, name: "Bob"}, {id: 3, name: null}, {id: 4, name: "Cy"}]` | same as "no names" | same as "no names" |
 
 The order of the fallback against other frames is **Punted**. Two
 orders are on the table:
@@ -302,7 +302,7 @@ orders are on the table:
   path gives, not each `v` inside it (recorded in the type catalog doc).
 - **Catalog**: how a schemaless entry is declared. `dynamic` may appear
   at any position in a catalog type: `list(dynamic)` for a file of
-  records, `list(struct{id: int, payload: dynamic})` for a partly known
+  records, `list(struct(id: int, payload: dynamic))` for a partly known
   shape. Inferring a schema from sample data could come later, as a tool
   that suggests the cast.
 - **Playground**: how dynamic values and the `dynamic` type are shown.
@@ -357,9 +357,9 @@ checked by a test.
    element is consulted after every frame. The prototype predates type
    names; they too must come before the element.
 6. **`entries(x)`**, a new function: the fields of a dynamic object, per
-   element of `x`, as a list of `{key: text, value: dynamic?}`; null for
+   element of `x`, as a list of `struct(key: text, value: dynamic?)`; null for
    anything that is not an object. It is how an object used as a map is
-   read. Its type is `list(struct{key: text, value: dynamic?})?`.
+   read. Its type is `list(struct(key: text, value: dynamic?))?`.
 7. **A keyless field takes a cast's operand's name**: `{id!::int}` is
    `{id: id!::int}`.
 8. **`nq` declares the document's outermost shape**, as a catalog
@@ -399,7 +399,7 @@ checked by a test.
 - **Assumption 3 has costs on a list of dynamic values.** After the
   distribution, the step's result is one dynamic value per element, so
   `events.user.{n: name::?text}` is `list(dynamic?)`, where without it
-  the step walked `events` and gave `list(struct{n: text?})`. A null or
+  the step walked `events` and gave `list(struct(n: text?))`. A null or
   non-array field value is a single value, which a step skips and a
   filter cannot drop from the outer list: `count(events.user[has_value(it)])`
   is 4 (the typed analogue gives 3), and `events.user.(name::?text ?? "-")`
