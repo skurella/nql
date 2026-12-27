@@ -72,12 +72,16 @@ the same result.
 | `lateness` | how far behind the newest row a row may be, as `30s` or `"5 minutes"` |
 | `late` | a file that late rows, rows ahead of the clock and rows without an event time are appended to |
 | `max_ahead` | how far ahead of the clock a row may be |
-| `unique` | a field, or a list of fields, that names a row: a second copy in the same partition is dropped |
+| `unique` | a field, or a list of fields, that names a row: a copy of it is dropped |
 | `idle` | when following: a partition that gives nothing this long stops holding time back |
 | `changes: false` | read this source once, and follow only the others |
 
 `lateness` and `unique` need rows that only come, as a log's do; a table's rows can change, and
-they are refused there. With `unique` and no `lateness`, the ids of all rows are kept.
+they are refused there.
+
+A row is a copy of an earlier row of its partition with its id until the partition's watermark,
+the newest time in it less the `lateness`, has passed that earlier row's time; without
+`lateness`, always, and the ids of all rows are kept.
 
 `unique` holds within a partition, as `lateness` does, so that which copy stays does not depend
 on which partition was read first: a producer that sends a row again sends it to the same

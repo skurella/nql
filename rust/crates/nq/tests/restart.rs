@@ -381,6 +381,8 @@ views:
             while heard.len() < up as usize {
                 match said.recv_timeout(Duration::from_secs(30)) {
                     Ok(line) if line.ends_with("up to date") => heard.push(line),
+                    // What a killed run wrote past its saved position.
+                    Ok(line) if line.contains(": cut off ") => {}
                     Ok(line) => panic!("nq said: {line}"),
                     Err(error) => panic!("after {heard:?}: {error}"),
                 }
