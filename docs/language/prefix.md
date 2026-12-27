@@ -32,7 +32,3 @@ sort(transactions, by: ts) | prefix(
 Each transaction keeps its `ts` and `amount` fields and gains a
 `running_total`. For amounts `[10, 4, 7]` in timestamp order, the last
 transaction's prefix contains all three amounts, so its running total is `21`.
-
-## Direction
-
-[Language evolution](../directions/2026-11-10-language-evolution.md) discusses window functions.

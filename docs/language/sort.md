@@ -39,8 +39,3 @@ customer.{
     orders: sort(orders.{number, created}, by: desc(created))
 }
 ```
-
-## Direction
-
-[Language evolution](../directions/2026-11-10-language-evolution.md) has the design of ordering by key
-wrappers.

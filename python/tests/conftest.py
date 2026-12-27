@@ -17,6 +17,7 @@ from tests.catalogs import (
     university_alignments,
 )
 from tests.plan_checks import check_plan
+from tests.queries import EquivalenceKind, Equivalences
 from tests.type_checked_executor import TypeCheckedExecutor
 
 type AstChecker = Callable[[str], bool]
@@ -29,10 +30,14 @@ def pytest_make_parametrize_id(config: pytest.Config, val: object, argname: str)
     """Name a test by a string parameter's whole text, so snapshot names show a query however long.
 
     pytest replaces a string parameter over 100 characters with `argname` plus its index;
-    this escapes the text as pytest does for a shorter one.
+    this escapes the text as pytest does for a shorter one. A cast's `::` is written `;;`,
+    since pytest and syrupy read `::` in a test's name as a separator.
     """
-    if isinstance(val, str) and len(val) > 100:
-        return val.encode("unicode_escape").decode("ascii")
+    if not isinstance(val, str):
+        return None
+    has_cast = "::" in val
+    if has_cast or len(val) > 100:
+        return val.replace("::", ";;").encode("unicode_escape").decode("ascii")
     return None
 
 
@@ -49,6 +54,20 @@ def compile_query(parser: Parser, source: str, catalog: SchemaCatalog) -> tuple[
         format_lqp(lqp_root),
         TypeCheckedExecutor(catalog).execute(lqp_root),
     )
+
+
+def assert_equivalent(equivalences: Equivalences, first: str, second: str, parser: Parser) -> None:
+    """The two queries, on the catalog of `equivalences`, share what its kind says."""
+    catalog = equivalences.catalog.build()
+    first_compiled = compile_query(parser, first, catalog)
+    second_compiled = compile_query(parser, second, catalog)
+    match equivalences.kind:
+        case EquivalenceKind.TYPE_PLAN_AND_RESULT:
+            assert first_compiled == second_compiled
+        case EquivalenceKind.TYPE_AND_RESULT:
+            first_type, _, first_result = first_compiled
+            second_type, _, second_result = second_compiled
+            assert (first_type, first_result) == (second_type, second_result)
 
 
 @pytest.fixture(scope="session")

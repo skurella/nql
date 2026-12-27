@@ -1,3 +1,4 @@
+import Footer from "@/components/Footer";
 import LanguageTour from "@/components/LanguageTour";
 import Nav from "@/components/Nav";
 import NqlCode from "@/components/NqlCode";
@@ -69,12 +70,6 @@ export default function LanguagePage() {
                 </p>
               </FeatureBlock>
 
-              <FeatureBlock name="Optional values">
-                <p className="prose">
-                  A projection or filter of a null value gives null.
-                </p>
-              </FeatureBlock>
-
               <FeatureBlock name="Union">
                 <p className="prose">
                   <code>union(a, b)</code> combines tables, keeping duplicates. Pass{" "}
@@ -111,16 +106,7 @@ export default function LanguagePage() {
         </section>
       </main>
 
-      <footer className="footer">
-        <div className="footerInner">
-          <div className="footerLogo">nql</div>
-          <div className="footerLinks">
-            <a href="https://github.com/skurella/nql" target="_blank" rel="noopener noreferrer">GitHub</a>
-            <a href="/language">Language</a>
-            <a href="/playground">Playground</a>
-          </div>
-        </div>
-      </footer>
+      <Footer />
     </div>
   );
 }

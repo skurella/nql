@@ -1,13 +1,13 @@
-"""The type catalog: the primitive types other than `bool`, the conversions
-between primitives, and the type and value of each literal form. The LQP
-builder reads it beside the schema catalog and the function catalog."""
+"""The type catalog: the primitive types other than the language's, the
+conversions between primitives, and the type and value of each literal form.
+The LQP builder reads it beside the schema catalog and the function catalog."""
 
 import typing
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from nql.types.element import BOOL, ElementType, PrimitiveType, ScalarType
+from nql.types.element import BOOL, TYPE, ElementType, PrimitiveType, ScalarType
 from nql.types.type import NqlType
 from nql.values import Scalar, Value
 
@@ -16,7 +16,7 @@ from nql.values import Scalar, Value
 type CatalogLiteralForm = typing.Literal["int", "float", "text"]
 
 # Names no type catalog may declare: the language's own types.
-RESERVED_NAMES = frozenset({BOOL.name, "struct", "list"})
+RESERVED_NAMES = frozenset({BOOL.name, TYPE.name, "struct", "list"})
 
 
 @dataclass(frozen=True)
@@ -39,10 +39,10 @@ class Conversion:
 
 @dataclass(frozen=True)
 class TypeCatalog(ABC):
-    """The primitives a query's values can have besides `bool`, the
-    conversions between primitives, and the type and value of each literal
-    form: `3`, `3.0` (also `.5`, `1e3`) and `"three"`. Each type catalog says
-    by `literal` what its literals are."""
+    """The primitives a query's values can have besides `bool` and `type`,
+    the conversions between primitives, and the type and value of each
+    literal form: `3`, `3.0` (also `.5`, `1e3`) and `"three"`. Each type
+    catalog says by `literal` what its literals are."""
 
     primitives: tuple[PrimitiveType, ...]
     conversions: tuple[Conversion, ...]

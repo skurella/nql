@@ -99,7 +99,7 @@ customer.{
   gives its one element as it is, so its result is optional exactly
   when the element is: `single(marks[not has_value(it)])` is null. The
   other aggregates do not accept optional elements: `sum(marks)` is an
-  annotation error, and `sum(marks.(it ?? 0))` is `8`.
+  annotation error, and `sum(marks ?? 0)` is `8`.
 - An aggregate carries the outermost `?` of the list it takes: a null
   list gives null. For `zs: list(int)?`, `count(zs)` is `int?`, and for
   `transcript: struct{marks: list(int)}?`, `count(transcript.marks)` and
@@ -146,6 +146,3 @@ customer.orders.{
 - `min` and `max` of `text` and `timestamp` elements: they accept only
   numeric elements, so `max(orders.created)` above is an annotation
   error.
-- An aggregate of an optional list, and `count(transcript.marks)` and
-  `transcript.(count(marks))`, which need a step on an optional value
-  ([optional values](optional-values.md#not-implemented-yet)).

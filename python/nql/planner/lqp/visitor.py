@@ -10,10 +10,11 @@ from nql.planner import lqp
 
 class Slot(NamedTuple):
     """One slot of an LQP node: the `attribute`, the name of the node's
-    dataclass field holding the slot (`"fields"` for every projection field,
-    `"elements"` for every list literal element), the slot's `role` (a
-    projection field's name, a list literal element's index, otherwise the
-    attribute),
+    dataclass field holding the slot (`"fields"` for every struct field,
+    `"elements"` for every list literal element, `"arguments"` for every
+    argument of a function), the slot's `role` (a struct field's name, a
+    list literal element's index, the name of an argument's parameter,
+    otherwise the attribute),
     and the `child` node in it."""
 
     attribute: str
@@ -26,9 +27,10 @@ def _slots(node: lqp.LQPNode) -> tuple[Slot, ...]:
     match node:
         case lqp.LiteralNode() | lqp.ScanNode():
             return ()
-        case lqp.ProjectionNode(fields=fields, input=input_node):
-            input_slots = (Slot("input", "input", input_node),) if input_node is not None else ()
-            return input_slots + tuple(Slot("fields", name, child) for name, child in fields)
+        case lqp.StructNode(fields=fields):
+            return tuple(Slot("fields", name, child) for name, child in fields)
+        case lqp.ProjectionNode(input=input_node, value=value):
+            return (Slot("value", "value", value), Slot("input", "input", input_node))
         case lqp.ListLiteralNode(elements=elements):
             return tuple(
                 Slot("elements", str(index), element) for index, element in enumerate(elements)
@@ -43,13 +45,15 @@ def _slots(node: lqp.LQPNode) -> tuple[Slot, ...]:
             return (Slot("input", "input", input_node), Slot("key", "key", key_node))
         case lqp.FlattenNode(input=input_node):
             return (Slot("input", "input", input_node),)
-        case lqp.BinaryExprNode(left=left, right=right):
-            return (Slot("left", "left", left), Slot("right", "right", right))
+        case lqp.FunctionNode(signature=signature, arguments=arguments):
+            return tuple(
+                Slot("arguments", parameter.name, argument)
+                for parameter, argument in zip(signature.parameters, arguments, strict=True)
+            )
         case lqp.CoalesceNode(value=value, fallback=fallback):
             return (Slot("value", "value", value), Slot("fallback", "fallback", fallback))
         case (
-            lqp.UnaryExprNode(operand=operand)
-            | lqp.CastNode(operand=operand)
+            lqp.CastNode(operand=operand)
             | lqp.AggregateNode(operand=operand)
             | lqp.HasValueNode(operand=operand)
             | lqp.AssertPresentNode(operand=operand)

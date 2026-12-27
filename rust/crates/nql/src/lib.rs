@@ -3,8 +3,7 @@
 //!
 //! The core (`syntax`, `types`, `plan`) is always built. It knows no type
 //! but `bool` and no operator or function: catalogs supply those, and `stdlib`
-//! is such a catalog, written against the same interfaces. See
-//! `docs/directions/2026-12-09-rust-port.md`.
+//! is such a catalog, written against the same interfaces.
 //!
 //! Dependency rule: core modules never use `exec`, `stdlib` or `tooling`, so
 //! building without features checks it. By convention `syntax` does not use

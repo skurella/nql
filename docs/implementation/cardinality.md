@@ -1,7 +1,7 @@
 ---
 type: implementation
 title: "Cardinality"
-summary: "Every LQP type is an element at a cardinality, a stack of axes; a struct's field types are stored relative to the struct."
+summary: "List types nest as struct types do; a type's cardinality is the axes of its outer list levels, and a field's type excludes its struct's list levels."
 ---
 
 # Cardinality
@@ -12,14 +12,18 @@ This is the design behind table support, but the page is not a
 user-facing language spec. User docs may continue to say `table(a int)`
 where this page says `struct{a: int} @ (A,)`.
 
-Every node in the [logical query plan](lqp.md) has an `NqlType`: an
-element type, a primitive or a struct, and a cardinality. The
-cardinality is the local information the LQP builder or executor needs
-to decide whether a node runs once, pointwise over rows, or pointwise
+Every node in the [logical query plan](lqp.md) has an `NqlType`: a
+primitive, a struct or a list, and whether it may be null. List types
+nest as struct types do: `courses.lectures.week` is a list, per course,
+of lists, per lecture, of ints. A type's *cardinality* is the axes of its
+outer list levels, read from the type, and what is under them is its
+*element*: `int @ (C, L)` has cardinality `(C, L)` and element `int`.
+The cardinality is the local information the LQP builder or executor
+needs to decide whether a node runs once, pointwise over rows, or pointwise
 inside nested rows. Two design choices shape the model:
 
 - **Single-tier LQP.** Per [LQP](lqp.md),
-  `BinaryExprNode(+, l, r)` is a
+  `FunctionNode(+, l, r)` is a
   normal LQP node. It does not live inside a struct projection operator. So the
   node's own input and output types must say whether it is scalar or
   pointwise addition. [Lifts](lifts.md#exact-inputs) says what
@@ -31,7 +35,9 @@ inside nested rows. Two design choices shape the model:
 
 ## Axes and notation
 
-A **cardinality** is a stack of axes, one per level of list:
+A **cardinality** is a stack of axes, one per outer level of list of a
+type, which `cardinality_of` reads from it and `wrap` puts back around
+an element:
 
 ```python
 type Cardinality = tuple[Axis, ...]  # Axis(alignment, optional)
@@ -54,7 +60,9 @@ whether such a list may be null
 with the axes before it; its alignment alone does not identify its
 lists. `(C, L)` has two axes: courses, then each course's lectures.
 
-`NqlType` records whether its element may be null. The plan text writes an optional
+Each level of a type records whether it may be null: a list level
+whether its list may be, the element whether it may be. The plan text
+writes an optional
 element as `int?` and marks the alignment of a list that may be null:
 `int @ (A?,)` is an optional list, and `int @ (A, B?)` a list of optional
 lists.
@@ -69,15 +77,15 @@ Two useful operations show up throughout the design:
 
 - **Lift** brings a value to a longer cardinality over a donor
   (`LiftNode`); [lifts](lifts.md#pairing-by-position) says where.
-- **Relativize** strips the enclosing context's axes from an effective
-  type before storing it as a relative field type (below).
+- **Relativize** strips the enclosing context's list levels from a
+  field's effective type to give the field's type (below).
 
 For short examples, `int` means `int @ ()`.
 
 ## Type Viewpoints
 
 There are three useful ways to talk about a type. Keeping them separate
-avoids ambiguity in `FieldDef.field_type`.
+avoids ambiguity about what `FieldDef.field_type` includes.
 
 ### Schema Type
 
@@ -96,10 +104,10 @@ catalog["customer"] : struct{name: text, age: int} @ (A,)
 ScanNode(customer)  : struct{name: text, age: int} @ (A,)
 ```
 
-### Relative Field Type
+### Field Type
 
-`StructType.fields` stores field types **relative to the cardinality of
-the type whose element the struct is**.
+`StructType.fields` stores each field's type, a type like any other. It
+**does not include the list levels the struct is under**.
 
 For a flat table:
 
@@ -120,15 +128,15 @@ customer_with_orders :
   } @ (A,)
 ```
 
-The `orders` field is stored as `... @ (B,)` relative to one customer
-row. Its effective type, when read from the whole customer table, is
+The `orders` field has type `... @ (B,)`: one customer row's orders.
+Its effective type, when read from the whole customer table, is
 `... @ (A, B)`.
 
 This is the load-bearing invariant:
 
-> `FieldDef.field_type` is relative to the containing struct's
-> cardinality. Reading a field composes the producer's cardinality with
-> the stored relative field type.
+> `FieldDef.field_type` does not include the containing struct's list
+> levels. Reading a field puts the field's type under the producer's
+> list levels.
 
 ### Effective LQP Type
 
@@ -137,7 +145,7 @@ dispatch and for compatibility checks:
 
 ```text
 FieldAccess(customer, "age") : int @ (A,)
-BinaryExpr(age, Lift(Lit(2)), *) : int @ (A,)
+Function(*, age, Lift(Lit(2))) : int @ (A,)
 ```
 
 Effective types can become field types only after relativizing them
@@ -146,7 +154,8 @@ against the struct being built.
 [Worked examples](worked-examples.md#flat-scan-and-struct-projection) traces
 `customer.{name, doubled: age * 2}` in full, and the
 [chained struct projection](worked-examples.md#chained-struct-projection)
-`customer.{x: age}.{y: x}` shows why the stored type is relative: the
+`customer.{x: age}.{y: x}` shows why a field's type excludes the
+struct's list levels: the
 outer read of `x` composes `(A,) ++ ()`, giving `int @ (A,)`, not
 `int @ (A, A)`.
 
@@ -158,7 +167,7 @@ For:
 producer : struct{f: T @ R} @ C
 ```
 
-field access has type:
+where `T @ R` is the field's type, field access has type:
 
 ```text
 producer.f : T @ (C ++ R)
@@ -185,8 +194,8 @@ singleton will be the explicit slice `[0]`:
 A struct projection `e.{…}` gives one struct per immediate element of `e`:
 its cardinality `C` is that of `e` up to its immediate elements
 ([operator cardinality](operator-cardinality.md)). Each field is
-visited in context `K = C`, so its effective type is `K ++ R`, and it
-is stored as `R`. For example, in `customers.{name, totals: sales.total}`,
+visited in context `K = C`, so its effective type is `T @ (K ++ R)`, and
+its type is `T @ R`. For example, in `customers.{name, totals: sales.total}`,
 `sales` is lifted to `(A, B)` with `zip_depth` 0, and each customer row
 stores `totals : int @ (B,)` — the full sales array. A struct literal
 in a row stores its fields the same way, so
@@ -194,5 +203,5 @@ in a row stores its fields the same way, so
 `customers.{name, totals: sales.total}` produce the same shape for
 `name` and `totals`.
 
-The designs considered instead of a cardinality on every type are in
+The designs considered instead of nested list types are in
 [alternatives to cardinality](cardinality-alternatives.md).

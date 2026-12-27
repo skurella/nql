@@ -9,7 +9,8 @@ status: implemented
 
 The table gives the built-in operators' element signatures. Here `numeric`
 means `int` or `float`. Other operand types are annotation errors: text has only `=` and `!=`, bool has
-those and `not`, `and`, `or`, and timestamps and structs have no operators.
+those and `not`, `and`, `or`, a [type](primitives.md#types-as-values) has only the
+postfix `?`, and timestamps and structs have no operators.
 
 | Operator | Operand types | Result type |
 | --- | --- | --- |
@@ -21,6 +22,7 @@ those and `not`, `and`, `or`, and timestamps and structs have no operators.
 | `=`, `!=` | numeric, numeric (including mixed types), or two `text`, or two `bool` | `bool` |
 | `not` | `bool` | `bool` |
 | `and`, `or` | `bool`, `bool` | `bool` |
+| Postfix `?` | `type` | `type` |
 
 Each operator and aggregate is declared by signatures, each for one type per
 operand. A call uses the signature needing the fewest implicit conversions,
@@ -50,10 +52,6 @@ Cartesian-shaped. Combining unrelated tables requires an explicit
 operation that introduces nesting, join-like
 filtering, flattening, or aggregation. A plain `+` does not invent a
 Cartesian product.
-
-The direction [language evolution](../directions/2026-11-10-language-evolution.md#pointwise-operations-between-two-lists-agreed)
-plans to allow two lists where the type checker can establish which
-elements pair.
 
 [Lifts](../implementation/lifts.md#exact-inputs) has the plan's side
 of this rule.

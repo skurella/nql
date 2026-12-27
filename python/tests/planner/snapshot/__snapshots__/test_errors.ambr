@@ -7,7 +7,7 @@
       literal 'a' @0:3
       literal 2 @6:7
   annotation error:
-    operator '%' not supported for these types
+    function '%' not supported for these types
   
     1 | "a" % 2
       | ^^^^^^^
@@ -21,7 +21,7 @@
       literal 'a' @0:3
       literal 2 @6:7
   annotation error:
-    operator '*' not supported for these types
+    function '*' not supported for these types
   
     1 | "a" * 2
       | ^^^^^^^
@@ -35,7 +35,7 @@
       literal 'a' @0:3
       literal 'b' @6:9
   annotation error:
-    operator '<' not supported for these types
+    function '<' not supported for these types
   
     1 | "a" < "b"
       | ^^^^^^^^^
@@ -49,7 +49,7 @@
       literal 'x' @0:3
       literal 1 @6:7
   annotation error:
-    operator '+' not supported for these types
+    function '+' not supported for these types
   
     1 | "x" + 1
       | ^^^^^^^
@@ -178,7 +178,7 @@
     unary_expr - @0:4
       literal 'x' @1:4
   annotation error:
-    unary '-' not supported for this type
+    function '-' not supported for this type
   
     1 | -"x"
       | ^^^^
@@ -207,7 +207,7 @@
       literal 1 @0:1
       literal 'a' @4:7
   annotation error:
-    operator '%' not supported for these types
+    function '%' not supported for these types
   
     1 | 1 % "a"
       | ^^^^^^^
@@ -221,7 +221,7 @@
       literal 1 @0:1
       literal 'a' @4:7
   annotation error:
-    operator '<' not supported for these types
+    function '<' not supported for these types
   
     1 | 1 < "a"
       | ^^^^^^^
@@ -235,7 +235,7 @@
       literal 1 @0:1
       literal 'a' @4:7
   annotation error:
-    operator '=' not supported for these types
+    function '=' not supported for these types
   
     1 | 1 = "a"
       | ^^^^^^^
@@ -249,7 +249,7 @@
       literal 1 @0:1
       literal True @4:8
   annotation error:
-    operator '=' not supported for these types
+    function '=' not supported for these types
   
     1 | 1 = true
       | ^^^^^^^^
@@ -263,7 +263,7 @@
       literal 1 @0:1
       literal True @6:10
   annotation error:
-    operator 'and' not supported for these types
+    function 'and' not supported for these types
   
     1 | 1 and true
       | ^^^^^^^^^^
@@ -277,7 +277,7 @@
       literal 1 @0:1
       literal True @5:9
   annotation error:
-    operator 'or' not supported for these types
+    function 'or' not supported for these types
   
     1 | 1 or true
       | ^^^^^^^^^
@@ -293,7 +293,7 @@
         literal 2 @4:5
       literal 3 @9:10
   annotation error:
-    operator '//' not supported for these types
+    function '//' not supported for these types
   
     1 | 7 / 2 // 3
       | ^^^^^^^^^^
@@ -307,7 +307,7 @@
       literal 7 @0:1
       literal 2.0 @5:8
   annotation error:
-    operator '//' not supported for these types
+    function '//' not supported for these types
   
     1 | 7 // 2.0
       | ^^^^^^^^
@@ -321,7 +321,7 @@
       literal 7.0 @0:3
       literal 2 @7:8
   annotation error:
-    operator '//' not supported for these types
+    function '//' not supported for these types
   
     1 | 7.0 // 2
       | ^^^^^^^^
@@ -745,7 +745,7 @@
               literal 1 @48:49
           field_access "week" @24:55
   annotation error:
-    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | courses.lectures.week + courses.lectures[week > 1].week
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -765,7 +765,7 @@
         name_ref "courses" @24:31
         field_access "title" @24:37
   annotation error:
-    operator '+' not supported for these types
+    function '+' not supported for these types
   
     1 | courses.lectures.week + courses.title
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -853,7 +853,7 @@
               name_ref "a" @30:31
               name_ref "a" @34:35
   annotation error:
-    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | courses.{a: lectures.week, b: a + a}
       |                               ^^^^^
@@ -897,7 +897,7 @@
                 name_ref "lectures" @28:36
                 field_access "week" @28:41
   annotation error:
-    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | courses.{q: lectures.week + lectures.week}
       |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1013,7 +1013,7 @@
               field_access "week" @34:47
             literal 3 @50:51
   annotation error:
-    operator 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | courses[any(lectures.week > 1 and lectures.week < 3)]
       |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1085,7 +1085,7 @@
                         name_ref "years" @46:51
                         field_access "year" @46:56
   annotation error:
-    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | degrees.{d: it, x: degrees.{a: d.years.year + years.year}}
       |                                ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1134,7 +1134,7 @@
                 name_ref "years" @36:41
                 field_access "year" @36:46
   annotation error:
-    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | degrees.{x: years.modules.credits + years.year}
       |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1241,7 +1241,7 @@
                 name_ref "lectures" @39:47
                 field_access "week" @39:52
   annotation error:
-    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | group(courses, by: {k: lectures.week + lectures.week})
       |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1499,7 +1499,7 @@
                 name_ref "value" @53:58
                 field_access "grade" @53:64
   annotation error:
-    operator '-' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '-' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | group(results, by: {student_name}).{d: value.grade - value.grade}
       |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -2188,7 +2188,7 @@
     unary_expr not @0:7
       literal 'x' @4:7
   annotation error:
-    unary 'not' not supported for this type
+    function 'not' not supported for this type
   
     1 | not "x"
       | ^^^^^^^
@@ -2201,7 +2201,7 @@
     unary_expr not @0:5
       literal 1 @4:5
   annotation error:
-    unary 'not' not supported for this type
+    function 'not' not supported for this type
   
     1 | not 1
       | ^^^^^
@@ -2219,7 +2219,7 @@
         name_ref "students" @18:26
         field_access "cohort" @18:33
   annotation error:
-    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | students.cohort + students.cohort
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -2241,7 +2241,7 @@
             literal 2024 @37:41
         field_access "cohort" @18:49
   annotation error:
-    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | students.cohort + students[cohort >= 2024].cohort
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -2259,7 +2259,7 @@
         name_ref "students" @18:26
         field_access "cohort" @18:33
   annotation error:
-    operator '=' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '=' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | students.cohort = students.cohort
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -2281,7 +2281,7 @@
           field_access "cohort" @27:42
         literal 2025 @45:49
   annotation error:
-    operator 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function 'and' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | students.cohort > 2023 and students.cohort < 2025
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -2304,7 +2304,7 @@
         name_ref "students" @25:33
         field_access "cohort" @25:40
   annotation error:
-    operator '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | students.{c: cohort}.c + students.cohort
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -2461,7 +2461,7 @@
             field_access "lectures" @28:44
             field_access "week" @28:49
   annotation error:
-    operator '*' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '*' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
   
     1 | sum(courses.lectures.week * courses.lectures.week)
       |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -2592,7 +2592,7 @@
       literal True @0:4
       literal 2 @7:8
   annotation error:
-    operator '%' not supported for these types
+    function '%' not supported for these types
   
     1 | true % 2
       | ^^^^^^^^
@@ -2606,7 +2606,7 @@
       literal True @0:4
       literal 1 @7:8
   annotation error:
-    operator '+' not supported for these types
+    function '+' not supported for these types
   
     1 | true + 1
       | ^^^^^^^^
@@ -2620,7 +2620,7 @@
       literal True @0:4
       literal False @7:12
   annotation error:
-    operator '<' not supported for these types
+    function '<' not supported for these types
   
     1 | true < false
       | ^^^^^^^^^^^^
@@ -2828,7 +2828,7 @@
         named_field "x" @10:14
           literal 1 @13:14
   annotation error:
-    operator '=' not supported for these types
+    function '=' not supported for these types
   
     1 | {x: 1} = {x: 1}
       | ^^^^^^^^^^^^^^^

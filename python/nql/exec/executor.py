@@ -3,13 +3,18 @@ from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
-from nql.functions.kernels import AggregateSignature, attempt, per_element
+from nql.functions.kernels import AggregateSignature, attempt
 from nql.planner import lqp
-from nql.types.type import NqlType, struct_element
+from nql.types.type import NqlType, cardinality_of, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
 
 
-def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -> Value:
+def _apply_per_row(
+    depth: int,
+    function: Callable[..., Value],
+    *values: Value,
+    skip_nulls_and_errors: bool = False,
+) -> Value:
     """Applies `function` once per row of the first `depth` axes that `values`
     share: walks those list levels of all `values` in parallel and calls
     `function` with what each holds at that row, keeping the levels around
@@ -17,19 +22,28 @@ def _apply_per_row(depth: int, function: Callable[..., Value], *values: Value) -
     `values` has an error value instead of a list on the way, the result
     there is that error: its rows are unknown. Otherwise, where one has a
     null list, the result there is null: a row that does not exist computes
-    nothing."""
+    nothing. With `skip_nulls_and_errors` the rows themselves are checked
+    the same way, so `function` sees only present values."""
     assert depth >= 0
     if depth == 0:
+        if skip_nulls_and_errors:
+            if (error := error_among(values)) is not None:
+                return error
+            if any(value is None for value in values):
+                return None
         return function(*values)
-    if (error := error_among(values)) is not None:
-        return error
-    if any(value is None for value in values):
-        return None
-    assert all(isinstance(value, list) for value in values)
-    return [
-        _apply_per_row(depth - 1, function, *row_values)
-        for row_values in zip(*cast(list[list[Value]], values), strict=True)
-    ]
+    else:
+        if (error := error_among(values)) is not None:
+            return error
+        if any(value is None for value in values):
+            return None
+        assert all(isinstance(value, list) for value in values)
+        return [
+            _apply_per_row(
+                depth - 1, function, *row_values, skip_nulls_and_errors=skip_nulls_and_errors
+            )
+            for row_values in zip(*cast(list[list[Value]], values), strict=True)
+        ]
 
 
 def _list_of(*elements: Value) -> Value:
@@ -40,29 +54,34 @@ def _list_of(*elements: Value) -> Value:
 
 def _field_access(value: Value, name: str, depth: int) -> Value:
     def read_field(struct: Value) -> Value:
-        match struct:
-            case None:
-                return None
-            case ErrorValue():
-                return struct
-            case dict():
-                return struct[name]
-            case _:
-                raise AssertionError(f"field access on {struct!r}")
+        assert isinstance(struct, dict), f"field access on {struct!r}"
+        return struct[name]
 
-    return _apply_per_row(depth, read_field, value)
+    return _apply_per_row(depth, read_field, value, skip_nulls_and_errors=True)
 
 
-def _project(input_value: Value, columns: dict[str, Value], depth: int) -> Value:
+def _struct(columns: dict[str, Value], depth: int) -> Value:
     """One struct per row of the first `depth` axes, from the columns'
-    values at that row. The input gives the rows even when there are no
-    columns (`customers.{}`), and may have more axes than `depth`."""
+    values at that row."""
     names = list(columns)
 
-    def assemble(_input_row: Value, *field_values: Value) -> Value:
+    def assemble(*field_values: Value) -> Value:
         return dict(zip(names, field_values, strict=True))
 
-    return _apply_per_row(depth, assemble, input_value, *columns.values())
+    return _apply_per_row(depth, assemble, *columns.values())
+
+
+def _project(input_value: Value, value: Value, depth: int) -> Value:
+    """The value `value` has in each row of the first `depth` axes of
+    `input_value`. Where the input has an error value or a null list on the
+    way to a row, so does the result. Where the input's row is null, the
+    result is null, whatever `value` holds there; an error value in the
+    input's row matters only where `value` reads it."""
+
+    def value_in_row(input_row: Value, row_value: Value) -> Value:
+        return None if input_row is None else row_value
+
+    return _apply_per_row(depth, value_in_row, input_value, value)
 
 
 def _lift(value: Value, donor_value: Value, zip_depth: int, broadcast_depth: int) -> Value:
@@ -87,8 +106,6 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
     list there that error, since it is unknown which elements to keep."""
 
     def keep_matching(elements: Value, keeps: Value) -> Value:
-        if (error := error_among([elements, keeps])) is not None:
-            return error
         assert isinstance(elements, list)
         assert isinstance(keeps, list)
         if (error := error_among(keeps)) is not None:
@@ -96,7 +113,7 @@ def _filter(value: Value, predicate: Value, depth: int) -> Value:
         assert all(type(keep) is bool for keep in keeps)
         return [element for element, keep in zip(elements, keeps, strict=True) if keep]
 
-    return _apply_per_row(depth, keep_matching, value, predicate)
+    return _apply_per_row(depth, keep_matching, value, predicate, skip_nulls_and_errors=True)
 
 
 def _frozen(value: Value) -> Hashable:
@@ -118,8 +135,6 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: 
     its key's group as it is."""
 
     def group_rows(rows: Value, row_keys: Value) -> Value:
-        if (error := error_among([rows, row_keys])) is not None:
-            return error
         assert isinstance(rows, list)
         assert isinstance(row_keys, list)
         if (error := first_error(row_keys)) is not None:
@@ -136,7 +151,7 @@ def _group_by(value: Value, key: Value, dropped: frozenset[str], context_depth: 
             groups.setdefault(_frozen(row_key), (row_key, []))[1].append(value_row)
         return [{"key": group_key, "value": members} for group_key, members in groups.values()]
 
-    return _apply_per_row(context_depth, group_rows, value, key)
+    return _apply_per_row(context_depth, group_rows, value, key, skip_nulls_and_errors=True)
 
 
 def _group_dropped_fields(input_type: NqlType, output_type: NqlType) -> frozenset[str]:
@@ -179,20 +194,19 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     def concatenate(nested: Value) -> Value:
         return _concatenate_axes(nested, input_depth - context_depth)
 
-    return _apply_per_row(context_depth, concatenate, value)
+    return _apply_per_row(context_depth, concatenate, value, skip_nulls_and_errors=True)
 
 
 def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) -> Value:
     """Once per row of the aggregate's enclosing context K, the first
     `context_depth` axes, reduces the list there with `signature.apply`: its
     elements are the values on the operand's next axis, lists when the
-    operand has more axes. A list that is an error value gives that error;
-    so does an element that is one, unless the aggregate takes error
-    elements. An `apply` that raises gives an error value."""
+    operand has more axes. A list that is null gives null, and one that is
+    an error value gives that error; so does an element that is one, unless
+    the aggregate takes error elements. An `apply` that raises gives an error
+    value."""
 
     def fold(operand_row: Value) -> Value:
-        if isinstance(operand_row, ErrorValue):
-            return operand_row
         assert isinstance(operand_row, list)
         if (
             not signature.declared_by.takes_error_elements
@@ -201,7 +215,7 @@ def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) 
             return error
         return attempt(lambda: signature.apply(operand_row))
 
-    return _apply_per_row(context_depth, fold, value)
+    return _apply_per_row(context_depth, fold, value, skip_nulls_and_errors=True)
 
 
 def _coalesce(value: Value, fallback: Value) -> Value:
@@ -257,12 +271,11 @@ class Executor:
                 return value
             case lqp.ScanNode(key=key):
                 return self._catalog.get_value(key)
-            case lqp.ProjectionNode(fields=fields, input=input_node):
-                if input_node is None:
-                    return {name: self._value(child) for name, child in fields}
-                input_value = self._value(input_node)
+            case lqp.StructNode(fields=fields):
                 columns = {name: self._value(child) for name, child in fields}
-                return _project(input_value, columns, len(node.output_type.cardinality))
+                return _struct(columns, len(cardinality_of(node.output_type)))
+            case lqp.ProjectionNode(input=input_node, value=value_node, depth=depth):
+                return _project(self._value(input_node), self._value(value_node), depth)
             case lqp.ListLiteralNode(elements=elements, depth=depth):
                 return _apply_per_row(
                     depth, _list_of, *(self._value(element) for element in elements)
@@ -271,24 +284,19 @@ class Executor:
                 return _field_access(
                     self._value(producer),
                     field_name,
-                    len(producer.output_type.cardinality),
+                    len(cardinality_of(producer.output_type)),
                 )
-            case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth):
+            case lqp.LiftNode(producer=producer, donor=donor, zip_depth=zip_depth, depth=depth):
                 producer_value = self._value(producer)
                 donor_value = self._value(donor)
-                return _lift(
-                    producer_value,
-                    donor_value,
-                    zip_depth,
-                    len(donor.output_type.cardinality) - zip_depth,
-                )
+                return _lift(producer_value, donor_value, zip_depth, depth - zip_depth)
             case lqp.FilterNode(input=input_node, predicate=predicate):
                 input_value = self._value(input_node)
                 predicate_value = self._value(predicate)
                 return _filter(
                     input_value,
                     predicate_value,
-                    len(predicate.output_type.cardinality) - 1,
+                    len(cardinality_of(predicate.output_type)) - 1,
                 )
             case lqp.GroupByNode(input=input_node, key=key_node, output_type=output_type):
                 input_value = self._value(input_node)
@@ -296,35 +304,46 @@ class Executor:
                     input_value,
                     self._value(key_node),
                     _group_dropped_fields(input_node.output_type, output_type),
-                    len(output_type.cardinality) - 1,
+                    len(cardinality_of(output_type)) - 1,
                 )
             case lqp.FlattenNode(input=input_node, output_type=output_type):
                 return _flatten(
                     self._value(input_node),
-                    len(output_type.cardinality) - 1,
-                    len(input_node.output_type.cardinality),
+                    len(cardinality_of(output_type)) - 1,
+                    len(cardinality_of(input_node.output_type)),
                 )
-            case lqp.BinaryExprNode(signature=signature, left=left, right=right):
-                return signature.apply(self._value(left), self._value(right))
-            case lqp.UnaryExprNode(signature=signature, operand=operand):
-                return signature.apply(self._value(operand))
+            case lqp.FunctionNode(signature=signature, arguments=arguments):
+                argument_values = [self._value(argument) for argument in arguments]
+                return _apply_per_row(
+                    len(cardinality_of(node.output_type)),
+                    lambda *elements: attempt(lambda: signature.apply(*elements)),
+                    *argument_values,
+                    skip_nulls_and_errors=not signature.declared_by.takes_null_and_error_elements,
+                )
             case lqp.AggregateNode(signature=signature, operand=operand):
                 operand_value = self._value(operand)
                 return _aggregate(operand_value, signature, node.context_depth)
             case lqp.CastNode(operand=operand, conversion=conversion):
                 # Each element converted, at every level of the operand's
-                # lists; nulls and error values pass through.
-                return per_element(conversion.apply)(self._value(operand))
+                # lists; a conversion takes only present values, so nulls and
+                # error values pass through.
+                operand_value = self._value(operand)
+                return _apply_per_row(
+                    len(cardinality_of(node.output_type)),
+                    lambda *elements: attempt(lambda: conversion.apply(*elements)),
+                    operand_value,
+                    skip_nulls_and_errors=True,
+                )
             case lqp.CoalesceNode(value=value, fallback=fallback):
                 return _apply_per_row(
-                    len(node.output_type.cardinality),
+                    len(cardinality_of(node.output_type)),
                     _coalesce,
                     self._value(value),
                     self._value(fallback),
                 )
             case lqp.HasValueNode(operand=operand):
                 return _apply_per_row(
-                    len(node.output_type.cardinality),
+                    len(cardinality_of(node.output_type)),
                     _has_value,
                     self._value(operand),
                 )

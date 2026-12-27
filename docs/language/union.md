@@ -18,7 +18,3 @@ Combine two tables of identical schema into one. `union` deduplicates rows; `uni
 T union S
 T union all S
 ```
-
-## Direction
-
-[Language evolution](../directions/2026-11-10-language-evolution.md#punted) leaves `union` open.
