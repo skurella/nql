@@ -39,11 +39,14 @@ AGENTS.md                                  one line: when to rerun the exporter;
 {
   "catalogs": {
     "casts": {
-      "alignments": [{"path": "casts"}, {"path": "casts"}],
+      "alignments": ["casts", "casts"],
       "entries": [
         {
           "name": "ys",
-          "type": {"list": {"alignment": 0, "item": {"primitive": "int", "optional": false}}, "optional": true},
+          "type": {
+            "kind": {"list": {"alignment": 0, "item": {"kind": {"primitive": "int"}, "optional": false}}},
+            "optional": true
+          },
           "value": [1, 2]
         }
       ]
@@ -61,27 +64,32 @@ AGENTS.md                                  one line: when to rerun the exporter;
 }
 ```
 
-- **`catalogs`**, by name, sorted: the ones in `tests.catalogs.CATALOGS`, and `sample`, the playground's
+- **`catalogs`**, by name: the ones in `tests.catalogs.CATALOGS`, in its order, then `sample`, the playground's
   (`web/python/sample_catalog.py`). The exporter asserts `CATALOGS` has no `sample`.
 - **`entries`** in registration order (`SchemaCatalog.names()`).
-- **A type** nests as `NqlType` does: one key says what it is (`primitive`: its name; `struct`: a list of
-  `{"name", "type"}`; `list`: `{"alignment", "item"}`), beside `optional`.
+- **A type** has the two fields of `NqlType`, `kind` and `optional`. A kind has one key, which says what it is:
+  `primitive` (its name), `struct` (a list of `{"name", "type"}`) or `list` (`{"alignment", "item"}`).
 - **An alignment** is an index into the catalog's `alignments`, so two lists share an alignment exactly when they
-  have the same index. An alignment's `path` is its `CatalogEntry`'s; several may have the same path. Indexes are
+  have the same index. The list holds each alignment's `CatalogEntry` path; several may have the same path. The
+  exporter asserts that every alignment's origin is a `CatalogEntry`. Indexes are
   given as a walk of the entries meets them: a list before its item, struct fields in order.
 - **A value** is plain JSON and is read by its type. The exporter asserts that each value conforms to its type
-  (`tests.type_checked_executor.conforms`) and that every int fits 64 bits; `allow_nan=False`. So a later catalog
-  this encoding cannot hold (NaN, an infinity, a type as a value, an error value) fails at its catch-up.
+  (`tests.type_checked_executor.conforms`; an int where the type is float fails it) and that every int fits 64 bits.
+  `json.dumps` with `allow_nan=False` raises on NaN and infinities, and always on a type or an error as a value. So a
+  later catalog this encoding cannot hold fails at its catch-up. A reader needs 64-bit ints: `JSON.parse` in
+  JavaScript rounds the casts catalog's 9007199254740993.
 - **`corpus`** in the order of `tests.queries.CORPUS`: a family has `queries`; an equivalence list has `kind` (the
   text of its `EquivalenceKind`) and `pairs`. A reader that wants an equivalence list's queries takes each query of
   the pairs once, in order, as `Equivalences.queries` does.
-- **Text:** `json.dumps(..., indent=2, ensure_ascii=False, allow_nan=False)` and a final newline, UTF-8.
+- **Text:** JSON indented by 2, `ensure_ascii=False`, UTF-8, a final newline. A list or object that fits in 100 columns
+  is on one line, for reading on GitHub: about 2,700 lines, against 3,700 from `json.dumps(indent=2)`, which gives the
+  type `int` four lines. A small function does this; lists of queries and of entries always have one item per line.
 
 ## The exporter
 
 Small typed functions, `match` on kinds as `nql/types/type.py` does; the encoding is described once, in the module
-docstring. Run as a script it writes the file. `PYTHON_DIR` goes on `sys.path` only when run as a script;
-`web/python` only while the sample catalog is loaded, through `importlib.import_module` typed `Any` (pyright does not
+docstring. Run as a script it writes the file. `python/` is importable under `uv run` already. `web/python` goes on
+`sys.path` only while the sample catalog is loaded, through `importlib.import_module` typed `Any` (pyright does not
 resolve that folder). It refers to no page in `docs/directions/`.
 
 ## The test
@@ -116,3 +124,9 @@ skipped, as `python_only` covers all of `rust/`). The comment says why.
   Python's; rebuilding each type from the JSON gives one `same_type` accepts apart from alignments; two axes share an
   index exactly when Python has one alignment object.
 - A mutation of `queries.py`, of a catalog value, and of the committed file each makes the test fail.
+
+## Review
+
+Reviewed on 2026-12-27 against dc2d33eb with a throwaway exporter; its findings are folded in above. One left as is: a
+corpus entry is told apart by having `queries` or `pairs`, without a tag. For the harness: the `optional` family holds
+`single(ys)` twice, so one query text has two snapshots.
