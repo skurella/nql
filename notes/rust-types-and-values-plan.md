@@ -13,7 +13,9 @@ Everything else here is this plan's choice.
 
 Round 1 (Fable) wrote the types as throwaway code: they compiled and gave
 Python's text. Its findings were about values, all taken: a `Scalar`, exact
-`==`, shared lists, and the language's primitives as variants.
+`==`, shared lists, and the language's primitives as variants. Round 2 tried
+the values, with typed kernels and a type catalog over them, and found nothing
+substantive; its minor points are taken.
 
 ## Files, in `rust/crates/nql/src/types/`
 
@@ -41,7 +43,8 @@ Python's text. Its findings were about values, all taken: a `Scalar`, exact
 ### `nql_type.rs`
 
 - `enum PrimitiveType { Bool, Type, Catalog(CatalogPrimitive) }` with `name()`: the
-  language's two, and one a type catalog declares.
+  language's two, and one a type catalog declares. `from_name(name)` gives the
+  one of that name, for a reader of written types.
 - `struct CatalogPrimitive` with a private `Arc<str>` name: `new(name)`, `name()`.
   `new` panics on the language's own names, `bool`, `type`, `struct` and `list`
   (Python's `RESERVED_NAMES`), so no primitive has two forms. Both are also `Hash`.
@@ -101,7 +104,8 @@ named, so no pointer is reused while it lives.
   Lists and structs are shared, as text is: reading a list field per row, or
   repeating a list over a donor's rows, copies a pointer.
 - `==` on both is exact: floats are equal when their bits are, so a test sees
-  NaN equal to itself and `-0.0` apart from `0.0`. It is not the language's `=`
+  NaN equal to itself and `-0.0` apart from `0.0`. Both are `Eq`; neither is
+  `Hash`, which would invite using this comparison for `group`'s keys. It is not the language's `=`
   (a kernel on `f64`), nor `group`'s comparison of keys (the Executor row).
 - `struct TypeValue { kind: TypeValueKind, optional: bool }`,
   `enum TypeValueKind { Primitive(PrimitiveType), List(Box<TypeValue>) }`. `Display`
@@ -145,7 +149,8 @@ In a `#[cfg(test)] mod tests` per module, without features, on primitives the
 tests name themselves. The tests of `test_type.py`, `test_alignments.py`, the
 comparisons of `test_cardinality.py` and the type value's text in
 `test_values.py` have counterparts. Those of `walk` and `to_json_value` do not:
-neither is ported here. Plus: `==` on floats, a reserved name, type text (nested struct, optional at each level, a
+neither is ported here. Plus: `==` on floats, each variant of
+`Scalar` equal to itself and to no other, a reserved name, type text (nested struct, optional at each level, a
 repeated alignment, the 27th name), `conforms` with each kind of mismatch and
 an empty list, `first_error` in field order.
 
