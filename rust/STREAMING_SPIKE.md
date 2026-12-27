@@ -329,6 +329,18 @@ CPU time of one changed row, the median in µs:
 - **Saved state:** a million entries are 166 MB in SQLite and load in 4.4 s; a commit of 1,000 takes 67 ms.
 - **Single runs gained** from the rewrites that following needed: a filter by equality over a repeated list went from 7.6 s to 11 ms, a share of a total from 3.1 s to 5.8 ms.
 
+## How it was checked
+
+- **One property carries it:** apply the output's change to the old result, and the new result is what a single run gives, order included. It is checked at every
+  node of the plan, over the corpus and generated queries, with several kinds of source, bad rows, several partitions in a step, and the state saved and loaded at
+  any step. Final rows have a generator of their own: each accepted query gives each row once, equal to the single run's.
+- **Kill tests** stop `nq` at random moments, by `kill -9`, Ctrl-C and failing sources and places, over files, SQLite, Postgres and Kafka, and compare the end.
+- **The guide's examples** and the seven problems are run by tests.
+- **Reviews** went on in rounds, each by a fresh reader who had to show every finding with a run. They are kept in
+  [streaming-research/](streaming-research/) (`review-*.md`, `engine-review.md`). They found what the tests did not: the engine was right for one kind of source
+  at a time and wrong where kinds met; restarts were right after `kill -9` and lost rows after Ctrl-C; and final rows accepted queries they could not give
+  rightly. Each finding is now a test.
+
 ## Bugs found in existing code
 
 | Bug | State |
