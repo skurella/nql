@@ -15,6 +15,8 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 ## Under discussion with the owner
 - Nested lists (2026-12-27): owner leans to keeping them, because valid JSON has them ("we should probably keep support for them"). Expects list gotchas to trip new users, agents included.
 - A separate list step: `.` would no longer step into lists; `:` or `[].` would. Open in the semi-structured session (it recommends yes, for the whole language). My addition, put to the owner: with `[].`, a path gives one list however many `[]` it has (`customers[].orders[].status` flat, `customers[].(orders[].status)` nested), which amends "only `flatten` flattens". Fixes the one silent gotcha found on main: `customers.{name, n: count(orders.items)}` counts orders, not items. Decide before the guided tour and sort teach more paths.
+  - Two decisions, not one: (1) the list step itself; (2) whether a path with several gives a flat or a nested list. Flat also drops "steps group from the right" (steps.md: `x.s.t` is `x.(s.t)`).
+  - Settled with semi-structured: no bare names over semi-structured data; `events.id` and `events.(it.id)` work, `events.(id)` doesn't.
 - `union` and `map` types, with `json.value` replacing `dynamic`: owner likes it, a path to consider, not decided. Affects type catalog and generic signatures (not told yet). `union(…)` would share its name with the planned table function.
 
 ## Rules PR
