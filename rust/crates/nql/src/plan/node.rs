@@ -109,6 +109,9 @@ pub enum NodeKind {
         zip_depth: usize,
         depth: usize,
         on: Vec<(NodeId, NodeId)>,
+        /// Bounds that rows of a key outside of cannot be kept by what reads
+        /// the match.
+        within: Option<Within>,
         rows: MatchRows,
     },
     /// All the rows of a relational link's target, the reader read whole.
@@ -194,6 +197,73 @@ pub enum NodeKind {
         max_depth: Option<NodeId>,
         depth: usize,
     },
+}
+
+/// Bounds on one value of the target's rows by values of the donor row. A pair
+/// of rows where a comparison is certainly false, both values being there, is
+/// not given; a null or an error on either side leaves the pair to what reads
+/// the match.
+#[derive(Clone, Debug)]
+pub struct Within {
+    /// The bounded value, one per target row, as a key is.
+    pub target: NodeId,
+    /// How it stands to each donor's value.
+    pub bounds: Vec<(Compared, NodeId)>,
+}
+
+/// How a value is to stand to a bound.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Compared {
+    Less,
+    AtMost,
+    More,
+    AtLeast,
+}
+
+impl Compared {
+    /// The comparison the function `name` makes of its first argument.
+    pub fn of(name: &str) -> Option<Compared> {
+        match name {
+            "<" => Some(Compared::Less),
+            "<=" => Some(Compared::AtMost),
+            ">" => Some(Compared::More),
+            ">=" => Some(Compared::AtLeast),
+            _ => None,
+        }
+    }
+
+    /// The same comparison with its sides the other way round.
+    pub fn flipped(self) -> Compared {
+        match self {
+            Compared::Less => Compared::More,
+            Compared::AtMost => Compared::AtLeast,
+            Compared::More => Compared::Less,
+            Compared::AtLeast => Compared::AtMost,
+        }
+    }
+
+    pub fn holds(self, ordering: std::cmp::Ordering) -> bool {
+        match self {
+            Compared::Less => ordering.is_lt(),
+            Compared::AtMost => ordering.is_le(),
+            Compared::More => ordering.is_gt(),
+            Compared::AtLeast => ordering.is_ge(),
+        }
+    }
+
+    /// Whether it bounds the value from above.
+    pub fn from_above(self) -> bool {
+        matches!(self, Compared::Less | Compared::AtMost)
+    }
+
+    pub fn sign(self) -> &'static str {
+        match self {
+            Compared::Less => "<",
+            Compared::AtMost => "<=",
+            Compared::More => ">",
+            Compared::AtLeast => ">=",
+        }
+    }
 }
 
 /// Which of the rows that match a `Match` gives, and how its keys compare.
@@ -334,13 +404,14 @@ fn check_node(plan: &Plan, kind: &NodeKind, output_type: &NqlType) {
             zip_depth,
             depth,
             on,
+            within,
             rows,
         } => check_match(
             plan,
             output_type,
             (*target, *donor),
             (*zip_depth, *depth),
-            on,
+            (on, within.as_ref()),
             rows,
         ),
         NodeKind::Target { link } => check_target(output_type, link),
@@ -709,7 +780,7 @@ fn check_match(
     output_type: &NqlType,
     (target, donor): (NodeId, NodeId),
     (zip_depth, depth): (usize, usize),
-    on: &[(NodeId, NodeId)],
+    (on, within): (&[(NodeId, NodeId)], Option<&Within>),
     rows: &MatchRows,
 ) {
     let target_type = plan.ty(target);
@@ -753,6 +824,21 @@ fn check_match(
             assert!(
                 element_kind(plan.ty(key)).as_primitive().is_some(),
                 "MatchNode key is not a scalar"
+            );
+        }
+    }
+
+    // The bounded value is one per target row, each bound one per donor row.
+    if let Some(within) = within {
+        let target_rows = cardinality_of(plan.ty(within.target));
+        assert!(
+            same_cardinality(&target_rows, &target_cardinality[..zip_depth + 1]),
+            "MatchNode bounded value is not one value per target row"
+        );
+        for &(_, bound) in &within.bounds {
+            assert!(
+                same_cardinality(&cardinality_of(plan.ty(bound)), context),
+                "MatchNode bound is not one value per donor row"
             );
         }
     }

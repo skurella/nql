@@ -47,6 +47,22 @@ const PREDICATES: &[(&str, usize)] = &[
     ("10 // (customer_id - 2) = 10 // (c.id - 3)", 1),
     ("10 // (customer_id - 2) = c.id and who = c.name", 1),
     ("customer_id = c.id and total > 100 // (c.id - 2)", 1),
+    // Bounds on a value of the order by the customer's, which the match takes
+    // too: with nulls and errors on either side.
+    ("customer_id = c.id and total > c.id", 1),
+    (
+        "customer_id = c.id and total > c.id and total <= c.id + 20",
+        1,
+    ),
+    ("customer_id = c.id and c.id < total", 1),
+    ("customer_id = c.id and k >= c.k", 1),
+    ("customer_id = c.id and total < c.k", 1),
+    ("customer_id = c.id and total <= 100 // (c.id - 2)", 1),
+    ("customer_id = c.id and who < c.name and who != \"x\"", 1),
+    (
+        "customer_id = c.id and total > c.id and 10 // (total - 10) > 0",
+        1,
+    ),
     // A key that can fail beside another conjunct is left to the filter.
     ("customer_id + 1 = c.id + 1 and total > 10", 0),
     ("10 // (customer_id - 2) = c.id and total > 10", 0),

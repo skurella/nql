@@ -7,25 +7,16 @@ use super::{entry, extend, rows, way, At, Forward, Keeping, Look, Rule, Updated,
 use crate::change::{Change, Entry, Held, Key, Step};
 use crate::maintain::motion::{erring, per_row, ListMotion, Motion};
 use crate::maintain::tables::{path_key, Kept, Saved, Table};
-use crate::plan::node::{NodeId, NodeKind, Plan};
+use crate::plan::node::{Compared, NodeId, NodeKind, Plan};
 use crate::types::domain::Domain;
 use crate::types::ty::{element_of, list_depth};
 use crate::types::value::Value;
-
-/// How an element's value is to stand to the bound.
-#[derive(Clone, Copy)]
-enum Wanted {
-    Less,
-    AtMost,
-    More,
-    AtLeast,
-}
 
 pub(super) struct Range {
     depth: usize,
     /// The input, the compared value of each element, and the bound.
     inputs: [NodeId; 3],
-    wanted: Wanted,
+    wanted: Compared,
     /// The bound never changes, so no element is passed and none is ordered.
     fixed: bool,
     /// Row, then the value and the place: the element's id.
@@ -70,9 +61,13 @@ impl Range {
         };
         let depth = list_depth(plan.ty(predicate)).checked_sub(1)?;
         let (value, bound, wanted) = match (lifted(plan, left, depth), lifted(plan, right, depth)) {
-            (None, Some(bound)) => (left, bound, wanted(&signature.function.name)?),
+            (None, Some(bound)) => (left, bound, Compared::of(&signature.function.name)?),
             // `bound < value` is `value > bound`.
-            (Some(bound), None) => (right, bound, flipped(wanted(&signature.function.name)?)),
+            (Some(bound), None) => (
+                right,
+                bound,
+                Compared::of(&signature.function.name)?.flipped(),
+            ),
             _ => return None,
         };
 
@@ -113,12 +108,7 @@ impl Range {
             return Ok(false);
         }
         let ordering = Key::of_value(value).cmp(&Key::of_value(bound));
-        Ok(match self.wanted {
-            Wanted::Less => ordering.is_lt(),
-            Wanted::AtMost => ordering.is_le(),
-            Wanted::More => ordering.is_gt(),
-            Wanted::AtLeast => ordering.is_ge(),
-        })
+        Ok(self.wanted.holds(ordering))
     }
 
     fn value_of(&self, row: &[Step], id: &Key, look: &Look, when: When) -> Value {
@@ -180,25 +170,6 @@ impl Range {
         let last = path_key(at.row).join(&Key::tuple(&[high, after]));
         let found = self.order.between(When::After, &first, &last).into_iter();
         found.map(|(_, id)| id).collect()
-    }
-}
-
-fn wanted(name: &str) -> Option<Wanted> {
-    match name {
-        "<" => Some(Wanted::Less),
-        "<=" => Some(Wanted::AtMost),
-        ">" => Some(Wanted::More),
-        ">=" => Some(Wanted::AtLeast),
-        _ => None,
-    }
-}
-
-fn flipped(wanted: Wanted) -> Wanted {
-    match wanted {
-        Wanted::Less => Wanted::More,
-        Wanted::AtMost => Wanted::AtLeast,
-        Wanted::More => Wanted::Less,
-        Wanted::AtLeast => Wanted::AtMost,
     }
 }
 

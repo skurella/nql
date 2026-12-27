@@ -170,6 +170,19 @@ pub const MIXED: &[&str] = &[
     "group(w.rows, by: {v}).{v, n: count(value)}",
     "a.{id, n: count(w.rows[id = v])}",
     "sum(w.rows.v)",
+    // Matches with bounds: nulls and errors on either side, both ways.
+    "a.{o: id, t: ts, m: b[id = o and ts <= t and ts > add_seconds(t, -20)].v}",
+    "a.{o: id, t: ts, m: b[id = o and ts < add_seconds(t, -10) and ts >= add_seconds(t, -30)].id}",
+    "a.{o: id, t: ts, n: count(b[v = o and ts > t])}",
+    "a.{o: id, w: k, m: b[id = o and v < w].id}",
+    "a.{o: id, w: v, m: b[id = o and k >= w].{id, k}}",
+    "a.{o: id, w: v, m: b[id = o and v <= 10 // w].id}",
+    "a.{o: id, w: v, m: b[id = o and 10 // k > w].id}",
+    "a.{o: id, w: tx, m: b[id = o and tx <= w and tx != \"a\"].tx}",
+    "a.{o: id, w: v, x: k, m: b[id = o and v > w and v < x + 3].v}",
+    "u.{o: id, w: v, n: count(a[id = o and v < w])}",
+    "a.{o: id, t: ts, m: a[id = o and ts < t and ts > add_seconds(t, -20)].id}",
+    "s.{o: id, w: v, m: a[v = o and id < w].id}",
 ];
 
 pub fn mixed_kinds(seed: u64) -> Vec<(&'static str, SourceKind)> {
