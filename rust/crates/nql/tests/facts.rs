@@ -2,7 +2,7 @@
 //! followed one and a model written plainly here keep the same rows; a quiet
 //! partition stops counting; a restart decides alike.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -42,12 +42,15 @@ fn time(at: i64) -> Timestamp {
     }
 }
 
+/// The time of a row that has none.
+const UNTIMED: i64 = i64::MIN;
+
 fn row(sent: &Sent) -> Value {
-    Value::Struct(vec![
-        Value::Int(sent.id),
-        Value::Timestamp(time(sent.at)),
-        Value::Int(sent.v),
-    ])
+    let at = match sent.at {
+        UNTIMED => Value::Null,
+        at => Value::Timestamp(time(at)),
+    };
+    Value::Struct(vec![Value::Int(sent.id), at, Value::Int(sent.v)])
 }
 
 fn row_type() -> NqlType {
@@ -200,11 +203,16 @@ const NOW: i64 = 1_000;
 fn model(rows: &[Sent], partitions: i64, given: Given) -> (Vec<Sent>, Counts) {
     let mut kept = Vec::new();
     let mut counts = Counts::default();
-    let mut ids = HashSet::new();
+    // Each id's first time, until the watermark passes it.
+    let mut ids = HashMap::new();
     // Partition by partition, as a single run reads.
     for part in 0..partitions {
         let mut greatest = None;
         for sent in rows.iter().filter(|sent| sent.part == part) {
+            if sent.at == UNTIMED {
+                counts.untimed += 1;
+                continue;
+            }
             if given.max_ahead.is_some_and(|ahead| sent.at > NOW + ahead) {
                 counts.ahead += 1;
                 continue;
@@ -215,9 +223,14 @@ fn model(rows: &[Sent], partitions: i64, given: Given) -> (Vec<Sent>, Counts) {
                 continue;
             }
             greatest = greatest.max(Some(sent.at));
-            if given.unique && !ids.insert((sent.part, sent.id)) {
-                counts.copies += 1;
-                continue;
+            if given.unique {
+                let first = ids.get(&(part, sent.id));
+                let passed = |first: &i64| watermark.is_some_and(|w| *first < w);
+                if first.is_some_and(|first| !passed(first)) {
+                    counts.copies += 1;
+                    continue;
+                }
+                ids.insert((part, sent.id), sent.at);
             }
             kept.push(*sent);
         }
@@ -382,6 +395,196 @@ fn a_restart_decides_alike() {
         let whole = through(open(None), false, &mut rng);
         let broken = through(open(None), true, &mut rng);
         assert_eq!(broken, whole, "seed {seed} {given:?} {rows:?}");
+    }
+}
+
+/// Rows of two partitions with copies at every distance around `lateness`,
+/// rows ahead of the clock and rows without a time.
+fn repeated(rng: &mut Rng, lateness: i64) -> Vec<Sent> {
+    let mut rows: Vec<Sent> = Vec::new();
+    let mut clock = [0i64; 2];
+    let around = |rng: &mut Rng| rng.below(4 * lateness as u64 + 5) as i64 - 2 * lateness - 2;
+    for id in 0..(5 + rng.below(60)) as i64 {
+        let part = rng.below(2) as i64;
+        clock[part as usize] += rng.below(lateness as u64 + 2) as i64;
+        let now = clock[part as usize];
+        let at = match rng.below(20) {
+            0 => NOW + 30 + around(rng),
+            1 => UNTIMED,
+            _ => now + around(rng).min(0),
+        };
+        let v = rng.below(5) as i64;
+        match rows.len() {
+            // A row sent again: its id, on either partition, at a time near
+            // the first one's or the partition's.
+            n if n > 0 && rng.below(3) == 0 => {
+                let earlier = rows[n - 1 - rng.below(n.min(12) as u64) as usize];
+                let near = if rng.below(2) == 0 { earlier.at } else { now };
+                let at = match (rng.below(8), near) {
+                    (0, _) | (_, UNTIMED) => at,
+                    (1, _) => earlier.at,
+                    _ => near + around(rng),
+                };
+                let part = match rng.below(5) {
+                    0 => part,
+                    _ => earlier.part,
+                };
+                rows.push(Sent {
+                    part,
+                    at,
+                    v,
+                    ..earlier
+                });
+            }
+            _ => rows.push(Sent { part, id, at, v }),
+        }
+    }
+    rows
+}
+
+/// What a followed source gives of each partition, its log opened again after
+/// some commits: with the ids in the position, or kept entry by entry.
+fn cut(
+    log: &Scripted,
+    given: Given,
+    keeps: bool,
+    restarts: u64,
+    rng: &mut Rng,
+) -> BTreeMap<i64, Vec<Value>> {
+    let now = Arc::new(Mutex::new(NOW));
+    let mut entries: BTreeMap<String, (Value, Value)> = BTreeMap::new();
+    let open = |from: Option<&Value>, entries: &BTreeMap<String, (Value, Value)>| {
+        let feed = source(log, given, &now).reader.feed().unwrap();
+        let wanted = [Wanted {
+            table: feed.table.clone(),
+            fields: None,
+        }];
+        let run = Run::new();
+        match keeps {
+            true => {
+                let kept = entries.values().cloned().collect();
+                feed.log.open_keeping(&wanted, from, kept, &run).unwrap()
+            }
+            false => feed.log.open(&wanted, from, &run).unwrap(),
+        }
+    };
+    let mut commits = open(None, &entries);
+    let mut found: BTreeMap<i64, Vec<Value>> = BTreeMap::new();
+    loop {
+        let commit = commits.next(Duration::ZERO).unwrap();
+        for (_, change) in commit.changes {
+            let TableChange::Append { part, rows } = change else {
+                panic!("{change:?}");
+            };
+            let of_part = found.entry(part).or_default();
+            of_part.extend(rows.into_iter().map(|(_, row)| row));
+        }
+        for (key, value) in commits.remembered() {
+            let name = format!("{key:?}");
+            match value {
+                Some(value) => entries.insert(name, (key, value)),
+                None => entries.remove(&name),
+            };
+        }
+        if commit.ended {
+            break found;
+        }
+        if restarts > 0 && rng.below(restarts) == 0 {
+            commits = open(commit.position.as_ref(), &entries);
+        }
+    }
+}
+
+#[test]
+fn however_rows_are_cut_into_commits_they_are_decided_alike() {
+    let now = Arc::new(Mutex::new(NOW));
+    let (mut copies, mut again) = (0, 0);
+    for seed in 1..600 {
+        let mut rng = Rng(seed * 2_654_435_761);
+        let lateness = rng.below(8) as i64;
+        let rows = repeated(&mut rng, lateness);
+        let given = Given {
+            lateness: (rng.below(8) != 0).then_some(lateness),
+            max_ahead: Some(30),
+            unique: true,
+            idle: None,
+        };
+        let mut log = Scripted {
+            rows: Arc::new(Mutex::new(rows.clone())),
+            partitions: 2,
+            chunk: 1,
+        };
+
+        // One run, which is what the model keeps.
+        let (kept, counts) = model(&rows, 2, given);
+        let mut one: BTreeMap<i64, Vec<Value>> = BTreeMap::new();
+        for sent in &kept {
+            one.entry(sent.part).or_default().push(row(sent));
+        }
+        let reader = source(&log, given, &now).reader;
+        let mut read: BTreeMap<i64, Vec<Value>> = BTreeMap::new();
+        for batch in reader
+            .read(&[Vec::new()], &Request::default(), &Run::new())
+            .unwrap()
+        {
+            let batch = batch.unwrap();
+            let part = batch.part();
+            let rows = batch.into_rows();
+            if !rows.is_empty() {
+                read.entry(part).or_default().extend(rows);
+            }
+        }
+        assert_eq!(read, one, "seed {seed} {given:?} {rows:?}");
+        copies += counts.copies;
+        let ids: std::collections::HashSet<_> = kept.iter().map(|s| (s.part, s.id)).collect();
+        again += kept.len() - ids.len();
+
+        for chunk in [1, 2, 3, 7, 100] {
+            log.chunk = chunk;
+            for (keeps, restarts) in [(false, 0), (false, 2), (true, 0), (true, 2), (true, 5)] {
+                let cut = cut(&log, given, keeps, restarts, &mut rng);
+                assert_eq!(
+                    cut, one,
+                    "seed {seed} chunk {chunk} keeps {keeps} restarts {restarts} {given:?} {rows:?}"
+                );
+            }
+        }
+    }
+    // Both happen: copies dropped, and ids that came again once forgotten.
+    assert!(copies > 500 && again > 500, "{copies} {again}");
+}
+
+/// A producer that stamps each attempt: the id comes again, later than the
+/// lateness after its first row's time, or within it.
+#[test]
+fn an_id_sent_again_with_a_later_time() {
+    let now = Arc::new(Mutex::new(NOW));
+    let given = Given {
+        lateness: Some(5),
+        max_ahead: None,
+        unique: true,
+        idle: None,
+    };
+    let of = |id, at| Sent {
+        part: 0,
+        id,
+        at,
+        v: 0,
+    };
+    for (times, kept) in [([0, 60, 61], 3), ([0, 4, 5], 2)] {
+        let log = Scripted {
+            rows: Arc::new(Mutex::new(vec![
+                of(1, times[0]),
+                of(2, times[1]),
+                of(1, times[2]),
+            ])),
+            partitions: 1,
+            chunk: 1,
+        };
+        let one = source(&log, given, &now);
+        let ran = session(one.clone()).prepare("count(events)").unwrap().run();
+        assert_eq!(ran.unwrap(), Value::Int(kept), "{times:?}");
+        assert_eq!(followed(&session(one), "count(events)"), Value::Int(kept));
     }
 }
 
