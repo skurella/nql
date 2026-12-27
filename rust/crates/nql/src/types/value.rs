@@ -44,6 +44,7 @@ impl PartialEq for Scalar {
             (Scalar::Float(a), Scalar::Float(b)) => a.to_bits() == b.to_bits(),
             (Scalar::Text(a), Scalar::Text(b)) => a == b,
             (Scalar::Type(a), Scalar::Type(b)) => a == b,
+            // The variants differ. Each variant needs an arm above.
             _ => false,
         }
     }
@@ -135,15 +136,10 @@ pub struct ErrorValue {
 /// How the values of a primitive are held: one per variant of [`Scalar`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Representation {
-    /// As [`Scalar::Bool`].
     Bool,
-    /// As [`Scalar::Int`].
     Int,
-    /// As [`Scalar::Float`].
     Float,
-    /// As [`Scalar::Text`].
     Text,
-    /// As [`Scalar::Type`].
     Type,
 }
 
@@ -238,15 +234,15 @@ mod tests {
         Scalar::Int(n).into()
     }
 
-    fn list(values: &[Value]) -> Value {
+    fn list_value(values: &[Value]) -> Value {
         Value::List(values.into())
     }
 
-    fn structure(values: &[Value]) -> Value {
+    fn struct_value(values: &[Value]) -> Value {
         Value::Struct(values.into())
     }
 
-    fn error(message: &str) -> Value {
+    fn error_value(message: &str) -> Value {
         Value::Error(ErrorValue {
             message: message.into(),
         })
@@ -268,8 +264,8 @@ mod tests {
         assert_eq!(Scalar::Float(f64::NAN), Scalar::Float(f64::NAN));
         assert_ne!(Scalar::Float(-0.0), Scalar::Float(0.0));
         assert_ne!(
-            list(&[Scalar::Float(-0.0).into()]),
-            list(&[Scalar::Float(0.0).into()])
+            list_value(&[Scalar::Float(-0.0).into()]),
+            list_value(&[Scalar::Float(0.0).into()])
         );
     }
 
@@ -292,7 +288,11 @@ mod tests {
 
     #[test]
     fn an_error_among_values_is_one_of_them_not_inside_them() {
-        let values = [list(&[error("inside")]), error("first"), error("second")];
+        let values = [
+            list_value(&[error_value("inside")]),
+            error_value("first"),
+            error_value("second"),
+        ];
 
         let found = error_among(&values).map(|e| &*e.message);
 
@@ -303,16 +303,16 @@ mod tests {
 
     #[test]
     fn the_first_error_is_found_in_field_and_element_order() {
-        let value = structure(&[
-            list(&[]),
-            list(&[int_value(1), structure(&[error("first")])]),
-            error("second"),
+        let value = struct_value(&[
+            list_value(&[]),
+            list_value(&[int_value(1), struct_value(&[error_value("first")])]),
+            error_value("second"),
         ]);
 
         let found = value.first_error().map(|e| &*e.message);
 
         assert_eq!(found, Some("first"));
-        assert_eq!(list(&[Value::Null, int_value(1)]).first_error(), None);
+        assert_eq!(list_value(&[Value::Null, int_value(1)]).first_error(), None);
     }
 
     /// Checks `value` against `nql_type`, where `int` is held as an int and
@@ -329,16 +329,16 @@ mod tests {
         let ints = int().wrap(&[axis()]);
         let row = struct_of(&[("n", optional(int())), ("xs", ints.clone())]);
         let rows = row.wrap(&[axis()]);
-        let value = list(&[
-            structure(&[Value::Null, list(&[])]),
-            structure(&[int_value(1), list(&[int_value(2), int_value(3)])]),
-            structure(&[error("no n"), error("no xs")]),
+        let value = list_value(&[
+            struct_value(&[Value::Null, list_value(&[])]),
+            struct_value(&[int_value(1), list_value(&[int_value(2), int_value(3)])]),
+            struct_value(&[error_value("no n"), error_value("no xs")]),
         ]);
-        let language = struct_of(&[]);
+        let empty_struct = struct_of(&[]);
 
         assert_eq!(check(&value, &rows), Ok(()));
-        assert_eq!(check(&list(&[]), &ints), Ok(()));
-        assert_eq!(check(&structure(&[]), &language), Ok(()));
+        assert_eq!(check(&list_value(&[]), &ints), Ok(()));
+        assert_eq!(check(&struct_value(&[]), &empty_struct), Ok(()));
         assert_eq!(check(&Value::Null, &optional(ints)), Ok(()));
     }
 
@@ -367,16 +367,21 @@ mod tests {
         let cases = [
             (Value::Null, int(), "null where the type is not optional"),
             (int_value(1), ints.clone(), "expected a list"),
-            (list(&[]), row.clone(), "expected a struct"),
+            (list_value(&[]), row.clone(), "expected a struct"),
             (
-                structure(&[]),
+                struct_value(&[]),
                 row.clone(),
                 "0 values in a struct of 1 fields",
             ),
-            (structure(&[Value::Null]), row, "n: null where"),
-            (list(&[int_value(1), Value::Null]), ints, "null where"),
+            (
+                struct_value(&[int_value(1), int_value(2)]),
+                row.clone(),
+                "2 values in a struct of 1 fields",
+            ),
+            (struct_value(&[Value::Null]), row, "n: null where"),
+            (list_value(&[int_value(1), Value::Null]), ints, "null where"),
             (int_value(1), primitive("text"), "is not a value of 'text'"),
-            (list(&[]), int(), "is not a value of 'int'"),
+            (list_value(&[]), int(), "is not a value of 'int'"),
         ];
 
         for (value, nql_type, expected) in cases {

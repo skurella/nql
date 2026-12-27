@@ -18,8 +18,8 @@ pub fn axis() -> Axis {
 /// An axis of a new alignment, whose lists may be null.
 pub fn optional_axis() -> Axis {
     Axis {
+        alignment: axis().alignment,
         optional: true,
-        ..axis()
     }
 }
 
@@ -54,7 +54,7 @@ pub fn struct_of(fields: &[(&str, NqlType)]) -> NqlType {
 /// `nql_type` with its outermost level optional.
 pub fn optional(nql_type: NqlType) -> NqlType {
     NqlType {
+        kind: nql_type.kind,
         optional: true,
-        ..nql_type
     }
 }

@@ -63,7 +63,6 @@ impl CatalogPrimitive {
 /// A field of a struct type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldDef {
-    /// The field's name.
     pub name: String,
     /// The field's type, without the struct's list levels.
     pub field_type: NqlType,
@@ -88,23 +87,19 @@ impl StructType {
     }
 }
 
-/// A list: the alignment of its lists, and the type of each element it holds.
+/// A list: the alignment of its lists, and the type of their immediate
+/// elements.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListType {
-    /// The alignment of the lists.
     pub alignment: Alignment,
-    /// The type of the lists' immediate elements.
     pub item: Box<NqlType>,
 }
 
 /// What a type is, apart from whether it may be null.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// A primitive.
     Primitive(PrimitiveType),
-    /// A struct.
     Struct(StructType),
-    /// A list.
     List(ListType),
 }
 
@@ -112,9 +107,7 @@ pub enum Kind {
 /// is never a list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ElementKind<'a> {
-    /// A primitive.
     Primitive(&'a PrimitiveType),
-    /// A struct.
     Struct(&'a StructType),
 }
 
@@ -433,6 +426,15 @@ mod tests {
     }
 
     #[test]
+    fn every_reserved_name_is_rejected() {
+        for name in ["bool", "type", "struct", "list"] {
+            let made = std::panic::catch_unwind(|| CatalogPrimitive::new(name));
+
+            assert!(made.is_err(), "'{name}' was accepted");
+        }
+    }
+
+    #[test]
     fn a_field_is_found_by_name() {
         let nql_type = struct_of(&[("x", int()), ("y", primitive("text"))]);
         let struct_type = nql_type.struct_element();
@@ -477,6 +479,25 @@ mod tests {
             effective_field_type(&field_type, &structs),
             int().wrap(&[a.clone(), a])
         );
+    }
+
+    #[test]
+    fn an_optional_field_stays_optional() {
+        let a = axis();
+        let structs = struct_of(&[]).wrap(std::slice::from_ref(&a));
+
+        assert_eq!(
+            effective_field_type(&optional(int()), &structs),
+            optional(int()).wrap(&[a])
+        );
+    }
+
+    #[test]
+    fn a_field_of_a_struct_in_optional_lists_is_under_optional_lists() {
+        let a = optional_axis();
+        let structs = struct_of(&[]).wrap(std::slice::from_ref(&a));
+
+        assert_eq!(effective_field_type(&int(), &structs), int().wrap(&[a]));
     }
 
     #[test]
@@ -573,23 +594,26 @@ mod tests {
 
     #[test]
     fn a_level_can_be_made_optional_or_present() {
-        let (first, second) = (axis(), axis());
+        let (first, second) = (optional_axis(), axis());
         let nql_type = int().wrap(&[first.clone(), second.clone()]);
 
         for depth in 0..3 {
             let made = nql_type.optional_at(depth);
 
             assert!(made.is_optional_at(depth));
-            assert_eq!(made.present_at(depth), nql_type);
+            assert_eq!(made.present_at(depth), nql_type.present_at(depth));
         }
         let optional_second = Axis {
+            alignment: second.alignment,
             optional: true,
-            ..second
         };
         assert_eq!(
             nql_type.optional_at(1).cardinality(),
             [first, optional_second]
         );
+        // The levels outside the depth stay optional.
+        assert_eq!(nql_type.present_at(1), nql_type);
+        assert_eq!(nql_type.present_at(2), nql_type);
     }
 
     #[test]
@@ -607,12 +631,12 @@ mod tests {
     /// A struct whose one field `name` is a list of ints with a new alignment.
     fn ints_in(name: &str, list_optional: bool, element_optional: bool) -> NqlType {
         let element = NqlType {
+            kind: int().kind,
             optional: element_optional,
-            ..int()
         };
         let list = Axis {
+            alignment: axis().alignment,
             optional: list_optional,
-            ..axis()
         };
         struct_of(&[(name, element.wrap(&[list]))])
     }

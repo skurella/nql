@@ -6,9 +6,7 @@ use crate::types::alignment::Alignment;
 /// and whether such a list may be null.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Axis {
-    /// The alignment of the lists at this level.
     pub alignment: Alignment,
-    /// Whether a list at this level may be null.
     pub optional: bool,
 }
 

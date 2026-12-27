@@ -1,6 +1,6 @@
 //! Types and values.
 //!
-//! - [`alignment`]: what tells the list level it comes from apart from others.
+//! - [`alignment`]: marks where one list level of a value comes from.
 //! - [`cardinality`]: the axes of a type's outer list levels.
 //! - [`nql_type`]: what a type is, and comparing and composing types.
 //! - [`type_text`]: a type as text.

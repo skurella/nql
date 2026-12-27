@@ -59,8 +59,8 @@ impl TypeFormatter {
             .iter()
             .map(|axis| {
                 let named = self.names.len();
-                let name = self.names.entry(axis.alignment.clone());
-                name.or_insert_with(|| letters(named)).clone()
+                let entry = self.names.entry(axis.alignment.clone());
+                entry.or_insert_with(|| letters(named)).clone()
             })
             .collect()
     }
