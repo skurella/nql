@@ -119,16 +119,29 @@ impl PostgresStore {
 
     fn failed(&self, error: postgres::Error) -> PackageError {
         let duplicate = error.as_db_error().filter(|e| e.code().code() == "23505");
-        match duplicate.and_then(|e| e.detail()) {
+        // 55P03: the lock was not there in time.
+        let locked = error.code().is_some_and(|code| code.code() == "55P03");
+        let failed = match duplicate.and_then(|e| e.detail()) {
             Some(detail) => self.error(format!("two rows have one key: {detail}")),
             None => self.error(message(error)),
+        };
+        match locked {
+            true => failed.because(Cause::Busy),
+            false => failed,
         }
     }
 
     fn client(&mut self) -> Result<Client> {
         match self.client.take() {
             Some(client) if !client.is_closed() => Ok(client),
-            _ => crate::connect(&self.url),
+            _ => {
+                let mut client = crate::connect(&self.url)?;
+                // Someone else's lock is not waited for without end: the view
+                // says so and tries again, and can be stopped between tries.
+                let set = client.batch_execute("SET lock_timeout = '5s'");
+                set.map_err(|error| self.failed(error))?;
+                Ok(client)
+            }
         }
     }
 

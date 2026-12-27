@@ -63,6 +63,12 @@ pub struct Lines {
 impl Lines {
     /// The file at `path`, named `name` in errors.
     pub fn file(name: &str, path: PathBuf) -> Result<Lines> {
+        // A named pipe opens once something writes to it, which is waited for
+        // on a thread of its own, so that the wait can end.
+        let pipe = std::fs::metadata(&path).is_ok_and(|m| !m.is_file() && !m.is_dir());
+        if pipe {
+            return Ok(Lines::stream(name, move || Ok(Box::new(File::open(path)?))));
+        }
         let file = File::open(&path).map_err(|e| PackageError::new(format!("{name}: {e}")))?;
         let from = From::File {
             path,
