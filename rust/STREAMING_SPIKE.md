@@ -346,8 +346,7 @@ CPU time of one changed row, the median in µs:
 - **A topic or file of changes grows without end.** Nothing rewrites it from a new whole value.
 - **Postgres** rejects a table keyed by a text over about 2.7 KB, its limit for an index.
 - A plain `--follow` of a query that looks back in time (`rates` before a payment) keeps those rows for good; `--final` drops them.
-- Compressed CSV and JSON files are read once, not followed. A CSV source cannot have an `event_time`: the package reads no timestamps and takes no `type:`.
-- `nq status` does not count the rows set aside.
+- Compressed CSV and JSON files are read once, not followed.
 - No columnar form on the wire.
 
 ## Before building this for real
