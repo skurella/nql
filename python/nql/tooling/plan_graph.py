@@ -42,7 +42,8 @@ def lqp_graph(
     same post-order walk, each shared node emitted once. `alignments` names the
     output type's cardinality, outermost first; empty for a singleton.
     A lift also carries its `zip_depth`, and a lift, a cast, a
-    list_literal and a projection their `depth`.
+    list_literal and a projection their `depth`; a cast also carries
+    `cast_if`.
     `type_tree` is the output type as a schema-style tree. With `source_span`
     (e.g. `Builder.source_span`), nodes carry the `span` of query text they
     came from. Pass the `type_formatter` given to `format_lqp` to share its
@@ -125,11 +126,10 @@ class _PlanGraphVisitor(LQPVisitor[int]):
             case lqp.LiftNode(zip_depth=zip_depth, depth=depth):
                 entry["zip_depth"] = zip_depth
                 entry["depth"] = depth
-            case (
-                lqp.CastNode(depth=depth)
-                | lqp.ListLiteralNode(depth=depth)
-                | lqp.ProjectionNode(depth=depth)
-            ):
+            case lqp.CastNode(cast_if=cast_if, depth=depth):
+                entry["cast_if"] = cast_if
+                entry["depth"] = depth
+            case lqp.ListLiteralNode(depth=depth) | lqp.ProjectionNode(depth=depth):
                 entry["depth"] = depth
             case _:
                 pass

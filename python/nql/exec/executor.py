@@ -5,6 +5,7 @@ from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
 from nql.functions.kernels import AggregateSignature, attempt
 from nql.planner import lqp
+from nql.types.catalog import Conversion
 from nql.types.syntax import type_syntax
 from nql.types.type import NqlType, cardinality_of, struct_element
 from nql.values import ErrorValue, Value, error_among, first_error
@@ -198,6 +199,36 @@ def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
     return _apply_per_row(context_depth, concatenate, value, skip_nulls_and_errors=True)
 
 
+def _convert(
+    value: Value, conversion: Conversion, depth: int, input_depth: int, *, cast_if: bool
+) -> Value:
+    """Once per row of the first `depth` axes, the value there converted as a
+    whole: each element in the `input_depth - depth` list levels below it, by
+    `conversion`, nulls staying null. A value that holds an error
+    value is that error value. When an element fails to convert, the whole
+    value is that failure's error value, or null under `cast_if`."""
+
+    def convert_element(element: Value) -> Value:
+        return attempt(lambda: conversion.apply(element))
+
+    def convert_whole(whole: Value) -> Value:
+        # A value that already holds an error value is that error value.
+        if (error := first_error(whole)) is not None:
+            return error
+
+        # Each element converted on its own; nulls stay.
+        converted = _apply_per_row(
+            input_depth - depth, convert_element, whole, skip_nulls_and_errors=True
+        )
+
+        # A failure anywhere fails the whole value.
+        if (failure := first_error(converted)) is not None:
+            return None if cast_if else failure
+        return converted
+
+    return _apply_per_row(depth, convert_whole, value, skip_nulls_and_errors=True)
+
+
 def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) -> Value:
     """Once per row of the aggregate's enclosing context K, the first
     `context_depth` axes, reduces the list there with `signature.apply`: its
@@ -327,7 +358,7 @@ class Executor:
             case lqp.AggregateNode(signature=signature, operand=operand):
                 operand_value = self._value(operand)
                 return _aggregate(operand_value, signature, node.context_depth)
-            case lqp.CastNode(operand=operand, depth=depth, conversion=conversion):
+            case lqp.CastNode(operand=operand, depth=depth, conversion=conversion, cast_if=cast_if):
                 operand_value = self._value(operand)
 
                 # A null `depth` levels in, where the output has no `?`, is an
@@ -338,17 +369,13 @@ class Executor:
                     error = ErrorValue(f"'{target}' is not optional, but found null")
                     checked = _null_as_error(operand_value, depth, error)
 
-                # Each element converted, at every level of the operand's
-                # lists; a conversion takes only present values, so nulls and
-                # error values pass through.
+                # Without a conversion the value is kept.
                 if conversion is None:
                     return checked
-                return _apply_per_row(
-                    len(cardinality_of(node.output_type)),
-                    lambda *elements: attempt(lambda: conversion.apply(*elements)),
-                    checked,
-                    skip_nulls_and_errors=True,
-                )
+
+                # The value at `depth` converted as a whole.
+                input_depth = len(cardinality_of(operand.output_type))
+                return _convert(checked, conversion, depth, input_depth, cast_if=cast_if)
             case lqp.CoalesceNode(value=value, fallback=fallback):
                 return _apply_per_row(
                     len(cardinality_of(node.output_type)),
