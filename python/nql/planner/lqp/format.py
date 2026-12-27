@@ -7,6 +7,7 @@ from nql.planner.lqp.visitor import LQPVisitor, Slot
 from nql.types import walk
 from nql.types.cardinality import Alignment, Cardinality
 from nql.types.element import PrimitiveType, StructType
+from nql.types.syntax import type_syntax
 from nql.types.type import NqlType, cardinality_of, element_kind, element_of
 from nql.values import TypeValue
 
@@ -115,15 +116,12 @@ class _FormatVisitor(LQPVisitor[str]):
                 expr = f"function {signature.declared_by.name} ({argument_ids})"
             case lqp.AggregateNode(signature=signature, operand=operand):
                 expr = f"aggregate {signature.declared_by.name} {self.visit(operand)}"
-            case lqp.CastNode(operand=operand):
-                target = element_of(node.output_type)
-                expr = f"cast {self.visit(operand)} to {self._type_formatter.format(target)}"
+            case lqp.CastNode(operand=operand, target_type=target):
+                expr = f"cast {self.visit(operand)} to {type_syntax(target)}"
             case lqp.CoalesceNode(value=value, fallback=fallback):
                 expr = f"coalesce {self.visit(value)} {self.visit(fallback)}"
             case lqp.HasValueNode(operand=operand):
                 expr = f"has_value {self.visit(operand)}"
-            case lqp.AssertPresentNode(operand=operand, depth=depth):
-                expr = f"assert_present {self.visit(operand)} depth {depth}"
             case _:
                 assert_never(node)
         node_ref = f"%{len(self.lines)}"

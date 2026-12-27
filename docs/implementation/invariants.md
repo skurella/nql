@@ -19,7 +19,7 @@ on. The invariants of the language are in
 3. **Behavior is type-directed.** The builder decides from operand
    types what a node does, and no scalar operator node carries a
    row-context marker (`ListLiteralNode` and `ProjectionNode` do record
-   the length of `K`, `AssertPresentNode` the level it makes present, and
+   the length of `K`, `CastNode` the level it checks or converts, and
    `LiftNode` how many of its donor's axes it lifts to, as `depth`). Where a struct and a list of structs differ
    only by type (field access, struct projection, filter, lift, aggregate,
    `group`, `flatten`), the executor reads the depth from the node's

@@ -163,21 +163,23 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
         NqlType(FLOAT, optional=False), ints(optional=True), floats()
     ),
     "coalesce_element_differs": lambda: lqp.CoalesceNode(_int(), bools(optional=True), bools()),
-    "cast_optional_element_to_a_present_one": lambda: lqp.CastNode(
+    "cast_drops_an_optional_list_off_its_depth": lambda: lqp.CastNode(
         wrap(NqlType(FLOAT, optional=False), (_axis(a),)),
-        ints(_axis(a), optional=True),
-        _int_to_float(),
+        ints(_axis(a, optional=True)),
+        conversion=_int_to_float(),
         cast_if=False,
+        depth=1,
     ),
-    "cast_present_element_to_an_optional_one": lambda: lqp.CastNode(
+    "cast_adds_optional_at_its_depth": lambda: lqp.CastNode(
         wrap(NqlType(FLOAT, optional=True), (_axis(a),)),
         ints(_axis(a)),
-        _int_to_float(),
+        conversion=_int_to_float(),
         cast_if=False,
+        depth=1,
     ),
     "has_value_output_not_bool": lambda: lqp.HasValueNode(_int(), ints(optional=True)),
-    "assert_present_depth_past_cardinality": lambda: lqp.AssertPresentNode(
-        _int(), ints(optional=True), depth=3
+    "cast_depth_past_cardinality": lambda: lqp.CastNode(
+        _int(), ints(optional=True), conversion=None, cast_if=False, depth=3
     ),
     "has_value_operand_not_optional": lambda: lqp.HasValueNode(
         NqlType(BOOL, optional=False), ints()
@@ -188,12 +190,21 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
     "has_value_output_off_context": lambda: lqp.HasValueNode(
         wrap(NqlType(BOOL, optional=False), (_axis(b),)), ints(_axis(a), optional=True)
     ),
-    "assert_present_operand_not_optional": lambda: lqp.AssertPresentNode(_int(), ints(), depth=0),
-    "assert_present_keeps_optional": lambda: lqp.AssertPresentNode(
-        _int(optional=True), ints(optional=True), depth=0
+    "cast_without_conversion_operand_not_optional": lambda: lqp.CastNode(
+        _int(), ints(), conversion=None, cast_if=False, depth=0
     ),
-    "assert_present_keeps_list_optional": lambda: lqp.AssertPresentNode(
-        _int(_axis(a, optional=True)), ints(_axis(a, optional=True)), depth=0
+    "cast_without_conversion_keeps_optional": lambda: lqp.CastNode(
+        _int(optional=True), ints(optional=True), conversion=None, cast_if=False, depth=0
+    ),
+    "cast_without_conversion_keeps_list_optional": lambda: lqp.CastNode(
+        _int(_axis(a, optional=True)),
+        ints(_axis(a, optional=True)),
+        conversion=None,
+        cast_if=False,
+        depth=0,
+    ),
+    "cast_without_conversion_changes_element": lambda: lqp.CastNode(
+        NqlType(FLOAT, optional=False), ints(optional=True), conversion=None, cast_if=False, depth=0
     ),
 }
 
@@ -214,4 +225,25 @@ def test_nodes_resolve_optional_elements_below_the_context() -> None:
         wrap(NqlType(BOOL, optional=False), (_axis(a),)), ints(_axis(a), optional=True)
     )
     lqp.CoalesceNode(_int(_axis(a)), ints(_axis(a), optional=True), ints(_axis(a)))
-    lqp.AssertPresentNode(_int(_axis(a)), ints(_axis(a), optional=True), depth=1)
+    lqp.CastNode(
+        _int(_axis(a)), ints(_axis(a), optional=True), conversion=None, cast_if=False, depth=1
+    )
+
+
+def test_a_cast_accepts_a_conversion_at_any_depth_and_one_that_drops_the_optional() -> None:
+    # A conversion at depth 0 over elements that are lists, which keeps every `?`.
+    lqp.CastNode(
+        wrap(NqlType(FLOAT, optional=True), (_axis(a, optional=True),)),
+        ints(_axis(a, optional=True), optional=True),
+        conversion=_int_to_float(),
+        cast_if=False,
+        depth=0,
+    )
+    # A conversion that also drops the `?` of the element, at the element's depth.
+    lqp.CastNode(
+        wrap(NqlType(FLOAT, optional=False), (_axis(a),)),
+        ints(_axis(a), optional=True),
+        conversion=_int_to_float(),
+        cast_if=False,
+        depth=1,
+    )

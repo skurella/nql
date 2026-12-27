@@ -660,7 +660,7 @@
     %1 = literal 3 : int
     %2 = list_literal [%1] depth 0 : int @ (B,)
     %3 = list_literal [%0, %2] depth 0 : int @ (C, D?)
-    %4 = assert_present %3 depth 1 : int @ (C, D)
+    %4 = cast %3 to list(int) : int @ (C, D)
     %5 = aggregate count %4 : int @ (C,)
     %6 = projection %5 over %3 depth 1 : int? @ (C,)
   result:
@@ -708,12 +708,12 @@
   type: int? @ (C, D)
   plan:
     %0 = scan 'zn' : int? @ (A?,)
-    %1 = assert_present %0 depth 0 : int? @ (A,)
+    %1 = cast %0 to list(int?) : int? @ (A,)
     %2 = literal 3 : int
     %3 = list_literal [%2] depth 0 : int @ (B,)
     %4 = list_literal [%1, %3] depth 0 : int? @ (C, D)
   execution error:
-    '!' found null
+    'list(int?)' is not optional, but found null
   '''
 # ---
 # name: test_list_literals[[zn, [3]]]
@@ -1082,7 +1082,7 @@
   type: int
   plan:
     %0 = scan 'zn' : int? @ (A?,)
-    %1 = assert_present %0 depth 0 : int? @ (A,)
+    %1 = cast %0 to list(int?) : int? @ (A,)
     %2 = literal 3 : int
     %3 = list_literal [%2] depth 0 : int @ (B,)
     %4 = list_literal [%1, %3] depth 0 : int? @ (C, D)
@@ -2545,14 +2545,14 @@
   type: int @ (A, B?)
   plan:
     %0 = scan 'zn' : int? @ (A?,)
-    %1 = assert_present %0 depth 0 : int? @ (A,)
-    %2 = assert_present %1 depth 1 : int @ (A,)
+    %1 = cast %0 to list(int?) : int? @ (A,)
+    %2 = cast %1 to int : int @ (A,)
     %3 = literal 1 : int
     %4 = lift %3 to %1 zip_depth 0 depth 1 : int @ (A,)
     %5 = list_literal [%2, %4] depth 1 : int @ (A, B)
     %6 = projection %5 over %1 depth 1 : int @ (A, B?)
   execution error:
-    '!' found null
+    'list(int?)' is not optional, but found null
   '''
 # ---
 # name: test_list_literals[{a: [1, 1 // 0], b: 2}.b]

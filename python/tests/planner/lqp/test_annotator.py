@@ -228,6 +228,7 @@ def test_coalesce_casts_an_optional_fallback(parser: Parser) -> None:
     assert isinstance(plan, lqp.CoalesceNode)
     fallback = plan.fallback
     assert isinstance(fallback, lqp.CastNode)
+    assert fallback.conversion is not None
     assert fallback.conversion.target == FLOAT
     assert element_of(fallback.output_type).optional
     assert element_kind(plan.output_type) == FLOAT

@@ -396,11 +396,7 @@ class Builder:
         )
         if resolved_depth is None:
             raise AnnotationError("'!' needs an optional value", node.operand.span)
-        return lqp.AssertPresentNode(
-            output_type=present_at(operand.output_type, resolved_depth),
-            operand=operand,
-            depth=resolved_depth,
-        )
+        return self._cast_present(operand, resolved_depth, node.span)
 
     def _visit_struct_literal(self, node: ast.Struct, scope: Scope) -> lqp.LQPNode:
         """A struct literal is one struct per row of its context K (`()`
@@ -499,6 +495,20 @@ class Builder:
             operand=operand,
             conversion=conversion,
             cast_if=False,
+            depth=len(cardinality_of(operand_type)),
+        )
+        self._spans[cast] = span
+        return cast
+
+    def _cast_present(self, operand: lqp.LQPNode, depth: int, span: Span) -> lqp.CastNode:
+        """`operand` with the value `depth` levels in made present, which `x!`
+        is: a cast without a conversion, whose source is `span`."""
+        cast = lqp.CastNode(
+            output_type=present_at(operand.output_type, depth),
+            operand=operand,
+            conversion=None,
+            cast_if=False,
+            depth=depth,
         )
         self._spans[cast] = span
         return cast
@@ -801,12 +811,7 @@ class Builder:
         skips_null = is_optional_at(input_lqp.output_type, context.depth)
         element = input_lqp
         if skips_null:
-            element = lqp.AssertPresentNode(
-                output_type=present_at(input_lqp.output_type, context.depth),
-                operand=input_lqp,
-                depth=context.depth,
-            )
-            self._spans[element] = span
+            element = self._cast_present(input_lqp, context.depth, span)
         self._record_binder(binder, element)
         value = build_value(self._element_scope(element, scope, context, binder))
         output_type = value.output_type

@@ -52,7 +52,11 @@ def test_a_body_gives_error_values_in_the_row_the_value_is_null() -> None:
     assert isinstance(step, lqp.ProjectionNode)
     assert isinstance(step.value, lqp.ProjectionNode)
     executor = RawExecutor(catalog)
-    assert executor.raw_value(step.value.value) == [37, ErrorValue("'!' found null"), 21]
+    assert executor.raw_value(step.value.value) == [
+        37,
+        ErrorValue("'int' is not optional, but found null"),
+        21,
+    ]
     assert executor.raw_value(step) == [37, None, 21]
     assert _raw("people.(age.(1 // 0))", catalog) == [
         ErrorValue("division by zero"),
