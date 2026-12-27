@@ -213,6 +213,20 @@ fn appended(n: i64, gaps: bool) -> Make {
     Box::new(move |i| Delta::Append(n + i, event(n + i, gaps)))
 }
 
+/// Events of 1000 users in turn, each user's one every 10 s, with a pause of
+/// 100 s after every 10 of them.
+fn user_event(i: i64) -> Value {
+    let turn = i / 1000;
+    let at = turn * 10 + turn / 10 * 100;
+    row(vec![time(at), int(i % 1000)])
+}
+
+fn user_events(n: i64) -> (SchemaCatalog, Logs) {
+    let of = shape(&[("ts", "timestamp"), ("user", "int")]);
+    let rows = (0..n).map(user_event).collect();
+    logs(vec![("events", of, rows)])
+}
+
 fn payment(i: i64, orders: i64) -> Value {
     row(vec![int(i), int(some(i, orders)), int(i % 50)])
 }
@@ -411,6 +425,17 @@ fn cases() -> Vec<(&'static str, Over)> {
                     r#"group(orders, by: {k}).{k, names: join(value.name, ",")}"#,
                     orders(n, 100),
                     vec![("name changed", "orders", renamed)],
+                )
+            }),
+        ),
+        (
+            "sessions per user, log",
+            Box::new(move |n| {
+                let new: Make = Box::new(move |i| Delta::Append(n + i, user_event(n + i)));
+                log(
+                    r#"flatten(group(events, by: {user}).(sessions(value, at: ts, gap: "30 seconds").{user, start, n: count(value)}))"#,
+                    user_events(n),
+                    vec![("event appended", "events", new)],
                 )
             }),
         ),

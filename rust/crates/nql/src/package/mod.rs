@@ -36,6 +36,7 @@ use std::sync::{Arc, Mutex};
 pub use crate::change::{Change, Held, Key as Id};
 pub use atomic::AtomicFile;
 pub use batch::{Batch, Batches, BATCH_ROWS};
+pub(crate) use facts::set_aside_up_to;
 pub use facts::{Aside, Clock, Counts, Facts};
 pub use feed::{Commit, Commits, Feed, Log, Names, RowChange, TableChange, Wanted};
 pub use function::{function, FunctionBuilder};

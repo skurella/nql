@@ -206,6 +206,26 @@ pub fn say(line: String) {
     let _ = writeln!(std::io::stderr(), "{}", redact(&line));
 }
 
+/// `set aside 2 rows late, 1 row seen before`; None where nothing was.
+pub fn set_aside(counts: &Counts) -> Option<String> {
+    let rows = |n: u64| if n == 1 { "row" } else { "rows" };
+    let parts = [
+        (counts.late, "late"),
+        (counts.ahead, "ahead of the clock"),
+        (counts.untimed, "without an event time"),
+        (counts.copies, "seen before"),
+    ];
+    let parts: Vec<String> = parts
+        .iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|&(count, why)| {
+            let shown = counted(usize::try_from(count).unwrap_or(usize::MAX));
+            format!("{shown} {} {why}", rows(count))
+        })
+        .collect();
+    (!parts.is_empty()).then(|| format!("set aside {}", parts.join(", ")))
+}
+
 /// Says on standard error what sources set aside, where that changed since
 /// `said`.
 #[derive(Default)]
@@ -217,23 +237,8 @@ impl SetAside {
             if self.0.iter().any(|(n, c)| n == name && c == counts) {
                 continue;
             }
-            let rows = |n: u64| if n == 1 { "row" } else { "rows" };
-            let parts = [
-                (counts.late, "late"),
-                (counts.ahead, "ahead of the clock"),
-                (counts.untimed, "without an event time"),
-                (counts.copies, "seen before"),
-            ];
-            let parts: Vec<String> = parts
-                .iter()
-                .filter(|(count, _)| *count > 0)
-                .map(|&(count, why)| {
-                    let shown = counted(usize::try_from(count).unwrap_or(usize::MAX));
-                    format!("{shown} {} {why}", rows(count))
-                })
-                .collect();
-            if !parts.is_empty() {
-                say(format!("{name}: set aside {}", parts.join(", ")));
+            if let Some(said) = set_aside(counts) {
+                say(format!("{name}: {said}"));
             }
         }
         self.0 = now;

@@ -86,8 +86,8 @@ partition where the record has a key. A row whose id holds a null is no copy of 
 A source that names an `event_time` says every row has one. A row whose field is null, missing
 or not a time, such as a number, is not part of the source: it is set aside and counted, as a
 late row is. Anything else that is wrong in a row is the query's business. A table whose rows
-can change is read as it is. CSV files have no event time: their columns are never read as
-timestamps.
+can change is read as it is. A CSV file has an event time where its source gives its columns'
+[`type`](csv.md#types): no text is taken for a time by itself.
 
 `idle` needs `lateness`. Following a [Kafka](kafka.md) topic, the time of the source is the
 least of its partitions'; a quiet partition would hold it back for good.

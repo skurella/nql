@@ -309,6 +309,7 @@ CPU time of one changed row, the median in µs:
 | top 10; one of the ten leaves | 26 | 103 | 0.5 s |
 | `max`; the largest goes | 6 | 9 | 0.3 s |
 | orders with their payments, two logs; a payment comes | 33 | 70 | 3.7 s |
+| `sessions` over a log; an event comes | 22 | 29 | 0.3 s |
 | **each row's share of the total** | 3,800 | 8,750,000 | 1.1 s |
 | **`join(names, ",")` per group**, 100 groups | 60 | 81,000 | 1.7 s |
 
@@ -316,6 +317,8 @@ CPU time of one changed row, the median in µs:
   again; `join` has no rule of its own, so its whole group is joined again.
 - **The first run costs 2 to 8 times a single run,** since it builds what later changes look up. Where rows only come and nothing is kept, it is run as
   columns and costs about the same.
+- **The allocator matters.** The first changes after a first run over a million rows cost up to 186 ms with glibc's `malloc` and 0.2 ms with jemalloc. I recommend
+  jemalloc for `nq`; the branch does not have it, as it is a new dependency.
 - **Memory:** nothing for a filter or projection of a log; the open windows for final rows; else 100 to 135 bytes for each row in each table it is in,
   up to 542 MB for two logs of a million rows joined.
 - **Final rows, a million lines piped in, per-minute windows:** 2.2 to 2.6 s of CPU against 2.0 to 2.6 s for the single run, with 35 MB against 1,068 MB.
@@ -346,8 +349,7 @@ CPU time of one changed row, the median in µs:
 - **A topic or file of changes grows without end.** Nothing rewrites it from a new whole value.
 - **Postgres** rejects a table keyed by a text over about 2.7 KB, its limit for an index.
 - A plain `--follow` of a query that looks back in time (`rates` before a payment) keeps those rows for good; `--final` drops them.
-- Compressed CSV and JSON files are read once, not followed. A CSV source cannot have an `event_time`: the package reads no timestamps and takes no `type:`.
-- `nq status` does not count the rows set aside.
+- Compressed CSV and JSON files are read once, not followed.
 - No columnar form on the wire.
 
 ## Before building this for real

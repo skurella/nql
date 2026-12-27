@@ -11,6 +11,7 @@ use crate::args::Args;
 use crate::explain::text;
 use crate::failure::{Failure, Result};
 use crate::keep::say;
+use crate::keep::set_aside;
 use crate::live;
 use crate::state::{self, Held};
 use crate::views::{named, query_of, state_of};
@@ -121,7 +122,14 @@ fn said(name: &str, query: &str, status: &Status, file: Option<u64>) -> String {
             Some(behind) => format!(", {behind} behind"),
             None => String::new(),
         };
-        out.push_str(&format!("  source {}: at {at}{behind}\n", source.name));
+        let aside = match source.aside.as_ref().and_then(set_aside) {
+            Some(aside) => format!(", {aside}"),
+            None => String::new(),
+        };
+        out.push_str(&format!(
+            "  source {}: at {at}{behind}{aside}\n",
+            source.name
+        ));
     }
 
     let entries: usize = status.tables.iter().map(|t| t.entries).sum();

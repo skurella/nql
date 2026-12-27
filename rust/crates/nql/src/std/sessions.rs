@@ -138,16 +138,27 @@ impl Function for SessionsFunction {
     }
 }
 
-/// The sessions of `elements`, whose times are `times`, in the order of time.
-pub fn sessions(elements: &[Value], times: &[Value], gap: i64) -> Value {
-    let time_of = |value: &Value| match value {
+/// When `value` is, or the error that stands for it.
+pub(crate) fn time_of(value: &Value) -> Result<Timestamp, Value> {
+    match value {
         Value::Timestamp(t) => Ok(*t),
         Value::Date(days) => Ok(Timestamp::from_date(*days)),
         Value::Error(message) => Err(Value::Error(message.clone())),
         other => Err(Value::Error(
             format!("sessions: {other:?} is no time").into(),
         )),
-    };
+    }
+}
+
+/// Whether a session whose last element is at `last` ends before `next`: more
+/// than `gap` seconds pass between them.
+pub(crate) fn ends(last: Timestamp, next: Timestamp, gap: i64) -> bool {
+    let limit = last.checked_add_seconds(gap);
+    limit.is_some_and(|limit| next > limit)
+}
+
+/// The sessions of `elements`, whose times are `times`, in the order of time.
+pub fn sessions(elements: &[Value], times: &[Value], gap: i64) -> Value {
     let mut ordered = Vec::with_capacity(times.len());
     for (at, time) in times.iter().enumerate() {
         match time_of(time) {
@@ -157,12 +168,8 @@ pub fn sessions(elements: &[Value], times: &[Value], gap: i64) -> Value {
     }
     ordered.sort();
 
-    let ends = |last: Timestamp, next: Timestamp| {
-        last.checked_add_seconds(gap)
-            .is_some_and(|limit| next > limit)
-    };
     let mut found = Vec::new();
-    for run in ordered.chunk_by(|(last, _), (next, _)| !ends(*last, *next)) {
+    for run in ordered.chunk_by(|(last, _), (next, _)| !ends(*last, *next, gap)) {
         let (first, last) = (run[0], run[run.len() - 1]);
         let rows = run.iter().map(|&(_, at)| elements[at].clone()).collect();
         found.push(Value::Struct(vec![

@@ -103,6 +103,26 @@ impl<T: Clone> Table<T> {
         })
     }
 
+    /// The last entry from `first` to `last`, both included.
+    pub fn last_between(&self, when: When, first: &Key, last: &Key) -> Option<(Key, T)> {
+        self.read(when, |map| {
+            let mut found = map.range(first.clone()..=last.clone());
+            found
+                .next_back()
+                .map(|(key, value)| (key.clone(), value.clone()))
+        })
+    }
+
+    /// The first entry from `first` to `last`, both included.
+    pub fn first_between(&self, when: When, first: &Key, last: &Key) -> Option<(Key, T)> {
+        self.read(when, |map| {
+            let mut found = map.range(first.clone()..=last.clone());
+            found
+                .next()
+                .map(|(key, value)| (key.clone(), value.clone()))
+        })
+    }
+
     /// The entry at `index` of the `len` under `prefix`, found from the
     /// nearer end.
     pub fn nth_under(

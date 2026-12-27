@@ -248,8 +248,8 @@ fn killed(name: &str, state: &str, seed: u64, kills: u32, facts: bool) {
             match said.recv_timeout(Duration::from_secs(30)) {
                 Ok(line) if line.ends_with("up to date") => heard.push(line),
                 Ok(line) if line.contains("set aside") => {}
-                // Rows a killed run wrote after its last commit.
-                Ok(line) if line.contains("cut off ") => {}
+                // What a killed run wrote past its saved position, cut off.
+                Ok(line) if line.contains(": cut off ") => {}
                 Ok(line) => panic!("nq said: {line}"),
                 Err(error) => panic!("after {heard:?}: {error}"),
             }

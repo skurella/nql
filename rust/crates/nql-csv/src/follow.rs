@@ -1,6 +1,8 @@
 //! A CSV file followed: each record is a row, named by the byte it starts at,
 //! and rows only ever come. A record is whole once its last line has ended.
 
+use std::fs::File;
+use std::io::{self, Read};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -46,14 +48,32 @@ fn quoted(line: &[u8], delimiter: u8, mut open: bool) -> bool {
     open
 }
 
+/// The new lines of the file before byte `end`.
+fn lines_before(path: &std::path::Path, end: u64) -> io::Result<u64> {
+    let mut input = File::open(path)?.take(end);
+    let mut chunk = vec![0; 1 << 16];
+    let mut lines = 0;
+    loop {
+        match input.read(&mut chunk)? {
+            0 => return Ok(lines),
+            n => lines += chunk[..n].iter().filter(|b| **b == b'\n').count() as u64,
+        }
+    }
+}
+
 impl Log for RecordLog {
     fn open(&self, tables: &[Wanted], from: Option<&Value>, run: &Run) -> Result<Box<dyn Commits>> {
         if tables.len() != 1 {
             return Err(PackageError::new("a CSV file is one table"));
         }
         let mut lines = Lines::file(&self.shape.name, self.path.clone())?;
+        let mut line = 0;
         if let Some(position) = from {
             lines.resume(position)?;
+            // The lines before, so that a record is named by its line.
+            let byte = Lines::byte_of(position).unwrap_or_default();
+            line = lines_before(&self.path, byte)
+                .map_err(|e| PackageError::new(format!("{}: {e}", self.shape.name)))?;
         }
         Ok(Box::new(Records {
             header: self.shape.header && from.is_none(),
@@ -62,6 +82,8 @@ impl Log for RecordLog {
             lines,
             record: Vec::new(),
             start: 0,
+            line,
+            first_line: 0,
             open: false,
             run: run.clone(),
         }))
@@ -100,6 +122,9 @@ struct Records {
     /// The lines of a record that has not ended, and where it starts.
     record: Vec<u8>,
     start: u64,
+    /// The lines taken, and the one the record starts on.
+    line: u64,
+    first_line: u64,
     open: bool,
     /// After the last whole record.
     position: Value,
@@ -114,11 +139,12 @@ impl Records {
             let Some((offset, mut text)) = self.lines.take()? else {
                 break;
             };
+            self.line += 1;
             if offset == 0 {
                 text = text.strip_prefix(b"\xef\xbb\xbf").unwrap_or(text);
             }
             if self.record.is_empty() {
-                self.start = offset;
+                (self.start, self.first_line) = (offset, self.line);
             } else {
                 self.record.push(b'\n');
             }
@@ -136,7 +162,7 @@ impl Records {
                 continue;
             }
             let id = i64::try_from(self.start).expect("a file's offset");
-            let value = row(&self.shape, self.start, &record)?;
+            let value = row(&self.shape, self.first_line, &record)?;
             rows.push((Id::of_value(&Value::Int(id)), value));
         }
         Ok(rows)
