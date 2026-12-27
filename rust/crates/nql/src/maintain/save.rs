@@ -148,7 +148,7 @@ pub(super) struct Told {
 
 /// The format of what a state holds: raised with any change of what a rule
 /// keeps, or of how it is written. A state of another is refused.
-pub const FORMAT: u64 = 0x6e71_0004;
+pub const FORMAT: u64 = 0x6e71_0005;
 
 fn unfit(what: impl std::fmt::Display) -> ExecutionError {
     ExecutionError(format!("the state does not fit the view: {what}"))

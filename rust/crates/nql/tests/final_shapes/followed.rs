@@ -1,15 +1,8 @@
-//! Final rows over generated queries and logs: joins by one key, by links of
-//! two keys and two hops and by links to one row, a log against itself and a
-//! table that never changes, bounds strict or not and moved, windows of
-//! seconds up to months, sessions, times within a second, keys that are null or
-//! written in two ways, several partitions, rows set aside by `lateness`,
-//! `max_ahead` and `idle`. Every query that is accepted gives, each once, the
-//! rows a single run gives over the rows the facts kept; some runs are saved
-//! and started again after every step.
-//!
-//! `NQL_SHAPES` sets how many are generated, `NQL_SHAPE` runs one seed.
+//! The rows of a whole following, as `nq` has it: through `Following` and a
+//! state that is saved, with rows set aside by `lateness`, `max_ahead` and
+//! `idle`, against a single run over the rows the facts kept.
 
-#[path = "restarting/faults.rs"]
+#[path = "../restarting/faults.rs"]
 #[allow(dead_code)]
 mod faults;
 
@@ -732,13 +725,7 @@ fn check(seed: u64) -> std::result::Result<Outcome, String> {
     })
 }
 
-#[test]
-fn every_accepted_query_gives_the_rows_of_a_single_run() {
-    let number = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u64>().ok());
-    let seeds = match number("NQL_SHAPE") {
-        Some(seed) => seed..seed + 1,
-        None => 1..number("NQL_SHAPES").unwrap_or(1500) + 1,
-    };
+pub fn followed(seeds: std::ops::Range<u64>, one: bool) {
     let (mut held, mut refused, mut rows, mut early) = (0, 0, 0, 0);
     let (mut idle_runs, mut restarts) = (0, 0);
     let mut failures = Vec::new();
@@ -768,7 +755,7 @@ fn every_accepted_query_gives_the_rows_of_a_single_run() {
         println!("{failure}");
     }
     assert!(failures.is_empty());
-    if number("NQL_SHAPE").is_none() {
+    if !one {
         assert!(held > (seeds.end - seeds.start) / 3);
         assert!(idle_runs > 0, "idle set no row aside");
     }

@@ -83,13 +83,17 @@ fn length(nanos: i128) -> String {
     format!("{millis}ms")
 }
 
-/// `time` moved by `nanos`, as `ts + 1h`.
-fn moved(time: &str, nanos: i128) -> String {
-    // An end that counts the time itself is a nanosecond past it.
-    let nanos = match nanos.rem_euclid(1_000_000_000) {
+/// An end that counts the time itself is a nanosecond past it: without that.
+fn whole(nanos: i128) -> i128 {
+    match nanos.rem_euclid(1_000_000_000) {
         1 => nanos - 1,
         _ => nanos,
-    };
+    }
+}
+
+/// `time` moved by `nanos`, as `ts + 1h`.
+fn moved(time: &str, nanos: i128) -> String {
+    let nanos = whole(nanos);
     match nanos {
         0 => time.to_string(),
         1.. => format!("{time} + {}", length(nanos)),
@@ -122,15 +126,18 @@ fn final_rows(rows: &FinalRows, query: &str) -> Vec<(&'static str, String)> {
             ("", "its rows go when it is given".to_string()),
         ];
     }
+    // A row is not given before its own time, however early what it looks at
+    // ends.
+    let ahead = (*ahead).max(0);
     let waited = match window {
         Some(window) => {
             let window = text(query, *window);
-            match *ahead {
+            match whole(ahead) {
                 0 => format!("the end of its window, `{window}`"),
                 ahead => format!("{} past the end of its window, `{window}`", length(ahead)),
             }
         }
-        None => format!("`{}` of its row of {source}", moved(time, *ahead)),
+        None => format!("`{}` of its row of {source}", moved(time, ahead)),
     };
     let mut lines = vec![
         ("final", format!("when the watermarks pass {waited}")),
@@ -163,9 +170,12 @@ fn final_rows(rows: &FinalRows, query: &str) -> Vec<(&'static str, String)> {
     }
     for (source, own, behind) in kept {
         let line = match behind {
+            Some(_) if window.is_some() => format!(
+                "a row of {source} until the window of the last row that looks at it closes"
+            ),
             Some(behind) => format!(
                 "a row of {source} until no row that looks at it is open: {} after its {own}",
-                length((behind + waits.ahead).max(0))
+                length(whole((behind + ahead).max(0)))
             ),
             None => format!(
                 "every row of {source}: nothing bounds its {own} from below, so a later row \
@@ -187,16 +197,24 @@ pub fn follow(standing: &Standing, query: &str, asked_final: bool, paint: Paint)
     };
     let mut lines: Vec<(&str, String)> = vec![("gives", gives.to_string())];
 
+    // Final rows drop what a row needed when it is given, so that what is kept
+    // goes with the rows still open, unless a source is kept whole.
+    let dropped = asked_final
+        && matches!(&standing.final_rows, FinalRows::Waits(waits)
+            if waits.matched.iter().all(|matched| matched.behind.is_some()));
+
     // The worst first.
     let mut keeps: Vec<(u8, String, String)> = standing
         .keeps
         .iter()
         .map(|keeps| {
             let (rank, grows) = match &keeps.grows {
+                Grows::WithInput if dropped => (0, "grows with the open rows".to_string()),
                 Grows::WithInput => (0, "grows with the input".to_string()),
                 Grows::WithNumberOf(of) => {
                     let of = text(query, *of);
-                    (1, format!("grows with the number of `{of}`"))
+                    let open = if dropped { "open " } else { "" };
+                    (1, format!("grows with the number of {open}`{of}`"))
                 }
                 Grows::Bounded(None) => (2, "bounded".to_string()),
                 Grows::Bounded(Some(1)) => (2, "bounded: one entry".to_string()),
@@ -230,6 +248,7 @@ pub fn follow(standing: &Standing, query: &str, asked_final: bool, paint: Paint)
     let mut said = Vec::new();
     for source in &standing.sources {
         let rows = match source.keeps_rows {
+            true if dropped => "its rows are kept while an open row reads them",
             true => "its rows are kept",
             false => "no rows are kept",
         };

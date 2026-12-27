@@ -499,6 +499,16 @@ impl View {
         !sorts && self.motions[self.root.index()].only_come()
     }
 
+    /// For rows that are final as they come: an error is its row's, which
+    /// whoever takes them leaves out. Called before the first step.
+    pub fn errors_by_row(&mut self) {
+        for node in result_filters(&self.plan, self.root) {
+            let filter = Filter::new(&self.plan, node).errors_by_row();
+            self.rules.0[node.index()] = Some(Box::new(filter));
+        }
+        self.passes_errors = true;
+    }
+
     /// Whether an error in the result would never go again.
     pub fn errors_stay(&self) -> bool {
         self.motions[self.root.index()].only_come()

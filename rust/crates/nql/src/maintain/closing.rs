@@ -68,6 +68,16 @@ fn end(start: i128, length: Length) -> i128 {
     }
 }
 
+/// Whether two values are written the same, as a value with a NaN is itself.
+fn same(a: &Held, b: &Held) -> bool {
+    encode(|w| w.held(a)) == encode(|w| w.held(b))
+}
+
+/// A bug of nq's: what was given as final was not.
+fn changed_given() -> ExecutionError {
+    ExecutionError("final rows: a row given already changed (a bug in nq)".to_string())
+}
+
 /// What a change of lists, one per group, says of their elements: each by
 /// its group and id, with what it now is, or None where it went.
 fn changed(change: Option<&Change>) -> Vec<(Key, Key, Option<Held>)> {
@@ -217,6 +227,11 @@ pub struct Closing {
     late: u64,
     /// The errors of the rows left out since they were last asked for.
     errors: Vec<String>,
+    /// The latest time of a row of the anchor.
+    latest: i128,
+    /// While the whole result is an error: what it says, and the latest time
+    /// of a row when it came to be one.
+    error: Option<(i128, String)>,
 }
 
 impl Closing {
@@ -269,6 +284,8 @@ impl Closing {
             started: false,
             late: 0,
             errors: Vec::new(),
+            latest: ALWAYS,
+            error: None,
         }
     }
 
@@ -337,14 +354,19 @@ impl Closing {
 
     /// Notes the rows that come, leaving out those that nothing open can
     /// read.
-    fn take_in(&mut self, id: SourceId, rows: &mut Vec<(Key, Value)>) {
+    /// Gives the ids of the rows taken in of a result of sessions, which may
+    /// not all be in one.
+    fn take_in(&mut self, id: SourceId, rows: &mut Vec<(Key, Value)>) -> Vec<Key> {
         let Some(source) = self.timed.get(&id) else {
-            return;
+            return Vec::new();
         };
         let dropped = self.view.drops(id);
         let mut going = Vec::new();
         let mut waits = Vec::new();
         let mut late = 0;
+        let mut latest = self.latest;
+        let mut taken = Vec::new();
+        let sessions = self.until.sessions.is_some() && source.anchor;
         rows.retain(|(key, row)| {
             let Value::Struct(fields) = row else {
                 return true;
@@ -356,6 +378,12 @@ impl Closing {
             if goes.is_some_and(|goes| goes != ALWAYS && goes <= self.passed) {
                 late += u64::from(source.anchor);
                 return false;
+            }
+            if source.anchor {
+                latest = latest.max(at);
+            }
+            if sessions {
+                taken.push(key.clone());
             }
             // Rows that are dropped after the step need not be kept track of.
             if let Some(goes) = goes.filter(|_| !dropped) {
@@ -371,6 +399,7 @@ impl Closing {
             true
         });
         self.late += late;
+        self.latest = latest;
         for (key, wait) in waits {
             self.waiting.waits.insert(key, instant(wait));
         }
@@ -379,6 +408,7 @@ impl Closing {
             self.waiting.going.insert(leaving(id, &key), instant(goes));
             source.going.insert((goes, key));
         }
+        taken
     }
 
     /// Notes what the groups that came wait for.
@@ -422,10 +452,12 @@ impl Closing {
         }
     }
 
-    /// Notes the rows of each group, and what each session waits for.
-    fn note_sessions(&mut self) {
+    /// Notes the rows of each group, and what each session waits for. Gives
+    /// the rows that are members of a group.
+    fn note_sessions(&mut self) -> BTreeSet<Key> {
+        let mut members = BTreeSet::new();
         let Some(sessions) = self.until.sessions else {
-            return;
+            return members;
         };
         let times = changed(self.view.change_of(sessions.times));
         for (group, row, time) in times {
@@ -434,6 +466,7 @@ impl Closing {
                 Some(time) => {
                     if let Some(at) = time_of(&time.to_value()) {
                         self.waiting.members.insert(key, instant(at));
+                        members.insert(row);
                     }
                 }
                 None => self.waiting.members.remove(&key),
@@ -456,6 +489,7 @@ impl Closing {
                 self.queue.insert((wait, place, id));
             }
         }
+        members
     }
 
     /// The rows of the sessions that are closed, taken from their groups.
@@ -539,11 +573,16 @@ impl Closing {
                     if leaving && !moved && !is_given(id) {
                         return broken("a row not given yet changed");
                     }
-                    let again = !moved && !matches!(entry, Entry::Insert { .. });
-                    if !leaving && again && is_given(id) {
-                        return Err(ExecutionError(
-                            "final rows: a row given already changed".to_string(),
-                        ));
+                    // While rows are taken out a row given changes with
+                    // them; otherwise it never does.
+                    let same_again = match entry {
+                        Entry::Insert { value, .. } => rows
+                            .get(When::After, id)
+                            .is_some_and(|(_, was)| same(&was, value)),
+                        _ => moved,
+                    };
+                    if !leaving && !same_again && is_given(id) {
+                        return Err(changed_given());
                     }
                     match entry {
                         Entry::Insert { place, value } => {
@@ -572,6 +611,18 @@ impl Closing {
                 }
             }
             Change::Set(Held::List(set)) if !leaving => {
+                let mut kept = 0;
+                for (id, _, value) in set.iter() {
+                    if let Some((_, was)) = rows.get(When::After, &id).filter(|_| is_given(&id)) {
+                        if !same(&was, value) {
+                            return Err(changed_given());
+                        }
+                        kept += 1;
+                    }
+                }
+                if kept != all(&self.waiting.given).len() {
+                    return Err(changed_given());
+                }
                 for (id, _) in all(rows) {
                     rows.remove(&id);
                 }
@@ -603,26 +654,54 @@ impl Closing {
         Ok(())
     }
 
+    /// Steps the view; gives the rows that are members of a session's group.
     fn advance(
         &mut self,
         changes: Vec<(SourceId, SourceChange)>,
         leaving: bool,
-    ) -> Result<(), ExecutionError> {
+    ) -> Result<BTreeSet<Key>, ExecutionError> {
         let stepped = self.view.step(changes)?;
         if let Some(error) = stepped.error {
             return Err(error);
         }
+        let mut members = BTreeSet::new();
         if !leaving {
             self.note_groups();
-            self.note_sessions();
+            members = self.note_sessions();
         }
         match stepped.change {
-            // An error that is no one row's: the list itself is one.
+            // An error that is no one row's: the list itself is one. Rows of
+            // another log that are still to be read may take it away.
             Some(Change::Set(Held::Value(Value::Error(message)))) => {
-                Err(ExecutionError(message.to_string()))
+                let since = self.error.as_ref().map_or(self.latest, |error| error.0);
+                self.error = Some((since, message.to_string()));
             }
-            Some(change) => self.follow(&change, leaving),
-            None => Ok(()),
+            Some(change) => {
+                self.error = None;
+                self.follow(&change, leaving)?;
+            }
+            None => {}
+        }
+        Ok(members)
+    }
+
+    /// Keeps where the closing is.
+    fn keep_meta(&mut self) {
+        let (since, message) = match &self.error {
+            Some((since, message)) => (instant(*since), Value::Text(message.as_str().into())),
+            None => (Value::Null, Value::Null),
+        };
+        let meta = Value::Struct(vec![
+            instant(self.passed),
+            Value::Int(self.count as i64),
+            Value::Int(self.late as i64),
+            Value::Bool(self.started),
+            instant(self.latest),
+            since,
+            message,
+        ]);
+        if self.waiting.meta.get(When::After, &Key::empty()).as_ref() != Some(&meta) {
+            self.waiting.meta.insert(Key::empty(), meta);
         }
     }
 
@@ -633,12 +712,13 @@ impl Closing {
         mut changes: Vec<(SourceId, SourceChange)>,
         passed: Passed,
     ) -> Result<Option<Change>, ExecutionError> {
+        let mut taken = Vec::new();
         for (id, change) in &mut changes {
             if let SourceChange::Table(TableChange::Append { rows, .. }) = change {
-                self.take_in(*id, rows);
+                taken.extend(self.take_in(*id, rows));
             }
         }
-        self.advance(changes, false)?;
+        let members = self.advance(changes, false)?;
 
         // What the watermarks now pass is given, in that order.
         self.passed = self.passed.max(match passed {
@@ -646,6 +726,17 @@ impl Closing {
             Passed::Time(time) => nanos(time),
             Passed::Everything => i128::MAX,
         });
+        // Nothing is given while the list is an error. It stays one where all
+        // that its rows could be read with has come.
+        if let Some((since, message)) = &self.error {
+            let all_come = since.saturating_add(self.ahead);
+            if self.passed > all_come || self.passed == i128::MAX {
+                return Err(ExecutionError(message.clone()));
+            }
+            self.keep_meta();
+            return Ok(None);
+        }
+
         let mut ready: Vec<Held> = Vec::new();
         while let Some((wait, _, _)) = self.queue.first() {
             if *wait > self.passed {
@@ -691,6 +782,9 @@ impl Closing {
         // The source rows that nothing open reads any more go.
         let mut gone = Vec::new();
         let mut closed = self.closed_rows();
+        // Rows that are in no group, as those filtered out, are done with.
+        let outside = taken.into_iter().filter(|row| !members.contains(row));
+        closed.extend(outside.map(|row| (row, Entry::Remove)));
         closed.sort_by(|a, b| a.0.cmp(&b.0));
         if let Some(change) = ListChange::build(closed) {
             gone.push((self.until.anchor, SourceChange::Change(change)));
@@ -727,14 +821,7 @@ impl Closing {
         let first = !std::mem::replace(&mut self.started, true);
         let from = self.count;
         self.count += ready.len();
-        let meta = Value::Struct(vec![
-            instant(self.passed),
-            Value::Int(self.count as i64),
-            Value::Int(self.late as i64),
-        ]);
-        if self.waiting.meta.get(When::After, &Key::empty()).as_ref() != Some(&meta) {
-            self.waiting.meta.insert(Key::empty(), meta);
-        }
+        self.keep_meta();
         if first {
             return Ok(Some(Change::Set(Held::List(Rows::from_items(ready)))));
         }
@@ -795,11 +882,17 @@ impl Closing {
 
         // What is derived from them.
         if let Some(Value::Struct(meta)) = self.waiting.meta.get(When::After, &Key::empty()) {
-            if let [passed, Value::Int(count), Value::Int(late)] = meta.as_slice() {
+            if let [passed, Value::Int(count), Value::Int(late), Value::Bool(started), latest, since, message] =
+                meta.as_slice()
+            {
                 self.passed = waiting(passed).ok_or_else(|| unfit("final.meta"))?;
                 self.count = *count as usize;
                 self.late = *late as u64;
-                self.started = true;
+                self.started = *started;
+                self.latest = waiting(latest).ok_or_else(|| unfit("final.meta"))?;
+                if let (Some(since), Value::Text(message)) = (waiting(since), message) {
+                    self.error = Some((since, message.to_string()));
+                }
             }
         }
         for (&id, source) in &mut self.timed {

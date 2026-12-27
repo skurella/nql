@@ -14,8 +14,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::{session_error, Error, ErrorKind, Prepared};
-use crate::change::{Change, Held};
+use crate::change::{Change, Entry, Held, ListChange, Rows};
 use crate::error::ExecutionError;
+use crate::exec::first_error;
 use crate::maintain::{
     self, Closing, Finality, Passed, SourceChange, SourceId, StepResult, Stored, View, ViewOptions,
     Why,
@@ -180,6 +181,8 @@ pub struct Following {
     each_commit: bool,
     /// Gone on from a saved state: the view was loaded.
     resumed: bool,
+    /// Whether rows that are final as they come have been given.
+    final_begun: bool,
     /// The latest of the commits heard since the last step.
     time: Option<Timestamp>,
     /// What the logs gave to be kept, by their names, not yet taken: of the
@@ -356,7 +359,11 @@ impl Prepared {
             return Ok(Engine::Current(Box::new(view), false));
         }
         match view.finality() {
-            Finality::Arrival => Ok(Engine::Current(Box::new(view), true)),
+            Finality::Arrival => {
+                let mut view = view;
+                view.errors_by_row();
+                Ok(Engine::Current(Box::new(view), true))
+            }
             Finality::Watermark(until) => {
                 let (plan, root) = &self.as_built;
                 let closing = View::closing(plan, *root, &self.catalog, until)?;
@@ -520,6 +527,7 @@ impl Prepared {
             eager: false,
             each_commit: false,
             resumed: resume.is_some(),
+            final_begun: resume.is_some(),
             time: None,
             remembered: Vec::new(),
             unstepped: Vec::new(),
@@ -809,14 +817,59 @@ impl Following {
             });
         }
         let stepped = self.step_view(changes)?;
-        let left_out = match &mut self.view {
-            Engine::Current(..) => Vec::new(),
-            Engine::Final(closing) => closing.take_errors(),
+        let (change, left_out) = match &mut self.view {
+            Engine::Current(_, false) => (stepped.change, Vec::new()),
+            Engine::Current(_, true) => self.as_final(stepped.change)?,
+            Engine::Final(closing) => (stepped.change, closing.take_errors()),
         };
         let error = stepped.error.map(Error::from);
-        let mut moved = self.moved(stepped.change, ended, caught_up, watermark, error);
+        let mut moved = self.moved(change, ended, caught_up, watermark, error);
         (moved.rows, moved.left_out) = (stepped.rows, left_out);
         Ok(moved)
+    }
+
+    /// The change of rows that are final as they come, without those that are
+    /// an error, and what those say. A row given never changes: where one
+    /// does, that is a bug, which ends the following.
+    fn as_final(&mut self, change: Option<Change>) -> Result<(Option<Change>, Vec<String>), Error> {
+        let changed = || {
+            let message = "final rows: a row given already changed (a bug in nq)";
+            Error::from(ExecutionError(message.to_string()))
+        };
+        let mut left_out = Vec::new();
+        let mut kept = |value: &Held| match first_error(&value.to_value()) {
+            Some(message) => {
+                left_out.push(message.to_string());
+                false
+            }
+            None => true,
+        };
+        let change = match change {
+            None => None,
+            Some(Change::Set(Held::List(rows))) if !self.final_begun => {
+                let rows = rows.iter().filter(|(_, _, value)| kept(value));
+                let rows = rows.map(|(id, place, value)| (id, place, value.clone()));
+                Some(Change::Set(Held::List(Rows::from_keyed(rows))))
+            }
+            Some(Change::Set(Held::Value(Value::Error(message)))) => {
+                return Err(Error::from(ExecutionError(message.to_string())));
+            }
+            Some(Change::List(list)) => {
+                let mut entries = Vec::new();
+                for (id, entry) in list.entries() {
+                    let Entry::Insert { value, .. } = entry else {
+                        return Err(changed());
+                    };
+                    if kept(value) {
+                        entries.push((id.clone(), entry.clone()));
+                    }
+                }
+                ListChange::build(entries)
+            }
+            Some(_) => return Err(changed()),
+        };
+        self.final_begun = true;
+        Ok((change, left_out))
     }
 
     /// What a step that was made gave.

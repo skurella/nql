@@ -10,7 +10,7 @@
 //! little: what is accepted is listed, node by node, and anything else is
 //! refused.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::motion::Motion;
 use super::sources::SourceId;
@@ -25,6 +25,17 @@ use crate::types::ty::list_depth;
 use crate::types::value::Value;
 
 const SECOND: i128 = 1_000_000_000;
+
+/// The levels at which each node's value holds the rows of one list.
+type Held = BTreeMap<NodeId, BTreeSet<usize>>;
+
+/// How long a window of `length` is, in seconds, to compare windows by.
+fn nominal(length: Length) -> i128 {
+    match length {
+        Length::Seconds(seconds) => i128::from(seconds),
+        Length::Months(months) => i128::from(months) * 30 * 86_400,
+    }
+}
 
 /// The window of event time that a group's key names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -373,29 +384,51 @@ impl Analysis<'_> {
         own && window
     }
 
+    /// The field of the key that says which window a group is in: of several,
+    /// the shortest, which ends first, however they are written.
+    fn window_field(&self, key: NodeId, source: SourceId) -> Option<(usize, Span, i128)> {
+        let NodeKind::Struct { fields } = self.plan.kind(key) else {
+            return None;
+        };
+        let found =
+            fields
+                .iter()
+                .enumerate()
+                .filter_map(|(at, (_, field))| match self.read(*field)? {
+                    Read::Time(time) if self.names_window(&time, source) => {
+                        Some((at, time.span, time.low))
+                    }
+                    _ => None,
+                });
+        found.min_by_key(|&(_, span, _)| match span {
+            Span::Instant => 0,
+            Span::Truncated(length) => nominal(length),
+            Span::Sliding { size, .. } => nominal(size),
+        })
+    }
+
     /// The window a group by `key` is closed by, over rows of `source`.
     fn window(&self, node: NodeId, key: NodeId, source: SourceId) -> Result<Axis, Never> {
         let NodeKind::Struct { fields } = self.plan.kind(key) else {
-            panic!("the key of a group is a struct");
+            let why = "this is one value over all rows, which is final when they have all come"
+                .to_string();
+            return Err(Never { why, node });
         };
+        if self.window_field(key, source).is_some() {
+            return Ok(Axis::Groups(source, node));
+        }
         for (_, field) in fields {
-            match self.read(*field) {
-                Some(Read::Time(time)) if self.names_window(&time, source) => {
-                    return Ok(Axis::Groups(source, node));
-                }
-                Some(Read::Again(function)) => {
-                    let time = self.event_time(source).map_or("ts", |(field, _)| field);
-                    let unit = match function.as_str() {
-                        "weekday" => "day",
-                        other => other,
-                    };
-                    let why = format!(
-                        "{function}({time}) comes again, so that a group by it never closes; \
+            if let Some(Read::Again(function)) = self.read(*field) {
+                let time = self.event_time(source).map_or("ts", |(field, _)| field);
+                let unit = match function.as_str() {
+                    "weekday" => "day",
+                    other => other,
+                };
+                let why = format!(
+                    "{function}({time}) comes again, so that a group by it never closes; \
                          truncate({time}, \"{unit}\") does not"
-                    );
-                    return Err(Never { why, node: *field });
-                }
-                _ => {}
+                );
+                return Err(Never { why, node: *field });
             }
         }
         let time = self.event_time(source).map_or("ts", |(field, _)| field);
@@ -554,6 +587,121 @@ impl Analysis<'_> {
         }
     }
 
+    /// Whether `node` takes all of a list at level `axis` of what it reads,
+    /// rather than each of its rows by itself. What is not known to do the
+    /// latter is taken to do the former.
+    fn takes_whole(&self, node: NodeId, axis: usize, held: &Held) -> bool {
+        // Whether the node is run once for each row of the list.
+        let per_row = |depth: usize| depth > axis;
+        let outer = || list_depth(self.plan.ty(node)).saturating_sub(1);
+        match self.plan.kind(node) {
+            NodeKind::FieldAccess { .. }
+            | NodeKind::Struct { .. }
+            | NodeKind::Projection { .. }
+            | NodeKind::Function { .. }
+            | NodeKind::Coalesce { .. }
+            | NodeKind::HasValue { .. }
+            | NodeKind::Lift { .. }
+            | NodeKind::Filter { .. } => false,
+            NodeKind::Aggregate { .. } => !per_row(self.plan.context_depth(node)),
+            NodeKind::Cast { depth, .. } | NodeKind::ListLiteral { depth, .. } => !per_row(*depth),
+            NodeKind::Apply {
+                operation, depth, ..
+            } => !pointwise(operation) && !per_row(*depth),
+            NodeKind::GroupBy { .. } | NodeKind::Flatten { .. } => !per_row(outer()),
+            // Its donor gives its rows as far as `depth`, and no further.
+            NodeKind::Match {
+                target, zip_depth, ..
+            } => held.contains_key(target) && !per_row(*zip_depth),
+            _ => true,
+        }
+    }
+
+    /// At which levels the values of the nodes that read `from`, itself among
+    /// them, hold its rows, `from` holding them at level `axis`; but for the
+    /// nodes `sealed` and what reads only through them.
+    fn held(&self, from: NodeId, axis: usize, sealed: &[NodeId]) -> Held {
+        let mut held = Held::from([(from, BTreeSet::from([axis]))]);
+        for &node in &self.view.order {
+            if node == from || sealed.contains(&node) {
+                continue;
+            }
+            let of = |node: &NodeId| held.get(node).into_iter().flatten().copied();
+            let levels: BTreeSet<usize> = match self.plan.kind(node) {
+                // The donor's levels, then the producer's past those paired.
+                NodeKind::Lift {
+                    producer,
+                    donor,
+                    zip_depth,
+                    depth,
+                } => {
+                    let paired = of(producer).filter(|level| level < zip_depth);
+                    let past = of(producer).filter(|level| level >= zip_depth);
+                    let past = past.map(|level| level - zip_depth + depth);
+                    let donor = of(donor).filter(|level| level < depth);
+                    donor.chain(paired).chain(past).collect()
+                }
+                NodeKind::Match {
+                    target,
+                    donor,
+                    zip_depth,
+                    depth,
+                    ..
+                } => {
+                    let paired = of(target).filter(|level| level < zip_depth);
+                    let donor = of(donor).filter(|level| level < depth);
+                    donor.chain(paired).collect()
+                }
+                kind => slots(kind)
+                    .iter()
+                    .flat_map(|slot| of(&slot.child))
+                    .collect(),
+            };
+            let reads = slots(self.plan.kind(node));
+            if reads.iter().any(|slot| held.contains_key(&slot.child)) {
+                held.insert(node, levels);
+            }
+        }
+        held
+    }
+
+    /// Whether `node` takes all of some list of the rows that are `held`.
+    fn gathers(&self, node: NodeId, held: &Held) -> bool {
+        let reads = slots(self.plan.kind(node));
+        let levels = reads.iter().filter_map(|slot| held.get(&slot.child));
+        let mut levels = levels.flatten();
+        levels.any(|&axis| self.takes_whole(node, axis, held))
+    }
+
+    /// The node whose rows `node` repeats, or is.
+    fn repeated(&self, node: NodeId) -> NodeId {
+        match self.plan.kind(node) {
+            NodeKind::Lift { producer, .. } => self.repeated(*producer),
+            _ => node,
+        }
+    }
+
+    /// Whether `predicate` reads the rows that `found` gives only each by
+    /// itself, but for those a filter in `bounded` has bounded.
+    fn row_by_row(&self, predicate: NodeId, found: NodeId, bounded: &[NodeId]) -> bool {
+        let NodeKind::Match { depth, .. } = self.plan.kind(found) else {
+            return false;
+        };
+        let held = self.held(found, *depth, bounded);
+        let mut seen = BTreeSet::new();
+        let mut open = vec![predicate];
+        while let Some(node) = open.pop() {
+            if node == found || !held.contains_key(&node) || !seen.insert(node) {
+                continue;
+            }
+            if self.gathers(node, &held) {
+                return false;
+            }
+            open.extend(slots(self.plan.kind(node)).iter().map(|slot| slot.child));
+        }
+        true
+    }
+
     /// Whether the root reads `node` other than through `but`.
     fn reached(&self, node: NodeId, but: &[NodeId]) -> bool {
         let mut seen: BTreeSet<NodeId> = but.iter().copied().collect();
@@ -599,7 +747,7 @@ impl Analysis<'_> {
                 .order
                 .iter()
                 .filter_map(|&filter| match self.plan.kind(filter) {
-                    NodeKind::Filter { input, predicate } if *input == node => {
+                    NodeKind::Filter { input, predicate } if self.repeated(*input) == node => {
                         Some((filter, *predicate))
                     }
                     _ => None,
@@ -616,7 +764,10 @@ impl Analysis<'_> {
             };
             let past: Vec<NodeId> = filters.iter().map(|(filter, _)| *filter).collect();
             let mut ahead = None;
-            if !filters.is_empty() && !self.reached(node, &past) {
+            let row_by_row = filters
+                .iter()
+                .all(|&(_, predicate)| self.row_by_row(predicate, node, &past));
+            if !filters.is_empty() && row_by_row && !self.reached(node, &past) {
                 for &(_, predicate) in &filters {
                     let mut own = Matched {
                         behind: None,
@@ -687,7 +838,8 @@ impl Analysis<'_> {
             }
             match kind {
                 NodeKind::GroupBy { input, key } => {
-                    if members.contains(input) || members.contains(key) {
+                    let held = |c: &NodeId| members.contains(c) || holds.contains(c);
+                    if held(input) || held(key) {
                         return false;
                     }
                     groups = true;
@@ -704,19 +856,22 @@ impl Analysis<'_> {
                         members.insert(node);
                     }
                 }
+                // The first member itself: not the first of a list each member
+                // has, which every new member adds to.
                 NodeKind::Apply {
-                    operation: Operation::Index,
+                    operation: operation @ (Operation::Index | Operation::First),
                     arguments,
-                    ..
+                    depth,
                 } if members.contains(&arguments[0]) => {
-                    if self.constant(arguments[1]) != Some(Value::Int(0)) {
+                    let of_group = *depth == 1 && list_depth(self.plan.ty(arguments[0])) == 2;
+                    let first = match operation {
+                        Operation::Index => self.constant(arguments[1]) == Some(Value::Int(0)),
+                        _ => true,
+                    };
+                    if !(of_group && first) {
                         return false;
                     }
                 }
-                NodeKind::Apply {
-                    operation: Operation::First,
-                    ..
-                } => {}
                 NodeKind::Struct { .. } => {
                     let held = |c: &NodeId| members.contains(c) || holds.contains(c);
                     if children.iter().any(held) {
@@ -796,7 +951,9 @@ impl Analysis<'_> {
             NodeKind::GroupBy { input, .. } => Some(*input),
             _ => None,
         });
-        let anchor = input.and_then(|input| self.view.reads.sources.get(&input).copied());
+        // Rows filtered or projected are still the log's rows, each by itself.
+        let rows = input.and_then(|input| self.rows_of(input));
+        let anchor = rows.and_then(|rows| self.view.reads.sources.get(&rows).copied());
         let (Some(group), Some(anchor)) = (group, anchor) else {
             return refuse(
                 node,
@@ -822,7 +979,7 @@ impl Analysis<'_> {
                 "sessions are final where 'at:' is the source's event time",
             );
         }
-        self.scanned(input.expect("a group's input"), anchor)?;
+        self.scanned(rows.expect("the log's rows"), anchor)?;
         self.only_sessions_read(group, node)?;
 
         // Nothing else gives rows from more than a row of the log: one node of
@@ -856,6 +1013,21 @@ impl Analysis<'_> {
                 }
             }
         }
+        // Until then each session is read by itself: the sessions of a group
+        // never all come.
+        let NodeKind::Apply { depth, .. } = self.plan.kind(node) else {
+            panic!("not sessions");
+        };
+        let held = self.held(node, *depth, &[at]);
+        for &other in held.keys().filter(|&&other| other != node) {
+            if self.gathers(other, &held) {
+                return refuse(
+                    other,
+                    "this reads the sessions of a group together, which never all come",
+                );
+            }
+        }
+
         let (field, _) = self.event_time(anchor).expect("an event time");
         Ok(Finality::Watermark(Until {
             anchor,
@@ -866,22 +1038,52 @@ impl Analysis<'_> {
         }))
     }
 
+    /// The node of a source's rows that `node` keeps or drops, or gives a
+    /// value each.
+    fn rows_of(&self, node: NodeId) -> Option<NodeId> {
+        if self.view.reads.sources.contains_key(&node) {
+            return Some(node);
+        }
+        match self.plan.kind(node) {
+            NodeKind::Filter { input, .. } => self.rows_of(*input),
+            NodeKind::Projection {
+                input,
+                value,
+                depth: 1,
+            } if list_depth(self.plan.ty(*value)) == 1 => self.rows_of(*input),
+            _ => None,
+        }
+    }
+
     /// Whether the rows of `node`, innermost, are those of the sessions of
     /// `sessions` or of their rows.
     fn of_sessions(&self, node: NodeId, sessions: NodeId) -> bool {
         let of = |input: &NodeId| self.of_sessions(*input, sessions);
+        let depth = |node: NodeId| list_depth(self.plan.ty(node));
         node == sessions
             || match self.plan.kind(node) {
-                NodeKind::Projection { input, value, .. } => of(value) || of(input),
+                // The innermost list is the value's where it has one of its
+                // own, and else the input's.
+                NodeKind::Projection {
+                    input,
+                    value,
+                    depth: kept,
+                } => match depth(*value) > *kept {
+                    true => of(value),
+                    false => of(input),
+                },
                 NodeKind::Filter { input, .. } => of(input),
                 NodeKind::FieldAccess {
                     producer,
                     field_name,
                 } => match self.field_node(*producer, field_name) {
-                    Some(field) => of(&field),
+                    Some(field) => of(&field) || depth(field) == depth(*producer) && of(producer),
                     None => of(producer),
                 },
-                NodeKind::Struct { fields } => fields.iter().any(|(_, field)| of(field)),
+                // A struct per session, or per row of one.
+                NodeKind::Struct { fields } => {
+                    depth(node) >= depth(sessions) && fields.iter().any(|(_, field)| of(field))
+                }
                 _ => false,
             }
     }
@@ -971,24 +1173,14 @@ impl Analysis<'_> {
             None => return Ok(Finality::Arrival),
         };
         let matched = self.matches(anchor)?;
-        let groups =
-            groups.map(|group| {
-                let NodeKind::GroupBy { key, .. } = self.plan.kind(group) else {
-                    panic!("not a group");
-                };
-                let NodeKind::Struct { fields } = self.plan.kind(*key) else {
-                    panic!("the key of a group is a struct");
-                };
-                let window = fields.iter().enumerate().find_map(|(at, (_, field))| {
-                    match self.read(*field)? {
-                        Read::Time(time) if self.names_window(&time, anchor) => {
-                            Some((group, at, time.span, time.low))
-                        }
-                        _ => None,
-                    }
-                });
-                window.expect("a window the axes found")
-            });
+        let groups = groups.map(|group| {
+            let NodeKind::GroupBy { key, .. } = self.plan.kind(group) else {
+                panic!("not a group");
+            };
+            let window = self.window_field(*key, anchor);
+            let (at, span, low) = window.expect("a window the axes found");
+            (group, at, span, low)
+        });
         let (field, _) = self.event_time(anchor).expect("an event time");
         Ok(Finality::Watermark(Until {
             sessions: None,
