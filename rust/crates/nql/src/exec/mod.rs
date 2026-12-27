@@ -193,7 +193,7 @@ impl<'a> Executor<'a> {
     fn read_failed(&self, error: PackageError) -> ExecutionError {
         let cancelled = error == PackageError::cancelled();
         self.unreadable.set(!cancelled);
-        ExecutionError(error.0)
+        ExecutionError(error.0.into())
     }
 
     /// Counts the rows that came before those the origin's row is among.

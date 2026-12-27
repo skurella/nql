@@ -63,7 +63,13 @@ pub struct Lines {
 impl Lines {
     /// The file at `path`, named `name` in errors.
     pub fn file(name: &str, path: PathBuf) -> Result<Lines> {
-        let file = File::open(&path).map_err(|e| PackageError(format!("{name}: {e}")))?;
+        // A named pipe opens once something writes to it, which is waited for
+        // on a thread of its own, so that the wait can end.
+        let pipe = std::fs::metadata(&path).is_ok_and(|m| !m.is_file() && !m.is_dir());
+        if pipe {
+            return Ok(Lines::stream(name, move || Ok(Box::new(File::open(path)?))));
+        }
+        let file = File::open(&path).map_err(|e| PackageError::new(format!("{name}: {e}")))?;
         let from = From::File {
             path,
             file,
@@ -144,7 +150,7 @@ impl Lines {
             file, read, last, ..
         } = &mut self.from
         else {
-            return Err(PackageError(format!(
+            return Err(PackageError::new(format!(
                 "{name}: cannot be read again from a position"
             )));
         };
@@ -156,9 +162,11 @@ impl Lines {
             Some((at.parse::<u64>().ok()?, u32::from_str_radix(tail, 16).ok()?))
         });
         let Some((offset, tail)) = parsed else {
-            return Err(PackageError(format!("{name}: not a position of a file")));
+            return Err(PackageError::new(format!(
+                "{name}: not a position of a file"
+            )));
         };
-        let fail = |e: io::Error| PackageError(format!("{name}: {e}"));
+        let fail = |e: io::Error| PackageError::new(format!("{name}: {e}"));
         let length = file.metadata().map_err(fail)?.len();
         let mut before = vec![0; offset.min(CHECKED as u64) as usize];
         if offset <= length {
@@ -167,7 +175,7 @@ impl Lines {
             file.read_exact(&mut before).map_err(fail)?;
         }
         if offset > length || hash(&before) != tail {
-            return Err(PackageError(format!(
+            return Err(PackageError::new(format!(
                 "{name}: byte {offset} is not where it was: the file was truncated or replaced"
             )));
         }
@@ -245,7 +253,7 @@ impl Lines {
             return Ok(false);
         }
         let name = &self.name;
-        let fail = |e: io::Error| PackageError(format!("{name}: {e}"));
+        let fail = |e: io::Error| PackageError::new(format!("{name}: {e}"));
         let chunk = match &mut self.from {
             From::File {
                 path,
@@ -265,7 +273,7 @@ impl Lines {
                     .map_err(fail)?;
                 let same = file.read_exact(&mut again).is_ok() && again == *last;
                 if !same {
-                    return Err(PackageError(format!(
+                    return Err(PackageError::new(format!(
                         "{name}: the file was truncated and written again"
                     )));
                 }
@@ -330,13 +338,13 @@ fn hash(bytes: &[u8]) -> u32 {
 /// than what was read of it: rotated, replaced or truncated.
 fn check_same(name: &str, path: &PathBuf, file: &File, read: u64) -> Result<()> {
     let Ok(at_path) = std::fs::metadata(path) else {
-        return Err(PackageError(format!("{name}: the file is gone")));
+        return Err(PackageError::new(format!("{name}: the file is gone")));
     };
     let open = file
         .metadata()
-        .map_err(|e| PackageError(format!("{name}: {e}")))?;
+        .map_err(|e| PackageError::new(format!("{name}: {e}")))?;
     if open.len() < read {
-        return Err(PackageError(format!(
+        return Err(PackageError::new(format!(
             "{name}: the file was truncated: {} bytes where {read} were read",
             open.len()
         )));
@@ -345,7 +353,7 @@ fn check_same(name: &str, path: &PathBuf, file: &File, read: u64) -> Result<()> 
     {
         use std::os::unix::fs::MetadataExt;
         if (at_path.dev(), at_path.ino()) != (open.dev(), open.ino()) {
-            return Err(PackageError(format!("{name}: the file was replaced")));
+            return Err(PackageError::new(format!("{name}: the file was replaced")));
         }
     }
     let _ = at_path;

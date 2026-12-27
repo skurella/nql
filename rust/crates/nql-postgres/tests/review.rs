@@ -253,7 +253,7 @@ fn refused(db: &TestDatabase, table: &str, ty: NqlType, rows: Vec<Value>) -> Str
         .and_then(|()| writer.write(rows))
         .and_then(|()| writer.finish());
     writer.abort();
-    written.map_or_else(|e| e.0, |_| "written".to_string())
+    written.map_or_else(|e| e.0.to_string(), |_| "written".to_string())
 }
 
 #[test]

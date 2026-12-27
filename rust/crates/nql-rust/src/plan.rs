@@ -90,7 +90,7 @@ impl std::error::Error for Mismatch {}
 
 impl From<Mismatch> for PackageError {
     fn from(mismatch: Mismatch) -> PackageError {
-        PackageError(mismatch.to_string())
+        PackageError::new(mismatch.to_string())
     }
 }
 

@@ -69,7 +69,10 @@ struct Heard {
     name: String,
     /// The sources of its tables, in the order it was opened for them.
     tables: Vec<usize>,
+    /// Where the log is as far as the view has stepped.
     position: Option<Value>,
+    /// Where it was heard to: the position once a step takes what came.
+    heard: Option<Value>,
     watermark: Option<Timestamp>,
     caught_up: bool,
     ended: bool,
@@ -178,8 +181,14 @@ pub struct Following {
     resumed: bool,
     /// The latest of the commits heard since the last step.
     time: Option<Timestamp>,
-    /// What the logs gave to be kept, by their names, not yet taken.
+    /// What the logs gave to be kept, by their names, not yet taken: of the
+    /// steps made, and of what has been heard since.
     remembered: Vec<(String, Value, Option<Value>)>,
+    unstepped: Vec<(String, Value, Option<Value>)>,
+    /// A log's error, given once the step of what came before it is made.
+    failed: Option<Error>,
+    /// A step of the view failed part way: nothing of the view is to be saved.
+    broken: bool,
     /// Whether what the logs give to be kept is kept.
     keeps: bool,
 }
@@ -466,6 +475,7 @@ impl Prepared {
             heard.push(Heard {
                 name,
                 tables,
+                heard: position.clone(),
                 position,
                 watermark: None,
                 caught_up: false,
@@ -500,6 +510,9 @@ impl Prepared {
             resumed: resume.is_some(),
             time: None,
             remembered: Vec::new(),
+            unstepped: Vec::new(),
+            failed: None,
+            broken: false,
             keeps: reader_keeps,
         })
     }
@@ -547,10 +560,21 @@ impl Following {
         }
     }
 
+    /// The row of the result with the error that is given, where it is one's.
+    pub fn error_row(&self) -> Option<String> {
+        self.view.view().error_row()
+    }
+
     /// Asks for the rows that come, where the result's rows only come: they
     /// are then given as `rows` and in no change, where that costs less.
     pub fn give_rows(&mut self) {
         self.view.give_rows();
+    }
+
+    /// Whether a step failed part way, so that what the view holds is of no
+    /// position.
+    pub(super) fn is_broken(&self) -> bool {
+        self.broken
     }
 
     /// The last positions given are kept: the logs may forget up to them.
@@ -565,13 +589,21 @@ impl Following {
 
     /// Takes what the logs have, waiting up to `wait` for something, and makes
     /// one step of it. Until every log has given the rows there are, nothing is
-    /// given but that it has not caught up. An error ends the following.
+    /// given but that it has not caught up. An error ends the following; what
+    /// was taken before a log's error is made a step first.
     pub fn next(&mut self, wait: Duration) -> Result<Moved, Error> {
+        if let Some(error) = &self.failed {
+            return Err(error.clone());
+        }
         let until = Instant::now() + wait;
         let mut changes = Vec::new();
         let (mut taken, mut rows) = (0, 0);
         while taken < STEP && rows < ROWS {
             if self.run.is_cancelled() {
+                // What was taken is a step, and the next call says so.
+                if taken > 0 {
+                    break;
+                }
                 return Err(Error::from(PackageError::cancelled()));
             }
             // Waits only while there is nothing to make a step of.
@@ -587,11 +619,21 @@ impl Following {
             };
             match next {
                 Ok((log, commit)) => {
+                    let (commit, watermark, remembered) = match commit {
+                        Ok(read) => read,
+                        Err(error) => {
+                            let error = Error::from(error);
+                            self.failed = Some(error.clone());
+                            match taken {
+                                0 => return Err(error),
+                                _ => break,
+                            }
+                        }
+                    };
                     taken += 1;
-                    let (commit, watermark, remembered) = commit?;
                     let name = &self.logs[log].name;
                     let remembered = remembered.into_iter().filter(|_| self.keeps);
-                    self.remembered
+                    self.unstepped
                         .extend(remembered.map(|(key, value)| (name.clone(), key, value)));
                     rows += commit.changes.iter().map(|(_, c)| count(c)).sum::<usize>();
                     self.logs[log].watermark = watermark.or(self.logs[log].watermark);
@@ -619,7 +661,23 @@ impl Following {
                 }
             }
         }
-        self.step(changes, taken > 0)
+        let mut moved = self.step(changes, taken > 0)?;
+        // Not all there was: the error is still to be given.
+        moved.caught_up &= self.failed.is_none();
+        Ok(moved)
+    }
+
+    /// One step of the view; with it the logs are as far as they were heard.
+    fn step_view(&mut self, changes: Vec<(SourceId, SourceChange)>) -> Result<StepResult, Error> {
+        let passed = self.passed();
+        let stepped = self.view.step(changes, passed);
+        self.broken |= stepped.is_err();
+        let stepped = stepped?;
+        for log in &mut self.logs {
+            log.position.clone_from(&log.heard);
+        }
+        self.remembered.append(&mut self.unstepped);
+        Ok(stepped)
     }
 
     /// Takes one commit: into the first values, or into the step's changes.
@@ -643,7 +701,7 @@ impl Following {
         log.ended = commit.ended;
         log.started |= commit.ended || (commit.caught_up && commit.position.is_some());
         if commit.position.is_some() {
-            log.position = commit.position;
+            log.heard = commit.position;
         }
         Ok(())
     }
@@ -700,7 +758,7 @@ impl Following {
             all.append(&mut changes);
             let stepped = match all.is_empty() {
                 true => None,
-                false => Some(self.view.step(all, self.passed())?),
+                false => Some(self.step_view(all)?),
             };
             let error = stepped.and_then(|stepped| stepped.error);
             if !self.logs.iter().all(|log| log.started) || error.is_some() {
@@ -743,7 +801,7 @@ impl Following {
                 ..Moved::default()
             });
         }
-        let stepped = self.view.step(changes, self.passed())?;
+        let stepped = self.step_view(changes)?;
         let left_out = match &mut self.view {
             Engine::Current(..) => Vec::new(),
             Engine::Final(closing) => closing.take_errors(),

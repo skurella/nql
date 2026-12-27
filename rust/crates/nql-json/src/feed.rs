@@ -41,6 +41,10 @@ pub(crate) fn feed(input: &Input, row: &NqlType, fit: Fit) -> Option<Feed> {
 }
 
 fn is_gzip(path: &std::path::Path) -> bool {
+    // Looking into a pipe would wait for it, and take what it gives.
+    if !std::fs::metadata(path).is_ok_and(|m| m.is_file()) {
+        return false;
+    }
     let mut magic = [0; 2];
     let read = File::open(path).and_then(|mut file| file.read_exact(&mut magic));
     read.is_ok() && magic == [0x1f, 0x8b]
@@ -72,7 +76,7 @@ impl Log for LineLog {
                 let input = self.input.clone();
                 Lines::stream(&name, move || match input.read() {
                     Ok(bytes) => Ok(Box::new(bytes)),
-                    Err(error) => Err(io::Error::other(error.0)),
+                    Err(error) => Err(io::Error::other(error.0.to_string())),
                 })
             }
         };

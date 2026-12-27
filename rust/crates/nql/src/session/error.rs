@@ -3,7 +3,7 @@
 use std::fmt;
 
 use crate::error::{ErrorKind as QueryErrorKind, ExecutionError, NqlError};
-use crate::package::PackageError;
+use crate::package::{Cause, PackageError};
 use crate::syntax::error_format::format_snippets;
 use crate::syntax::span::Span;
 
@@ -32,6 +32,8 @@ pub struct Error {
     pub note: Option<Box<str>>,
     /// Another place it is about.
     pub also: Option<Box<Span>>,
+    /// What one who tries again is to know.
+    pub cause: Option<Cause>,
 }
 
 impl Error {
@@ -44,6 +46,7 @@ impl Error {
             names: Box::default(),
             note: None,
             also: None,
+            cause: None,
         }
     }
 
@@ -62,6 +65,7 @@ impl Error {
             names: error.names.into(),
             note: error.note.map(Into::into),
             also: error.also,
+            cause: None,
         }
     }
 
@@ -96,7 +100,10 @@ impl std::error::Error for Error {}
 
 impl From<PackageError> for Error {
     fn from(error: PackageError) -> Error {
-        Error::new(ErrorKind::Package, error.0)
+        let cause = error.cause();
+        let mut found = Error::new(ErrorKind::Package, error.0);
+        found.cause = cause;
+        found
     }
 }
 
@@ -108,4 +115,11 @@ impl From<ExecutionError> for Error {
 
 pub(super) fn session_error(message: impl Into<String>) -> Error {
     Error::new(ErrorKind::Session, message)
+}
+
+/// A refusal to go on from what is saved, which starting over ends.
+pub(super) fn start_over(message: impl Into<String>) -> Error {
+    let mut error = session_error(message);
+    error.cause = Some(Cause::StartOver);
+    error
 }

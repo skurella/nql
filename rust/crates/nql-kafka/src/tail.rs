@@ -8,7 +8,7 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use nql::package::{PackageError, Result, Run};
+use nql::package::{Cause, PackageError, Result, Run};
 use rdkafka::consumer::{BaseConsumer, Consumer};
 use rdkafka::error::KafkaError;
 use rdkafka::message::{Message, OwnedMessage};
@@ -177,7 +177,10 @@ impl Tail {
         match identity::ask(&self.consumer, &self.topic, ANSWER) {
             Answer::Is(id) => {
                 if self.topic_id.is_some() && id != self.topic_id {
-                    return Err(self.cluster.failed(made_again(&self.topic)));
+                    return Err(self
+                        .cluster
+                        .failed(made_again(&self.topic))
+                        .because(Cause::Refused));
                 }
                 self.unsure = false;
                 if self.away {

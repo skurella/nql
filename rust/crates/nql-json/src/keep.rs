@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use nql::change::bytes::{decode, encode};
 use nql::change::{Change, Entry, Held};
 use nql::package::prelude::*;
-use nql::package::Result;
+use nql::package::{Cause, Result};
 use nql::types::element::Kind;
 
 use crate::write::{to_json, Style};
@@ -229,7 +229,8 @@ impl Replica for Lines {
             return Err(PackageError::new(format!(
                 "{}: another writer has changed the file",
                 self.name
-            )));
+            ))
+            .because(Cause::Refused));
         }
         file.write_all(text.as_bytes())
             .map_err(|error| PackageError::new(format!("writing {}: {error}", self.name)))?;

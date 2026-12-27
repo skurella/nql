@@ -23,7 +23,7 @@ impl Mode {
             None | Some("create") => Ok(Mode::Create),
             Some("append") => Ok(Mode::Append),
             Some("replace") => Ok(Mode::Replace),
-            Some(other) => Err(PackageError(format!(
+            Some(other) => Err(PackageError::new(format!(
                 "mode is create, append or replace, not '{other}'"
             ))),
         }
@@ -80,7 +80,7 @@ impl ResultShape {
             } else {
                 format!("column '{column}'")
             };
-            PackageError(format!("{at}: {message}"))
+            PackageError::new(format!("{at}: {message}"))
         };
         let cells = match (&self.element.kind, row) {
             (_, Value::Error(message)) => return Err(failed("*", &message)),

@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::errors::Errors;
+use super::pending::Pending;
 use super::sources::SourceId;
 use super::view::View;
 use crate::change::bytes::{self, decode, encode};
@@ -127,8 +128,12 @@ impl Noted {
 #[derive(Default)]
 pub(super) struct Told {
     errors: Option<Vec<u8>>,
-    pending: Option<Vec<u8>>,
+    pub(super) pending: Pending,
 }
+
+/// The format of what a state holds: raised with any change of what a rule
+/// keeps, or of how it is written. A state of another is refused.
+pub const FORMAT: u64 = 0x6e71_0002;
 
 fn unfit(what: impl std::fmt::Display) -> ExecutionError {
     ExecutionError(format!("the state does not fit the view: {what}"))
@@ -152,6 +157,7 @@ impl View {
                 table.note();
             }
         }
+        self.told.pending.noting = true;
     }
 
     /// The entries that differ since this was last asked, after
@@ -179,16 +185,13 @@ impl View {
         }
 
         let errors = self.errors.to_value().map(|v| encode(|w| w.value(&v)));
-        let pending = self.pending.as_ref().map(|c| encode(|w| w.change(c)));
-        for (name, told, now) in [
-            ("result.errors", &mut self.told.errors, errors),
-            ("result.pending", &mut self.told.pending, pending),
-        ] {
-            if *told != now {
-                out.push(entry(name, &Key::empty(), now.clone()));
-                *told = now;
-            }
+        if self.told.errors != errors {
+            out.push(entry("result.errors", &Key::empty(), errors.clone()));
+            self.told.errors = errors;
         }
+        let pending = self.told.pending.save(self.pending.as_ref());
+        let pending = pending.into_iter();
+        out.extend(pending.map(|(key, value)| entry("result.pending", &key, value)));
         out
     }
 
@@ -238,8 +241,7 @@ impl View {
                 self.errors.load(&found).ok_or_else(bad)?;
                 self.told.errors = Some(value);
             } else if node == "result.pending" {
-                self.pending = Some(decode(&value, bytes::Reader::change).ok_or_else(bad)?);
-                self.told.pending = Some(value);
+                self.told.pending.load(key, &value).ok_or_else(bad)?;
             } else {
                 let table = tables.get(&node).ok_or_else(bad)?;
                 let found = decode(&value, bytes::Reader::value).ok_or_else(bad)?;
@@ -248,6 +250,7 @@ impl View {
         }
 
         drop(tables);
+        self.pending = self.told.pending.loaded();
         for (index, (state, rows)) in self.sources.iter_mut().zip(rows).enumerate() {
             state.value = match wholes.remove(&index) {
                 Some(whole) => whole,

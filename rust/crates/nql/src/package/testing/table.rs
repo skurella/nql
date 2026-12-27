@@ -234,7 +234,7 @@ impl Log for Shared {
         let state = self.state.lock().expect("the tables");
         for wanted in tables {
             if !state.tables.iter().any(|t| t.name == wanted.table) {
-                return Err(PackageError(format!("no table '{}'", wanted.table)));
+                return Err(PackageError::new(format!("no table '{}'", wanted.table)));
             }
         }
         let end = state.forgotten + state.commits.len();

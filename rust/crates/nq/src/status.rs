@@ -45,6 +45,7 @@ pub fn status(args: &Args) -> Result<()> {
         true => Err(Failure {
             code: crate::failure::SOURCE,
             message: String::new(),
+            cause: None,
         }),
         false => Ok(()),
     }

@@ -265,7 +265,7 @@ fn the_writer_refuses_dates_that_sqlite_has_not() {
             .and_then(|()| writer.write(vec![value]))
             .and_then(|()| writer.finish());
         writer.abort();
-        written.map_or_else(|e| e.0, |_| "written".to_string())
+        written.map_or_else(|e| e.0.to_string(), |_| "written".to_string())
     };
     let day = |text: &str| Value::Date(nql::types::time::parse_date(text).unwrap());
     let midnight = |text: &str| {

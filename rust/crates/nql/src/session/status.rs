@@ -99,7 +99,9 @@ impl Prepared {
         let meta = Meta::read(meta).ok_or_else(damaged)?;
         let view = self.view(false)?;
         let query = meta.identity.iter().find(|(name, _)| name == "query");
-        let other_query = query.is_some_and(|(_, query)| *query != self.query);
+        let plan = meta.identity.iter().find(|(name, _)| name == "plan");
+        let renamed = query.is_some_and(|(_, query)| *query != self.query);
+        let other_query = renamed && plan.is_some_and(|(_, plan)| *plan != view.plan_text());
 
         // Each table's entries and bytes.
         let mut sizes: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
@@ -200,7 +202,7 @@ fn sources(view: &View, positions: Option<&Value>) -> Vec<SourceStatus> {
             };
             let behind = position.as_ref().and_then(|from| {
                 let behind = log.behind(&tables, from);
-                behind.unwrap_or_else(|error| Some(error.0))
+                behind.unwrap_or_else(|error| Some(error.0.into()))
             });
             let aside = position.as_ref().and_then(set_aside_up_to);
             let position = position.map(|from| log.shown(&from));

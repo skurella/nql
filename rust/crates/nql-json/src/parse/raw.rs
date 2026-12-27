@@ -25,7 +25,7 @@ pub fn parse(text: &str, name: &str, line: u64) -> Result<Raw, String> {
     let mut parser = Parser::new(text, name, line, &mut keys);
     parser.max_depth = DEPTH;
     let found = parser.raw().and_then(|found| parser.end().map(|()| found));
-    found.map_err(|fail| parser.error(fail).0)
+    found.map_err(|fail| parser.error(fail).0.into())
 }
 
 /// An array or an object whose end is not read yet.

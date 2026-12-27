@@ -22,7 +22,7 @@ use crate::types::{EXTENSION_NAME, JSON_EXTENSION};
 pub fn schema_of(row: &NqlType) -> Result<Schema> {
     check_type(row, "value")?;
     if let Some(column) = unscaled(row, "value") {
-        return Err(PackageError(format!(
+        return Err(PackageError::new(format!(
             "column '{column}': the scale of an unbounded decimal is known only from its values"
         )));
     }
@@ -41,7 +41,7 @@ pub(crate) fn check_type(ty: &NqlType, path: &str) -> Result<()> {
         Kind::List(list) => check_type(&list.item, &format!("{path}[]")),
         Kind::Struct(record) => {
             if record.fields.is_empty() {
-                return Err(PackageError(format!(
+                return Err(PackageError::new(format!(
                     "column '{path}' is a struct without fields, which cannot be written"
                 )));
             }
@@ -122,7 +122,7 @@ impl Choice {
                     self.outside = Some(*t);
                 }
                 if let (Some(finer), Some(outside)) = (self.finer, self.outside) {
-                    return Err(PackageError(format!(
+                    return Err(PackageError::new(format!(
                         "column '{path}': no timestamp column holds both {}, which needs \
                          nanoseconds, and {}, which they do not reach; write it as text: \
                          `{path}::text`",
@@ -141,7 +141,7 @@ impl Choice {
                 self.scale = self.scale.max(d.scale());
                 self.whole = self.whole.max(digits.saturating_sub(d.scale()));
                 if self.whole + self.scale > DIGITS {
-                    return Err(PackageError(format!(
+                    return Err(PackageError::new(format!(
                         "column '{path}': {d} with the other values needs {} digits before the \
                          point and {} after, more than a decimal of 38 holds; write it as \
                          text: `{path}::text`",
@@ -246,7 +246,7 @@ impl Encoder {
         let schema = Arc::new(Schema::new(fields));
         let options = RecordBatchOptions::new().with_row_count(Some(rows.len()));
         RecordBatch::try_new_with_options(schema, arrays, &options)
-            .map_err(|e| PackageError(format!("a value is not of its column's type: {e}")))
+            .map_err(|e| PackageError::new(format!("a value is not of its column's type: {e}")))
     }
 }
 
@@ -289,9 +289,9 @@ fn shown(value: &Value) -> String {
 /// Why `value` cannot be written to the column `path`.
 fn problem(path: &str, value: &Value, wanted: &str) -> PackageError {
     if let Value::Error(message) = value {
-        return PackageError(format!("column '{path}' holds an error: {message}"));
+        return PackageError::new(format!("column '{path}' holds an error: {message}"));
     }
-    PackageError(format!("column '{path}': {} is not {wanted}", shown(value)))
+    PackageError::new(format!("column '{path}': {} is not {wanted}", shown(value)))
 }
 
 /// The values converted, None for null; an error names the first that cannot.
@@ -368,7 +368,7 @@ fn decimals(
             .is_none_or(|limit| coefficient.unsigned_abs() < limit);
         held.then_some(coefficient)
     })?;
-    let failed = |e: arrow_schema::ArrowError| PackageError(format!("column '{path}': {e}"));
+    let failed = |e: arrow_schema::ArrowError| PackageError::new(format!("column '{path}': {e}"));
     Ok(match data_type {
         DataType::Decimal32(..) => Arc::new(
             coefficients
@@ -490,7 +490,7 @@ fn timestamps(
     });
     if let Some(t) = unfit {
         // `timestamp` is written in microseconds or nanoseconds, as needed.
-        return Err(PackageError(format!(
+        return Err(PackageError::new(format!(
             "column '{path}': {} does not fit {}; cast it, e.g. `{path}::timestamp`",
             t.format(zone.is_some()),
             DataType::Timestamp(unit, zone.clone())
@@ -528,7 +528,7 @@ fn dictionary(values: &[&Value], path: &str, words: &[Arc<str>]) -> Result<Array
     )?;
     let words = StringArray::from_iter_values(words.iter().map(|w| &**w));
     let array = DictionaryArray::<Int32Type>::try_new(Int32Array::from(keys), Arc::new(words))
-        .map_err(|e| PackageError(format!("column '{path}': {e}")))?;
+        .map_err(|e| PackageError::new(format!("column '{path}': {e}")))?;
     Ok(Arc::new(array))
 }
 
@@ -584,7 +584,7 @@ fn scalars(
             })?;
             let array =
                 FixedSizeBinaryArray::try_from_sparse_iter_with_size(out.into_iter(), *size)
-                    .map_err(|e| PackageError(format!("column '{path}': {e}")))?;
+                    .map_err(|e| PackageError::new(format!("column '{path}': {e}")))?;
             Arc::new(array)
         }
         D::Date32 => Arc::new(Date32Array::from(convert(
@@ -616,7 +616,7 @@ fn scalars(
             _ => None,
         })?,
         other => {
-            return Err(PackageError(format!(
+            return Err(PackageError::new(format!(
                 "column '{path}': {other} cannot be written"
             )))
         }
@@ -645,7 +645,7 @@ fn build(ty: &NqlType, values: &[&Value], choices: &Choices, path: &str) -> Resu
                 present.push(!matches!(value, Value::Null));
             }
             if i32::try_from(items.len()).is_err() {
-                return Err(PackageError(format!(
+                return Err(PackageError::new(format!(
                     "column '{path}': too many items for one batch"
                 )));
             }
@@ -653,7 +653,7 @@ fn build(ty: &NqlType, values: &[&Value], choices: &Choices, path: &str) -> Resu
             let item = Arc::new(field_of("item", &list.item, &child));
             let offsets = OffsetBuffer::from_lengths(lengths);
             let array = ListArray::try_new(item, offsets, child, nulls(present))
-                .map_err(|e| PackageError(format!("column '{path}': {e}")))?;
+                .map_err(|e| PackageError::new(format!("column '{path}': {e}")))?;
             Ok(Arc::new(array))
         }
         Kind::Struct(record) => {
@@ -686,7 +686,7 @@ fn build(ty: &NqlType, values: &[&Value], choices: &Choices, path: &str) -> Resu
                 arrays.push(array);
             }
             let array = StructArray::try_new(Fields::from(fields), arrays, nulls(present))
-                .map_err(|e| PackageError(format!("column '{path}': {e}")))?;
+                .map_err(|e| PackageError::new(format!("column '{path}': {e}")))?;
             Ok(Arc::new(array))
         }
     }

@@ -144,8 +144,8 @@ impl Replay {
 
         let change = match body {
             Body::Set { value, more } => {
-                let value = decode::held(&self.ty, &value).map_err(|e| fail(e.0))?;
-                let Some(value) = self.join(n, value, more).map_err(|e| fail(e.0))? else {
+                let value = decode::held(&self.ty, &value).map_err(|e| fail(e.0.into()))?;
+                let Some(value) = self.join(n, value, more).map_err(|e| fail(e.0.into()))? else {
                     return Ok(None);
                 };
                 Some(Change::Set(value))
@@ -153,11 +153,11 @@ impl Replay {
             Body::Change(_) | Body::Progress if self.parts.is_some() => {
                 return Err(fail("a value's parts stop before the last".to_string()));
             }
-            Body::Change(raw) => decode::change(&self.ty, &raw).map_err(|e| fail(e.0))?,
+            Body::Change(raw) => decode::change(&self.ty, &raw).map_err(|e| fail(e.0.into()))?,
             Body::Progress => None,
         };
         if let Some(moved) = moved {
-            self.at = merge(&self.at, &moved).map_err(|e| fail(e.0))?;
+            self.at = merge(&self.at, &moved).map_err(|e| fail(e.0.into()))?;
         }
         let before = self.value.clone();
         self.value = match (&change, &before) {

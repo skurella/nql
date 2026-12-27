@@ -76,8 +76,8 @@ fn open(path: &str, options: Options) -> (String, Vec<Value>) {
 
 fn failure(path: &str, options: Options) -> String {
     match json().open(options.with("location", path), &context()) {
-        Err(error) => error.0,
-        Ok(source) => read(&source).expect_err("an error").0,
+        Err(error) => error.0.to_string(),
+        Ok(source) => read(&source).expect_err("an error").0.to_string(),
     }
 }
 
@@ -433,7 +433,7 @@ fn streams_are_read_once_and_documents_again() {
     let source = stream("{\"a\":1}\n{\"a\":2}\n", Options::new()).unwrap();
     assert_eq!(read(&source).unwrap().len(), 2);
     assert_eq!(
-        read(&source).unwrap_err().0,
+        &*read(&source).unwrap_err().0,
         "standard input: can be read only once"
     );
     for options in [
@@ -627,7 +627,7 @@ fn a_failed_write_leaves_nothing() {
     let message = writer
         .write(vec![Value::Int(1), error("boom")])
         .unwrap_err();
-    assert_eq!(message.0, "cannot write an error value: boom");
+    assert_eq!(&*message.0, "cannot write an error value: boom");
     writer.abort();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "old");
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);

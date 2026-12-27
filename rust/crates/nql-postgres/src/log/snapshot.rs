@@ -20,7 +20,7 @@ pub struct Snapshot {
 }
 
 fn failed(error: postgres::Error) -> PackageError {
-    PackageError(message(error)).while_("reading the first rows")
+    PackageError::new(message(error)).while_("reading the first rows")
 }
 
 impl Snapshot {

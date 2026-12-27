@@ -21,7 +21,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use nql::change::{Change, Entry, Held, Key as Id};
 use nql::package::prelude::*;
-use nql::package::Result;
+use nql::package::{Cause, Result};
 use nql::types::syntax::type_syntax;
 use nql::types::time::Timestamp;
 use nql::types::value::Object;
@@ -274,6 +274,7 @@ impl TopicReplica {
                  another partition, and the query needs where its list ends: start the view again \
                  (--rebuild)",
             )
+            .because(Cause::StartOver)
         };
         let Change::List(list) = change else {
             return Err(refused());
