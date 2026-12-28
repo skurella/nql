@@ -15,9 +15,11 @@ status: partial
 | [Field path](field-access.md) | `a.b.c` | navigate nested structs |
 | [Projection](projection.md) | `T.(expr)` | the value of `expr` per element |
 | [Filter](filter.md) | `T[condition]` | chainable |
-| [List literal](lists.md#list-literals) | `[e1, e2, …]` | in the written order; a `[` after an expression is a filter |
+| [Step into one list](steps.md#--puts-the-results-into-one-list) | `T->f`, `T->{ fields }`, `T->(expr)` | the step's value per element, lists joined into one |
+| [List per element](steps.md#--puts-the-results-into-one-list) | `T->[expr]` | the value of `expr` per element, a list kept whole |
+| [List literal](lists.md#list-literals) | `[e1, e2, …]` | in the written order; a `[` after an expression is a filter, and after `->` a step |
 | [Pipe](pipe.md) | `x \| expr` | `it` is the whole of `x` |
-| [Binder](it-and-binders.md) | `T.{t => fields}`, `T.(t => expr)`, `T[t => cond]`, `x \| xs => expr`, `group(T, by: {t => …}, into: {g => …})`; a struct literal takes none | names the element (the pipe's left side, or what a function applies its argument to) instead of `it`; a nested step reaches it as `t` |
+| [Binder](it-and-binders.md) | `T.{t => fields}`, `T.(t => expr)`, `T->[t => expr]`, `T[t => cond]`, `x \| xs => expr`, `group(T, by: {t => …}, into: {g => …})`; a struct literal takes none | names the element (the pipe's left side, or what a function applies its argument to) instead of `it`; a nested step reaches it as `t` |
 | [Type](primitives.md#types-as-values) | `int`, `expr?` | a type name's value is the type; `?` gives the optional type |
 | [Cast](casts.md) | `expr::T`, `expr::?T` | converts the whole value to `T`; `::?` gives null for a failure; a null where `T` has no `?` fails the value |
 | [Null assert](resolving-optional-values.md) | `expr!` | `T?` → `T`; execution error if null |

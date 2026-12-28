@@ -16,7 +16,7 @@ PARSE_ERROR_QUERIES = [
     "1 < 2 = 3",
     "sum(",
     "sum(x,",
-    # Projection requires a leading dot: `students.{name}`.
+    # A projection requires a leading `.` or `->`: `students.{name}`.
     "students{name}",
     "{x: 1}{x}",
     "students[cohort >= 2024]{name}",
@@ -46,6 +46,15 @@ PARSE_ERROR_QUERIES = [
     # A value projection and a pipe imply no name.
     "t.{a.(x)}",
     "t.{a[x].(y)}",
+    "t.{a->b}",
+    "t.{a[x]->y}",
+    "t.{a[x]->[y]}",
+    # After `->` a step is a field, a struct, a parenthesized expression or a list.
+    "x.[a]",
+    "xs->",
+    "xs->1",
+    "xs->-a",
+    "xs->a b",
     "t.{a | it}",
     "t.{a | b}",
     "t.{f(x)[y]}",
@@ -187,6 +196,36 @@ def test_parse_list_literals(ast_matches_snapshot: Callable[[str], bool], source
         "x.{a}.{b}",
         "-x.a.b",
         "x.a[l => l > 1]",
+        # `->` applies a step to each element of the whole path before it, and
+        # a bracket after it filters the whole path too.
+        "xs->a",
+        "xs->a->b",
+        "(xs->a)->b",
+        "xs->(a->b)",
+        "xs->a.b",
+        "xs->a.b.c",
+        "x.a->b",
+        "x.a.b->c",
+        "xs[p]->a[q]->b",
+        "x.a[p]->b[q]",
+        "xs->{a}->(b)",
+        "xs->[a]",
+        "xs->[a, b->c]->d",
+        "xs->[x => a]",
+        "xs->[]",
+        "-xs->a",
+        "xs->a + 1",
+        "xs -> a",
+        "xs\n  ->{a}",
+        # `-` and `>` still lex apart, and `--` starts a comment.
+        "a - b->c",
+        "a->b - 1",
+        "a->b>1",
+        "a--->b",
+        "x::int?->a",
+        "xs->a::int",
+        "xs::list(int)->a",
+        "x::int->a",
     ],
 )
 def test_parse_field_access(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
@@ -441,6 +480,12 @@ def test_parse_field_ref_and_projection(
         "{a!}",
         "{a.{x}!}",
         "{a![x]}",
+        # So does a projection after `->`.
+        "{a->{x}}",
+        "{a->{x}->{y}}",
+        "{(a)->{x}}",
+        "{a[p]->{x}}",
+        "{a.{x}->{y}}",
     ],
 )
 def test_parse_keyless_fields(ast_matches_snapshot: Callable[[str], bool], source: str) -> None:
@@ -502,7 +547,8 @@ def test_parse_binder(ast_matches_snapshot: Callable[[str], bool], source: str) 
     assert ast_matches_snapshot(source)
 
 
-# A binder stands only at the start of `{`, `.(` or `[`, or after a `|`.
+# A binder stands only at the start of `{`, of a `(` or `[` step or of a
+# filter's `[`, or after a `|`.
 @pytest.mark.parametrize(
     "source",
     [
@@ -549,6 +595,8 @@ def test_parse_group_by(ast_matches_snapshot: Callable[[str], bool], source: str
         "f(x,)",
         "count(x,)",
         "f(a: 1, b: 2)",
+        "f(a->b, c->d, by: e->f)",
+        "f(xs->(x => a))",
         "f(x, by: {k})",
         "f(x, y, by: {k}, z: 1,)",
         # A named argument spans its parenthesised value whole.

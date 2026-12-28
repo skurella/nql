@@ -17206,6 +17206,2079 @@ hover
 
 `;
 
+exports[`python/tests/queries.py > flat_path_equivalences 1`] = `
+
+query "(courses->lectures)->title"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = flatten %1 : {week: int, title: text} @ (D,)
+  %3 = field_access %2 "title" : text @ (D,)
+graph root %3
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 1-8  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 1-18  tree struct@(A, B){week: int, title: text}
+  %2 flatten  : {week: int, title: text} @ (D,)  alignments (D)  span 1-18  tree struct@(D){week: int, title: text}
+  %3 field_access "title"  : text @ (D,)  alignments (D)  span 0-26  tree text@(D)
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 producer
+result type text@(D)
+result ["Continuous-Time Signals","Fourier Series","Laplace Transforms","Entropy","Mutual Information","Channel Capacity","CMOS Logic","Layout","Timing"]
+hover
+  0-26 text@(A)
+  1-18 struct@(A){week: int, title: text}
+  1-8 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+
+query "courses->(lectures->title)"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "title" : text @ (A, B)
+  %3 = projection %2 over %0 depth 1 : text @ (A, B)
+  %4 = flatten %3 : text @ (D,)
+graph root %4
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 10-18  tree struct@(A, B){week: int, title: text}
+  %2 field_access "title"  : text @ (A, B)  alignments (A, B)  span 10-25  tree text@(A, B)
+  %3 projection  : text @ (A, B)  alignments (A, B)  span 7-26  tree text@(A, B) other depth=1
+  %4 flatten  : text @ (D,)  alignments (D)  span 7-26  tree text@(D)
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+  %3 -> %4 input
+result type text@(D)
+result ["Continuous-Time Signals","Fourier Series","Laplace Transforms","Entropy","Mutual Information","Channel Capacity","CMOS Logic","Layout","Timing"]
+hover
+  0-26 text@(A)
+  0-7 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  10-25 text@(B, C)
+  10-18 struct@(B, C){week: int, title: text}
+
+query "(degrees->years)->modules->code"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = flatten %1 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)
+  %3 = field_access %2 "modules" : {code: text, credits: int} @ (D, C)
+  %4 = flatten %3 : {code: text, credits: int} @ (E,)
+  %5 = field_access %4 "code" : text @ (E,)
+graph root %5
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 1-8  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 1-15  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %2 flatten  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)  alignments (D)  span 1-15  tree struct@(D){year: int, modules: struct@(C){code: text, credits: int}}
+  %3 field_access "modules"  : {code: text, credits: int} @ (D, C)  alignments (D, C)  span 0-25  tree struct@(D, C){code: text, credits: int}
+  %4 flatten  : {code: text, credits: int} @ (E,)  alignments (E)  span 0-25  tree struct@(E){code: text, credits: int}
+  %5 field_access "code"  : text @ (E,)  alignments (E)  span 0-31  tree text@(E)
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 producer
+  %3 -> %4 input
+  %4 -> %5 producer
+result type text@(E)
+result ["EE101","EE102","EE201","EE103"]
+hover
+  0-31 text@(A)
+  0-25 struct@(A){code: text, credits: int}
+  1-15 struct@(B){year: int, modules: struct@(C){code: text, credits: int}}
+  1-8 struct@(D){name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+
+query "degrees->(years->modules->code)"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = flatten %2 : {code: text, credits: int} @ (A, D)
+  %4 = field_access %3 "code" : text @ (A, D)
+  %5 = projection %4 over %0 depth 1 : text @ (A, D)
+  %6 = flatten %5 : text @ (E,)
+graph root %6
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 10-15  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %2 field_access "modules"  : {code: text, credits: int} @ (A, B, C)  alignments (A, B, C)  span 10-24  tree struct@(A, B, C){code: text, credits: int}
+  %3 flatten  : {code: text, credits: int} @ (A, D)  alignments (A, D)  span 10-24  tree struct@(A, D){code: text, credits: int}
+  %4 field_access "code"  : text @ (A, D)  alignments (A, D)  span 10-30  tree text@(A, D)
+  %5 projection  : text @ (A, D)  alignments (A, D)  span 7-31  tree text@(A, D) other depth=1
+  %6 flatten  : text @ (E,)  alignments (E)  span 7-31  tree text@(E)
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %2 -> %3 input
+  %3 -> %4 producer
+  %4 -> %5 value
+  %0 -> %5 input shape=true
+  %5 -> %6 input
+result type text@(E)
+result ["EE101","EE102","EE201","EE103"]
+hover
+  0-31 text@(A)
+  0-7 struct@(B){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  10-30 text@(B, E)
+  10-24 struct@(B, E){code: text, credits: int}
+  10-15 struct@(B, C){year: int, modules: struct@(D){code: text, credits: int}}
+
+query "courses->lectures"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = flatten %1 : {week: int, title: text} @ (D,)
+graph root %2
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 0-17  tree struct@(A, B){week: int, title: text}
+  %2 flatten  : {week: int, title: text} @ (D,)  alignments (D)  span 0-17  tree struct@(D){week: int, title: text}
+  %0 -> %1 producer
+  %1 -> %2 input
+result type struct@(D){week: int, title: text}
+result [{"week":1,"title":"Continuous-Time Signals"},{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"},{"week":1,"title":"Entropy"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"},{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}]
+hover
+  0-17 struct@(A){week: int, title: text}
+  0-7 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+
+query "flatten(courses->[lectures])"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = list_literal [%1] depth 1 : {week: int, title: text} @ (A, D, E)
+  %3 = projection %2 over %0 depth 1 : {week: int, title: text} @ (A, D, E)
+  %4 = flatten %3 : {week: int, title: text} @ (F, E)
+  %5 = flatten %4 : {week: int, title: text} @ (G,)
+graph root %5
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 8-15  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 18-26  tree struct@(A, B){week: int, title: text}
+  %2 list_literal  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 17-27  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %3 projection  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 15-27  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %4 flatten  : {week: int, title: text} @ (F, E)  alignments (F, E)  span 15-27  tree struct@(F, E){week: int, title: text}
+  %5 flatten  : {week: int, title: text} @ (G,)  alignments (G)  span 0-28  tree struct@(G){week: int, title: text}
+  %0 -> %1 producer
+  %1 -> %2 0
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+  %3 -> %4 input
+  %4 -> %5 input
+result type struct@(G){week: int, title: text}
+result [{"week":1,"title":"Continuous-Time Signals"},{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"},{"week":1,"title":"Entropy"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"},{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}]
+hover
+  0-28 struct@(A){week: int, title: text}
+  8-27 struct@(B, C){week: int, title: text}
+  8-15 struct@(D){title: text, staff_name: text, lectures: struct@(E){week: int, title: text}, labs: struct@(F){week: int, room: text}}
+  17-27 struct@(D, G, C){week: int, title: text}
+  18-26 struct@(D, E){week: int, title: text}
+
+query "courses->[lectures]->(it)"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = list_literal [%1] depth 1 : {week: int, title: text} @ (A, D, E)
+  %3 = projection %2 over %0 depth 1 : {week: int, title: text} @ (A, D, E)
+  %4 = flatten %3 : {week: int, title: text} @ (F, E)
+  %5 = projection %4 over %4 depth 1 : {week: int, title: text} @ (F, E)
+  %6 = flatten %5 : {week: int, title: text} @ (G,)
+graph root %6
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 10-18  tree struct@(A, B){week: int, title: text}
+  %2 list_literal  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 9-19  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %3 projection  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 7-19  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %4 flatten  : {week: int, title: text} @ (F, E)  alignments (F, E)  span 7-19  tree struct@(F, E){week: int, title: text}
+  %5 projection  : {week: int, title: text} @ (F, E)  alignments (F, E)  span 19-25  tree struct@(F, E){week: int, title: text} other depth=1
+  %6 flatten  : {week: int, title: text} @ (G,)  alignments (G)  span 19-25  tree struct@(G){week: int, title: text}
+  %0 -> %1 producer
+  %1 -> %2 0
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+  %3 -> %4 input
+  %4 -> %5 value
+  %4 -> %5 input shape=true
+  %5 -> %6 input
+result type struct@(G){week: int, title: text}
+result [{"week":1,"title":"Continuous-Time Signals"},{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"},{"week":1,"title":"Entropy"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"},{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}]
+hover
+  0-25 struct@(A){week: int, title: text}
+  0-19 struct@(B, C){week: int, title: text}
+  0-7 struct@(D){title: text, staff_name: text, lectures: struct@(E){week: int, title: text}, labs: struct@(F){week: int, room: text}}
+  9-19 struct@(D, G, C){week: int, title: text}
+  10-18 struct@(D, E){week: int, title: text}
+  22-24 struct@(B, C){week: int, title: text}
+
+query "courses->title"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+graph root %1
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "title"  : text @ (A,)  alignments (A)  span 0-14  tree text@(A)
+  %0 -> %1 producer
+result type text@(A)
+result ["Signals and Systems","Information Theory","VLSI Design"]
+hover
+  0-14 text@(A)
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+
+query "courses->(it.title)"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = projection %1 over %0 depth 1 : text @ (A,)
+graph root %2
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "title"  : text @ (A,)  alignments (A)  span 10-18  tree text@(A)
+  %2 projection  : text @ (A,)  alignments (A)  span 7-19  tree text@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 value
+  %0 -> %2 input shape=true
+result type text@(A)
+result ["Signals and Systems","Information Theory","VLSI Design"]
+hover
+  0-19 text@(A)
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  10-18 text@(A)
+  10-12 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+
+query "courses->[lectures]"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = list_literal [%1] depth 1 : {week: int, title: text} @ (A, D, E)
+  %3 = projection %2 over %0 depth 1 : {week: int, title: text} @ (A, D, E)
+  %4 = flatten %3 : {week: int, title: text} @ (F, E)
+graph root %4
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 10-18  tree struct@(A, B){week: int, title: text}
+  %2 list_literal  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 9-19  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %3 projection  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 7-19  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %4 flatten  : {week: int, title: text} @ (F, E)  alignments (F, E)  span 7-19  tree struct@(F, E){week: int, title: text}
+  %0 -> %1 producer
+  %1 -> %2 0
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+  %3 -> %4 input
+result type struct@(F, E){week: int, title: text}
+result [[{"week":1,"title":"Continuous-Time Signals"},{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"}],[{"week":1,"title":"Entropy"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"}],[{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}]]
+hover
+  0-19 struct@(A, B){week: int, title: text}
+  0-7 struct@(C){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  9-19 struct@(C, F, B){week: int, title: text}
+  10-18 struct@(C, D){week: int, title: text}
+
+query "courses->([lectures])"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = list_literal [%1] depth 1 : {week: int, title: text} @ (A, D, E)
+  %3 = projection %2 over %0 depth 1 : {week: int, title: text} @ (A, D, E)
+  %4 = flatten %3 : {week: int, title: text} @ (F, E)
+graph root %4
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 11-19  tree struct@(A, B){week: int, title: text}
+  %2 list_literal  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 10-20  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %3 projection  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 7-21  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %4 flatten  : {week: int, title: text} @ (F, E)  alignments (F, E)  span 7-21  tree struct@(F, E){week: int, title: text}
+  %0 -> %1 producer
+  %1 -> %2 0
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+  %3 -> %4 input
+result type struct@(F, E){week: int, title: text}
+result [[{"week":1,"title":"Continuous-Time Signals"},{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"}],[{"week":1,"title":"Entropy"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"}],[{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}]]
+hover
+  0-21 struct@(A, B){week: int, title: text}
+  0-7 struct@(C){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  10-20 struct@(C, F, B){week: int, title: text}
+  11-19 struct@(C, D){week: int, title: text}
+
+query "courses->{title}"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = struct {title: %1} : {title: text} @ (A,)
+  %3 = projection %2 over %0 depth 1 : {title: text} @ (A,)
+graph root %3
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "title"  : text @ (A,)  alignments (A)  span 10-15  tree text@(A)
+  %2 struct  : {title: text} @ (A,)  alignments (A)  span 9-16  tree struct@(A){title: text}
+  %3 projection  : {title: text} @ (A,)  alignments (A)  span 7-16  tree struct@(A){title: text} other depth=1
+  %0 -> %1 producer
+  %1 -> %2 title
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type struct@(A){title: text}
+result [{"title":"Signals and Systems"},{"title":"Information Theory"},{"title":"VLSI Design"}]
+hover
+  0-16 struct@(A){title: text}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  10-15 text@(A)
+
+query "courses->({title})"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = struct {title: %1} : {title: text} @ (A,)
+  %3 = projection %2 over %0 depth 1 : {title: text} @ (A,)
+graph root %3
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "title"  : text @ (A,)  alignments (A)  span 11-16  tree text@(A)
+  %2 struct  : {title: text} @ (A,)  alignments (A)  span 10-17  tree struct@(A){title: text}
+  %3 projection  : {title: text} @ (A,)  alignments (A)  span 7-18  tree struct@(A){title: text} other depth=1
+  %0 -> %1 producer
+  %1 -> %2 title
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type struct@(A){title: text}
+result [{"title":"Signals and Systems"},{"title":"Information Theory"},{"title":"VLSI Design"}]
+hover
+  0-18 struct@(A){title: text}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  10-17 struct@(A){title: text}
+  11-16 text@(A)
+
+query "courses->lectures[week > 1]"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = flatten %1 : {week: int, title: text} @ (D,)
+  %3 = field_access %2 "week" : int @ (D,)
+  %4 = literal 1 : int
+  %5 = lift %4 to %2 zip_depth 0 depth 1 : int @ (D,)
+  %6 = function > (%3, %5) : bool @ (D,)
+  %7 = filter %2 by %6 : {week: int, title: text} @ (E,)
+graph root %7
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 0-17  tree struct@(A, B){week: int, title: text}
+  %2 flatten  : {week: int, title: text} @ (D,)  alignments (D)  span 0-17  tree struct@(D){week: int, title: text}
+  %3 field_access "week"  : int @ (D,)  alignments (D)  span 18-22  tree int@(D)
+  %4 literal "1"  : int  span 25-26  tree int
+  %5 lift  : int @ (D,)  alignments (D)  zip_depth 0  span 25-26  tree int@(D) other depth=1
+  %6 function ">"  : bool @ (D,)  alignments (D)  span 18-26  tree bool@(D)
+  %7 filter  : {week: int, title: text} @ (E,)  alignments (E)  span 17-27  tree struct@(E){week: int, title: text}
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 producer
+  %4 -> %5 producer
+  %2 -> %5 donor shape=true
+  %3 -> %6 left
+  %5 -> %6 right
+  %2 -> %7 input
+  %6 -> %7 predicate
+result type struct@(E){week: int, title: text}
+result [{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}]
+hover
+  0-27 struct@(A){week: int, title: text}
+  0-17 struct@(B){week: int, title: text}
+  0-7 struct@(C){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  18-26 bool@(B)
+  18-22 int@(B)
+  25-26 int@(B)
+
+query "(courses->lectures)[week > 1]"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = flatten %1 : {week: int, title: text} @ (D,)
+  %3 = field_access %2 "week" : int @ (D,)
+  %4 = literal 1 : int
+  %5 = lift %4 to %2 zip_depth 0 depth 1 : int @ (D,)
+  %6 = function > (%3, %5) : bool @ (D,)
+  %7 = filter %2 by %6 : {week: int, title: text} @ (E,)
+graph root %7
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 1-8  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 1-18  tree struct@(A, B){week: int, title: text}
+  %2 flatten  : {week: int, title: text} @ (D,)  alignments (D)  span 1-18  tree struct@(D){week: int, title: text}
+  %3 field_access "week"  : int @ (D,)  alignments (D)  span 20-24  tree int@(D)
+  %4 literal "1"  : int  span 27-28  tree int
+  %5 lift  : int @ (D,)  alignments (D)  zip_depth 0  span 27-28  tree int@(D) other depth=1
+  %6 function ">"  : bool @ (D,)  alignments (D)  span 20-28  tree bool@(D)
+  %7 filter  : {week: int, title: text} @ (E,)  alignments (E)  span 19-29  tree struct@(E){week: int, title: text}
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 producer
+  %4 -> %5 producer
+  %2 -> %5 donor shape=true
+  %3 -> %6 left
+  %5 -> %6 right
+  %2 -> %7 input
+  %6 -> %7 predicate
+result type struct@(E){week: int, title: text}
+result [{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}]
+hover
+  0-29 struct@(A){week: int, title: text}
+  1-18 struct@(B){week: int, title: text}
+  1-8 struct@(C){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  20-28 bool@(B)
+  20-24 int@(B)
+  27-28 int@(B)
+
+query "courses->(lectures[week > 1])"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 1 : int
+  %4 = lift %3 to %1 zip_depth 0 depth 2 : int @ (A, B)
+  %5 = function > (%2, %4) : bool @ (A, B)
+  %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
+  %7 = projection %6 over %0 depth 1 : {week: int, title: text} @ (A, D)
+  %8 = flatten %7 : {week: int, title: text} @ (E,)
+graph root %8
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 10-18  tree struct@(A, B){week: int, title: text}
+  %2 field_access "week"  : int @ (A, B)  alignments (A, B)  span 19-23  tree int@(A, B)
+  %3 literal "1"  : int  span 26-27  tree int
+  %4 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 26-27  tree int@(A, B) other depth=2
+  %5 function ">"  : bool @ (A, B)  alignments (A, B)  span 19-27  tree bool@(A, B)
+  %6 filter  : {week: int, title: text} @ (A, D)  alignments (A, D)  span 18-28  tree struct@(A, D){week: int, title: text}
+  %7 projection  : {week: int, title: text} @ (A, D)  alignments (A, D)  span 7-29  tree struct@(A, D){week: int, title: text} other depth=1
+  %8 flatten  : {week: int, title: text} @ (E,)  alignments (E)  span 7-29  tree struct@(E){week: int, title: text}
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %3 -> %4 producer
+  %1 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+  %1 -> %6 input
+  %5 -> %6 predicate
+  %6 -> %7 value
+  %0 -> %7 input shape=true
+  %7 -> %8 input
+result type struct@(E){week: int, title: text}
+result [{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}]
+hover
+  0-29 struct@(A){week: int, title: text}
+  0-7 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  10-28 struct@(B, E){week: int, title: text}
+  10-18 struct@(B, C){week: int, title: text}
+  19-27 bool@(B, C)
+  19-23 int@(B, C)
+  26-27 int@(B, C)
+
+`;
+
+exports[`python/tests/queries.py > flat_paths 1`] = `
+
+query "courses->title"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+graph root %1
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "title"  : text @ (A,)  alignments (A)  span 0-14  tree text@(A)
+  %0 -> %1 producer
+result type text@(A)
+result ["Signals and Systems","Information Theory","VLSI Design"]
+hover
+  0-14 text@(A)
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+
+query "courses->(count(lectures))"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = projection %2 over %0 depth 1 : int @ (A,)
+graph root %3
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 16-24  tree struct@(A, B){week: int, title: text}
+  %2 aggregate "count"  : int @ (A,)  alignments (A)  span 10-25  tree int@(A)
+  %3 projection  : int @ (A,)  alignments (A)  span 7-26  tree int@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type int@(A)
+result [3,3,3]
+hover
+  0-26 int@(A)
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  10-25 int@(A)
+  16-24 struct@(A, B){week: int, title: text}
+
+query "courses->{title}"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = struct {title: %1} : {title: text} @ (A,)
+  %3 = projection %2 over %0 depth 1 : {title: text} @ (A,)
+graph root %3
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "title"  : text @ (A,)  alignments (A)  span 10-15  tree text@(A)
+  %2 struct  : {title: text} @ (A,)  alignments (A)  span 9-16  tree struct@(A){title: text}
+  %3 projection  : {title: text} @ (A,)  alignments (A)  span 7-16  tree struct@(A){title: text} other depth=1
+  %0 -> %1 producer
+  %1 -> %2 title
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type struct@(A){title: text}
+result [{"title":"Signals and Systems"},{"title":"Information Theory"},{"title":"VLSI Design"}]
+hover
+  0-16 struct@(A){title: text}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  10-15 text@(A)
+
+query "courses->lectures"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = flatten %1 : {week: int, title: text} @ (D,)
+graph root %2
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 0-17  tree struct@(A, B){week: int, title: text}
+  %2 flatten  : {week: int, title: text} @ (D,)  alignments (D)  span 0-17  tree struct@(D){week: int, title: text}
+  %0 -> %1 producer
+  %1 -> %2 input
+result type struct@(D){week: int, title: text}
+result [{"week":1,"title":"Continuous-Time Signals"},{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"},{"week":1,"title":"Entropy"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"},{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}]
+hover
+  0-17 struct@(A){week: int, title: text}
+  0-7 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+
+query "courses->lectures->title"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = flatten %1 : {week: int, title: text} @ (D,)
+  %3 = field_access %2 "title" : text @ (D,)
+graph root %3
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 0-17  tree struct@(A, B){week: int, title: text}
+  %2 flatten  : {week: int, title: text} @ (D,)  alignments (D)  span 0-17  tree struct@(D){week: int, title: text}
+  %3 field_access "title"  : text @ (D,)  alignments (D)  span 0-24  tree text@(D)
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 producer
+result type text@(D)
+result ["Continuous-Time Signals","Fourier Series","Laplace Transforms","Entropy","Mutual Information","Channel Capacity","CMOS Logic","Layout","Timing"]
+hover
+  0-24 text@(A)
+  0-17 struct@(A){week: int, title: text}
+  0-7 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+
+query "courses->(lectures->title)"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "title" : text @ (A, B)
+  %3 = projection %2 over %0 depth 1 : text @ (A, B)
+  %4 = flatten %3 : text @ (D,)
+graph root %4
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 10-18  tree struct@(A, B){week: int, title: text}
+  %2 field_access "title"  : text @ (A, B)  alignments (A, B)  span 10-25  tree text@(A, B)
+  %3 projection  : text @ (A, B)  alignments (A, B)  span 7-26  tree text@(A, B) other depth=1
+  %4 flatten  : text @ (D,)  alignments (D)  span 7-26  tree text@(D)
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+  %3 -> %4 input
+result type text@(D)
+result ["Continuous-Time Signals","Fourier Series","Laplace Transforms","Entropy","Mutual Information","Channel Capacity","CMOS Logic","Layout","Timing"]
+hover
+  0-26 text@(A)
+  0-7 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  10-25 text@(B, C)
+  10-18 struct@(B, C){week: int, title: text}
+
+query "degrees->years->modules->credits"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = flatten %1 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)
+  %3 = field_access %2 "modules" : {code: text, credits: int} @ (D, C)
+  %4 = flatten %3 : {code: text, credits: int} @ (E,)
+  %5 = field_access %4 "credits" : int @ (E,)
+graph root %5
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 0-14  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %2 flatten  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)  alignments (D)  span 0-14  tree struct@(D){year: int, modules: struct@(C){code: text, credits: int}}
+  %3 field_access "modules"  : {code: text, credits: int} @ (D, C)  alignments (D, C)  span 0-23  tree struct@(D, C){code: text, credits: int}
+  %4 flatten  : {code: text, credits: int} @ (E,)  alignments (E)  span 0-23  tree struct@(E){code: text, credits: int}
+  %5 field_access "credits"  : int @ (E,)  alignments (E)  span 0-32  tree int@(E)
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 producer
+  %3 -> %4 input
+  %4 -> %5 producer
+result type int@(E)
+result [15,30,20,15]
+hover
+  0-32 int@(A)
+  0-23 struct@(A){code: text, credits: int}
+  0-14 struct@(B){year: int, modules: struct@(C){code: text, credits: int}}
+  0-7 struct@(D){name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+
+query "sum(degrees->years->modules->credits)"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = flatten %1 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)
+  %3 = field_access %2 "modules" : {code: text, credits: int} @ (D, C)
+  %4 = flatten %3 : {code: text, credits: int} @ (E,)
+  %5 = field_access %4 "credits" : int @ (E,)
+  %6 = aggregate sum %5 : int
+graph root %6
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 4-11  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 4-18  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %2 flatten  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)  alignments (D)  span 4-18  tree struct@(D){year: int, modules: struct@(C){code: text, credits: int}}
+  %3 field_access "modules"  : {code: text, credits: int} @ (D, C)  alignments (D, C)  span 4-27  tree struct@(D, C){code: text, credits: int}
+  %4 flatten  : {code: text, credits: int} @ (E,)  alignments (E)  span 4-27  tree struct@(E){code: text, credits: int}
+  %5 field_access "credits"  : int @ (E,)  alignments (E)  span 4-36  tree int@(E)
+  %6 aggregate "sum"  : int  span 0-37  tree int
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 producer
+  %3 -> %4 input
+  %4 -> %5 producer
+  %5 -> %6 operand
+result type int
+result 80
+hover
+  0-37 int
+  4-36 int@(A)
+  4-27 struct@(A){code: text, credits: int}
+  4-18 struct@(B){year: int, modules: struct@(C){code: text, credits: int}}
+  4-11 struct@(D){name: text, years: struct@(E){year: int, modules: struct@(C){code: text, credits: int}}}
+
+query "count(courses->lectures)"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = flatten %1 : {week: int, title: text} @ (D,)
+  %3 = aggregate count %2 : int
+graph root %3
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 6-13  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 6-23  tree struct@(A, B){week: int, title: text}
+  %2 flatten  : {week: int, title: text} @ (D,)  alignments (D)  span 6-23  tree struct@(D){week: int, title: text}
+  %3 aggregate "count"  : int  span 0-24  tree int
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 operand
+result type int
+result 9
+hover
+  0-24 int
+  6-23 struct@(A){week: int, title: text}
+  6-13 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+
+query "courses->[lectures]"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = list_literal [%1] depth 1 : {week: int, title: text} @ (A, D, E)
+  %3 = projection %2 over %0 depth 1 : {week: int, title: text} @ (A, D, E)
+  %4 = flatten %3 : {week: int, title: text} @ (F, E)
+graph root %4
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 10-18  tree struct@(A, B){week: int, title: text}
+  %2 list_literal  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 9-19  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %3 projection  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 7-19  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %4 flatten  : {week: int, title: text} @ (F, E)  alignments (F, E)  span 7-19  tree struct@(F, E){week: int, title: text}
+  %0 -> %1 producer
+  %1 -> %2 0
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+  %3 -> %4 input
+result type struct@(F, E){week: int, title: text}
+result [[{"week":1,"title":"Continuous-Time Signals"},{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"}],[{"week":1,"title":"Entropy"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"}],[{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}]]
+hover
+  0-19 struct@(A, B){week: int, title: text}
+  0-7 struct@(C){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  9-19 struct@(C, F, B){week: int, title: text}
+  10-18 struct@(C, D){week: int, title: text}
+
+query "courses->[lectures->title]"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "title" : text @ (A, B)
+  %3 = list_literal [%2] depth 1 : text @ (A, D, E)
+  %4 = projection %3 over %0 depth 1 : text @ (A, D, E)
+  %5 = flatten %4 : text @ (F, E)
+graph root %5
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 10-18  tree struct@(A, B){week: int, title: text}
+  %2 field_access "title"  : text @ (A, B)  alignments (A, B)  span 10-25  tree text@(A, B)
+  %3 list_literal  : text @ (A, D, E)  alignments (A, D, E)  span 9-26  tree text@(A, D, E) other depth=1
+  %4 projection  : text @ (A, D, E)  alignments (A, D, E)  span 7-26  tree text@(A, D, E) other depth=1
+  %5 flatten  : text @ (F, E)  alignments (F, E)  span 7-26  tree text@(F, E)
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %2 -> %3 0
+  %3 -> %4 value
+  %0 -> %4 input shape=true
+  %4 -> %5 input
+result type text@(F, E)
+result [["Continuous-Time Signals","Fourier Series","Laplace Transforms"],["Entropy","Mutual Information","Channel Capacity"],["CMOS Logic","Layout","Timing"]]
+hover
+  0-26 text@(A, B)
+  0-7 struct@(C){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  9-26 text@(C, F, B)
+  10-25 text@(C, D)
+  10-18 struct@(C, D){week: int, title: text}
+
+query "courses->[c => c.title, c.staff_name]"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = field_access %0 "staff_name" : text @ (A,)
+  %3 = list_literal [%1, %2] depth 1 : text @ (A, D)
+  %4 = projection %3 over %0 depth 1 : text @ (A, D)
+  %5 = flatten %4 : text @ (E,)
+graph root %5
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "title"  : text @ (A,)  alignments (A)  span 15-22  tree text@(A)
+  %2 field_access "staff_name"  : text @ (A,)  alignments (A)  span 24-36  tree text@(A)
+  %3 list_literal  : text @ (A, D)  alignments (A, D)  span 9-37  tree text@(A, D) other depth=1
+  %4 projection  : text @ (A, D)  alignments (A, D)  span 7-37  tree text@(A, D) other depth=1
+  %5 flatten  : text @ (E,)  alignments (E)  span 7-37  tree text@(E)
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %1 -> %3 0
+  %2 -> %3 1
+  %3 -> %4 value
+  %0 -> %4 input shape=true
+  %4 -> %5 input
+result type text@(E)
+result ["Signals and Systems","Nyquist","Information Theory","Shannon","VLSI Design","Mead"]
+hover
+  0-37 text@(A)
+  0-7 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  9-37 text@(B, E)
+  10-11 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  15-22 text@(B)
+  15-16 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  24-36 text@(B)
+  24-25 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+
+query "courses->[[lectures]]"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = list_literal [%1] depth 1 : {week: int, title: text} @ (A, D, E)
+  %3 = list_literal [%2] depth 1 : {week: int, title: text} @ (A, F, G, H)
+  %4 = projection %3 over %0 depth 1 : {week: int, title: text} @ (A, F, G, H)
+  %5 = flatten %4 : {week: int, title: text} @ (I, G, H)
+graph root %5
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 11-19  tree struct@(A, B){week: int, title: text}
+  %2 list_literal  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 10-20  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %3 list_literal  : {week: int, title: text} @ (A, F, G, H)  alignments (A, F, G, H)  span 9-21  tree struct@(A, F, G, H){week: int, title: text} other depth=1
+  %4 projection  : {week: int, title: text} @ (A, F, G, H)  alignments (A, F, G, H)  span 7-21  tree struct@(A, F, G, H){week: int, title: text} other depth=1
+  %5 flatten  : {week: int, title: text} @ (I, G, H)  alignments (I, G, H)  span 7-21  tree struct@(I, G, H){week: int, title: text}
+  %0 -> %1 producer
+  %1 -> %2 0
+  %2 -> %3 0
+  %3 -> %4 value
+  %0 -> %4 input shape=true
+  %4 -> %5 input
+result type struct@(I, G, H){week: int, title: text}
+result [[[{"week":1,"title":"Continuous-Time Signals"},{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"}]],[[{"week":1,"title":"Entropy"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"}]],[[{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}]]]
+hover
+  0-21 struct@(A, B, C){week: int, title: text}
+  0-7 struct@(D){title: text, staff_name: text, lectures: struct@(E){week: int, title: text}, labs: struct@(F){week: int, room: text}}
+  9-21 struct@(D, G, B, C){week: int, title: text}
+  10-20 struct@(D, H, I){week: int, title: text}
+  11-19 struct@(D, E){week: int, title: text}
+
+query "count(courses->[lectures])"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = list_literal [%1] depth 1 : {week: int, title: text} @ (A, D, E)
+  %3 = projection %2 over %0 depth 1 : {week: int, title: text} @ (A, D, E)
+  %4 = flatten %3 : {week: int, title: text} @ (F, E)
+  %5 = aggregate count %4 : int
+graph root %5
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 6-13  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 16-24  tree struct@(A, B){week: int, title: text}
+  %2 list_literal  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 15-25  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %3 projection  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 13-25  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %4 flatten  : {week: int, title: text} @ (F, E)  alignments (F, E)  span 13-25  tree struct@(F, E){week: int, title: text}
+  %5 aggregate "count"  : int  span 0-26  tree int
+  %0 -> %1 producer
+  %1 -> %2 0
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+  %3 -> %4 input
+  %4 -> %5 operand
+result type int
+result 3
+hover
+  0-26 int
+  6-25 struct@(A, B){week: int, title: text}
+  6-13 struct@(C){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  15-25 struct@(C, F, B){week: int, title: text}
+  16-24 struct@(C, D){week: int, title: text}
+
+query "degrees->years->[modules->credits]"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = flatten %1 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)
+  %3 = field_access %2 "modules" : {code: text, credits: int} @ (D, C)
+  %4 = field_access %3 "credits" : int @ (D, C)
+  %5 = list_literal [%4] depth 1 : int @ (D, E, F)
+  %6 = projection %5 over %2 depth 1 : int @ (D, E, F)
+  %7 = flatten %6 : int @ (G, F)
+graph root %7
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 0-14  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %2 flatten  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)  alignments (D)  span 0-14  tree struct@(D){year: int, modules: struct@(C){code: text, credits: int}}
+  %3 field_access "modules"  : {code: text, credits: int} @ (D, C)  alignments (D, C)  span 17-24  tree struct@(D, C){code: text, credits: int}
+  %4 field_access "credits"  : int @ (D, C)  alignments (D, C)  span 17-33  tree int@(D, C)
+  %5 list_literal  : int @ (D, E, F)  alignments (D, E, F)  span 16-34  tree int@(D, E, F) other depth=1
+  %6 projection  : int @ (D, E, F)  alignments (D, E, F)  span 14-34  tree int@(D, E, F) other depth=1
+  %7 flatten  : int @ (G, F)  alignments (G, F)  span 14-34  tree int@(G, F)
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 producer
+  %3 -> %4 producer
+  %4 -> %5 0
+  %5 -> %6 value
+  %2 -> %6 input shape=true
+  %6 -> %7 input
+result type int@(G, F)
+result [[15,30],[20],[15],[]]
+hover
+  0-34 int@(A, B)
+  0-14 struct@(C){year: int, modules: struct@(D){code: text, credits: int}}
+  0-7 struct@(E){name: text, years: struct@(F){year: int, modules: struct@(D){code: text, credits: int}}}
+  16-34 int@(C, G, B)
+  17-33 int@(C, D)
+  17-24 struct@(C, D){code: text, credits: int}
+
+query "courses->[lectures]->(count(it))"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = list_literal [%1] depth 1 : {week: int, title: text} @ (A, D, E)
+  %3 = projection %2 over %0 depth 1 : {week: int, title: text} @ (A, D, E)
+  %4 = flatten %3 : {week: int, title: text} @ (F, E)
+  %5 = aggregate count %4 : int @ (F,)
+  %6 = projection %5 over %4 depth 1 : int @ (F,)
+graph root %6
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 10-18  tree struct@(A, B){week: int, title: text}
+  %2 list_literal  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 9-19  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %3 projection  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 7-19  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %4 flatten  : {week: int, title: text} @ (F, E)  alignments (F, E)  span 7-19  tree struct@(F, E){week: int, title: text}
+  %5 aggregate "count"  : int @ (F,)  alignments (F)  span 22-31  tree int@(F)
+  %6 projection  : int @ (F,)  alignments (F)  span 19-32  tree int@(F) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 0
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+  %3 -> %4 input
+  %4 -> %5 operand
+  %5 -> %6 value
+  %4 -> %6 input shape=true
+result type int@(F)
+result [3,3,3]
+hover
+  0-32 int@(A)
+  0-19 struct@(A, B){week: int, title: text}
+  0-7 struct@(C){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  9-19 struct@(C, F, B){week: int, title: text}
+  10-18 struct@(C, D){week: int, title: text}
+  22-31 int@(A)
+  28-30 struct@(A, B){week: int, title: text}
+
+query "courses->[lectures]->(it)"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = list_literal [%1] depth 1 : {week: int, title: text} @ (A, D, E)
+  %3 = projection %2 over %0 depth 1 : {week: int, title: text} @ (A, D, E)
+  %4 = flatten %3 : {week: int, title: text} @ (F, E)
+  %5 = projection %4 over %4 depth 1 : {week: int, title: text} @ (F, E)
+  %6 = flatten %5 : {week: int, title: text} @ (G,)
+graph root %6
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 10-18  tree struct@(A, B){week: int, title: text}
+  %2 list_literal  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 9-19  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %3 projection  : {week: int, title: text} @ (A, D, E)  alignments (A, D, E)  span 7-19  tree struct@(A, D, E){week: int, title: text} other depth=1
+  %4 flatten  : {week: int, title: text} @ (F, E)  alignments (F, E)  span 7-19  tree struct@(F, E){week: int, title: text}
+  %5 projection  : {week: int, title: text} @ (F, E)  alignments (F, E)  span 19-25  tree struct@(F, E){week: int, title: text} other depth=1
+  %6 flatten  : {week: int, title: text} @ (G,)  alignments (G)  span 19-25  tree struct@(G){week: int, title: text}
+  %0 -> %1 producer
+  %1 -> %2 0
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+  %3 -> %4 input
+  %4 -> %5 value
+  %4 -> %5 input shape=true
+  %5 -> %6 input
+result type struct@(G){week: int, title: text}
+result [{"week":1,"title":"Continuous-Time Signals"},{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"},{"week":1,"title":"Entropy"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"},{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}]
+hover
+  0-25 struct@(A){week: int, title: text}
+  0-19 struct@(B, C){week: int, title: text}
+  0-7 struct@(D){title: text, staff_name: text, lectures: struct@(E){week: int, title: text}, labs: struct@(F){week: int, room: text}}
+  9-19 struct@(D, G, C){week: int, title: text}
+  10-18 struct@(D, E){week: int, title: text}
+  22-24 struct@(B, C){week: int, title: text}
+
+query "[[[1], [2, 3]], [[4]]]->(it)"
+plan
+  %0 = literal 1 : int
+  %1 = list_literal [%0] depth 0 : int @ (A,)
+  %2 = literal 2 : int
+  %3 = literal 3 : int
+  %4 = list_literal [%2, %3] depth 0 : int @ (B,)
+  %5 = list_literal [%1, %4] depth 0 : int @ (C, D)
+  %6 = literal 4 : int
+  %7 = list_literal [%6] depth 0 : int @ (E,)
+  %8 = list_literal [%7] depth 0 : int @ (F, G)
+  %9 = list_literal [%5, %8] depth 0 : int @ (H, I, J)
+  %10 = projection %9 over %9 depth 1 : int @ (H, I, J)
+  %11 = flatten %10 : int @ (K, J)
+graph root %11
+  %0 literal "1"  : int  span 3-4  tree int
+  %1 list_literal  : int @ (A,)  alignments (A)  span 2-5  tree int@(A) other depth=0
+  %2 literal "2"  : int  span 8-9  tree int
+  %3 literal "3"  : int  span 11-12  tree int
+  %4 list_literal  : int @ (B,)  alignments (B)  span 7-13  tree int@(B) other depth=0
+  %5 list_literal  : int @ (C, D)  alignments (C, D)  span 1-14  tree int@(C, D) other depth=0
+  %6 literal "4"  : int  span 18-19  tree int
+  %7 list_literal  : int @ (E,)  alignments (E)  span 17-20  tree int@(E) other depth=0
+  %8 list_literal  : int @ (F, G)  alignments (F, G)  span 16-21  tree int@(F, G) other depth=0
+  %9 list_literal  : int @ (H, I, J)  alignments (H, I, J)  span 0-22  tree int@(H, I, J) other depth=0
+  %10 projection  : int @ (H, I, J)  alignments (H, I, J)  span 22-28  tree int@(H, I, J) other depth=1
+  %11 flatten  : int @ (K, J)  alignments (K, J)  span 22-28  tree int@(K, J)
+  %0 -> %1 0
+  %2 -> %4 0
+  %3 -> %4 1
+  %1 -> %5 0
+  %4 -> %5 1
+  %6 -> %7 0
+  %7 -> %8 0
+  %5 -> %9 0
+  %8 -> %9 1
+  %9 -> %10 value
+  %9 -> %10 input shape=true
+  %10 -> %11 input
+result type int@(K, J)
+result [[1],[2,3],[4]]
+hover
+  0-28 int@(A, B)
+  0-22 int@(C, D, B)
+  1-14 int@(E, F)
+  2-5 int@(G)
+  3-4 int
+  7-13 int@(H)
+  8-9 int
+  11-12 int
+  16-21 int@(I, J)
+  17-20 int@(K)
+  18-19 int
+  25-27 int@(C, D, B)
+
+query "[[[1], [2, 3]], [[4]]]->(it)->(it)"
+plan
+  %0 = literal 1 : int
+  %1 = list_literal [%0] depth 0 : int @ (A,)
+  %2 = literal 2 : int
+  %3 = literal 3 : int
+  %4 = list_literal [%2, %3] depth 0 : int @ (B,)
+  %5 = list_literal [%1, %4] depth 0 : int @ (C, D)
+  %6 = literal 4 : int
+  %7 = list_literal [%6] depth 0 : int @ (E,)
+  %8 = list_literal [%7] depth 0 : int @ (F, G)
+  %9 = list_literal [%5, %8] depth 0 : int @ (H, I, J)
+  %10 = projection %9 over %9 depth 1 : int @ (H, I, J)
+  %11 = flatten %10 : int @ (K, J)
+  %12 = projection %11 over %11 depth 1 : int @ (K, J)
+  %13 = flatten %12 : int @ (L,)
+graph root %13
+  %0 literal "1"  : int  span 3-4  tree int
+  %1 list_literal  : int @ (A,)  alignments (A)  span 2-5  tree int@(A) other depth=0
+  %2 literal "2"  : int  span 8-9  tree int
+  %3 literal "3"  : int  span 11-12  tree int
+  %4 list_literal  : int @ (B,)  alignments (B)  span 7-13  tree int@(B) other depth=0
+  %5 list_literal  : int @ (C, D)  alignments (C, D)  span 1-14  tree int@(C, D) other depth=0
+  %6 literal "4"  : int  span 18-19  tree int
+  %7 list_literal  : int @ (E,)  alignments (E)  span 17-20  tree int@(E) other depth=0
+  %8 list_literal  : int @ (F, G)  alignments (F, G)  span 16-21  tree int@(F, G) other depth=0
+  %9 list_literal  : int @ (H, I, J)  alignments (H, I, J)  span 0-22  tree int@(H, I, J) other depth=0
+  %10 projection  : int @ (H, I, J)  alignments (H, I, J)  span 22-28  tree int@(H, I, J) other depth=1
+  %11 flatten  : int @ (K, J)  alignments (K, J)  span 22-28  tree int@(K, J)
+  %12 projection  : int @ (K, J)  alignments (K, J)  span 28-34  tree int@(K, J) other depth=1
+  %13 flatten  : int @ (L,)  alignments (L)  span 28-34  tree int@(L)
+  %0 -> %1 0
+  %2 -> %4 0
+  %3 -> %4 1
+  %1 -> %5 0
+  %4 -> %5 1
+  %6 -> %7 0
+  %7 -> %8 0
+  %5 -> %9 0
+  %8 -> %9 1
+  %9 -> %10 value
+  %9 -> %10 input shape=true
+  %10 -> %11 input
+  %11 -> %12 value
+  %11 -> %12 input shape=true
+  %12 -> %13 input
+result type int@(L)
+result [1,2,3,4]
+hover
+  0-34 int@(A)
+  0-28 int@(B, C)
+  0-22 int@(D, E, C)
+  1-14 int@(F, G)
+  2-5 int@(H)
+  3-4 int
+  7-13 int@(I)
+  8-9 int
+  11-12 int
+  16-21 int@(J, K)
+  17-20 int@(L)
+  18-19 int
+  25-27 int@(D, E, C)
+  31-33 int@(B, C)
+
+query "[[1, 2], [3]]->(it->(it * 2))"
+plan
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+  %3 = literal 3 : int
+  %4 = list_literal [%3] depth 0 : int @ (B,)
+  %5 = list_literal [%2, %4] depth 0 : int @ (C, D)
+  %6 = literal 2 : int
+  %7 = lift %6 to %5 zip_depth 0 depth 2 : int @ (C, D)
+  %8 = function * (%5, %7) : int @ (C, D)
+  %9 = projection %8 over %5 depth 2 : int @ (C, D)
+  %10 = projection %9 over %5 depth 1 : int @ (C, D)
+  %11 = flatten %10 : int @ (E,)
+graph root %11
+  %0 literal "1"  : int  span 2-3  tree int
+  %1 literal "2"  : int  span 5-6  tree int
+  %2 list_literal  : int @ (A,)  alignments (A)  span 1-7  tree int@(A) other depth=0
+  %3 literal "3"  : int  span 10-11  tree int
+  %4 list_literal  : int @ (B,)  alignments (B)  span 9-12  tree int@(B) other depth=0
+  %5 list_literal  : int @ (C, D)  alignments (C, D)  span 0-13  tree int@(C, D) other depth=0
+  %6 literal "2"  : int  span 26-27  tree int
+  %7 lift  : int @ (C, D)  alignments (C, D)  zip_depth 0  span 26-27  tree int@(C, D) other depth=2
+  %8 function "*"  : int @ (C, D)  alignments (C, D)  span 21-27  tree int@(C, D)
+  %9 projection  : int @ (C, D)  alignments (C, D)  span 18-28  tree int@(C, D) other depth=2
+  %10 projection  : int @ (C, D)  alignments (C, D)  span 13-29  tree int@(C, D) other depth=1
+  %11 flatten  : int @ (E,)  alignments (E)  span 13-29  tree int@(E)
+  %0 -> %2 0
+  %1 -> %2 1
+  %3 -> %4 0
+  %2 -> %5 0
+  %4 -> %5 1
+  %6 -> %7 producer
+  %5 -> %7 donor shape=true
+  %5 -> %8 left
+  %7 -> %8 right
+  %8 -> %9 value
+  %5 -> %9 input shape=true
+  %9 -> %10 value
+  %5 -> %10 input shape=true
+  %10 -> %11 input
+result type int@(E)
+result [2,4,6]
+hover
+  0-29 int@(A)
+  0-13 int@(B, C)
+  1-7 int@(D)
+  2-3 int
+  5-6 int
+  9-12 int@(E)
+  10-11 int
+  16-28 int@(B, C)
+  16-18 int@(B, C)
+  21-27 int@(B, C)
+  21-23 int@(B, C)
+  26-27 int@(B, C)
+
+query "[[1, 2], [3]]->[it->(it * 2)]"
+plan
+  %0 = literal 1 : int
+  %1 = literal 2 : int
+  %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+  %3 = literal 3 : int
+  %4 = list_literal [%3] depth 0 : int @ (B,)
+  %5 = list_literal [%2, %4] depth 0 : int @ (C, D)
+  %6 = literal 2 : int
+  %7 = lift %6 to %5 zip_depth 0 depth 2 : int @ (C, D)
+  %8 = function * (%5, %7) : int @ (C, D)
+  %9 = projection %8 over %5 depth 2 : int @ (C, D)
+  %10 = list_literal [%9] depth 1 : int @ (C, E, F)
+  %11 = projection %10 over %5 depth 1 : int @ (C, E, F)
+  %12 = flatten %11 : int @ (G, F)
+graph root %12
+  %0 literal "1"  : int  span 2-3  tree int
+  %1 literal "2"  : int  span 5-6  tree int
+  %2 list_literal  : int @ (A,)  alignments (A)  span 1-7  tree int@(A) other depth=0
+  %3 literal "3"  : int  span 10-11  tree int
+  %4 list_literal  : int @ (B,)  alignments (B)  span 9-12  tree int@(B) other depth=0
+  %5 list_literal  : int @ (C, D)  alignments (C, D)  span 0-13  tree int@(C, D) other depth=0
+  %6 literal "2"  : int  span 26-27  tree int
+  %7 lift  : int @ (C, D)  alignments (C, D)  zip_depth 0  span 26-27  tree int@(C, D) other depth=2
+  %8 function "*"  : int @ (C, D)  alignments (C, D)  span 21-27  tree int@(C, D)
+  %9 projection  : int @ (C, D)  alignments (C, D)  span 18-28  tree int@(C, D) other depth=2
+  %10 list_literal  : int @ (C, E, F)  alignments (C, E, F)  span 15-29  tree int@(C, E, F) other depth=1
+  %11 projection  : int @ (C, E, F)  alignments (C, E, F)  span 13-29  tree int@(C, E, F) other depth=1
+  %12 flatten  : int @ (G, F)  alignments (G, F)  span 13-29  tree int@(G, F)
+  %0 -> %2 0
+  %1 -> %2 1
+  %3 -> %4 0
+  %2 -> %5 0
+  %4 -> %5 1
+  %6 -> %7 producer
+  %5 -> %7 donor shape=true
+  %5 -> %8 left
+  %7 -> %8 right
+  %8 -> %9 value
+  %5 -> %9 input shape=true
+  %9 -> %10 0
+  %10 -> %11 value
+  %5 -> %11 input shape=true
+  %11 -> %12 input
+result type int@(G, F)
+result [[2,4],[6]]
+hover
+  0-29 int@(A, B)
+  0-13 int@(C, D)
+  1-7 int@(E)
+  2-3 int
+  5-6 int
+  9-12 int@(F)
+  10-11 int
+  15-29 int@(C, G, B)
+  16-28 int@(C, D)
+  16-18 int@(C, D)
+  21-27 int@(C, D)
+  21-23 int@(C, D)
+  26-27 int@(C, D)
+
+query "[{a: 1, b: [10, 20]}, {a: 2, b: [30]}]->(r => b->{a: r.a, b: it})"
+plan
+  %0 = literal 1 : int
+  %1 = literal 10 : int
+  %2 = literal 20 : int
+  %3 = list_literal [%1, %2] depth 0 : int @ (A,)
+  %4 = struct {a: %0, b: %3} : {a: int, b: int @ (A,)}
+  %5 = literal 2 : int
+  %6 = literal 30 : int
+  %7 = list_literal [%6] depth 0 : int @ (B,)
+  %8 = struct {a: %5, b: %7} : {a: int, b: int @ (B,)}
+  %9 = list_literal [%4, %8] depth 0 : {a: int, b: int @ (D,)} @ (C,)
+  %10 = field_access %9 "b" : int @ (C, D)
+  %11 = lift %9 to %10 zip_depth 1 depth 2 : {a: int, b: int @ (D,)} @ (C, D)
+  %12 = field_access %11 "a" : int @ (C, D)
+  %13 = struct {a: %12, b: %10} : {a: int, b: int} @ (C, D)
+  %14 = projection %13 over %10 depth 2 : {a: int, b: int} @ (C, D)
+  %15 = projection %14 over %9 depth 1 : {a: int, b: int} @ (C, D)
+  %16 = flatten %15 : {a: int, b: int} @ (E,)
+graph root %16
+  %0 literal "1"  : int  span 5-6  tree int
+  %1 literal "10"  : int  span 12-14  tree int
+  %2 literal "20"  : int  span 16-18  tree int
+  %3 list_literal  : int @ (A,)  alignments (A)  span 11-19  tree int@(A) other depth=0
+  %4 struct  : {a: int, b: int @ (A,)}  span 1-20  tree struct{a: int, b: int@(A)}
+  %5 literal "2"  : int  span 26-27  tree int
+  %6 literal "30"  : int  span 33-35  tree int
+  %7 list_literal  : int @ (B,)  alignments (B)  span 32-36  tree int@(B) other depth=0
+  %8 struct  : {a: int, b: int @ (B,)}  span 22-37  tree struct{a: int, b: int@(B)}
+  %9 list_literal  : {a: int, b: int @ (D,)} @ (C,)  alignments (C)  span 0-38  tree struct@(C){a: int, b: int@(D)} other depth=0
+  %10 field_access "b"  : int @ (C, D)  alignments (C, D)  span 46-47  tree int@(C, D)
+  %11 lift  : {a: int, b: int @ (D,)} @ (C, D)  alignments (C, D)  zip_depth 1  span 53-54  tree struct@(C, D){a: int, b: int@(D)} other depth=2
+  %12 field_access "a"  : int @ (C, D)  alignments (C, D)  span 53-56  tree int@(C, D)
+  %13 struct  : {a: int, b: int} @ (C, D)  alignments (C, D)  span 49-64  tree struct@(C, D){a: int, b: int}
+  %14 projection  : {a: int, b: int} @ (C, D)  alignments (C, D)  span 47-64  tree struct@(C, D){a: int, b: int} other depth=2
+  %15 projection  : {a: int, b: int} @ (C, D)  alignments (C, D)  span 38-65  tree struct@(C, D){a: int, b: int} other depth=1
+  %16 flatten  : {a: int, b: int} @ (E,)  alignments (E)  span 38-65  tree struct@(E){a: int, b: int}
+  %1 -> %3 0
+  %2 -> %3 1
+  %0 -> %4 a
+  %3 -> %4 b
+  %6 -> %7 0
+  %5 -> %8 a
+  %7 -> %8 b
+  %4 -> %9 0
+  %8 -> %9 1
+  %9 -> %10 producer
+  %9 -> %11 producer
+  %10 -> %11 donor shape=true
+  %11 -> %12 producer
+  %12 -> %13 a
+  %10 -> %13 b
+  %13 -> %14 value
+  %10 -> %14 input shape=true
+  %14 -> %15 value
+  %9 -> %15 input shape=true
+  %15 -> %16 input
+result type struct@(E){a: int, b: int}
+result [{"a":1,"b":10},{"a":1,"b":20},{"a":2,"b":30}]
+hover
+  0-65 struct@(A){a: int, b: int}
+  0-38 struct@(B){a: int, b: int@(C)}
+  1-20 struct{a: int, b: int@(D)}
+  2-6 int
+  5-6 int
+  8-19 int@(D)
+  11-19 int@(D)
+  12-14 int
+  16-18 int
+  22-37 struct{a: int, b: int@(E)}
+  23-27 int
+  26-27 int
+  29-36 int@(E)
+  32-36 int@(E)
+  33-35 int
+  41-42 struct@(B){a: int, b: int@(C)}
+  46-64 struct@(B, C){a: int, b: int}
+  46-47 int@(B, C)
+  50-56 int@(B, C)
+  53-56 int@(B, C)
+  53-54 struct@(B, C){a: int, b: int@(C)}
+  58-63 int@(B, C)
+  61-63 int@(B, C)
+
+query "courses->lectures[week > 2]"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = flatten %1 : {week: int, title: text} @ (D,)
+  %3 = field_access %2 "week" : int @ (D,)
+  %4 = literal 2 : int
+  %5 = lift %4 to %2 zip_depth 0 depth 1 : int @ (D,)
+  %6 = function > (%3, %5) : bool @ (D,)
+  %7 = filter %2 by %6 : {week: int, title: text} @ (E,)
+graph root %7
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 0-17  tree struct@(A, B){week: int, title: text}
+  %2 flatten  : {week: int, title: text} @ (D,)  alignments (D)  span 0-17  tree struct@(D){week: int, title: text}
+  %3 field_access "week"  : int @ (D,)  alignments (D)  span 18-22  tree int@(D)
+  %4 literal "2"  : int  span 25-26  tree int
+  %5 lift  : int @ (D,)  alignments (D)  zip_depth 0  span 25-26  tree int@(D) other depth=1
+  %6 function ">"  : bool @ (D,)  alignments (D)  span 18-26  tree bool@(D)
+  %7 filter  : {week: int, title: text} @ (E,)  alignments (E)  span 17-27  tree struct@(E){week: int, title: text}
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 producer
+  %4 -> %5 producer
+  %2 -> %5 donor shape=true
+  %3 -> %6 left
+  %5 -> %6 right
+  %2 -> %7 input
+  %6 -> %7 predicate
+result type struct@(E){week: int, title: text}
+result [{"week":3,"title":"Laplace Transforms"},{"week":3,"title":"Channel Capacity"},{"week":3,"title":"Timing"}]
+hover
+  0-27 struct@(A){week: int, title: text}
+  0-17 struct@(B){week: int, title: text}
+  0-7 struct@(C){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  18-26 bool@(B)
+  18-22 int@(B)
+  25-26 int@(B)
+
+query "courses->(lectures[week > 5])"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = literal 5 : int
+  %4 = lift %3 to %1 zip_depth 0 depth 2 : int @ (A, B)
+  %5 = function > (%2, %4) : bool @ (A, B)
+  %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
+  %7 = projection %6 over %0 depth 1 : {week: int, title: text} @ (A, D)
+  %8 = flatten %7 : {week: int, title: text} @ (E,)
+graph root %8
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 10-18  tree struct@(A, B){week: int, title: text}
+  %2 field_access "week"  : int @ (A, B)  alignments (A, B)  span 19-23  tree int@(A, B)
+  %3 literal "5"  : int  span 26-27  tree int
+  %4 lift  : int @ (A, B)  alignments (A, B)  zip_depth 0  span 26-27  tree int@(A, B) other depth=2
+  %5 function ">"  : bool @ (A, B)  alignments (A, B)  span 19-27  tree bool@(A, B)
+  %6 filter  : {week: int, title: text} @ (A, D)  alignments (A, D)  span 18-28  tree struct@(A, D){week: int, title: text}
+  %7 projection  : {week: int, title: text} @ (A, D)  alignments (A, D)  span 7-29  tree struct@(A, D){week: int, title: text} other depth=1
+  %8 flatten  : {week: int, title: text} @ (E,)  alignments (E)  span 7-29  tree struct@(E){week: int, title: text}
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %3 -> %4 producer
+  %1 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+  %1 -> %6 input
+  %5 -> %6 predicate
+  %6 -> %7 value
+  %0 -> %7 input shape=true
+  %7 -> %8 input
+result type struct@(E){week: int, title: text}
+result []
+hover
+  0-29 struct@(A){week: int, title: text}
+  0-7 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  10-28 struct@(B, E){week: int, title: text}
+  10-18 struct@(B, C){week: int, title: text}
+  19-27 bool@(B, C)
+  19-23 int@(B, C)
+  26-27 int@(B, C)
+
+query "courses[false]->lectures"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = literal False : bool
+  %2 = lift %1 to %0 zip_depth 0 depth 1 : bool @ (A,)
+  %3 = filter %0 by %2 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+  %4 = field_access %3 "lectures" : {week: int, title: text} @ (D, B)
+  %5 = flatten %4 : {week: int, title: text} @ (E,)
+graph root %5
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 literal "false"  : bool  span 8-13  tree bool
+  %2 lift  : bool @ (A,)  alignments (A)  zip_depth 0  span 8-13  tree bool@(A) other depth=1
+  %3 filter  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)  alignments (D)  span 7-14  tree struct@(D){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %4 field_access "lectures"  : {week: int, title: text} @ (D, B)  alignments (D, B)  span 0-24  tree struct@(D, B){week: int, title: text}
+  %5 flatten  : {week: int, title: text} @ (E,)  alignments (E)  span 0-24  tree struct@(E){week: int, title: text}
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 input
+  %2 -> %3 predicate
+  %3 -> %4 producer
+  %4 -> %5 input
+result type struct@(E){week: int, title: text}
+result []
+hover
+  0-24 struct@(A){week: int, title: text}
+  0-14 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  0-7 struct@(E){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  8-13 bool@(E)
+
+query "courses->lectures[week > 1][week < 3]->title"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = flatten %1 : {week: int, title: text} @ (D,)
+  %3 = field_access %2 "week" : int @ (D,)
+  %4 = literal 1 : int
+  %5 = lift %4 to %2 zip_depth 0 depth 1 : int @ (D,)
+  %6 = function > (%3, %5) : bool @ (D,)
+  %7 = filter %2 by %6 : {week: int, title: text} @ (E,)
+  %8 = field_access %7 "week" : int @ (E,)
+  %9 = literal 3 : int
+  %10 = lift %9 to %7 zip_depth 0 depth 1 : int @ (E,)
+  %11 = function < (%8, %10) : bool @ (E,)
+  %12 = filter %7 by %11 : {week: int, title: text} @ (F,)
+  %13 = field_access %12 "title" : text @ (F,)
+graph root %13
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 0-17  tree struct@(A, B){week: int, title: text}
+  %2 flatten  : {week: int, title: text} @ (D,)  alignments (D)  span 0-17  tree struct@(D){week: int, title: text}
+  %3 field_access "week"  : int @ (D,)  alignments (D)  span 18-22  tree int@(D)
+  %4 literal "1"  : int  span 25-26  tree int
+  %5 lift  : int @ (D,)  alignments (D)  zip_depth 0  span 25-26  tree int@(D) other depth=1
+  %6 function ">"  : bool @ (D,)  alignments (D)  span 18-26  tree bool@(D)
+  %7 filter  : {week: int, title: text} @ (E,)  alignments (E)  span 17-27  tree struct@(E){week: int, title: text}
+  %8 field_access "week"  : int @ (E,)  alignments (E)  span 28-32  tree int@(E)
+  %9 literal "3"  : int  span 35-36  tree int
+  %10 lift  : int @ (E,)  alignments (E)  zip_depth 0  span 35-36  tree int@(E) other depth=1
+  %11 function "<"  : bool @ (E,)  alignments (E)  span 28-36  tree bool@(E)
+  %12 filter  : {week: int, title: text} @ (F,)  alignments (F)  span 27-37  tree struct@(F){week: int, title: text}
+  %13 field_access "title"  : text @ (F,)  alignments (F)  span 0-44  tree text@(F)
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 producer
+  %4 -> %5 producer
+  %2 -> %5 donor shape=true
+  %3 -> %6 left
+  %5 -> %6 right
+  %2 -> %7 input
+  %6 -> %7 predicate
+  %7 -> %8 producer
+  %9 -> %10 producer
+  %7 -> %10 donor shape=true
+  %8 -> %11 left
+  %10 -> %11 right
+  %7 -> %12 input
+  %11 -> %12 predicate
+  %12 -> %13 producer
+result type text@(F)
+result ["Fourier Series","Mutual Information","Layout"]
+hover
+  0-44 text@(A)
+  0-37 struct@(A){week: int, title: text}
+  0-27 struct@(B){week: int, title: text}
+  0-17 struct@(C){week: int, title: text}
+  0-7 struct@(D){title: text, staff_name: text, lectures: struct@(E){week: int, title: text}, labs: struct@(F){week: int, room: text}}
+  18-26 bool@(C)
+  18-22 int@(C)
+  25-26 int@(C)
+  28-36 bool@(B)
+  28-32 int@(B)
+  35-36 int@(B)
+
+query "courses->(lectures[week > count(labs)])->title"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = field_access %1 "week" : int @ (A, B)
+  %3 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
+  %4 = lift %3 to %1 zip_depth 1 depth 2 : {week: int, room: text} @ (A, B, C)
+  %5 = aggregate count %4 : int @ (A, B)
+  %6 = function > (%2, %5) : bool @ (A, B)
+  %7 = filter %1 by %6 : {week: int, title: text} @ (A, D)
+  %8 = projection %7 over %0 depth 1 : {week: int, title: text} @ (A, D)
+  %9 = flatten %8 : {week: int, title: text} @ (E,)
+  %10 = field_access %9 "title" : text @ (E,)
+graph root %10
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 10-18  tree struct@(A, B){week: int, title: text}
+  %2 field_access "week"  : int @ (A, B)  alignments (A, B)  span 19-23  tree int@(A, B)
+  %3 field_access "labs"  : {week: int, room: text} @ (A, C)  alignments (A, C)  span 32-36  tree struct@(A, C){week: int, room: text}
+  %4 lift  : {week: int, room: text} @ (A, B, C)  alignments (A, B, C)  zip_depth 1  span 32-36  tree struct@(A, B, C){week: int, room: text} other depth=2
+  %5 aggregate "count"  : int @ (A, B)  alignments (A, B)  span 26-37  tree int@(A, B)
+  %6 function ">"  : bool @ (A, B)  alignments (A, B)  span 19-37  tree bool@(A, B)
+  %7 filter  : {week: int, title: text} @ (A, D)  alignments (A, D)  span 18-38  tree struct@(A, D){week: int, title: text}
+  %8 projection  : {week: int, title: text} @ (A, D)  alignments (A, D)  span 7-39  tree struct@(A, D){week: int, title: text} other depth=1
+  %9 flatten  : {week: int, title: text} @ (E,)  alignments (E)  span 7-39  tree struct@(E){week: int, title: text}
+  %10 field_access "title"  : text @ (E,)  alignments (E)  span 0-46  tree text@(E)
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %0 -> %3 producer
+  %3 -> %4 producer
+  %1 -> %4 donor shape=true
+  %4 -> %5 operand
+  %2 -> %6 left
+  %5 -> %6 right
+  %1 -> %7 input
+  %6 -> %7 predicate
+  %7 -> %8 value
+  %0 -> %8 input shape=true
+  %8 -> %9 input
+  %9 -> %10 producer
+result type text@(E)
+result ["Laplace Transforms","Channel Capacity","Timing"]
+hover
+  0-46 text@(A)
+  0-39 struct@(A){week: int, title: text}
+  0-7 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  10-38 struct@(B, E){week: int, title: text}
+  10-18 struct@(B, C){week: int, title: text}
+  19-37 bool@(B, C)
+  19-23 int@(B, C)
+  26-37 int@(B, C)
+  32-36 struct@(B, C, D){week: int, room: text}
+
+query "courses->title[count(it) > 0]"
+error annotation at 15-24: "aggregate 'count' operand has nothing to fold beneath the enclosing context"
+  1 | courses->title[count(it) > 0]
+    |                ^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses->(c => lectures->{course: c.title, week})"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = lift %0 to %1 zip_depth 1 depth 2 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
+  %3 = field_access %2 "title" : text @ (A, B)
+  %4 = field_access %1 "week" : int @ (A, B)
+  %5 = struct {course: %3, week: %4} : {course: text, week: int} @ (A, B)
+  %6 = projection %5 over %1 depth 2 : {course: text, week: int} @ (A, B)
+  %7 = projection %6 over %0 depth 1 : {course: text, week: int} @ (A, B)
+  %8 = flatten %7 : {course: text, week: int} @ (D,)
+graph root %8
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 15-23  tree struct@(A, B){week: int, title: text}
+  %2 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)  alignments (A, B)  zip_depth 1  span 34-35  tree struct@(A, B){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}} other depth=2
+  %3 field_access "title"  : text @ (A, B)  alignments (A, B)  span 34-41  tree text@(A, B)
+  %4 field_access "week"  : int @ (A, B)  alignments (A, B)  span 43-47  tree int@(A, B)
+  %5 struct  : {course: text, week: int} @ (A, B)  alignments (A, B)  span 25-48  tree struct@(A, B){course: text, week: int}
+  %6 projection  : {course: text, week: int} @ (A, B)  alignments (A, B)  span 23-48  tree struct@(A, B){course: text, week: int} other depth=2
+  %7 projection  : {course: text, week: int} @ (A, B)  alignments (A, B)  span 7-49  tree struct@(A, B){course: text, week: int} other depth=1
+  %8 flatten  : {course: text, week: int} @ (D,)  alignments (D)  span 7-49  tree struct@(D){course: text, week: int}
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 producer
+  %1 -> %4 producer
+  %3 -> %5 course
+  %4 -> %5 week
+  %5 -> %6 value
+  %1 -> %6 input shape=true
+  %6 -> %7 value
+  %0 -> %7 input shape=true
+  %7 -> %8 input
+result type struct@(D){course: text, week: int}
+result [{"course":"Signals and Systems","week":1},{"course":"Signals and Systems","week":2},{"course":"Signals and Systems","week":3},{"course":"Information Theory","week":1},{"course":"Information Theory","week":2},{"course":"Information Theory","week":3},{"course":"VLSI Design","week":1},{"course":"VLSI Design","week":2},{"course":"VLSI Design","week":3}]
+hover
+  0-49 struct@(A){course: text, week: int}
+  0-7 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  10-11 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  15-48 struct@(B, C){course: text, week: int}
+  15-23 struct@(B, C){week: int, title: text}
+  26-41 text@(B, C)
+  34-41 text@(B, C)
+  34-35 struct@(B, C){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  43-47 int@(B, C)
+
+query "courses->(students)"
+plan
+  %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (B,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : {name: text, cohort: int} @ (B, A)
+  %3 = projection %2 over %1 depth 1 : {name: text, cohort: int} @ (B, A)
+  %4 = flatten %3 : {name: text, cohort: int} @ (E,)
+graph root %4
+  %0 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 10-18  tree struct@(A){name: text, cohort: int}
+  %1 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (B,)  alignments (B)  span 0-7  tree struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  %2 lift  : {name: text, cohort: int} @ (B, A)  alignments (B, A)  zip_depth 0  span 10-18  tree struct@(B, A){name: text, cohort: int} other depth=1
+  %3 projection  : {name: text, cohort: int} @ (B, A)  alignments (B, A)  span 7-19  tree struct@(B, A){name: text, cohort: int} other depth=1
+  %4 flatten  : {name: text, cohort: int} @ (E,)  alignments (E)  span 7-19  tree struct@(E){name: text, cohort: int}
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 value
+  %1 -> %3 input shape=true
+  %3 -> %4 input
+result type struct@(E){name: text, cohort: int}
+result [{"name":"Ada","cohort":2024},{"name":"Grace","cohort":2023},{"name":"Katherine","cohort":2024},{"name":"Ada","cohort":2024},{"name":"Grace","cohort":2023},{"name":"Katherine","cohort":2024},{"name":"Ada","cohort":2024},{"name":"Grace","cohort":2023},{"name":"Katherine","cohort":2024}]
+hover
+  0-19 struct@(A){name: text, cohort: int}
+  0-7 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  10-18 struct@(B, E){name: text, cohort: int}
+
+query "courses->{title, titles: courses->lectures->title}"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %3 = lift %2 to %0 zip_depth 0 depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
+  %4 = field_access %3 "lectures" : {week: int, title: text} @ (A, A, B)
+  %5 = flatten %4 : {week: int, title: text} @ (A, D)
+  %6 = field_access %5 "title" : text @ (A, D)
+  %7 = struct {title: %1, titles: %6} : {title: text, titles: text @ (D,)} @ (A,)
+  %8 = projection %7 over %0 depth 1 : {title: text, titles: text @ (D,)} @ (A,)
+graph root %8
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "title"  : text @ (A,)  alignments (A)  span 10-15  tree text@(A)
+  %2 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 25-32  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %3 lift  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)  alignments (A, A)  zip_depth 0  span 25-32  tree struct@(A, A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}} other depth=1
+  %4 field_access "lectures"  : {week: int, title: text} @ (A, A, B)  alignments (A, A, B)  span 25-42  tree struct@(A, A, B){week: int, title: text}
+  %5 flatten  : {week: int, title: text} @ (A, D)  alignments (A, D)  span 25-42  tree struct@(A, D){week: int, title: text}
+  %6 field_access "title"  : text @ (A, D)  alignments (A, D)  span 25-49  tree text@(A, D)
+  %7 struct  : {title: text, titles: text @ (D,)} @ (A,)  alignments (A)  span 9-50  tree struct@(A){title: text, titles: text@(D)}
+  %8 projection  : {title: text, titles: text @ (D,)} @ (A,)  alignments (A)  span 7-50  tree struct@(A){title: text, titles: text@(D)} other depth=1
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %3 -> %4 producer
+  %4 -> %5 input
+  %5 -> %6 producer
+  %1 -> %7 title
+  %6 -> %7 titles
+  %7 -> %8 value
+  %0 -> %8 input shape=true
+result type struct@(A){title: text, titles: text@(D)}
+result [{"title":"Signals and Systems","titles":["Continuous-Time Signals","Fourier Series","Laplace Transforms","Entropy","Mutual Information","Channel Capacity","CMOS Logic","Layout","Timing"]},{"title":"Information Theory","titles":["Continuous-Time Signals","Fourier Series","Laplace Transforms","Entropy","Mutual Information","Channel Capacity","CMOS Logic","Layout","Timing"]},{"title":"VLSI Design","titles":["Continuous-Time Signals","Fourier Series","Laplace Transforms","Entropy","Mutual Information","Channel Capacity","CMOS Logic","Layout","Timing"]}]
+hover
+  0-50 struct@(A){title: text, titles: text@(B)}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  10-15 text@(A)
+  17-49 text@(A, B)
+  25-49 text@(A, B)
+  25-42 struct@(A, B){week: int, title: text}
+  25-32 struct@(A, A){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+
+query "students->(1)"
+plan
+  %0 = literal 1 : int
+  %1 = scan 'students' : {name: text, cohort: int} @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A,)
+  %3 = projection %2 over %1 depth 1 : int @ (A,)
+graph root %3
+  %0 literal "1"  : int  span 11-12  tree int
+  %1 scan "students"  : {name: text, cohort: int} @ (A,)  alignments (A)  span 0-8  tree struct@(A){name: text, cohort: int}
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 11-12  tree int@(A) other depth=1
+  %3 projection  : int @ (A,)  alignments (A)  span 8-13  tree int@(A) other depth=1
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 value
+  %1 -> %3 input shape=true
+result type int@(A)
+result [1,1,1]
+hover
+  0-13 int@(A)
+  0-8 struct@(A){name: text, cohort: int}
+  11-12 int@(A)
+
+query "degrees->{name, credits: years->modules->credits}"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %3 = field_access %2 "modules" : {code: text, credits: int} @ (A, B, C)
+  %4 = flatten %3 : {code: text, credits: int} @ (A, D)
+  %5 = field_access %4 "credits" : int @ (A, D)
+  %6 = struct {name: %1, credits: %5} : {name: text, credits: int @ (D,)} @ (A,)
+  %7 = projection %6 over %0 depth 1 : {name: text, credits: int @ (D,)} @ (A,)
+graph root %7
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 10-14  tree text@(A)
+  %2 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 25-30  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %3 field_access "modules"  : {code: text, credits: int} @ (A, B, C)  alignments (A, B, C)  span 25-39  tree struct@(A, B, C){code: text, credits: int}
+  %4 flatten  : {code: text, credits: int} @ (A, D)  alignments (A, D)  span 25-39  tree struct@(A, D){code: text, credits: int}
+  %5 field_access "credits"  : int @ (A, D)  alignments (A, D)  span 25-48  tree int@(A, D)
+  %6 struct  : {name: text, credits: int @ (D,)} @ (A,)  alignments (A)  span 9-49  tree struct@(A){name: text, credits: int@(D)}
+  %7 projection  : {name: text, credits: int @ (D,)} @ (A,)  alignments (A)  span 7-49  tree struct@(A){name: text, credits: int@(D)} other depth=1
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %2 -> %3 producer
+  %3 -> %4 input
+  %4 -> %5 producer
+  %1 -> %6 name
+  %5 -> %6 credits
+  %6 -> %7 value
+  %0 -> %7 input shape=true
+result type struct@(A){name: text, credits: int@(D)}
+result [{"name":"MEng Electronic Engineering","credits":[15,30,20]},{"name":"BEng Electrical Engineering","credits":[15]},{"name":"MSc Communications","credits":[]}]
+hover
+  0-49 struct@(A){name: text, credits: int@(B)}
+  0-7 struct@(A){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  10-14 text@(A)
+  16-48 int@(A, B)
+  25-48 int@(A, B)
+  25-39 struct@(A, B){code: text, credits: int}
+  25-30 struct@(A, C){year: int, modules: struct@(D){code: text, credits: int}}
+
+query "degrees->{name, modules: years->[modules->code]}"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %3 = field_access %2 "modules" : {code: text, credits: int} @ (A, B, C)
+  %4 = field_access %3 "code" : text @ (A, B, C)
+  %5 = list_literal [%4] depth 2 : text @ (A, B, D, E)
+  %6 = projection %5 over %2 depth 2 : text @ (A, B, D, E)
+  %7 = flatten %6 : text @ (A, F, E)
+  %8 = struct {name: %1, modules: %7} : {name: text, modules: text @ (F, E)} @ (A,)
+  %9 = projection %8 over %0 depth 1 : {name: text, modules: text @ (F, E)} @ (A,)
+graph root %9
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 10-14  tree text@(A)
+  %2 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 25-30  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %3 field_access "modules"  : {code: text, credits: int} @ (A, B, C)  alignments (A, B, C)  span 33-40  tree struct@(A, B, C){code: text, credits: int}
+  %4 field_access "code"  : text @ (A, B, C)  alignments (A, B, C)  span 33-46  tree text@(A, B, C)
+  %5 list_literal  : text @ (A, B, D, E)  alignments (A, B, D, E)  span 32-47  tree text@(A, B, D, E) other depth=2
+  %6 projection  : text @ (A, B, D, E)  alignments (A, B, D, E)  span 30-47  tree text@(A, B, D, E) other depth=2
+  %7 flatten  : text @ (A, F, E)  alignments (A, F, E)  span 30-47  tree text@(A, F, E)
+  %8 struct  : {name: text, modules: text @ (F, E)} @ (A,)  alignments (A)  span 9-48  tree struct@(A){name: text, modules: text@(F, E)}
+  %9 projection  : {name: text, modules: text @ (F, E)} @ (A,)  alignments (A)  span 7-48  tree struct@(A){name: text, modules: text@(F, E)} other depth=1
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %2 -> %3 producer
+  %3 -> %4 producer
+  %4 -> %5 0
+  %5 -> %6 value
+  %2 -> %6 input shape=true
+  %6 -> %7 input
+  %1 -> %8 name
+  %7 -> %8 modules
+  %8 -> %9 value
+  %0 -> %9 input shape=true
+result type struct@(A){name: text, modules: text@(F, E)}
+result [{"name":"MEng Electronic Engineering","modules":[["EE101","EE102"],["EE201"]]},{"name":"BEng Electrical Engineering","modules":[["EE103"],[]]},{"name":"MSc Communications","modules":[]}]
+hover
+  0-48 struct@(A){name: text, modules: text@(B, C)}
+  0-7 struct@(A){name: text, years: struct@(D){year: int, modules: struct@(E){code: text, credits: int}}}
+  10-14 text@(A)
+  16-47 text@(A, B, C)
+  25-47 text@(A, B, C)
+  25-30 struct@(A, D){year: int, modules: struct@(E){code: text, credits: int}}
+  32-47 text@(A, D, F, C)
+  33-46 text@(A, D, E)
+  33-40 struct@(A, D, E){code: text, credits: int}
+
+query "group(courses->lectures, by: {week}, into: {titles: it->title})"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = flatten %1 : {week: int, title: text} @ (D,)
+  %3 = field_access %2 "week" : int @ (D,)
+  %4 = struct {week: %3} : {week: int} @ (D,)
+  %5 = group %2 by %4 : {key: {week: int}, value: {title: text} @ (F,)} @ (E,)
+  %6 = field_access %5 "key" : {week: int} @ (E,)
+  %7 = field_access %6 "week" : int @ (E,)
+  %8 = field_access %5 "value" : {title: text} @ (E, F)
+  %9 = field_access %8 "title" : text @ (E, F)
+  %10 = struct {titles: %9} : {titles: text @ (F,)} @ (E,)
+  %11 = field_access %10 "titles" : text @ (E, F)
+  %12 = struct {week: %7, titles: %11} : {week: int, titles: text @ (F,)} @ (E,)
+graph root %12
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 6-13  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 6-23  tree struct@(A, B){week: int, title: text}
+  %2 flatten  : {week: int, title: text} @ (D,)  alignments (D)  span 6-23  tree struct@(D){week: int, title: text}
+  %3 field_access "week"  : int @ (D,)  alignments (D)  span 30-34  tree int@(D)
+  %4 struct  : {week: int} @ (D,)  alignments (D)  span 29-35  tree struct@(D){week: int}
+  %5 group  : {key: {week: int}, value: {title: text} @ (F,)} @ (E,)  alignments (E)  span 0-63  tree struct@(E){key: struct{week: int}, value: struct@(F){title: text}}
+  %6 field_access "key"  : {week: int} @ (E,)  alignments (E)  span 0-63  tree struct@(E){week: int}
+  %7 field_access "week"  : int @ (E,)  alignments (E)  span 30-34  tree int@(E)
+  %8 field_access "value"  : {title: text} @ (E, F)  alignments (E, F)  span 52-54  tree struct@(E, F){title: text}
+  %9 field_access "title"  : text @ (E, F)  alignments (E, F)  span 52-61  tree text@(E, F)
+  %10 struct  : {titles: text @ (F,)} @ (E,)  alignments (E)  span 43-62  tree struct@(E){titles: text@(F)}
+  %11 field_access "titles"  : text @ (E, F)  alignments (E, F)  span 44-61  tree text@(E, F)
+  %12 struct  : {week: int, titles: text @ (F,)} @ (E,)  alignments (E)  span 0-63  tree struct@(E){week: int, titles: text@(F)}
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 producer
+  %3 -> %4 week
+  %2 -> %5 input
+  %4 -> %5 key
+  %5 -> %6 producer
+  %6 -> %7 producer
+  %5 -> %8 producer
+  %8 -> %9 producer
+  %9 -> %10 titles
+  %10 -> %11 producer
+  %7 -> %12 week
+  %11 -> %12 titles
+result type struct@(E){week: int, titles: text@(F)}
+result [{"week":1,"titles":["Continuous-Time Signals","Entropy","CMOS Logic"]},{"week":2,"titles":["Fourier Series","Mutual Information","Layout"]},{"week":3,"titles":["Laplace Transforms","Channel Capacity","Timing"]}]
+hover
+  0-63 struct@(A){week: int, titles: text@(B)}
+  6-23 struct@(C){week: int, title: text}
+  6-13 struct@(D){title: text, staff_name: text, lectures: struct@(E){week: int, title: text}, labs: struct@(F){week: int, room: text}}
+  25-35 struct@(C){week: int}
+  29-35 struct@(C){week: int}
+  30-34 int@(C)
+  37-62 struct@(A){titles: text@(B)}
+  43-62 struct@(A){titles: text@(B)}
+  44-61 text@(A, B)
+  52-61 text@(A, B)
+  52-54 struct@(A, B){title: text}
+
+query "group(courses, by: {staff_name})->value->lectures->week"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "staff_name" : text @ (A,)
+  %2 = struct {staff_name: %1} : {staff_name: text} @ (A,)
+  %3 = group %0 by %2 : {key: {staff_name: text}, value: {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %4 = field_access %3 "key" : {staff_name: text} @ (D,)
+  %5 = field_access %4 "staff_name" : text @ (D,)
+  %6 = field_access %3 "value" : {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, E)
+  %7 = struct {staff_name: %5, value: %6} : {staff_name: text, value: {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+  %8 = field_access %7 "value" : {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, E)
+  %9 = flatten %8 : {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (F,)
+  %10 = field_access %9 "lectures" : {week: int, title: text} @ (F, B)
+  %11 = flatten %10 : {week: int, title: text} @ (G,)
+  %12 = field_access %11 "week" : int @ (G,)
+graph root %12
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 6-13  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "staff_name"  : text @ (A,)  alignments (A)  span 20-30  tree text@(A)
+  %2 struct  : {staff_name: text} @ (A,)  alignments (A)  span 19-31  tree struct@(A){staff_name: text}
+  %3 group  : {key: {staff_name: text}, value: {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)  alignments (D)  span 0-32  tree struct@(D){key: struct{staff_name: text}, value: struct@(E){title: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}
+  %4 field_access "key"  : {staff_name: text} @ (D,)  alignments (D)  span 0-32  tree struct@(D){staff_name: text}
+  %5 field_access "staff_name"  : text @ (D,)  alignments (D)  span 20-30  tree text@(D)
+  %6 field_access "value"  : {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, E)  alignments (D, E)  span 0-32  tree struct@(D, E){title: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %7 struct  : {staff_name: text, value: {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)  alignments (D)  span 0-32  tree struct@(D){staff_name: text, value: struct@(E){title: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}}
+  %8 field_access "value"  : {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, E)  alignments (D, E)  span 0-39  tree struct@(D, E){title: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %9 flatten  : {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (F,)  alignments (F)  span 0-39  tree struct@(F){title: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %10 field_access "lectures"  : {week: int, title: text} @ (F, B)  alignments (F, B)  span 0-49  tree struct@(F, B){week: int, title: text}
+  %11 flatten  : {week: int, title: text} @ (G,)  alignments (G)  span 0-49  tree struct@(G){week: int, title: text}
+  %12 field_access "week"  : int @ (G,)  alignments (G)  span 0-55  tree int@(G)
+  %0 -> %1 producer
+  %1 -> %2 staff_name
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+  %4 -> %5 producer
+  %3 -> %6 producer
+  %5 -> %7 staff_name
+  %6 -> %7 value
+  %7 -> %8 producer
+  %8 -> %9 input
+  %9 -> %10 producer
+  %10 -> %11 input
+  %11 -> %12 producer
+result type int@(G)
+result [1,2,3,1,2,3,1,2,3]
+hover
+  0-55 int@(A)
+  0-49 struct@(A){week: int, title: text}
+  0-39 struct@(B){title: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  0-32 struct@(E){staff_name: text, value: struct@(F){title: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}}
+  6-13 struct@(G){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  15-31 struct@(G){staff_name: text}
+  19-31 struct@(G){staff_name: text}
+  20-30 text@(G)
+
+query "courses | it->lectures | it->week"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = flatten %1 : {week: int, title: text} @ (D,)
+  %3 = field_access %2 "week" : int @ (D,)
+graph root %3
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 10-22  tree struct@(A, B){week: int, title: text}
+  %2 flatten  : {week: int, title: text} @ (D,)  alignments (D)  span 10-22  tree struct@(D){week: int, title: text}
+  %3 field_access "week"  : int @ (D,)  alignments (D)  span 25-33  tree int@(D)
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 producer
+result type int@(D)
+result [1,2,3,1,2,3,1,2,3]
+hover
+  0-33 int@(A)
+  0-22 struct@(A){week: int, title: text}
+  0-7 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  10-22 struct@(A){week: int, title: text}
+  10-12 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+  25-33 int@(A)
+  25-27 struct@(A){week: int, title: text}
+
+query "single(courses[title = \\"VLSI Design\\"]).lectures->title"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = literal 'VLSI Design' : text
+  %3 = lift %2 to %0 zip_depth 0 depth 1 : text @ (A,)
+  %4 = function = (%1, %3) : bool @ (A,)
+  %5 = filter %0 by %4 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+  %6 = aggregate single %5 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)}
+  %7 = field_access %6 "lectures" : {week: int, title: text} @ (E,)
+  %8 = field_access %7 "title" : text @ (E,)
+graph root %8
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 7-14  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "title"  : text @ (A,)  alignments (A)  span 15-20  tree text@(A)
+  %2 literal "\\"VLSI Design\\""  : text  span 23-36  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 23-36  tree text@(A) other depth=1
+  %4 function "="  : bool @ (A,)  alignments (A)  span 15-36  tree bool@(A)
+  %5 filter  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)  alignments (D)  span 14-37  tree struct@(D){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %6 aggregate "single"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)}  span 0-38  tree struct{title: text, staff_name: text, lectures: struct@(E){week: int, title: text}, labs: struct@(F){week: int, room: text}}
+  %7 field_access "lectures"  : {week: int, title: text} @ (E,)  alignments (E)  span 0-47  tree struct@(E){week: int, title: text}
+  %8 field_access "title"  : text @ (E,)  alignments (E)  span 0-54  tree text@(E)
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 operand
+  %6 -> %7 producer
+  %7 -> %8 producer
+result type text@(E)
+result ["CMOS Logic","Layout","Timing"]
+hover
+  0-54 text@(A)
+  0-47 struct@(A){week: int, title: text}
+  0-38 struct{title: text, staff_name: text, lectures: struct@(A){week: int, title: text}, labs: struct@(B){week: int, room: text}}
+  7-37 struct@(C){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  7-14 struct@(F){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  15-36 bool@(F)
+  15-20 text@(F)
+  23-36 text@(F)
+
+query "courses->lectures.title"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = flatten %1 : {week: int, title: text} @ (D,)
+  %3 = field_access %2 "title" : text @ (D,)
+graph root %3
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 0-17  tree struct@(A, B){week: int, title: text}
+  %2 flatten  : {week: int, title: text} @ (D,)  alignments (D)  span 0-17  tree struct@(D){week: int, title: text}
+  %3 field_access "title"  : text @ (D,)  alignments (D)  span 0-23  tree text@(D)
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 producer
+result type text@(D)
+result ["Continuous-Time Signals","Fourier Series","Laplace Transforms","Entropy","Mutual Information","Channel Capacity","CMOS Logic","Layout","Timing"]
+hover
+  0-23 text@(A)
+  0-17 struct@(A){week: int, title: text}
+  0-7 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+
+query "courses.lectures->title"
+error annotation at 0-23: "cannot access field on non-struct type"
+  1 | courses.lectures->title
+    | ^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "(courses.lectures)->(count(it))"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = projection %2 over %1 depth 1 : int @ (A,)
+graph root %3
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 1-8  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 1-17  tree struct@(A, B){week: int, title: text}
+  %2 aggregate "count"  : int @ (A,)  alignments (A)  span 21-30  tree int@(A)
+  %3 projection  : int @ (A,)  alignments (A)  span 18-31  tree int@(A) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 operand
+  %2 -> %3 value
+  %1 -> %3 input shape=true
+result type int@(A)
+result [3,3,3]
+hover
+  0-31 int@(A)
+  1-17 struct@(A, B){week: int, title: text}
+  1-8 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  21-30 int@(A)
+  27-29 struct@(A, B){week: int, title: text}
+
+query "degrees.(years->modules)"
+plan
+  %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+  %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+  %3 = flatten %2 : {code: text, credits: int} @ (A, D)
+  %4 = projection %3 over %0 depth 1 : {code: text, credits: int} @ (A, D)
+graph root %4
+  %0 scan "degrees"  : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){name: text, years: struct@(B){year: int, modules: struct@(C){code: text, credits: int}}}
+  %1 field_access "years"  : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)  alignments (A, B)  span 9-14  tree struct@(A, B){year: int, modules: struct@(C){code: text, credits: int}}
+  %2 field_access "modules"  : {code: text, credits: int} @ (A, B, C)  alignments (A, B, C)  span 9-23  tree struct@(A, B, C){code: text, credits: int}
+  %3 flatten  : {code: text, credits: int} @ (A, D)  alignments (A, D)  span 9-23  tree struct@(A, D){code: text, credits: int}
+  %4 projection  : {code: text, credits: int} @ (A, D)  alignments (A, D)  span 7-24  tree struct@(A, D){code: text, credits: int} other depth=1
+  %0 -> %1 producer
+  %1 -> %2 producer
+  %2 -> %3 input
+  %3 -> %4 value
+  %0 -> %4 input shape=true
+result type struct@(A, D){code: text, credits: int}
+result [[{"code":"EE101","credits":15},{"code":"EE102","credits":30},{"code":"EE201","credits":20}],[{"code":"EE103","credits":15}],[]]
+hover
+  0-24 struct@(A, B){code: text, credits: int}
+  0-7 struct@(A){name: text, years: struct@(C){year: int, modules: struct@(D){code: text, credits: int}}}
+  9-23 struct@(A, B){code: text, credits: int}
+  9-14 struct@(A, C){year: int, modules: struct@(D){code: text, credits: int}}
+
+query "[courses]->title"
+error annotation at 0-16: "cannot access field on non-struct type"
+  1 | [courses]->title
+    | ^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "[courses]->(title)"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = list_literal [%0] depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (F,), labs: {week: int, room: text} @ (G,)} @ (D, E)
+  %2 = field_access %1 "title" : text @ (D, E)
+  %3 = projection %2 over %1 depth 1 : text @ (D, E)
+  %4 = flatten %3 : text @ (H,)
+graph root %4
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 1-8  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 list_literal  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (F,), labs: {week: int, room: text} @ (G,)} @ (D, E)  alignments (D, E)  span 0-9  tree struct@(D, E){title: text, staff_name: text, lectures: struct@(F){week: int, title: text}, labs: struct@(G){week: int, room: text}} other depth=0
+  %2 field_access "title"  : text @ (D, E)  alignments (D, E)  span 12-17  tree text@(D, E)
+  %3 projection  : text @ (D, E)  alignments (D, E)  span 9-18  tree text@(D, E) other depth=1
+  %4 flatten  : text @ (H,)  alignments (H)  span 9-18  tree text@(H)
+  %0 -> %1 0
+  %1 -> %2 producer
+  %2 -> %3 value
+  %1 -> %3 input shape=true
+  %3 -> %4 input
+result type text@(H)
+result ["Signals and Systems","Information Theory","VLSI Design"]
+hover
+  0-18 text@(A)
+  0-9 struct@(B, C){title: text, staff_name: text, lectures: struct@(D){week: int, title: text}, labs: struct@(E){week: int, room: text}}
+  1-8 struct@(F){title: text, staff_name: text, lectures: struct@(G){week: int, title: text}, labs: struct@(H){week: int, room: text}}
+  12-17 text@(B, C)
+
+query "term->name"
+error annotation at 0-4: "'->' requires a list, but what it follows is a single value"
+  1 | term->name
+    | ^^^^
+check error: the run's error
+hover (none)
+
+query "courses->title->(it)->x"
+error annotation at 0-23: "cannot access field on non-struct type"
+  1 | courses->title->(it)->x
+    | ^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses->lectures->{week, course: staff_name}"
+error annotation at 34-44: "name 'staff_name' not in scope"
+  1 | courses->lectures->{week, course: staff_name}
+    |                                   ^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses->{title, lectures->{title}}"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "title" : text @ (A,)
+  %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %3 = field_access %2 "title" : text @ (A, B)
+  %4 = struct {title: %3} : {title: text} @ (A, B)
+  %5 = projection %4 over %2 depth 2 : {title: text} @ (A, B)
+  %6 = struct {title: %1, lectures: %5} : {title: text, lectures: {title: text} @ (B,)} @ (A,)
+  %7 = projection %6 over %0 depth 1 : {title: text, lectures: {title: text} @ (B,)} @ (A,)
+graph root %7
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 0-7  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "title"  : text @ (A,)  alignments (A)  span 10-15  tree text@(A)
+  %2 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 17-25  tree struct@(A, B){week: int, title: text}
+  %3 field_access "title"  : text @ (A, B)  alignments (A, B)  span 28-33  tree text@(A, B)
+  %4 struct  : {title: text} @ (A, B)  alignments (A, B)  span 27-34  tree struct@(A, B){title: text}
+  %5 projection  : {title: text} @ (A, B)  alignments (A, B)  span 25-34  tree struct@(A, B){title: text} other depth=2
+  %6 struct  : {title: text, lectures: {title: text} @ (B,)} @ (A,)  alignments (A)  span 9-35  tree struct@(A){title: text, lectures: struct@(B){title: text}}
+  %7 projection  : {title: text, lectures: {title: text} @ (B,)} @ (A,)  alignments (A)  span 7-35  tree struct@(A){title: text, lectures: struct@(B){title: text}} other depth=1
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %2 -> %3 producer
+  %3 -> %4 title
+  %4 -> %5 value
+  %2 -> %5 input shape=true
+  %1 -> %6 title
+  %5 -> %6 lectures
+  %6 -> %7 value
+  %0 -> %7 input shape=true
+result type struct@(A){title: text, lectures: struct@(B){title: text}}
+result [{"title":"Signals and Systems","lectures":[{"title":"Continuous-Time Signals"},{"title":"Fourier Series"},{"title":"Laplace Transforms"}]},{"title":"Information Theory","lectures":[{"title":"Entropy"},{"title":"Mutual Information"},{"title":"Channel Capacity"}]},{"title":"VLSI Design","lectures":[{"title":"CMOS Logic"},{"title":"Layout"},{"title":"Timing"}]}]
+hover
+  0-35 struct@(A){title: text, lectures: struct@(B){title: text}}
+  0-7 struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  10-15 text@(A)
+  17-34 struct@(A, B){title: text}
+  17-25 struct@(A, B){week: int, title: text}
+  28-33 text@(A, B)
+
+query "{lectures: courses->lectures}"
+plan
+  %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+  %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+  %2 = flatten %1 : {week: int, title: text} @ (D,)
+  %3 = struct {lectures: %2} : {lectures: {week: int, title: text} @ (D,)}
+graph root %3
+  %0 scan "courses"  : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)  alignments (A)  span 11-18  tree struct@(A){title: text, staff_name: text, lectures: struct@(B){week: int, title: text}, labs: struct@(C){week: int, room: text}}
+  %1 field_access "lectures"  : {week: int, title: text} @ (A, B)  alignments (A, B)  span 11-28  tree struct@(A, B){week: int, title: text}
+  %2 flatten  : {week: int, title: text} @ (D,)  alignments (D)  span 11-28  tree struct@(D){week: int, title: text}
+  %3 struct  : {lectures: {week: int, title: text} @ (D,)}  span 0-29  tree struct{lectures: struct@(D){week: int, title: text}}
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 lectures
+result type struct{lectures: struct@(D){week: int, title: text}}
+result {"lectures":[{"week":1,"title":"Continuous-Time Signals"},{"week":2,"title":"Fourier Series"},{"week":3,"title":"Laplace Transforms"},{"week":1,"title":"Entropy"},{"week":2,"title":"Mutual Information"},{"week":3,"title":"Channel Capacity"},{"week":1,"title":"CMOS Logic"},{"week":2,"title":"Layout"},{"week":3,"title":"Timing"}]}
+hover
+  0-29 struct{lectures: struct@(A){week: int, title: text}}
+  1-28 struct@(A){week: int, title: text}
+  11-28 struct@(A){week: int, title: text}
+  11-18 struct@(B){title: text, staff_name: text, lectures: struct@(C){week: int, title: text}, labs: struct@(D){week: int, room: text}}
+
+query "group(courses, courses->lectures)"
+error annotation at 0-33: "function 'group' takes 1 positional argument, got 2"
+  1 | group(courses, courses->lectures)
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
+query "courses->[]"
+error annotation at 9-11: "'[]' has no element type"
+  1 | courses->[]
+    |          ^^
+check error: the run's error
+hover (none)
+
+`;
+
 exports[`python/tests/queries.py > flatten 1`] = `
 
 query "flatten(courses.lectures)"
@@ -39965,6 +42038,603 @@ hover
   14-26 bool@(D)
   14-18 text@(D)
   21-26 text@(D)
+
+`;
+
+exports[`python/tests/queries.py > optional_flat_paths 1`] = `
+
+query "rows->f"
+plan
+  %0 = scan 'rows' : {f: int}? @ (A,)
+  %1 = field_access %0 "f" : int? @ (A,)
+graph root %1
+  %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 0-4  tree struct?@(A){f: int}
+  %1 field_access "f"  : int? @ (A,)  alignments (A)  span 0-7  tree int?@(A)
+  %0 -> %1 producer
+result type int?@(A)
+result [5,null,-1]
+hover
+  0-7 int?@(A)
+  0-4 struct?@(A){f: int}
+
+query "rows->(f * 2)"
+plan
+  %0 = scan 'rows' : {f: int}? @ (A,)
+  %1 = cast %0 to struct(f: int) : {f: int} @ (A,)
+  %2 = field_access %1 "f" : int @ (A,)
+  %3 = literal 2 : int
+  %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
+  %5 = function * (%2, %4) : int @ (A,)
+  %6 = projection %5 over %0 depth 1 : int? @ (A,)
+graph root %6
+  %0 scan "rows"  : {f: int}? @ (A,)  alignments (A)  span 0-4  tree struct?@(A){f: int}
+  %1 cast "struct(f: int)"  : {f: int} @ (A,)  alignments (A)  span 4-13  tree struct@(A){f: int} other cast_if=false depth=1
+  %2 field_access "f"  : int @ (A,)  alignments (A)  span 7-8  tree int@(A)
+  %3 literal "2"  : int  span 11-12  tree int
+  %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 11-12  tree int@(A) other depth=1
+  %5 function "*"  : int @ (A,)  alignments (A)  span 7-12  tree int@(A)
+  %6 projection  : int? @ (A,)  alignments (A)  span 4-13  tree int?@(A) other depth=1
+  %0 -> %1 operand
+  %1 -> %2 producer
+  %3 -> %4 producer
+  %0 -> %4 donor shape=true
+  %2 -> %5 left
+  %4 -> %5 right
+  %5 -> %6 value
+  %0 -> %6 input shape=true
+result type int?@(A)
+result [10,null,-2]
+hover
+  0-13 int?@(A)
+  0-4 struct?@(A){f: int}
+  7-12 int@(A)
+  7-8 int@(A)
+  11-12 int@(A)
+
+query "people->age"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "age" : int? @ (A,)
+graph root %1
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "age"  : int? @ (A,)  alignments (A)  span 0-11  tree int?@(A)
+  %0 -> %1 producer
+result type int?@(A)
+result [36,null,20]
+hover
+  0-11 int?@(A)
+  0-6 struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+
+query "transcripts->marks"
+plan
+  %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+  %1 = field_access %0 "marks" : int? @ (A, B?)
+  %2 = flatten %1 : int? @ (C,)
+graph root %2
+  %0 scan "transcripts"  : {marks: int? @ (B,)}? @ (A,)  alignments (A)  span 0-11  tree struct?@(A){marks: int?@(B)}
+  %1 field_access "marks"  : int? @ (A, B?)  alignments (A, B)  span 0-18  tree int?@(A, B?)
+  %2 flatten  : int? @ (C,)  alignments (C)  span 0-18  tree int?@(C)
+  %0 -> %1 producer
+  %1 -> %2 input
+result type int?@(C)
+result [null,8]
+hover
+  0-18 int?@(A)
+  0-11 struct?@(B){marks: int?@(C)}
+
+query "transcripts->(marks)"
+plan
+  %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+  %1 = cast %0 to struct(marks: list(int?)) : {marks: int? @ (B,)} @ (A,)
+  %2 = field_access %1 "marks" : int? @ (A, B)
+  %3 = projection %2 over %0 depth 1 : int? @ (A, B?)
+  %4 = flatten %3 : int? @ (C,)
+graph root %4
+  %0 scan "transcripts"  : {marks: int? @ (B,)}? @ (A,)  alignments (A)  span 0-11  tree struct?@(A){marks: int?@(B)}
+  %1 cast "struct(marks: list(int?))"  : {marks: int? @ (B,)} @ (A,)  alignments (A)  span 11-20  tree struct@(A){marks: int?@(B)} other cast_if=false depth=1
+  %2 field_access "marks"  : int? @ (A, B)  alignments (A, B)  span 14-19  tree int?@(A, B)
+  %3 projection  : int? @ (A, B?)  alignments (A, B)  span 11-20  tree int?@(A, B?) other depth=1
+  %4 flatten  : int? @ (C,)  alignments (C)  span 11-20  tree int?@(C)
+  %0 -> %1 operand
+  %1 -> %2 producer
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+  %3 -> %4 input
+result type int?@(C)
+result [null,8]
+hover
+  0-20 int?@(A)
+  0-11 struct?@(B){marks: int?@(C)}
+  14-19 int?@(B, C)
+
+query "people->scores"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "scores" : int @ (A, B?)
+  %2 = flatten %1 : int @ (C,)
+graph root %2
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "scores"  : int @ (A, B?)  alignments (A, B)  span 0-14  tree int@(A, B?)
+  %2 flatten  : int @ (C,)  alignments (C)  span 0-14  tree int@(C)
+  %0 -> %1 producer
+  %1 -> %2 input
+result type int@(C)
+result [3,4]
+hover
+  0-14 int@(A)
+  0-6 struct@(B){name: text, age: int?, address: struct?{city: text}, scores: int@(C?)}
+
+query "nested->(it)"
+plan
+  %0 = scan 'nested' : int @ (A, B?)
+  %1 = cast %0 to list(int) : int @ (A, B)
+  %2 = projection %1 over %0 depth 1 : int @ (A, B?)
+  %3 = flatten %2 : int @ (C,)
+graph root %3
+  %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 0-6  tree int@(A, B?)
+  %1 cast "list(int)"  : int @ (A, B)  alignments (A, B)  span 6-12  tree int@(A, B) other cast_if=false depth=1
+  %2 projection  : int @ (A, B?)  alignments (A, B)  span 6-12  tree int@(A, B?) other depth=1
+  %3 flatten  : int @ (C,)  alignments (C)  span 6-12  tree int@(C)
+  %0 -> %1 operand
+  %1 -> %2 value
+  %0 -> %2 input shape=true
+  %2 -> %3 input
+result type int@(C)
+result [1,2]
+hover
+  0-12 int@(A)
+  0-6 int@(B, C?)
+  9-11 int@(B, C)
+
+query "deep->(it)"
+plan
+  %0 = scan 'deep' : int @ (A, B, C?)
+  %1 = projection %0 over %0 depth 1 : int @ (A, B, C?)
+  %2 = flatten %1 : int @ (D, C?)
+graph root %2
+  %0 scan "deep"  : int @ (A, B, C?)  alignments (A, B, C)  span 0-4  tree int@(A, B, C?)
+  %1 projection  : int @ (A, B, C?)  alignments (A, B, C)  span 4-10  tree int@(A, B, C?) other depth=1
+  %2 flatten  : int @ (D, C?)  alignments (D, C)  span 4-10  tree int@(D, C?)
+  %0 -> %1 value
+  %0 -> %1 input shape=true
+  %1 -> %2 input
+result type int@(D, C?)
+result [[1],null,null,[2,3]]
+hover
+  0-10 int@(A, B?)
+  0-4 int@(C, D, B?)
+  7-9 int@(C, D, B?)
+
+query "deep->(it)->(it)"
+plan
+  %0 = scan 'deep' : int @ (A, B, C?)
+  %1 = projection %0 over %0 depth 1 : int @ (A, B, C?)
+  %2 = flatten %1 : int @ (D, C?)
+  %3 = cast %2 to list(int) : int @ (D, C)
+  %4 = projection %3 over %2 depth 1 : int @ (D, C?)
+  %5 = flatten %4 : int @ (E,)
+graph root %5
+  %0 scan "deep"  : int @ (A, B, C?)  alignments (A, B, C)  span 0-4  tree int@(A, B, C?)
+  %1 projection  : int @ (A, B, C?)  alignments (A, B, C)  span 4-10  tree int@(A, B, C?) other depth=1
+  %2 flatten  : int @ (D, C?)  alignments (D, C)  span 4-10  tree int@(D, C?)
+  %3 cast "list(int)"  : int @ (D, C)  alignments (D, C)  span 10-16  tree int@(D, C) other cast_if=false depth=1
+  %4 projection  : int @ (D, C?)  alignments (D, C)  span 10-16  tree int@(D, C?) other depth=1
+  %5 flatten  : int @ (E,)  alignments (E)  span 10-16  tree int@(E)
+  %0 -> %1 value
+  %0 -> %1 input shape=true
+  %1 -> %2 input
+  %2 -> %3 operand
+  %3 -> %4 value
+  %2 -> %4 input shape=true
+  %4 -> %5 input
+result type int@(E)
+result [1,2,3]
+hover
+  0-16 int@(A)
+  0-10 int@(B, C?)
+  0-4 int@(D, E, C?)
+  7-9 int@(D, E, C?)
+  13-15 int@(B, C)
+
+query "count(people->scores)"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "scores" : int @ (A, B?)
+  %2 = flatten %1 : int @ (C,)
+  %3 = aggregate count %2 : int
+graph root %3
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 6-12  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "scores"  : int @ (A, B?)  alignments (A, B)  span 6-20  tree int@(A, B?)
+  %2 flatten  : int @ (C,)  alignments (C)  span 6-20  tree int@(C)
+  %3 aggregate "count"  : int  span 0-21  tree int
+  %0 -> %1 producer
+  %1 -> %2 input
+  %2 -> %3 operand
+result type int
+result 2
+hover
+  0-21 int
+  6-20 int@(A)
+  6-12 struct@(B){name: text, age: int?, address: struct?{city: text}, scores: int@(C?)}
+
+query "transcripts->[marks]"
+plan
+  %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+  %1 = cast %0 to struct(marks: list(int?)) : {marks: int? @ (B,)} @ (A,)
+  %2 = field_access %1 "marks" : int? @ (A, B)
+  %3 = list_literal [%2] depth 1 : int? @ (A, C, D)
+  %4 = projection %3 over %0 depth 1 : int? @ (A, C?, D)
+  %5 = flatten %4 : int? @ (E, D)
+graph root %5
+  %0 scan "transcripts"  : {marks: int? @ (B,)}? @ (A,)  alignments (A)  span 0-11  tree struct?@(A){marks: int?@(B)}
+  %1 cast "struct(marks: list(int?))"  : {marks: int? @ (B,)} @ (A,)  alignments (A)  span 11-20  tree struct@(A){marks: int?@(B)} other cast_if=false depth=1
+  %2 field_access "marks"  : int? @ (A, B)  alignments (A, B)  span 14-19  tree int?@(A, B)
+  %3 list_literal  : int? @ (A, C, D)  alignments (A, C, D)  span 13-20  tree int?@(A, C, D) other depth=1
+  %4 projection  : int? @ (A, C?, D)  alignments (A, C, D)  span 11-20  tree int?@(A, C?, D) other depth=1
+  %5 flatten  : int? @ (E, D)  alignments (E, D)  span 11-20  tree int?@(E, D)
+  %0 -> %1 operand
+  %1 -> %2 producer
+  %2 -> %3 0
+  %3 -> %4 value
+  %0 -> %4 input shape=true
+  %4 -> %5 input
+result type int?@(E, D)
+result [[],[null,8]]
+hover
+  0-20 int?@(A, B)
+  0-11 struct?@(C){marks: int?@(D)}
+  13-20 int?@(C, E, B)
+  14-19 int?@(C, D)
+
+query "nested->[it]"
+plan
+  %0 = scan 'nested' : int @ (A, B?)
+  %1 = cast %0 to list(int) : int @ (A, B)
+  %2 = list_literal [%1] depth 1 : int @ (A, C, D)
+  %3 = projection %2 over %0 depth 1 : int @ (A, C?, D)
+  %4 = flatten %3 : int @ (E, D)
+graph root %4
+  %0 scan "nested"  : int @ (A, B?)  alignments (A, B)  span 0-6  tree int@(A, B?)
+  %1 cast "list(int)"  : int @ (A, B)  alignments (A, B)  span 6-12  tree int@(A, B) other cast_if=false depth=1
+  %2 list_literal  : int @ (A, C, D)  alignments (A, C, D)  span 8-12  tree int@(A, C, D) other depth=1
+  %3 projection  : int @ (A, C?, D)  alignments (A, C, D)  span 6-12  tree int@(A, C?, D) other depth=1
+  %4 flatten  : int @ (E, D)  alignments (E, D)  span 6-12  tree int@(E, D)
+  %0 -> %1 operand
+  %1 -> %2 0
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+  %3 -> %4 input
+result type int@(E, D)
+result [[1,2],[]]
+hover
+  0-12 int@(A, B)
+  0-6 int@(C, D?)
+  8-12 int@(C, E, B)
+  9-11 int@(C, D)
+
+query "people->[scores]"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "scores" : int @ (A, B?)
+  %2 = list_literal [%1] depth 1 : int @ (A, C, D?)
+  %3 = projection %2 over %0 depth 1 : int @ (A, C, D?)
+  %4 = flatten %3 : int @ (E, D?)
+graph root %4
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 0-6  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "scores"  : int @ (A, B?)  alignments (A, B)  span 9-15  tree int@(A, B?)
+  %2 list_literal  : int @ (A, C, D?)  alignments (A, C, D)  span 8-16  tree int@(A, C, D?) other depth=1
+  %3 projection  : int @ (A, C, D?)  alignments (A, C, D)  span 6-16  tree int@(A, C, D?) other depth=1
+  %4 flatten  : int @ (E, D?)  alignments (E, D)  span 6-16  tree int@(E, D?)
+  %0 -> %1 producer
+  %1 -> %2 0
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+  %3 -> %4 input
+result type int@(E, D?)
+result [[3,4],null,[]]
+hover
+  0-16 int@(A, B?)
+  0-6 struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(D?)}
+  8-16 int@(C, E, B?)
+  9-15 int@(C, D?)
+
+query "count(people->[scores])"
+plan
+  %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+  %1 = field_access %0 "scores" : int @ (A, B?)
+  %2 = list_literal [%1] depth 1 : int @ (A, C, D?)
+  %3 = projection %2 over %0 depth 1 : int @ (A, C, D?)
+  %4 = flatten %3 : int @ (E, D?)
+  %5 = aggregate count %4 : int
+graph root %5
+  %0 scan "people"  : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)  alignments (A)  span 6-12  tree struct@(A){name: text, age: int?, address: struct?{city: text}, scores: int@(B?)}
+  %1 field_access "scores"  : int @ (A, B?)  alignments (A, B)  span 15-21  tree int@(A, B?)
+  %2 list_literal  : int @ (A, C, D?)  alignments (A, C, D)  span 14-22  tree int@(A, C, D?) other depth=1
+  %3 projection  : int @ (A, C, D?)  alignments (A, C, D)  span 12-22  tree int@(A, C, D?) other depth=1
+  %4 flatten  : int @ (E, D?)  alignments (E, D)  span 12-22  tree int@(E, D?)
+  %5 aggregate "count"  : int  span 0-23  tree int
+  %0 -> %1 producer
+  %1 -> %2 0
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+  %3 -> %4 input
+  %4 -> %5 operand
+result type int
+result 3
+hover
+  0-23 int
+  6-22 int@(A, B?)
+  6-12 struct@(C){name: text, age: int?, address: struct?{city: text}, scores: int@(D?)}
+  14-22 int@(C, E, B?)
+  15-21 int@(C, D?)
+
+query "ys->(it + 1)"
+plan
+  %0 = scan 'ys' : int @ (A?,)
+  %1 = literal 1 : int
+  %2 = lift %1 to %0 zip_depth 0 depth 1 : int @ (A?,)
+  %3 = function + (%0, %2) : int @ (A?,)
+  %4 = projection %3 over %0 depth 1 : int @ (A?,)
+graph root %4
+  %0 scan "ys"  : int @ (A?,)  alignments (A)  span 0-2  tree int@(A?)
+  %1 literal "1"  : int  span 10-11  tree int
+  %2 lift  : int @ (A?,)  alignments (A)  zip_depth 0  span 10-11  tree int@(A?) other depth=1
+  %3 function "+"  : int @ (A?,)  alignments (A)  span 5-11  tree int@(A?)
+  %4 projection  : int @ (A?,)  alignments (A)  span 2-12  tree int@(A?) other depth=1
+  %1 -> %2 producer
+  %0 -> %2 donor shape=true
+  %0 -> %3 left
+  %2 -> %3 right
+  %3 -> %4 value
+  %0 -> %4 input shape=true
+result type int@(A?)
+result null
+hover
+  0-12 int@(A?)
+  0-2 int@(A?)
+  5-11 int@(A?)
+  5-7 int@(A?)
+  10-11 int@(A?)
+
+query "ys->(xs)"
+plan
+  %0 = scan 'xs' : int @ (A,)
+  %1 = scan 'ys' : int @ (B?,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (B?, A)
+  %3 = projection %2 over %1 depth 1 : int @ (B?, A)
+  %4 = flatten %3 : int @ (C?,)
+graph root %4
+  %0 scan "xs"  : int @ (A,)  alignments (A)  span 5-7  tree int@(A)
+  %1 scan "ys"  : int @ (B?,)  alignments (B)  span 0-2  tree int@(B?)
+  %2 lift  : int @ (B?, A)  alignments (B, A)  zip_depth 0  span 5-7  tree int@(B?, A) other depth=1
+  %3 projection  : int @ (B?, A)  alignments (B, A)  span 2-8  tree int@(B?, A) other depth=1
+  %4 flatten  : int @ (C?,)  alignments (C)  span 2-8  tree int@(C?)
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 value
+  %1 -> %3 input shape=true
+  %3 -> %4 input
+result type int@(C?)
+result null
+hover
+  0-8 int@(A?)
+  0-2 int@(B?)
+  5-7 int@(B?, C)
+
+query "zs->(xs)"
+plan
+  %0 = scan 'xs' : int @ (A,)
+  %1 = scan 'zs' : int @ (B?,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (B?, A)
+  %3 = projection %2 over %1 depth 1 : int @ (B?, A)
+  %4 = flatten %3 : int @ (C?,)
+graph root %4
+  %0 scan "xs"  : int @ (A,)  alignments (A)  span 5-7  tree int@(A)
+  %1 scan "zs"  : int @ (B?,)  alignments (B)  span 0-2  tree int@(B?)
+  %2 lift  : int @ (B?, A)  alignments (B, A)  zip_depth 0  span 5-7  tree int@(B?, A) other depth=1
+  %3 projection  : int @ (B?, A)  alignments (B, A)  span 2-8  tree int@(B?, A) other depth=1
+  %4 flatten  : int @ (C?,)  alignments (C)  span 2-8  tree int@(C?)
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %2 -> %3 value
+  %1 -> %3 input shape=true
+  %3 -> %4 input
+result type int@(C?)
+result [1,2,3,1,2,3]
+hover
+  0-8 int@(A?)
+  0-2 int@(B?)
+  5-7 int@(B?, C)
+
+query "s_null.marks->(it)"
+plan
+  %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
+  %1 = field_access %0 "marks" : int @ (A?,)
+  %2 = projection %1 over %1 depth 1 : int @ (A?,)
+graph root %2
+  %0 scan "s_null"  : {g: int?, marks: int @ (A,)}?  span 0-6  tree struct?{g: int?, marks: int@(A)}
+  %1 field_access "marks"  : int @ (A?,)  alignments (A)  span 0-12  tree int@(A?)
+  %2 projection  : int @ (A?,)  alignments (A)  span 12-18  tree int@(A?) other depth=1
+  %0 -> %1 producer
+  %1 -> %2 value
+  %1 -> %2 input shape=true
+result type int@(A?)
+result null
+hover
+  0-18 int@(A?)
+  0-12 int@(A?)
+  0-6 struct?{g: int?, marks: int@(A)}
+  15-17 int@(A?)
+
+query "xs->([1 // (it - 2)])"
+error execution at (none): "division by zero"
+hover
+  0-21 int@(A)
+  0-2 int@(B)
+  5-20 int@(B, C)
+  6-19 int@(B)
+  6-7 int@(B)
+  12-18 int@(B)
+  12-14 int@(B)
+  17-18 int@(B)
+
+query "count(xs->([1 // (it - 2)]))"
+plan
+  %0 = literal 1 : int
+  %1 = scan 'xs' : int @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A,)
+  %3 = literal 2 : int
+  %4 = lift %3 to %1 zip_depth 0 depth 1 : int @ (A,)
+  %5 = function - (%1, %4) : int @ (A,)
+  %6 = function // (%2, %5) : int @ (A,)
+  %7 = list_literal [%6] depth 1 : int @ (A, B)
+  %8 = projection %7 over %1 depth 1 : int @ (A, B)
+  %9 = flatten %8 : int @ (C,)
+  %10 = aggregate count %9 : int
+graph root %10
+  %0 literal "1"  : int  span 12-13  tree int
+  %1 scan "xs"  : int @ (A,)  alignments (A)  span 6-8  tree int@(A)
+  %2 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 12-13  tree int@(A) other depth=1
+  %3 literal "2"  : int  span 23-24  tree int
+  %4 lift  : int @ (A,)  alignments (A)  zip_depth 0  span 23-24  tree int@(A) other depth=1
+  %5 function "-"  : int @ (A,)  alignments (A)  span 18-24  tree int@(A)
+  %6 function "//"  : int @ (A,)  alignments (A)  span 12-25  tree int@(A)
+  %7 list_literal  : int @ (A, B)  alignments (A, B)  span 11-26  tree int@(A, B) other depth=1
+  %8 projection  : int @ (A, B)  alignments (A, B)  span 8-27  tree int@(A, B) other depth=1
+  %9 flatten  : int @ (C,)  alignments (C)  span 8-27  tree int@(C)
+  %10 aggregate "count"  : int  span 0-28  tree int
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %3 -> %4 producer
+  %1 -> %4 donor shape=true
+  %1 -> %5 left
+  %4 -> %5 right
+  %2 -> %6 left
+  %5 -> %6 right
+  %6 -> %7 0
+  %7 -> %8 value
+  %1 -> %8 input shape=true
+  %8 -> %9 input
+  %9 -> %10 operand
+result type int
+result 3
+hover
+  0-28 int
+  6-27 int@(A)
+  6-8 int@(B)
+  11-26 int@(B, C)
+  12-25 int@(B)
+  12-13 int@(B)
+  18-24 int@(B)
+  18-20 int@(B)
+  23-24 int@(B)
+
+query "xs->(xs[1 // (it - 2) > 0])"
+error execution at (none): "division by zero"
+hover
+  0-27 int@(A)
+  0-2 int@(B)
+  5-26 int@(B, C)
+  5-7 int@(B, B)
+  8-25 bool@(B, B)
+  8-21 int@(B, B)
+  8-9 int@(B, B)
+  14-20 int@(B, B)
+  14-16 int@(B, B)
+  19-20 int@(B, B)
+  24-25 int@(B, B)
+
+query "count(xs->[xs[1 // (it - 2) > 0]])"
+plan
+  %0 = scan 'xs' : int @ (A,)
+  %1 = scan 'xs' : int @ (A,)
+  %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A, A)
+  %3 = literal 1 : int
+  %4 = lift %3 to %2 zip_depth 0 depth 2 : int @ (A, A)
+  %5 = literal 2 : int
+  %6 = lift %5 to %2 zip_depth 0 depth 2 : int @ (A, A)
+  %7 = function - (%2, %6) : int @ (A, A)
+  %8 = function // (%4, %7) : int @ (A, A)
+  %9 = literal 0 : int
+  %10 = lift %9 to %2 zip_depth 0 depth 2 : int @ (A, A)
+  %11 = function > (%8, %10) : bool @ (A, A)
+  %12 = filter %2 by %11 : int @ (A, B)
+  %13 = list_literal [%12] depth 1 : int @ (A, C, D)
+  %14 = projection %13 over %1 depth 1 : int @ (A, C, D)
+  %15 = flatten %14 : int @ (E, D)
+  %16 = aggregate count %15 : int
+graph root %16
+  %0 scan "xs"  : int @ (A,)  alignments (A)  span 11-13  tree int@(A)
+  %1 scan "xs"  : int @ (A,)  alignments (A)  span 6-8  tree int@(A)
+  %2 lift  : int @ (A, A)  alignments (A, A)  zip_depth 0  span 11-13  tree int@(A, A) other depth=1
+  %3 literal "1"  : int  span 14-15  tree int
+  %4 lift  : int @ (A, A)  alignments (A, A)  zip_depth 0  span 14-15  tree int@(A, A) other depth=2
+  %5 literal "2"  : int  span 25-26  tree int
+  %6 lift  : int @ (A, A)  alignments (A, A)  zip_depth 0  span 25-26  tree int@(A, A) other depth=2
+  %7 function "-"  : int @ (A, A)  alignments (A, A)  span 20-26  tree int@(A, A)
+  %8 function "//"  : int @ (A, A)  alignments (A, A)  span 14-27  tree int@(A, A)
+  %9 literal "0"  : int  span 30-31  tree int
+  %10 lift  : int @ (A, A)  alignments (A, A)  zip_depth 0  span 30-31  tree int@(A, A) other depth=2
+  %11 function ">"  : bool @ (A, A)  alignments (A, A)  span 14-31  tree bool@(A, A)
+  %12 filter  : int @ (A, B)  alignments (A, B)  span 13-32  tree int@(A, B)
+  %13 list_literal  : int @ (A, C, D)  alignments (A, C, D)  span 10-33  tree int@(A, C, D) other depth=1
+  %14 projection  : int @ (A, C, D)  alignments (A, C, D)  span 8-33  tree int@(A, C, D) other depth=1
+  %15 flatten  : int @ (E, D)  alignments (E, D)  span 8-33  tree int@(E, D)
+  %16 aggregate "count"  : int  span 0-34  tree int
+  %0 -> %2 producer
+  %1 -> %2 donor shape=true
+  %3 -> %4 producer
+  %2 -> %4 donor shape=true
+  %5 -> %6 producer
+  %2 -> %6 donor shape=true
+  %2 -> %7 left
+  %6 -> %7 right
+  %4 -> %8 left
+  %7 -> %8 right
+  %9 -> %10 producer
+  %2 -> %10 donor shape=true
+  %8 -> %11 left
+  %10 -> %11 right
+  %2 -> %12 input
+  %11 -> %12 predicate
+  %12 -> %13 0
+  %13 -> %14 value
+  %1 -> %14 input shape=true
+  %14 -> %15 input
+  %15 -> %16 operand
+result type int
+result 3
+hover
+  0-34 int
+  6-33 int@(A, B)
+  6-8 int@(C)
+  10-33 int@(C, D, B)
+  11-32 int@(C, E)
+  11-13 int@(C, C)
+  14-31 bool@(C, C)
+  14-27 int@(C, C)
+  14-15 int@(C, C)
+  20-26 int@(C, C)
+  20-22 int@(C, C)
+  25-26 int@(C, C)
+  30-31 int@(C, C)
+
+query "xs->(xs[1 // (it - 2) > 0])[false]"
+error execution at (none): "division by zero"
+hover
+  0-34 int@(A)
+  0-27 int@(B)
+  0-2 int@(C)
+  5-26 int@(C, D)
+  5-7 int@(C, C)
+  8-25 bool@(C, C)
+  8-21 int@(C, C)
+  8-9 int@(C, C)
+  14-20 int@(C, C)
+  14-16 int@(C, C)
+  19-20 int@(C, C)
+  24-25 int@(C, C)
+  28-33 bool@(B)
 
 `;
 

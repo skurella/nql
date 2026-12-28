@@ -8,7 +8,8 @@ status: partial
 # Lists
 
 Write `list(T)` for a list with elements of type `T`. A list of lists
-stays nested: only [`flatten`](flatten.md) concatenates list levels.
+stays nested: only a [`->` step](steps.md#--puts-the-results-into-one-list), which joins one
+list level, and [`flatten`](flatten.md) concatenate them.
 
 `int` and `list(int)` are different types, even when the list happens
 to hold one element: how many elements a list holds is data and never
@@ -19,7 +20,7 @@ its elements: the planned route is the index `[0]`
 ## List literals
 
 A list of its elements, in the written order. A `[` that starts an
-expression starts a list literal; after an expression it is a filter. Each
+expression or follows `->` starts a list literal; after an expression it is a filter. Each
 element is evaluated per row of the enclosing context, and the literal gives
 one list per row.
 

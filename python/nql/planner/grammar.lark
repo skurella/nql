@@ -44,14 +44,16 @@
 // projection's struct `{...}` or a value projection `(...)`.
 ?postfix: base body -> dot
         | base
-// Outside a body, `x[p]` filters the whole expression before it, `x!`
-// asserts it is present, and `t?` is the optional type of the type `t`.
+// Outside a body, `xs->step` applies the step to each element of the list
+// before it, `x[p]` filters the whole expression before it, `x!` asserts it
+// is present, and `t?` is the optional type of the type `t`.
 // `!` and `?` take everything before them, so `r.f!.g` is `(r.f)!.g`. The
 // lexer takes the longest match, so `x!=0` is `x != 0` and `t??` is `t ??`.
 ?base: postfix "!" -> assert_present
      | postfix "?" -> optional_type
      | postfix "::" cast_target -> cast
      | postfix "::?" cast_target -> cast_if
+     | postfix EACH (each_step | list_step) -> each
      | base LSQB [binder] expression "]" -> bracket
      | atom
 // `x::T` and `x::?T` cast `x` to the type `T`, which is an atom followed by
@@ -71,6 +73,13 @@
 ?step: "." IDENT -> field_access
      | "." struct -> struct_projection
      | "." "(" [binder] expression ")" -> value_projection
+
+// A step after `->` is a field name, a projection's struct `{...}`, a value
+// projection `(...)` or a list literal: `xs->[e]` is `xs->([e])`.
+?each_step: IDENT -> field_access
+          | struct -> struct_projection
+          | "(" [binder] expression ")" -> value_projection
+list_step: LSQB [binder] [elements] "]"
 
 ?atom: FLOAT          -> float_literal
      | INT            -> int_literal
@@ -107,11 +116,12 @@ named_field: IDENT ":" expression
 
 star: "*"
 
-// `name =>` names the input of a `{ }` struct, the element a `.( )` body or a
+// `name =>` names the input of a `{ }` struct, the element a `( )` step or a
 // bracket's expression runs on, or a pipe's left side.
 binder: IDENT ARROW
 
-// Named, so the parser sees where a bracket's own text starts.
+// Named, so the parser sees where a step's or bracket's own text starts.
+EACH: "->"
 LSQB: "["
 TRUE:  "true"
 FALSE: "false"

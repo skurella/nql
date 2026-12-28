@@ -62,6 +62,16 @@ for (const [query, expected] of tokenCases) {
   });
 }
 
+// `->` enters a list, so a name after it is a field, as after `.`.
+test("paths", () => {
+  const spans = tokenizeNql("{a: b->c.d, e: f->and - g}").filter((s) => s.token !== null && s.token !== "bracket");
+  assert.deepEqual(spans.map((s) => [s.text, s.token]), [
+    ["a", "fieldDef"], [":", "punctuation"], ["b", "name"], ["->", "punctuation"], ["c", "field"],
+    [".", "punctuation"], ["d", "field"], [",", "punctuation"], ["e", "fieldDef"], [":", "punctuation"],
+    ["f", "name"], ["->", "punctuation"], ["and", "field"], ["-", "operator"], ["g", "name"],
+  ]);
+});
+
 // A postfix `?` (`int?`) is an operator, and `??` stays one token.
 test("postfix ? and ??", () => {
   const spans = tokenizeNql("int? ?? x").filter((s) => s.token === "operator");

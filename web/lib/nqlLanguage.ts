@@ -53,7 +53,8 @@ const TOKEN_TAGS = Object.fromEntries(
 ) as Record<NqlToken, Tag>;
 
 interface State {
-  // The previous significant token was `.`, so an identifier is a field access.
+  // The previous significant token was `.` or `->`, so an identifier is a field
+  // access.
   afterDot: boolean;
   // The previous significant token was `::` or `::?`, so an identifier is a type.
   afterCast: boolean;
@@ -133,7 +134,7 @@ function significantToken(stream: StringStream, state: State): NqlToken {
     const word = stream.current();
     const isKeyword = BINARY_KEYWORDS.has(word) ? afterOperand : KEYWORDS.has(word);
     const reserved = isKeyword || BOOLEANS.has(word);
-    // `not(a)` / `a and(b)` are operators, not calls; after `.` any word is a
+    // `not(a)` / `a and(b)` are operators, not calls; after `.` or `->` any word is a
     // field (`x.and`); a call after `.` is still coloured as a call.
     if (stream.match(/^\s*\(/, false) && (afterDot || !reserved)) return "call";
     if (afterDot) return "field";
@@ -147,6 +148,10 @@ function significantToken(stream: StringStream, state: State): NqlToken {
   if (stream.match(/^::\??/)) {
     state.afterCast = true;
     return "operator";
+  }
+  if (stream.match("->")) {
+    state.afterDot = true;
+    return "punctuation";
   }
   if (stream.match(/^(\?\?|=>|!=|<=|>=|\/\/|[=<>+\-*/%|!?])/)) return "operator";
   if (stream.match(/^[{}()[\]]/)) {

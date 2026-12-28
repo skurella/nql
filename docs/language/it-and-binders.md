@@ -36,7 +36,8 @@ The bound name is `it`, or `c` when a **binder** `c =>` is written at
 the start of a struct projection's or function argument's struct, a
 projection's body, a filter predicate or a pipe's body
 (`courses.{c => …}`, `group(x, by: {…}, into: {g => …})`,
-`courses.(c => …)`, `results[r => …]`, `x | xs => …`). A binder still
+`courses.(c => …)`, `results[r => …]`, `x | xs => …`), and of any
+projection or list literal after `->` (`courses->[c => …]`). A binder still
 lets the element's fields resolve by name.
 
 - A bound name is found before the element's

@@ -25,6 +25,10 @@ TYPE_SPAN_QUERIES = [
     "students.cohort.{c => v: c}",
     "group(results, by: {student_name}, into: {n: count(it)})",
     "group(results, by: {r => k: r.grade}, into: {g => n: count(g)})",
+    # A path that joins lists has the joined type, not the step's.
+    "courses->lectures->week",
+    "courses->(c => lectures->{w: week})",
+    "courses->[c => c.title, c.staff_name]",
     "courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g)})}",
 ]
 

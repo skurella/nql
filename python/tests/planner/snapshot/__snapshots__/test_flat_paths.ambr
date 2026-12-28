@@ -1,0 +1,1920 @@
+# serializer version: 1
+# name: test_flat_paths[(courses.lectures)->(count(it))]
+  '''
+  query: (courses.lectures)->(count(it))
+  ast:
+    each @0:31
+      dot @1:17
+        name_ref "courses" @1:8
+        field_access "lectures" @1:17
+      value_projection @0:31
+        call "count" @21:30
+          name_ref "it" @27:29
+  type: int @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = aggregate count %1 : int @ (A,)
+    %3 = projection %2 over %1 depth 1 : int @ (A,)
+  result:
+    [
+      3,
+      3,
+      3
+    ]
+  '''
+# ---
+# name: test_flat_paths[[[1, 2], [3]]->(it->(it * 2))]
+  '''
+  query: [[1, 2], [3]]->(it->(it * 2))
+  ast:
+    each @0:29
+      list_literal @0:13
+        list_literal @1:7
+          literal 1 @2:3
+          literal 2 @5:6
+        list_literal @9:12
+          literal 3 @10:11
+      value_projection @0:29
+        each @16:28
+          name_ref "it" @16:18
+          value_projection @16:28
+            binary_expr * @21:27
+              name_ref "it" @21:23
+              literal 2 @26:27
+  type: int @ (E,)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+    %3 = literal 3 : int
+    %4 = list_literal [%3] depth 0 : int @ (B,)
+    %5 = list_literal [%2, %4] depth 0 : int @ (C, D)
+    %6 = literal 2 : int
+    %7 = lift %6 to %5 zip_depth 0 depth 2 : int @ (C, D)
+    %8 = function * (%5, %7) : int @ (C, D)
+    %9 = projection %8 over %5 depth 2 : int @ (C, D)
+    %10 = projection %9 over %5 depth 1 : int @ (C, D)
+    %11 = flatten %10 : int @ (E,)
+  result:
+    [
+      2,
+      4,
+      6
+    ]
+  '''
+# ---
+# name: test_flat_paths[[[1, 2], [3]]->[it->(it * 2)]]
+  '''
+  query: [[1, 2], [3]]->[it->(it * 2)]
+  ast:
+    each @0:29
+      list_literal @0:13
+        list_literal @1:7
+          literal 1 @2:3
+          literal 2 @5:6
+        list_literal @9:12
+          literal 3 @10:11
+      value_projection @0:29
+        list_literal @15:29
+          each @16:28
+            name_ref "it" @16:18
+            value_projection @16:28
+              binary_expr * @21:27
+                name_ref "it" @21:23
+                literal 2 @26:27
+  type: int @ (G, F)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 2 : int
+    %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+    %3 = literal 3 : int
+    %4 = list_literal [%3] depth 0 : int @ (B,)
+    %5 = list_literal [%2, %4] depth 0 : int @ (C, D)
+    %6 = literal 2 : int
+    %7 = lift %6 to %5 zip_depth 0 depth 2 : int @ (C, D)
+    %8 = function * (%5, %7) : int @ (C, D)
+    %9 = projection %8 over %5 depth 2 : int @ (C, D)
+    %10 = list_literal [%9] depth 1 : int @ (C, E, F)
+    %11 = projection %10 over %5 depth 1 : int @ (C, E, F)
+    %12 = flatten %11 : int @ (G, F)
+  result:
+    [
+      [
+        2,
+        4
+      ],
+      [
+        6
+      ]
+    ]
+  '''
+# ---
+# name: test_flat_paths[[[[1], [2, 3]], [[4]]]->(it)->(it)]
+  '''
+  query: [[[1], [2, 3]], [[4]]]->(it)->(it)
+  ast:
+    each @0:34
+      each @0:28
+        list_literal @0:22
+          list_literal @1:14
+            list_literal @2:5
+              literal 1 @3:4
+            list_literal @7:13
+              literal 2 @8:9
+              literal 3 @11:12
+          list_literal @16:21
+            list_literal @17:20
+              literal 4 @18:19
+        value_projection @0:28
+          name_ref "it" @25:27
+      value_projection @0:34
+        name_ref "it" @31:33
+  type: int @ (L,)
+  plan:
+    %0 = literal 1 : int
+    %1 = list_literal [%0] depth 0 : int @ (A,)
+    %2 = literal 2 : int
+    %3 = literal 3 : int
+    %4 = list_literal [%2, %3] depth 0 : int @ (B,)
+    %5 = list_literal [%1, %4] depth 0 : int @ (C, D)
+    %6 = literal 4 : int
+    %7 = list_literal [%6] depth 0 : int @ (E,)
+    %8 = list_literal [%7] depth 0 : int @ (F, G)
+    %9 = list_literal [%5, %8] depth 0 : int @ (H, I, J)
+    %10 = projection %9 over %9 depth 1 : int @ (H, I, J)
+    %11 = flatten %10 : int @ (K, J)
+    %12 = projection %11 over %11 depth 1 : int @ (K, J)
+    %13 = flatten %12 : int @ (L,)
+  result:
+    [
+      1,
+      2,
+      3,
+      4
+    ]
+  '''
+# ---
+# name: test_flat_paths[[[[1], [2, 3]], [[4]]]->(it)]
+  '''
+  query: [[[1], [2, 3]], [[4]]]->(it)
+  ast:
+    each @0:28
+      list_literal @0:22
+        list_literal @1:14
+          list_literal @2:5
+            literal 1 @3:4
+          list_literal @7:13
+            literal 2 @8:9
+            literal 3 @11:12
+        list_literal @16:21
+          list_literal @17:20
+            literal 4 @18:19
+      value_projection @0:28
+        name_ref "it" @25:27
+  type: int @ (K, J)
+  plan:
+    %0 = literal 1 : int
+    %1 = list_literal [%0] depth 0 : int @ (A,)
+    %2 = literal 2 : int
+    %3 = literal 3 : int
+    %4 = list_literal [%2, %3] depth 0 : int @ (B,)
+    %5 = list_literal [%1, %4] depth 0 : int @ (C, D)
+    %6 = literal 4 : int
+    %7 = list_literal [%6] depth 0 : int @ (E,)
+    %8 = list_literal [%7] depth 0 : int @ (F, G)
+    %9 = list_literal [%5, %8] depth 0 : int @ (H, I, J)
+    %10 = projection %9 over %9 depth 1 : int @ (H, I, J)
+    %11 = flatten %10 : int @ (K, J)
+  result:
+    [
+      [
+        1
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        4
+      ]
+    ]
+  '''
+# ---
+# name: test_flat_paths[[courses]->(title)]
+  '''
+  query: [courses]->(title)
+  ast:
+    each @0:18
+      list_literal @0:9
+        name_ref "courses" @1:8
+      value_projection @0:18
+        name_ref "title" @12:17
+  type: text @ (H,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = list_literal [%0] depth 0 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (F,), labs: {week: int, room: text} @ (G,)} @ (D, E)
+    %2 = field_access %1 "title" : text @ (D, E)
+    %3 = projection %2 over %1 depth 1 : text @ (D, E)
+    %4 = flatten %3 : text @ (H,)
+  result:
+    [
+      "Signals and Systems",
+      "Information Theory",
+      "VLSI Design"
+    ]
+  '''
+# ---
+# name: test_flat_paths[[courses]->title]
+  '''
+  query: [courses]->title
+  ast:
+    each @0:16
+      list_literal @0:9
+        name_ref "courses" @1:8
+      field_access "title" @0:16
+  annotation error:
+    cannot access field on non-struct type
+  
+    1 | [courses]->title
+      | ^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flat_paths[[{a: 1, b: [10, 20]}, {a: 2, b: [30]}]->(r => b->{a: r.a, b: it})]
+  '''
+  query: [{a: 1, b: [10, 20]}, {a: 2, b: [30]}]->(r => b->{a: r.a, b: it})
+  ast:
+    each @0:65
+      list_literal @0:38
+        struct @1:20
+          named_field "a" @2:6
+            literal 1 @5:6
+          named_field "b" @8:19
+            list_literal @11:19
+              literal 10 @12:14
+              literal 20 @16:18
+        struct @22:37
+          named_field "a" @23:27
+            literal 2 @26:27
+          named_field "b" @29:36
+            list_literal @32:36
+              literal 30 @33:35
+      value_projection @0:65
+        binder "r" @41:42
+        each @46:64
+          name_ref "b" @46:47
+          struct_projection @46:64
+            struct @49:64
+              named_field "a" @50:56
+                dot @53:56
+                  name_ref "r" @53:54
+                  field_access "a" @53:56
+              named_field "b" @58:63
+                name_ref "it" @61:63
+  type: {a: int, b: int} @ (E,)
+  plan:
+    %0 = literal 1 : int
+    %1 = literal 10 : int
+    %2 = literal 20 : int
+    %3 = list_literal [%1, %2] depth 0 : int @ (A,)
+    %4 = struct {a: %0, b: %3} : {a: int, b: int @ (A,)}
+    %5 = literal 2 : int
+    %6 = literal 30 : int
+    %7 = list_literal [%6] depth 0 : int @ (B,)
+    %8 = struct {a: %5, b: %7} : {a: int, b: int @ (B,)}
+    %9 = list_literal [%4, %8] depth 0 : {a: int, b: int @ (D,)} @ (C,)
+    %10 = field_access %9 "b" : int @ (C, D)
+    %11 = lift %9 to %10 zip_depth 1 depth 2 : {a: int, b: int @ (D,)} @ (C, D)
+    %12 = field_access %11 "a" : int @ (C, D)
+    %13 = struct {a: %12, b: %10} : {a: int, b: int} @ (C, D)
+    %14 = projection %13 over %10 depth 2 : {a: int, b: int} @ (C, D)
+    %15 = projection %14 over %9 depth 1 : {a: int, b: int} @ (C, D)
+    %16 = flatten %15 : {a: int, b: int} @ (E,)
+  result:
+    [
+      {
+        "a": 1,
+        "b": 10
+      },
+      {
+        "a": 1,
+        "b": 20
+      },
+      {
+        "a": 2,
+        "b": 30
+      }
+    ]
+  '''
+# ---
+# name: test_flat_paths[count(courses->[lectures])]
+  '''
+  query: count(courses->[lectures])
+  ast:
+    call "count" @0:26
+      each @6:25
+        name_ref "courses" @6:13
+        value_projection @6:25
+          list_literal @15:25
+            name_ref "lectures" @16:24
+  type: int
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = list_literal [%1] depth 1 : {week: int, title: text} @ (A, D, E)
+    %3 = projection %2 over %0 depth 1 : {week: int, title: text} @ (A, D, E)
+    %4 = flatten %3 : {week: int, title: text} @ (F, E)
+    %5 = aggregate count %4 : int
+  result:
+    3
+  '''
+# ---
+# name: test_flat_paths[count(courses->lectures)]
+  '''
+  query: count(courses->lectures)
+  ast:
+    call "count" @0:24
+      each @6:23
+        name_ref "courses" @6:13
+        field_access "lectures" @6:23
+  type: int
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = flatten %1 : {week: int, title: text} @ (D,)
+    %3 = aggregate count %2 : int
+  result:
+    9
+  '''
+# ---
+# name: test_flat_paths[courses | it->lectures | it->week]
+  '''
+  query: courses | it->lectures | it->week
+  ast:
+    pipe @0:33
+      input:
+        pipe @0:22
+          input:
+            name_ref "courses" @0:7
+          body:
+            each @10:22
+              name_ref "it" @10:12
+              field_access "lectures" @10:22
+      body:
+        each @25:33
+          name_ref "it" @25:27
+          field_access "week" @25:33
+  type: int @ (D,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = flatten %1 : {week: int, title: text} @ (D,)
+    %3 = field_access %2 "week" : int @ (D,)
+  result:
+    [
+      1,
+      2,
+      3,
+      1,
+      2,
+      3,
+      1,
+      2,
+      3
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->(c => lectures->{course: c.title, week})]
+  '''
+  query: courses->(c => lectures->{course: c.title, week})
+  ast:
+    each @0:49
+      name_ref "courses" @0:7
+      value_projection @0:49
+        binder "c" @10:11
+        each @15:48
+          name_ref "lectures" @15:23
+          struct_projection @15:48
+            struct @25:48
+              named_field "course" @26:41
+                dot @34:41
+                  name_ref "c" @34:35
+                  field_access "title" @34:41
+              named_field "week" @43:47
+                name_ref "week" @43:47
+  type: {course: text, week: int} @ (D,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = lift %0 to %1 zip_depth 1 depth 2 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, B)
+    %3 = field_access %2 "title" : text @ (A, B)
+    %4 = field_access %1 "week" : int @ (A, B)
+    %5 = struct {course: %3, week: %4} : {course: text, week: int} @ (A, B)
+    %6 = projection %5 over %1 depth 2 : {course: text, week: int} @ (A, B)
+    %7 = projection %6 over %0 depth 1 : {course: text, week: int} @ (A, B)
+    %8 = flatten %7 : {course: text, week: int} @ (D,)
+  result:
+    [
+      {
+        "course": "Signals and Systems",
+        "week": 1
+      },
+      {
+        "course": "Signals and Systems",
+        "week": 2
+      },
+      {
+        "course": "Signals and Systems",
+        "week": 3
+      },
+      {
+        "course": "Information Theory",
+        "week": 1
+      },
+      {
+        "course": "Information Theory",
+        "week": 2
+      },
+      {
+        "course": "Information Theory",
+        "week": 3
+      },
+      {
+        "course": "VLSI Design",
+        "week": 1
+      },
+      {
+        "course": "VLSI Design",
+        "week": 2
+      },
+      {
+        "course": "VLSI Design",
+        "week": 3
+      }
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->(count(lectures))]
+  '''
+  query: courses->(count(lectures))
+  ast:
+    each @0:26
+      name_ref "courses" @0:7
+      value_projection @0:26
+        call "count" @10:25
+          name_ref "lectures" @16:24
+  type: int @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = aggregate count %1 : int @ (A,)
+    %3 = projection %2 over %0 depth 1 : int @ (A,)
+  result:
+    [
+      3,
+      3,
+      3
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->(lectures->title)]
+  '''
+  query: courses->(lectures->title)
+  ast:
+    each @0:26
+      name_ref "courses" @0:7
+      value_projection @0:26
+        each @10:25
+          name_ref "lectures" @10:18
+          field_access "title" @10:25
+  type: text @ (D,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "title" : text @ (A, B)
+    %3 = projection %2 over %0 depth 1 : text @ (A, B)
+    %4 = flatten %3 : text @ (D,)
+  result:
+    [
+      "Continuous-Time Signals",
+      "Fourier Series",
+      "Laplace Transforms",
+      "Entropy",
+      "Mutual Information",
+      "Channel Capacity",
+      "CMOS Logic",
+      "Layout",
+      "Timing"
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->(lectures[week > 5])]
+  '''
+  query: courses->(lectures[week > 5])
+  ast:
+    each @0:29
+      name_ref "courses" @0:7
+      value_projection @0:29
+        bracket @10:28
+          name_ref "lectures" @10:18
+          binary_expr > @19:27
+            name_ref "week" @19:23
+            literal 5 @26:27
+  type: {week: int, title: text} @ (E,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+    %3 = literal 5 : int
+    %4 = lift %3 to %1 zip_depth 0 depth 2 : int @ (A, B)
+    %5 = function > (%2, %4) : bool @ (A, B)
+    %6 = filter %1 by %5 : {week: int, title: text} @ (A, D)
+    %7 = projection %6 over %0 depth 1 : {week: int, title: text} @ (A, D)
+    %8 = flatten %7 : {week: int, title: text} @ (E,)
+  result:
+    []
+  '''
+# ---
+# name: test_flat_paths[courses->(lectures[week > count(labs)])->title]
+  '''
+  query: courses->(lectures[week > count(labs)])->title
+  ast:
+    each @0:46
+      each @0:39
+        name_ref "courses" @0:7
+        value_projection @0:39
+          bracket @10:38
+            name_ref "lectures" @10:18
+            binary_expr > @19:37
+              name_ref "week" @19:23
+              call "count" @26:37
+                name_ref "labs" @32:36
+      field_access "title" @0:46
+  type: text @ (E,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "week" : int @ (A, B)
+    %3 = field_access %0 "labs" : {week: int, room: text} @ (A, C)
+    %4 = lift %3 to %1 zip_depth 1 depth 2 : {week: int, room: text} @ (A, B, C)
+    %5 = aggregate count %4 : int @ (A, B)
+    %6 = function > (%2, %5) : bool @ (A, B)
+    %7 = filter %1 by %6 : {week: int, title: text} @ (A, D)
+    %8 = projection %7 over %0 depth 1 : {week: int, title: text} @ (A, D)
+    %9 = flatten %8 : {week: int, title: text} @ (E,)
+    %10 = field_access %9 "title" : text @ (E,)
+  result:
+    [
+      "Laplace Transforms",
+      "Channel Capacity",
+      "Timing"
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->(students)]
+  '''
+  query: courses->(students)
+  ast:
+    each @0:19
+      name_ref "courses" @0:7
+      value_projection @0:19
+        name_ref "students" @10:18
+  type: {name: text, cohort: int} @ (E,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (C,), labs: {week: int, room: text} @ (D,)} @ (B,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : {name: text, cohort: int} @ (B, A)
+    %3 = projection %2 over %1 depth 1 : {name: text, cohort: int} @ (B, A)
+    %4 = flatten %3 : {name: text, cohort: int} @ (E,)
+  result:
+    [
+      {
+        "cohort": 2024,
+        "name": "Ada"
+      },
+      {
+        "cohort": 2023,
+        "name": "Grace"
+      },
+      {
+        "cohort": 2024,
+        "name": "Katherine"
+      },
+      {
+        "cohort": 2024,
+        "name": "Ada"
+      },
+      {
+        "cohort": 2023,
+        "name": "Grace"
+      },
+      {
+        "cohort": 2024,
+        "name": "Katherine"
+      },
+      {
+        "cohort": 2024,
+        "name": "Ada"
+      },
+      {
+        "cohort": 2023,
+        "name": "Grace"
+      },
+      {
+        "cohort": 2024,
+        "name": "Katherine"
+      }
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->[[lectures]]]
+  '''
+  query: courses->[[lectures]]
+  ast:
+    each @0:21
+      name_ref "courses" @0:7
+      value_projection @0:21
+        list_literal @9:21
+          list_literal @10:20
+            name_ref "lectures" @11:19
+  type: {week: int, title: text} @ (I, G, H)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = list_literal [%1] depth 1 : {week: int, title: text} @ (A, D, E)
+    %3 = list_literal [%2] depth 1 : {week: int, title: text} @ (A, F, G, H)
+    %4 = projection %3 over %0 depth 1 : {week: int, title: text} @ (A, F, G, H)
+    %5 = flatten %4 : {week: int, title: text} @ (I, G, H)
+  result:
+    [
+      [
+        [
+          {
+            "title": "Continuous-Time Signals",
+            "week": 1
+          },
+          {
+            "title": "Fourier Series",
+            "week": 2
+          },
+          {
+            "title": "Laplace Transforms",
+            "week": 3
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "title": "Entropy",
+            "week": 1
+          },
+          {
+            "title": "Mutual Information",
+            "week": 2
+          },
+          {
+            "title": "Channel Capacity",
+            "week": 3
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "title": "CMOS Logic",
+            "week": 1
+          },
+          {
+            "title": "Layout",
+            "week": 2
+          },
+          {
+            "title": "Timing",
+            "week": 3
+          }
+        ]
+      ]
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->[]]
+  '''
+  query: courses->[]
+  ast:
+    each @0:11
+      name_ref "courses" @0:7
+      value_projection @0:11
+        list_literal @9:11
+  annotation error:
+    '[]' has no element type
+  
+    1 | courses->[]
+      |          ^^
+  '''
+# ---
+# name: test_flat_paths[courses->[c => c.title, c.staff_name]]
+  '''
+  query: courses->[c => c.title, c.staff_name]
+  ast:
+    each @0:37
+      name_ref "courses" @0:7
+      value_projection @0:37
+        binder "c" @10:11
+        list_literal @9:37
+          dot @15:22
+            name_ref "c" @15:16
+            field_access "title" @15:22
+          dot @24:36
+            name_ref "c" @24:25
+            field_access "staff_name" @24:36
+  type: text @ (E,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = field_access %0 "staff_name" : text @ (A,)
+    %3 = list_literal [%1, %2] depth 1 : text @ (A, D)
+    %4 = projection %3 over %0 depth 1 : text @ (A, D)
+    %5 = flatten %4 : text @ (E,)
+  result:
+    [
+      "Signals and Systems",
+      "Nyquist",
+      "Information Theory",
+      "Shannon",
+      "VLSI Design",
+      "Mead"
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->[lectures->title]]
+  '''
+  query: courses->[lectures->title]
+  ast:
+    each @0:26
+      name_ref "courses" @0:7
+      value_projection @0:26
+        list_literal @9:26
+          each @10:25
+            name_ref "lectures" @10:18
+            field_access "title" @10:25
+  type: text @ (F, E)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = field_access %1 "title" : text @ (A, B)
+    %3 = list_literal [%2] depth 1 : text @ (A, D, E)
+    %4 = projection %3 over %0 depth 1 : text @ (A, D, E)
+    %5 = flatten %4 : text @ (F, E)
+  result:
+    [
+      [
+        "Continuous-Time Signals",
+        "Fourier Series",
+        "Laplace Transforms"
+      ],
+      [
+        "Entropy",
+        "Mutual Information",
+        "Channel Capacity"
+      ],
+      [
+        "CMOS Logic",
+        "Layout",
+        "Timing"
+      ]
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->[lectures]->(count(it))]
+  '''
+  query: courses->[lectures]->(count(it))
+  ast:
+    each @0:32
+      each @0:19
+        name_ref "courses" @0:7
+        value_projection @0:19
+          list_literal @9:19
+            name_ref "lectures" @10:18
+      value_projection @0:32
+        call "count" @22:31
+          name_ref "it" @28:30
+  type: int @ (F,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = list_literal [%1] depth 1 : {week: int, title: text} @ (A, D, E)
+    %3 = projection %2 over %0 depth 1 : {week: int, title: text} @ (A, D, E)
+    %4 = flatten %3 : {week: int, title: text} @ (F, E)
+    %5 = aggregate count %4 : int @ (F,)
+    %6 = projection %5 over %4 depth 1 : int @ (F,)
+  result:
+    [
+      3,
+      3,
+      3
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->[lectures]->(it)]
+  '''
+  query: courses->[lectures]->(it)
+  ast:
+    each @0:25
+      each @0:19
+        name_ref "courses" @0:7
+        value_projection @0:19
+          list_literal @9:19
+            name_ref "lectures" @10:18
+      value_projection @0:25
+        name_ref "it" @22:24
+  type: {week: int, title: text} @ (G,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = list_literal [%1] depth 1 : {week: int, title: text} @ (A, D, E)
+    %3 = projection %2 over %0 depth 1 : {week: int, title: text} @ (A, D, E)
+    %4 = flatten %3 : {week: int, title: text} @ (F, E)
+    %5 = projection %4 over %4 depth 1 : {week: int, title: text} @ (F, E)
+    %6 = flatten %5 : {week: int, title: text} @ (G,)
+  result:
+    [
+      {
+        "title": "Continuous-Time Signals",
+        "week": 1
+      },
+      {
+        "title": "Fourier Series",
+        "week": 2
+      },
+      {
+        "title": "Laplace Transforms",
+        "week": 3
+      },
+      {
+        "title": "Entropy",
+        "week": 1
+      },
+      {
+        "title": "Mutual Information",
+        "week": 2
+      },
+      {
+        "title": "Channel Capacity",
+        "week": 3
+      },
+      {
+        "title": "CMOS Logic",
+        "week": 1
+      },
+      {
+        "title": "Layout",
+        "week": 2
+      },
+      {
+        "title": "Timing",
+        "week": 3
+      }
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->[lectures]]
+  '''
+  query: courses->[lectures]
+  ast:
+    each @0:19
+      name_ref "courses" @0:7
+      value_projection @0:19
+        list_literal @9:19
+          name_ref "lectures" @10:18
+  type: {week: int, title: text} @ (F, E)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = list_literal [%1] depth 1 : {week: int, title: text} @ (A, D, E)
+    %3 = projection %2 over %0 depth 1 : {week: int, title: text} @ (A, D, E)
+    %4 = flatten %3 : {week: int, title: text} @ (F, E)
+  result:
+    [
+      [
+        {
+          "title": "Continuous-Time Signals",
+          "week": 1
+        },
+        {
+          "title": "Fourier Series",
+          "week": 2
+        },
+        {
+          "title": "Laplace Transforms",
+          "week": 3
+        }
+      ],
+      [
+        {
+          "title": "Entropy",
+          "week": 1
+        },
+        {
+          "title": "Mutual Information",
+          "week": 2
+        },
+        {
+          "title": "Channel Capacity",
+          "week": 3
+        }
+      ],
+      [
+        {
+          "title": "CMOS Logic",
+          "week": 1
+        },
+        {
+          "title": "Layout",
+          "week": 2
+        },
+        {
+          "title": "Timing",
+          "week": 3
+        }
+      ]
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->lectures->title]
+  '''
+  query: courses->lectures->title
+  ast:
+    each @0:24
+      each @0:17
+        name_ref "courses" @0:7
+        field_access "lectures" @0:17
+      field_access "title" @0:24
+  type: text @ (D,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = flatten %1 : {week: int, title: text} @ (D,)
+    %3 = field_access %2 "title" : text @ (D,)
+  result:
+    [
+      "Continuous-Time Signals",
+      "Fourier Series",
+      "Laplace Transforms",
+      "Entropy",
+      "Mutual Information",
+      "Channel Capacity",
+      "CMOS Logic",
+      "Layout",
+      "Timing"
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->lectures->{week, course: staff_name}]
+  '''
+  query: courses->lectures->{week, course: staff_name}
+  ast:
+    each @0:45
+      each @0:17
+        name_ref "courses" @0:7
+        field_access "lectures" @0:17
+      struct_projection @0:45
+        struct @19:45
+          named_field "week" @20:24
+            name_ref "week" @20:24
+          named_field "course" @26:44
+            name_ref "staff_name" @34:44
+  annotation error:
+    name 'staff_name' not in scope
+  
+    1 | courses->lectures->{week, course: staff_name}
+      |                                   ^^^^^^^^^^
+  '''
+# ---
+# name: test_flat_paths[courses->lectures.title]
+  '''
+  query: courses->lectures.title
+  ast:
+    dot @0:23
+      each @0:17
+        name_ref "courses" @0:7
+        field_access "lectures" @0:17
+      field_access "title" @0:23
+  type: text @ (D,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = flatten %1 : {week: int, title: text} @ (D,)
+    %3 = field_access %2 "title" : text @ (D,)
+  result:
+    [
+      "Continuous-Time Signals",
+      "Fourier Series",
+      "Laplace Transforms",
+      "Entropy",
+      "Mutual Information",
+      "Channel Capacity",
+      "CMOS Logic",
+      "Layout",
+      "Timing"
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->lectures[week > 1][week < 3]->title]
+  '''
+  query: courses->lectures[week > 1][week < 3]->title
+  ast:
+    each @0:44
+      bracket @0:37
+        bracket @0:27
+          each @0:17
+            name_ref "courses" @0:7
+            field_access "lectures" @0:17
+          binary_expr > @18:26
+            name_ref "week" @18:22
+            literal 1 @25:26
+        binary_expr < @28:36
+          name_ref "week" @28:32
+          literal 3 @35:36
+      field_access "title" @0:44
+  type: text @ (F,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = flatten %1 : {week: int, title: text} @ (D,)
+    %3 = field_access %2 "week" : int @ (D,)
+    %4 = literal 1 : int
+    %5 = lift %4 to %2 zip_depth 0 depth 1 : int @ (D,)
+    %6 = function > (%3, %5) : bool @ (D,)
+    %7 = filter %2 by %6 : {week: int, title: text} @ (E,)
+    %8 = field_access %7 "week" : int @ (E,)
+    %9 = literal 3 : int
+    %10 = lift %9 to %7 zip_depth 0 depth 1 : int @ (E,)
+    %11 = function < (%8, %10) : bool @ (E,)
+    %12 = filter %7 by %11 : {week: int, title: text} @ (F,)
+    %13 = field_access %12 "title" : text @ (F,)
+  result:
+    [
+      "Fourier Series",
+      "Mutual Information",
+      "Layout"
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->lectures[week > 2]]
+  '''
+  query: courses->lectures[week > 2]
+  ast:
+    bracket @0:27
+      each @0:17
+        name_ref "courses" @0:7
+        field_access "lectures" @0:17
+      binary_expr > @18:26
+        name_ref "week" @18:22
+        literal 2 @25:26
+  type: {week: int, title: text} @ (E,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = flatten %1 : {week: int, title: text} @ (D,)
+    %3 = field_access %2 "week" : int @ (D,)
+    %4 = literal 2 : int
+    %5 = lift %4 to %2 zip_depth 0 depth 1 : int @ (D,)
+    %6 = function > (%3, %5) : bool @ (D,)
+    %7 = filter %2 by %6 : {week: int, title: text} @ (E,)
+  result:
+    [
+      {
+        "title": "Laplace Transforms",
+        "week": 3
+      },
+      {
+        "title": "Channel Capacity",
+        "week": 3
+      },
+      {
+        "title": "Timing",
+        "week": 3
+      }
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->lectures]
+  '''
+  query: courses->lectures
+  ast:
+    each @0:17
+      name_ref "courses" @0:7
+      field_access "lectures" @0:17
+  type: {week: int, title: text} @ (D,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = flatten %1 : {week: int, title: text} @ (D,)
+  result:
+    [
+      {
+        "title": "Continuous-Time Signals",
+        "week": 1
+      },
+      {
+        "title": "Fourier Series",
+        "week": 2
+      },
+      {
+        "title": "Laplace Transforms",
+        "week": 3
+      },
+      {
+        "title": "Entropy",
+        "week": 1
+      },
+      {
+        "title": "Mutual Information",
+        "week": 2
+      },
+      {
+        "title": "Channel Capacity",
+        "week": 3
+      },
+      {
+        "title": "CMOS Logic",
+        "week": 1
+      },
+      {
+        "title": "Layout",
+        "week": 2
+      },
+      {
+        "title": "Timing",
+        "week": 3
+      }
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->title->(it)->x]
+  '''
+  query: courses->title->(it)->x
+  ast:
+    each @0:23
+      each @0:20
+        each @0:14
+          name_ref "courses" @0:7
+          field_access "title" @0:14
+        value_projection @0:20
+          name_ref "it" @17:19
+      field_access "x" @0:23
+  annotation error:
+    cannot access field on non-struct type
+  
+    1 | courses->title->(it)->x
+      | ^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flat_paths[courses->title[count(it) > 0]]
+  '''
+  query: courses->title[count(it) > 0]
+  ast:
+    bracket @0:29
+      each @0:14
+        name_ref "courses" @0:7
+        field_access "title" @0:14
+      binary_expr > @15:28
+        call "count" @15:24
+          name_ref "it" @21:23
+        literal 0 @27:28
+  annotation error:
+    aggregate 'count' operand has nothing to fold beneath the enclosing context
+  
+    1 | courses->title[count(it) > 0]
+      |                ^^^^^^^^^
+  '''
+# ---
+# name: test_flat_paths[courses->title]
+  '''
+  query: courses->title
+  ast:
+    each @0:14
+      name_ref "courses" @0:7
+      field_access "title" @0:14
+  type: text @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+  result:
+    [
+      "Signals and Systems",
+      "Information Theory",
+      "VLSI Design"
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->{title, lectures->{title}}]
+  '''
+  query: courses->{title, lectures->{title}}
+  ast:
+    each @0:35
+      name_ref "courses" @0:7
+      struct_projection @0:35
+        struct @9:35
+          named_field "title" @10:15
+            name_ref "title" @10:15
+          named_field "lectures" @17:34
+            each @17:34
+              name_ref "lectures" @17:25
+              struct_projection @17:34
+                struct @27:34
+                  named_field "title" @28:33
+                    name_ref "title" @28:33
+  type: {title: text, lectures: {title: text} @ (B,)} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %3 = field_access %2 "title" : text @ (A, B)
+    %4 = struct {title: %3} : {title: text} @ (A, B)
+    %5 = projection %4 over %2 depth 2 : {title: text} @ (A, B)
+    %6 = struct {title: %1, lectures: %5} : {title: text, lectures: {title: text} @ (B,)} @ (A,)
+    %7 = projection %6 over %0 depth 1 : {title: text, lectures: {title: text} @ (B,)} @ (A,)
+  result:
+    [
+      {
+        "lectures": [
+          {
+            "title": "Continuous-Time Signals"
+          },
+          {
+            "title": "Fourier Series"
+          },
+          {
+            "title": "Laplace Transforms"
+          }
+        ],
+        "title": "Signals and Systems"
+      },
+      {
+        "lectures": [
+          {
+            "title": "Entropy"
+          },
+          {
+            "title": "Mutual Information"
+          },
+          {
+            "title": "Channel Capacity"
+          }
+        ],
+        "title": "Information Theory"
+      },
+      {
+        "lectures": [
+          {
+            "title": "CMOS Logic"
+          },
+          {
+            "title": "Layout"
+          },
+          {
+            "title": "Timing"
+          }
+        ],
+        "title": "VLSI Design"
+      }
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->{title, titles: courses->lectures->title}]
+  '''
+  query: courses->{title, titles: courses->lectures->title}
+  ast:
+    each @0:50
+      name_ref "courses" @0:7
+      struct_projection @0:50
+        struct @9:50
+          named_field "title" @10:15
+            name_ref "title" @10:15
+          named_field "titles" @17:49
+            each @25:49
+              each @25:42
+                name_ref "courses" @25:32
+                field_access "lectures" @25:42
+              field_access "title" @25:49
+  type: {title: text, titles: text @ (D,)} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A, A)
+    %4 = field_access %3 "lectures" : {week: int, title: text} @ (A, A, B)
+    %5 = flatten %4 : {week: int, title: text} @ (A, D)
+    %6 = field_access %5 "title" : text @ (A, D)
+    %7 = struct {title: %1, titles: %6} : {title: text, titles: text @ (D,)} @ (A,)
+    %8 = projection %7 over %0 depth 1 : {title: text, titles: text @ (D,)} @ (A,)
+  result:
+    [
+      {
+        "title": "Signals and Systems",
+        "titles": [
+          "Continuous-Time Signals",
+          "Fourier Series",
+          "Laplace Transforms",
+          "Entropy",
+          "Mutual Information",
+          "Channel Capacity",
+          "CMOS Logic",
+          "Layout",
+          "Timing"
+        ]
+      },
+      {
+        "title": "Information Theory",
+        "titles": [
+          "Continuous-Time Signals",
+          "Fourier Series",
+          "Laplace Transforms",
+          "Entropy",
+          "Mutual Information",
+          "Channel Capacity",
+          "CMOS Logic",
+          "Layout",
+          "Timing"
+        ]
+      },
+      {
+        "title": "VLSI Design",
+        "titles": [
+          "Continuous-Time Signals",
+          "Fourier Series",
+          "Laplace Transforms",
+          "Entropy",
+          "Mutual Information",
+          "Channel Capacity",
+          "CMOS Logic",
+          "Layout",
+          "Timing"
+        ]
+      }
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses->{title}]
+  '''
+  query: courses->{title}
+  ast:
+    each @0:16
+      name_ref "courses" @0:7
+      struct_projection @0:16
+        struct @9:16
+          named_field "title" @10:15
+            name_ref "title" @10:15
+  type: {title: text} @ (A,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = struct {title: %1} : {title: text} @ (A,)
+    %3 = projection %2 over %0 depth 1 : {title: text} @ (A,)
+  result:
+    [
+      {
+        "title": "Signals and Systems"
+      },
+      {
+        "title": "Information Theory"
+      },
+      {
+        "title": "VLSI Design"
+      }
+    ]
+  '''
+# ---
+# name: test_flat_paths[courses.lectures->title]
+  '''
+  query: courses.lectures->title
+  ast:
+    each @0:23
+      dot @0:16
+        name_ref "courses" @0:7
+        field_access "lectures" @0:16
+      field_access "title" @0:23
+  annotation error:
+    cannot access field on non-struct type
+  
+    1 | courses.lectures->title
+      | ^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flat_paths[courses[false]->lectures]
+  '''
+  query: courses[false]->lectures
+  ast:
+    each @0:24
+      bracket @0:14
+        name_ref "courses" @0:7
+        literal False @8:13
+      field_access "lectures" @0:24
+  type: {week: int, title: text} @ (E,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = literal False : bool
+    %2 = lift %1 to %0 zip_depth 0 depth 1 : bool @ (A,)
+    %3 = filter %0 by %2 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+    %4 = field_access %3 "lectures" : {week: int, title: text} @ (D, B)
+    %5 = flatten %4 : {week: int, title: text} @ (E,)
+  result:
+    []
+  '''
+# ---
+# name: test_flat_paths[degrees->years->[modules->credits]]
+  '''
+  query: degrees->years->[modules->credits]
+  ast:
+    each @0:34
+      each @0:14
+        name_ref "degrees" @0:7
+        field_access "years" @0:14
+      value_projection @0:34
+        list_literal @16:34
+          each @17:33
+            name_ref "modules" @17:24
+            field_access "credits" @17:33
+  type: int @ (G, F)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = flatten %1 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)
+    %3 = field_access %2 "modules" : {code: text, credits: int} @ (D, C)
+    %4 = field_access %3 "credits" : int @ (D, C)
+    %5 = list_literal [%4] depth 1 : int @ (D, E, F)
+    %6 = projection %5 over %2 depth 1 : int @ (D, E, F)
+    %7 = flatten %6 : int @ (G, F)
+  result:
+    [
+      [
+        15,
+        30
+      ],
+      [
+        20
+      ],
+      [
+        15
+      ],
+      []
+    ]
+  '''
+# ---
+# name: test_flat_paths[degrees->years->modules->credits]
+  '''
+  query: degrees->years->modules->credits
+  ast:
+    each @0:32
+      each @0:23
+        each @0:14
+          name_ref "degrees" @0:7
+          field_access "years" @0:14
+        field_access "modules" @0:23
+      field_access "credits" @0:32
+  type: int @ (E,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = flatten %1 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)
+    %3 = field_access %2 "modules" : {code: text, credits: int} @ (D, C)
+    %4 = flatten %3 : {code: text, credits: int} @ (E,)
+    %5 = field_access %4 "credits" : int @ (E,)
+  result:
+    [
+      15,
+      30,
+      20,
+      15
+    ]
+  '''
+# ---
+# name: test_flat_paths[degrees->{name, credits: years->modules->credits}]
+  '''
+  query: degrees->{name, credits: years->modules->credits}
+  ast:
+    each @0:49
+      name_ref "degrees" @0:7
+      struct_projection @0:49
+        struct @9:49
+          named_field "name" @10:14
+            name_ref "name" @10:14
+          named_field "credits" @16:48
+            each @25:48
+              each @25:39
+                name_ref "years" @25:30
+                field_access "modules" @25:39
+              field_access "credits" @25:48
+  type: {name: text, credits: int @ (D,)} @ (A,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %3 = field_access %2 "modules" : {code: text, credits: int} @ (A, B, C)
+    %4 = flatten %3 : {code: text, credits: int} @ (A, D)
+    %5 = field_access %4 "credits" : int @ (A, D)
+    %6 = struct {name: %1, credits: %5} : {name: text, credits: int @ (D,)} @ (A,)
+    %7 = projection %6 over %0 depth 1 : {name: text, credits: int @ (D,)} @ (A,)
+  result:
+    [
+      {
+        "credits": [
+          15,
+          30,
+          20
+        ],
+        "name": "MEng Electronic Engineering"
+      },
+      {
+        "credits": [
+          15
+        ],
+        "name": "BEng Electrical Engineering"
+      },
+      {
+        "credits": [],
+        "name": "MSc Communications"
+      }
+    ]
+  '''
+# ---
+# name: test_flat_paths[degrees->{name, modules: years->[modules->code]}]
+  '''
+  query: degrees->{name, modules: years->[modules->code]}
+  ast:
+    each @0:48
+      name_ref "degrees" @0:7
+      struct_projection @0:48
+        struct @9:48
+          named_field "name" @10:14
+            name_ref "name" @10:14
+          named_field "modules" @16:47
+            each @25:47
+              name_ref "years" @25:30
+              value_projection @25:47
+                list_literal @32:47
+                  each @33:46
+                    name_ref "modules" @33:40
+                    field_access "code" @33:46
+  type: {name: text, modules: text @ (F, E)} @ (A,)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %3 = field_access %2 "modules" : {code: text, credits: int} @ (A, B, C)
+    %4 = field_access %3 "code" : text @ (A, B, C)
+    %5 = list_literal [%4] depth 2 : text @ (A, B, D, E)
+    %6 = projection %5 over %2 depth 2 : text @ (A, B, D, E)
+    %7 = flatten %6 : text @ (A, F, E)
+    %8 = struct {name: %1, modules: %7} : {name: text, modules: text @ (F, E)} @ (A,)
+    %9 = projection %8 over %0 depth 1 : {name: text, modules: text @ (F, E)} @ (A,)
+  result:
+    [
+      {
+        "modules": [
+          [
+            "EE101",
+            "EE102"
+          ],
+          [
+            "EE201"
+          ]
+        ],
+        "name": "MEng Electronic Engineering"
+      },
+      {
+        "modules": [
+          [
+            "EE103"
+          ],
+          []
+        ],
+        "name": "BEng Electrical Engineering"
+      },
+      {
+        "modules": [],
+        "name": "MSc Communications"
+      }
+    ]
+  '''
+# ---
+# name: test_flat_paths[degrees.(years->modules)]
+  '''
+  query: degrees.(years->modules)
+  ast:
+    dot @0:24
+      name_ref "degrees" @0:7
+      value_projection @0:24
+        each @9:23
+          name_ref "years" @9:14
+          field_access "modules" @9:23
+  type: {code: text, credits: int} @ (A, D)
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = field_access %1 "modules" : {code: text, credits: int} @ (A, B, C)
+    %3 = flatten %2 : {code: text, credits: int} @ (A, D)
+    %4 = projection %3 over %0 depth 1 : {code: text, credits: int} @ (A, D)
+  result:
+    [
+      [
+        {
+          "code": "EE101",
+          "credits": 15
+        },
+        {
+          "code": "EE102",
+          "credits": 30
+        },
+        {
+          "code": "EE201",
+          "credits": 20
+        }
+      ],
+      [
+        {
+          "code": "EE103",
+          "credits": 15
+        }
+      ],
+      []
+    ]
+  '''
+# ---
+# name: test_flat_paths[group(courses, by: {staff_name})->value->lectures->week]
+  '''
+  query: group(courses, by: {staff_name})->value->lectures->week
+  ast:
+    each @0:55
+      each @0:49
+        each @0:39
+          call "group" @0:32
+            name_ref "courses" @6:13
+            named_arg "by" @15:31
+              struct @19:31
+                named_field "staff_name" @20:30
+                  name_ref "staff_name" @20:30
+          field_access "value" @0:39
+        field_access "lectures" @0:49
+      field_access "week" @0:55
+  type: int @ (G,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "staff_name" : text @ (A,)
+    %2 = struct {staff_name: %1} : {staff_name: text} @ (A,)
+    %3 = group %0 by %2 : {key: {staff_name: text}, value: {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+    %4 = field_access %3 "key" : {staff_name: text} @ (D,)
+    %5 = field_access %4 "staff_name" : text @ (D,)
+    %6 = field_access %3 "value" : {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, E)
+    %7 = struct {staff_name: %5, value: %6} : {staff_name: text, value: {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (E,)} @ (D,)
+    %8 = field_access %7 "value" : {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D, E)
+    %9 = flatten %8 : {title: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (F,)
+    %10 = field_access %9 "lectures" : {week: int, title: text} @ (F, B)
+    %11 = flatten %10 : {week: int, title: text} @ (G,)
+    %12 = field_access %11 "week" : int @ (G,)
+  result:
+    [
+      1,
+      2,
+      3,
+      1,
+      2,
+      3,
+      1,
+      2,
+      3
+    ]
+  '''
+# ---
+# name: test_flat_paths[group(courses, courses->lectures)]
+  '''
+  query: group(courses, courses->lectures)
+  ast:
+    call "group" @0:33
+      name_ref "courses" @6:13
+      each @15:32
+        name_ref "courses" @15:22
+        field_access "lectures" @15:32
+  annotation error:
+    function 'group' takes 1 positional argument, got 2
+  
+    1 | group(courses, courses->lectures)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_flat_paths[group(courses->lectures, by: {week}, into: {titles: it->title})]
+  '''
+  query: group(courses->lectures, by: {week}, into: {titles: it->title})
+  ast:
+    call "group" @0:63
+      each @6:23
+        name_ref "courses" @6:13
+        field_access "lectures" @6:23
+      named_arg "by" @25:35
+        struct @29:35
+          named_field "week" @30:34
+            name_ref "week" @30:34
+      named_arg "into" @37:62
+        struct @43:62
+          named_field "titles" @44:61
+            each @52:61
+              name_ref "it" @52:54
+              field_access "title" @52:61
+  type: {week: int, titles: text @ (F,)} @ (E,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = flatten %1 : {week: int, title: text} @ (D,)
+    %3 = field_access %2 "week" : int @ (D,)
+    %4 = struct {week: %3} : {week: int} @ (D,)
+    %5 = group %2 by %4 : {key: {week: int}, value: {title: text} @ (F,)} @ (E,)
+    %6 = field_access %5 "key" : {week: int} @ (E,)
+    %7 = field_access %6 "week" : int @ (E,)
+    %8 = field_access %5 "value" : {title: text} @ (E, F)
+    %9 = field_access %8 "title" : text @ (E, F)
+    %10 = struct {titles: %9} : {titles: text @ (F,)} @ (E,)
+    %11 = field_access %10 "titles" : text @ (E, F)
+    %12 = struct {week: %7, titles: %11} : {week: int, titles: text @ (F,)} @ (E,)
+  result:
+    [
+      {
+        "titles": [
+          "Continuous-Time Signals",
+          "Entropy",
+          "CMOS Logic"
+        ],
+        "week": 1
+      },
+      {
+        "titles": [
+          "Fourier Series",
+          "Mutual Information",
+          "Layout"
+        ],
+        "week": 2
+      },
+      {
+        "titles": [
+          "Laplace Transforms",
+          "Channel Capacity",
+          "Timing"
+        ],
+        "week": 3
+      }
+    ]
+  '''
+# ---
+# name: test_flat_paths[single(courses[title = "VLSI Design"]).lectures->title]
+  '''
+  query: single(courses[title = "VLSI Design"]).lectures->title
+  ast:
+    each @0:54
+      dot @0:47
+        call "single" @0:38
+          bracket @7:37
+            name_ref "courses" @7:14
+            binary_expr = @15:36
+              name_ref "title" @15:20
+              literal 'VLSI Design' @23:36
+        field_access "lectures" @0:47
+      field_access "title" @0:54
+  type: text @ (E,)
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "title" : text @ (A,)
+    %2 = literal 'VLSI Design' : text
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : text @ (A,)
+    %4 = function = (%1, %3) : bool @ (A,)
+    %5 = filter %0 by %4 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (D,)
+    %6 = aggregate single %5 : {title: text, staff_name: text, lectures: {week: int, title: text} @ (E,), labs: {week: int, room: text} @ (F,)}
+    %7 = field_access %6 "lectures" : {week: int, title: text} @ (E,)
+    %8 = field_access %7 "title" : text @ (E,)
+  result:
+    [
+      "CMOS Logic",
+      "Layout",
+      "Timing"
+    ]
+  '''
+# ---
+# name: test_flat_paths[students->(1)]
+  '''
+  query: students->(1)
+  ast:
+    each @0:13
+      name_ref "students" @0:8
+      value_projection @0:13
+        literal 1 @11:12
+  type: int @ (A,)
+  plan:
+    %0 = literal 1 : int
+    %1 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A,)
+    %3 = projection %2 over %1 depth 1 : int @ (A,)
+  result:
+    [
+      1,
+      1,
+      1
+    ]
+  '''
+# ---
+# name: test_flat_paths[sum(degrees->years->modules->credits)]
+  '''
+  query: sum(degrees->years->modules->credits)
+  ast:
+    call "sum" @0:37
+      each @4:36
+        each @4:27
+          each @4:18
+            name_ref "degrees" @4:11
+            field_access "years" @4:18
+          field_access "modules" @4:27
+        field_access "credits" @4:36
+  type: int
+  plan:
+    %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
+    %1 = field_access %0 "years" : {year: int, modules: {code: text, credits: int} @ (C,)} @ (A, B)
+    %2 = flatten %1 : {year: int, modules: {code: text, credits: int} @ (C,)} @ (D,)
+    %3 = field_access %2 "modules" : {code: text, credits: int} @ (D, C)
+    %4 = flatten %3 : {code: text, credits: int} @ (E,)
+    %5 = field_access %4 "credits" : int @ (E,)
+    %6 = aggregate sum %5 : int
+  result:
+    80
+  '''
+# ---
+# name: test_flat_paths[term->name]
+  '''
+  query: term->name
+  ast:
+    each @0:10
+      name_ref "term" @0:4
+      field_access "name" @0:10
+  annotation error:
+    '->' requires a list, but what it follows is a single value
+  
+    1 | term->name
+      | ^^^^
+  '''
+# ---
+# name: test_flat_paths[{lectures: courses->lectures}]
+  '''
+  query: {lectures: courses->lectures}
+  ast:
+    struct @0:29
+      named_field "lectures" @1:28
+        each @11:28
+          name_ref "courses" @11:18
+          field_access "lectures" @11:28
+  type: {lectures: {week: int, title: text} @ (D,)}
+  plan:
+    %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
+    %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
+    %2 = flatten %1 : {week: int, title: text} @ (D,)
+    %3 = struct {lectures: %2} : {lectures: {week: int, title: text} @ (D,)}
+  result:
+    {
+      "lectures": [
+        {
+          "title": "Continuous-Time Signals",
+          "week": 1
+        },
+        {
+          "title": "Fourier Series",
+          "week": 2
+        },
+        {
+          "title": "Laplace Transforms",
+          "week": 3
+        },
+        {
+          "title": "Entropy",
+          "week": 1
+        },
+        {
+          "title": "Mutual Information",
+          "week": 2
+        },
+        {
+          "title": "Channel Capacity",
+          "week": 3
+        },
+        {
+          "title": "CMOS Logic",
+          "week": 1
+        },
+        {
+          "title": "Layout",
+          "week": 2
+        },
+        {
+          "title": "Timing",
+          "week": 3
+        }
+      ]
+    }
+  '''
+# ---

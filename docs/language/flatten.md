@@ -13,9 +13,10 @@ Concatenates every list level of its argument beneath the enclosing context into
 flatten(T.field)
 ```
 
-`flatten` is the only construct that concatenates list levels
-([invariants](invariants.md)): `flatten(courses.lectures)` is every
-lecture, and `flatten(degrees.years.modules)` is every module. For
+`flatten(courses.lectures)` is every lecture, and
+`flatten(degrees.years.modules)` is every module. A `->` step joins one list
+level: `courses->lectures` is every lecture too
+([steps](steps.md#--puts-the-results-into-one-list)). For
 `xss = [[1], null, [2, 3]]` of type `list(list(int)?)`, `flatten(xss)`
 is `[1, 2, 3]` of type `list(int)`. `flatten` carries the outermost `?`
 of the list it takes: a null list gives null.

@@ -398,7 +398,8 @@ class FlattenNode(AbstractLQPNode):
     context `K`, at least two, into one list, once per row of `K`. The
     output is at `K`, then the joined list's axis, which has a fresh
     alignment, then the input's axes past the joined ones, if any, which
-    are kept. `flatten` joins every axis past `K`."""
+    are kept. `flatten` joins every axis past `K`, and a `->` step whose
+    result is a list the two axes past `K`."""
 
     input: LQPNode
 
