@@ -6,3 +6,11 @@ resolver = "3"
 edition = "2024"
 rust-version = "1.97"
 license = "MIT"
+
+# The profile of the wasm build (`web/scripts/stage-assets.mjs`).
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

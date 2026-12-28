@@ -1,0 +1,59 @@
+use std::fmt;
+
+use crate::syntax::span::Span;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ErrorKind {
+    Parse,
+    Annotation,
+    Unsupported,
+}
+
+/// An error in the user's query, with the source span it concerns.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NqlError {
+    pub kind: ErrorKind,
+    pub message: String,
+    pub span: Span,
+}
+
+impl NqlError {
+    pub fn new(kind: ErrorKind, message: impl Into<String>, span: Span) -> NqlError {
+        NqlError {
+            kind,
+            message: message.into(),
+            span,
+        }
+    }
+}
+
+impl fmt::Display for NqlError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for NqlError {}
+
+/// An error while running a plan.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExecutionError(pub String);
+
+impl fmt::Display for ExecutionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ExecutionError {}
+
+/// The error of a `group` whose input is not longer than the enclosing
+/// context `context`; inside a row, a value at exactly the context is one
+/// value per row.
+pub fn singleton_message(construct: &str, context: &[crate::types::cardinality::Axis]) -> String {
+    let mut message = format!("{construct} requires a non-singleton input");
+    if !context.is_empty() {
+        message.push_str("; this is a single value per enclosing row");
+    }
+    message
+}

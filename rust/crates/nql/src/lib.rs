@@ -9,6 +9,7 @@
 //! building without features checks it. By convention `syntax` does not use
 //! `plan`.
 
+pub mod error;
 pub mod plan;
 pub mod syntax;
 pub mod types;
