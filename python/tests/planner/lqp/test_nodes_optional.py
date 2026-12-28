@@ -125,6 +125,10 @@ VIOLATIONS: dict[str, Callable[[], object]] = {
     "flatten_of_optional_list_is_present": lambda: lqp.FlattenNode(
         _int(_axis(Alignment(Minted.ROWS))), ints(_axis(a, optional=True), _axis(b))
     ),
+    "flatten_context_list_optional_of_a_present_list": lambda: lqp.FlattenNode(
+        _int(_axis(a, optional=True), _axis(Alignment(Minted.ROWS))),
+        ints(_axis(a), _axis(b), _axis(b)),
+    ),
     "flatten_drops_element_optional": lambda: lqp.FlattenNode(
         _int(_axis(Alignment(Minted.ROWS))), ints(_axis(a), _axis(b), optional=True)
     ),

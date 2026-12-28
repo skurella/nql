@@ -338,16 +338,26 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
     ),
     "flatten_one_axis_past_context": (
         lambda: lqp.FlattenNode(row_type((Axis(table_alignment(), optional=False),)), rows(a)),
-        "does not have two axes past its context",
+        "does not have two axes to join",
     ),
     "flatten_changes_context": (
         lambda: lqp.FlattenNode(
-            row_type((b, Axis(table_alignment(), optional=False))), rows(a, a, a)
+            row_type((b, Axis(Alignment(Minted.ROWS), optional=False))), rows(a, a, a)
         ),
-        "does not have two axes past its context",
+        "does not keep what its joined lists hold",
+    ),
+    "flatten_output_not_minted_as_rows": (
+        lambda: lqp.FlattenNode(
+            row_type((a, Axis(table_alignment(), optional=False))), rows(a, a, b, b)
+        ),
+        "not minted as rows",
+    ),
+    "flatten_keeps_first_axis": (
+        lambda: lqp.FlattenNode(row_type((a,)), rows(a, b)),
+        "has no joined axis",
     ),
     "flatten_reuses_alignment": (
-        lambda: lqp.FlattenNode(row_type((a,)), rows(a, b)),
+        lambda: lqp.FlattenNode(row_type((b,)), rows(a, b)),
         "does not mint a fresh alignment",
     ),
     "flatten_changes_element": (
@@ -355,11 +365,23 @@ VIOLATIONS: dict[str, tuple[Callable[[], object], str]] = {
             wrap(NqlType(INT, optional=False), (Axis(table_alignment(), optional=False),)),
             rows(a, b),
         ),
-        "differs from input element",
+        "does not keep what its joined lists hold",
+    ),
+    "flatten_changes_axis_past_joined": (
+        lambda: lqp.FlattenNode(
+            row_type(
+                (
+                    Axis(Alignment(Minted.ROWS), optional=False),
+                    Axis(table_alignment(), optional=False),
+                )
+            ),
+            rows(a, b, a),
+        ),
+        "does not keep what its joined lists hold",
     ),
     "flatten_singleton_output": (
         lambda: lqp.FlattenNode(row_type(()), rows(a, b)),
-        "FlattenNode output has empty cardinality",
+        "has no joined axis",
     ),
     "group_singleton_output": (
         lambda: lqp.GroupByNode(group_type(()), rows(a), key_at(a)),
