@@ -21,7 +21,7 @@ A struct literal `{…}` is evaluated once per row of the
 It is applied to nothing: it adds only its own earlier fields to the
 names in scope, so `it` and every other name in it mean what they mean
 around it, and it takes no binder. A [struct projection](struct-projection.md) `x.{…}`
-applies the struct to each element of `x`, and a function's struct
+applies the struct to `x`, `xs->{…}` to each element of `xs`, and a function's struct
 argument, such as `by:` and `into:` of [`group`](group.md), is applied to
 what the function chooses.
 

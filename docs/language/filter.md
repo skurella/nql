@@ -24,9 +24,10 @@ T[condition]
 customers[age >= 30]
 ```
 
-A bracket filters what is immediately on its left, and a `[` that
-starts an expression is a list literal: [steps](steps.md#a-bracket-filters-what-is-on-its-left),
-[lists](lists.md#list-literals).
+A bracket filters the whole path on its left
+([steps](steps.md#steps-apply-from-left-to-right)); a `[` that starts an
+expression, or follows `->`, is a list literal
+([lists](lists.md#list-literals)).
 
 ## Optional values in a predicate
 
@@ -72,8 +73,8 @@ product[price < 10]
 product[price * 0.9 < 10]->{name, price}
 ```
 
-A filter after a step applies to what that step gives for each element, so to filter a projection's rows, put the projection in parentheses. The filter then sees the projected fields:
+A filter after a projection sees the projected fields:
 
 ```
-(product.{discounted: price * 0.9})[discounted < 10]
+product->{discounted: price * 0.9}[discounted < 10]
 ```

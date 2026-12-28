@@ -2204,12 +2204,12 @@
       value_projection @0:23
         coalesce @9:22
           dot @9:17
-            name_ref "it" @9:11
-            dot @9:17
-              field_access "a" @9:13
-              dot @9:17
-                field_access "b" @9:15
-                field_access "c" @9:17
+            dot @9:15
+              dot @9:13
+                name_ref "it" @9:11
+                field_access "a" @9:13
+              field_access "b" @9:15
+            field_access "c" @9:17
           literal 0 @21:22
   type: float @ (A,)
   plan:
@@ -2240,12 +2240,12 @@
       value_projection @0:19
         assert_present @9:18
           dot @9:17
-            name_ref "it" @9:11
-            dot @9:17
-              field_access "a" @9:13
-              dot @9:17
-                field_access "b" @9:15
-                field_access "c" @9:17
+            dot @9:15
+              dot @9:13
+                name_ref "it" @9:11
+                field_access "a" @9:13
+              field_access "b" @9:15
+            field_access "c" @9:17
   type: float @ (A,)
   plan:
     %0 = scan 'visits' : {id: int, a: {b: {c: float?}?}?} @ (A,)

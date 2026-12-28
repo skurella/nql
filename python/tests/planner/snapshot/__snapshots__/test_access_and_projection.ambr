@@ -706,14 +706,14 @@
   query: {a: {b: 99}}.a.b
   ast:
     dot @0:16
-      struct @0:12
-        named_field "a" @1:11
-          struct @4:11
-            named_field "b" @5:10
-              literal 99 @8:10
-      dot @0:16
+      dot @0:14
+        struct @0:12
+          named_field "a" @1:11
+            struct @4:11
+              named_field "b" @5:10
+                literal 99 @8:10
         field_access "a" @0:14
-        field_access "b" @0:16
+      field_access "b" @0:16
   type: int
   plan:
     %0 = literal 99 : int
@@ -1032,24 +1032,24 @@
   query: {x: 1, y: 2}.{a: x + y}.{b: a * 2}
   ast:
     dot @0:34
-      struct @0:12
-        named_field "x" @1:5
-          literal 1 @4:5
-        named_field "y" @7:11
-          literal 2 @10:11
-      dot @0:34
+      dot @0:23
+        struct @0:12
+          named_field "x" @1:5
+            literal 1 @4:5
+          named_field "y" @7:11
+            literal 2 @10:11
         struct_projection @0:23
           struct @13:23
             named_field "a" @14:22
               binary_expr + @17:22
                 name_ref "x" @17:18
                 name_ref "y" @21:22
-        struct_projection @0:34
-          struct @24:34
-            named_field "b" @25:33
-              binary_expr * @28:33
-                name_ref "a" @28:29
-                literal 2 @32:33
+      struct_projection @0:34
+        struct @24:34
+          named_field "b" @25:33
+            binary_expr * @28:33
+              name_ref "a" @28:29
+              literal 2 @32:33
   type: {b: int}
   plan:
     %0 = literal 1 : int

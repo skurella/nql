@@ -18,7 +18,7 @@ def format_ast(root: ast.Expression) -> str:
             lines.append(f'{" " * indent}  binder "{binder.name}" {span(binder)}')
 
     def walk(
-        node: ast.Expression | ast.Field | ast.NamedArgument,
+        node: ast.Expression | ast.Step | ast.Field | ast.NamedArgument,
         indent: int,
     ) -> None:
         prefix = " " * indent
@@ -37,10 +37,10 @@ def format_ast(root: ast.Expression) -> str:
                 lines.append(f"{prefix}list_literal {span(node)}")
                 for element in elements:
                     walk(element, indent + 2)
-            case ast.Dot(source=source, body=body):
+            case ast.Dot(source=source, step=step):
                 lines.append(f"{prefix}dot {span(node)}")
                 walk(source, indent + 2)
-                walk(body, indent + 2)
+                walk(step, indent + 2)
             case ast.Each(source=source, step=step):
                 lines.append(f"{prefix}each {span(node)}")
                 walk(source, indent + 2)

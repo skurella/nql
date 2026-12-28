@@ -64,6 +64,7 @@ const corpusEntries = toJs(pyodide.runPython(`
 const ERROR_QUERIES = [
   "{x: 1",
   "customers->{\n  name,\n  nope\n}",
+  "customers.name",
   "{x: 1}.{a: y}",
   "1 // 0",
 ];

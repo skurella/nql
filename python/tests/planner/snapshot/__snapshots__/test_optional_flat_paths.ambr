@@ -293,6 +293,43 @@
     ]
   '''
 # ---
+# name: test_optional_flat_paths[r.(f + 1)]
+  '''
+  query: r.(f + 1)
+  ast:
+    dot @0:9
+      name_ref "r" @0:1
+      value_projection @0:9
+        binary_expr + @3:8
+          name_ref "f" @3:4
+          literal 1 @7:8
+  type: int?
+  plan:
+    %0 = scan 'r' : {f: int}?
+    %1 = cast %0 to struct(f: int) : {f: int}
+    %2 = field_access %1 "f" : int
+    %3 = literal 1 : int
+    %4 = function + (%2, %3) : int
+    %5 = projection %4 over %0 depth 0 : int?
+  result:
+    null
+  '''
+# ---
+# name: test_optional_flat_paths[r.f]
+  '''
+  query: r.f
+  ast:
+    dot @0:3
+      name_ref "r" @0:1
+      field_access "f" @0:3
+  type: int?
+  plan:
+    %0 = scan 'r' : {f: int}?
+    %1 = field_access %0 "f" : int?
+  result:
+    null
+  '''
+# ---
 # name: test_optional_flat_paths[rows->(f * 2)]
   '''
   query: rows->(f * 2)
@@ -572,6 +609,21 @@
     %4 = flatten %3 : int @ (C?,)
   result:
     null
+  '''
+# ---
+# name: test_optional_flat_paths[ys.(it)]
+  '''
+  query: ys.(it)
+  ast:
+    dot @0:7
+      name_ref "ys" @0:2
+      value_projection @0:7
+        name_ref "it" @4:6
+  annotation error:
+    '.' requires a single value, but what it follows is a list
+  
+    1 | ys.(it)
+      | ^^
   '''
 # ---
 # name: test_optional_flat_paths[zs->(xs)]

@@ -1,7 +1,7 @@
 ---
 type: language
 title: "Struct projection"
-summary: "`x.{…}` is the projection `x.({…})`: one struct per element of `x`, which selects, renames and computes fields of the current element."
+summary: "`x.{…}` gives one struct for `x`, and `xs->{…}` one per element of a list, which selects, renames and computes fields of the current element."
 status: implemented
 ---
 
@@ -11,9 +11,9 @@ status: implemented
 
 A struct projection `x.{…}` is a [projection](projection.md) whose
 body is a struct: it means `x.({…})`, and `x.{c => …}` means
-`x.(c => {…})`. So it gives one struct per
-[immediate element](enclosing-context.md#immediate-elements) of `x`, or
-one struct if `x` is not a list.
+`x.(c => {…})`. So it gives one struct, and `xs->{…}` one struct per
+[immediate element](enclosing-context.md#immediate-elements) of the list
+`xs`.
 
 ```
 T->{ field, name: expr, nested_field.{ subfield } }

@@ -1662,16 +1662,16 @@
   query: {x: 1}.(x + 1).(x)
   ast:
     dot @0:18
-      struct @0:6
-        named_field "x" @1:5
-          literal 1 @4:5
-      dot @0:18
+      dot @0:14
+        struct @0:6
+          named_field "x" @1:5
+            literal 1 @4:5
         value_projection @0:14
           binary_expr + @8:13
             name_ref "x" @8:9
             literal 1 @12:13
-        value_projection @0:18
-          name_ref "x" @16:17
+      value_projection @0:18
+        name_ref "x" @16:17
   annotation error:
     name 'x' not in scope
   

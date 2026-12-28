@@ -2611,13 +2611,16 @@ FLAT_PATH_QUERIES = Queries(
         "group(courses->lectures, by: {week}, into: {titles: it->title})",
         "group(courses, by: {staff_name})->value->lectures->week",
         "courses | it->lectures | it->week",
-        # `.` and `->` in one path.
+        # `.` reads one value.
+        "term.name",
         'single(courses[title = "VLSI Design"]).lectures->title',
+        "courses.title",
+        "courses.(title)",
+        "courses.{title}",
+        "courses->(lectures.title)",
+        "courses->{title, x: lectures.{title}}",
+        "courses[lectures.week > 1]",
         "courses->lectures.title",
-        "courses.lectures->title",
-        "(courses.lectures)->(count(it))",
-        "degrees.(years->modules)",
-        # What `->` cannot follow.
         "[courses]->title",
         "[courses]->(title)",
         "degrees->{y: [years]->year}",
@@ -2686,5 +2689,9 @@ OPTIONAL_FLAT_PATH_QUERIES = Queries(
         "xs->(xs[1 // (it - 2) > 0])",
         "count(xs->[xs[1 // (it - 2) > 0]])",
         "xs->(xs[1 // (it - 2) > 0])[false]",
+        # `.` on an optional struct, and on an optional list.
+        "r.f",
+        "r.(f + 1)",
+        "ys.(it)",
     ],
 )

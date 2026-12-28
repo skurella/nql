@@ -23,7 +23,7 @@ enclosing course, so `c.title` gives `Algebra`. [Names](names.md) describes how 
 
 | Where | The bound value |
 | --- | --- |
-| The struct of a struct projection `x.{…}`, a `group` `by:` struct included, and the body of a projection `x.(e)` | The current element of `x`; the whole of `x` when it is not a list. |
+| The struct of a struct projection, a `group` `by:` struct included, the body of a projection `(e)` and the list literal of a step `xs->[…]` | The value the step is applied to: `x` after `.`, the current element of `xs` after `->`. |
 | A filter predicate `x[p]` | The element being tested. |
 | The body of a pipe `x \| e` | `x` as a whole ([pipe](pipe.md)). |
 | A `group` `into:` struct | The group's elements ([group](group.md)). |

@@ -858,18 +858,18 @@
     struct @0:28
       named_field "term" @1:27
         dot @1:27
-          name_ref "term" @1:5
-          dot @1:27
+          dot @1:19
+            name_ref "term" @1:5
             struct_projection @1:19
               struct @6:19
                 named_field "name" @7:11
                   name_ref "name" @7:11
                 named_field "weeks" @13:18
                   name_ref "weeks" @13:18
-            struct_projection @1:27
-              struct @20:27
-                named_field "weeks" @21:26
-                  name_ref "weeks" @21:26
+          struct_projection @1:27
+            struct @20:27
+              named_field "weeks" @21:26
+                name_ref "weeks" @21:26
   type: {term: {weeks: int}}
   plan:
     %0 = scan 'term' : {name: text, weeks: int}

@@ -1,18 +1,17 @@
 ---
 type: language
 title: "Field access"
-summary: "`x.f` reads field `f` of a struct, or of each element of a list of structs; `a.b.c` is a path of such steps."
+summary: "`x.f` reads field `f` of a struct, and `xs->f` that of each element of a list of structs."
 status: implemented
 ---
 
 # Field access
 
-`x.f` reads field `f` of `x`. The element of `x` must be a struct
-declaring `f`; otherwise it is an annotation error. On a list of
-structs it reads the field of each element, so `students.name` is a
-list of names. The result has the list levels of `x` followed by those
-of `f`: for `x: list(struct{f: list(int)})`, `x.f` is
-`list(list(int))`.
+`x.f` reads field `f` of `x`, which must be one struct declaring `f`;
+otherwise it is an annotation error. `xs->f` reads the field of each element
+of a list of structs: `students->name` is a list of names, and when `f` is
+itself a list, `xs->f` is one list of all their elements
+([steps](steps.md#--puts-the-results-into-one-list)).
 
 Nested struct fields are navigated with `.` path syntax:
 
@@ -31,7 +30,8 @@ customer->{ coords: address.location.coords }   -- arbitrary depth
 customer->address->city                          -- each customer's city
 ```
 
-A bare field name `f` in a step is `it.f` ([steps](steps.md)).
+A bare field name `f` in a step is `it.f` when the element is a struct
+([steps](steps.md#lists-of-lists)).
 
 ## On an optional struct
 

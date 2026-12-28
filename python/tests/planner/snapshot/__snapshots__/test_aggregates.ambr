@@ -2916,10 +2916,10 @@
         name_ref "degrees" @0:7
         binary_expr > @8:58
           dot @8:54
-            struct @8:18
-              named_field "y" @9:17
-                name_ref "years" @12:17
-            dot @8:54
+            dot @8:52
+              struct @8:18
+                named_field "y" @9:17
+                  name_ref "years" @12:17
               struct_projection @8:52
                 struct @19:52
                   named_field "n" @20:51
@@ -2930,7 +2930,7 @@
                           value_projection @37:49
                             list_literal @40:49
                               name_ref "modules" @41:48
-              field_access "n" @8:54
+            field_access "n" @8:54
           literal 2 @57:58
       struct_projection @0:67
         struct @61:67

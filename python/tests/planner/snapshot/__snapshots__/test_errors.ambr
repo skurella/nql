@@ -2679,16 +2679,16 @@
   query: {a: 1}.{}.{b: a}
   ast:
     dot @0:16
-      struct @0:6
-        named_field "a" @1:5
-          literal 1 @4:5
-      dot @0:16
+      dot @0:9
+        struct @0:6
+          named_field "a" @1:5
+            literal 1 @4:5
         struct_projection @0:9
           struct @7:9
-        struct_projection @0:16
-          struct @10:16
-            named_field "b" @11:15
-              name_ref "a" @14:15
+      struct_projection @0:16
+        struct @10:16
+          named_field "b" @11:15
+            name_ref "a" @14:15
   annotation error:
     name 'a' not in scope
   
@@ -2875,12 +2875,12 @@
   query: {x: 1}.x.z
   ast:
     dot @0:10
-      struct @0:6
-        named_field "x" @1:5
-          literal 1 @4:5
-      dot @0:10
+      dot @0:8
+        struct @0:6
+          named_field "x" @1:5
+            literal 1 @4:5
         field_access "x" @0:8
-        field_access "z" @0:10
+      field_access "z" @0:10
   annotation error:
     cannot access field on non-struct type
   
@@ -2929,20 +2929,20 @@
   query: {x: 1}.{a: x + 1}.{b: x}
   ast:
     dot @0:24
-      struct @0:6
-        named_field "x" @1:5
-          literal 1 @4:5
-      dot @0:24
+      dot @0:17
+        struct @0:6
+          named_field "x" @1:5
+            literal 1 @4:5
         struct_projection @0:17
           struct @7:17
             named_field "a" @8:16
               binary_expr + @11:16
                 name_ref "x" @11:12
                 literal 1 @15:16
-        struct_projection @0:24
-          struct @18:24
-            named_field "b" @19:23
-              name_ref "x" @22:23
+      struct_projection @0:24
+        struct @18:24
+          named_field "b" @19:23
+            name_ref "x" @22:23
   annotation error:
     name 'x' not in scope
   
@@ -2955,18 +2955,18 @@
   query: {x: 1}.{a: x}.{x}
   ast:
     dot @0:17
-      struct @0:6
-        named_field "x" @1:5
-          literal 1 @4:5
-      dot @0:17
+      dot @0:13
+        struct @0:6
+          named_field "x" @1:5
+            literal 1 @4:5
         struct_projection @0:13
           struct @7:13
             named_field "a" @8:12
               name_ref "x" @11:12
-        struct_projection @0:17
-          struct @14:17
-            named_field "x" @15:16
-              name_ref "x" @15:16
+      struct_projection @0:17
+        struct @14:17
+          named_field "x" @15:16
+            name_ref "x" @15:16
   annotation error:
     name 'x' not in scope
   

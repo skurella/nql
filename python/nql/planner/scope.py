@@ -20,7 +20,7 @@ class Context:
     paired with.
 
     `input` is the node whose first `depth` axes are `K`: the input of the
-    nearest dot's body, projection step, filter or `group` argument that
+    nearest projection step, filter or `group` argument that
     encloses the expression in the query. It has more axes than `depth`
     when that input's elements are themselves lists. It is None outside
     all of them, where `K` is `()`. A name or literal lifted to the context
@@ -95,8 +95,7 @@ class BoundNameFrame:
     bound value, `input_lqp`, and contributes no other names
     (docs/implementation/scope.md). A projection, a value projection, a filter and a
     function argument push one over their element, above its input frame;
-    a dot `x.body` pushes one over `x` alone, for `body`, whose first step
-    resolves it; a pipe `x | e` pushes one over `x` as a whole for `e`."""
+    a pipe `x | e` pushes one over `x` as a whole for `e`."""
 
     input_lqp: lqp.LQPNode
     bound_name: str = ast.IT
