@@ -183,10 +183,10 @@ class Builder:
                 result = self._visit_field_access(node, self._dot_source(scope))
             case ast.StructProjection():
                 source = self._dot_source(scope)
-                result = self._struct_projection(node, source, scope)
+                result = self._struct_projection(node, source, scope, scope.context)
             case ast.ValueProjection():
                 source = self._dot_source(scope)
-                result = self._value_projection(node, source, scope)
+                result = self._value_projection(node, source, scope, scope.context)
             case ast.BinaryExpr():
                 result = self._visit_binary_expr(node, scope)
             case ast.UnaryExpr():
@@ -218,8 +218,8 @@ class Builder:
     @staticmethod
     def _own_span(node: ast.Expression) -> Span:
         """The query text of `node` itself: a bracket or projection step is its
-        own `[...]`, `.{...}` or `.(...)`, not its input, and `xs->step` is its
-        step."""
+        own `[...]`, `.{...}` or `.(...)`, not its input. That of a path
+        `xs->step` is the step's: `->{...}` in `xs->{...}`."""
         match node:
             case ast.Each(step=step):
                 return Builder._own_span(step)
@@ -263,9 +263,8 @@ class Builder:
     def _visit_each(self, node: ast.Each, scope: Scope) -> lqp.LQPNode:
         """`source->step` (docs/language/steps.md): `source` is a list in each row
         of the context `K`, and the step is applied to each element, one axis
-        past `K`, which `->` binds to `it` as a dot does. The results go into
-        one list per row of `K`: where the step gives a list, the lists of
-        its elements are joined."""
+        past `K`. The results go into one list per row of `K`: where the
+        step gives a list, the lists of its elements are joined."""
         source = self.visit(node.source, scope)
         source_cardinality = cardinality_of(source.output_type)
         context_depth = len(scope.context.cardinality)
@@ -274,15 +273,8 @@ class Builder:
                 "'->' requires a list, but what it follows is a single value", node.source.span
             )
 
-        # A field step reads a struct, not each struct of a list.
         elements_context = Context(source, context_depth + 1)
-        elements_are_lists = len(source_cardinality) > elements_context.depth
-        match node.step:
-            case ast.FieldAccess(span=span) if elements_are_lists:
-                raise AnnotationError("cannot access field on non-struct type", span)
-            case _:
-                pass
-        result = self.visit(node.step, scope.enter(elements_context, BoundNameFrame(source)))
+        result = self._step(node.step, source, scope, elements_context)
 
         # One result per element: they are the list.
         if len(cardinality_of(result.output_type)) == elements_context.depth:
@@ -299,6 +291,23 @@ class Builder:
             ),
             input=result,
         )
+
+    def _step(
+        self, step: ast.Step, source: lqp.LQPNode, scope: Scope, context: Context
+    ) -> lqp.LQPNode:
+        """The step of a `->`, written in `scope` and applied to each element of
+        `source`: its value once per row of `context`, those elements."""
+        match step:
+            case ast.FieldAccess():
+                # A list of structs has no fields itself, though each struct does.
+                if len(cardinality_of(source.output_type)) > context.depth:
+                    raise AnnotationError("cannot access field on non-struct type", step.span)
+                result = self._visit_field_access(step, source)
+            case ast.StructProjection():
+                result = self._struct_projection(step, source, scope, context)
+            case ast.ValueProjection():
+                result = self._value_projection(step, source, scope, context)
+        return self._record(step, result)
 
     def _visit_bracket(self, node: ast.Bracket, scope: Scope) -> lqp.LQPNode:
         """`operand[p]` filters `operand`, which must be a list in each row
@@ -320,16 +329,16 @@ class Builder:
 
     @staticmethod
     def _dot_source(scope: Scope) -> lqp.LQPNode:
-        """The source of the dot or `->` whose step is being built in `scope`,
-        which that step is applied to: in `x.a[p].b`, the value of `x` for
-        `.a`. `_visit_dot` and `_visit_each` bind it to `it` in the frame they
-        push last, and nothing is pushed between a dot or `->` and its step."""
+        """The source of the dot whose body is being built in `scope`, which
+        the step written with that dot is applied to: in `x.a[p].b`, the
+        value of `x` for `.a`. `_visit_dot` binds it to `it` in the frame it
+        pushes last, and nothing is pushed between a dot and its step."""
         _, frame = scope.records[-1]
         match frame:
             case BoundNameFrame(input_lqp=source, bound_name=ast.IT):
                 return source
             case _:
-                raise AssertionError("a step outside a dot's body or a `->`")
+                raise AssertionError("a step outside a dot's body")
 
     def _visit_field_access(self, node: ast.FieldAccess, obj: lqp.LQPNode) -> lqp.LQPNode:
         """The step `.name` or `->name` applied to `obj`."""
@@ -880,47 +889,56 @@ class Builder:
         return self.visit(node.body, scope.push(bound_name_frame))
 
     def _struct_projection(
-        self, node: ast.StructProjection, input_lqp: lqp.LQPNode, scope: Scope
+        self,
+        node: ast.StructProjection,
+        input_lqp: lqp.LQPNode,
+        scope: Scope,
+        context: Context,
     ) -> lqp.ProjectionNode:
         """The step `.{b => fields}`, which is `.(b => {fields})`: the struct is
-        built once per element of `input_lqp`, the source of the dot or `->`
-        it follows."""
+        built once per row of `context`, the elements of `input_lqp`."""
         struct = node.struct
 
         def build_struct(element_scope: Scope) -> lqp.LQPNode:
             struct_lqp, _ = self._visit_struct(struct.fields, element_scope, struct.span)
             return struct_lqp
 
-        return self._projection(input_lqp, scope, struct.binder, build_struct, self._own_span(node))
+        return self._projection(
+            input_lqp, scope, context, struct.binder, build_struct, self._own_span(node)
+        )
 
     def _value_projection(
-        self, node: ast.ValueProjection, input_lqp: lqp.LQPNode, scope: Scope
+        self,
+        node: ast.ValueProjection,
+        input_lqp: lqp.LQPNode,
+        scope: Scope,
+        context: Context,
     ) -> lqp.ProjectionNode:
         """The step `.(b => expr)`, typed like one struct projection field
-        (docs/language/projection.md): `expr` is built once per element of
-        `input_lqp`, the source of the dot or `->` it follows."""
+        (docs/language/projection.md): `expr` is built once per row of
+        `context`, the elements of `input_lqp`."""
 
         def build_value(element_scope: Scope) -> lqp.LQPNode:
             return self.visit(node.expr, element_scope)
 
-        return self._projection(input_lqp, scope, node.binder, build_value, self._own_span(node))
+        return self._projection(
+            input_lqp, scope, context, node.binder, build_value, self._own_span(node)
+        )
 
     def _projection(
         self,
         input_lqp: lqp.LQPNode,
         scope: Scope,
+        context: Context,
         binder: ast.Binder | None,
         build_value: Callable[[Scope], lqp.LQPNode],
         span: Span,
     ) -> lqp.ProjectionNode:
-        """A projection step applied to `input_lqp` in `scope`, the scope of the
-        dot's body or `->` step whose source is `input_lqp`: its value is built by `build_value`
-        once per row of the context of `scope`, with the element's fields in
-        scope and the element bound to `binder`, or `it` without one. The
-        projection's input is that context's input: `input_lqp`, or the donor
-        when its elements are lists."""
-        context = scope.context
-        assert context.input is not None, "a projection step outside a dot's body or a `->`"
+        """A projection step written in `scope` and applied to `input_lqp`: its
+        value is built by `build_value` once per row of `context`, the
+        elements of `input_lqp`, or `input_lqp` itself where it is one value.
+        The element's fields are in scope, and the element is bound to
+        `binder`, or `it` without one."""
         # Where the element may be null, one optional value per row or a
         # list's optional element, the step skips null: the value is built
         # over `input_lqp!`, spanned at the step's own text `span`, and the
@@ -935,7 +953,7 @@ class Builder:
         if skips_null:
             output_type = optional_at(output_type, context.depth)
         return lqp.ProjectionNode(
-            output_type=output_type, input=context.input, value=value, depth=context.depth
+            output_type=output_type, input=input_lqp, value=value, depth=context.depth
         )
 
     @staticmethod

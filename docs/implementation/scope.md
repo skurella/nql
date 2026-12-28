@@ -57,7 +57,7 @@ field sees the fields before it and none after it.
 
 The context of a frame is the `K` of an expression placed directly in
 it, which the scope records with it: `()` for the catalog, the rows of
-the dot's body, `->` step, struct projection, projection, filter or `group`
+the dot's body, struct projection, projection, filter or `group`
 argument that pushed it, and for a struct literal's or pipe's frames
 the `K` they were pushed in. A name that resolves in a frame is paired
 with the rows of that frame's context ([lifts](lifts.md#pairing-by-position)).
@@ -67,11 +67,10 @@ with the rows of that frame's context ([lifts](lifts.md#pairing-by-position)).
 | Construct | Frames pushed for what it encloses, outermost first |
 | --- | --- |
 | Struct literal `{…}` | An output frame, which grows as its fields are built. It is applied to nothing: `it` and every other name resolve as around it. |
-| Struct projection `x.{…}` | An input frame over the element of `x`, a bound-name frame binding that element (the whole input when `x` is not a list), and an output frame. An input that is not a struct gives an input frame without names. |
-| Projection `x.(e)` | An input frame and a bound-name frame, as for a struct projection. No output frame, since `e` has no siblings. |
+| Struct projection `x.{…}` or `x->{…}` | An input frame over the element of `x`, a bound-name frame binding that element (the whole input when `x` is not a list), and an output frame. An input that is not a struct gives an input frame without names. |
+| Projection `x.(e)` or `x->(e)`; a list literal step `x->[…]` is one | An input frame and a bound-name frame, as for a struct projection. No output frame, since `e` has no siblings. |
 | Filter `x[p]` | An input frame and a bound-name frame over the element being tested, for the predicate only. |
 | Dot `x.body` | A bound-name frame alone, binding each immediate element of `x`. It gives no other names: the step `body` starts with is applied to `it`. |
-| `xs->step` | A bound-name frame alone, binding each immediate element of `xs`, as a dot does for the step its body starts with. A list literal step `xs->[…]` has the frames of a projection. |
 | Pipe `x \| e` | A bound-name frame alone, binding `x` as a whole. It gives no names and no rows. |
 | `group`'s `by:` struct | The frames of a struct projection over the grouped element. |
 | `group`'s `into:` struct | The frames of a struct projection over the group's key, with a second input frame inside the key's: one over the group's elements, `value`, that takes its rows from the key, and a bound-name frame above it binding the group's elements. |

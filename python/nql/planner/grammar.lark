@@ -75,7 +75,9 @@
      | "." "(" [binder] expression ")" -> value_projection
 
 // A step after `->` is a field name, a projection's struct `{...}`, a value
-// projection `(...)` or a list literal: `xs->[e]` is `xs->([e])`.
+// projection `(...)` or a list literal: `xs->[e]` is `xs->([e])`. As in a list
+// literal, there may be no elements: the LQP builder rejects `xs->[]` as it
+// does `[]`, which has no element type.
 ?each_step: IDENT -> field_access
           | struct -> struct_projection
           | "(" [binder] expression ")" -> value_projection
