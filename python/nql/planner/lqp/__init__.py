@@ -394,47 +394,70 @@ class GroupByNode(AbstractLQPNode):
 
 @dataclass(eq=False)
 class FlattenNode(AbstractLQPNode):
-    """Concatenates every axis of `input` past the enclosing context `K` into
-    one list, once per row of `K`. `K` is the output's cardinality without
-    its last axis; the input has at least two axes past it, and the output
-    mints a fresh alignment for the concatenated list."""
+    """Joins the first `joined_depth` axes of `input` past the enclosing
+    context `K`, at least two, into one list, once per row of `K`. The
+    output is at `K`, then the joined list's axis, which has a fresh
+    alignment, then the input's axes past the joined ones, if any, which
+    are kept. `flatten` joins every axis past `K`."""
 
     input: LQPNode
 
-    def __post_init__(self) -> None:
-        input_cardinality = cardinality_of(self.input.output_type)
+    @property
+    def context_depth(self) -> int:
+        """The length of `K`: the output's and the input's cardinalities agree
+        up to the joined list's axis, whose alignment is fresh."""
         output_cardinality = cardinality_of(self.output_type)
-        input_element = element_of(self.input.output_type)
-        output_element = element_of(self.output_type)
-        # The element type is kept, and whether it may be null.
-        input_kind = element_kind(self.input.output_type)
-        output_kind = element_kind(self.output_type)
-        assert same_kind(output_kind, input_kind), (
-            f"FlattenNode output element {output_kind} differs from input element {input_kind}"
+        input_cardinality = cardinality_of(self.input.output_type)
+        pairs = zip(output_cardinality, input_cardinality, strict=False)
+        for depth, (output_axis, input_axis) in enumerate(pairs):
+            if not same_alignment(output_axis.alignment, input_axis.alignment):
+                return depth
+        raise AssertionError(
+            f"FlattenNode output {output_cardinality} has no joined axis "
+            f"(input {input_cardinality})"
         )
-        assert output_element.optional == input_element.optional, (
-            "FlattenNode output element optional differs from its input's"
+
+    @property
+    def joined_depth(self) -> int:
+        """How many axes of the input are joined into one."""
+        input_length = len(cardinality_of(self.input.output_type))
+        return input_length - len(cardinality_of(self.output_type)) + 1
+
+    def __post_init__(self) -> None:
+        input_type = self.input.output_type
+        input_cardinality = cardinality_of(input_type)
+        output_cardinality = cardinality_of(self.output_type)
+        depth = self.context_depth
+
+        # The output keeps `K`, whose alignments agree by `context_depth`, and
+        # joins at least two axes past it.
+        assert same_cardinality(output_cardinality[:depth], input_cardinality[:depth]), (
+            f"FlattenNode output {output_cardinality} is not optional in its context "
+            f"exactly where its input {input_cardinality} is"
         )
-        # The input extends K by at least two axes.
-        assert output_cardinality, "FlattenNode output has empty cardinality"
-        context = output_cardinality[:-1]
-        assert len(input_cardinality) >= len(context) + 2 and same_cardinality(
-            input_cardinality[: len(context)], context
-        ), (
-            f"FlattenNode input {input_cardinality} does not have two axes past its "
-            f"context {context}"
+        assert self.joined_depth >= 2, (
+            f"FlattenNode input {input_cardinality} does not have two axes to join "
+            f"in output {output_cardinality}"
         )
-        # The concatenated list is optional exactly where the list at K is;
+
+        # What is under the joined axes is kept: the axes past them and the
+        # element, and whether each may be null.
+        assert same_type(
+            strip(self.output_type, depth + 1), strip(input_type, depth + self.joined_depth)
+        ), "FlattenNode output does not keep what its joined lists hold"
+
+        # The joined list is optional exactly where the list at K is;
         # inner lists past it may be null.
-        assert output_cardinality[-1].optional == is_optional_at(
-            self.input.output_type, len(context)
-        ), "FlattenNode output list is not optional exactly where its input's is"
-        # The concatenated list has a fresh alignment.
-        assert not has_alignment(input_cardinality, output_cardinality[-1].alignment), (
+        assert output_cardinality[depth].optional == is_optional_at(input_type, depth), (
+            "FlattenNode output list is not optional exactly where its input's is"
+        )
+
+        # The joined list has a fresh alignment.
+        assert not has_alignment(input_cardinality, output_cardinality[depth].alignment), (
             f"FlattenNode output {output_cardinality} does not mint a fresh "
             f"alignment (input {input_cardinality})"
         )
-        assert output_cardinality[-1].alignment.origin is Minted.ROWS, (
+        assert output_cardinality[depth].alignment.origin is Minted.ROWS, (
             "FlattenNode output is not minted as rows"
         )
 

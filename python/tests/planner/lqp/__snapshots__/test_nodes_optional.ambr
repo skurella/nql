@@ -53,8 +53,11 @@
 # name: test_node_rejects_inconsistent_optional_flags[filter_on_optional_predicate]
   'FilterNode predicate is optional'
 # ---
+# name: test_node_rejects_inconsistent_optional_flags[flatten_context_list_optional_of_a_present_list]
+  "FlattenNode output (Axis(alignment=Alignment(origin=CatalogEntry(path='table')), optional=True), Axis(alignment=Alignment(origin=<Minted.ROWS: 'rows'>), optional=False)) is not optional in its context exactly where its input (Axis(alignment=Alignment(origin=CatalogEntry(path='table')), optional=False), Axis(alignment=Alignment(origin=CatalogEntry(path='table')), optional=False), Axis(alignment=Alignment(origin=CatalogEntry(path='table')), optional=False)) is"
+# ---
 # name: test_node_rejects_inconsistent_optional_flags[flatten_drops_element_optional]
-  "FlattenNode output element optional differs from its input's"
+  'FlattenNode output does not keep what its joined lists hold'
 # ---
 # name: test_node_rejects_inconsistent_optional_flags[flatten_of_optional_list_is_present]
   "FlattenNode output list is not optional exactly where its input's is"

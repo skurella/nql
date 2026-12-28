@@ -189,12 +189,12 @@ def _concatenate_axes(value: Value, depth: int) -> Value:
     return elements
 
 
-def _flatten(value: Value, context_depth: int, input_depth: int) -> Value:
-    """Once per row of the first `context_depth` axes, the remaining
-    `input_depth - context_depth` axes of `value` concatenated into one list."""
+def _flatten(value: Value, context_depth: int, joined_depth: int) -> Value:
+    """Once per row of the first `context_depth` axes, the next
+    `joined_depth` axes of `value` concatenated into one list."""
 
     def concatenate(nested: Value) -> Value:
-        return _concatenate_axes(nested, input_depth - context_depth)
+        return _concatenate_axes(nested, joined_depth)
 
     return _apply_per_row(context_depth, concatenate, value, skip_nulls_and_errors=True)
 
@@ -380,12 +380,8 @@ class Executor:
                     _group_dropped_fields(input_node.output_type, output_type),
                     len(cardinality_of(output_type)) - 1,
                 )
-            case lqp.FlattenNode(input=input_node, output_type=output_type):
-                return _flatten(
-                    self._value(input_node),
-                    len(cardinality_of(output_type)) - 1,
-                    len(cardinality_of(input_node.output_type)),
-                )
+            case lqp.FlattenNode(input=input_node):
+                return _flatten(self._value(input_node), node.context_depth, node.joined_depth)
             case lqp.FunctionNode(signature=signature, arguments=arguments):
                 argument_values = [self._value(argument) for argument in arguments]
                 return _apply_per_row(

@@ -99,7 +99,8 @@ def minted_by(node: lqp.LQPNode) -> list[tuple[Alignment, Minted]]:
             filtered = len(cardinality_of(predicate.output_type)) - 1
             return [(cardinality_of(node.output_type)[filtered].alignment, Minted.ROWS)]
         case lqp.FlattenNode():
-            return [(cardinality_of(node.output_type)[-1].alignment, Minted.ROWS)]
+            joined_axis = cardinality_of(node.output_type)[node.context_depth]
+            return [(joined_axis.alignment, Minted.ROWS)]
         case lqp.ListLiteralNode(depth=depth):
             # Every axis past the context, those inside struct fields included.
             past_context = relative_field_type(
