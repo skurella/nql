@@ -420,8 +420,9 @@ class FlattenNode(AbstractLQPNode):
     @property
     def joined_depth(self) -> int:
         """How many axes of the input are joined into one."""
-        input_length = len(cardinality_of(self.input.output_type))
-        return input_length - len(cardinality_of(self.output_type)) + 1
+        input_depth = len(cardinality_of(self.input.output_type))
+        output_depth = len(cardinality_of(self.output_type))
+        return input_depth - output_depth + 1
 
     def __post_init__(self) -> None:
         input_type = self.input.output_type
