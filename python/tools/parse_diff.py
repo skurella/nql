@@ -12,10 +12,13 @@ built from the grammar, and mutations of the corpus queries and of both. Both
 tools are run on all of them; after the literal rule (Python `True` / `'a'`,
 Rust `true` / `"a"`), each remaining difference is matched against the
 recorded departures of `rust/SPIKE.md` (decisions 3, 4, 5 and 7, and
-`f(a: 1, b::c)`). A rule
+`f(a: 1, b::c)`). A Rust panic
+(section `panic`) is never a departure. A rule
 accepts a difference only if both sides' texts (sections, messages, tokens,
 positions, and the query at those positions) are exactly what the departure
-produces. Recorded categories are counted and print up to `--show` examples
+produces; where a keyword before `:` lets Rust parse, Python parses the query
+again with an ordinary name for the keyword and must give the same AST.
+Recorded categories are counted and print up to `--show` examples
 each; every other difference is printed verbatim, and the exit status is 1 if
 there is any.
 """
@@ -23,20 +26,28 @@ there is any.
 import argparse
 import ast
 import collections
+import functools
 import json
 import random
 import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any
+
+from nql.error_format import format_snippet
+from nql.planner.parser import Parser
+from nql.span import Span
+from tools.parse_probe import Outcome, outcome
 
 PYTHON_DIR = Path(__file__).resolve().parent.parent
 ROOT = PYTHON_DIR.parent
 RUST_BIN = ROOT / "rust/target/release/nql-conformance"
 CORPUS = ROOT / "rust/corpus/corpus.json"
 
-IDENTS = ["a", "b", "x", "xs", "it", "students", "name", "_t9", "é", "日本", "ab1", "Z"]
+# Names that start with a keyword.
+PREFIXED = ["order", "notes", "android", "trueish"]
+IDENTS = ["a", "b", "x", "xs", "it", "students", "name", "_t9", "é", "日本", "ab1", "Z", *PREFIXED]
 # Names of types, to cast to.
 TYPES = ["int", "float", "text", "bool", "list", "type"]
 KEYWORDS = ["and", "or", "not", "true", "false"]
@@ -81,6 +92,12 @@ STRINGS = [
     '"\\\n"',
     '"\\x4"',
     '"\\8"',
+    '"a\rb"',
+    '"a\nb"',
+    '"a\x00b"',
+    '"\x0b\x0c\x1b\x85"',
+    '"\\\r"',
+    '"\\\x00"',
 ]
 OPERATORS = [
     "+",
@@ -182,10 +199,16 @@ def sp(rng: random.Random) -> str:
     return rng.choice([" ", "", "\t", "\n", "  ", "\r\n", " "])
 
 
+def binder(rng: random.Random, *names: str) -> str:
+    """No binder, or `name =>` for one of `names`, `it` or a keyword."""
+    name = rng.choice(["", "", "", *names, "it", rng.choice(KEYWORDS)])
+    return f"{name} => " if name else ""
+
+
 def expr(rng: random.Random, depth: int) -> str:
     """A query built from the grammar (mostly valid, sometimes not)."""
     if depth <= 0:
-        return rng.choice(IDENTS[:7] + NUMBERS[:9] + STRINGS[:5] + ["true", "false"])
+        return rng.choice(IDENTS[:7] + PREFIXED + NUMBERS[:9] + STRINGS[:5] + ["true", "false"])
     choice = rng.randrange(21)
 
     def sub() -> str:
@@ -203,7 +226,7 @@ def expr(rng: random.Random, depth: int) -> str:
         case 4:
             return f"{sub()} ?? {sub()}"
         case 5:
-            return f"{sub()}{sp(rng)}|{sp(rng)}{rng.choice(['', 'x => ', 'it => '])}{sub()}"
+            return f"{sub()}{sp(rng)}|{sp(rng)}{binder(rng, 'x')}{sub()}"
         case 6:
             return f"-{sub()}"
         case 7:
@@ -211,15 +234,15 @@ def expr(rng: random.Random, depth: int) -> str:
         case 8:
             return f"{sub()}.{{{fields(rng, depth - 1)}}}"
         case 9:
-            return f"{sub()}.({rng.choice(['', 'x => '])}{sub()})"
+            return f"{sub()}.({binder(rng, 'x')}{sub()})"
         case 10:
-            return f"{sub()}[{rng.choice(['', 'x => '])}{sub()}]"
+            return f"{sub()}[{binder(rng, 'x')}{sub()}]"
         case 11:
             return f"{sub()}!"
         case 12:
             return f"[{elements(rng, depth - 1)}]"
         case 13:
-            return f"{{{rng.choice(['', 'x => '])}{fields(rng, depth - 1)}}}"
+            return f"{{{binder(rng, 'x')}{fields(rng, depth - 1)}}}"
         case 14:
             return f"{rng.choice(['f', 'count', 'sum', 'group'])}({args(rng, depth - 1)})"
         case 15:
@@ -279,7 +302,7 @@ def fields(rng: random.Random, depth: int) -> str:
 def args(rng: random.Random, depth: int) -> str:
     out = [expr(rng, depth) for _ in range(rng.randint(0, 2))]
     out += [
-        f"{rng.choice(IDENTS[:4] + KEYWORDS)}: {expr(rng, depth)}" for _ in range(rng.randint(0, 2))
+        f"{rng.choice(IDENTS[:5] + KEYWORDS)}: {expr(rng, depth)}" for _ in range(rng.randint(0, 2))
     ]
     if rng.random() < 0.2:
         rng.shuffle(out)
@@ -363,11 +386,6 @@ def generate(count: int, seed: int) -> list[str]:
     return queries
 
 
-class Outcome(TypedDict):
-    section: str
-    text: str
-
-
 def probe(command: list[str], cwd: Path, queries: list[str]) -> list[Outcome]:
     stdin = "".join(json.dumps(q) + "\n" for q in queries)
     done = subprocess.run(
@@ -417,6 +435,7 @@ BIG_INT_ERROR = "integer literal out of range"
 TRANSFORMER_CRASH = "VisitError: Error trying to process rule "
 TEXT_LITERAL_CRASH = TRANSFORMER_CRASH + '"text_literal"'
 I64_MAX = 2**63 - 1
+MAX_DEPTH = 256
 # A comma, then the name that ends the text, with only whitespace and comments
 # between and after.
 SKIPPED = r"(?:\s|--[^\r\n]*[\r\n])*"
@@ -515,20 +534,70 @@ def number_split_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     return source_at(query, p.line, p.column).startswith(p.token)
 
 
-def keyword_before_colon_departure(query: str, py: Outcome, rs: Outcome) -> bool:
-    """Rust reads a keyword as a name before `:`. Python fails at that `:`; Rust
-    parses, or fails later (past Python's `:`, or with a deferred error, which
-    Rust reports only for a query that parsed)."""
+@functools.cache
+def python_parser() -> Parser:
+    return Parser()
+
+
+def keyword_before_colon(query: str, py: Outcome) -> re.Match[str] | None:
+    """The keyword, as a match in `query`, whose `:` Python fails at."""
     p = located(py)
     if p is None or p.token != ":":
-        return False
+        return None
     after = source_at(query, p.line, p.column)
     if not after.startswith(":") or after.startswith("::"):
-        return False
-    if KEYWORD_THEN_SKIPPED.search(source_before(query, p.line, p.column)) is None:
+        return None
+    return KEYWORD_THEN_SKIPPED.search(source_before(query, p.line, p.column))
+
+
+def unused_name(query: str, length: int) -> str | None:
+    """A name of `length` characters that is no keyword and not in `query`."""
+    names = ("z" * (length - 1) + str(digit) for digit in range(10))
+    return next((name for name in names if name not in query), None)
+
+
+def python_with_names_for_keywords(query: str, py: Outcome) -> str | None:
+    """Python's AST text for `query` with an ordinary name of the same length
+    for each keyword whose `:` Python fails at, written back as the keyword; or
+    None if Python does not parse that query."""
+    renamed: dict[str, str] = {}
+    while (match := keyword_before_colon(query, py)) is not None:
+        keyword = match.group().split()[0].split("--")[0]
+        name = unused_name(query, len(keyword))
+        if name is None:
+            return None
+        # A keyword inside a comment is not the token before the `:`.
+        if query[match.start() : match.start() + len(keyword)] != keyword:
+            return None
+        query = query[: match.start()] + name + query[match.start() + len(keyword) :]
+        renamed[name] = keyword
+        previous = located(py)
+        py = outcome(python_parser(), query)
+        # Each renaming must move Python's error forward.
+        current = located(py)
+        stuck = (
+            previous is not None and current is not None and current.position <= previous.position
+        )
+        if stuck:
+            return None
+    if py["section"] != "ast":
+        return None
+    text = literal_rule(py["text"])
+    for name, keyword in renamed.items():
+        text = text.replace(f'"{name}"', f'"{keyword}"')
+    return text
+
+
+def keyword_before_colon_departure(query: str, py: Outcome, rs: Outcome) -> bool:
+    """Rust reads a keyword as a name before `:`. Python fails at that `:`; Rust
+    parses the AST Python gives with an ordinary name there, or fails later
+    (past Python's `:`, or with a deferred error, which Rust reports only for a
+    query that parsed)."""
+    p = located(py)
+    if p is None or keyword_before_colon(query, py) is None:
         return False
     if rs["section"] == "ast":
-        return True
+        return python_with_names_for_keywords(query, py) == rs["text"]
     if rs["section"] != "parse error":
         return False
     if deferred(rs):
@@ -537,15 +606,23 @@ def keyword_before_colon_departure(query: str, py: Outcome, rs: Outcome) -> bool
     return r is not None and r.position > p.position
 
 
+def offset(query: str, line: int, column: int) -> int:
+    return len(source_before(query, line, column))
+
+
 def keyword_prefix_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     """Python lexes `1 andy` as `1 and y`; Rust lexes the name `andy`. Rust fails
-    at that name; Python parses, or fails later."""
+    at that name; Python parses, with no node of that name there, or fails
+    later."""
     r = located(rs)
     if r is None or KEYWORD_PREFIXED.fullmatch(r.token) is None:
         return False
     if not source_at(query, r.line, r.column).startswith(r.token):
         return False
-    if py["section"] == "ast" or deferred(py):
+    if py["section"] == "ast":
+        start = offset(query, r.line, r.column)
+        return f'"{r.token}" @{start}:' not in py["text"]
+    if deferred(py):
         return True
     if py["section"] == "crash" and py["text"].strip().startswith(TEXT_LITERAL_CRASH):
         return True
@@ -553,45 +630,97 @@ def keyword_prefix_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     return p is not None and p.position > r.position
 
 
+# A string, a comment, or a single character that is not whitespace.
+PIECE = re.compile(r""""(?:[^"\\]|\\.)*"|--[^\r\n]*|\w+|::|\S""", re.S)
+
+
+def in_name_only_position(before: str) -> bool:
+    """Whether what follows `before` is where only a name fits in a call: after
+    a `,` of its arguments, past a named argument."""
+    pieces = [piece for piece in PIECE.findall(before) if not piece.startswith("--")]
+    if not pieces or pieces[-1] != ",":
+        return False
+    # For each open bracket: whether it is a call's `(`, and has a named argument.
+    stack: list[list[bool]] = []
+    previous = ""
+    for piece in pieces:
+        if piece in ("(", "[", "{"):
+            is_call = piece == "(" and re.fullmatch(r"[A-Za-z_]\w*", previous) is not None
+            stack.append([is_call, False])
+        elif piece in (")", "]", "}"):
+            if stack:
+                stack.pop()
+        elif piece == ":" and stack:
+            stack[-1][1] = True
+        previous = piece
+    return bool(stack) and all(stack[-1])
+
+
+def keyword_at_both(query: str, py: Outcome, rs: Outcome) -> Located | None:
+    """Rust's error, where it is at a keyword and Python's is later."""
+    p, r = located(py), located(rs)
+    if p is None or r is None or r.token not in KEYWORD_WORDS:
+        return None
+    if not source_at(query, r.line, r.column).startswith(r.token):
+        return None
+    return r if p.position > r.position else None
+
+
 def keyword_for_name_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     """Where only a name fits (`f(a: 0, true)`), Python reads a keyword as a name
     and fails later; Rust fails at the keyword (decision 3)."""
-    p, r = located(py), located(rs)
-    if p is None or r is None or r.token not in KEYWORD_WORDS:
-        return False
-    if not source_at(query, r.line, r.column).startswith(r.token):
-        return False
-    return p.position > r.position
+    r = keyword_at_both(query, py, rs)
+    return r is not None and in_name_only_position(source_before(query, r.line, r.column))
 
 
-def text_decode_departure(py: Outcome, rs: Outcome) -> bool:
+def keyword_then_colon_departure(query: str, py: Outcome, rs: Outcome) -> bool:
+    """Rust fails at a keyword that does not fit, though a `:` follows; Python
+    reads it as a name and fails at that `:`."""
+    p, r = located(py), keyword_at_both(query, py, rs)
+    if p is None or r is None or p.token != ":":
+        return False
+    before = keyword_before_colon(query, py)
+    return before is not None and before.start() == offset(query, r.line, r.column)
+
+
+# What Python's `literal_eval` decodes and Rust rejects: `\N{...}`, a
+# surrogate and `\U` beyond Unicode.
+REJECTED_ESCAPE = re.compile(r"\\(?:N|U|u[dD][89a-fA-F][0-9a-fA-F]{2})")
+
+
+def text_decode_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     """A text literal Python accepts (a surrogate, `\\N{NAME}`) or crashes on
     (`VisitError` in `text_literal`); Rust gives a decode error (decision 4)."""
     if rs["section"] != "parse error" or message(rs) not in ESCAPE_ERRORS:
         return False
     if py["section"] == "ast":
-        return True
+        return REJECTED_ESCAPE.search(query) is not None
     return py["section"] == "crash" and py["text"].strip().startswith(TEXT_LITERAL_CRASH)
 
 
-def big_int_departure(py: Outcome, rs: Outcome) -> bool:
-    """Python accepts an int beyond 64 bits (decision 7)."""
+def big_int_departure(query: str, py: Outcome, rs: Outcome) -> bool:
+    """Python accepts an int beyond 64 bits (decision 7); Rust's error is at the
+    first such literal."""
     if rs["section"] != "parse error" or message(rs) != BIG_INT_ERROR:
         return False
     if py["section"] != "ast":
         return False
-    for m in re.finditer(r"^\s*literal (\d+) @", py["text"], re.M):
+    for m in re.finditer(r"^\s*literal (\d+) @(\d+):(\d+)$", py["text"], re.M):
         if int(m.group(1)) > I64_MAX:
-            return True
+            snippet = format_snippet(Span(int(m.group(2)), int(m.group(3))), query)
+            return rs["text"] == f"{BIG_INT_ERROR}\n\n{snippet}".rstrip("\n")
     return False
 
 
 def depth_departure(py: Outcome, rs: Outcome) -> bool:
-    """Rust's depth limit of 256 (decision 5); Python parses or hits RecursionError."""
+    """Rust's depth limit of 256 (decision 5); Python parses an AST deeper than
+    that, or hits RecursionError."""
     if rs["section"] != "parse error" or message(rs) != DEPTH_ERROR:
         return False
     if py["section"] == "ast":
-        return True
+        # Each level of the AST's text is indented by 2.
+        indents = (len(line) - len(line.lstrip(" ")) for line in py["text"].split("\n"))
+        return max(indents) // 2 + 1 > MAX_DEPTH
     if py["section"] != "crash":
         return False
     text = py["text"].strip()
@@ -625,6 +754,8 @@ def named_argument_cast_departure(query: str, py: Outcome, rs: Outcome) -> bool:
 def classify(query: str, py: Outcome, rs: Outcome) -> str | None:
     """The recorded category of a difference, or None. Each rule checks both
     sides' texts."""
+    if rs["section"] == "panic":
+        return None
     if named_argument_cast_departure(query, py, rs):
         return "`f(a: 1, b::c)`: another unexpected token"
     if arrow_departure(query, py, rs):
@@ -637,11 +768,13 @@ def classify(query: str, py: Outcome, rs: Outcome) -> str | None:
         return "keyword prefix of a name: `1 andy` (decision 3)"
     if keyword_for_name_departure(query, py, rs):
         return "keyword where only a name fits (decision 3)"
+    if keyword_then_colon_departure(query, py, rs):
+        return "keyword that does not fit before ':' (decision 3)"
     if depth_departure(py, rs):
         return "depth limit 256 (decision 5)"
-    if text_decode_departure(py, rs):
+    if text_decode_departure(query, py, rs):
         return "text escapes (decision 4)"
-    if big_int_departure(py, rs):
+    if big_int_departure(query, py, rs):
         return "int literal beyond 64 bits (decision 7)"
     return None
 
