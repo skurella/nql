@@ -135,6 +135,15 @@ R1 beside R2; R3; R4 beside R5; R6; R7.
    which live in different lists.
 6. `Kind::Struct` owns its fields and their `String` names, so cloning a
    type is deep; it happens per node, not per row.
+7. No accessor reads a scalar out of a `Value` (`as_int` and the like), so
+   `stdlib` has private readers.
+8. No short constructor for a primitive `NqlType`: every site writes the
+   struct literal.
+9. `cardinality()` allocates a `Vec` and clones each alignment; node checks
+   and the builder call it often. An iterator or a prefix comparison would
+   do.
+10. `Debug` of a type prints addresses and nesting, so a failed node check
+    is hard to read.
 
 ## Architecture
 
