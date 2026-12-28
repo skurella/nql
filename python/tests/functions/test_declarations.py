@@ -197,11 +197,11 @@ _LIFTED: list[tuple[str, Value]] = [
     ("pack(p, q, rs)", [120, 121, 122]),
     ("pack(f, 1, 5)", 265.0),
     ("pack(ps, 0, 5.0)", [405.0, 505.0, 605.0]),
-    ("rows.(pack(vals, a, c))", [[412, 512], [], [657]]),
-    ("rows.(pack(a, vals, c))", [[142, 152], [], [567]]),
-    ("rows.(pack(a, c, vals))", [[124, 125], [], [576]]),
+    ("rows->[pack(vals, a, c)]", [[412, 512], [], [657]]),
+    ("rows->[pack(a, vals, c)]", [[142, 152], [], [567]]),
+    ("rows->[pack(a, c, vals)]", [[124, 125], [], [576]]),
     (
-        "rows.{v: pack(vals, a, c), n: c}",
+        "rows->{v: pack(vals, a, c), n: c}",
         [{"v": [412, 512], "n": 2}, {"v": [], "n": 4}, {"v": [657], "n": 7}],
     ),
     ("pack(maybes, 1, 3)", [413, None]),
@@ -216,10 +216,10 @@ def test_a_scalar_function_of_three_arguments_lifts_the_values_to_the_list(
 
 
 _UNARY: list[tuple[str, Value]] = [
-    ("rows.(vals.(-it))", [[-4, -5], [], [-6]]),
-    ("rows.(-vals)", [[-4, -5], [], [-6]]),
+    ("rows->[vals->(-it)]", [[-4, -5], [], [-6]]),
+    ("rows->[-vals]", [[-4, -5], [], [-6]]),
     (
-        "rows.{v: -vals, n: -a}",
+        "rows->{v: -vals, n: -a}",
         [{"v": [-4, -5], "n": -1}, {"v": [], "n": -3}, {"v": [-6], "n": -5}],
     ),
 ]
@@ -239,16 +239,16 @@ def test_a_unary_operator_under_a_nested_context(
         "pack(ps, q, rs)",
         "pack(p, qs, rs)",
         "pack(ps, qs, rs)",
-        "rows.(pack(vals, vals, c))",
-        "rows.(pack(vals, a, vals))",
-        "rows.(pack(a, vals, vals))",
+        "rows->(pack(vals, vals, c))",
+        "rows->(pack(vals, a, vals))",
+        "rows->(pack(a, vals, vals))",
     ],
 )
 def test_a_scalar_function_of_three_arguments_rejects_two_lists(parser: Parser, query: str) -> None:
     with pytest.raises(
         AnnotationError,
         match=r"function 'pack' cannot be applied between two lists;"
-        r" write it inside a value projection, e.g. items.\(count \* price\)",
+        r" write it inside a value projection, e.g. items->\(count \* price\)",
     ):
         _run(parser, query)
 
@@ -276,7 +276,7 @@ def test_a_scalar_function_of_three_arguments_with_a_null_argument_gives_null(
     [
         ("pack(p, q, -r)", "negative units"),
         ("pack(ps, q, 1 / 0)", "division by zero"),
-        ("rows.(pack(vals, a, c - 10 * a))", "negative units"),
+        ("rows->(pack(vals, a, c - 10 * a))", "negative units"),
     ],
 )
 def test_a_scalar_function_of_three_arguments_gives_an_error_value_as_an_error(

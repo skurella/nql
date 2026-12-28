@@ -25,16 +25,16 @@ def _raw(source: str, catalog: SchemaCatalog) -> Value:
 # scores [3, 4]), Bo (nothing) and Cy (age 20, scores []).
 NULL_WHERE_THE_VALUE_IS_NULL: list[tuple[str, Value]] = [
     # A projection skips a null value, whatever its value holds there.
-    ("people.(age.(it + 1))", [37, None, 21]),
-    ("people.(age.{a: it})", [{"a": 36}, None, {"a": 20}]),
-    ("people.(scores.(1))", [[1, 1], None, []]),
-    ("ys.(it + 1)", None),
+    ("people->(age.(it + 1))", [37, None, 21]),
+    ("people->(age.{a: it})", [{"a": 36}, None, {"a": 20}]),
+    ("people->[scores->(1)]", [[1, 1], None, []]),
+    ("ys->(it + 1)", None),
     # A filter on a null list gives null.
-    ("people.(scores[it > 3])", [[4], None, []]),
+    ("people->[scores[it > 3]]", [[4], None, []]),
     ("ys[it > 1]", None),
     # Group and flatten over a step on a null list.
-    ("people.(count(group(scores.{v: it}, by: {v})))", [2, None, 0]),
-    ("people.(count(flatten(scores.(xs))))", [6, None, 0]),
+    ("people->(count(group(scores->{v: it}, by: {v})))", [2, None, 0]),
+    ("people->(count(flatten(scores->[xs])))", [6, None, 0]),
 ]
 
 
@@ -48,7 +48,7 @@ def test_a_body_gives_error_values_in_the_row_the_value_is_null() -> None:
     # The body reads the value as present, so in the null row it holds an
     # error value; the step drops it, and keeps the other rows' values.
     catalog = build_optional_catalog()
-    step = Builder(catalog).build(Parser().parse("people.(age.(it + 1))"))
+    step = Builder(catalog).build(Parser().parse("people->(age.(it + 1))"))
     assert isinstance(step, lqp.ProjectionNode)
     assert isinstance(step.value, lqp.ProjectionNode)
     executor = RawExecutor(catalog)
@@ -58,7 +58,7 @@ def test_a_body_gives_error_values_in_the_row_the_value_is_null() -> None:
         21,
     ]
     assert executor.raw_value(step) == [37, None, 21]
-    assert _raw("people.(age.(1 // 0))", catalog) == [
+    assert _raw("people->(age.(1 // 0))", catalog) == [
         ErrorValue("division by zero"),
         None,
         ErrorValue("division by zero"),
@@ -68,4 +68,4 @@ def test_a_body_gives_error_values_in_the_row_the_value_is_null() -> None:
 def test_an_error_in_a_present_row_stays() -> None:
     catalog = build_optional_catalog()
     with pytest.raises(ExecutionError, match="division by zero"):
-        _run("people.(age.(1 // (it - 36)))", catalog)
+        _run("people->(age.(1 // (it - 36)))", catalog)

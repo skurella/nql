@@ -8,11 +8,11 @@
   '''
 # ---
 # name: test_projection_repeats_an_alignment
-  '{x: int @ (A, D, C, E)} @ (A, B, C)'
+  '{x: int @ (D, E, F, G)} @ (A, B, C)'
 # ---
 # name: test_struct_literal_repeats_an_alignment
-  '{wrapped: {x: int @ (A, D, C, E)}} @ (A, B, C)'
+  '{wrapped: {x: int @ (D, E, F, G)}} @ (A, B, C)'
 # ---
 # name: test_value_projection_repeats_an_alignment
-  'int @ (A, B, C, A, D, C, E)'
+  'int @ (A, B, C, D, E, F, G)'
 # ---

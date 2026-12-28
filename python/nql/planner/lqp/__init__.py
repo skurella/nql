@@ -99,7 +99,7 @@ class ProjectionNode(AbstractLQPNode):
 
     `input` has more axes than `depth` when the step's elements are
     themselves lists. For example, with `t = [[1, 2], [], [3]]` of type
-    `int[][]`, `t.{n: count(it)}` projects over `t`'s first axis only and
+    `int[][]`, `t->{n: count(it)}` projects over `t`'s first axis only and
     gives `[{n: 2}, {n: 0}, {n: 1}]`: its depth is 1.
 
     Where `input`'s row is null the output is null, whatever `value` holds

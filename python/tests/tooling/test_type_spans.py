@@ -11,25 +11,25 @@ from tests.catalogs import build_optional_catalog
 
 TYPE_SPAN_QUERIES = [
     "{a: 1, b: a + 1}",
-    "students[cohort > 2024].{name}",
-    "group(results, by: {student_name}).{student_name, value}",
-    "courses.lectures.{week, course_titles: courses.title}",
+    "students[cohort > 2024]->{name}",
+    "group(results, by: {student_name})->{student_name, value}",
+    "courses->[lectures->{week, course_titles: courses->title}]",
     "students | count(it)",
-    "students.(cohort + 1)",
-    "students.{*}",
-    "group(results, by: {student_name}).{\n  student_name,\n  total: count(value)\n}",
+    "students->(cohort + 1)",
+    "students->{*}",
+    "group(results, by: {student_name})->{\n  student_name,\n  total: count(value)\n}",
     "-{x: 1}.x",
-    "courses.(c => lectures[l => l.week > 1].{w: week})",
-    "courses.lectures[week > 1].{w: week}.w",
+    "courses->[c => lectures[l => l.week > 1]->{w: week}]",
+    "courses->[lectures[week > 1]->{w: week}->w]",
     "results | rs => count(rs)",
-    "students.cohort.{c => v: c}",
+    "students->cohort->{c => v: c}",
     "group(results, by: {student_name}, into: {n: count(it)})",
     "group(results, by: {r => k: r.grade}, into: {g => n: count(g)})",
     # A path that joins lists has the joined type, not the step's.
     "courses->lectures->week",
     "courses->(c => lectures->{w: week})",
     "courses->[c => c.title, c.staff_name]",
-    "courses.{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g)})}",
+    "courses->{c => w: group(lectures, by: {l => k: l.week}, into: {g => n: count(g)})}",
 ]
 
 
@@ -57,8 +57,8 @@ OPTIONAL_TYPE_SPAN_QUERIES = [
     "customer.address.city",
     "ys[it > 1]",
     "r5.(q => q.f + 1)",
-    "s.marks.(it + 1)",
-    "people.(address.(city))",
+    "s.marks->(it + 1)",
+    "people->(address.(city))",
     "count(ys)",
 ]
 
@@ -71,7 +71,7 @@ def test_typed_spans_over_optional_values(source: str, parser: Parser, snapshot:
 def test_typed_spans_share_alignment_names_with_plan(
     parser: Parser, catalog: SchemaCatalog
 ) -> None:
-    source = "courses.lectures.{week}"
+    source = "courses->lectures->{week}"
     node = parser.parse(source)
     builder = Builder(catalog)
     lqp_root = builder.build(node)
@@ -82,5 +82,5 @@ def test_typed_spans_share_alignment_names_with_plan(
     assert plan == format_lqp(lqp_root)
     root_span, root_type = typed_spans(node, builder)[0]
     assert root_span.start == 0
-    assert formatter.format(root_type) == "{week: int} @ (A, B)"
-    assert "{week: int} @ (A, B)" in plan
+    assert formatter.format(root_type) == "{week: int} @ (D,)"
+    assert "{week: int} @ (D,)" in plan

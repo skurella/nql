@@ -270,7 +270,7 @@ class ScalarFunction(Function, ScalarOp):
                 # Which elements of two lists pair is not decided by their cardinalities.
                 raise AnnotationError(
                     f"{what} cannot be applied between two lists;"
-                    " write it inside a value projection, e.g. items.(count * price)",
+                    " write it inside a value projection, e.g. items->(count * price)",
                     call.span,
                 )
 
@@ -319,12 +319,12 @@ class AggregateFunction(ListFunction, Aggregate):
         whose axes follow K. Where the signature takes the element converted
         (`avg` of ints), the operand gets an implicit cast.
 
-        - top level, `count(courses.lectures)`: `(C, L)` → `()`, counts the courses
-        - `courses.{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
-        - `courses.{n: count(students)}`: K = `(C,)`, `(C, S)` → `(C,)`
-        - error: `sum(courses.lectures.week)`, each element is a list of weeks
-        - error: `sum(sum(students.cohort))`, the inner sum is already `()`
-        - `single(courses.lectures)`: `(C, L)` → `(L',)`, L' fresh
+        - top level, `count(courses->[lectures])`: `(C, L)` → `()`, counts the courses
+        - `courses->{n: count(lectures)}`: K = `(C,)`, `(C, L)` → `(C,)`
+        - `courses->{n: count(students)}`: K = `(C,)`, `(C, S)` → `(C,)`
+        - error: `sum(courses->[lectures->week])`, each element is a list of weeks
+        - error: `sum(sum(students->cohort))`, the inner sum is already `()`
+        - `single(courses->[lectures])`: `(C, L)` → `(L',)`, L' fresh
         """
         # Fold the operand's first axis past the enclosing context.
         argument = call.argument("operand")
@@ -484,7 +484,7 @@ class GroupFunction(ListFunction):
 
     def build(self, call: Call) -> lqp.LQPNode:
         """`group(x, by: {k1, k2})`. The `by:` struct is the key: it
-        is evaluated per element of `x` like the struct of `x.{...}`, and
+        is evaluated per element of `x` like the struct of `x->{...}`, and
         elements with equal keys form a group. Each output row is the key's
         fields spliced next to `value`. Without `by:` the key is the whole
         element, as with `by: {*}`: `group` finds distinct elements and
@@ -492,9 +492,9 @@ class GroupFunction(ListFunction):
 
         `group` groups the immediate elements of `x`, once per row of the
         enclosing context K, so `x` has exactly one axis past K. At top level
-        `group(courses.lectures, by: {week})` is an error, since each element
-        is one course's list of lectures: `group(flatten(courses.lectures),
-        by: {week})` groups all lectures by week, and inside `courses.{...}`,
+        `group(courses->[lectures], by: {week})` is an error, since each element
+        is one course's list of lectures: `group(courses->lectures,
+        by: {week})` groups all lectures by week, and inside `courses->{...}`,
         `group(lectures, by: {week})` groups each course's.
 
         `value` rows are the elements without the fields the key carries:
@@ -697,8 +697,8 @@ class FlattenFunction(ListFunction):
         `x` needs at least two axes past K: with one it is already a list per
         row of K, and there is nothing to flatten.
 
-        - top level, `flatten(degrees.years.modules)`: `(D, Y, M)` → `(F,)`
-        - `degrees.{m: flatten(years.modules)}`: K = `(D,)`, `(D, Y, M)` → `(D, F)`
+        - top level, `flatten(degrees->[years->[modules]])`: `(D, Y, M)` → `(F,)`
+        - `degrees->{m: flatten(years->[modules])}`: K = `(D,)`, `(D, Y, M)` → `(D, F)`
         - error: `flatten(students)`, one axis past K
         """
         input_lqp = call.argument("input").lqp

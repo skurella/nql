@@ -244,7 +244,7 @@
         literal 3 @10:11
         literal 4 @13:14
   annotation error:
-    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items->(count * price)
   
     1 | [1, 2] + [3, 4]
       | ^^^^^^^^^^^^^^^
@@ -262,7 +262,7 @@
         literal 1 @10:11
         literal 2 @13:14
   annotation error:
-    function '=' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '=' cannot be applied between two lists; write it inside a value projection, e.g. items->(count * price)
   
     1 | [1, 2] = [1, 2]
       | ^^^^^^^^^^^^^^^
@@ -290,18 +290,18 @@
     2
   '''
 # ---
-# name: test_list_literals[[1, 2].(it * 10)]
+# name: test_list_literals[[1, 2]->(it * 10)]
   '''
-  query: [1, 2].(it * 10)
+  query: [1, 2]->(it * 10)
   ast:
-    dot @0:16
+    each @0:17
       list_literal @0:6
         literal 1 @1:2
         literal 2 @4:5
-      value_projection @0:16
-        binary_expr * @8:15
-          name_ref "it" @8:10
-          literal 10 @13:15
+      value_projection @0:17
+        binary_expr * @9:16
+          name_ref "it" @9:11
+          literal 10 @14:16
   type: int @ (A,)
   plan:
     %0 = literal 1 : int
@@ -426,20 +426,20 @@
     ]
   '''
 # ---
-# name: test_list_literals[[[1, 2], [3]].(count(it))]
+# name: test_list_literals[[[1, 2], [3]]->(count(it))]
   '''
-  query: [[1, 2], [3]].(count(it))
+  query: [[1, 2], [3]]->(count(it))
   ast:
-    dot @0:25
+    each @0:26
       list_literal @0:13
         list_literal @1:7
           literal 1 @2:3
           literal 2 @5:6
         list_literal @9:12
           literal 3 @10:11
-      value_projection @0:25
-        call "count" @15:24
-          name_ref "it" @21:23
+      value_projection @0:26
+        call "count" @16:25
+          name_ref "it" @22:24
   type: int @ (C,)
   plan:
     %0 = literal 1 : int
@@ -544,16 +544,16 @@
       | ^^
   '''
 # ---
-# name: test_list_literals[[rows.mark, [1]]]
+# name: test_list_literals[[rows->mark, [1]]]
   '''
-  query: [rows.mark, [1]]
+  query: [rows->mark, [1]]
   ast:
-    list_literal @0:16
-      dot @1:10
+    list_literal @0:17
+      each @1:11
         name_ref "rows" @1:5
-        field_access "mark" @1:10
-      list_literal @12:15
-        literal 1 @13:14
+        field_access "mark" @1:11
+      list_literal @13:16
+        literal 1 @14:15
   type: int @ (C, D)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -642,18 +642,18 @@
     ]
   '''
 # ---
-# name: test_list_literals[[ys, [3]].(count(it))]
+# name: test_list_literals[[ys, [3]]->(count(it))]
   '''
-  query: [ys, [3]].(count(it))
+  query: [ys, [3]]->(count(it))
   ast:
-    dot @0:21
+    each @0:22
       list_literal @0:9
         name_ref "ys" @1:3
         list_literal @5:8
           literal 3 @6:7
-      value_projection @0:21
-        call "count" @11:20
-          name_ref "it" @17:19
+      value_projection @0:22
+        call "count" @12:21
+          name_ref "it" @18:20
   type: int? @ (C,)
   plan:
     %0 = scan 'ys' : int @ (A?,)
@@ -739,11 +739,11 @@
     ]
   '''
 # ---
-# name: test_list_literals[[{a: 1, b: 2}, {a: 3, b: 4}].a]
+# name: test_list_literals[[{a: 1, b: 2}, {a: 3, b: 4}]->a]
   '''
-  query: [{a: 1, b: 2}, {a: 3, b: 4}].a
+  query: [{a: 1, b: 2}, {a: 3, b: 4}]->a
   ast:
-    dot @0:30
+    each @0:31
       list_literal @0:28
         struct @1:13
           named_field "a" @2:6
@@ -755,7 +755,7 @@
             literal 3 @19:20
           named_field "b" @22:26
             literal 4 @25:26
-      field_access "a" @0:30
+      field_access "a" @0:31
   type: int @ (A,)
   plan:
     %0 = literal 1 : int
@@ -852,11 +852,11 @@
       | ^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_list_literals[[{a: 1}, {a: 2}].{*}]
+# name: test_list_literals[[{a: 1}, {a: 2}]->{*}]
   '''
-  query: [{a: 1}, {a: 2}].{*}
+  query: [{a: 1}, {a: 2}]->{*}
   ast:
-    dot @0:20
+    each @0:21
       list_literal @0:16
         struct @1:7
           named_field "a" @2:6
@@ -864,9 +864,9 @@
         struct @9:15
           named_field "a" @10:14
             literal 2 @13:14
-      struct_projection @0:20
-        struct @17:20
-          star @18:19
+      struct_projection @0:21
+        struct @18:21
+          star @19:20
   type: {a: int} @ (A,)
   plan:
     %0 = literal 1 : int
@@ -935,11 +935,11 @@
       | ^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_list_literals[[{l: [{m: [1]}]}, {l: [{m: [2, 3]}, {m: [4][false]}]}].l.m]
+# name: test_list_literals[[{l: [{m: [1]}]}, {l: [{m: [2, 3]}, {m: [4][false]}]}]->[l->[m]]]
   '''
-  query: [{l: [{m: [1]}]}, {l: [{m: [2, 3]}, {m: [4][false]}]}].l.m
+  query: [{l: [{m: [1]}]}, {l: [{m: [2, 3]}, {m: [4][false]}]}]->[l->[m]]
   ast:
-    dot @0:58
+    each @0:64
       list_literal @0:54
         struct @1:16
           named_field "l" @2:15
@@ -962,10 +962,14 @@
                     list_literal @40:43
                       literal 4 @41:42
                     literal False @44:49
-      dot @0:58
-        field_access "l" @0:56
-        field_access "m" @0:58
-  type: int @ (I, J, K)
+      value_projection @0:64
+        list_literal @56:64
+          each @57:63
+            name_ref "l" @57:58
+            value_projection @57:63
+              list_literal @60:63
+                name_ref "m" @61:62
+  type: int @ (R, P, Q)
   plan:
     %0 = literal 1 : int
     %1 = list_literal [%0] depth 0 : int @ (A,)
@@ -987,6 +991,12 @@
     %17 = list_literal [%4, %16] depth 0 : {l: {m: int @ (K,)} @ (J,)} @ (I,)
     %18 = field_access %17 "l" : {m: int @ (K,)} @ (I, J)
     %19 = field_access %18 "m" : int @ (I, J, K)
+    %20 = list_literal [%19] depth 2 : int @ (I, J, L, M)
+    %21 = projection %20 over %18 depth 2 : int @ (I, J, L, M)
+    %22 = flatten %21 : int @ (I, N, M)
+    %23 = list_literal [%22] depth 1 : int @ (I, O, P, Q)
+    %24 = projection %23 over %17 depth 1 : int @ (I, O, P, Q)
+    %25 = flatten %24 : int @ (R, P, Q)
   result:
     [
       [
@@ -1026,17 +1036,17 @@
     2
   '''
 # ---
-# name: test_list_literals[count([rows.mark, [1]])]
+# name: test_list_literals[count([rows->mark, [1]])]
   '''
-  query: count([rows.mark, [1]])
+  query: count([rows->mark, [1]])
   ast:
-    call "count" @0:23
-      list_literal @6:22
-        dot @7:16
+    call "count" @0:24
+      list_literal @6:23
+        each @7:17
           name_ref "rows" @7:11
-          field_access "mark" @7:16
-        list_literal @18:21
-          literal 1 @19:20
+          field_access "mark" @7:17
+        list_literal @19:22
+          literal 1 @20:21
   type: int
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1091,17 +1101,17 @@
     2
   '''
 # ---
-# name: test_list_literals[flatten([rows.mark, [1]])]
+# name: test_list_literals[flatten([rows->mark, [1]])]
   '''
-  query: flatten([rows.mark, [1]])
+  query: flatten([rows->mark, [1]])
   ast:
-    call "flatten" @0:25
-      list_literal @8:24
-        dot @9:18
+    call "flatten" @0:26
+      list_literal @8:25
+        each @9:19
           name_ref "rows" @9:13
-          field_access "mark" @9:18
-        list_literal @20:23
-          literal 1 @21:22
+          field_access "mark" @9:19
+        list_literal @21:24
+          literal 1 @22:23
   type: int @ (E,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1214,27 +1224,27 @@
     ]
   '''
 # ---
-# name: test_list_literals[group(rows, by: {code}, into: {g => n: [count(g), sum(g.mark)]})]
+# name: test_list_literals[group(rows, by: {code}, into: {g => n: [count(g), sum(g->mark)]})]
   '''
-  query: group(rows, by: {code}, into: {g => n: [count(g), sum(g.mark)]})
+  query: group(rows, by: {code}, into: {g => n: [count(g), sum(g->mark)]})
   ast:
-    call "group" @0:64
+    call "group" @0:65
       name_ref "rows" @6:10
       named_arg "by" @12:22
         struct @16:22
           named_field "code" @17:21
             name_ref "code" @17:21
-      named_arg "into" @24:63
-        struct @30:63
+      named_arg "into" @24:64
+        struct @30:64
           binder "g" @31:32
-          named_field "n" @36:62
-            list_literal @39:62
+          named_field "n" @36:63
+            list_literal @39:63
               call "count" @40:48
                 name_ref "g" @46:47
-              call "sum" @50:61
-                dot @54:60
+              call "sum" @50:62
+                each @54:61
                   name_ref "g" @54:55
-                  field_access "mark" @54:60
+                  field_access "mark" @54:61
   type: {code: text, n: int @ (D,)} @ (B,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1396,25 +1406,28 @@
       | ^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_list_literals[posts.([{t: tags}, {t: tags[true]}]).t]
+# name: test_list_literals[posts->[([{t: tags}, {t: tags[true]}])->[t]]]
   '''
-  query: posts.([{t: tags}, {t: tags[true]}]).t
+  query: posts->[([{t: tags}, {t: tags[true]}])->[t]]
   ast:
-    dot @0:38
+    each @0:44
       name_ref "posts" @0:5
-      dot @0:38
-        value_projection @0:36
-          list_literal @7:35
-            struct @8:17
-              named_field "t" @9:16
-                name_ref "tags" @12:16
-            struct @19:34
-              named_field "t" @20:33
-                bracket @23:33
-                  name_ref "tags" @23:27
-                  literal True @28:32
-        field_access "t" @0:38
-  type: text @ (A, D, E)
+      value_projection @0:44
+        list_literal @7:44
+          each @8:43
+            list_literal @9:37
+              struct @10:19
+                named_field "t" @11:18
+                  name_ref "tags" @14:18
+              struct @21:36
+                named_field "t" @22:35
+                  bracket @25:35
+                    name_ref "tags" @25:29
+                    literal True @30:34
+            value_projection @8:43
+              list_literal @40:43
+                name_ref "t" @41:42
+  type: text @ (L, J, K)
   plan:
     %0 = scan 'posts' : {title: text, tags: text @ (B,)} @ (A,)
     %1 = field_access %0 "tags" : text @ (A, B)
@@ -1424,8 +1437,13 @@
     %5 = filter %1 by %4 : text @ (A, C)
     %6 = struct {t: %5} : {t: text @ (C,)} @ (A,)
     %7 = list_literal [%2, %6] depth 1 : {t: text @ (E,)} @ (A, D)
-    %8 = projection %7 over %0 depth 1 : {t: text @ (E,)} @ (A, D)
-    %9 = field_access %8 "t" : text @ (A, D, E)
+    %8 = field_access %7 "t" : text @ (A, D, E)
+    %9 = list_literal [%8] depth 2 : text @ (A, D, F, G)
+    %10 = projection %9 over %7 depth 2 : text @ (A, D, F, G)
+    %11 = flatten %10 : text @ (A, H, G)
+    %12 = list_literal [%11] depth 1 : text @ (A, I, J, K)
+    %13 = projection %12 over %0 depth 1 : text @ (A, I, J, K)
+    %14 = flatten %13 : text @ (L, J, K)
   result:
     [
       [
@@ -1449,23 +1467,24 @@
     ]
   '''
 # ---
-# name: test_list_literals[posts.([{t: tags}, {t: tags[true]}])]
+# name: test_list_literals[posts->[[{t: tags}, {t: tags[true]}]]]
   '''
-  query: posts.([{t: tags}, {t: tags[true]}])
+  query: posts->[[{t: tags}, {t: tags[true]}]]
   ast:
-    dot @0:36
+    each @0:37
       name_ref "posts" @0:5
-      value_projection @0:36
-        list_literal @7:35
-          struct @8:17
-            named_field "t" @9:16
-              name_ref "tags" @12:16
-          struct @19:34
-            named_field "t" @20:33
-              bracket @23:33
-                name_ref "tags" @23:27
-                literal True @28:32
-  type: {t: text @ (E,)} @ (A, D)
+      value_projection @0:37
+        list_literal @7:37
+          list_literal @8:36
+            struct @9:18
+              named_field "t" @10:17
+                name_ref "tags" @13:17
+            struct @20:35
+              named_field "t" @21:34
+                bracket @24:34
+                  name_ref "tags" @24:28
+                  literal True @29:33
+  type: {t: text @ (H,)} @ (I, G)
   plan:
     %0 = scan 'posts' : {title: text, tags: text @ (B,)} @ (A,)
     %1 = field_access %0 "tags" : text @ (A, B)
@@ -1475,7 +1494,9 @@
     %5 = filter %1 by %4 : text @ (A, C)
     %6 = struct {t: %5} : {t: text @ (C,)} @ (A,)
     %7 = list_literal [%2, %6] depth 1 : {t: text @ (E,)} @ (A, D)
-    %8 = projection %7 over %0 depth 1 : {t: text @ (E,)} @ (A, D)
+    %8 = list_literal [%7] depth 1 : {t: text @ (H,)} @ (A, F, G)
+    %9 = projection %8 over %0 depth 1 : {t: text @ (H,)} @ (A, F, G)
+    %10 = flatten %9 : {t: text @ (H,)} @ (I, G)
   result:
     [
       [
@@ -1507,28 +1528,34 @@
     ]
   '''
 # ---
-# name: test_list_literals[posts.(tags.([it, title]))]
+# name: test_list_literals[posts->[tags->[[it, title]]]]
   '''
-  query: posts.(tags.([it, title]))
+  query: posts->[tags->[[it, title]]]
   ast:
-    dot @0:26
+    each @0:28
       name_ref "posts" @0:5
-      value_projection @0:26
-        dot @7:25
-          name_ref "tags" @7:11
-          value_projection @7:25
-            list_literal @13:24
-              name_ref "it" @14:16
-              name_ref "title" @18:23
-  type: text @ (A, B, C)
+      value_projection @0:28
+        list_literal @7:28
+          each @8:27
+            name_ref "tags" @8:12
+            value_projection @8:27
+              list_literal @14:27
+                list_literal @15:26
+                  name_ref "it" @16:18
+                  name_ref "title" @20:25
+  type: text @ (J, H, I)
   plan:
     %0 = scan 'posts' : {title: text, tags: text @ (B,)} @ (A,)
     %1 = field_access %0 "tags" : text @ (A, B)
     %2 = field_access %0 "title" : text @ (A,)
     %3 = lift %2 to %1 zip_depth 1 depth 2 : text @ (A, B)
     %4 = list_literal [%1, %3] depth 2 : text @ (A, B, C)
-    %5 = projection %4 over %1 depth 2 : text @ (A, B, C)
-    %6 = projection %5 over %0 depth 1 : text @ (A, B, C)
+    %5 = list_literal [%4] depth 2 : text @ (A, B, D, E)
+    %6 = projection %5 over %1 depth 2 : text @ (A, B, D, E)
+    %7 = flatten %6 : text @ (A, F, E)
+    %8 = list_literal [%7] depth 1 : text @ (A, G, H, I)
+    %9 = projection %8 over %0 depth 1 : text @ (A, G, H, I)
+    %10 = flatten %9 : text @ (J, H, I)
   result:
     [
       [
@@ -1550,22 +1577,23 @@
     ]
   '''
 # ---
-# name: test_list_literals[posts.(tags[any([it, title] = "p2")])]
+# name: test_list_literals[posts->[tags[any([it, title] = "p2")]]]
   '''
-  query: posts.(tags[any([it, title] = "p2")])
+  query: posts->[tags[any([it, title] = "p2")]]
   ast:
-    dot @0:37
+    each @0:38
       name_ref "posts" @0:5
-      value_projection @0:37
-        bracket @7:36
-          name_ref "tags" @7:11
-          call "any" @12:35
-            binary_expr = @16:34
-              list_literal @16:27
-                name_ref "it" @17:19
-                name_ref "title" @21:26
-              literal 'p2' @30:34
-  type: text @ (A, D)
+      value_projection @0:38
+        list_literal @7:38
+          bracket @8:37
+            name_ref "tags" @8:12
+            call "any" @13:36
+              binary_expr = @17:35
+                list_literal @17:28
+                  name_ref "it" @18:20
+                  name_ref "title" @22:27
+                literal 'p2' @31:35
+  type: text @ (G, F)
   plan:
     %0 = scan 'posts' : {title: text, tags: text @ (B,)} @ (A,)
     %1 = field_access %0 "tags" : text @ (A, B)
@@ -1578,7 +1606,9 @@
     %8 = function = (%4, %7) : bool @ (A, B, C)
     %9 = aggregate any %8 : bool @ (A, B)
     %10 = filter %1 by %9 : text @ (A, D)
-    %11 = projection %10 over %0 depth 1 : text @ (A, D)
+    %11 = list_literal [%10] depth 1 : text @ (A, E, F)
+    %12 = projection %11 over %0 depth 1 : text @ (A, E, F)
+    %13 = flatten %12 : text @ (G, F)
   result:
     [
       [],
@@ -1640,17 +1670,83 @@
     ]
   '''
 # ---
-# name: test_list_literals[rows.([1, 2])]
+# name: test_list_literals[rows->([])]
   '''
-  query: rows.([1, 2])
+  query: rows->([])
   ast:
-    dot @0:13
+    each @0:10
       name_ref "rows" @0:4
-      value_projection @0:13
-        list_literal @6:12
-          literal 1 @7:8
-          literal 2 @10:11
-  type: int @ (A, B)
+      value_projection @0:10
+        list_literal @7:9
+  annotation error:
+    '[]' has no element type
+  
+    1 | rows->([])
+      |        ^^
+  '''
+# ---
+# name: test_list_literals[rows->([mark, rows->mark])]
+  '''
+  query: rows->([mark, rows->mark])
+  ast:
+    each @0:26
+      name_ref "rows" @0:4
+      value_projection @0:26
+        list_literal @7:25
+          name_ref "mark" @8:12
+          each @14:24
+            name_ref "rows" @14:18
+            field_access "mark" @14:24
+  annotation error:
+    the list literal's elements have different types
+  
+    1 | rows->([mark, rows->mark])
+      |        ^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_list_literals[rows->(max([mark, bonus ?? 0]))]
+  '''
+  query: rows->(max([mark, bonus ?? 0]))
+  ast:
+    each @0:31
+      name_ref "rows" @0:4
+      value_projection @0:31
+        call "max" @7:30
+          list_literal @11:29
+            name_ref "mark" @12:16
+            coalesce @18:28
+              name_ref "bonus" @18:23
+              literal 0 @27:28
+  type: int? @ (A,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = field_access %0 "bonus" : int? @ (A,)
+    %3 = literal 0 : int
+    %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
+    %5 = coalesce %2 %4 : int @ (A,)
+    %6 = list_literal [%1, %5] depth 1 : int @ (A, B)
+    %7 = aggregate max %6 : int? @ (A,)
+    %8 = projection %7 over %0 depth 1 : int? @ (A,)
+  result:
+    [
+      7,
+      8
+    ]
+  '''
+# ---
+# name: test_list_literals[rows->[[1, 2]]]
+  '''
+  query: rows->[[1, 2]]
+  ast:
+    each @0:14
+      name_ref "rows" @0:4
+      value_projection @0:14
+        list_literal @6:14
+          list_literal @7:13
+            literal 1 @8:9
+            literal 2 @11:12
+  type: int @ (E, D)
   plan:
     %0 = literal 1 : int
     %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1658,7 +1754,9 @@
     %3 = literal 2 : int
     %4 = lift %3 to %1 zip_depth 0 depth 1 : int @ (A,)
     %5 = list_literal [%2, %4] depth 1 : int @ (A, B)
-    %6 = projection %5 over %1 depth 1 : int @ (A, B)
+    %6 = list_literal [%5] depth 1 : int @ (A, C, D)
+    %7 = projection %6 over %1 depth 1 : int @ (A, C, D)
+    %8 = flatten %7 : int @ (E, D)
   result:
     [
       [
@@ -1672,24 +1770,27 @@
     ]
   '''
 # ---
-# name: test_list_literals[rows.([1, bonus])]
+# name: test_list_literals[rows->[[1, bonus]]]
   '''
-  query: rows.([1, bonus])
+  query: rows->[[1, bonus]]
   ast:
-    dot @0:17
+    each @0:18
       name_ref "rows" @0:4
-      value_projection @0:17
-        list_literal @6:16
-          literal 1 @7:8
-          name_ref "bonus" @10:15
-  type: int? @ (A, B)
+      value_projection @0:18
+        list_literal @6:18
+          list_literal @7:17
+            literal 1 @8:9
+            name_ref "bonus" @11:16
+  type: int? @ (E, D)
   plan:
     %0 = literal 1 : int
     %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A,)
     %3 = field_access %1 "bonus" : int? @ (A,)
     %4 = list_literal [%2, %3] depth 1 : int? @ (A, B)
-    %5 = projection %4 over %1 depth 1 : int? @ (A, B)
+    %5 = list_literal [%4] depth 1 : int? @ (A, C, D)
+    %6 = projection %5 over %1 depth 1 : int? @ (A, C, D)
+    %7 = flatten %6 : int? @ (E, D)
   result:
     [
       [
@@ -1703,37 +1804,25 @@
     ]
   '''
 # ---
-# name: test_list_literals[rows.([])]
+# name: test_list_literals[rows->[[bonus, bonus]]]
   '''
-  query: rows.([])
+  query: rows->[[bonus, bonus]]
   ast:
-    dot @0:9
+    each @0:22
       name_ref "rows" @0:4
-      value_projection @0:9
-        list_literal @6:8
-  annotation error:
-    '[]' has no element type
-  
-    1 | rows.([])
-      |       ^^
-  '''
-# ---
-# name: test_list_literals[rows.([bonus, bonus])]
-  '''
-  query: rows.([bonus, bonus])
-  ast:
-    dot @0:21
-      name_ref "rows" @0:4
-      value_projection @0:21
-        list_literal @6:20
-          name_ref "bonus" @7:12
-          name_ref "bonus" @14:19
-  type: int? @ (A, B)
+      value_projection @0:22
+        list_literal @6:22
+          list_literal @7:21
+            name_ref "bonus" @8:13
+            name_ref "bonus" @15:20
+  type: int? @ (E, D)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "bonus" : int? @ (A,)
     %2 = list_literal [%1, %1] depth 1 : int? @ (A, B)
-    %3 = projection %2 over %0 depth 1 : int? @ (A, B)
+    %3 = list_literal [%2] depth 1 : int? @ (A, C, D)
+    %4 = projection %3 over %0 depth 1 : int? @ (A, C, D)
+    %5 = flatten %4 : int? @ (E, D)
   result:
     [
       [
@@ -1747,19 +1836,20 @@
     ]
   '''
 # ---
-# name: test_list_literals[rows.([mark, bonus ?? 0])]
+# name: test_list_literals[rows->[[mark, bonus ?? 0]]]
   '''
-  query: rows.([mark, bonus ?? 0])
+  query: rows->[[mark, bonus ?? 0]]
   ast:
-    dot @0:25
+    each @0:26
       name_ref "rows" @0:4
-      value_projection @0:25
-        list_literal @6:24
-          name_ref "mark" @7:11
-          coalesce @13:23
-            name_ref "bonus" @13:18
-            literal 0 @22:23
-  type: int @ (A, B)
+      value_projection @0:26
+        list_literal @6:26
+          list_literal @7:25
+            name_ref "mark" @8:12
+            coalesce @14:24
+              name_ref "bonus" @14:19
+              literal 0 @23:24
+  type: int @ (E, D)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
@@ -1768,7 +1858,9 @@
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
     %5 = coalesce %2 %4 : int @ (A,)
     %6 = list_literal [%1, %5] depth 1 : int @ (A, B)
-    %7 = projection %6 over %0 depth 1 : int @ (A, B)
+    %7 = list_literal [%6] depth 1 : int @ (A, C, D)
+    %8 = projection %7 over %0 depth 1 : int @ (A, C, D)
+    %9 = flatten %8 : int @ (E, D)
   result:
     [
       [
@@ -1782,23 +1874,26 @@
     ]
   '''
 # ---
-# name: test_list_literals[rows.([mark, bonus])]
+# name: test_list_literals[rows->[[mark, bonus]]]
   '''
-  query: rows.([mark, bonus])
+  query: rows->[[mark, bonus]]
   ast:
-    dot @0:20
+    each @0:21
       name_ref "rows" @0:4
-      value_projection @0:20
-        list_literal @6:19
-          name_ref "mark" @7:11
-          name_ref "bonus" @13:18
-  type: int? @ (A, B)
+      value_projection @0:21
+        list_literal @6:21
+          list_literal @7:20
+            name_ref "mark" @8:12
+            name_ref "bonus" @14:19
+  type: int? @ (E, D)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
     %2 = field_access %0 "bonus" : int? @ (A,)
     %3 = list_literal [%1, %2] depth 1 : int? @ (A, B)
-    %4 = projection %3 over %0 depth 1 : int? @ (A, B)
+    %4 = list_literal [%3] depth 1 : int? @ (A, C, D)
+    %5 = projection %4 over %0 depth 1 : int? @ (A, C, D)
+    %6 = flatten %5 : int? @ (E, D)
   result:
     [
       [
@@ -1812,22 +1907,25 @@
     ]
   '''
 # ---
-# name: test_list_literals[rows.([mark, mark])]
+# name: test_list_literals[rows->[[mark, mark]]]
   '''
-  query: rows.([mark, mark])
+  query: rows->[[mark, mark]]
   ast:
-    dot @0:19
+    each @0:20
       name_ref "rows" @0:4
-      value_projection @0:19
-        list_literal @6:18
-          name_ref "mark" @7:11
-          name_ref "mark" @13:17
-  type: int @ (A, B)
+      value_projection @0:20
+        list_literal @6:20
+          list_literal @7:19
+            name_ref "mark" @8:12
+            name_ref "mark" @14:18
+  type: int @ (E, D)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
     %2 = list_literal [%1, %1] depth 1 : int @ (A, B)
-    %3 = projection %2 over %0 depth 1 : int @ (A, B)
+    %3 = list_literal [%2] depth 1 : int @ (A, C, D)
+    %4 = projection %3 over %0 depth 1 : int @ (A, C, D)
+    %5 = flatten %4 : int @ (E, D)
   result:
     [
       [
@@ -1841,40 +1939,22 @@
     ]
   '''
 # ---
-# name: test_list_literals[rows.([mark, rows.mark])]
+# name: test_list_literals[rows->[[{b: bonus}, {b: 0}]]]
   '''
-  query: rows.([mark, rows.mark])
+  query: rows->[[{b: bonus}, {b: 0}]]
   ast:
-    dot @0:24
+    each @0:28
       name_ref "rows" @0:4
-      value_projection @0:24
-        list_literal @6:23
-          name_ref "mark" @7:11
-          dot @13:22
-            name_ref "rows" @13:17
-            field_access "mark" @13:22
-  annotation error:
-    the list literal's elements have different types
-  
-    1 | rows.([mark, rows.mark])
-      |       ^^^^^^^^^^^^^^^^^
-  '''
-# ---
-# name: test_list_literals[rows.([{b: bonus}, {b: 0}])]
-  '''
-  query: rows.([{b: bonus}, {b: 0}])
-  ast:
-    dot @0:27
-      name_ref "rows" @0:4
-      value_projection @0:27
-        list_literal @6:26
-          struct @7:17
-            named_field "b" @8:16
-              name_ref "bonus" @11:16
-          struct @19:25
-            named_field "b" @20:24
-              literal 0 @23:24
-  type: {b: int?} @ (A, B)
+      value_projection @0:28
+        list_literal @6:28
+          list_literal @7:27
+            struct @8:18
+              named_field "b" @9:17
+                name_ref "bonus" @12:17
+            struct @20:26
+              named_field "b" @21:25
+                literal 0 @24:25
+  type: {b: int?} @ (E, D)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "bonus" : int? @ (A,)
@@ -1883,7 +1963,9 @@
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
     %5 = struct {b: %4} : {b: int} @ (A,)
     %6 = list_literal [%2, %5] depth 1 : {b: int?} @ (A, B)
-    %7 = projection %6 over %0 depth 1 : {b: int?} @ (A, B)
+    %7 = list_literal [%6] depth 1 : {b: int?} @ (A, C, D)
+    %8 = projection %7 over %0 depth 1 : {b: int?} @ (A, C, D)
+    %9 = flatten %8 : {b: int?} @ (E, D)
   result:
     [
       [
@@ -1905,25 +1987,26 @@
     ]
   '''
 # ---
-# name: test_list_literals[rows.([{n: name, m: mark}, {n: "x", m: 0}])]
+# name: test_list_literals[rows->[[{n: name, m: mark}, {n: "x", m: 0}]]]
   '''
-  query: rows.([{n: name, m: mark}, {n: "x", m: 0}])
+  query: rows->[[{n: name, m: mark}, {n: "x", m: 0}]]
   ast:
-    dot @0:43
+    each @0:44
       name_ref "rows" @0:4
-      value_projection @0:43
-        list_literal @6:42
-          struct @7:25
-            named_field "n" @8:15
-              name_ref "name" @11:15
-            named_field "m" @17:24
-              name_ref "mark" @20:24
-          struct @27:41
-            named_field "n" @28:34
-              literal 'x' @31:34
-            named_field "m" @36:40
-              literal 0 @39:40
-  type: {n: text, m: int} @ (A, B)
+      value_projection @0:44
+        list_literal @6:44
+          list_literal @7:43
+            struct @8:26
+              named_field "n" @9:16
+                name_ref "name" @12:16
+              named_field "m" @18:25
+                name_ref "mark" @21:25
+            struct @28:42
+              named_field "n" @29:35
+                literal 'x' @32:35
+              named_field "m" @37:41
+                literal 0 @40:41
+  type: {n: text, m: int} @ (E, D)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "name" : text @ (A,)
@@ -1935,7 +2018,9 @@
     %7 = lift %6 to %0 zip_depth 0 depth 1 : int @ (A,)
     %8 = struct {n: %5, m: %7} : {n: text, m: int} @ (A,)
     %9 = list_literal [%3, %8] depth 1 : {n: text, m: int} @ (A, B)
-    %10 = projection %9 over %0 depth 1 : {n: text, m: int} @ (A, B)
+    %10 = list_literal [%9] depth 1 : {n: text, m: int} @ (A, C, D)
+    %11 = projection %10 over %0 depth 1 : {n: text, m: int} @ (A, C, D)
+    %12 = flatten %11 : {n: text, m: int} @ (E, D)
   result:
     [
       [
@@ -1961,58 +2046,30 @@
     ]
   '''
 # ---
-# name: test_list_literals[rows.(max([mark, bonus ?? 0]))]
+# name: test_list_literals[rows->[r => [r.mark, r.mark]]]
   '''
-  query: rows.(max([mark, bonus ?? 0]))
+  query: rows->[r => [r.mark, r.mark]]
   ast:
-    dot @0:30
+    each @0:29
       name_ref "rows" @0:4
-      value_projection @0:30
-        call "max" @6:29
-          list_literal @10:28
-            name_ref "mark" @11:15
-            coalesce @17:27
-              name_ref "bonus" @17:22
-              literal 0 @26:27
-  type: int? @ (A,)
-  plan:
-    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-    %1 = field_access %0 "mark" : int @ (A,)
-    %2 = field_access %0 "bonus" : int? @ (A,)
-    %3 = literal 0 : int
-    %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
-    %5 = coalesce %2 %4 : int @ (A,)
-    %6 = list_literal [%1, %5] depth 1 : int @ (A, B)
-    %7 = aggregate max %6 : int? @ (A,)
-    %8 = projection %7 over %0 depth 1 : int? @ (A,)
-  result:
-    [
-      7,
-      8
-    ]
-  '''
-# ---
-# name: test_list_literals[rows.(r => [r.mark, r.mark])]
-  '''
-  query: rows.(r => [r.mark, r.mark])
-  ast:
-    dot @0:28
-      name_ref "rows" @0:4
-      value_projection @0:28
-        binder "r" @6:7
-        list_literal @11:27
-          dot @12:18
-            name_ref "r" @12:13
-            field_access "mark" @12:18
-          dot @20:26
-            name_ref "r" @20:21
-            field_access "mark" @20:26
-  type: int @ (A, B)
+      value_projection @0:29
+        binder "r" @7:8
+        list_literal @6:29
+          list_literal @12:28
+            dot @13:19
+              name_ref "r" @13:14
+              field_access "mark" @13:19
+            dot @21:27
+              name_ref "r" @21:22
+              field_access "mark" @21:27
+  type: int @ (E, D)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = field_access %0 "mark" : int @ (A,)
     %2 = list_literal [%1, %1] depth 1 : int @ (A, B)
-    %3 = projection %2 over %0 depth 1 : int @ (A, B)
+    %3 = list_literal [%2] depth 1 : int @ (A, C, D)
+    %4 = projection %3 over %0 depth 1 : int @ (A, C, D)
+    %5 = flatten %4 : int @ (E, D)
   result:
     [
       [
@@ -2026,28 +2083,31 @@
     ]
   '''
 # ---
-# name: test_list_literals[rows.(xss | [count(it)])]
+# name: test_list_literals[rows->[xss | [count(it)]]]
   '''
-  query: rows.(xss | [count(it)])
+  query: rows->[xss | [count(it)]]
   ast:
-    dot @0:24
+    each @0:25
       name_ref "rows" @0:4
-      value_projection @0:24
-        pipe @6:23
-          input:
-            name_ref "xss" @6:9
-          body:
-            list_literal @12:23
-              call "count" @13:22
-                name_ref "it" @19:21
-  type: int @ (C, D)
+      value_projection @0:25
+        list_literal @6:25
+          pipe @7:24
+            input:
+              name_ref "xss" @7:10
+            body:
+              list_literal @13:24
+                call "count" @14:23
+                  name_ref "it" @20:22
+  type: int @ (G, F)
   plan:
     %0 = scan 'xss' : int @ (A, B)
     %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)
     %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (C, A, B)
     %3 = aggregate count %2 : int @ (C,)
     %4 = list_literal [%3] depth 1 : int @ (C, D)
-    %5 = projection %4 over %1 depth 1 : int @ (C, D)
+    %5 = list_literal [%4] depth 1 : int @ (C, E, F)
+    %6 = projection %5 over %1 depth 1 : int @ (C, E, F)
+    %7 = flatten %6 : int @ (G, F)
   result:
     [
       [
@@ -2059,20 +2119,20 @@
     ]
   '''
 # ---
-# name: test_list_literals[rows.{a: mark, b: [a, 1]}]
+# name: test_list_literals[rows->{a: mark, b: [a, 1]}]
   '''
-  query: rows.{a: mark, b: [a, 1]}
+  query: rows->{a: mark, b: [a, 1]}
   ast:
-    dot @0:25
+    each @0:26
       name_ref "rows" @0:4
-      struct_projection @0:25
-        struct @5:25
-          named_field "a" @6:13
-            name_ref "mark" @9:13
-          named_field "b" @15:24
-            list_literal @18:24
-              name_ref "a" @19:20
-              literal 1 @22:23
+      struct_projection @0:26
+        struct @6:26
+          named_field "a" @7:14
+            name_ref "mark" @10:14
+          named_field "b" @16:25
+            list_literal @19:25
+              name_ref "a" @20:21
+              literal 1 @23:24
   type: {a: int, b: int @ (B,)} @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2101,29 +2161,29 @@
     ]
   '''
 # ---
-# name: test_list_literals[rows.{l: [mark, 1], m: l.(it + mark), n: [l, l]}]
+# name: test_list_literals[rows->{l: [mark, 1], m: l->(it + mark), n: [l, l]}]
   '''
-  query: rows.{l: [mark, 1], m: l.(it + mark), n: [l, l]}
+  query: rows->{l: [mark, 1], m: l->(it + mark), n: [l, l]}
   ast:
-    dot @0:48
+    each @0:50
       name_ref "rows" @0:4
-      struct_projection @0:48
-        struct @5:48
-          named_field "l" @6:18
-            list_literal @9:18
-              name_ref "mark" @10:14
-              literal 1 @16:17
-          named_field "m" @20:36
-            dot @23:36
-              name_ref "l" @23:24
-              value_projection @23:36
-                binary_expr + @26:35
-                  name_ref "it" @26:28
-                  name_ref "mark" @31:35
-          named_field "n" @38:47
-            list_literal @41:47
-              name_ref "l" @42:43
-              name_ref "l" @45:46
+      struct_projection @0:50
+        struct @6:50
+          named_field "l" @7:19
+            list_literal @10:19
+              name_ref "mark" @11:15
+              literal 1 @17:18
+          named_field "m" @21:38
+            each @24:38
+              name_ref "l" @24:25
+              value_projection @24:38
+                binary_expr + @28:37
+                  name_ref "it" @28:30
+                  name_ref "mark" @33:37
+          named_field "n" @40:49
+            list_literal @43:49
+              name_ref "l" @44:45
+              name_ref "l" @47:48
   type: {l: int @ (B,), m: int @ (B,), n: int @ (C, D)} @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2182,26 +2242,26 @@
     ]
   '''
 # ---
-# name: test_list_literals[rows.{xs: [mark, 1], inner: posts.{n: count(xs)}}]
+# name: test_list_literals[rows->{xs: [mark, 1], inner: posts->{n: count(xs)}}]
   '''
-  query: rows.{xs: [mark, 1], inner: posts.{n: count(xs)}}
+  query: rows->{xs: [mark, 1], inner: posts->{n: count(xs)}}
   ast:
-    dot @0:49
+    each @0:51
       name_ref "rows" @0:4
-      struct_projection @0:49
-        struct @5:49
-          named_field "xs" @6:19
-            list_literal @10:19
-              name_ref "mark" @11:15
-              literal 1 @17:18
-          named_field "inner" @21:48
-            dot @28:48
-              name_ref "posts" @28:33
-              struct_projection @28:48
-                struct @34:48
-                  named_field "n" @35:47
-                    call "count" @38:47
-                      name_ref "xs" @44:46
+      struct_projection @0:51
+        struct @6:51
+          named_field "xs" @7:20
+            list_literal @11:20
+              name_ref "mark" @12:16
+              literal 1 @18:19
+          named_field "inner" @22:50
+            each @29:50
+              name_ref "posts" @29:34
+              struct_projection @29:50
+                struct @36:50
+                  named_field "n" @37:49
+                    call "count" @40:49
+                      name_ref "xs" @46:48
   type: {xs: int @ (B,), inner: {n: int} @ (C,)} @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2250,11 +2310,11 @@
     ]
   '''
 # ---
-# name: test_list_literals[rows[any([7, 9] = mark)].name]
+# name: test_list_literals[rows[any([7, 9] = mark)]->name]
   '''
-  query: rows[any([7, 9] = mark)].name
+  query: rows[any([7, 9] = mark)]->name
   ast:
-    dot @0:29
+    each @0:30
       bracket @0:24
         name_ref "rows" @0:4
         call "any" @5:23
@@ -2263,7 +2323,7 @@
               literal 7 @10:11
               literal 9 @13:14
             name_ref "mark" @18:22
-      field_access "name" @0:29
+      field_access "name" @0:30
   type: text @ (C,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2284,18 +2344,19 @@
     ]
   '''
 # ---
-# name: test_list_literals[rows[false].([mark])]
+# name: test_list_literals[rows[false]->[[mark]]]
   '''
-  query: rows[false].([mark])
+  query: rows[false]->[[mark]]
   ast:
-    dot @0:20
+    each @0:21
       bracket @0:11
         name_ref "rows" @0:4
         literal False @5:10
-      value_projection @0:20
-        list_literal @13:19
-          name_ref "mark" @14:18
-  type: int @ (B, C)
+      value_projection @0:21
+        list_literal @13:21
+          list_literal @14:20
+            name_ref "mark" @15:19
+  type: int @ (F, E)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
     %1 = literal False : bool
@@ -2303,7 +2364,9 @@
     %3 = filter %0 by %2 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
     %4 = field_access %3 "mark" : int @ (B,)
     %5 = list_literal [%4] depth 1 : int @ (B, C)
-    %6 = projection %5 over %3 depth 1 : int @ (B, C)
+    %6 = list_literal [%5] depth 1 : int @ (B, D, E)
+    %7 = projection %6 over %3 depth 1 : int @ (B, D, E)
+    %8 = flatten %7 : int @ (F, E)
   result:
     []
   '''
@@ -2328,39 +2391,41 @@
     6
   '''
 # ---
-# name: test_list_literals[sum(rows.([mark, bonus]))]
+# name: test_list_literals[sum(rows->[[mark, bonus]])]
   '''
-  query: sum(rows.([mark, bonus]))
+  query: sum(rows->[[mark, bonus]])
   ast:
-    call "sum" @0:25
-      dot @4:24
+    call "sum" @0:26
+      each @4:25
         name_ref "rows" @4:8
-        value_projection @4:24
-          list_literal @10:23
-            name_ref "mark" @11:15
-            name_ref "bonus" @17:22
+        value_projection @4:25
+          list_literal @10:25
+            list_literal @11:24
+              name_ref "mark" @12:16
+              name_ref "bonus" @18:23
   annotation error:
     aggregate 'sum' takes a list of scalar elements, but each element here is a list; flatten first: sum(flatten(...))
   
-    1 | sum(rows.([mark, bonus]))
-      | ^^^^^^^^^^^^^^^^^^^^^^^^^
+    1 | sum(rows->[[mark, bonus]])
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_list_literals[visits.([a, {b: {c: 1.5}}])]
+# name: test_list_literals[visits->[[a, {b: {c: 1.5}}]]]
   '''
-  query: visits.([a, {b: {c: 1.5}}])
+  query: visits->[[a, {b: {c: 1.5}}]]
   ast:
-    dot @0:27
+    each @0:28
       name_ref "visits" @0:6
-      value_projection @0:27
-        list_literal @8:26
-          name_ref "a" @9:10
-          struct @12:25
-            named_field "b" @13:24
-              struct @16:24
-                named_field "c" @17:23
-                  literal 1.5 @20:23
-  type: {b: {c: float?}?}? @ (A, B)
+      value_projection @0:28
+        list_literal @8:28
+          list_literal @9:27
+            name_ref "a" @10:11
+            struct @13:26
+              named_field "b" @14:25
+                struct @17:25
+                  named_field "c" @18:24
+                    literal 1.5 @21:24
+  type: {b: {c: float?}?}? @ (E, D)
   plan:
     %0 = scan 'visits' : {id: int, a: {b: {c: float?}?}?} @ (A,)
     %1 = field_access %0 "a" : {b: {c: float?}?}? @ (A,)
@@ -2369,7 +2434,9 @@
     %4 = struct {c: %3} : {c: float} @ (A,)
     %5 = struct {b: %4} : {b: {c: float}} @ (A,)
     %6 = list_literal [%1, %5] depth 1 : {b: {c: float?}?}? @ (A, B)
-    %7 = projection %6 over %0 depth 1 : {b: {c: float?}?}? @ (A, B)
+    %7 = list_literal [%6] depth 1 : {b: {c: float?}?}? @ (A, C, D)
+    %8 = projection %7 over %0 depth 1 : {b: {c: float?}?}? @ (A, C, D)
+    %9 = flatten %8 : {b: {c: float?}?}? @ (E, D)
   result:
     [
       [
@@ -2417,21 +2484,41 @@
     ]
   '''
 # ---
-# name: test_list_literals[xss.([it, it])]
+# name: test_list_literals[xss->(it + it)]
   '''
-  query: xss.([it, it])
+  query: xss->(it + it)
   ast:
-    dot @0:14
+    each @0:14
       name_ref "xss" @0:3
       value_projection @0:14
-        list_literal @5:13
+        binary_expr + @6:13
           name_ref "it" @6:8
-          name_ref "it" @10:12
-  type: int @ (A, C, D)
+          name_ref "it" @11:13
+  annotation error:
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items->(count * price)
+  
+    1 | xss->(it + it)
+      |       ^^^^^^^
+  '''
+# ---
+# name: test_list_literals[xss->[[it, it]]]
+  '''
+  query: xss->[[it, it]]
+  ast:
+    each @0:15
+      name_ref "xss" @0:3
+      value_projection @0:15
+        list_literal @5:15
+          list_literal @6:14
+            name_ref "it" @7:9
+            name_ref "it" @11:13
+  type: int @ (H, F, G)
   plan:
     %0 = scan 'xss' : int @ (A, B)
     %1 = list_literal [%0, %0] depth 1 : int @ (A, C, D)
-    %2 = projection %1 over %0 depth 1 : int @ (A, C, D)
+    %2 = list_literal [%1] depth 1 : int @ (A, E, F, G)
+    %3 = projection %2 over %0 depth 1 : int @ (A, E, F, G)
+    %4 = flatten %3 : int @ (H, F, G)
   result:
     [
       [
@@ -2455,46 +2542,35 @@
     ]
   '''
 # ---
-# name: test_list_literals[xss.(it + it)]
+# name: test_list_literals[xss->[it->[[it, count(xss)]]]]
   '''
-  query: xss.(it + it)
+  query: xss->[it->[[it, count(xss)]]]
   ast:
-    dot @0:13
+    each @0:29
       name_ref "xss" @0:3
-      value_projection @0:13
-        binary_expr + @5:12
-          name_ref "it" @5:7
-          name_ref "it" @10:12
-  annotation error:
-    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
-  
-    1 | xss.(it + it)
-      |      ^^^^^^^
-  '''
-# ---
-# name: test_list_literals[xss.(it.([it, count(xss)]))]
-  '''
-  query: xss.(it.([it, count(xss)]))
-  ast:
-    dot @0:27
-      name_ref "xss" @0:3
-      value_projection @0:27
-        dot @5:26
-          name_ref "it" @5:7
-          value_projection @5:26
-            list_literal @9:25
-              name_ref "it" @10:12
-              call "count" @14:24
-                name_ref "xss" @20:23
-  type: int @ (A, B, C)
+      value_projection @0:29
+        list_literal @5:29
+          each @6:28
+            name_ref "it" @6:8
+            value_projection @6:28
+              list_literal @10:28
+                list_literal @11:27
+                  name_ref "it" @12:14
+                  call "count" @16:26
+                    name_ref "xss" @22:25
+  type: int @ (J, H, I)
   plan:
     %0 = scan 'xss' : int @ (A, B)
     %1 = scan 'xss' : int @ (A, B)
     %2 = lift %1 to %0 zip_depth 0 depth 2 : int @ (A, B, A, B)
     %3 = aggregate count %2 : int @ (A, B)
     %4 = list_literal [%0, %3] depth 2 : int @ (A, B, C)
-    %5 = projection %4 over %0 depth 2 : int @ (A, B, C)
-    %6 = projection %5 over %0 depth 1 : int @ (A, B, C)
+    %5 = list_literal [%4] depth 2 : int @ (A, B, D, E)
+    %6 = projection %5 over %0 depth 2 : int @ (A, B, D, E)
+    %7 = flatten %6 : int @ (A, F, E)
+    %8 = list_literal [%7] depth 1 : int @ (A, G, H, I)
+    %9 = projection %8 over %0 depth 1 : int @ (A, G, H, I)
+    %10 = flatten %9 : int @ (J, H, I)
   result:
     [
       [
@@ -2531,18 +2607,19 @@
       | ^^^^^^^^^
   '''
 # ---
-# name: test_list_literals[zn!.([it, 1])]
+# name: test_list_literals[zn!->[[it, 1]]]
   '''
-  query: zn!.([it, 1])
+  query: zn!->[[it, 1]]
   ast:
-    dot @0:13
+    each @0:14
       assert_present @0:3
         name_ref "zn" @0:2
-      value_projection @0:13
-        list_literal @5:12
-          name_ref "it" @6:8
-          literal 1 @10:11
-  type: int @ (A, B?)
+      value_projection @0:14
+        list_literal @5:14
+          list_literal @6:13
+            name_ref "it" @7:9
+            literal 1 @11:12
+  type: int @ (E, D)
   plan:
     %0 = scan 'zn' : int? @ (A?,)
     %1 = cast %0 to list(int?) : int? @ (A,)
@@ -2550,7 +2627,9 @@
     %3 = literal 1 : int
     %4 = lift %3 to %1 zip_depth 0 depth 1 : int @ (A,)
     %5 = list_literal [%2, %4] depth 1 : int @ (A, B)
-    %6 = projection %5 over %1 depth 1 : int @ (A, B?)
+    %6 = list_literal [%5] depth 1 : int @ (A, C, D)
+    %7 = projection %6 over %1 depth 1 : int @ (A, C?, D)
+    %8 = flatten %7 : int @ (E, D)
   execution error:
     'list(int?)' is not optional, but found null
   '''
@@ -2584,28 +2663,28 @@
     2
   '''
 # ---
-# name: test_list_literals[{a: rows.mark, b: [a, a].(it + a)}]
+# name: test_list_literals[{a: rows->mark, b: [a, a]->(it + a)}]
   '''
-  query: {a: rows.mark, b: [a, a].(it + a)}
+  query: {a: rows->mark, b: [a, a]->(it + a)}
   ast:
-    struct @0:34
-      named_field "a" @1:13
-        dot @4:13
+    struct @0:36
+      named_field "a" @1:14
+        each @4:14
           name_ref "rows" @4:8
-          field_access "mark" @4:13
-      named_field "b" @15:33
-        dot @18:33
-          list_literal @18:24
-            name_ref "a" @19:20
-            name_ref "a" @22:23
-          value_projection @18:33
-            binary_expr + @26:32
-              name_ref "it" @26:28
-              name_ref "a" @31:32
+          field_access "mark" @4:14
+      named_field "b" @16:35
+        each @19:35
+          list_literal @19:25
+            name_ref "a" @20:21
+            name_ref "a" @23:24
+          value_projection @19:35
+            binary_expr + @28:34
+              name_ref "it" @28:30
+              name_ref "a" @33:34
   annotation error:
-    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items->(count * price)
   
-    1 | {a: rows.mark, b: [a, a].(it + a)}
-      |                           ^^^^^^
+    1 | {a: rows->mark, b: [a, a]->(it + a)}
+      |                             ^^^^^^
   '''
 # ---

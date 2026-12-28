@@ -155,17 +155,17 @@
     ]
   '''
 # ---
-# name: test_type_values[[int, text].(list(it))]
+# name: test_type_values[[int, text]->(list(it))]
   '''
-  query: [int, text].(list(it))
+  query: [int, text]->(list(it))
   ast:
-    dot @0:22
+    each @0:23
       list_literal @0:11
         name_ref "int" @1:4
         name_ref "text" @6:10
-      value_projection @0:22
-        call "list" @13:21
-          name_ref "it" @18:20
+      value_projection @0:23
+        call "list" @14:22
+          name_ref "it" @19:21
   type: type @ (A,)
   plan:
     %0 = literal int : type
@@ -700,15 +700,15 @@
       | ^^^^
   '''
 # ---
-# name: test_type_values[rows.(float)?]
+# name: test_type_values[rows->(float)?]
   '''
-  query: rows.(float)?
+  query: rows->(float)?
   ast:
-    unary_expr ? @0:13
-      dot @0:12
+    unary_expr ? @0:14
+      each @0:13
         name_ref "rows" @0:4
-        value_projection @0:12
-          name_ref "float" @6:11
+        value_projection @0:13
+          name_ref "float" @7:12
   type: type @ (A,)
   plan:
     %0 = literal float : type
@@ -723,14 +723,14 @@
     ]
   '''
 # ---
-# name: test_type_values[rows.(float)]
+# name: test_type_values[rows->(float)]
   '''
-  query: rows.(float)
+  query: rows->(float)
   ast:
-    dot @0:12
+    each @0:13
       name_ref "rows" @0:4
-      value_projection @0:12
-        name_ref "float" @6:11
+      value_projection @0:13
+        name_ref "float" @7:12
   type: type @ (A,)
   plan:
     %0 = literal float : type
@@ -744,15 +744,15 @@
     ]
   '''
 # ---
-# name: test_type_values[rows.(list(int))]
+# name: test_type_values[rows->(list(int))]
   '''
-  query: rows.(list(int))
+  query: rows->(list(int))
   ast:
-    dot @0:16
+    each @0:17
       name_ref "rows" @0:4
-      value_projection @0:16
-        call "list" @6:15
-          name_ref "int" @11:14
+      value_projection @0:17
+        call "list" @7:16
+          name_ref "int" @12:15
   type: type @ (A,)
   plan:
     %0 = literal int : type
@@ -767,33 +767,33 @@
     ]
   '''
 # ---
-# name: test_type_values[rows.mark?]
+# name: test_type_values[rows->mark?]
   '''
-  query: rows.mark?
+  query: rows->mark?
   ast:
-    unary_expr ? @0:10
-      dot @0:9
+    unary_expr ? @0:11
+      each @0:10
         name_ref "rows" @0:4
-        field_access "mark" @0:9
+        field_access "mark" @0:10
   annotation error:
     function '?' not supported for this type
   
-    1 | rows.mark?
-      | ^^^^^^^^^^
+    1 | rows->mark?
+      | ^^^^^^^^^^^
   '''
 # ---
-# name: test_type_values[rows.{name, float}]
+# name: test_type_values[rows->{name, float}]
   '''
-  query: rows.{name, float}
+  query: rows->{name, float}
   ast:
-    dot @0:18
+    each @0:19
       name_ref "rows" @0:4
-      struct_projection @0:18
-        struct @5:18
-          named_field "name" @6:10
-            name_ref "name" @6:10
-          named_field "float" @12:17
-            name_ref "float" @12:17
+      struct_projection @0:19
+        struct @6:19
+          named_field "name" @7:11
+            name_ref "name" @7:11
+          named_field "float" @13:18
+            name_ref "float" @13:18
   type: {name: text, float: type} @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -815,19 +815,19 @@
     ]
   '''
 # ---
-# name: test_type_values[rows[mark > 1000].(int)?]
+# name: test_type_values[rows[mark > 1000]->(int)?]
   '''
-  query: rows[mark > 1000].(int)?
+  query: rows[mark > 1000]->(int)?
   ast:
-    unary_expr ? @0:24
-      dot @0:23
+    unary_expr ? @0:25
+      each @0:24
         bracket @0:17
           name_ref "rows" @0:4
           binary_expr > @5:16
             name_ref "mark" @5:9
             literal 1000 @12:16
-        value_projection @0:23
-          name_ref "int" @19:22
+        value_projection @0:24
+          name_ref "int" @20:23
   type: type @ (B,)
   plan:
     %0 = literal int : type
@@ -844,19 +844,19 @@
     []
   '''
 # ---
-# name: test_type_values[rows[mark > 1000].(list(int))]
+# name: test_type_values[rows[mark > 1000]->(list(int))]
   '''
-  query: rows[mark > 1000].(list(int))
+  query: rows[mark > 1000]->(list(int))
   ast:
-    dot @0:29
+    each @0:30
       bracket @0:17
         name_ref "rows" @0:4
         binary_expr > @5:16
           name_ref "mark" @5:9
           literal 1000 @12:16
-      value_projection @0:29
-        call "list" @19:28
-          name_ref "int" @24:27
+      value_projection @0:30
+        call "list" @20:29
+          name_ref "int" @25:28
   type: type @ (B,)
   plan:
     %0 = literal int : type

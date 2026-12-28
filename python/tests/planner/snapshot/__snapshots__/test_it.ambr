@@ -59,26 +59,26 @@
       |  ^^
   '''
 # ---
-# name: test_it[(students.cohort)[it >= 2024][it > 0].{c: it}]
+# name: test_it[(students->cohort)[it >= 2024][it > 0]->{c: it}]
   '''
-  query: (students.cohort)[it >= 2024][it > 0].{c: it}
+  query: (students->cohort)[it >= 2024][it > 0]->{c: it}
   ast:
-    dot @0:45
-      bracket @0:37
-        bracket @0:29
-          dot @1:16
+    each @0:47
+      bracket @0:38
+        bracket @0:30
+          each @1:17
             name_ref "students" @1:9
-            field_access "cohort" @1:16
-          binary_expr >= @18:28
-            name_ref "it" @18:20
-            literal 2024 @24:28
-        binary_expr > @30:36
-          name_ref "it" @30:32
-          literal 0 @35:36
-      struct_projection @0:45
-        struct @38:45
-          named_field "c" @39:44
-            name_ref "it" @42:44
+            field_access "cohort" @1:17
+          binary_expr >= @19:29
+            name_ref "it" @19:21
+            literal 2024 @25:29
+        binary_expr > @31:37
+          name_ref "it" @31:33
+          literal 0 @36:37
+      struct_projection @0:47
+        struct @40:47
+          named_field "c" @41:46
+            name_ref "it" @44:46
   type: {c: int} @ (C,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -104,17 +104,17 @@
     ]
   '''
 # ---
-# name: test_it[(students.cohort)[it >= 2024]]
+# name: test_it[(students->cohort)[it >= 2024]]
   '''
-  query: (students.cohort)[it >= 2024]
+  query: (students->cohort)[it >= 2024]
   ast:
-    bracket @0:29
-      dot @1:16
+    bracket @0:30
+      each @1:17
         name_ref "students" @1:9
-        field_access "cohort" @1:16
-      binary_expr >= @18:28
-        name_ref "it" @18:20
-        literal 2024 @24:28
+        field_access "cohort" @1:17
+      binary_expr >= @19:29
+        name_ref "it" @19:21
+        literal 2024 @25:29
   type: int @ (B,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -130,22 +130,22 @@
     ]
   '''
 # ---
-# name: test_it[(students.{b: cohort > 2023}.b)[it]]
+# name: test_it[(students->{b: cohort > 2023}->b)[it]]
   '''
-  query: (students.{b: cohort > 2023}.b)[it]
+  query: (students->{b: cohort > 2023}->b)[it]
   ast:
-    bracket @0:35
-      dot @1:30
-        name_ref "students" @1:9
-        dot @1:30
-          struct_projection @1:28
-            struct @10:28
-              named_field "b" @11:27
-                binary_expr > @14:27
-                  name_ref "cohort" @14:20
-                  literal 2023 @23:27
-          field_access "b" @1:30
-      name_ref "it" @32:34
+    bracket @0:37
+      each @1:32
+        each @1:29
+          name_ref "students" @1:9
+          struct_projection @1:29
+            struct @11:29
+              named_field "b" @12:28
+                binary_expr > @15:28
+                  name_ref "cohort" @15:21
+                  literal 2023 @24:28
+        field_access "b" @1:32
+      name_ref "it" @34:36
   type: bool @ (B,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -164,30 +164,33 @@
     ]
   '''
 # ---
-# name: test_it[courses.(lectures.week)[it > 1]]
+# name: test_it[courses->[(lectures->week)[it > 1]]]
   '''
-  query: courses.(lectures.week)[it > 1]
+  query: courses->[(lectures->week)[it > 1]]
   ast:
-    dot @0:31
+    each @0:35
       name_ref "courses" @0:7
-      bracket @0:31
-        value_projection @0:23
-          dot @9:22
-            name_ref "lectures" @9:17
-            field_access "week" @9:22
-        binary_expr > @24:30
-          name_ref "it" @24:26
-          literal 1 @29:30
-  type: int @ (A, D)
+      value_projection @0:35
+        list_literal @9:35
+          bracket @10:34
+            each @11:25
+              name_ref "lectures" @11:19
+              field_access "week" @11:25
+            binary_expr > @27:33
+              name_ref "it" @27:29
+              literal 1 @32:33
+  type: int @ (G, F)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
     %1 = field_access %0 "lectures" : {week: int, title: text} @ (A, B)
     %2 = field_access %1 "week" : int @ (A, B)
-    %3 = projection %2 over %0 depth 1 : int @ (A, B)
-    %4 = literal 1 : int
-    %5 = lift %4 to %3 zip_depth 0 depth 2 : int @ (A, B)
-    %6 = function > (%3, %5) : bool @ (A, B)
-    %7 = filter %3 by %6 : int @ (A, D)
+    %3 = literal 1 : int
+    %4 = lift %3 to %2 zip_depth 0 depth 2 : int @ (A, B)
+    %5 = function > (%2, %4) : bool @ (A, B)
+    %6 = filter %2 by %5 : int @ (A, D)
+    %7 = list_literal [%6] depth 1 : int @ (A, E, F)
+    %8 = projection %7 over %0 depth 1 : int @ (A, E, F)
+    %9 = flatten %8 : int @ (G, F)
   result:
     [
       [
@@ -205,47 +208,50 @@
     ]
   '''
 # ---
-# name: test_it[courses.lectures.week[it > 1]]
+# name: test_it[courses->[lectures->(week[it > 1])]]
   '''
-  query: courses.lectures.week[it > 1]
+  query: courses->[lectures->(week[it > 1])]
   ast:
-    dot @0:29
+    each @0:35
       name_ref "courses" @0:7
-      dot @0:29
-        field_access "lectures" @0:16
-        bracket @0:29
-          field_access "week" @0:21
-          binary_expr > @22:28
-            name_ref "it" @22:24
-            literal 1 @27:28
+      value_projection @0:35
+        list_literal @9:35
+          each @10:34
+            name_ref "lectures" @10:18
+            value_projection @10:34
+              bracket @21:33
+                name_ref "week" @21:25
+                binary_expr > @26:32
+                  name_ref "it" @26:28
+                  literal 1 @31:32
   annotation error:
     filter requires a list, but what it follows is a single value
   
-    1 | courses.lectures.week[it > 1]
-      | ^^^^^^^^^^^^^^^^^^^^^
+    1 | courses->[lectures->(week[it > 1])]
+      |                      ^^^^
   '''
 # ---
-# name: test_it[courses.{c: it, x: lectures.{w: week, t: c.title}}]
+# name: test_it[courses->{c: it, x: lectures->{w: week, t: c.title}}]
   '''
-  query: courses.{c: it, x: lectures.{w: week, t: c.title}}
+  query: courses->{c: it, x: lectures->{w: week, t: c.title}}
   ast:
-    dot @0:50
+    each @0:52
       name_ref "courses" @0:7
-      struct_projection @0:50
-        struct @8:50
-          named_field "c" @9:14
-            name_ref "it" @12:14
-          named_field "x" @16:49
-            dot @19:49
-              name_ref "lectures" @19:27
-              struct_projection @19:49
-                struct @28:49
-                  named_field "w" @29:36
-                    name_ref "week" @32:36
-                  named_field "t" @38:48
-                    dot @41:48
-                      name_ref "c" @41:42
-                      field_access "title" @41:48
+      struct_projection @0:52
+        struct @9:52
+          named_field "c" @10:15
+            name_ref "it" @13:15
+          named_field "x" @17:51
+            each @20:51
+              name_ref "lectures" @20:28
+              struct_projection @20:51
+                struct @30:51
+                  named_field "w" @31:38
+                    name_ref "week" @34:38
+                  named_field "t" @40:50
+                    dot @43:50
+                      name_ref "c" @43:44
+                      field_access "title" @43:50
   type: {c: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}, x: {w: int, t: text} @ (B,)} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -394,27 +400,27 @@
     ]
   '''
 # ---
-# name: test_it[courses.{c: it.title, x: lectures.{w: it.week}}]
+# name: test_it[courses->{c: it.title, x: lectures->{w: it.week}}]
   '''
-  query: courses.{c: it.title, x: lectures.{w: it.week}}
+  query: courses->{c: it.title, x: lectures->{w: it.week}}
   ast:
-    dot @0:47
+    each @0:49
       name_ref "courses" @0:7
-      struct_projection @0:47
-        struct @8:47
-          named_field "c" @9:20
-            dot @12:20
-              name_ref "it" @12:14
-              field_access "title" @12:20
-          named_field "x" @22:46
-            dot @25:46
-              name_ref "lectures" @25:33
-              struct_projection @25:46
-                struct @34:46
-                  named_field "w" @35:45
-                    dot @38:45
-                      name_ref "it" @38:40
-                      field_access "week" @38:45
+      struct_projection @0:49
+        struct @9:49
+          named_field "c" @10:21
+            dot @13:21
+              name_ref "it" @13:15
+              field_access "title" @13:21
+          named_field "x" @23:48
+            each @26:48
+              name_ref "lectures" @26:34
+              struct_projection @26:48
+                struct @36:48
+                  named_field "w" @37:47
+                    dot @40:47
+                      name_ref "it" @40:42
+                      field_access "week" @40:47
   type: {c: text, x: {w: int} @ (B,)} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -472,19 +478,19 @@
     ]
   '''
 # ---
-# name: test_it[courses.{n: count(it.lectures)}]
+# name: test_it[courses->{n: count(it.lectures)}]
   '''
-  query: courses.{n: count(it.lectures)}
+  query: courses->{n: count(it.lectures)}
   ast:
-    dot @0:31
+    each @0:32
       name_ref "courses" @0:7
-      struct_projection @0:31
-        struct @8:31
-          named_field "n" @9:30
-            call "count" @12:30
-              dot @18:29
-                name_ref "it" @18:20
-                field_access "lectures" @18:29
+      struct_projection @0:32
+        struct @9:32
+          named_field "n" @10:31
+            call "count" @13:31
+              dot @19:30
+                name_ref "it" @19:21
+                field_access "lectures" @19:30
   type: {n: int} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -506,22 +512,22 @@
     ]
   '''
 # ---
-# name: test_it[courses.{x: (lectures.week)[it > 1]}]
+# name: test_it[courses->{x: (lectures->week)[it > 1]}]
   '''
-  query: courses.{x: (lectures.week)[it > 1]}
+  query: courses->{x: (lectures->week)[it > 1]}
   ast:
-    dot @0:36
+    each @0:38
       name_ref "courses" @0:7
-      struct_projection @0:36
-        struct @8:36
-          named_field "x" @9:35
-            bracket @12:35
-              dot @13:26
-                name_ref "lectures" @13:21
-                field_access "week" @13:26
-              binary_expr > @28:34
-                name_ref "it" @28:30
-                literal 1 @33:34
+      struct_projection @0:38
+        struct @9:38
+          named_field "x" @10:37
+            bracket @13:37
+              each @14:28
+                name_ref "lectures" @14:22
+                field_access "week" @14:28
+              binary_expr > @30:36
+                name_ref "it" @30:32
+                literal 1 @35:36
   type: {x: int @ (D,)} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -556,23 +562,23 @@
     ]
   '''
 # ---
-# name: test_it[courses.{x: lectures | {a: count(it)}}]
+# name: test_it[courses->{x: lectures | {a: count(it)}}]
   '''
-  query: courses.{x: lectures | {a: count(it)}}
+  query: courses->{x: lectures | {a: count(it)}}
   ast:
-    dot @0:38
+    each @0:39
       name_ref "courses" @0:7
-      struct_projection @0:38
-        struct @8:38
-          named_field "x" @9:37
-            pipe @12:37
+      struct_projection @0:39
+        struct @9:39
+          named_field "x" @10:38
+            pipe @13:38
               input:
-                name_ref "lectures" @12:20
+                name_ref "lectures" @13:21
               body:
-                struct @23:37
-                  named_field "a" @24:36
-                    call "count" @27:36
-                      name_ref "it" @33:35
+                struct @24:38
+                  named_field "a" @25:37
+                    call "count" @28:37
+                      name_ref "it" @34:36
   type: {x: {a: int}} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -601,22 +607,22 @@
     ]
   '''
 # ---
-# name: test_it[courses.{x: lectures[it.week > 1]}]
+# name: test_it[courses->{x: lectures[it.week > 1]}]
   '''
-  query: courses.{x: lectures[it.week > 1]}
+  query: courses->{x: lectures[it.week > 1]}
   ast:
-    dot @0:34
+    each @0:35
       name_ref "courses" @0:7
-      struct_projection @0:34
-        struct @8:34
-          named_field "x" @9:33
-            bracket @12:33
-              name_ref "lectures" @12:20
-              binary_expr > @21:32
-                dot @21:28
-                  name_ref "it" @21:23
-                  field_access "week" @21:28
-                literal 1 @31:32
+      struct_projection @0:35
+        struct @9:35
+          named_field "x" @10:34
+            bracket @13:34
+              name_ref "lectures" @13:21
+              binary_expr > @22:33
+                dot @22:29
+                  name_ref "it" @22:24
+                  field_access "week" @22:29
+                literal 1 @32:33
   type: {x: {week: int, title: text} @ (D,)} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -669,25 +675,25 @@
     ]
   '''
 # ---
-# name: test_it[courses.{x: lectures[week > 1].{w: it}}]
+# name: test_it[courses->{x: lectures[week > 1]->{w: it}}]
   '''
-  query: courses.{x: lectures[week > 1].{w: it}}
+  query: courses->{x: lectures[week > 1]->{w: it}}
   ast:
-    dot @0:39
+    each @0:41
       name_ref "courses" @0:7
-      struct_projection @0:39
-        struct @8:39
-          named_field "x" @9:38
-            dot @12:38
-              bracket @12:30
-                name_ref "lectures" @12:20
-                binary_expr > @21:29
-                  name_ref "week" @21:25
-                  literal 1 @28:29
-              struct_projection @12:38
-                struct @31:38
-                  named_field "w" @32:37
-                    name_ref "it" @35:37
+      struct_projection @0:41
+        struct @9:41
+          named_field "x" @10:40
+            each @13:40
+              bracket @13:31
+                name_ref "lectures" @13:21
+                binary_expr > @22:30
+                  name_ref "week" @22:26
+                  literal 1 @29:30
+              struct_projection @13:40
+                struct @33:40
+                  named_field "w" @34:39
+                    name_ref "it" @37:39
   type: {x: {w: {week: int, title: text}} @ (D,)} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -754,23 +760,23 @@
     ]
   '''
 # ---
-# name: test_it[courses.{x: title.{t: staff_name, u: it}}]
+# name: test_it[courses->{x: title.{t: staff_name, u: it}}]
   '''
-  query: courses.{x: title.{t: staff_name, u: it}}
+  query: courses->{x: title.{t: staff_name, u: it}}
   ast:
-    dot @0:41
+    each @0:42
       name_ref "courses" @0:7
-      struct_projection @0:41
-        struct @8:41
-          named_field "x" @9:40
-            dot @12:40
-              name_ref "title" @12:17
-              struct_projection @12:40
-                struct @18:40
-                  named_field "t" @19:32
-                    name_ref "staff_name" @22:32
-                  named_field "u" @34:39
-                    name_ref "it" @37:39
+      struct_projection @0:42
+        struct @9:42
+          named_field "x" @10:41
+            dot @13:41
+              name_ref "title" @13:18
+              struct_projection @13:41
+                struct @19:41
+                  named_field "t" @20:33
+                    name_ref "staff_name" @23:33
+                  named_field "u" @35:40
+                    name_ref "it" @38:40
   type: {x: {t: text, u: text}} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -803,33 +809,33 @@
     ]
   '''
 # ---
-# name: test_it[courses.{x: {it => t: it.title}}]
+# name: test_it[courses->{x: {it => t: it.title}}]
   '''
-  query: courses.{x: {it => t: it.title}}
+  query: courses->{x: {it => t: it.title}}
   ast:
-    dot @0:32
+    each @0:33
       name_ref "courses" @0:7
-      struct_projection @0:32
-        struct @8:32
-          named_field "x" @9:31
-            struct @12:31
-              binder "it" @13:15
-              named_field "t" @19:30
-                dot @22:30
-                  name_ref "it" @22:24
-                  field_access "title" @22:30
+      struct_projection @0:33
+        struct @9:33
+          named_field "x" @10:32
+            struct @13:32
+              binder "it" @14:16
+              named_field "t" @20:31
+                dot @23:31
+                  name_ref "it" @23:25
+                  field_access "title" @23:31
   annotation error:
     a struct literal takes no binder
   
-    1 | courses.{x: {it => t: it.title}}
-      |              ^^
+    1 | courses->{x: {it => t: it.title}}
+      |               ^^
   '''
 # ---
-# name: test_it[degrees[count(years[count(it.modules) > 0]) > 1].{name}]
+# name: test_it[degrees[count(years[count(it.modules) > 0]) > 1]->{name}]
   '''
-  query: degrees[count(years[count(it.modules) > 0]) > 1].{name}
+  query: degrees[count(years[count(it.modules) > 0]) > 1]->{name}
   ast:
-    dot @0:55
+    each @0:56
       bracket @0:48
         name_ref "degrees" @0:7
         binary_expr > @8:47
@@ -843,10 +849,10 @@
                     field_access "modules" @26:36
                 literal 0 @40:41
           literal 1 @46:47
-      struct_projection @0:55
-        struct @49:55
-          named_field "name" @50:54
-            name_ref "name" @50:54
+      struct_projection @0:56
+        struct @50:56
+          named_field "name" @51:55
+            name_ref "name" @51:55
   type: {name: text} @ (E,)
   plan:
     %0 = scan 'degrees' : {name: text, years: {year: int, modules: {code: text, credits: int} @ (C,)} @ (B,)} @ (A,)
@@ -922,26 +928,26 @@
     ]
   '''
 # ---
-# name: test_it[group(students, by: {cohort}).{g: it, n: count(it.value)}]
+# name: test_it[group(students, by: {cohort})->{g: it, n: count(it.value)}]
   '''
-  query: group(students, by: {cohort}).{g: it, n: count(it.value)}
+  query: group(students, by: {cohort})->{g: it, n: count(it.value)}
   ast:
-    dot @0:57
+    each @0:58
       call "group" @0:29
         name_ref "students" @6:14
         named_arg "by" @16:28
           struct @20:28
             named_field "cohort" @21:27
               name_ref "cohort" @21:27
-      struct_projection @0:57
-        struct @30:57
-          named_field "g" @31:36
-            name_ref "it" @34:36
-          named_field "n" @38:56
-            call "count" @41:56
-              dot @47:55
-                name_ref "it" @47:49
-                field_access "value" @47:55
+      struct_projection @0:58
+        struct @31:58
+          named_field "g" @32:37
+            name_ref "it" @35:37
+          named_field "n" @39:57
+            call "count" @42:57
+              dot @48:56
+                name_ref "it" @48:50
+                field_access "value" @48:56
   type: {g: {cohort: int, value: {name: text} @ (C,)}, n: int} @ (B,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -998,23 +1004,23 @@
       | ^^
   '''
 # ---
-# name: test_it[results | {n: count(it), top: max(it.grade)}]
+# name: test_it[results | {n: count(it), top: max(it->grade)}]
   '''
-  query: results | {n: count(it), top: max(it.grade)}
+  query: results | {n: count(it), top: max(it->grade)}
   ast:
-    pipe @0:44
+    pipe @0:45
       input:
         name_ref "results" @0:7
       body:
-        struct @10:44
+        struct @10:45
           named_field "n" @11:23
             call "count" @14:23
               name_ref "it" @20:22
-          named_field "top" @25:43
-            call "max" @30:43
-              dot @34:42
+          named_field "top" @25:44
+            call "max" @30:44
+              each @34:43
                 name_ref "it" @34:36
-                field_access "grade" @34:42
+                field_access "grade" @34:43
   type: {n: int, top: int?}
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
@@ -1029,19 +1035,19 @@
     }
   '''
 # ---
-# name: test_it[students | {a: it.name}]
+# name: test_it[students | {a: it->name}]
   '''
-  query: students | {a: it.name}
+  query: students | {a: it->name}
   ast:
-    pipe @0:23
+    pipe @0:24
       input:
         name_ref "students" @0:8
       body:
-        struct @11:23
-          named_field "a" @12:22
-            dot @15:22
+        struct @11:24
+          named_field "a" @12:23
+            each @15:23
               name_ref "it" @15:17
-              field_access "name" @15:22
+              field_access "name" @15:23
   type: {a: text @ (A,)}
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -1057,97 +1063,106 @@
     }
   '''
 # ---
-# name: test_it[students.(cohort)[it > 2023]]
+# name: test_it[students->(cohort)[it > 2023]]
   '''
-  query: students.(cohort)[it > 2023]
+  query: students->(cohort)[it > 2023]
   ast:
-    dot @0:28
+    bracket @0:29
+      each @0:18
+        name_ref "students" @0:8
+        value_projection @0:18
+          name_ref "cohort" @11:17
+      binary_expr > @19:28
+        name_ref "it" @19:21
+        literal 2023 @24:28
+  type: int @ (B,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "cohort" : int @ (A,)
+    %2 = projection %1 over %0 depth 1 : int @ (A,)
+    %3 = literal 2023 : int
+    %4 = lift %3 to %2 zip_depth 0 depth 1 : int @ (A,)
+    %5 = function > (%2, %4) : bool @ (A,)
+    %6 = filter %2 by %5 : int @ (B,)
+  result:
+    [
+      2024,
+      2024
+    ]
+  '''
+# ---
+# name: test_it[students->(cohort[it > 2023])]
+  '''
+  query: students->(cohort[it > 2023])
+  ast:
+    each @0:29
       name_ref "students" @0:8
-      bracket @0:28
-        value_projection @0:17
-          name_ref "cohort" @10:16
-        binary_expr > @18:27
-          name_ref "it" @18:20
-          literal 2023 @23:27
+      value_projection @0:29
+        bracket @11:28
+          name_ref "cohort" @11:17
+          binary_expr > @18:27
+            name_ref "it" @18:20
+            literal 2023 @23:27
   annotation error:
     filter requires a list, but what it follows is a single value
   
-    1 | students.(cohort)[it > 2023]
-      | ^^^^^^^^^^^^^^^^^
+    1 | students->(cohort[it > 2023])
+      |            ^^^^^^
   '''
 # ---
-# name: test_it[students.(cohort[it > 2023])]
+# name: test_it[students->cohort->{*}]
   '''
-  query: students.(cohort[it > 2023])
+  query: students->cohort->{*}
   ast:
-    dot @0:28
-      name_ref "students" @0:8
-      value_projection @0:28
-        bracket @10:27
-          name_ref "cohort" @10:16
-          binary_expr > @17:26
-            name_ref "it" @17:19
-            literal 2023 @22:26
-  annotation error:
-    filter requires a list, but what it follows is a single value
-  
-    1 | students.(cohort[it > 2023])
-      |           ^^^^^^
-  '''
-# ---
-# name: test_it[students.cohort.{*}]
-  '''
-  query: students.cohort.{*}
-  ast:
-    dot @0:19
-      name_ref "students" @0:8
-      dot @0:19
-        field_access "cohort" @0:15
-        struct_projection @0:19
-          struct @16:19
-            star @17:18
+    each @0:21
+      each @0:16
+        name_ref "students" @0:8
+        field_access "cohort" @0:16
+      struct_projection @0:21
+        struct @18:21
+          star @19:20
   annotation error:
     '*' needs a struct to expand
   
-    1 | students.cohort.{*}
-      |                  ^
+    1 | students->cohort->{*}
+      |                    ^
   '''
 # ---
-# name: test_it[students.cohort.{c: cohort}]
+# name: test_it[students->cohort->{c: cohort}]
   '''
-  query: students.cohort.{c: cohort}
+  query: students->cohort->{c: cohort}
   ast:
-    dot @0:27
-      name_ref "students" @0:8
-      dot @0:27
-        field_access "cohort" @0:15
-        struct_projection @0:27
-          struct @16:27
-            named_field "c" @17:26
-              name_ref "cohort" @20:26
+    each @0:29
+      each @0:16
+        name_ref "students" @0:8
+        field_access "cohort" @0:16
+      struct_projection @0:29
+        struct @18:29
+          named_field "c" @19:28
+            name_ref "cohort" @22:28
   annotation error:
     name 'cohort' not in scope
   
-    1 | students.cohort.{c: cohort}
-      |                     ^^^^^^
+    1 | students->cohort->{c: cohort}
+      |                       ^^^^^^
   '''
 # ---
-# name: test_it[students.cohort.{year: it, next: it + 1}]
+# name: test_it[students->cohort->{year: it, next: it + 1}]
   '''
-  query: students.cohort.{year: it, next: it + 1}
+  query: students->cohort->{year: it, next: it + 1}
   ast:
-    dot @0:40
-      name_ref "students" @0:8
-      dot @0:40
-        field_access "cohort" @0:15
-        struct_projection @0:40
-          struct @16:40
-            named_field "year" @17:25
-              name_ref "it" @23:25
-            named_field "next" @27:39
-              binary_expr + @33:39
-                name_ref "it" @33:35
-                literal 1 @38:39
+    each @0:42
+      each @0:16
+        name_ref "students" @0:8
+        field_access "cohort" @0:16
+      struct_projection @0:42
+        struct @18:42
+          named_field "year" @19:27
+            name_ref "it" @25:27
+          named_field "next" @29:41
+            binary_expr + @35:41
+              name_ref "it" @35:37
+              literal 1 @40:41
   type: {year: int, next: int} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -1174,16 +1189,16 @@
     ]
   '''
 # ---
-# name: test_it[students.cohort.{}]
+# name: test_it[students->cohort->{}]
   '''
-  query: students.cohort.{}
+  query: students->cohort->{}
   ast:
-    dot @0:18
-      name_ref "students" @0:8
-      dot @0:18
-        field_access "cohort" @0:15
-        struct_projection @0:18
-          struct @16:18
+    each @0:20
+      each @0:16
+        name_ref "students" @0:8
+        field_access "cohort" @0:16
+      struct_projection @0:20
+        struct @18:20
   type: {} @ (A,)
   plan:
     %0 = struct {} : {}
@@ -1199,71 +1214,91 @@
     ]
   '''
 # ---
-# name: test_it[students.cohort[it > 2023]]
+# name: test_it[students->cohort[it > 2023]]
   '''
-  query: students.cohort[it > 2023]
+  query: students->cohort[it > 2023]
   ast:
-    dot @0:26
-      name_ref "students" @0:8
-      bracket @0:26
-        field_access "cohort" @0:15
-        binary_expr > @16:25
-          name_ref "it" @16:18
-          literal 2023 @21:25
-  annotation error:
-    filter requires a list, but what it follows is a single value
-  
-    1 | students.cohort[it > 2023]
-      | ^^^^^^^^^^^^^^^
+    bracket @0:27
+      each @0:16
+        name_ref "students" @0:8
+        field_access "cohort" @0:16
+      binary_expr > @17:26
+        name_ref "it" @17:19
+        literal 2023 @22:26
+  type: int @ (B,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "cohort" : int @ (A,)
+    %2 = literal 2023 : int
+    %3 = lift %2 to %1 zip_depth 0 depth 1 : int @ (A,)
+    %4 = function > (%1, %3) : bool @ (A,)
+    %5 = filter %1 by %4 : int @ (B,)
+  result:
+    [
+      2024,
+      2024
+    ]
   '''
 # ---
-# name: test_it[students.cohort[it >= 2024][it > 0]]
+# name: test_it[students->cohort[it >= 2024][it > 0]]
   '''
-  query: students.cohort[it >= 2024][it > 0]
+  query: students->cohort[it >= 2024][it > 0]
   ast:
-    dot @0:35
-      name_ref "students" @0:8
-      bracket @0:35
-        bracket @0:27
-          field_access "cohort" @0:15
-          binary_expr >= @16:26
-            name_ref "it" @16:18
-            literal 2024 @22:26
-        binary_expr > @28:34
-          name_ref "it" @28:30
-          literal 0 @33:34
-  annotation error:
-    filter requires a list, but what it follows is a single value
-  
-    1 | students.cohort[it >= 2024][it > 0]
-      | ^^^^^^^^^^^^^^^
+    bracket @0:36
+      bracket @0:28
+        each @0:16
+          name_ref "students" @0:8
+          field_access "cohort" @0:16
+        binary_expr >= @17:27
+          name_ref "it" @17:19
+          literal 2024 @23:27
+      binary_expr > @29:35
+        name_ref "it" @29:31
+        literal 0 @34:35
+  type: int @ (C,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "cohort" : int @ (A,)
+    %2 = literal 2024 : int
+    %3 = lift %2 to %1 zip_depth 0 depth 1 : int @ (A,)
+    %4 = function >= (%1, %3) : bool @ (A,)
+    %5 = filter %1 by %4 : int @ (B,)
+    %6 = literal 0 : int
+    %7 = lift %6 to %5 zip_depth 0 depth 1 : int @ (B,)
+    %8 = function > (%5, %7) : bool @ (B,)
+    %9 = filter %5 by %8 : int @ (C,)
+  result:
+    [
+      2024,
+      2024
+    ]
   '''
 # ---
-# name: test_it[students.it]
+# name: test_it[students->it]
   '''
-  query: students.it
+  query: students->it
   ast:
-    dot @0:11
+    each @0:12
       name_ref "students" @0:8
-      field_access "it" @0:11
+      field_access "it" @0:12
   annotation error:
     no field 'it'
   
-    1 | students.it
-      | ^^^^^^^^^^^
+    1 | students->it
+      | ^^^^^^^^^^^^
   '''
 # ---
-# name: test_it[students.{*, me: it}]
+# name: test_it[students->{*, me: it}]
   '''
-  query: students.{*, me: it}
+  query: students->{*, me: it}
   ast:
-    dot @0:20
+    each @0:21
       name_ref "students" @0:8
-      struct_projection @0:20
-        struct @9:20
-          star @10:11
-          named_field "me" @13:19
-            name_ref "it" @17:19
+      struct_projection @0:21
+        struct @10:21
+          star @11:12
+          named_field "me" @14:20
+            name_ref "it" @18:20
   type: {name: text, cohort: int, me: {name: text, cohort: int}} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -1300,21 +1335,21 @@
     ]
   '''
 # ---
-# name: test_it[students.{a: it}.{b: it}]
+# name: test_it[students->{a: it}->{b: it}]
   '''
-  query: students.{a: it}.{b: it}
+  query: students->{a: it}->{b: it}
   ast:
-    dot @0:24
-      name_ref "students" @0:8
-      dot @0:24
-        struct_projection @0:16
-          struct @9:16
-            named_field "a" @10:15
-              name_ref "it" @13:15
-        struct_projection @0:24
-          struct @17:24
-            named_field "b" @18:23
-              name_ref "it" @21:23
+    each @0:26
+      each @0:17
+        name_ref "students" @0:8
+        struct_projection @0:17
+          struct @10:17
+            named_field "a" @11:16
+              name_ref "it" @14:16
+      struct_projection @0:26
+        struct @19:26
+          named_field "b" @20:25
+            name_ref "it" @23:25
   type: {b: {a: {name: text, cohort: int}}} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -1351,18 +1386,18 @@
     ]
   '''
 # ---
-# name: test_it[students.{n: it.name}]
+# name: test_it[students->{n: it.name}]
   '''
-  query: students.{n: it.name}
+  query: students->{n: it.name}
   ast:
-    dot @0:21
+    each @0:22
       name_ref "students" @0:8
-      struct_projection @0:21
-        struct @9:21
-          named_field "n" @10:20
-            dot @13:20
-              name_ref "it" @13:15
-              field_access "name" @13:20
+      struct_projection @0:22
+        struct @10:22
+          named_field "n" @11:21
+            dot @14:21
+              name_ref "it" @14:16
+              field_access "name" @14:21
   type: {n: text} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -1383,41 +1418,59 @@
     ]
   '''
 # ---
-# name: test_it[students.{n: name, c: cohort}[c >= 2024]]
+# name: test_it[students->{n: name, c: cohort}[c >= 2024]]
   '''
-  query: students.{n: name, c: cohort}[c >= 2024]
+  query: students->{n: name, c: cohort}[c >= 2024]
   ast:
-    dot @0:40
-      name_ref "students" @0:8
-      bracket @0:40
-        struct_projection @0:29
-          struct @9:29
-            named_field "n" @10:17
-              name_ref "name" @13:17
-            named_field "c" @19:28
-              name_ref "cohort" @22:28
-        binary_expr >= @30:39
-          name_ref "c" @30:31
-          literal 2024 @35:39
-  annotation error:
-    filter requires a list, but what it follows is a single value
-  
-    1 | students.{n: name, c: cohort}[c >= 2024]
-      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    bracket @0:41
+      each @0:30
+        name_ref "students" @0:8
+        struct_projection @0:30
+          struct @10:30
+            named_field "n" @11:18
+              name_ref "name" @14:18
+            named_field "c" @20:29
+              name_ref "cohort" @23:29
+      binary_expr >= @31:40
+        name_ref "c" @31:32
+        literal 2024 @36:40
+  type: {n: text, c: int} @ (B,)
+  plan:
+    %0 = scan 'students' : {name: text, cohort: int} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = field_access %0 "cohort" : int @ (A,)
+    %3 = struct {n: %1, c: %2} : {n: text, c: int} @ (A,)
+    %4 = projection %3 over %0 depth 1 : {n: text, c: int} @ (A,)
+    %5 = field_access %4 "c" : int @ (A,)
+    %6 = literal 2024 : int
+    %7 = lift %6 to %4 zip_depth 0 depth 1 : int @ (A,)
+    %8 = function >= (%5, %7) : bool @ (A,)
+    %9 = filter %4 by %8 : {n: text, c: int} @ (B,)
+  result:
+    [
+      {
+        "c": 2024,
+        "n": "Ada"
+      },
+      {
+        "c": 2024,
+        "n": "Katherine"
+      }
+    ]
   '''
 # ---
-# name: test_it[students.{name, s: it}]
+# name: test_it[students->{name, s: it}]
   '''
-  query: students.{name, s: it}
+  query: students->{name, s: it}
   ast:
-    dot @0:22
+    each @0:23
       name_ref "students" @0:8
-      struct_projection @0:22
-        struct @9:22
-          named_field "name" @10:14
-            name_ref "name" @10:14
-          named_field "s" @16:21
-            name_ref "it" @19:21
+      struct_projection @0:23
+        struct @10:23
+          named_field "name" @11:15
+            name_ref "name" @11:15
+          named_field "s" @17:22
+            name_ref "it" @20:22
   type: {name: text, s: {name: text, cohort: int}} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -1450,22 +1503,22 @@
     ]
   '''
 # ---
-# name: test_it[students.{r: {s: it, n: it.name}}]
+# name: test_it[students->{r: {s: it, n: it.name}}]
   '''
-  query: students.{r: {s: it, n: it.name}}
+  query: students->{r: {s: it, n: it.name}}
   ast:
-    dot @0:33
+    each @0:34
       name_ref "students" @0:8
-      struct_projection @0:33
-        struct @9:33
-          named_field "r" @10:32
-            struct @13:32
-              named_field "s" @14:19
-                name_ref "it" @17:19
-              named_field "n" @21:31
-                dot @24:31
-                  name_ref "it" @24:26
-                  field_access "name" @24:31
+      struct_projection @0:34
+        struct @10:34
+          named_field "r" @11:33
+            struct @14:33
+              named_field "s" @15:20
+                name_ref "it" @18:20
+              named_field "n" @22:32
+                dot @25:32
+                  name_ref "it" @25:27
+                  field_access "name" @25:32
   type: {r: {s: {name: text, cohort: int}, n: text}} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -1505,23 +1558,23 @@
     ]
   '''
 # ---
-# name: test_it[students.{st => r: {s: st, n: st.name}}]
+# name: test_it[students->{st => r: {s: st, n: st.name}}]
   '''
-  query: students.{st => r: {s: st, n: st.name}}
+  query: students->{st => r: {s: st, n: st.name}}
   ast:
-    dot @0:39
+    each @0:40
       name_ref "students" @0:8
-      struct_projection @0:39
-        struct @9:39
-          binder "st" @10:12
-          named_field "r" @16:38
-            struct @19:38
-              named_field "s" @20:25
-                name_ref "st" @23:25
-              named_field "n" @27:37
-                dot @30:37
-                  name_ref "st" @30:32
-                  field_access "name" @30:37
+      struct_projection @0:40
+        struct @10:40
+          binder "st" @11:13
+          named_field "r" @17:39
+            struct @20:39
+              named_field "s" @21:26
+                name_ref "st" @24:26
+              named_field "n" @28:38
+                dot @31:38
+                  name_ref "st" @31:33
+                  field_access "name" @31:38
   type: {r: {s: {name: text, cohort: int}, n: text}} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -1561,11 +1614,11 @@
     ]
   '''
 # ---
-# name: test_it[students[it.cohort >= 2024].{s: it}]
+# name: test_it[students[it.cohort >= 2024]->{s: it}]
   '''
-  query: students[it.cohort >= 2024].{s: it}
+  query: students[it.cohort >= 2024]->{s: it}
   ast:
-    dot @0:35
+    each @0:36
       bracket @0:27
         name_ref "students" @0:8
         binary_expr >= @9:26
@@ -1573,10 +1626,10 @@
             name_ref "it" @9:11
             field_access "cohort" @9:18
           literal 2024 @22:26
-      struct_projection @0:35
-        struct @28:35
-          named_field "s" @29:34
-            name_ref "it" @32:34
+      struct_projection @0:36
+        struct @29:36
+          named_field "s" @30:35
+            name_ref "it" @33:35
   type: {s: {name: text, cohort: int}} @ (B,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -1719,44 +1772,44 @@
       |     ^^
   '''
 # ---
-# name: test_it[{a: students.(it), b: it}]
+# name: test_it[{a: students->(it), b: it}]
   '''
-  query: {a: students.(it), b: it}
+  query: {a: students->(it), b: it}
   ast:
-    struct @0:25
-      named_field "a" @1:17
-        dot @4:17
+    struct @0:26
+      named_field "a" @1:18
+        each @4:18
           name_ref "students" @4:12
-          value_projection @4:17
-            name_ref "it" @14:16
-      named_field "b" @19:24
-        name_ref "it" @22:24
+          value_projection @4:18
+            name_ref "it" @15:17
+      named_field "b" @20:25
+        name_ref "it" @23:25
   annotation error:
     name 'it' not in scope
   
-    1 | {a: students.(it), b: it}
-      |                       ^^
+    1 | {a: students->(it), b: it}
+      |                        ^^
   '''
 # ---
-# name: test_it[{a: students.{s: it}, b: it}]
+# name: test_it[{a: students->{s: it}, b: it}]
   '''
-  query: {a: students.{s: it}, b: it}
+  query: {a: students->{s: it}, b: it}
   ast:
-    struct @0:28
-      named_field "a" @1:20
-        dot @4:20
+    struct @0:29
+      named_field "a" @1:21
+        each @4:21
           name_ref "students" @4:12
-          struct_projection @4:20
-            struct @13:20
-              named_field "s" @14:19
-                name_ref "it" @17:19
-      named_field "b" @22:27
-        name_ref "it" @25:27
+          struct_projection @4:21
+            struct @14:21
+              named_field "s" @15:20
+                name_ref "it" @18:20
+      named_field "b" @23:28
+        name_ref "it" @26:28
   annotation error:
     name 'it' not in scope
   
-    1 | {a: students.{s: it}, b: it}
-      |                          ^^
+    1 | {a: students->{s: it}, b: it}
+      |                           ^^
   '''
 # ---
 # name: test_it[{g => a: (g | it).x}]

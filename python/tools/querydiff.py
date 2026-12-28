@@ -40,7 +40,8 @@ Run from `python/`:
     uv run python tools/querydiff.py compare origin/main
     uv run python tools/querydiff.py compare origin/main --generated 20000 --numeric 5000 --seed 3
 
-`compare` needs a base with the optional catalog (#122 or later), and,
+`compare` needs a base whose paths use `->` for each element, since it runs
+the same text on both, and,
 unless `--no-casts` leaves out the casts catalog's queries, one with the
 casts catalog. It checks the base revision out in a temporary git worktree,
 runs this script there with that worktree's own environment, runs it here,
@@ -187,32 +188,19 @@ def levels(t: Type) -> int:
     return 1 + levels(t.element) if isinstance(t, List) else 0
 
 
-def strip(t: Type, depth: int) -> Type:
-    """The element a step evaluated at `depth` is applied to: `t` under
-    its first `depth` list levels."""
-    for _ in range(depth):
-        assert isinstance(t, List)
-        t = t.element
-    return t
+def step(t: Type) -> tuple[str, Type]:
+    """What a step on a value of type `t` is written after, `->` on a list and
+    `.` on one value, and what it is applied to."""
+    return ("->", t.element) if isinstance(t, List) else (".", t)
 
 
-def wrap(t: Type, depth: int) -> Type:
-    """A step's result, with `t` per element at `depth`."""
-    for _ in range(depth):
-        t = List(t)
-    return t
-
-
-def first_depth(t: Type) -> int:
-    """The depth of the first step after a name, or a parenthesized
-    expression, of type `t`: its immediate elements when it is a list."""
-    return 1 if isinstance(t, List) else 0
-
-
-def next_depth(t: Type, depth: int) -> int:
-    """The depth of the step after one evaluated at `depth` that gave `t`:
-    one level deeper, when `t` has one."""
-    return depth + 1 if levels(t) > depth else depth
+def step_result(t: Type, result: Type) -> Type:
+    """The type of a step on a value of type `t` that gives `result` for what
+    it is applied to: after `->`, a list of the results, joined when they
+    are lists."""
+    if not isinstance(t, List):
+        return result
+    return result if isinstance(result, List) else List(result)
 
 
 def list_levels(container: Type, field_type: Type) -> Type:
@@ -230,15 +218,13 @@ def fields_of(t: Type) -> dict[str, Type]:
 
 
 def element_fields(element: Type) -> dict[str, Type]:
-    """The fields a step's element brings into scope: a bare field name
-    `f` means `it.f`, so on a list of structs each is a list."""
+    """The fields a step's element brings into scope: on a list of structs
+    each is a list."""
     return {n: list_levels(element, ft) for n, ft in fields_of(element).items()}
 
 
-# A source a step can follow: its text, its type, and the depth of the
-# context a step after it is built in (a dot's body), relative to the
-# enclosing context: 1 for a step on the immediate elements of a list.
-type Source = tuple[str, Type, int]
+# A source a step can follow: its text and its type.
+type Source = tuple[str, Type]
 
 
 class Generator:
@@ -264,28 +250,31 @@ class Generator:
 
     def path(self, env: dict[str, Type], wanted: Callable[[Type], bool]) -> Source | None:
         """A name, or a path of up to three fields from a name, through lists
-        too, whose type satisfies `wanted`; a path is sometimes written in
-        parentheses."""
+        too, whose type satisfies `wanted`; a step that gives a list per
+        element sometimes keeps it (`xs->[f]`), and a path is sometimes
+        written in parentheses."""
         for _ in range(8):
             n, t = self.random.choice(list(env.items()))
             if wanted(t) and self.random.random() < 0.6:
-                return n, t, first_depth(t)
-            text, depth = n, first_depth(t)
+                return n, t
+            text = n
             for _ in range(self.random.randrange(1, 4)):
-                fields = fields_of(t)
+                separator, element = step(t)
+                fields = dict(element.fields) if isinstance(element, Struct) else {}
                 if not fields:
                     break
                 field, field_type = self.random.choice(list(fields.items()))
-                text, t = f"{text}.{field}", list_levels(t, field_type)
-                depth = next_depth(t, depth)
+                if separator == "->" and self.random.random() < 0.3:
+                    text, t = f"{text}->[{field}]", List(field_type)
+                else:
+                    text, t = f"{text}{separator}{field}", step_result(t, field_type)
                 if wanted(t) and self.random.random() < 0.6:
                     break
             if text != n and wanted(t):
                 if self.random.random() < 0.3:
-                    return f"({text})", t, first_depth(t)
-                return text, t, depth
-        found = self.name(env, wanted)
-        return (found[0], found[1], first_depth(found[1])) if found else None
+                    return f"({text})", t
+                return text, t
+        return self.name(env, wanted)
 
     def bind(self, env: dict[str, Type], element: Type) -> tuple[str, dict[str, Type]]:
         """The scope inside a step over `element`: its fields, and its bound
@@ -317,7 +306,7 @@ class Generator:
         found = self.path(env, lambda t: isinstance(element_of(t), Scalar))
         if not found:
             return "1", ANY_INT
-        source, t, _ = found
+        source, t = found
         if kind == 11:
             element = element_of(t)
             fallback = '"none"' if element == Scalar("text") else "0"
@@ -332,12 +321,11 @@ class Generator:
         if depth > 0 and kind in (0, 1, 2):
             found = self.path(env, lambda t: isinstance(t, List))
             if found:
-                source, t, step_depth = found
+                source, t = found
                 if kind == 0:
                     return f"count({source})"
-                if kind == 1 and (filtered := self.filter(env, source, t, step_depth, depth)):
-                    text, _ = filtered
-                    return f"count({text})"
+                if kind == 1 and (filtered := self.filter(env, source, t, depth)):
+                    return f"count({filtered})"
                 binder_text, name, _ = self.pipe_binder(env, t)
                 return f"({source} | {binder_text}count({name}))"
         # The min, max or avg of a list of ints, null when it is empty.
@@ -398,7 +386,7 @@ class Generator:
         # A name or a field path.
         if depth <= 0 or kind == 0:
             found = self.path(env, lambda t: True)
-            return found[:2] if found else ("1", ANY_INT)
+            return found if found else ("1", ANY_INT)
         # An int: a count, a field, a sum.
         if kind == 1:
             return self.scalar(env, depth), ANY_INT
@@ -416,11 +404,9 @@ class Generator:
             found = self.path(env, lambda t: isinstance(t, List))
             # A deliberately wrong name may come back instead of a list.
             match found:
-                case (source, List() as t, step_depth):
+                case (source, List() as t):
                     if self.random.random() < 0.6:
-                        filtered = self.filter(env, source, t, step_depth, depth)
-                        if filtered:
-                            source = filtered[0]
+                        source = self.filter(env, source, t, depth) or source
                     return f"single({source})", t.element
                 case _:
                     pass
@@ -433,23 +419,23 @@ class Generator:
         )
         if not found:
             return "1", ANY_INT
-        source, t, step_depth = found
-        element = strip(t, step_depth)
+        source, t = found
+        separator, element = step(t)
         # A projection.
         if kind == 2:
             binder, inner = self.bind(env, element)
             struct = f"{{{binder}{self.fields(inner, depth - 1, element_fields(element))}}}"
-            return f"{source}.{struct}", wrap(Struct(()), step_depth)
-        # A value projection.
+            return f"{source}{separator}{struct}", step_result(t, Struct(()))
+        # A value projection, or a list literal per element.
         if kind == 3:
             binder, inner = self.bind(env, element)
             text, value_type = self.expression(inner, depth - 1)
-            return f"{source}.({binder}{text})", wrap(value_type, step_depth)
-        # A filter: of the list the source's last step gives per element,
-        # or of the source as a whole.
-        if kind == 4 and (filtered := self.filter(env, source, t, step_depth, depth)):
-            text, _ = filtered
-            return text, t
+            if separator == "->" and self.random.random() < 0.4:
+                return f"{source}->[{binder}{text}]", List(value_type)
+            return f"{source}{separator}({binder}{text})", step_result(t, value_type)
+        # A filter.
+        if kind == 4 and (filtered := self.filter(env, source, t, depth)):
+            return filtered, t
         # A pipe.
         if kind == 5:
             binder_text, _, inner = self.pipe_binder(env, t)
@@ -483,73 +469,53 @@ class Generator:
             else:
                 elements.append(first)
         text, t = f"[{', '.join(elements)}]", List(element_type)
-        step = self.random.random()
-        if step < 0.2:
+        choice = self.random.random()
+        if choice < 0.2:
             binder, inner = self.bind(env, element_type)
             value, value_type = self.expression(inner, depth - 1)
-            return f"{text}.({binder}{value})", List(value_type)
-        # A literal is a whole expression: a bracket after it filters its elements.
-        if step < 0.35 and (filtered := self.filter(env, text, t, 0, depth)):
-            return filtered[0], t
+            return f"{text}->({binder}{value})", step_result(t, value_type)
+        if choice < 0.35 and (filtered := self.filter(env, text, t, depth)):
+            return filtered, t
         return text, t
 
-    def filter(
-        self, env: dict[str, Type], source: str, t: Type, step_depth: int, depth: int
-    ) -> tuple[str, int] | None:
-        """A filter over `source`, of type `t`, and the depth of the context
-        a step after it is built in, or None when there is no list to
-        filter. A bracket applies to what is immediately on its left: after
-        a step that gives a list per element it filters each of those lists;
-        otherwise it filters the source as a whole, which then needs
-        parentheses unless it is a name."""
-        element = strip(t, step_depth)
-        if isinstance(element, List):
-            binder, inner = self.bind(env, element.element)
-            predicate = self.predicate(inner, depth - 1)
-            return f"{source}[{binder}{predicate}]", next_depth(t, step_depth)
+    def filter(self, env: dict[str, Type], source: str, t: Type, depth: int) -> str | None:
+        """A filter over `source`, of type `t`, or None when it is not a
+        list."""
         if not isinstance(t, List):
             return None
         binder, inner = self.bind(env, t.element)
-        predicate = self.predicate(inner, depth - 1)
-        whole = source if source.isidentifier() else f"({source})"
-        return f"{whole}[{binder}{predicate}]", first_depth(t)
+        return f"{source}[{binder}{self.predicate(inner, depth - 1)}]"
 
     def chained_source(self, env: dict[str, Type], depth: int) -> Source | None:
         """A list that ends with a step written without parentheses: a value
         projection, a filter, a projection followed by one of its fields, or
-        a field after a parenthesized path or name."""
+        a field."""
         if depth < 2:
             return None
         found = self.path(env, lambda t: isinstance(t, List))
         if not found:
             return None
-        source, t, step_depth = found
-        element = strip(t, step_depth)
+        source, t = found
+        separator, element = step(t)
         kind = self.random.randrange(4)
         if kind == 0:
             binder, inner = self.bind(env, element)
             text, value_type = self.expression(inner, depth - 1)
-            result = wrap(value_type, step_depth)
-            return f"{source}.({binder}{text})", result, next_depth(result, step_depth)
+            return f"{source}{separator}({binder}{text})", step_result(t, value_type)
         if kind == 1:
-            filtered = self.filter(env, source, t, step_depth, depth)
-            if filtered is None:
-                return None
-            text, next_step_depth = filtered
-            return text, t, next_step_depth
+            filtered = self.filter(env, source, t, depth)
+            return None if filtered is None else (filtered, t)
         if kind == 2:
             binder, inner = self.bind(env, element)
             text, value_type = self.expression(inner, depth - 1)
-            # The projection gives one struct per element; `.m` reads its field.
-            result = wrap(value_type, step_depth)
-            return f"{source}.{{{binder}m: {text}}}.m", result, next_depth(result, step_depth)
-        fields = fields_of(t)
+            # The projection gives one struct per element; `m` reads its field.
+            projected = f"{source}{separator}{{{binder}m: {text}}}"
+            return f"{projected}{separator}m", step_result(t, value_type)
+        fields = dict(element.fields) if isinstance(element, Struct) else {}
         if not fields:
             return None
         field, field_type = self.random.choice(list(fields.items()))
-        wrapped = source if source.startswith("(") else f"({source})"
-        result = list_levels(t, field_type)
-        return f"{wrapped}.{field}", result, next_depth(result, first_depth(t))
+        return f"{source}{separator}{field}", step_result(t, field_type)
 
     def group(
         self, env: dict[str, Type], source: str, t: Type, depth: int, into: bool
@@ -625,11 +591,11 @@ AGGREGATES = ["sum", "avg", "min", "max", "count"]
 # numbers reachable from the top level.
 ROW_FIELDS = {"mark": "int", "weight": "float", "bonus": "int?"}
 TOP_LISTS = {
-    "rows.mark": "int",
-    "rows.weight": "float",
-    "rows.bonus": "int?",
-    "rows[weight > 1].mark": "int",
-    "rows[false].weight": "float",
+    "rows->mark": "int",
+    "rows->weight": "float",
+    "rows->bonus": "int?",
+    "rows[weight > 1]->mark": "int",
+    "rows[false]->weight": "float",
 }
 
 
@@ -638,27 +604,27 @@ TOP_LISTS = {
 # compared too. `t` and `u` are bound by a pipe or a step.
 CAST_CONTEXTS = [
     "{C}",
-    "rows.({C})",
-    "rows.{{v: {C}}}",
+    "rows->({C})",
+    "rows->{{v: {C}}}",
     "rows[{C} > 0.5]",
-    "rows.(r => {C})",
-    "xss.(it.({C}))",
-    "zs.({C})",
-    "rows.(zs.({C}))",
+    "rows->(r => {C})",
+    "xss->[it->({C})]",
+    "zs->({C})",
+    "rows->[zs->({C})]",
     "group(rows, by: {{k: {C}}})",
     "group(rows, by: {{code}}, into: {{v: {C}}})",
     "group(rows, by: {{code}}, into: {{g => v: {C}}})",
     "float | t => {C}",
-    "float | t => rows.({C})",
-    "rows.(float | t => {C})",
+    "float | t => rows->({C})",
+    "rows->(float | t => {C})",
     "{{t: float, v: {C}}}",
-    "rows.{{t: float, v: {C}}}",
-    "[float].(u => {C})",
-    "[float].(u => rows.({C}))",
-    "rows | xs => xs.({C})",
+    "rows->{{t: float, v: {C}}}",
+    "[float]->(u => {C})",
+    "[float]->(u => rows->({C}))",
+    "rows | xs => xs->({C})",
     "1 | {C}",
-    "sum(rows.({C}))",
-    "count(rows.({C}))",
+    "sum(rows->({C}))",
+    "count(rows->({C}))",
     "count({C})",
     "has_value({C})",
 ]
@@ -673,10 +639,10 @@ CAST_OPERANDS = [
     "zs",
     "(1 // (mark - 7))",
     "(bonus // (mark - 7))",
-    "rows.(1 // (mark - 7))",
-    "rows.(bonus // (mark - 7))",
-    "zs.(1 // (it - 1))",
-    "rows.([weight, bonus * 1.0])",
+    "rows->(1 // (mark - 7))",
+    "rows->(bonus // (mark - 7))",
+    "zs->(1 // (it - 1))",
+    "rows->[[weight, bonus * 1.0]]",
 ]
 CAST_TARGETS = [
     "float",
@@ -702,9 +668,9 @@ CAST_TARGETS = [
     "single([float][count(rows) > 1])",
     "single([float][mark > 0])",
     "single([float][1 // 0 > 0])",
-    "single([1].(x => float))",
-    "single([1].(x => t))",
-    "single(group([{a: 1}], by: {a}).(float))",
+    "single([1]->(x => float))",
+    "single([1]->(x => t))",
+    "single(group([{a: 1}], by: {a})->(float))",
     "({a: 1}.(float))",
     "(mark | float)",
     "(it | float)",
@@ -739,20 +705,20 @@ class NumericGenerator:
             return self.comparison(top, dict(TOP_LISTS), 3)
         # A step over the rows: each row's fields, `rows` itself still readable.
         row_env = {**top, **ROW_FIELDS}
-        row_lists = {"rows.weight": "float", "rows.mark": "int"}
+        row_lists = {"rows->weight": "float", "rows->mark": "int"}
         if kind == 2:
-            return f"rows.({self.number(row_env, row_lists, 3)[0]})"
+            return f"rows->({self.number(row_env, row_lists, 3)[0]})"
         if kind == 3:
             fields = ", ".join(
                 f"{name}: {self.number(row_env, row_lists, 2)[0]}"
                 for name in ("a", "b")[: self.random.randrange(1, 3)]
             )
-            return f"rows.{{name, {fields}}}"
+            return f"rows->{{name, {fields}}}"
         if kind == 4:
             return f"rows[{self.comparison(row_env, row_lists, 2)}]"
         if kind == 5:
             r_env = {**top, **{f"r.{name}": t for name, t in ROW_FIELDS.items()}}
-            return f"rows.(r => {self.number(r_env, row_lists, 3)[0]})"
+            return f"rows->(r => {self.number(r_env, row_lists, 3)[0]})"
         if kind == 6:
             return f"group(rows, by: {{k: {self.number(row_env, {}, 2)[0]}}})"
         if kind == 7:
@@ -760,13 +726,13 @@ class NumericGenerator:
             into = self.number(top, into_lists, 3, aggregate=True)[0]
             return f"group(rows, by: {{code}}, into: {{s: {into}}})"
         if kind == 8:
-            pipe_lists = {"it.mark": "int", "it.weight": "float", "it.bonus": "int?"}
+            pipe_lists = {"it->mark": "int", "it->weight": "float", "it->bonus": "int?"}
             return f"rows | {self.number(top, pipe_lists, 3, aggregate=True)[0]}"
         if kind == 9:
             element_env = {**top, "it": "int"}
             if self.random.random() < 0.5:
-                return f"xss.(it.({self.number(element_env, {}, 2)[0]}))"
-            return f"xss.(it[{self.comparison(element_env, {}, 2)}])"
+                return f"xss->[it->({self.number(element_env, {}, 2)[0]})]"
+            return f"xss->[it[{self.comparison(element_env, {}, 2)}]]"
         if kind == 11:
             return self.cast_of_list(top_level=True)
         if kind == 12:
@@ -811,10 +777,10 @@ class NumericGenerator:
         list, or `it`), to a `list(...)` target."""
         operand, levels, element = self.random.choice(
             [
-                ("rows.mark", [False], "int"),
-                ("rows.weight", [False], "float"),
-                ("rows.bonus", [False], "int?"),
-                ("rows[false].weight", [False], "float"),
+                ("rows->mark", [False], "int"),
+                ("rows->weight", [False], "float"),
+                ("rows->bonus", [False], "int?"),
+                ("rows[false]->weight", [False], "float"),
                 ("zs", [True], "int?"),
                 ("zn", [True], "int?"),
                 ("ys", [True], "int"),
@@ -827,12 +793,12 @@ class NumericGenerator:
         match operand:
             case "xss":
                 if self.random.random() < 0.5:
-                    return f"xss.(it{operator}{self.list_target(levels[1:], element)})"
-                return f"xss.(it.(it{operator}{self.scalar_target(element)}))"
+                    return f"xss->(it{operator}{self.list_target(levels[1:], element)})"
+                return f"xss->[it->(it{operator}{self.scalar_target(element)})]"
             case "zs" | "zn" if self.random.random() < 0.5:
-                return f"{operand}.(it{operator}{self.scalar_target(element)})"
+                return f"{operand}->(it{operator}{self.scalar_target(element)})"
             case _:
-                return f"rows.({operand}{operator}{self.list_target(levels, element)})"
+                return f"rows->({operand}{operator}{self.list_target(levels, element)})"
 
     def cast_with_target(self) -> str:
         """A cast whose target is not a literal type name: a `list(...)`, a
@@ -863,15 +829,15 @@ class NumericGenerator:
         cast = f"{operand}{operator}{target}"
         match self.random.randrange(5):
             case 0:
-                return f"rows.({cast})"
+                return f"rows->({cast})"
             case 1:
-                return f"rows.({cast} ?? 0)"
+                return f"rows->({cast} ?? 0)"
             case 2:
-                return f"rows.{{v: {cast}}}"
+                return f"rows->{{v: {cast}}}"
             case 3:
-                return f"rows.({operand}!{operator}{target})"
+                return f"rows->({operand}!{operator}{target})"
             case _:
-                return f"count(rows.({cast}))"
+                return f"count(rows->({cast}))"
 
     def comparison(self, env: dict[str, str], lists: dict[str, str], depth: int) -> str:
         """A comparison of two numbers, each made not optional first (nearly

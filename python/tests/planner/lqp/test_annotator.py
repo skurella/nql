@@ -60,18 +60,26 @@ def test_filter_mints_fresh_alignment_for_filtered_axis(
     assert cardinality_of(result_type)[0].alignment is not cardinality_of(input_type)[0].alignment
 
 
+def _only_element(node: ast.Expression) -> ast.Expression:
+    """The `e` of a path `xs->[e]`."""
+    assert isinstance(node, ast.Each)
+    assert isinstance(node.step, ast.ValueProjection)
+    assert isinstance(node.step.expr, ast.ListLiteral)
+    (element,) = node.step.expr.elements
+    return element
+
+
 def test_nested_filter_preserves_outer_alignment_and_mints_inner_alignment(
     parser: Parser, catalog: SchemaCatalog
 ) -> None:
-    node = parser.parse("courses.lectures[week > 1]")
+    node = parser.parse("courses->[lectures[week > 1]]")
     builder = Builder(catalog)
-    result_type = builder.build(node).output_type
-    # `courses.(lectures[week > 1])`
-    assert isinstance(node, ast.Dot)
-    bracket = node.body
+    builder.build(node)
+    bracket = _only_element(node)
     assert isinstance(bracket, ast.Bracket)
     lectures = bracket.operand
     input_type = builder.type_of(lectures)
+    result_type = builder.type_of(bracket)
     assert cardinality_of(result_type)[0].alignment is cardinality_of(input_type)[0].alignment
     assert cardinality_of(result_type)[1].alignment is not cardinality_of(input_type)[1].alignment
 
@@ -79,12 +87,11 @@ def test_nested_filter_preserves_outer_alignment_and_mints_inner_alignment(
 def test_chained_filter_preserves_outer_axis_and_remints_inner_each_step(
     parser: Parser, catalog: SchemaCatalog
 ) -> None:
-    node = parser.parse('courses.lectures[week > 1][title = "Layout"]')
+    node = parser.parse('courses->[lectures[week > 1][title = "Layout"]]')
     builder = Builder(catalog)
-    outer_result = builder.build(node).output_type
-    # `courses.(lectures[week > 1][title = "Layout"])`
-    assert isinstance(node, ast.Dot)
-    outer_filter = node.body
+    builder.build(node)
+    outer_filter = _only_element(node)
+    outer_result = builder.type_of(outer_filter)
     assert isinstance(outer_filter, ast.Bracket)
     inner_filter = outer_filter.operand
     assert isinstance(inner_filter, ast.Bracket)
@@ -176,7 +183,7 @@ def test_projection_repeats_an_alignment(
     # The outer table is whole in every row; its alignments may repeat ones
     # of the context.
     assert annotation_matches_snapshot(
-        "courses.modules.sessions.{x: courses.labs.sessions.records.id}",
+        "courses->[modules->[sessions->{x: courses->[labs->[sessions->[records->id]]]}]]",
         _repeated_alignment_catalog(),
     )
 
@@ -185,7 +192,8 @@ def test_struct_literal_repeats_an_alignment(
     annotation_matches_snapshot: AnnotationChecker,
 ) -> None:
     assert annotation_matches_snapshot(
-        "courses.modules.sessions.{wrapped: {x: courses.labs.sessions.records.id}}",
+        "courses->[modules->[sessions->{wrapped: "
+        "{x: courses->[labs->[sessions->[records->id]]]}}]]",
         _repeated_alignment_catalog(),
     )
 
@@ -194,7 +202,7 @@ def test_value_projection_repeats_an_alignment(
     annotation_matches_snapshot: AnnotationChecker,
 ) -> None:
     assert annotation_matches_snapshot(
-        "courses.modules.sessions.(courses.labs.sessions.records.id)",
+        "courses->[modules->[sessions->[courses->[labs->[sessions->[records->id]]]]]]",
         _repeated_alignment_catalog(),
     )
 
@@ -223,7 +231,7 @@ def _build(source: str, parser: Parser, **builder_arguments: Any) -> lqp.LQPNode
 
 
 def test_coalesce_casts_an_optional_fallback(parser: Parser) -> None:
-    projection = _build("rows.((bonus * 1.0) ?? bonus)", parser)
+    projection = _build("rows->((bonus * 1.0) ?? bonus)", parser)
     assert isinstance(projection, lqp.ProjectionNode)
     plan = projection.value
     assert isinstance(plan, lqp.CoalesceNode)
@@ -241,7 +249,7 @@ def test_coalesce_where_each_side_converts_to_the_other_is_ambiguous(parser: Par
     with pytest.raises(
         AnnotationError, match="'\\?\\?' is ambiguous for these types: each side converts"
     ):
-        _build("rows.(bonus ?? weight)", parser, type_catalog=type_catalog)
+        _build("rows->(bonus ?? weight)", parser, type_catalog=type_catalog)
 
 
 def test_a_tie_between_operator_signatures_is_ambiguous(parser: Parser) -> None:
@@ -348,9 +356,9 @@ def _functions_with_scalar_calls() -> FunctionCatalog:
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
-        ("rows.(neg(mark))", [-7, -8]),
-        ("rows.mark.(sub(it, 1))", [6, 7]),
-        ("sub(10, rows.mark)", [3, 2]),
+        ("rows->(neg(mark))", [-7, -8]),
+        ("rows->mark->(sub(it, 1))", [6, 7]),
+        ("sub(10, (rows->mark))", [3, 2]),
     ],
 )
 def test_a_scalar_function_called_by_name_applies_pointwise(
@@ -370,8 +378,8 @@ def test_a_scalar_function_called_by_name_applies_pointwise(
         ("neg(operand: 1)", "parameter 'operand' of function 'neg' is passed by position"),
         ("sub(1, right: 2)", "parameter 'right' of function 'sub' is passed by position"),
         ("neg(x: 1, x: 2)", "duplicate argument 'x'"),
-        ("neg(rows.code)", "function 'neg' not supported for this type"),
-        ("sub(1, rows.code)", "function 'sub' not supported for these types"),
+        ("neg(rows->code)", "function 'neg' not supported for this type"),
+        ("sub(1, (rows->code))", "function 'sub' not supported for these types"),
     ],
 )
 def test_a_scalar_function_called_by_name_checks_its_arguments(
@@ -411,25 +419,25 @@ def test_not_with_parentheses_is_the_operator(parser: Parser) -> None:
         ("zs::list(int?)?", "int? @ (A?,)"),
         ("{t: float}.(1::t)", "float"),
         ("1::single([float])", "float"),
-        ("rows.{t: float, v: mark::t}", "{t: type, v: float} @ (A,)"),
+        ("rows->{t: float, v: mark::t}", "{t: type, v: float} @ (A,)"),
         ("float | 1::it", "float"),
-        ("rows.(mark::float)", "float @ (A,)"),
-        ("[1, 2].(it::float)", "float @ (A,)"),
-        ("xss.(it.(it::float))", "float @ (A, B)"),
-        ("xss.(it::list(int))", "int @ (A, B)"),
-        ("zs.(it::float?)", "float? @ (A?,)"),
-        ("zn.(it::float?)", "float? @ (A?,)"),
-        ("rows[false].(mark::float)", "float @ (A,)"),
-        ("rows.(mark::({t: float}.t))", "float @ (A,)"),
+        ("rows->(mark::float)", "float @ (A,)"),
+        ("[1, 2]->(it::float)", "float @ (A,)"),
+        ("xss->[it->(it::float)]", "float @ (A, B)"),
+        ("xss->[it::list(int)]", "int @ (A, B)"),
+        ("zs->(it::float?)", "float? @ (A?,)"),
+        ("zn->(it::float?)", "float? @ (A?,)"),
+        ("rows[false]->(mark::float)", "float @ (A,)"),
+        ("rows->(mark::({t: float}.t))", "float @ (A,)"),
         # Not a type, or not one type per row.
-        ("rows.(mark::mark)", "error: the cast's target is not a type"),
-        ("rows.(mark::name)", "error: the cast's target is not a type"),
+        ("rows->(mark::mark)", "error: the cast's target is not a type"),
+        ("rows->(mark::name)", "error: the cast's target is not a type"),
         ("1::1", "error: the cast's target is not a type"),
-        ("rows.(mark::weight)", "error: the cast's target is not a type"),
+        ("rows->(mark::weight)", "error: the cast's target is not a type"),
         # Reads its row or data.
-        ("[int, float].(1::it)", "error: the cast's target depends on its row"),
-        ("[int].(1::it)", "error: the cast's target depends on its row"),
-        ("rows.(mark::single(rows.(float)))", "error: the cast's target reads data"),
+        ("[int, float]->(1::it)", "error: the cast's target depends on its row"),
+        ("[int]->(1::it)", "error: the cast's target depends on its row"),
+        ("rows->(mark::single(rows->(float)))", "error: the cast's target reads data"),
         # Inside `group`'s `into:`, the rows are read through the group's value.
         (
             "group([{t: float, n: 1}], by: {n}, into: {v: 1::single(t)})",
@@ -440,11 +448,11 @@ def test_not_with_parentheses_is_the_operator(parser: Parser) -> None:
             "error: the cast's target depends on its row",
         ),
         (
-            "group([{t: float, n: 1}], by: {n}, into: {v: 1::single(it.(float))})",
+            "group([{t: float, n: 1}], by: {n}, into: {v: 1::single(it->(float))})",
             "error: the cast's target depends on its row",
         ),
         (
-            "group([{t: float, n: 1}], by: {n}, into: {g => v: 1::single(g.t)})",
+            "group([{t: float, n: 1}], by: {n}, into: {g => v: 1::single(g->t)})",
             "error: the cast's target depends on its row",
         ),
         (
@@ -457,7 +465,7 @@ def test_not_with_parentheses_is_the_operator(parser: Parser) -> None:
             "error: the cast's target depends on its row",
         ),
         (
-            "group([{t: float, n: 1}], by: {n}, into: {v: [1, 2].(1::single(t))})",
+            "group([{t: float, n: 1}], by: {n}, into: {v: [1, 2]->(1::single(t))})",
             "error: the cast's target depends on its row",
         ),
         (

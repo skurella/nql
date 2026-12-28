@@ -98,7 +98,7 @@ def test_group_by_composite_keys_compare_by_value(parser: Parser) -> None:
             {"id": 3, "m": {"a": 1, "b": 3.0}, "tags": [2, 1]},
         ],
     )
-    node = parser.parse("group(rows, by: {m, tags}).{m, tags, ids: value.id}")
+    node = parser.parse("group(rows, by: {m, tags})->{m, tags, ids: value->id}")
     lqp_root = Builder(catalog).build(node)
     assert Executor(catalog).execute(lqp_root) == [
         {"m": {"a": 1, "b": 2.0}, "tags": [1, 2], "ids": [1, 2]},

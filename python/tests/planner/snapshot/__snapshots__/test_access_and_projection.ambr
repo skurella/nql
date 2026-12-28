@@ -1,16 +1,16 @@
 # serializer version: 1
-# name: test_access_and_projection[courses.{title, staff_name}]
+# name: test_access_and_projection[courses->{title, staff_name}]
   '''
-  query: courses.{title, staff_name}
+  query: courses->{title, staff_name}
   ast:
-    dot @0:27
+    each @0:28
       name_ref "courses" @0:7
-      struct_projection @0:27
-        struct @8:27
-          named_field "title" @9:14
-            name_ref "title" @9:14
-          named_field "staff_name" @16:26
-            name_ref "staff_name" @16:26
+      struct_projection @0:28
+        struct @9:28
+          named_field "title" @10:15
+            name_ref "title" @10:15
+          named_field "staff_name" @17:27
+            name_ref "staff_name" @17:27
   type: {title: text, staff_name: text} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -50,20 +50,20 @@
     50
   '''
 # ---
-# name: test_access_and_projection[results.{student_name, course_title, grade}]
+# name: test_access_and_projection[results->{student_name, course_title, grade}]
   '''
-  query: results.{student_name, course_title, grade}
+  query: results->{student_name, course_title, grade}
   ast:
-    dot @0:43
+    each @0:44
       name_ref "results" @0:7
-      struct_projection @0:43
-        struct @8:43
-          named_field "student_name" @9:21
-            name_ref "student_name" @9:21
-          named_field "course_title" @23:35
-            name_ref "course_title" @23:35
-          named_field "grade" @37:42
-            name_ref "grade" @37:42
+      struct_projection @0:44
+        struct @9:44
+          named_field "student_name" @10:22
+            name_ref "student_name" @10:22
+          named_field "course_title" @24:36
+            name_ref "course_title" @24:36
+          named_field "grade" @38:43
+            name_ref "grade" @38:43
   type: {student_name: text, course_title: text, grade: int} @ (A,)
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
@@ -97,18 +97,18 @@
     ]
   '''
 # ---
-# name: test_access_and_projection[staff.{name, title}]
+# name: test_access_and_projection[staff->{name, title}]
   '''
-  query: staff.{name, title}
+  query: staff->{name, title}
   ast:
-    dot @0:19
+    each @0:20
       name_ref "staff" @0:5
-      struct_projection @0:19
-        struct @6:19
-          named_field "name" @7:11
-            name_ref "name" @7:11
-          named_field "title" @13:18
-            name_ref "title" @13:18
+      struct_projection @0:20
+        struct @7:20
+          named_field "name" @8:12
+            name_ref "name" @8:12
+          named_field "title" @14:19
+            name_ref "title" @14:19
   type: {name: text, title: text} @ (A,)
   plan:
     %0 = scan 'staff' : {name: text, title: text} @ (A,)
@@ -133,13 +133,13 @@
     ]
   '''
 # ---
-# name: test_access_and_projection[students.cohort]
+# name: test_access_and_projection[students->cohort]
   '''
-  query: students.cohort
+  query: students->cohort
   ast:
-    dot @0:15
+    each @0:16
       name_ref "students" @0:8
-      field_access "cohort" @0:15
+      field_access "cohort" @0:16
   type: int @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -152,13 +152,13 @@
     ]
   '''
 # ---
-# name: test_access_and_projection[students.name]
+# name: test_access_and_projection[students->name]
   '''
-  query: students.name
+  query: students->name
   ast:
-    dot @0:13
+    each @0:14
       name_ref "students" @0:8
-      field_access "name" @0:13
+      field_access "name" @0:14
   type: text @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -171,15 +171,15 @@
     ]
   '''
 # ---
-# name: test_access_and_projection[students.{*}]
+# name: test_access_and_projection[students->{*}]
   '''
-  query: students.{*}
+  query: students->{*}
   ast:
-    dot @0:12
+    each @0:13
       name_ref "students" @0:8
-      struct_projection @0:12
-        struct @9:12
-          star @10:11
+      struct_projection @0:13
+        struct @10:13
+          star @11:12
   type: {name: text, cohort: int} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -204,17 +204,17 @@
     ]
   '''
 # ---
-# name: test_access_and_projection[students.{count: cohort, *}]
+# name: test_access_and_projection[students->{count: cohort, *}]
   '''
-  query: students.{count: cohort, *}
+  query: students->{count: cohort, *}
   ast:
-    dot @0:27
+    each @0:28
       name_ref "students" @0:8
-      struct_projection @0:27
-        struct @9:27
-          named_field "count" @10:23
-            name_ref "cohort" @17:23
-          star @25:26
+      struct_projection @0:28
+        struct @10:28
+          named_field "count" @11:24
+            name_ref "cohort" @18:24
+          star @26:27
   type: {count: int, name: text, cohort: int} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -242,21 +242,21 @@
     ]
   '''
 # ---
-# name: test_access_and_projection[students.{count: cohort}.{count}]
+# name: test_access_and_projection[students->{count: cohort}->{count}]
   '''
-  query: students.{count: cohort}.{count}
+  query: students->{count: cohort}->{count}
   ast:
-    dot @0:32
-      name_ref "students" @0:8
-      dot @0:32
-        struct_projection @0:24
-          struct @9:24
-            named_field "count" @10:23
-              name_ref "cohort" @17:23
-        struct_projection @0:32
-          struct @25:32
-            named_field "count" @26:31
-              name_ref "count" @26:31
+    each @0:34
+      each @0:25
+        name_ref "students" @0:8
+        struct_projection @0:25
+          struct @10:25
+            named_field "count" @11:24
+              name_ref "cohort" @18:24
+      struct_projection @0:34
+        struct @27:34
+          named_field "count" @28:33
+            name_ref "count" @28:33
   type: {count: int} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -280,18 +280,18 @@
     ]
   '''
 # ---
-# name: test_access_and_projection[students.{name, cohort}]
+# name: test_access_and_projection[students->{name, cohort}]
   '''
-  query: students.{name, cohort}
+  query: students->{name, cohort}
   ast:
-    dot @0:23
+    each @0:24
       name_ref "students" @0:8
-      struct_projection @0:23
-        struct @9:23
-          named_field "name" @10:14
-            name_ref "name" @10:14
-          named_field "cohort" @16:22
-            name_ref "cohort" @16:22
+      struct_projection @0:24
+        struct @10:24
+          named_field "name" @11:15
+            name_ref "name" @11:15
+          named_field "cohort" @17:23
+            name_ref "cohort" @17:23
   type: {name: text, cohort: int} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -316,18 +316,18 @@
     ]
   '''
 # ---
-# name: test_access_and_projection[students.{name}.name]
+# name: test_access_and_projection[students->{name}->name]
   '''
-  query: students.{name}.name
+  query: students->{name}->name
   ast:
-    dot @0:20
-      name_ref "students" @0:8
-      dot @0:20
-        struct_projection @0:15
-          struct @9:15
-            named_field "name" @10:14
-              name_ref "name" @10:14
-        field_access "name" @0:20
+    each @0:22
+      each @0:16
+        name_ref "students" @0:8
+        struct_projection @0:16
+          struct @10:16
+            named_field "name" @11:15
+              name_ref "name" @11:15
+      field_access "name" @0:22
   type: text @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -343,18 +343,18 @@
     ]
   '''
 # ---
-# name: test_access_and_projection[students.{next_cohort: cohort + 1}]
+# name: test_access_and_projection[students->{next_cohort: cohort + 1}]
   '''
-  query: students.{next_cohort: cohort + 1}
+  query: students->{next_cohort: cohort + 1}
   ast:
-    dot @0:34
+    each @0:35
       name_ref "students" @0:8
-      struct_projection @0:34
-        struct @9:34
-          named_field "next_cohort" @10:33
-            binary_expr + @23:33
-              name_ref "cohort" @23:29
-              literal 1 @32:33
+      struct_projection @0:35
+        struct @10:35
+          named_field "next_cohort" @11:34
+            binary_expr + @24:34
+              name_ref "cohort" @24:30
+              literal 1 @33:34
   type: {next_cohort: int} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -378,18 +378,18 @@
     ]
   '''
 # ---
-# name: test_access_and_projection[students.{student: name, cohort_copy: cohort}]
+# name: test_access_and_projection[students->{student: name, cohort_copy: cohort}]
   '''
-  query: students.{student: name, cohort_copy: cohort}
+  query: students->{student: name, cohort_copy: cohort}
   ast:
-    dot @0:45
+    each @0:46
       name_ref "students" @0:8
-      struct_projection @0:45
-        struct @9:45
-          named_field "student" @10:23
-            name_ref "name" @19:23
-          named_field "cohort_copy" @25:44
-            name_ref "cohort" @38:44
+      struct_projection @0:46
+        struct @10:46
+          named_field "student" @11:24
+            name_ref "name" @20:24
+          named_field "cohort_copy" @26:45
+            name_ref "cohort" @39:45
   type: {student: text, cohort_copy: int} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -414,16 +414,16 @@
     ]
   '''
 # ---
-# name: test_access_and_projection[students.{student: name}]
+# name: test_access_and_projection[students->{student: name}]
   '''
-  query: students.{student: name}
+  query: students->{student: name}
   ast:
-    dot @0:24
+    each @0:25
       name_ref "students" @0:8
-      struct_projection @0:24
-        struct @9:24
-          named_field "student" @10:23
-            name_ref "name" @19:23
+      struct_projection @0:25
+        struct @10:25
+          named_field "student" @11:24
+            name_ref "name" @20:24
   type: {student: text} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -444,21 +444,21 @@
     ]
   '''
 # ---
-# name: test_access_and_projection[students.{term.{name}}]
+# name: test_access_and_projection[students->{term.{name}}]
   '''
-  query: students.{term.{name}}
+  query: students->{term.{name}}
   ast:
-    dot @0:22
+    each @0:23
       name_ref "students" @0:8
-      struct_projection @0:22
-        struct @9:22
-          named_field "term" @10:21
-            dot @10:21
-              name_ref "term" @10:14
-              struct_projection @10:21
-                struct @15:21
-                  named_field "name" @16:20
-                    name_ref "name" @16:20
+      struct_projection @0:23
+        struct @10:23
+          named_field "term" @11:22
+            dot @11:22
+              name_ref "term" @11:15
+              struct_projection @11:22
+                struct @16:22
+                  named_field "name" @17:21
+                    name_ref "name" @17:21
   type: {term: {name: text}} @ (A,)
   plan:
     %0 = scan 'term' : {name: text, weeks: int}
@@ -489,21 +489,21 @@
     ]
   '''
 # ---
-# name: test_access_and_projection[students.{x: cohort}.{y: x}]
+# name: test_access_and_projection[students->{x: cohort}->{y: x}]
   '''
-  query: students.{x: cohort}.{y: x}
+  query: students->{x: cohort}->{y: x}
   ast:
-    dot @0:27
-      name_ref "students" @0:8
-      dot @0:27
-        struct_projection @0:20
-          struct @9:20
-            named_field "x" @10:19
-              name_ref "cohort" @13:19
-        struct_projection @0:27
-          struct @21:27
-            named_field "y" @22:26
-              name_ref "x" @25:26
+    each @0:29
+      each @0:21
+        name_ref "students" @0:8
+        struct_projection @0:21
+          struct @10:21
+            named_field "x" @11:20
+              name_ref "cohort" @14:20
+      struct_projection @0:29
+        struct @23:29
+          named_field "y" @24:28
+            name_ref "x" @27:28
   type: {y: int} @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -527,14 +527,14 @@
     ]
   '''
 # ---
-# name: test_access_and_projection[students.{}]
+# name: test_access_and_projection[students->{}]
   '''
-  query: students.{}
+  query: students->{}
   ast:
-    dot @0:11
+    each @0:12
       name_ref "students" @0:8
-      struct_projection @0:11
-        struct @9:11
+      struct_projection @0:12
+        struct @10:12
   type: {} @ (A,)
   plan:
     %0 = struct {} : {}

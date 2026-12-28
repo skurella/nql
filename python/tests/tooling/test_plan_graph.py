@@ -77,7 +77,7 @@ def test_a_cast_without_a_conversion_exports_its_target_and_depth() -> None:
 
 
 def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:
-    _, graph = build("students[cohort >= 2023].{input: name, c: cohort + 1}", catalog)
+    _, graph = build("students[cohort >= 2023]->{input: name, c: cohort + 1}", catalog)
     details = {node["id"]: (node["kind"], node.get("detail")) for node in graph["nodes"]}
     assert ("scan", "students") in details.values()
     assert ("field_access", "cohort") in details.values()
@@ -96,7 +96,7 @@ def test_detail_and_shape_edges(catalog: SchemaCatalog) -> None:
 
 def test_lift_carries_its_zip_depth(catalog: SchemaCatalog) -> None:
     # `t` is zipped with each lecture's course; the literal pairs with nothing.
-    _, graph = build("courses.{t: title, x: lectures.{course: t, tag: 1}}", catalog)
+    _, graph = build("courses->{t: title, x: lectures->{course: t, tag: 1}}", catalog)
     lifts = sorted(node["zip_depth"] for node in graph["nodes"] if node["kind"] == "lift")
     assert lifts == [0, 1]
     assert all("zip_depth" not in node for node in graph["nodes"] if node["kind"] != "lift")
@@ -104,7 +104,7 @@ def test_lift_carries_its_zip_depth(catalog: SchemaCatalog) -> None:
 
 def test_list_literal_carries_its_depth_and_element_positions(catalog: SchemaCatalog) -> None:
     # One list per student, of its name and a literal lifted to it.
-    _, graph = build('students.([name, "x"])', catalog)
+    _, graph = build('students->{pair: [name, "x"]}', catalog)
     (literal,) = [node for node in graph["nodes"] if node["kind"] == "list_literal"]
     assert literal["depth"] == 1
     roles = [e["role"] for e in graph["edges"] if e["target"] == literal["id"]]
@@ -140,7 +140,7 @@ def test_literal_detail_is_nql_source(source: str, detail: str, catalog: SchemaC
 
 
 def test_type_tree_names_alignments_like_the_edges(catalog: SchemaCatalog) -> None:
-    _, graph = build("students[cohort >= 2023].{name, n: cohort + 1}", catalog)
+    _, graph = build("students[cohort >= 2023]->{name, n: cohort + 1}", catalog)
     for node in graph["nodes"]:
         assert [axis["alignment"] for axis in node["type_tree"]["axes"]] == node["alignments"]
     filtered = next(node for node in graph["nodes"] if node["kind"] == "filter")
@@ -159,7 +159,7 @@ def test_type_tree_names_alignments_like_the_edges(catalog: SchemaCatalog) -> No
 def test_shared_formatter_keeps_names_across_outputs(catalog: SchemaCatalog) -> None:
     """A formatter passed to both keeps the names it already gave out, and
     the graph and the text plan continue from them identically."""
-    node = Parser().parse("students[cohort >= 2023].{name}")
+    node = Parser().parse("students[cohort >= 2023]->{name}")
     root = Builder(catalog).build(node)
     formatter = TypeFormatter()
     seed = table_alignment()
@@ -199,16 +199,16 @@ def test_sibling_ref_shares_its_definition_span(catalog: SchemaCatalog) -> None:
 def test_an_implicit_cast_spans_its_operand_at_each_use(catalog: SchemaCatalog) -> None:
     # An aggregate's cast spans its argument; each read of a field is cast
     # on its own, spanning that read.
-    assert ("cast", "students.cohort") in spans_by_kind("avg(students.cohort)", catalog)
-    spans = spans_by_kind("students.(cohort * 0.5 + cohort)", catalog)
+    assert ("cast", "students->cohort") in spans_by_kind("avg(students->cohort)", catalog)
+    spans = spans_by_kind("students->(cohort * 0.5 + cohort)", catalog)
     casts = [span for kind, span in spans if kind == "cast"]
     assert casts == ["cohort", "cohort"]
     starts = [
         node["span"]["start"]
-        for node in build("students.(cohort * 0.5 + cohort)", catalog)[1]["nodes"]
+        for node in build("students->(cohort * 0.5 + cohort)", catalog)[1]["nodes"]
         if node["kind"] == "cast"
     ]
-    assert starts == [10, 25]
+    assert starts == [11, 26]
 
 
 def test_builder_added_nodes_take_the_source_they_stand_for(catalog: SchemaCatalog) -> None:
@@ -217,7 +217,7 @@ def test_builder_added_nodes_take_the_source_they_stand_for(catalog: SchemaCatal
     assert ("lift", "2023") in spans
     spans = spans_by_kind("group(students, by: {cohort})", catalog)
     assert ("struct", "{cohort}") in spans
-    spans = spans_by_kind("students.{*}", catalog)
+    spans = spans_by_kind("students->{*}", catalog)
     assert ("field_access", "*") in spans
 
 
@@ -245,16 +245,17 @@ def test_group_into_spans(catalog: SchemaCatalog) -> None:
 @pytest.mark.parametrize(
     ("source", "kind", "text"),
     [
-        ("students[cohort > 2023].{name}", "filter", "[cohort > 2023]"),
-        ("students[cohort > 2023].{name}", "projection", ".{name}"),
-        ("students[cohort > 2023].{name}", "struct", "{name}"),
-        ("students[cohort > 2023].(name)", "projection", ".(name)"),
-        ("courses.(lectures.(week))", "projection", ".(week)"),
-        ("( students ) . ( name )", "projection", ". ( name )"),
-        ("(students | it).{name}", "projection", ".{name}"),
+        ("students[cohort > 2023]->{name}", "filter", "[cohort > 2023]"),
+        ("students[cohort > 2023]->{name}", "projection", "->{name}"),
+        ("students[cohort > 2023]->{name}", "struct", "{name}"),
+        ("students[cohort > 2023]->(name)", "projection", "->(name)"),
+        ("courses->[lectures->(week)]", "projection", "->(week)"),
+        ("( students ) ->( name )", "projection", "->( name )"),
+        ("( term ) . ( name )", "projection", ". ( name )"),
+        ("(students | it)->{name}", "projection", "->{name}"),
         ("((students)) [cohort > 2023]", "filter", "[cohort > 2023]"),
-        ("students\n  .{name}", "projection", ".{name}"),
-        ("( students ) . { name }", "projection", ". { name }"),
+        ("students\n  ->{name}", "projection", "->{name}"),
+        ("( students ) ->{ name }", "projection", "->{ name }"),
         ('students[cohort > 2023][name = "Ann"]', "filter", "[cohort > 2023]"),
         ('students[cohort > 2023][name = "Ann"]', "filter", '[name = "Ann"]'),
     ],

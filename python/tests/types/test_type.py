@@ -42,7 +42,7 @@ def test_effective_field_type_in_a_singleton_struct_is_the_field_type() -> None:
 
 def test_effective_field_type_concatenates_without_absorbing_a_shared_prefix() -> None:
     # A field may repeat its struct's alignment, as `nested` in
-    # `courses.{nested: courses}` does: the axes are not merged.
+    # `courses->{nested: courses}` does: the axes are not merged.
     axis = Axis(table_alignment(), optional=False)
     assert same_type(
         effective_field_type(wrap(NqlType(INT, optional=False), (axis,)), _struct_at((axis,))),
@@ -70,7 +70,7 @@ def test_a_list_field_of_an_optional_struct_is_an_optional_list() -> None:
 
 
 def test_a_field_of_optional_struct_elements_is_optional_past_the_list() -> None:
-    # `rows: list({f: int}?)` gives `rows.f: list(int?)`.
+    # `rows: list({f: int}?)` gives `rows->f: list(int?)`.
     rows_axis = Axis(table_alignment(), optional=False)
     assert same_type(
         effective_field_type(NqlType(INT, optional=False), _struct_at((rows_axis,), optional=True)),
