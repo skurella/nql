@@ -12,6 +12,9 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 - generic signatures (session_01K7W2LYRTWAw4Mqrdh197F4), child of the type catalog session: count(list(T)) -> int, single(list(T)) -> T, one declaration per aggregate. Overlaps sort's declarations (told sort) and "one equality and one order".
 - explicit casts (session_01K7W2Lb2NmdzxS6xxNX25BM), child of the type catalog session: DONE 2026-12-27, all merged (#193, #195, #194, #204, #192, #205 = 7e35b98f). The type catalog session asks the owner before archiving it. Web #203 must carry over the "Casts" tour step.
 
+- flat paths (session_01K7W2LbFEBXWUjPdJbu65sH): draft PR #207, branch flat-paths.
+- Operators between two lists: held by alignments (branches lift-regroup-mints-alignment, share-repeated-lifts, pointwise-between-lists; plan on elementwise-lists-plan). Waits for the owner on the PR split. flat paths reports (2026-12-28) that the owner wants it next, for `sum(price * quantity)` in group's `into:`. Proposed order: lift fix now, operators after #207.
+
 ## Under discussion with the owner
 - Nested lists (2026-12-27): owner leans to keeping them, because valid JSON has them ("we should probably keep support for them"). Expects list gotchas to trip new users, agents included.
 - A separate list step: `.` would no longer step into lists; `:` or `[].` would. Open in the semi-structured session (it recommends yes, for the whole language). My addition, put to the owner: with `[].`, a path gives one list however many `[]` it has (`customers[].orders[].status` flat, `customers[].(orders[].status)` nested), which amends "only `flatten` flattens". Fixes the one silent gotcha found on main: `customers.{name, n: count(orders.items)}` counts orders, not items. Decide before the guided tour and sort teach more paths.
