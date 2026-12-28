@@ -6,7 +6,8 @@
 
 use serde_json::Value as Json;
 
-use crate::plan::catalog::SchemaCatalog;
+use crate::plan::catalog::{SchemaCatalog, TypeCatalog};
+use crate::stdlib::types::type_catalog;
 use crate::types::alignment::{Alignment, Origin};
 use crate::types::nql_type::{FieldDef, Kind, ListType, NqlType, PrimitiveType, StructType};
 use crate::types::value::{Scalar, Value};
@@ -41,52 +42,78 @@ fn text(json: &Json) -> &str {
         .unwrap_or_else(|| panic!("{json} is not a JSON string"))
 }
 
+/// The values of the object `json`, whose keys are exactly `keys`, in the
+/// order of `keys`.
+fn values_of<'a, const N: usize>(json: &'a Json, keys: [&str; N]) -> [&'a Json; N] {
+    let object = json
+        .as_object()
+        .unwrap_or_else(|| panic!("{json} is not a JSON object"));
+    for key in object.keys() {
+        assert!(
+            keys.contains(&key.as_str()),
+            "unknown key '{key}' in {json}"
+        );
+    }
+    keys.map(|key| {
+        object
+            .get(key)
+            .unwrap_or_else(|| panic!("no key '{key}' in {json}"))
+    })
+}
+
 /// The catalog's entries, in order.
 fn read_catalog(json: &Json) -> SchemaCatalog {
+    let [alignment_paths, entries] = values_of(json, ["alignments", "entries"]);
+
     // One alignment per index, so lists with one index share it.
-    let alignments: Vec<Alignment> = array(&json["alignments"])
+    let alignments: Vec<Alignment> = array(alignment_paths)
         .iter()
         .map(|path| Alignment::new(Origin::CatalogEntry(text(path).to_string())))
         .collect();
 
     let mut catalog = SchemaCatalog::new();
-    for entry in array(&json["entries"]) {
-        let nql_type = read_type(&entry["type"], &alignments);
-        let value = read_value(&entry["value"], &nql_type);
-        catalog.register(text(&entry["name"]), nql_type, value);
+    for entry in array(entries) {
+        let [name, type_json, value_json] = values_of(entry, ["name", "type", "value"]);
+        let name = text(name);
+        // Registering a name again would replace the first entry.
+        assert!(!catalog.contains(name), "two entries are named '{name}'");
+        let nql_type = read_type(type_json, &alignments);
+        let value = read_value(value_json, &nql_type);
+        catalog.register(name, nql_type, value);
     }
     catalog
 }
 
 fn read_type(json: &Json, alignments: &[Alignment]) -> NqlType {
-    let optional = json["optional"]
-        .as_bool()
-        .expect("a type is optional or not");
+    let [kind_json, optional] = values_of(json, ["kind", "optional"]);
+    let optional = optional.as_bool().expect("a type is optional or not");
 
     // The kind's one key says what it is.
-    let kind = json["kind"].as_object().expect("a kind is an object");
+    let kind = kind_json.as_object().expect("a kind is an object");
     let mut keys = kind.iter();
     let (Some((key, content)), None) = (keys.next(), keys.next()) else {
-        panic!("a kind has one key: {}", json["kind"]);
+        panic!("a kind has one key: {kind_json}");
     };
     let kind = match key.as_str() {
-        "primitive" => Kind::Primitive(PrimitiveType::from_name(text(content))),
+        "primitive" => Kind::Primitive(read_primitive(text(content))),
         "struct" => {
-            let fields = array(content).iter().map(|field| FieldDef {
-                name: text(&field["name"]).to_string(),
-                field_type: read_type(&field["type"], alignments),
+            let fields = array(content).iter().map(|field| {
+                let [name, field_type] = values_of(field, ["name", "type"]);
+                FieldDef {
+                    name: text(name).to_string(),
+                    field_type: read_type(field_type, alignments),
+                }
             });
             Kind::Struct(StructType {
                 fields: fields.collect(),
             })
         }
         "list" => {
-            let index = content["alignment"]
-                .as_u64()
-                .expect("a list has an alignment's index");
+            let [index, item] = values_of(content, ["alignment", "item"]);
+            let index = index.as_u64().expect("a list has an alignment's index");
             Kind::List(ListType {
                 alignment: alignments[index as usize].clone(),
-                item: Box::new(read_type(&content["item"], alignments)),
+                item: Box::new(read_type(item, alignments)),
             })
         }
         other => panic!("no kind of type is '{other}'"),
@@ -94,9 +121,20 @@ fn read_type(json: &Json, alignments: &[Alignment]) -> NqlType {
     NqlType { kind, optional }
 }
 
+/// `bool`, or a primitive of the default type catalog.
+fn read_primitive(name: &str) -> PrimitiveType {
+    let types = type_catalog();
+    let declared = types.primitives().iter().any(|p| p.name() == name);
+    if name != "bool" {
+        assert!(declared, "no primitive is named '{name}'");
+    }
+    PrimitiveType::from_name(name)
+}
+
 /// The value `json` holds, read by its type.
 fn read_value(json: &Json, nql_type: &NqlType) -> Value {
     if json.is_null() {
+        assert!(nql_type.optional, "null for a type that is not optional");
         return Value::Null;
     }
     match &nql_type.kind {
@@ -131,7 +169,14 @@ fn read_scalar(json: &Json, primitive: &PrimitiveType) -> Scalar {
     match primitive.name() {
         "bool" => Scalar::Bool(json.as_bool().expect("a bool is a JSON boolean")),
         "int" => Scalar::Int(json.as_i64().expect("an int is a JSON integer of 64 bits")),
-        "float" => Scalar::Float(json.as_f64().expect("a float is a JSON number")),
+        "float" => {
+            // An integer would be rounded to a float.
+            assert!(
+                json.is_f64(),
+                "a float is a JSON number with a point: {json}"
+            );
+            Scalar::Float(json.as_f64().expect("is_f64 was checked"))
+        }
         "text" => Scalar::Text(text(json).into()),
         "timestamp" => Scalar::Text(text(json).into()),
         other => panic!("no JSON form for a value of '{other}'"),
@@ -141,8 +186,6 @@ fn read_scalar(json: &Json, primitive: &PrimitiveType) -> Scalar {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::plan::catalog::TypeCatalog;
-    use crate::stdlib::types::type_catalog;
     use crate::types::value::conforms;
 
     const CORPUS: &str = include_str!("../../../../corpus/corpus.json");
@@ -247,9 +290,9 @@ mod tests {
         let item = r#"{"kind": {"primitive": "float"}, "optional": false}"#;
         let kind = format!(r#"{{"list": {{"alignment": 0, "item": {item}}}}}"#);
 
-        let catalog = one_entry(&kind, "[0.1, 5e-324, 1.7976931348623157e308, -0.0, 3]");
+        let catalog = one_entry(&kind, "[0.1, 5e-324, 1.7976931348623157e308, -0.0]");
 
-        let expected = [0.1, 5e-324, f64::MAX, -0.0, 3.0].map(|x| Value::Scalar(Scalar::Float(x)));
+        let expected = [0.1, 5e-324, f64::MAX, -0.0].map(|x| Value::Scalar(Scalar::Float(x)));
         assert_eq!(catalog.get_value("x"), Some(&Value::List(expected.into())));
     }
 
@@ -274,5 +317,104 @@ mod tests {
     #[should_panic(expected = "are not the fields of its type")]
     fn a_struct_has_every_field() {
         one_entry(INT_FIELDS, r#"{"a": 1}"#);
+    }
+
+    const INT: &str = r#"{"kind": {"primitive": "int"}, "optional": false}"#;
+
+    /// Loads a catalog of these entries, with the alignment path `x`.
+    fn load_entries(entries: &str) -> SchemaCatalog {
+        load_catalog(&format!(
+            r#"{{"alignments": ["x"], "entries": [{entries}]}}"#
+        ))
+    }
+
+    #[test]
+    #[should_panic(expected = "null for a type that is not optional")]
+    fn null_needs_an_optional_type() {
+        one_entry(r#"{"primitive": "int"}"#, "null");
+    }
+
+    #[test]
+    #[should_panic(expected = "null for a type that is not optional")]
+    fn a_null_item_needs_an_optional_item_type() {
+        let kind = format!(r#"{{"list": {{"alignment": 0, "item": {INT}}}}}"#);
+        one_entry(&kind, "[1, null]");
+    }
+
+    #[test]
+    #[should_panic(expected = "no key 'value'")]
+    fn an_entry_has_a_value() {
+        load_entries(&format!(r#"{{"name": "x", "type": {INT}}}"#));
+    }
+
+    #[test]
+    #[should_panic(expected = "no key 'optional'")]
+    fn a_type_says_whether_it_is_optional() {
+        load_entries(r#"{"name": "x", "type": {"kind": {"primitive": "int"}}, "value": 1}"#);
+    }
+
+    #[test]
+    #[should_panic(expected = "unknown key 'extra'")]
+    fn a_catalog_has_no_other_keys() {
+        load_catalog(r#"{"alignments": [], "entries": [], "extra": 1}"#);
+    }
+
+    #[test]
+    #[should_panic(expected = "unknown key 'extra'")]
+    fn an_entry_has_no_other_keys() {
+        load_entries(&format!(
+            r#"{{"name": "x", "type": {INT}, "value": 1, "extra": 1}}"#
+        ));
+    }
+
+    #[test]
+    #[should_panic(expected = "unknown key 'extra'")]
+    fn a_type_has_no_other_keys() {
+        let nql_type = r#"{"kind": {"primitive": "int"}, "optional": false, "extra": 1}"#;
+        load_entries(&format!(
+            r#"{{"name": "x", "type": {nql_type}, "value": 1}}"#
+        ));
+    }
+
+    #[test]
+    #[should_panic(expected = "a kind has one key")]
+    fn a_kind_has_no_other_keys() {
+        one_entry(r#"{"primitive": "int", "extra": 1}"#, "1");
+    }
+
+    #[test]
+    #[should_panic(expected = "unknown key 'extra'")]
+    fn a_list_kind_has_no_other_keys() {
+        let kind = format!(r#"{{"list": {{"alignment": 0, "item": {INT}, "extra": 1}}}}"#);
+        one_entry(&kind, "[]");
+    }
+
+    #[test]
+    #[should_panic(expected = "unknown key 'extra'")]
+    fn a_field_has_no_other_keys() {
+        let field = format!(r#"{{"name": "a", "type": {INT}, "extra": 1}}"#);
+        one_entry(&format!(r#"{{"struct": [{field}]}}"#), r#"{"a": 1}"#);
+    }
+
+    #[test]
+    #[should_panic(expected = "a float is a JSON number with a point")]
+    fn a_float_is_not_written_as_an_integer() {
+        one_entry(r#"{"primitive": "float"}"#, "3");
+    }
+
+    #[test]
+    #[should_panic(expected = "no primitive is named 'decimal'")]
+    fn a_primitive_is_one_of_the_default_catalogs() {
+        // An empty list, so that no value is read by the primitive.
+        let item = r#"{"kind": {"primitive": "decimal"}, "optional": false}"#;
+        let kind = format!(r#"{{"list": {{"alignment": 0, "item": {item}}}}}"#);
+        one_entry(&kind, "[]");
+    }
+
+    #[test]
+    #[should_panic(expected = "two entries are named 'x'")]
+    fn an_entry_name_is_not_repeated() {
+        let entry = format!(r#"{{"name": "x", "type": {INT}, "value": 1}}"#);
+        load_entries(&format!("{entry}, {entry}"));
     }
 }
