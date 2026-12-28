@@ -22,3 +22,7 @@ adjusting. Not maintained.
 - `c7-bridge/`: `cmp.mjs` strict raw comparison of the Pyodide and wasm
   bridges (since built into the snapshot test as `strictCompare.mjs`);
   `gen.mjs` glue-instance reuse probe; `nan.mjs`, `depth.mjs` probes.
+- `rebase/`: the rebase's reviews. `executor/`: `gen.py` calls Python's
+  executor helpers on random values and `diff_tmp.rs` replays them in
+  Rust (100,000 cases); `gen_mut.py` breaks the shapes. `syntax/`: token
+  and postfix-chain fuzzers around `parse_probe.py`.
