@@ -8,6 +8,7 @@
 
 pub mod compare;
 pub mod corpus;
+pub mod departures;
 pub mod describe;
 pub mod description;
 pub mod python;
@@ -18,7 +19,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::compare::compare_families;
-use crate::describe::{BUILT, describe};
+use crate::describe::{BUILT, describe, with_big_stack};
 use crate::python::read_python;
 use crate::unmatched::Unmatched;
 
@@ -38,9 +39,11 @@ pub fn unmatched_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("unmatched.json")
 }
 
-/// The queries and stages where Rust differs from Python now.
+/// The queries and stages where Rust differs from Python now, `departures`
+/// applied to Python's descriptions.
 pub fn find_unmatched() -> Unmatched {
-    compare_families(&read_python(), BUILT, describe)
+    let python = departures::apply_to(read_python());
+    with_big_stack(|| compare_families(&python, BUILT, describe))
 }
 
 /// The text of the file at `path`. Panics, naming the file, if it cannot be

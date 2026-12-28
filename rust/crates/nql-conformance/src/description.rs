@@ -175,7 +175,7 @@ impl Description {
     }
 
     /// The description as text.
-    fn to_text(&self) -> String {
+    pub fn to_text(&self) -> String {
         let query = if self.query.contains('\n') {
             on_lines_below("query", &self.query)
         } else {
