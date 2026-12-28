@@ -50,6 +50,10 @@ fn group_rows(rows: &[Value], row_keys: &[Value], kept: &[usize]) -> Value {
     let mut index_of: HashMap<GroupKey<'_>, usize> = HashMap::new();
     let mut groups: Vec<(&Value, Vec<Value>)> = Vec::new();
     for (row, row_key) in rows.iter().zip(row_keys) {
+        assert!(
+            matches!(row_key, Value::Struct(_)),
+            "a row key is {row_key:?}"
+        );
         let value_row = match row {
             Value::Error(_) => row.clone(),
             // Nothing dropped: the row is shared.

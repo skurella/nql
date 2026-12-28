@@ -1,21 +1,80 @@
 //! Checks that hold for every plan the builder makes: those of
-//! `python/tests/plan_checks.py` that need no tooling. They look at the nodes
-//! reachable from the root only.
+//! `python/tests/plan_checks.py`. They look at the nodes reachable from the
+//! root only.
 
 use std::collections::{HashMap, HashSet};
 
 use nql::plan::builder::Built;
+use nql::plan::format::format_lqp;
 use nql::plan::node::{NodeId, NodeKind, Plan};
 use nql::plan::slots::slots;
+use nql::tooling::plan_graph;
 use nql::types::alignment::{Alignment, Minted, Origin};
 use nql::types::nql_type::relative_field_type;
+use nql::types::type_text::TypeFormatter;
+use serde_json::Value as Json;
 
 /// Run every check on `built`, which was built from `source`. Panics where one
 /// fails.
 pub(super) fn check_plan(source: &str, built: &Built) {
+    check_graph_matches_text_plan(built);
     let nodes = reachable(&built.plan, built.root);
     check_every_node_has_a_span_in_the_query(source, built, &nodes);
     check_every_minted_alignment_is_introduced_by_exactly_one_node(&built.plan, &nodes);
+}
+
+/// Node %N of the graph is line %N of `format_lqp`: same kind, same type, and
+/// its edges come from the line's references in order.
+fn check_graph_matches_text_plan(built: &Built) {
+    let spans = |node| built.source_span(node);
+    let mut type_formatter = TypeFormatter::default();
+    let graph = plan_graph(&built.plan, built.root, spans, &mut type_formatter);
+    let text = format_lqp(&built.plan, built.root, &mut TypeFormatter::default());
+    let lines: Vec<&str> = text.lines().collect();
+    let nodes = graph["nodes"].as_array().expect("a graph has nodes");
+    let edges = graph["edges"].as_array().expect("a graph has edges");
+    assert_eq!(nodes.len(), lines.len(), "another number of nodes");
+    assert_eq!(graph["root"], Json::from(lines.len() - 1));
+    for (number, (node, line)) in nodes.iter().zip(lines).enumerate() {
+        let (head, type_text) = line.rsplit_once(" : ").expect("a line has a type");
+        let (_, expression) = head.split_once(" = ").expect("a line has a number");
+        let kind = expression.split(' ').next().expect("a line has a kind");
+        assert_eq!(node["id"], Json::from(number));
+        assert_eq!(node["kind"], kind, "{line}");
+        assert_eq!(node["type"], type_text, "{line}");
+        let axes = match type_text.rsplit_once(" @ ") {
+            Some((_, axes)) if type_text.ends_with(')') => axes,
+            _ => "()",
+        };
+        let names: Vec<&str> = axes
+            .split(|c: char| !c.is_ascii_uppercase())
+            .filter(|name| !name.is_empty())
+            .collect();
+        assert_eq!(node["alignments"], Json::from(names), "{line}");
+        let sources: Vec<u64> = edges
+            .iter()
+            .filter(|edge| edge["target"] == node["id"])
+            .map(|edge| edge["source"].as_u64().expect("a source is a node"))
+            .collect();
+        // A literal's or a key's text may hold a `%`.
+        let references = match kind {
+            "literal" | "scan" => Vec::new(),
+            _ => references(expression),
+        };
+        assert_eq!(sources, references, "{line}");
+    }
+}
+
+/// The numbers N of the `%N` references in `expression`, in order. The `%` of
+/// the operator has no number.
+fn references(expression: &str) -> Vec<u64> {
+    let after_percents = expression.split('%').skip(1);
+    after_percents
+        .filter_map(|rest| {
+            let digits = rest.split(|c: char| !c.is_ascii_digit()).next();
+            digits.and_then(|digits| digits.parse().ok())
+        })
+        .collect()
 }
 
 /// The nodes reachable from `root`, in id order.

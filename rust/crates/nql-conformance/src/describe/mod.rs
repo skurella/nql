@@ -14,7 +14,7 @@ use nql::syntax::ast::Expression;
 use crate::description::{Description, Header, Section, Stage};
 
 /// The stages Rust has built.
-pub const BUILT: &[Stage] = &[Stage::Ast, Stage::Type, Stage::Plan];
+pub const BUILT: &[Stage] = &[Stage::Ast, Stage::Type, Stage::Plan, Stage::Result];
 
 /// The stack a description needs: parsing, formatting and dropping an AST
 /// recurse.
@@ -27,6 +27,8 @@ struct Describing<'a> {
     catalog: &'a str,
     /// The AST, once the `ast` stage has parsed one.
     ast: Option<Expression>,
+    /// The plan and its catalog, once the `plan` stage has built one.
+    planned: Option<plan::Planned>,
 }
 
 /// What a stage makes of the query.
@@ -35,7 +37,6 @@ enum Step {
     Continue(Vec<Section>),
     /// Its sections, the last of them an error or the result.
     End(Vec<Section>),
-    NotBuilt,
 }
 
 /// A section with `text` less its final line breaks, as Python's `describe`
@@ -67,6 +68,7 @@ fn run_stages(query: &str, catalog: &str, stages: &[Run]) -> Description {
         source: query,
         catalog,
         ast: None,
+        planned: None,
     };
     let mut sections = Vec::new();
     for &(header, stage) in stages {
@@ -76,7 +78,6 @@ fn run_stages(query: &str, catalog: &str, stages: &[Run]) -> Description {
                 sections.extend(added);
                 break;
             }
-            Ok(Step::NotBuilt) => break,
             Err(payload) => {
                 let text = format!("panicked: {}", panic_message(payload.as_ref()));
                 let header = Header::Panic(header.stage());
@@ -119,12 +120,12 @@ mod tests {
     }
 
     #[test]
-    fn a_query_that_builds_has_its_ast_type_and_plan() {
+    fn a_query_that_runs_has_its_ast_type_plan_and_result() {
         let description = describe("1", "university");
 
         assert_eq!(
             description.to_text(),
-            "query: 1\nast:\n  literal 1 @0:1\ntype: int\nplan:\n  %0 = literal 1 : int"
+            "query: 1\nast:\n  literal 1 @0:1\ntype: int\nplan:\n  %0 = literal 1 : int\nresult:\n  1"
         );
     }
 

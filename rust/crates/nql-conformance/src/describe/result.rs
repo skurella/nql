@@ -4,17 +4,19 @@ use nql::exec::Executor;
 use nql::plan::catalog::{SchemaCatalog, TypeCatalog};
 use nql::plan::node::{NodeId, Plan};
 
+use super::plan::{Planned, catalogs};
 use super::{Describing, Step};
 use crate::description::{Header, Section};
 
-pub(super) fn run(_describing: &mut Describing) -> Step {
-    Step::NotBuilt
+pub(super) fn run(describing: &mut Describing) -> Step {
+    let planned = describing.planned.as_ref();
+    let Planned { built, schema } = planned.expect("the plan stage ran first");
+    run_plan(&built.plan, built.root, schema, &catalogs().types)
 }
 
 /// What running the plan below `root` on `catalog` gives, as Python's
 /// `describe` does: every node's value is checked against its type, with the
 /// primitives held as `types` says.
-#[allow(dead_code)] // called by `run` once the plan stage leaves a plan
 fn run_plan(plan: &Plan, root: NodeId, catalog: &SchemaCatalog, types: &dyn TypeCatalog) -> Step {
     let section = match Executor::checked(catalog, types).describe(plan, root) {
         Ok(json) => Section {

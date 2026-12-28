@@ -5,7 +5,7 @@ mod checks;
 use std::sync::OnceLock;
 
 use nql::error::ErrorKind;
-use nql::plan::builder::Builder;
+use nql::plan::builder::{Builder, Built};
 use nql::plan::catalog::SchemaCatalog;
 use nql::plan::format::format_lqp;
 use nql::plan::functions::FunctionCatalog;
@@ -20,15 +20,21 @@ use crate::description::{Header, Section};
 use crate::{read_file, repository_root};
 
 /// What every query is built with.
-struct Catalogs {
+pub(super) struct Catalogs {
     schemas: Vec<(String, SchemaCatalog)>,
     functions: FunctionCatalog,
-    types: DefaultTypeCatalog,
+    pub(super) types: DefaultTypeCatalog,
+}
+
+/// A built query and the schema catalog it was built on.
+pub(super) struct Planned {
+    pub(super) built: Built,
+    pub(super) schema: &'static SchemaCatalog,
 }
 
 /// The corpus' schema catalogs and the default function and type catalogs,
 /// made once.
-fn catalogs() -> &'static Catalogs {
+pub(super) fn catalogs() -> &'static Catalogs {
     static CATALOGS: OnceLock<Catalogs> = OnceLock::new();
     CATALOGS.get_or_init(|| {
         let corpus = read_file(&repository_root().join("rust/corpus/corpus.json"));
@@ -69,11 +75,13 @@ pub(super) fn run(describing: &mut Describing) -> Step {
     let mut type_formatter = TypeFormatter::default();
     let plan_text = format_lqp(&built.plan, built.root, &mut type_formatter);
     let type_text = type_formatter.format(built.plan.output_type(built.root));
-    Step::Continue(vec![
+    let sections = vec![
         Section {
             header: Header::Type,
             text: type_text,
         },
         section(Header::Plan, &plan_text),
-    ])
+    ];
+    describing.planned = Some(Planned { built, schema });
+    Step::Continue(sections)
 }

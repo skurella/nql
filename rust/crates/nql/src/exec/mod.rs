@@ -359,20 +359,33 @@ fn concatenate_axes(value: &Value, depth: usize) -> Value {
     if let Value::Error(_) = value {
         return value.clone();
     }
+    // One level is one list already, which is shared.
     if depth == 1 {
+        list_of(value);
         return value.clone();
     }
     let mut elements = Vec::new();
+    match append_axes(value, depth, &mut elements) {
+        Ok(()) => Value::List(elements.into()),
+        Err(error) => error,
+    }
+}
+
+/// Appends to `elements` those `depth` list levels into the list `value`, or
+/// gives the first nested list that is an error value.
+fn append_axes(value: &Value, depth: usize, elements: &mut Vec<Value>) -> Result<(), Value> {
+    if depth == 1 {
+        elements.extend_from_slice(list_of(value));
+        return Ok(());
+    }
     for item in list_of(value) {
-        if let Value::Null = item {
-            continue;
-        }
-        match concatenate_axes(item, depth - 1) {
-            error @ Value::Error(_) => return error,
-            inner => elements.extend_from_slice(list_of(&inner)),
+        match item {
+            Value::Null => {}
+            Value::Error(_) => return Err(item.clone()),
+            item => append_axes(item, depth - 1, elements)?,
         }
     }
-    Value::List(elements.into())
+    Ok(())
 }
 
 /// Once per row of the first `context_depth` axes, the remaining

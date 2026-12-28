@@ -46,6 +46,11 @@ fn write_value(out: &mut String, value: &Value, nql_type: &NqlType, indent: usiz
             out.push(']');
         }
         (Value::Struct(values), Kind::Struct(struct_type)) => {
+            assert_eq!(
+                values.len(),
+                struct_type.fields.len(),
+                "a struct of type {nql_type:?} is {value:?}"
+            );
             if values.is_empty() {
                 out.push_str("{}");
                 return;
