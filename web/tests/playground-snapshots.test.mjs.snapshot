@@ -19181,6 +19181,13 @@ hover
   1-8 struct@(F){title: text, staff_name: text, lectures: struct@(G){week: int, title: text}, labs: struct@(H){week: int, room: text}}
   12-17 text@(B, C)
 
+query "degrees->{y: [years]->year}"
+error annotation at 13-26: "cannot access field on non-struct type"
+  1 | degrees->{y: [years]->year}
+    |              ^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
+
 query "term->name"
 error annotation at 0-4: "'->' requires a list, but what it follows is a single value"
   1 | term->name
@@ -42465,6 +42472,13 @@ hover
   0-12 int@(A?)
   0-6 struct?{g: int?, marks: int@(A)}
   15-17 int@(A?)
+
+query "[opt_rows, opt_rows]->k"
+error annotation at 0-23: "cannot access field on non-struct type"
+  1 | [opt_rows, opt_rows]->k
+    | ^^^^^^^^^^^^^^^^^^^^^^^
+check error: the run's error
+hover (none)
 
 query "xs->([1 // (it - 2)])"
 error execution at (none): "division by zero"

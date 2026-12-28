@@ -1,4 +1,20 @@
 # serializer version: 1
+# name: test_optional_flat_paths[[opt_rows, opt_rows]->k]
+  '''
+  query: [opt_rows, opt_rows]->k
+  ast:
+    each @0:23
+      list_literal @0:20
+        name_ref "opt_rows" @1:9
+        name_ref "opt_rows" @11:19
+      field_access "k" @0:23
+  annotation error:
+    cannot access field on non-struct type
+  
+    1 | [opt_rows, opt_rows]->k
+      | ^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_optional_flat_paths[count(people->[scores])]
   '''
   query: count(people->[scores])

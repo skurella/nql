@@ -118,7 +118,7 @@ named_field: IDENT ":" expression
 
 star: "*"
 
-// `name =>` names the input of a `{ }` struct, the element a `( )` step or a
+// `name =>` names the input of a `{ }` struct, the element a `( )` or `[ ]` step or a
 // bracket's expression runs on, or a pipe's left side.
 binder: IDENT ARROW
 

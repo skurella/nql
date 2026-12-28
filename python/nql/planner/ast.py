@@ -136,7 +136,7 @@ class UnaryExpr(Node):
 
 @dataclass(eq=False)
 class Binder(Node):
-    """`name =>` at the start of a `{ }` struct, a `( )` step, a bracket's
+    """`name =>` at the start of a `{ }` struct, a `( )` or `[ ]` step, a bracket's
     expression or a pipe's body: it names what the struct or body is applied
     to, instead of `it` (docs/language/it-and-binders.md). `name` is the bound name."""
 
@@ -248,7 +248,7 @@ class Cast(Node):
     cast_if: bool
 
 
-# What a `.` or `->` applies.
+# What `->` applies, and what a dot's body starts with.
 type Step = FieldAccess | StructProjection | ValueProjection
 
 Expression = (

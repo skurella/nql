@@ -43,8 +43,8 @@ down from where it starts in each row of `K`: for
 `arr = [[1, 2], [3]]` at the top level, `[1, 2]` and `[3]`, not the
 numbers. Aggregates and `group` act on the immediate elements of their
 input, and a [step](steps.md) of a path on those of what it follows.
-Nothing reaches further down on its own: [`flatten`](flatten.md) is
-the only way to concatenate list levels.
+Nothing reaches further down on its own: a `->` step joins one list level
+([steps](steps.md#--puts-the-results-into-one-list)), and [`flatten`](flatten.md) every one.
 
 ## Names and the context
 

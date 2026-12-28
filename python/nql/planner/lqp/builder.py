@@ -266,9 +266,8 @@ class Builder:
         past `K`. The results go into one list per row of `K`: where the
         step gives a list, the lists of its elements are joined."""
         source = self.visit(node.source, scope)
-        source_cardinality = cardinality_of(source.output_type)
         context_depth = len(scope.context.cardinality)
-        if len(source_cardinality) <= context_depth:
+        if len(cardinality_of(source.output_type)) <= context_depth:
             raise AnnotationError(
                 "'->' requires a list, but what it follows is a single value", node.source.span
             )
@@ -296,7 +295,8 @@ class Builder:
         self, step: ast.Step, source: lqp.LQPNode, scope: Scope, context: Context
     ) -> lqp.LQPNode:
         """The step of a `->`, written in `scope` and applied to each element of
-        `source`: its value once per row of `context`, those elements."""
+        `source`: its value once per row of `context`, those elements. A dot's
+        step is built by `visit`, in the scope the dot makes for it."""
         match step:
             case ast.FieldAccess():
                 # A list of structs has no fields itself, though each struct does.
@@ -307,6 +307,8 @@ class Builder:
                 result = self._struct_projection(step, source, scope, context)
             case ast.ValueProjection():
                 result = self._value_projection(step, source, scope, context)
+            case _:
+                assert_never(step)
         return self._record(step, result)
 
     def _visit_bracket(self, node: ast.Bracket, scope: Scope) -> lqp.LQPNode:
@@ -896,7 +898,8 @@ class Builder:
         context: Context,
     ) -> lqp.ProjectionNode:
         """The step `.{b => fields}`, which is `.(b => {fields})`: the struct is
-        built once per row of `context`, the elements of `input_lqp`."""
+        built once per row of `context`, the rows of `input_lqp` or of its
+        elements."""
         struct = node.struct
 
         def build_struct(element_scope: Scope) -> lqp.LQPNode:
@@ -916,7 +919,7 @@ class Builder:
     ) -> lqp.ProjectionNode:
         """The step `.(b => expr)`, typed like one struct projection field
         (docs/language/projection.md): `expr` is built once per row of
-        `context`, the elements of `input_lqp`."""
+        `context`, the rows of `input_lqp` or of its elements."""
 
         def build_value(element_scope: Scope) -> lqp.LQPNode:
             return self.visit(node.expr, element_scope)
@@ -935,10 +938,10 @@ class Builder:
         span: Span,
     ) -> lqp.ProjectionNode:
         """A projection step written in `scope` and applied to `input_lqp`: its
-        value is built by `build_value` once per row of `context`, the
-        elements of `input_lqp`, or `input_lqp` itself where it is one value.
-        The element's fields are in scope, and the element is bound to
-        `binder`, or `it` without one."""
+        value is built by `build_value` once per row of `context`, the rows of
+        `input_lqp` or of its elements, with the element's fields in scope and
+        the element bound to `binder`, or `it` without one."""
+        assert context.input is input_lqp, "a step's rows are not those of its input"
         # Where the element may be null, one optional value per row or a
         # list's optional element, the step skips null: the value is built
         # over `input_lqp!`, spanned at the step's own text `span`, and the

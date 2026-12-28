@@ -2623,6 +2623,7 @@ FLAT_PATH_QUERIES = Queries(
         # What `->` cannot follow.
         "[courses]->title",
         "[courses]->(title)",
+        "degrees->{y: [years]->year}",
         "term->name",
         "courses->title->(it)->x",
         "courses->lectures->{week, course: staff_name}",
@@ -2680,6 +2681,8 @@ OPTIONAL_FLAT_PATH_QUERIES = Queries(
         "ys->(xs)",
         "zs->(xs)",
         "s_null.marks->(it)",
+        # A list has no fields, whether or not its elements are optional.
+        "[opt_rows, opt_rows]->k",
         # A step that fails as a whole for one element fails the list.
         "xs->([1 // (it - 2)])",
         "count(xs->([1 // (it - 2)]))",

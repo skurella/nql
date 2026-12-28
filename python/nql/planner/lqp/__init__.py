@@ -400,8 +400,8 @@ class FlattenNode(AbstractLQPNode):
     alignment, then the input's axes past the joined ones, if any, which
     are kept.
 
-    The function `flatten` builds a node that joins every axis past `K`,
-    and a `->` step whose result is a list one that joins two."""
+    The function `flatten` builds a node that joins every axis past `K`. A
+    `->` step whose result is a list builds one that joins two."""
 
     input: LQPNode
 

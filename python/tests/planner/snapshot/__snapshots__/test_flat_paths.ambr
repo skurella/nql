@@ -1600,6 +1600,26 @@
     ]
   '''
 # ---
+# name: test_flat_paths[degrees->{y: [years]->year}]
+  '''
+  query: degrees->{y: [years]->year}
+  ast:
+    each @0:27
+      name_ref "degrees" @0:7
+      struct_projection @0:27
+        struct @9:27
+          named_field "y" @10:26
+            each @13:26
+              list_literal @13:20
+                name_ref "years" @14:19
+              field_access "year" @13:26
+  annotation error:
+    cannot access field on non-struct type
+  
+    1 | degrees->{y: [years]->year}
+      |              ^^^^^^^^^^^^^
+  '''
+# ---
 # name: test_flat_paths[degrees.(years->modules)]
   '''
   query: degrees.(years->modules)

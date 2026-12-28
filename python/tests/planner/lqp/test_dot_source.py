@@ -1,5 +1,5 @@
-"""The step a dot's body starts with, and the step of a `->`, reads the source
-of that dot or `->` (`Builder._dot_source`), wherever it is and whatever else
+"""The step a dot's body starts with (`Builder._dot_source`), and the step of a
+`->`, reads the source of that dot or `->`, wherever it is and whatever else
 binds `it`."""
 
 from collections.abc import Iterator
