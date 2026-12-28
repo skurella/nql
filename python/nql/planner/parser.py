@@ -26,6 +26,7 @@ from nql.planner.ast import (
     Cast,
     Coalesce,
     Dot,
+    Each,
     Expression,
     Field,
     FieldAccess,
@@ -36,6 +37,7 @@ from nql.planner.ast import (
     NameRef,
     Pipe,
     Star,
+    Step,
     Struct,
     StructProjection,
     UnaryExpr,
@@ -236,6 +238,31 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         # source's `(`.
         _span_from(body, meta.start_pos)
         return Dot(span=self._meta_span(meta), source=source, body=body)
+
+    @v_args(meta=True)
+    def each(self, meta: Meta, children: list[object]) -> Each:
+        path = self._meta_span(meta)
+        source = cast(Expression, children[0])
+        arrow = cast(Token, children[1])
+        step = cast(Step, children[2])
+
+        # The step spans the whole path, as the last step of a dot does, and a
+        # projection's own text starts at the `->`.
+        step.span = path
+        match step:
+            case StructProjection() | ValueProjection():
+                step.suffix_span = Span(self._to_span(arrow).start, path.end)
+            case FieldAccess():
+                pass
+        return Each(span=path, source=source, step=step)
+
+    @v_args(meta=True)
+    def list_step(self, meta: Meta, children: list[object]) -> ValueProjection:
+        own = self._meta_span(meta)
+        binder = cast(Binder | None, children[1])
+        elements = cast("list[Expression] | None", children[2])
+        expr = ListLiteral(span=own, elements=elements or [])
+        return ValueProjection(span=own, expr=expr, suffix_span=own, binder=binder)
 
     @v_args(meta=True)
     def struct_projection(self, meta: Meta, children: list[Struct]) -> StructProjection:

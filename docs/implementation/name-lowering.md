@@ -47,7 +47,9 @@ context whose input is `x`'s LQP, and holds that input and `e`'s LQP in
 a `ProjectionNode`, one value per element of `x`. When `x`'s elements
 are themselves lists, the context is the first axes of `x`, one fewer
 than all of them: its `depth`. A struct projection
-`x.{…}` is lowered as `x.({…})`. Each AST node
+`x.{…}` is lowered as `x.({…})`. A `->` step that gives a list per element
+is then wrapped in a `FlattenNode`
+([operator cardinality](operator-cardinality.md)). Each AST node
 is built exactly once; a name that resolves to a field of an input
 frame's element lowers to `FieldAccessNode(input, field)` over the
 LQP held by the input frame *that resolved the name* — the innermost

@@ -61,7 +61,8 @@ it: [operators](operators.md#optional-operands),
 
 ## Steps on an optional value
 
-For `x: T?`, the steps `x.f`, `x.{…}`, `x.(e)` and `x[p]` skip null. Each is
+For `x: T?`, the steps `x.f`, `x.{…}`, `x.(e)` and, on a list `x`, `x->step`
+and `x[p]` skip null. Each is
 typed like the step on a present `T`, and inside a body `it` (or the binder)
 has the type `T`. If the step gives `U`, the result is `U?`, and a null `x`
 gives null. In a chain, `customer.address.city` is `text?` when `customer` or
@@ -93,6 +94,11 @@ Resolve the value before the step or after it, as in `r.f ?? 0` or
 ([resolving optional values](resolving-optional-values.md)). For a list
 `transcripts` of the transcripts above, `transcripts.marks` is
 `[null, [], [null, 8]]` of type `list(list(int?)?)`.
+
+After `->`, a missing element gives null when the step gives one value, as
+after a dot. When the step gives a list, a missing element adds nothing to
+the result, and neither does a null list: `transcripts->marks` is `[null, 8]`
+of type `list(int?)`, and `transcripts->[marks]` is `[[], [null, 8]]`.
 
 An optional list skips null first and then applies the step to the present
 list: for `ys: list(int)?`, `ys.(it + 1)` has type `list(int)?`. An optional

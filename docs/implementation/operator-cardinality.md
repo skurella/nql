@@ -15,6 +15,7 @@ operators. Not all operators exist yet.
 | Field access | `struct{f: T @ R} @ C -> T @ (C ++ R)` | The field's type under the producer's list levels. |
 | Struct `{…}` | the enclosing context `K` | Each field's type is its value's type without `K`. A struct without fields is at `()`, lifted to `K`. |
 | Projection `x.(e)` | the cardinality of `x` up to its immediate elements, followed by the axes of `e` | `e`'s cardinality. A struct projection `x.{…}` is `x.({…})`. Where `x`'s immediate elements are optional, see [the projection node](lqp.md#a-projection-holds-its-input-and-one-value). |
+| A `->` step whose result is a list | `K ++ (A, B) ++ R -> K ++ (J,) ++ R` | Joins the elements' axis A and the lists' axis B into one with a fresh alignment J; `R` is kept. Of an optional list, `J` is optional. It lowers to a `FlattenNode`, as a call of `flatten` does. |
 | Lift | `producer @ C -> producer @ (donor.cardinality[:depth] ++ C[zip_depth:])` | Zips the first `zip_depth` axes with the donor and broadcasts over the rest of its first `depth`. Donor's value is read only for shape. [Lifts](lifts.md#pairing-by-position) says where the builder inserts one. |
 | Binary scalar op | exact input cardinality | The operand at the enclosing context `K` is lifted to the other by a `LiftNode` (`zip_depth = len(K)`) before the binary node; two lists are an annotation error. |
 | Unary scalar op | preserves operand cardinality | Pointwise if non-singleton. |

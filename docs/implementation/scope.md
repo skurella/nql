@@ -67,8 +67,8 @@ with the rows of that frame's context ([lifts](lifts.md#pairing-by-position)).
 | Construct | Frames pushed for what it encloses, outermost first |
 | --- | --- |
 | Struct literal `{…}` | An output frame, which grows as its fields are built. It is applied to nothing: `it` and every other name resolve as around it. |
-| Struct projection `x.{…}` | An input frame over the element of `x`, a bound-name frame binding that element (the whole input when `x` is not a list), and an output frame. An input that is not a struct gives an input frame without names. |
-| Projection `x.(e)` | An input frame and a bound-name frame, as for a struct projection. No output frame, since `e` has no siblings. |
+| Struct projection `x.{…}` or `x->{…}` | An input frame over the element of `x`, a bound-name frame binding that element (the whole input when `x` is not a list), and an output frame. An input that is not a struct gives an input frame without names. |
+| Projection `x.(e)` or `x->(e)`; a list literal step `x->[…]` is one | An input frame and a bound-name frame, as for a struct projection. No output frame, since `e` has no siblings. |
 | Filter `x[p]` | An input frame and a bound-name frame over the element being tested, for the predicate only. |
 | Dot `x.body` | A bound-name frame alone, binding each immediate element of `x`. It gives no other names: the step `body` starts with is applied to `it`. |
 | Pipe `x \| e` | A bound-name frame alone, binding `x` as a whole. It gives no names and no rows. |

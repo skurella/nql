@@ -37,6 +37,12 @@ class Context:
             return ()
         return cardinality_of(self.input.output_type)[: self.depth]
 
+    @property
+    def present_input(self) -> lqp.LQPNode:
+        """`input`, in a context that has one."""
+        assert self.input is not None, "the context has no input"
+        return self.input
+
 
 @dataclass
 class OutputFrame:

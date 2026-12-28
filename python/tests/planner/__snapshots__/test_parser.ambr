@@ -702,6 +702,22 @@
   
   '''
 # ---
+# name: test_parse_call_arguments[f(a->b, c->d, by: e->f)]
+  '''
+  call "f" @0:23
+    each @2:6
+      name_ref "a" @2:3
+      field_access "b" @2:6
+    each @8:12
+      name_ref "c" @8:9
+      field_access "d" @8:12
+    named_arg "by" @14:22
+      each @18:22
+        name_ref "e" @18:19
+        field_access "f" @18:22
+  
+  '''
+# ---
 # name: test_parse_call_arguments[f(a: 1, b: 2)]
   '''
   call "f" @0:13
@@ -759,6 +775,17 @@
   '''
   call "f" @0:5
     name_ref "x" @2:3
+  
+  '''
+# ---
+# name: test_parse_call_arguments[f(xs->(x => a))]
+  '''
+  call "f" @0:15
+    each @2:14
+      name_ref "xs" @2:4
+      value_projection @2:14
+        binder "x" @7:8
+        name_ref "a" @12:13
   
   '''
 # ---
@@ -1568,6 +1595,14 @@
     |    ^^^^
   '''
 # ---
+# name: test_parse_error[t.{a->b}]
+  '''
+  could not infer the name of the field; give it a name, e.g. {n: ...}
+  
+  1 | t.{a->b}
+    |    ^^^^
+  '''
+# ---
 # name: test_parse_error[t.{a.(x)}]
   '''
   could not infer the name of the field; give it a name, e.g. {n: ...}
@@ -1624,6 +1659,22 @@
     |    ^^^^^^^
   '''
 # ---
+# name: test_parse_error[t.{a[x]->[y]}]
+  '''
+  could not infer the name of the field; give it a name, e.g. {n: ...}
+  
+  1 | t.{a[x]->[y]}
+    |    ^^^^^^^^^
+  '''
+# ---
+# name: test_parse_error[t.{a[x]->y}]
+  '''
+  could not infer the name of the field; give it a name, e.g. {n: ...}
+  
+  1 | t.{a[x]->y}
+    |    ^^^^^^^
+  '''
+# ---
 # name: test_parse_error[t.{a[x].(y)}]
   '''
   could not infer the name of the field; give it a name, e.g. {n: ...}
@@ -1656,6 +1707,14 @@
     |    ^^^^^
   '''
 # ---
+# name: test_parse_error[x.[a]]
+  '''
+  unexpected token '[' at line 1, column 3
+  
+  1 | x.[a]
+    |   ^
+  '''
+# ---
 # name: test_parse_error[x;; ?int]
   '''
   unexpected token '?' at line 1, column 5
@@ -1686,6 +1745,38 @@
   
   1 | x::
     |    ^ (empty span)
+  '''
+# ---
+# name: test_parse_error[xs->-a]
+  '''
+  unexpected token '-' at line 1, column 5
+  
+  1 | xs->-a
+    |     ^
+  '''
+# ---
+# name: test_parse_error[xs->1]
+  '''
+  unexpected token '1' at line 1, column 5
+  
+  1 | xs->1
+    |     ^
+  '''
+# ---
+# name: test_parse_error[xs->]
+  '''
+  unexpected end of input at line 1, column 5
+  
+  1 | xs->
+    |     ^ (empty span)
+  '''
+# ---
+# name: test_parse_error[xs->a b]
+  '''
+  unexpected token 'b' at line 1, column 7
+  
+  1 | xs->a b
+    |       ^
   '''
 # ---
 # name: test_parse_error[{(a + 1)}]
@@ -1772,6 +1863,16 @@
   
   '''
 # ---
+# name: test_parse_field_access[(xs->a)->b]
+  '''
+  each @0:10
+    each @1:6
+      name_ref "xs" @1:3
+      field_access "a" @1:6
+    field_access "b" @0:10
+  
+  '''
+# ---
 # name: test_parse_field_access[-x.a.b]
   '''
   unary_expr - @0:6
@@ -1783,6 +1884,51 @@
   
   '''
 # ---
+# name: test_parse_field_access[-xs->a]
+  '''
+  unary_expr - @0:6
+    each @1:6
+      name_ref "xs" @1:3
+      field_access "a" @1:6
+  
+  '''
+# ---
+# name: test_parse_field_access[a - b->c]
+  '''
+  binary_expr - @0:8
+    name_ref "a" @0:1
+    each @4:8
+      name_ref "b" @4:5
+      field_access "c" @4:8
+  
+  '''
+# ---
+# name: test_parse_field_access[a--->b]
+  '''
+  name_ref "a" @0:1
+  
+  '''
+# ---
+# name: test_parse_field_access[a->b - 1]
+  '''
+  binary_expr - @0:8
+    each @0:4
+      name_ref "a" @0:1
+      field_access "b" @0:4
+    literal 1 @7:8
+  
+  '''
+# ---
+# name: test_parse_field_access[a->b>1]
+  '''
+  binary_expr > @0:6
+    each @0:4
+      name_ref "a" @0:1
+      field_access "b" @0:4
+    literal 1 @5:6
+  
+  '''
+# ---
 # name: test_parse_field_access[x.(e)[p]]
   '''
   dot @0:8
@@ -1791,6 +1937,28 @@
       value_projection @0:5
         name_ref "e" @3:4
       name_ref "p" @6:7
+  
+  '''
+# ---
+# name: test_parse_field_access[x.a->b]
+  '''
+  each @0:6
+    dot @0:3
+      name_ref "x" @0:1
+      field_access "a" @0:3
+    field_access "b" @0:6
+  
+  '''
+# ---
+# name: test_parse_field_access[x.a.b->c]
+  '''
+  each @0:8
+    dot @0:5
+      name_ref "x" @0:1
+      dot @0:5
+        field_access "a" @0:3
+        field_access "b" @0:5
+    field_access "c" @0:8
   
   '''
 # ---
@@ -1816,6 +1984,20 @@
       binary_expr > @9:14
         name_ref "l" @9:10
         literal 1 @13:14
+  
+  '''
+# ---
+# name: test_parse_field_access[x.a[p]->b[q]]
+  '''
+  bracket @0:12
+    each @0:9
+      dot @0:6
+        name_ref "x" @0:1
+        bracket @0:6
+          field_access "a" @0:3
+          name_ref "p" @4:5
+      field_access "b" @0:9
+    name_ref "q" @10:11
   
   '''
 # ---
@@ -1847,6 +2029,27 @@
   
   '''
 # ---
+# name: test_parse_field_access[x;;int->a]
+  '''
+  each @0:9
+    cast @0:6
+      name_ref "x" @0:1
+      name_ref "int" @3:6
+    field_access "a" @0:9
+  
+  '''
+# ---
+# name: test_parse_field_access[x;;int?->a]
+  '''
+  each @0:10
+    cast @0:7
+      name_ref "x" @0:1
+      unary_expr ? @3:7
+        name_ref "int" @3:6
+    field_access "a" @0:10
+  
+  '''
+# ---
 # name: test_parse_field_access[x[p].a]
   '''
   dot @0:6
@@ -1854,6 +2057,180 @@
       name_ref "x" @0:1
       name_ref "p" @2:3
     field_access "a" @0:6
+  
+  '''
+# ---
+# name: test_parse_field_access[xs -> a]
+  '''
+  each @0:7
+    name_ref "xs" @0:2
+    field_access "a" @0:7
+  
+  '''
+# ---
+# name: test_parse_field_access[xs->(a->b)]
+  '''
+  each @0:10
+    name_ref "xs" @0:2
+    value_projection @0:10
+      each @5:9
+        name_ref "a" @5:6
+        field_access "b" @5:9
+  
+  '''
+# ---
+# name: test_parse_field_access[xs->[]]
+  '''
+  each @0:6
+    name_ref "xs" @0:2
+    value_projection @0:6
+      list_literal @4:6
+  
+  '''
+# ---
+# name: test_parse_field_access[xs->[a, b->c]->d]
+  '''
+  each @0:16
+    each @0:13
+      name_ref "xs" @0:2
+      value_projection @0:13
+        list_literal @4:13
+          name_ref "a" @5:6
+          each @8:12
+            name_ref "b" @8:9
+            field_access "c" @8:12
+    field_access "d" @0:16
+  
+  '''
+# ---
+# name: test_parse_field_access[xs->[a]]
+  '''
+  each @0:7
+    name_ref "xs" @0:2
+    value_projection @0:7
+      list_literal @4:7
+        name_ref "a" @5:6
+  
+  '''
+# ---
+# name: test_parse_field_access[xs->[x => a]]
+  '''
+  each @0:12
+    name_ref "xs" @0:2
+    value_projection @0:12
+      binder "x" @5:6
+      list_literal @4:12
+        name_ref "a" @10:11
+  
+  '''
+# ---
+# name: test_parse_field_access[xs->a + 1]
+  '''
+  binary_expr + @0:9
+    each @0:5
+      name_ref "xs" @0:2
+      field_access "a" @0:5
+    literal 1 @8:9
+  
+  '''
+# ---
+# name: test_parse_field_access[xs->a->b]
+  '''
+  each @0:8
+    each @0:5
+      name_ref "xs" @0:2
+      field_access "a" @0:5
+    field_access "b" @0:8
+  
+  '''
+# ---
+# name: test_parse_field_access[xs->a.b.c]
+  '''
+  dot @0:9
+    each @0:5
+      name_ref "xs" @0:2
+      field_access "a" @0:5
+    dot @0:9
+      field_access "b" @0:7
+      field_access "c" @0:9
+  
+  '''
+# ---
+# name: test_parse_field_access[xs->a.b]
+  '''
+  dot @0:7
+    each @0:5
+      name_ref "xs" @0:2
+      field_access "a" @0:5
+    field_access "b" @0:7
+  
+  '''
+# ---
+# name: test_parse_field_access[xs->a;;int]
+  '''
+  cast @0:10
+    each @0:5
+      name_ref "xs" @0:2
+      field_access "a" @0:5
+    name_ref "int" @7:10
+  
+  '''
+# ---
+# name: test_parse_field_access[xs->a]
+  '''
+  each @0:5
+    name_ref "xs" @0:2
+    field_access "a" @0:5
+  
+  '''
+# ---
+# name: test_parse_field_access[xs->{a}->(b)]
+  '''
+  each @0:12
+    each @0:7
+      name_ref "xs" @0:2
+      struct_projection @0:7
+        struct @4:7
+          named_field "a" @5:6
+            name_ref "a" @5:6
+    value_projection @0:12
+      name_ref "b" @10:11
+  
+  '''
+# ---
+# name: test_parse_field_access[xs;;list(int)->a]
+  '''
+  each @0:16
+    cast @0:13
+      name_ref "xs" @0:2
+      call "list" @4:13
+        name_ref "int" @9:12
+    field_access "a" @0:16
+  
+  '''
+# ---
+# name: test_parse_field_access[xs[p]->a[q]->b]
+  '''
+  each @0:14
+    bracket @0:11
+      each @0:8
+        bracket @0:5
+          name_ref "xs" @0:2
+          name_ref "p" @3:4
+        field_access "a" @0:8
+      name_ref "q" @9:10
+    field_access "b" @0:14
+  
+  '''
+# ---
+# name: test_parse_field_access[xs\n  ->{a}]
+  '''
+  each @0:10
+    name_ref "xs" @0:2
+    struct_projection @0:10
+      struct @7:10
+        named_field "a" @8:9
+          name_ref "a" @8:9
   
   '''
 # ---
@@ -2428,6 +2805,19 @@
   
   '''
 # ---
+# name: test_parse_keyless_fields[{(a)->{x}}]
+  '''
+  struct @0:10
+    named_field "a" @1:9
+      each @1:9
+        name_ref "a" @2:3
+        struct_projection @1:9
+          struct @6:9
+            named_field "x" @7:8
+              name_ref "x" @7:8
+  
+  '''
+# ---
 # name: test_parse_keyless_fields[{(a).{x}}]
   '''
   struct @0:9
@@ -2474,6 +2864,37 @@
   
   '''
 # ---
+# name: test_parse_keyless_fields[{a->{x}->{y}}]
+  '''
+  struct @0:13
+    named_field "a" @1:12
+      each @1:12
+        each @1:7
+          name_ref "a" @1:2
+          struct_projection @1:7
+            struct @4:7
+              named_field "x" @5:6
+                name_ref "x" @5:6
+        struct_projection @1:12
+          struct @9:12
+            named_field "y" @10:11
+              name_ref "y" @10:11
+  
+  '''
+# ---
+# name: test_parse_keyless_fields[{a->{x}}]
+  '''
+  struct @0:8
+    named_field "a" @1:7
+      each @1:7
+        name_ref "a" @1:2
+        struct_projection @1:7
+          struct @4:7
+            named_field "x" @5:6
+              name_ref "x" @5:6
+  
+  '''
+# ---
 # name: test_parse_keyless_fields[{a.{x, y}}]
   '''
   struct @0:10
@@ -2500,6 +2921,24 @@
             struct @3:6
               named_field "x" @4:5
                 name_ref "x" @4:5
+  
+  '''
+# ---
+# name: test_parse_keyless_fields[{a.{x}->{y}}]
+  '''
+  struct @0:12
+    named_field "a" @1:11
+      each @1:11
+        dot @1:6
+          name_ref "a" @1:2
+          struct_projection @1:6
+            struct @3:6
+              named_field "x" @4:5
+                name_ref "x" @4:5
+        struct_projection @1:11
+          struct @8:11
+            named_field "y" @9:10
+              name_ref "y" @9:10
   
   '''
 # ---
@@ -2533,6 +2972,21 @@
               named_field "y" @4:5
                 name_ref "y" @4:5
           name_ref "x" @7:8
+  
+  '''
+# ---
+# name: test_parse_keyless_fields[{a[p]->{x}}]
+  '''
+  struct @0:11
+    named_field "a" @1:10
+      each @1:10
+        bracket @1:5
+          name_ref "a" @1:2
+          name_ref "p" @3:4
+        struct_projection @1:10
+          struct @7:10
+            named_field "x" @8:9
+              name_ref "x" @8:9
   
   '''
 # ---

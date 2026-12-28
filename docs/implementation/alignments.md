@@ -15,7 +15,8 @@ about which rows a list holds. Alignments come from two places:
   every `ScanNode` of the table surfaces them, and a nested field's
   alignment is shared by that field's list in every parent row.
 - An operator that changes a row set mints a fresh one for its output:
-  a filter over `customer @ (A,)` gives `customer @ (A',)`, and `group`
+  a filter over `customer @ (A,)` gives `customer @ (A',)`, `flatten` and a
+  `->` step that joins lists mint one for the joined list, and `group`
   mints one for its groups and one for `value`. A list literal mints one
   for its list and for each axis of its elements. `single` mints one for
   the first list on each path into the element it gives: the element's
@@ -25,7 +26,7 @@ about which rows a list holds. Alignments come from two places:
   lists inside them keep theirs.
 
 An alignment records its *origin*: the catalog entry it belongs to, or
-what an operator minted it as (a filter's or `flatten`'s rows, `group`'s
+what an operator minted it as (a filter's rows or a joined list, `group`'s
 groups, `group`'s `value`, a list literal's lists, the lists of the
 element `single` picked). Each minted alignment
 is minted by exactly one node, found by walking the plan.

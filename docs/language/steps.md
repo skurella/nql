@@ -1,14 +1,15 @@
 ---
 type: language
 title: "Steps and paths"
-summary: "A step follows an expression: `.name`, `.{…}`, `.(…)` or `[p]`. Steps group from the right, and each is applied to the immediate elements of what it follows."
+summary: "A step follows an expression: `.name`, `.{…}`, `.(…)` or `[p]`. Steps group from the right, and each is applied to the immediate elements of what it follows. `xs->step` applies a step to each element of a list and puts the results into one list."
 status: implemented
 ---
 
 # Steps and paths
 
 A **step** is what follows an expression: a field access `.name`, a
-struct projection `.{…}`, a projection `.(…)` or a bracket `[p]`.
+struct projection `.{…}`, a projection `.(…)` or a bracket `[p]`. After a
+list, `->` in place of the dot [puts the results into one list](#--puts-the-results-into-one-list).
 
 | Step | Page |
 | --- | --- |
@@ -76,3 +77,41 @@ nothing to filter: `students.cohort[it > 2023]` is
 the list they come from and the steps after it in parentheses:
 `(students.cohort)[it > 2023]` keeps the cohorts after 2023, and
 `courses.(lectures.week)[it > 1]` each course's weeks after week 1.
+
+## `->` puts the results into one list
+
+`xs->f`, `xs->{…}` and `xs->(e)` apply the step to each immediate element of
+the list `xs`. When the step gives a list, the elements of that list are
+added to the result; otherwise the value itself is. The type of the step's
+value decides which. `->` on a value that is not a list is an annotation error.
+
+Suppose customer Ann has the orders 1 and 2, and customer Bo has the
+order 3.
+
+| Query | Result |
+| --- | --- |
+| `customers->name` | `["Ann", "Bo"]` |
+| `customers->orders->id` | `[1, 2, 3]` |
+| `customers.orders.id` | `[[1, 2], [3]]` |
+| `customers->[orders->id]` | `[[1, 2], [3]]` |
+| `customers->(count(orders))` | `[2, 1]` |
+
+Each `->` joins one level: `[[[1], [2]], [[3]]]->(it)` is `[[1], [2], [3]]`.
+
+`->` may also be followed by a [list literal](lists.md#list-literals):
+`xs->[e]` is `xs->([e])`. When `e` is a list, the literal's one element is that
+list, which stays whole. So `xs->[e]` keeps one list per element; only a null
+element, which a step skips
+([optional values](optional-values.md#steps-on-an-optional-value)), has none.
+
+Unlike a dot, `->` applies to the whole path on its left, and so does a
+bracket or a dot after it: `customers->orders[id > 1]->id` filters the list of
+all orders, then reads each one's `id`. A step sees the same names as after a
+dot: `customers->orders->{id, who: name}` is an error when only a customer has
+a `name`, and `customers->(orders->{id, who: name})` gives each order its
+customer's name.
+
+On a list of lists the elements are lists, so for `arr = [[1, 2], [3]]`,
+`arr->(count(it))` is `[2, 1]` and `arr->(it)` is `[1, 2, 3]`. A list has no
+field of its own, so `arr->f` is an annotation error, also when `arr` holds
+lists of structs.

@@ -11,12 +11,14 @@ Every page of the language spec follows these rules; the
 [syntax summary](syntax-summary.md) lists the constructs. The plan and
 the executor have [their own](../implementation/invariants.md).
 
-1. **Values nest, and only `flatten` flattens.** Steps, aggregates and
-   `group` act on the immediate elements of their input, and a list of
-   lists stays a list of lists. A scalar operator is pointwise through
-   every list level and changes none.
+1. **Values nest, and only a `->` step and `flatten` join lists.** Steps,
+   aggregates and `group` act on the immediate elements of their input. A
+   `->` step joins the lists it gives, one level, and `flatten` every
+   level; nothing else changes a list of lists. A scalar operator is
+   pointwise through every list level and changes none.
    [Data model](data-model.md),
    [immediate elements](enclosing-context.md#immediate-elements),
+   [steps](steps.md#--puts-the-results-into-one-list),
    [flatten](flatten.md)
 2. **Rules are stated per row.** An expression is evaluated once per
    row of its enclosing context `K`, and means the same in every

@@ -2563,3 +2563,131 @@ ERROR_QUERIES = Queries(
         "students.{name, -- a comment\n  nope}",
     ],
 )
+
+
+FLAT_PATH_QUERIES = Queries(
+    "flat_paths",
+    UNIVERSITY,
+    [
+        # One value per element: the list has as many elements.
+        "courses->title",
+        "courses->(count(lectures))",
+        "courses->{title}",
+        # A list per element: its elements are added, one level per `->`.
+        "courses->lectures",
+        "courses->lectures->title",
+        "courses->(lectures->title)",
+        "degrees->years->modules->credits",
+        "sum(degrees->years->modules->credits)",
+        "count(courses->lectures)",
+        # A list literal keeps one list per element.
+        "courses->[lectures]",
+        "courses->[lectures->title]",
+        "courses->[c => c.title, c.staff_name]",
+        "courses->[[lectures]]",
+        "count(courses->[lectures])",
+        "degrees->years->[modules->credits]",
+        "courses->[lectures]->(count(it))",
+        "courses->[lectures]->(it)",
+        # Only one level is joined.
+        "[[[1], [2, 3]], [[4]]]->(it)",
+        "[[[1], [2, 3]], [[4]]]->(it)->(it)",
+        "[[1, 2], [3]]->(it->(it * 2))",
+        "[[1, 2], [3]]->[it->(it * 2)]",
+        "[{a: 1, b: [10, 20]}, {a: 2, b: [30]}]->(r => b->{a: r.a, b: it})",
+        # An element whose list is empty adds nothing.
+        "courses->lectures[week > 2]",
+        "courses->(lectures[week > 5])",
+        "courses[false]->lectures",
+        # A filter is on the whole value to its left.
+        "courses->lectures[week > 1][week < 3]->title",
+        "courses->(lectures[week > count(labs)])->title",
+        "courses->title[count(it) > 0]",
+        # Outer names and lists.
+        "courses->(c => lectures->{course: c.title, week})",
+        "courses->(students)",
+        "courses->{title, titles: courses->lectures->title}",
+        "students->(1)",
+        # Inside a row the lists are joined per row.
+        "degrees->{name, credits: years->modules->credits}",
+        "degrees->{name, modules: years->[modules->code]}",
+        "group(courses->lectures, by: {week}, into: {titles: it->title})",
+        "group(courses, by: {staff_name})->value->lectures->week",
+        "courses | it->lectures | it->week",
+        # `.` and `->` in one path.
+        'single(courses[title = "VLSI Design"]).lectures->title',
+        "courses->lectures.title",
+        "courses.lectures->title",
+        "(courses.lectures)->(count(it))",
+        "degrees.(years->modules)",
+        # What `->` cannot follow.
+        "[courses]->title",
+        "[courses]->(title)",
+        "degrees->{y: [years]->year}",
+        "term->name",
+        "courses->title->(it)->x",
+        "courses->lectures->{week, course: staff_name}",
+        # A path in a struct's field or a later argument.
+        "courses->{title, lectures->{title}}",
+        "{lectures: courses->lectures}",
+        "group(courses, courses->lectures)",
+        "courses->[]",
+    ],
+)
+
+
+FLAT_PATH_EQUIVALENCES = Equivalences(
+    "flat_path_equivalences",
+    EquivalenceKind.TYPE_AND_RESULT,
+    UNIVERSITY,
+    [
+        # Grouping does not matter as long as each `->` follows a list.
+        ("(courses->lectures)->title", "courses->(lectures->title)"),
+        ("(degrees->years)->modules->code", "degrees->(years->modules->code)"),
+        ("courses->lectures", "flatten(courses->[lectures])"),
+        ("courses->lectures", "courses->[lectures]->(it)"),
+        ("courses->title", "courses->(it.title)"),
+        ("courses->[lectures]", "courses->([lectures])"),
+        ("courses->{title}", "courses->({title})"),
+        ("courses->lectures[week > 1]", "(courses->lectures)[week > 1]"),
+        ("courses->lectures[week > 1]", "courses->(lectures[week > 1])"),
+    ],
+)
+
+
+OPTIONAL_FLAT_PATH_QUERIES = Queries(
+    "optional_flat_paths",
+    OPTIONAL,
+    [
+        # A null element of a value step gives null.
+        "rows->f",
+        "rows->(f * 2)",
+        "people->age",
+        # A null list adds nothing: a null element's, or its own.
+        "transcripts->marks",
+        "transcripts->(marks)",
+        "people->scores",
+        "nested->(it)",
+        "deep->(it)",
+        "deep->(it)->(it)",
+        "count(people->scores)",
+        # A list literal is never null, but a null element has none.
+        "transcripts->[marks]",
+        "nested->[it]",
+        "people->[scores]",
+        "count(people->[scores])",
+        # `->` on a null list gives null.
+        "ys->(it + 1)",
+        "ys->(xs)",
+        "zs->(xs)",
+        "s_null.marks->(it)",
+        # A list has no fields, whether or not its elements are optional.
+        "[opt_rows, opt_rows]->k",
+        # A step that fails as a whole for one element fails the list.
+        "xs->([1 // (it - 2)])",
+        "count(xs->([1 // (it - 2)]))",
+        "xs->(xs[1 // (it - 2) > 0])",
+        "count(xs->[xs[1 // (it - 2) > 0]])",
+        "xs->(xs[1 // (it - 2) > 0])[false]",
+    ],
+)

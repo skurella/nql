@@ -90,9 +90,20 @@ class Dot(Node):
 
 
 @dataclass(eq=False)
+class Each(Node):
+    """`source->step`: `step` applied to each element of the list `source`,
+    and the results put into one list (docs/language/steps.md). Unlike a
+    dot's, `source` is the whole path before the `->`: `xs->a->b` is
+    `Each(Each(xs, a), b)`."""
+
+    source: Expression
+    step: Step
+
+
+@dataclass(eq=False)
 class FieldAccess(Node):
-    """The step `.name`, e.g. the `x` in `{x: 1}.x`: reads a field of each
-    element."""
+    """The step `.name` or `->name`, e.g. the `x` in `{x: 1}.x`: reads a field
+    of each element."""
 
     name: str
 
@@ -125,7 +136,7 @@ class UnaryExpr(Node):
 
 @dataclass(eq=False)
 class Binder(Node):
-    """`name =>` at the start of a `{ }` struct, a `.( )` body, a bracket's
+    """`name =>` at the start of a `{ }` struct, a `( )` or `[ ]` step, a bracket's
     expression or a pipe's body: it names what the struct or body is applied
     to, instead of `it` (docs/language/it-and-binders.md). `name` is the bound name."""
 
@@ -190,20 +201,22 @@ class Pipe(Node):
 
 @dataclass(eq=False)
 class StructProjection(Node):
-    """The step `.{<fields>}`, a struct projection: `struct` applied to each
-    element. Compare a value projection, `.(<expr>)`."""
+    """The step `.{<fields>}` or `->{<fields>}`, a struct projection: `struct`
+    applied to each element. Compare a value projection, `.(<expr>)`."""
 
     struct: Struct
-    # The struct projection's own text, `.{...}`.
+    # The struct projection's own text, `.{...}` or `->{...}`.
     suffix_span: Span
 
 
 @dataclass(eq=False)
 class ValueProjection(Node):
-    """The step `.(<expr>)`, a value projection (docs/language/projection.md)."""
+    """The step `.(<expr>)` or `->(<expr>)`, a value projection
+    (docs/language/projection.md). The step `->[...]` is one whose `expr` is
+    that list literal."""
 
     expr: Expression
-    # The value projection's own text, `.(...)`.
+    # The value projection's own text, `.(...)`, `->(...)` or `->[...]`.
     suffix_span: Span
     binder: Binder | None = None
 
@@ -235,11 +248,15 @@ class Cast(Node):
     cast_if: bool
 
 
+# What `->` applies, and what a dot's body starts with.
+type Step = FieldAccess | StructProjection | ValueProjection
+
 Expression = (
     Literal
     | Struct
     | ListLiteral
     | Dot
+    | Each
     | Bracket
     | FieldAccess
     | StructProjection
@@ -257,13 +274,15 @@ Expression = (
 
 def implied_name(expr: Expression) -> str | None:
     """The field name a keyless field (one without `name:`) takes from `expr`, or None if
-    it implies none: `a` is `a`; `x.{...}`, `x[p]`, `x!` and `x::T` keep the name of `x`.
-    Anything else names nothing, including a field step `x.b` and `it`."""
+    it implies none: `a` is `a`; `x.{...}`, `x->{...}`, `x[p]`, `x!` and `x::T` keep the name
+    of `x`. Anything else names nothing, including a field step `x.b` and `it`."""
     match expr:
         case NameRef(name=name):
             return name if name != IT else None
         case AssertPresent(operand=operand) | Bracket(operand=operand) | Cast(operand=operand):
             return implied_name(operand)
+        case Each(source=source, step=StructProjection()):
+            return implied_name(source)
         case Dot(source=source, body=body) if _keeps_name(body):
             return implied_name(source)
         case _:

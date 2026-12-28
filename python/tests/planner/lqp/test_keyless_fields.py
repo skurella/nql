@@ -38,6 +38,10 @@ def _compile(parser: Parser, catalog: SchemaCatalog, source: str) -> tuple[str, 
             "degrees.{name, years.{modules.{credits}}}",
             "degrees.{name, years: years.{modules: modules.{credits}}}",
         ),
+        (
+            "courses->{title, lectures->{week}}",
+            "courses->{title, lectures: lectures->{week}}",
+        ),
         ("courses.{title, lectures[week > 1]}", "courses.{title, lectures: lectures[week > 1]}"),
         ("{students[cohort >= 2024]}", "{students: students[cohort >= 2024]}"),
         (

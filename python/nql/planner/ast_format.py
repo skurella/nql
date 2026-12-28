@@ -41,6 +41,10 @@ def format_ast(root: ast.Expression) -> str:
                 lines.append(f"{prefix}dot {span(node)}")
                 walk(source, indent + 2)
                 walk(body, indent + 2)
+            case ast.Each(source=source, step=step):
+                lines.append(f"{prefix}each {span(node)}")
+                walk(source, indent + 2)
+                walk(step, indent + 2)
             case ast.FieldAccess(name=name):
                 lines.append(f'{prefix}field_access "{name}" {span(node)}')
             case ast.StructProjection(struct=struct):

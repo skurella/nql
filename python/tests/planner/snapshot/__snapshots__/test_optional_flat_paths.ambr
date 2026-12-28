@@ -1,0 +1,602 @@
+# serializer version: 1
+# name: test_optional_flat_paths[[opt_rows, opt_rows]->k]
+  '''
+  query: [opt_rows, opt_rows]->k
+  ast:
+    each @0:23
+      list_literal @0:20
+        name_ref "opt_rows" @1:9
+        name_ref "opt_rows" @11:19
+      field_access "k" @0:23
+  annotation error:
+    cannot access field on non-struct type
+  
+    1 | [opt_rows, opt_rows]->k
+      | ^^^^^^^^^^^^^^^^^^^^^^^
+  '''
+# ---
+# name: test_optional_flat_paths[count(people->[scores])]
+  '''
+  query: count(people->[scores])
+  ast:
+    call "count" @0:23
+      each @6:22
+        name_ref "people" @6:12
+        value_projection @6:22
+          list_literal @14:22
+            name_ref "scores" @15:21
+  type: int
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = list_literal [%1] depth 1 : int @ (A, C, D?)
+    %3 = projection %2 over %0 depth 1 : int @ (A, C, D?)
+    %4 = flatten %3 : int @ (E, D?)
+    %5 = aggregate count %4 : int
+  result:
+    3
+  '''
+# ---
+# name: test_optional_flat_paths[count(people->scores)]
+  '''
+  query: count(people->scores)
+  ast:
+    call "count" @0:21
+      each @6:20
+        name_ref "people" @6:12
+        field_access "scores" @6:20
+  type: int
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = flatten %1 : int @ (C,)
+    %3 = aggregate count %2 : int
+  result:
+    2
+  '''
+# ---
+# name: test_optional_flat_paths[count(xs->([1 // (it - 2)]))]
+  '''
+  query: count(xs->([1 // (it - 2)]))
+  ast:
+    call "count" @0:28
+      each @6:27
+        name_ref "xs" @6:8
+        value_projection @6:27
+          list_literal @11:26
+            binary_expr // @12:25
+              literal 1 @12:13
+              binary_expr - @18:24
+                name_ref "it" @18:20
+                literal 2 @23:24
+  type: int
+  plan:
+    %0 = literal 1 : int
+    %1 = scan 'xs' : int @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A,)
+    %3 = literal 2 : int
+    %4 = lift %3 to %1 zip_depth 0 depth 1 : int @ (A,)
+    %5 = function - (%1, %4) : int @ (A,)
+    %6 = function // (%2, %5) : int @ (A,)
+    %7 = list_literal [%6] depth 1 : int @ (A, B)
+    %8 = projection %7 over %1 depth 1 : int @ (A, B)
+    %9 = flatten %8 : int @ (C,)
+    %10 = aggregate count %9 : int
+  result:
+    3
+  '''
+# ---
+# name: test_optional_flat_paths[count(xs->[xs[1 // (it - 2) > 0]])]
+  '''
+  query: count(xs->[xs[1 // (it - 2) > 0]])
+  ast:
+    call "count" @0:34
+      each @6:33
+        name_ref "xs" @6:8
+        value_projection @6:33
+          list_literal @10:33
+            bracket @11:32
+              name_ref "xs" @11:13
+              binary_expr > @14:31
+                binary_expr // @14:27
+                  literal 1 @14:15
+                  binary_expr - @20:26
+                    name_ref "it" @20:22
+                    literal 2 @25:26
+                literal 0 @30:31
+  type: int
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'xs' : int @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A, A)
+    %3 = literal 1 : int
+    %4 = lift %3 to %2 zip_depth 0 depth 2 : int @ (A, A)
+    %5 = literal 2 : int
+    %6 = lift %5 to %2 zip_depth 0 depth 2 : int @ (A, A)
+    %7 = function - (%2, %6) : int @ (A, A)
+    %8 = function // (%4, %7) : int @ (A, A)
+    %9 = literal 0 : int
+    %10 = lift %9 to %2 zip_depth 0 depth 2 : int @ (A, A)
+    %11 = function > (%8, %10) : bool @ (A, A)
+    %12 = filter %2 by %11 : int @ (A, B)
+    %13 = list_literal [%12] depth 1 : int @ (A, C, D)
+    %14 = projection %13 over %1 depth 1 : int @ (A, C, D)
+    %15 = flatten %14 : int @ (E, D)
+    %16 = aggregate count %15 : int
+  result:
+    3
+  '''
+# ---
+# name: test_optional_flat_paths[deep->(it)->(it)]
+  '''
+  query: deep->(it)->(it)
+  ast:
+    each @0:16
+      each @0:10
+        name_ref "deep" @0:4
+        value_projection @0:10
+          name_ref "it" @7:9
+      value_projection @0:16
+        name_ref "it" @13:15
+  type: int @ (E,)
+  plan:
+    %0 = scan 'deep' : int @ (A, B, C?)
+    %1 = projection %0 over %0 depth 1 : int @ (A, B, C?)
+    %2 = flatten %1 : int @ (D, C?)
+    %3 = cast %2 to list(int) : int @ (D, C)
+    %4 = projection %3 over %2 depth 1 : int @ (D, C?)
+    %5 = flatten %4 : int @ (E,)
+  result:
+    [
+      1,
+      2,
+      3
+    ]
+  '''
+# ---
+# name: test_optional_flat_paths[deep->(it)]
+  '''
+  query: deep->(it)
+  ast:
+    each @0:10
+      name_ref "deep" @0:4
+      value_projection @0:10
+        name_ref "it" @7:9
+  type: int @ (D, C?)
+  plan:
+    %0 = scan 'deep' : int @ (A, B, C?)
+    %1 = projection %0 over %0 depth 1 : int @ (A, B, C?)
+    %2 = flatten %1 : int @ (D, C?)
+  result:
+    [
+      [
+        1
+      ],
+      null,
+      null,
+      [
+        2,
+        3
+      ]
+    ]
+  '''
+# ---
+# name: test_optional_flat_paths[nested->(it)]
+  '''
+  query: nested->(it)
+  ast:
+    each @0:12
+      name_ref "nested" @0:6
+      value_projection @0:12
+        name_ref "it" @9:11
+  type: int @ (C,)
+  plan:
+    %0 = scan 'nested' : int @ (A, B?)
+    %1 = cast %0 to list(int) : int @ (A, B)
+    %2 = projection %1 over %0 depth 1 : int @ (A, B?)
+    %3 = flatten %2 : int @ (C,)
+  result:
+    [
+      1,
+      2
+    ]
+  '''
+# ---
+# name: test_optional_flat_paths[nested->[it]]
+  '''
+  query: nested->[it]
+  ast:
+    each @0:12
+      name_ref "nested" @0:6
+      value_projection @0:12
+        list_literal @8:12
+          name_ref "it" @9:11
+  type: int @ (E, D)
+  plan:
+    %0 = scan 'nested' : int @ (A, B?)
+    %1 = cast %0 to list(int) : int @ (A, B)
+    %2 = list_literal [%1] depth 1 : int @ (A, C, D)
+    %3 = projection %2 over %0 depth 1 : int @ (A, C?, D)
+    %4 = flatten %3 : int @ (E, D)
+  result:
+    [
+      [
+        1,
+        2
+      ],
+      []
+    ]
+  '''
+# ---
+# name: test_optional_flat_paths[people->[scores]]
+  '''
+  query: people->[scores]
+  ast:
+    each @0:16
+      name_ref "people" @0:6
+      value_projection @0:16
+        list_literal @8:16
+          name_ref "scores" @9:15
+  type: int @ (E, D?)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = list_literal [%1] depth 1 : int @ (A, C, D?)
+    %3 = projection %2 over %0 depth 1 : int @ (A, C, D?)
+    %4 = flatten %3 : int @ (E, D?)
+  result:
+    [
+      [
+        3,
+        4
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional_flat_paths[people->age]
+  '''
+  query: people->age
+  ast:
+    each @0:11
+      name_ref "people" @0:6
+      field_access "age" @0:11
+  type: int? @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "age" : int? @ (A,)
+  result:
+    [
+      36,
+      null,
+      20
+    ]
+  '''
+# ---
+# name: test_optional_flat_paths[people->scores]
+  '''
+  query: people->scores
+  ast:
+    each @0:14
+      name_ref "people" @0:6
+      field_access "scores" @0:14
+  type: int @ (C,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = flatten %1 : int @ (C,)
+  result:
+    [
+      3,
+      4
+    ]
+  '''
+# ---
+# name: test_optional_flat_paths[rows->(f * 2)]
+  '''
+  query: rows->(f * 2)
+  ast:
+    each @0:13
+      name_ref "rows" @0:4
+      value_projection @0:13
+        binary_expr * @7:12
+          name_ref "f" @7:8
+          literal 2 @11:12
+  type: int? @ (A,)
+  plan:
+    %0 = scan 'rows' : {f: int}? @ (A,)
+    %1 = cast %0 to struct(f: int) : {f: int} @ (A,)
+    %2 = field_access %1 "f" : int @ (A,)
+    %3 = literal 2 : int
+    %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
+    %5 = function * (%2, %4) : int @ (A,)
+    %6 = projection %5 over %0 depth 1 : int? @ (A,)
+  result:
+    [
+      10,
+      null,
+      -2
+    ]
+  '''
+# ---
+# name: test_optional_flat_paths[rows->f]
+  '''
+  query: rows->f
+  ast:
+    each @0:7
+      name_ref "rows" @0:4
+      field_access "f" @0:7
+  type: int? @ (A,)
+  plan:
+    %0 = scan 'rows' : {f: int}? @ (A,)
+    %1 = field_access %0 "f" : int? @ (A,)
+  result:
+    [
+      5,
+      null,
+      -1
+    ]
+  '''
+# ---
+# name: test_optional_flat_paths[s_null.marks->(it)]
+  '''
+  query: s_null.marks->(it)
+  ast:
+    each @0:18
+      dot @0:12
+        name_ref "s_null" @0:6
+        field_access "marks" @0:12
+      value_projection @0:18
+        name_ref "it" @15:17
+  type: int @ (A?,)
+  plan:
+    %0 = scan 's_null' : {g: int?, marks: int @ (A,)}?
+    %1 = field_access %0 "marks" : int @ (A?,)
+    %2 = projection %1 over %1 depth 1 : int @ (A?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_flat_paths[transcripts->(marks)]
+  '''
+  query: transcripts->(marks)
+  ast:
+    each @0:20
+      name_ref "transcripts" @0:11
+      value_projection @0:20
+        name_ref "marks" @14:19
+  type: int? @ (C,)
+  plan:
+    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+    %1 = cast %0 to struct(marks: list(int?)) : {marks: int? @ (B,)} @ (A,)
+    %2 = field_access %1 "marks" : int? @ (A, B)
+    %3 = projection %2 over %0 depth 1 : int? @ (A, B?)
+    %4 = flatten %3 : int? @ (C,)
+  result:
+    [
+      null,
+      8
+    ]
+  '''
+# ---
+# name: test_optional_flat_paths[transcripts->[marks]]
+  '''
+  query: transcripts->[marks]
+  ast:
+    each @0:20
+      name_ref "transcripts" @0:11
+      value_projection @0:20
+        list_literal @13:20
+          name_ref "marks" @14:19
+  type: int? @ (E, D)
+  plan:
+    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+    %1 = cast %0 to struct(marks: list(int?)) : {marks: int? @ (B,)} @ (A,)
+    %2 = field_access %1 "marks" : int? @ (A, B)
+    %3 = list_literal [%2] depth 1 : int? @ (A, C, D)
+    %4 = projection %3 over %0 depth 1 : int? @ (A, C?, D)
+    %5 = flatten %4 : int? @ (E, D)
+  result:
+    [
+      [],
+      [
+        null,
+        8
+      ]
+    ]
+  '''
+# ---
+# name: test_optional_flat_paths[transcripts->marks]
+  '''
+  query: transcripts->marks
+  ast:
+    each @0:18
+      name_ref "transcripts" @0:11
+      field_access "marks" @0:18
+  type: int? @ (C,)
+  plan:
+    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+    %1 = field_access %0 "marks" : int? @ (A, B?)
+    %2 = flatten %1 : int? @ (C,)
+  result:
+    [
+      null,
+      8
+    ]
+  '''
+# ---
+# name: test_optional_flat_paths[xs->([1 // (it - 2)])]
+  '''
+  query: xs->([1 // (it - 2)])
+  ast:
+    each @0:21
+      name_ref "xs" @0:2
+      value_projection @0:21
+        list_literal @5:20
+          binary_expr // @6:19
+            literal 1 @6:7
+            binary_expr - @12:18
+              name_ref "it" @12:14
+              literal 2 @17:18
+  type: int @ (C,)
+  plan:
+    %0 = literal 1 : int
+    %1 = scan 'xs' : int @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A,)
+    %3 = literal 2 : int
+    %4 = lift %3 to %1 zip_depth 0 depth 1 : int @ (A,)
+    %5 = function - (%1, %4) : int @ (A,)
+    %6 = function // (%2, %5) : int @ (A,)
+    %7 = list_literal [%6] depth 1 : int @ (A, B)
+    %8 = projection %7 over %1 depth 1 : int @ (A, B)
+    %9 = flatten %8 : int @ (C,)
+  execution error:
+    division by zero
+  '''
+# ---
+# name: test_optional_flat_paths[xs->(xs[1 // (it - 2) > 0])[false]]
+  '''
+  query: xs->(xs[1 // (it - 2) > 0])[false]
+  ast:
+    bracket @0:34
+      each @0:27
+        name_ref "xs" @0:2
+        value_projection @0:27
+          bracket @5:26
+            name_ref "xs" @5:7
+            binary_expr > @8:25
+              binary_expr // @8:21
+                literal 1 @8:9
+                binary_expr - @14:20
+                  name_ref "it" @14:16
+                  literal 2 @19:20
+              literal 0 @24:25
+      literal False @28:33
+  type: int @ (D,)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'xs' : int @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A, A)
+    %3 = literal 1 : int
+    %4 = lift %3 to %2 zip_depth 0 depth 2 : int @ (A, A)
+    %5 = literal 2 : int
+    %6 = lift %5 to %2 zip_depth 0 depth 2 : int @ (A, A)
+    %7 = function - (%2, %6) : int @ (A, A)
+    %8 = function // (%4, %7) : int @ (A, A)
+    %9 = literal 0 : int
+    %10 = lift %9 to %2 zip_depth 0 depth 2 : int @ (A, A)
+    %11 = function > (%8, %10) : bool @ (A, A)
+    %12 = filter %2 by %11 : int @ (A, B)
+    %13 = projection %12 over %1 depth 1 : int @ (A, B)
+    %14 = flatten %13 : int @ (C,)
+    %15 = literal False : bool
+    %16 = lift %15 to %14 zip_depth 0 depth 1 : bool @ (C,)
+    %17 = filter %14 by %16 : int @ (D,)
+  execution error:
+    division by zero
+  '''
+# ---
+# name: test_optional_flat_paths[xs->(xs[1 // (it - 2) > 0])]
+  '''
+  query: xs->(xs[1 // (it - 2) > 0])
+  ast:
+    each @0:27
+      name_ref "xs" @0:2
+      value_projection @0:27
+        bracket @5:26
+          name_ref "xs" @5:7
+          binary_expr > @8:25
+            binary_expr // @8:21
+              literal 1 @8:9
+              binary_expr - @14:20
+                name_ref "it" @14:16
+                literal 2 @19:20
+            literal 0 @24:25
+  type: int @ (C,)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'xs' : int @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A, A)
+    %3 = literal 1 : int
+    %4 = lift %3 to %2 zip_depth 0 depth 2 : int @ (A, A)
+    %5 = literal 2 : int
+    %6 = lift %5 to %2 zip_depth 0 depth 2 : int @ (A, A)
+    %7 = function - (%2, %6) : int @ (A, A)
+    %8 = function // (%4, %7) : int @ (A, A)
+    %9 = literal 0 : int
+    %10 = lift %9 to %2 zip_depth 0 depth 2 : int @ (A, A)
+    %11 = function > (%8, %10) : bool @ (A, A)
+    %12 = filter %2 by %11 : int @ (A, B)
+    %13 = projection %12 over %1 depth 1 : int @ (A, B)
+    %14 = flatten %13 : int @ (C,)
+  execution error:
+    division by zero
+  '''
+# ---
+# name: test_optional_flat_paths[ys->(it + 1)]
+  '''
+  query: ys->(it + 1)
+  ast:
+    each @0:12
+      name_ref "ys" @0:2
+      value_projection @0:12
+        binary_expr + @5:11
+          name_ref "it" @5:7
+          literal 1 @10:11
+  type: int @ (A?,)
+  plan:
+    %0 = scan 'ys' : int @ (A?,)
+    %1 = literal 1 : int
+    %2 = lift %1 to %0 zip_depth 0 depth 1 : int @ (A?,)
+    %3 = function + (%0, %2) : int @ (A?,)
+    %4 = projection %3 over %0 depth 1 : int @ (A?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_flat_paths[ys->(xs)]
+  '''
+  query: ys->(xs)
+  ast:
+    each @0:8
+      name_ref "ys" @0:2
+      value_projection @0:8
+        name_ref "xs" @5:7
+  type: int @ (C?,)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'ys' : int @ (B?,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (B?, A)
+    %3 = projection %2 over %1 depth 1 : int @ (B?, A)
+    %4 = flatten %3 : int @ (C?,)
+  result:
+    null
+  '''
+# ---
+# name: test_optional_flat_paths[zs->(xs)]
+  '''
+  query: zs->(xs)
+  ast:
+    each @0:8
+      name_ref "zs" @0:2
+      value_projection @0:8
+        name_ref "xs" @5:7
+  type: int @ (C?,)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'zs' : int @ (B?,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (B?, A)
+    %3 = projection %2 over %1 depth 1 : int @ (B?, A)
+    %4 = flatten %3 : int @ (C?,)
+  result:
+    [
+      1,
+      2,
+      3,
+      1,
+      2,
+      3
+    ]
+  '''
+# ---
