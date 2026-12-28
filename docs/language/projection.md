@@ -20,11 +20,12 @@ list stays nested, so `courses.(lectures)` is a list of lists. The
 result has the list levels of `x` down to its immediate elements,
 followed by the list levels of `e`'s value.
 
-A [struct projection](struct-projection.md) `x.{…}` is the projection
-of a struct, `x.({…})`.
+A [struct projection](struct-projection.md) `x.{…}` is a projection
+to a struct, `x.({…})`.
 
 ```
-nums.(it * 2)                            -- doubles each number
-courses.(count(lectures))                -- one count per course
-sum(T.(price * quantity))                -- an expression per row, then an aggregate
+nums->(it * 2)                            -- doubles each number
+courses->(count(lectures))                -- one count per course
+courses->(lectures[week > 1])             -- every lecture after week 1, in one list
+sum(T->(price * quantity))                -- an expression per row, then an aggregate
 ```

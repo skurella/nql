@@ -42,10 +42,10 @@ The builder finds the parent LQP, which lifts and a projection's
 context of the last frame pushed on the scope ([scope](scope.md)): it is the
 context's input (a donor, for an `into:` struct), and there is none
 outside every projection, filter and `group` argument. When it
-lowers a projection `x.(e)`, it first builds `x`, then builds `e` in a
-context whose input is `x`'s LQP, and holds that input and `e`'s LQP in
-a `ProjectionNode`, one value per element of `x`. When `x`'s elements
-are themselves lists, the context is the first axes of `x`, one fewer
+lowers a projection `xs->(e)`, it first builds `xs`, then builds `e` in a
+context whose input is `xs`'s LQP, and holds that input and `e`'s LQP in
+a `ProjectionNode`, one value per element of `xs`. When `xs`'s elements
+are themselves lists, the context is the first axes of `xs`, fewer
 than all of them: its `depth`. A struct projection
 `x.{…}` is lowered as `x.({…})`. A `->` step that gives a list per element
 is then wrapped in a `FlattenNode`
@@ -55,14 +55,14 @@ frame's element lowers to `FieldAccessNode(input, field)` over the
 LQP held by the input frame *that resolved the name* — the innermost
 input, or an enclosing struct projection's, projection's or filter's
 input when the name comes from an outer frame
-(`title` in `courses.{x: labs.{t: title}}`).
+(`title` in `courses->{x: labs->{t: title}}`).
 
 A name that resolves in a frame whose context is shorter than the
 current one is wrapped in a `LiftNode`
 ([lifts](lifts.md#pairing-by-position)).
 
 A step after a filter reads the filter: for
-`customers[age >= 30].{name}`, the predicate's `age` reference lowers to
+`customers[age >= 30]->{name}`, the predicate's `age` reference lowers to
 `FieldAccess(customers, "age")`; the struct projection above the filter then
 reads `FieldAccess(filter, "name")`, so consumers above the filter are
 wired to the filtered value.

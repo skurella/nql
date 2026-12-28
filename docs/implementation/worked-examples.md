@@ -14,7 +14,7 @@ Each query is traced through its effective types
 Query:
 
 ```nql
-customer.{name, doubled: age * 2}
+customer->{name, doubled: age * 2}
 ```
 
 LQP types:
@@ -39,13 +39,13 @@ type is `struct{name: text, doubled: int} @ (A,)`, not
 Query:
 
 ```nql
-customer.{x: age}.{y: x}
+customer->{x: age}->{y: x}
 ```
 
 The inner struct projection:
 
 ```text
-customer.{x: age} : struct{x: int} @ (A,)
+customer->{x: age} : struct{x: int} @ (A,)
 ```
 
 The outer struct projection reads `x` through field access:
@@ -69,7 +69,7 @@ double-prepend A.
 Each customer has an `orders` field:
 
 ```nql
-customer.{orders: orders.{id, total: price * quantity}}
+customer->{orders: orders->{id, total: price * quantity}}
 ```
 
 Assume:
@@ -83,7 +83,7 @@ customer.orders: order row @ (A, B)
 The inner struct projection over orders preserves `(A, B)`:
 
 ```text
-orders.{id, total: price * quantity}
+orders->{id, total: price * quantity}
   : struct{id: int, total: float} @ (A, B)
 ```
 
@@ -93,7 +93,7 @@ outer struct projection cardinality. Relativizing against `(A,)` stores only the
 suffix:
 
 ```text
-customer.{
+customer->{
   orders: struct{id: int, total: float} @ (B,)
 } @ (A,)
 ```
@@ -104,7 +104,7 @@ inside the row.
 ## Outer Reference Inside Nested Struct Projection
 
 ```nql
-customer.{name, orders: orders.{owner: name}}
+customer->{name, orders: orders->{owner: name}}
 ```
 
 Assume `orders` is a nested table field:
@@ -157,7 +157,7 @@ a singleton. There is no implicit downcast.
 A filter compares fields from two independently scanned tables:
 
 ```nql
-left_table.{joined: right_table[l_id = r_id]}
+left_table->{joined: right_table[l_id = r_id]}
 ```
 
 Walk-through:
@@ -187,12 +187,11 @@ another makes the outer `l_id` exact-cardinality for the predicate.
 
 For aggregates, `count(students)` reduces `students @ (A,)` to
 `int @ ()`. Over a nested operand, the aggregate folds only the first
-axis past `K`: at top level, `count(courses.lectures)` takes
+axis past `K`: at top level, `count(courses->[lectures])` takes
 `{...} @ (A, B)` to `int @ ()`, the number of courses, each element
-being one course's lectures, while inside `courses.{n: count(lectures)}`
+being one course's lectures, while inside `courses->{n: count(lectures)}`
 the context is `(A,)` and the same operand reduces to `int @ (A,)`, the
-number of lectures of each course. To fold several axes, flatten them
-first:
-`degrees.{c: sum(flatten(years.modules.credits))}` concatenates
-`int @ (A, B, C)` into `int @ (A, F)` and folds it to one total per
+number of lectures of each course. A path of `->` steps joins the axes it
+goes through: in `degrees->{c: sum(years->modules->credits)}`,
+`years->modules->credits` is at `(A, F)`, and `sum` folds it to one total per
 degree, `int @ (A,)`.

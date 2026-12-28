@@ -69,7 +69,7 @@ list. Two operands that are both lists in each row are an error
 The most basic lift repeats a singleton inside a struct projection over a table:
 
 ```nql
-customer.{tag: 1}
+customer->{tag: 1}
 ```
 
 Types:
@@ -98,13 +98,13 @@ The same node also handles unrelated values embedded in row-shaped
 struct projection fields or struct literals:
 
 ```nql
-customers.{report: {totals: sales.total}}
+customers->{report: {totals: sales->total}}
 ```
 
 Here `sales` is `struct{...} @ (B,)` and the donor `customers` is
 `struct{...} @ (A,)`. The lift materializes the producer at
 `struct{...} @ (A, B)` by repeating the whole sales table once per
-customer row, and `.total` reads it:
+customer row, and `->total` reads it:
 
 ```text
 FieldAccess(LiftNode(producer=Scan(sales),
@@ -124,7 +124,7 @@ Evaluation walks producer and donor values together:
 - broadcast the producer across the donor's next axes, up to `depth`;
 - keep whatever producer suffix remains as the inner value.
 
-For `customers.{x: orders.{order_id, return_ids: returns.return_id}}`,
+For `customers->{x: orders->{order_id, return_ids: returns->return_id}}`,
 `returns` resolves in the customers input frame, whose context is
 `(A,)`: the producer has cardinality `(A, C)` and the donor has
 `(A, B)`, so `zip_depth` is 1. Evaluation zips the first axis. For each

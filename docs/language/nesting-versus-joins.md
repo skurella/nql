@@ -22,11 +22,11 @@ For each customer, sum the value of all order items and the total shipping cost 
 **This language:**
 
 ```
-customer.{
+customer->{
     name,
     order_count:    count(orders),
-    items_total:    sum(flatten(orders.items).(price * quantity)),
-    shipping_total: sum(flatten(orders.shipments.cost))
+    items_total:    sum(orders->items->(price * quantity)),
+    shipping_total: sum(orders->shipments->cost)
 }
 ```
 

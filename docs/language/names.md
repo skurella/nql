@@ -30,9 +30,9 @@ In the example below, each race has a nested table field named
 `results`:
 
 ```
-race.{
-    all_time_best: max(results.time),
-    results: results.{
+race->{
+    all_time_best: max(results->time),
+    results: results->{
         *,
         slower_than_best: time - all_time_best  -- resolves to the field written above
     }
@@ -54,12 +54,12 @@ A name denotes the whole value it resolves to, as it is for the
 current row of the construct that introduced it:
 
 - A catalog name is introduced outside every row: it is the whole
-  table in every row. `courses.{n: count(courses)}` gives 3 for each of
+  table in every row. `courses->{n: count(courses)}` gives 3 for each of
   three courses.
 - `it`, a binder's name and the fields of an element are introduced
   by the step or function's struct argument applied to that element, one
   row per element. Read from a nested step, they are the enclosing
-  element's: in `students.{name, x: results.{n: name}}`, `n` is the
+  element's: in `students->{name, x: results->{n: name}}`, `n` is the
   current student's name.
 - A pipe's `it` is introduced for the rows the pipe is evaluated for.
 - A field written earlier in a struct is introduced for the rows the
@@ -73,16 +73,16 @@ every expression has one value per row of `K`, which may be a list.
 ## A table inside a row
 
 A table named inside a projection over itself is the whole table:
-`customer.{all: customer}` gives every customer the list of all
+`customer->{all: customer}` gives every customer the list of all
 customers. A self-join needs nothing more:
-`customer.{a: age, same_age: customer[age = a]}` gives, for each
+`customer->{a: age, same_age: customer[age = a]}` gives, for each
 customer, the customers with the same age
 ([nesting versus joins](nesting-versus-joins.md) compares this with SQL).
 
 A filter can compare fields of two tables the same way:
 
 ```nql
-left_table.{joined: right_table[l_id = r_id]}
+left_table->{joined: right_table[l_id = r_id]}
 ```
 
 For each row of `left_table`, `joined` holds the rows of `right_table`

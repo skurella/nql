@@ -14,7 +14,7 @@ where this page says `struct{a: int} @ (A,)`.
 
 Every node in the [logical query plan](lqp.md) has an `NqlType`: a
 primitive, a struct or a list, and whether it may be null. List types
-nest as struct types do: `courses.lectures.week` is a list, per course,
+nest as struct types do: `courses->[lectures->week]` is a list, per course,
 of lists, per lecture, of ints. A type's *cardinality* is the axes of its
 outer list levels, read from the type, and what is under them is its
 *element*: `int @ (C, L)` has cardinality `(C, L)` and element `int`.
@@ -152,9 +152,9 @@ Effective types can become field types only after relativizing them
 against the struct being built.
 
 [Worked examples](worked-examples.md#flat-scan-and-struct-projection) traces
-`customer.{name, doubled: age * 2}` in full, and the
+`customer->{name, doubled: age * 2}` in full, and the
 [chained struct projection](worked-examples.md#chained-struct-projection)
-`customer.{x: age}.{y: x}` shows why a field's type excludes the
+`customer->{x: age}->{y: x}` shows why a field's type excludes the
 struct's list levels: the
 outer read of `x` composes `(A,) ++ ()`, giving `int @ (A,)`, not
 `int @ (A, A)`.
@@ -191,16 +191,16 @@ singleton will be the explicit slice `[0]`:
 
 ## Struct Projection Relativizes Fields
 
-A struct projection `e.{…}` gives one struct per immediate element of `e`:
+A struct projection `e->{…}` gives one struct per immediate element of `e`:
 its cardinality `C` is that of `e` up to its immediate elements
 ([operator cardinality](operator-cardinality.md)). Each field is
 visited in context `K = C`, so its effective type is `T @ (K ++ R)`, and
-its type is `T @ R`. For example, in `customers.{name, totals: sales.total}`,
+its type is `T @ R`. For example, in `customers->{name, totals: sales->total}`,
 `sales` is lifted to `(A, B)` with `zip_depth` 0, and each customer row
 stores `totals : int @ (B,)` — the full sales array. A struct literal
 in a row stores its fields the same way, so
-`customers.{report: {name: name, totals: sales.total}}` and
-`customers.{name, totals: sales.total}` produce the same shape for
+`customers->{report: {name: name, totals: sales->total}}` and
+`customers->{name, totals: sales->total}` produce the same shape for
 `name` and `totals`.
 
 The designs considered instead of nested list types are in

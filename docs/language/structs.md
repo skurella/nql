@@ -40,4 +40,4 @@ Of its own struct's fields, a field sees only those written before
 it. `{a: 1, b: a + 1}` is fine; `{b: a + 1, a: 1}` is an annotation
 error: `a` is not yet declared when `b` is checked. An earlier field
 is the nearest meaning of its name ([names](names.md#resolution)): in
-`students.{name: 1, x: name}`, `x` is `1`.
+`students->{name: 1, x: name}`, `x` is `1`.

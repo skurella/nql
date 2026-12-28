@@ -16,7 +16,7 @@ unchanged. That is simple at the surface, but it pushes row context into
 operator structure. For:
 
 ```nql
-customer.{doubled: age * 2}
+customer->{doubled: age * 2}
 ```
 
 `age * 2` would need to know it is inside a struct projection over a table in order to
