@@ -17,7 +17,7 @@ before(async () => {
 });
 
 test("a query that type-checks has types and no error", () => {
-  const check = checkQueryIn(pyodide, "customers.{id}");
+  const check = checkQueryIn(pyodide, "customers->{id}");
   assert.equal(check.error, null);
   assert.ok(check.spans && check.spans.length > 0);
   assert.equal(check.spans[0].type_tree.axes.length, 1);

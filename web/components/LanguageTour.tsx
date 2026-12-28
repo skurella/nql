@@ -16,29 +16,32 @@ const PROSE: Record<string, ReactNode> = {
   ),
   paths: (
     <p className="prose">
-      A table is a list of structs. <code>.name</code> reaches into every element. A path through
-      nested lists keeps the nesting: one list of statuses per customer, not one long list.
+      A table is a list of structs. <code>x.name</code> reads a field of one struct,
+      and <code>xs-&gt;name</code> a field of every element of a list. Each <code>-&gt;</code> gives one
+      list: a path through nested lists gives every customer&rsquo;s statuses in one long list.
+      Brackets keep one list per element, here one per customer.
     </p>
   ),
   inside: (
     <p className="prose">
-      <code>x.{"{"}&hellip;{"}"}</code> replaces each element of <code>x</code> with a struct
-      defined in the braces. The struct can access the element it replaces as well as fields of
+      <code>xs-&gt;{"{"}&hellip;{"}"}</code> replaces each element of the list <code>xs</code> with a
+      struct defined in the braces, and <code>x.{"{"}&hellip;{"}"}</code> replaces one struct. The
+      struct can access the element it replaces as well as fields of
       all structs it&rsquo;s nested in. Some field names can be inferred: a bare
       name <code>{"{"}status{"}"}</code> is short for <code>{"{"}status: status{"}"}</code>.
     </p>
   ),
   "value-projection": (
     <p className="prose">
-      <code>x.(&hellip;)</code> does the same with any expression instead of a struct.
+      <code>xs-&gt;(&hellip;)</code> and <code>x.(&hellip;)</code> do the same with any expression
+      instead of a struct.
     </p>
   ),
   filters: (
     <p className="prose">
       <code>x[condition]</code> keeps the elements for which the condition holds. <code>any</code>{" "}
-      and <code>all</code> reduce a list of booleans, here one per order. Like any step, a filter
-      applies to what the step on its left gives for each element: here, each order&rsquo;s
-      items. <code>any</code> of a list literal compared with a value tests membership.
+      and <code>all</code> reduce a list of booleans, here one per order. A filter
+      applies to everything on its left: here, the list of all items. <code>any</code> of a list literal compared with a value tests membership.
     </p>
   ),
   "outer-names": (
@@ -51,13 +54,12 @@ const PROSE: Record<string, ReactNode> = {
   ),
   aggregates: (
     <p className="prose">
-      Aggregating functions reduce the elements of a list to a single value. On a nested list
-      those elements are lists: <code>count</code> counts them, and other aggregates
-      need <code>flatten</code> first to reach the values inside. The resulting granularity
+      Aggregating functions reduce the elements of a list to a single value. A path
+      of <code>-&gt;</code> steps gives them one list, however many lists it goes through. The resulting granularity
       depends on where the function is invoked: a single
       value for the entire catalog when called at the top level, a value per customer
-      inside <code>customers.{"{"}&hellip;{"}"}</code>, and per order
-      inside <code>orders.{"{"}&hellip;{"}"}</code>. <code>single</code> gives the one element
+      inside <code>customers-&gt;{"{"}&hellip;{"}"}</code>, and per order
+      inside <code>orders-&gt;{"{"}&hellip;{"}"}</code>. <code>single</code> gives the one element
       of a list, and fails unless there is exactly one: a lookup by key gives the customer, not
       a list of one customer.
     </p>
@@ -80,8 +82,9 @@ const PROSE: Record<string, ReactNode> = {
   flatten: (
     <p className="prose">
       <code>flatten(x)</code> turns a nested list into one flat list, however deep the nesting.
-      To keep a field of an outer row, such as each customer&rsquo;s <code>country</code>, pick
-      it up in the inner rows before flattening.
+      A path of <code>-&gt;</code> steps is flat already. To keep a field of an outer row, such as
+      each customer&rsquo;s <code>country</code>, pick it up in a path written inside the
+      customer&rsquo;s step.
     </p>
   ),
   pipe: (
@@ -94,8 +97,8 @@ const PROSE: Record<string, ReactNode> = {
     <p className="prose">
       A type ending in <code>?</code> is optional: <code>phone</code> is <code>text?</code>, so a
       customer may have no phone. Operators other than <code>and</code> and <code>or</code> give no
-      value where an operand has none, and so does a step (<code>.f</code>, <code>.{"{"}&hellip;{"}"}</code>,{" "}
-      <code>.(&hellip;)</code> or a filter) on a value that has none, and an aggregate,{" "}
+      value where an operand has none, and so does a step (<code>f</code>, <code>{"{"}&hellip;{"}"}</code>{" "}
+      or <code>(&hellip;)</code>) or a filter on a value that has none, and an aggregate,{" "}
       <code>group</code> or <code>flatten</code> of a list that has none. <code>min</code>,{" "}
       <code>max</code> and <code>avg</code> of an empty list give no value. <code>x ?? y</code> takes{" "}
       <code>y</code> where <code>x</code> has no value, <code>has_value(x)</code> tests whether it

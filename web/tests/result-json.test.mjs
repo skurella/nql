@@ -30,12 +30,12 @@ const cases = [
     "{big: 9007199254740993, neg: -9007199254740993, first_bigint: 9007199254740992, last_number: 9007199254740991}",
     '{"big":9007199254740993,"neg":-9007199254740993,"first_bigint":9007199254740992,"last_number":9007199254740991}',
   ],
-  ["customers.{x: id * 9007199254740993}.x", "[9007199254740993,18014398509481986,27021597764222979]"],
+  ["customers->{x: id * 9007199254740993}->x", "[9007199254740993,18014398509481986,27021597764222979]"],
   [
-    "customers.orders.{big: 9007199254740993}",
+    "customers->[orders->{big: 9007199254740993}]",
     '[[{"big":9007199254740993},{"big":9007199254740993}],[{"big":9007199254740993}],[{"big":9007199254740993}]]',
   ],
-  ["group(customers, by: {k: 9007199254740993}).{k, n: count(value)}", '[{"k":9007199254740993,"n":3}]'],
+  ["group(customers, by: {k: 9007199254740993})->{k, n: count(value)}", '[{"k":9007199254740993,"n":3}]'],
 ];
 
 for (const [query, expected] of cases) {
@@ -52,7 +52,7 @@ test("ints from 2^53 up arrive as bigints, smaller ones as numbers", () => {
 });
 
 test("without bigints, resultJson matches JSON.stringify", () => {
-  const result = resultOf('customers.{name, id, score: id / 2, vip: id = 1, orders: orders.{id}}');
+  const result = resultOf('customers->{name, id, score: id / 2, vip: id = 1, orders: orders->{id}}');
   assert.equal(resultJson(result), JSON.stringify(result));
   assert.equal(resultJson(result, 2), JSON.stringify(result, null, 2));
 });

@@ -21,14 +21,14 @@ function shown(withCaret, kind, start, end = start) {
 test("a parse error at the caret is not marked", () => {
   assert.equal(shown("{x: 1|", "parse", 5), false);
   // Before an auto-inserted closing bracket.
-  assert.equal(shown("customers.{n: |}", "parse", 14, 15), false);
-  assert.equal(shown("customers.{name, email: |, id}", "parse", 24, 25), false);
+  assert.equal(shown("customers->{n: |}", "parse", 15, 16), false);
+  assert.equal(shown("customers->{name, email: |, id}", "parse", 25, 26), false);
   // Only whitespace between, on either side.
   assert.equal(shown("{x: |\n}", "parse", 5, 6), false);
   assert.equal(shown("{x: \n|", "parse", 3), false);
   // Comments count as whitespace: typing one after unfinished code, or
   // into an empty editor.
-  assert.equal(shown("customers.{name,\n  -- todo|", "parse", 16), false);
+  assert.equal(shown("customers->{name,\n  -- todo|", "parse", 17), false);
   assert.equal(shown("-- |", "parse", 0), false);
   // Spans count code points: "😀" is one.
   assert.equal(shown('{e: "😀", x: |}', "parse", 12, 13), false);
@@ -41,7 +41,7 @@ test("a parse error away from the caret is marked", () => {
   assert.ok(shown("|{x: 1", "parse", 5));
   assert.ok(shown("{x: 1 -- note\n2|", "parse", 14, 15));
   // A missing comma: the token after the caret is not a closing bracket.
-  assert.ok(shown("customers.{name| email}", "parse", 16, 21));
+  assert.ok(shown("customers->{name| email}", "parse", 17, 22));
 });
 
 test("an annotation error is marked, even at the caret", () => {

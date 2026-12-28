@@ -69,13 +69,13 @@ const GRID_CASES = [
   ["1 + 2"],
   ['{answer: 6 * 7, name: "x", ok: true, price: 79.0}'],
   ["{big: 9007199254740993}"],
-  ["customers.{name, email}"],
-  ['customers[country = "XX"].name'],
-  ["customers.{name, orders.{created, items.{name, quantity}}}"],
-  ["customers.{name, orders}", "orders folded", view({ folded: ["orders"] })],
-  ["customers.{name, orders}", "orders hidden", view({ hidden: ["orders"] })],
-  ["customers.{name, orders}", "name pinned", view({ pinned: ["name"] })],
-  ["flatten(customers.orders.items).{name, price}"],
+  ["customers->{name, email}"],
+  ['customers[country = "XX"]->name'],
+  ["customers->{name, orders->{created, items->{name, quantity}}}"],
+  ["customers->{name, orders}", "orders folded", view({ folded: ["orders"] })],
+  ["customers->{name, orders}", "orders hidden", view({ hidden: ["orders"] })],
+  ["customers->{name, orders}", "name pinned", view({ pinned: ["name"] })],
+  ["customers->orders->items->{name, price}"],
 ];
 
 for (const [query, viewName, gridView] of GRID_CASES) {
@@ -93,8 +93,8 @@ const MENU_VIEWS = [
 ];
 
 for (const [viewName, menuView] of MENU_VIEWS) {
-  snapshots.test(`columns menu: customers.{name, orders} (${viewName})`, (t) => {
-    const { type } = nql.describe("customers.{name, orders}");
+  snapshots.test(`columns menu: customers->{name, orders} (${viewName})`, (t) => {
+    const { type } = nql.describe("customers->{name, orders}");
     snapshot(t, render.renderMenu({ type, view: menuView }));
   });
 }

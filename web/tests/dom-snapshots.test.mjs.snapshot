@@ -1,4 +1,4 @@
-exports[`columns menu: customers.{name, orders} (default) 1`] = `
+exports[`columns menu: customers->{name, orders} (default) 1`] = `
 <div class="rgMenu" id="menu">
   <ul class="rgMenuTree" aria-label="Columns">
     <li>
@@ -167,7 +167,7 @@ exports[`columns menu: customers.{name, orders} (default) 1`] = `
 </div>
 `;
 
-exports[`columns menu: customers.{name, orders} (name pinned) 1`] = `
+exports[`columns menu: customers->{name, orders} (name pinned) 1`] = `
 <div class="rgMenu" id="menu">
   <ul class="rgMenuTree" aria-label="Columns">
     <li>
@@ -336,7 +336,7 @@ exports[`columns menu: customers.{name, orders} (name pinned) 1`] = `
 </div>
 `;
 
-exports[`columns menu: customers.{name, orders} (orders folded) 1`] = `
+exports[`columns menu: customers->{name, orders} (orders folded) 1`] = `
 <div class="rgMenu" id="menu">
   <ul class="rgMenuTree" aria-label="Columns">
     <li>
@@ -505,7 +505,7 @@ exports[`columns menu: customers.{name, orders} (orders folded) 1`] = `
 </div>
 `;
 
-exports[`columns menu: customers.{name, orders} (orders hidden) 1`] = `
+exports[`columns menu: customers->{name, orders} (orders hidden) 1`] = `
 <div class="rgMenu" id="menu">
   <ul class="rgMenuTree" aria-label="Columns">
     <li>
@@ -681,7 +681,52 @@ exports[`grid: 1 + 2 1`] = `
 </div>
 `;
 
-exports[`grid: customers.{name, email} 1`] = `
+exports[`grid: customers->orders->items->{name, price} 1`] = `
+<div class="rtRoot">
+  <div class="rgGrid" style="grid-template-columns:repeat(2, max-content);--rg-head-rows:1;grid-template-rows:repeat(1, var(--rg-head))">
+    <div class="rgHead rgSticky" style="grid-column:1 / span 1;grid-row:1 / span 1;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">name</div>
+    <div class="rgHead rgSticky" style="grid-column:2 / span 1;grid-row:1 / span 1;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">price</div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:2 / span 1">
+      <span class="rtText">Headphones</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:2 / span 1">
+      <span class="rtNum">79.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:3 / span 1">
+      <span class="rtText">Cable</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:3 / span 1">
+      <span class="rtNum">9.5</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:4 / span 1">
+      <span class="rtText">Keyboard</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:4 / span 1">
+      <span class="rtNum">129.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:5 / span 1">
+      <span class="rtText">Monitor</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:5 / span 1">
+      <span class="rtNum">349.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:6 / span 1">
+      <span class="rtText">Stand</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:6 / span 1">
+      <span class="rtNum">49.0</span>
+    </div>
+    <div class="rgCell" style="grid-column:1 / span 1;grid-row:7 / span 1">
+      <span class="rtText">Headphones</span>
+    </div>
+    <div class="rgCell" style="grid-column:2 / span 1;grid-row:7 / span 1">
+      <span class="rtNum">79.0</span>
+    </div>
+  </div>
+</div>
+`;
+
+exports[`grid: customers->{name, email} 1`] = `
 <div class="rtRoot">
   <div class="rgGrid" style="grid-template-columns:repeat(2, max-content);--rg-head-rows:1;grid-template-rows:repeat(1, var(--rg-head))">
     <div class="rgHead rgSticky" style="grid-column:1 / span 1;grid-row:1 / span 1;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">name</div>
@@ -708,7 +753,7 @@ exports[`grid: customers.{name, email} 1`] = `
 </div>
 `;
 
-exports[`grid: customers.{name, orders.{created, items.{name, quantity}}} 1`] = `
+exports[`grid: customers->{name, orders->{created, items->{name, quantity}}} 1`] = `
 <div class="rtRoot">
   <div class="rgGrid" style="grid-template-columns:repeat(4, max-content);--rg-head-rows:3;grid-template-rows:repeat(3, var(--rg-head))">
     <div class="rgHead rgSticky" style="grid-column:1 / span 1;grid-row:1 / span 3;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">name</div>
@@ -796,7 +841,7 @@ exports[`grid: customers.{name, orders.{created, items.{name, quantity}}} 1`] = 
 </div>
 `;
 
-exports[`grid: customers.{name, orders} (name pinned) 1`] = `
+exports[`grid: customers->{name, orders} (name pinned) 1`] = `
 <div class="rtRoot">
   <div class="rgGrid" style="grid-template-columns:repeat(9, max-content);--rg-head-rows:3;grid-template-rows:repeat(3, var(--rg-head))">
     <div class="rgHead rgSticky rgPinned" data-pin-col="0" style="grid-column:1 / span 1;grid-row:1 / span 3;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px));left:calc(var(--rg-pin-0) - var(--pg-body-pad-x, 0px));box-shadow:var(--rg-edge-0, none)">name</div>
@@ -986,7 +1031,7 @@ exports[`grid: customers.{name, orders} (name pinned) 1`] = `
 </div>
 `;
 
-exports[`grid: customers.{name, orders} (orders folded) 1`] = `
+exports[`grid: customers->{name, orders} (orders folded) 1`] = `
 <div class="rtRoot">
   <div class="rgGrid" style="grid-template-columns:repeat(2, max-content);--rg-head-rows:1;grid-template-rows:repeat(1, var(--rg-head))">
     <div class="rgHead rgSticky" style="grid-column:1 / span 1;grid-row:1 / span 1;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">name</div>
@@ -1018,7 +1063,7 @@ exports[`grid: customers.{name, orders} (orders folded) 1`] = `
 </div>
 `;
 
-exports[`grid: customers.{name, orders} (orders hidden) 1`] = `
+exports[`grid: customers->{name, orders} (orders hidden) 1`] = `
 <div class="rtRoot">
   <div class="rgGrid" style="grid-template-columns:repeat(1, max-content);--rg-head-rows:1;grid-template-rows:repeat(1, var(--rg-head))">
     <div class="rgHead rgSticky" style="grid-column:1 / span 1;grid-row:1 / span 1;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">name</div>
@@ -1035,56 +1080,11 @@ exports[`grid: customers.{name, orders} (orders hidden) 1`] = `
 </div>
 `;
 
-exports[`grid: customers[country = \"XX\"].name 1`] = `
+exports[`grid: customers[country = \"XX\"]->name 1`] = `
 <div class="rtRoot">
   <div class="rgGrid" style="grid-template-columns:repeat(1, max-content);--rg-head-rows:0">
     <div class="rgCell" style="grid-column:1 / span 1;grid-row:1 / span 1">
       <span class="rtMuted">empty</span>
-    </div>
-  </div>
-</div>
-`;
-
-exports[`grid: flatten(customers.orders.items).{name, price} 1`] = `
-<div class="rtRoot">
-  <div class="rgGrid" style="grid-template-columns:repeat(2, max-content);--rg-head-rows:1;grid-template-rows:repeat(1, var(--rg-head))">
-    <div class="rgHead rgSticky" style="grid-column:1 / span 1;grid-row:1 / span 1;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">name</div>
-    <div class="rgHead rgSticky" style="grid-column:2 / span 1;grid-row:1 / span 1;top:calc(var(--rg-head) * 0 - var(--pg-body-pad-top, 0px))">price</div>
-    <div class="rgCell" style="grid-column:1 / span 1;grid-row:2 / span 1">
-      <span class="rtText">Headphones</span>
-    </div>
-    <div class="rgCell" style="grid-column:2 / span 1;grid-row:2 / span 1">
-      <span class="rtNum">79.0</span>
-    </div>
-    <div class="rgCell" style="grid-column:1 / span 1;grid-row:3 / span 1">
-      <span class="rtText">Cable</span>
-    </div>
-    <div class="rgCell" style="grid-column:2 / span 1;grid-row:3 / span 1">
-      <span class="rtNum">9.5</span>
-    </div>
-    <div class="rgCell" style="grid-column:1 / span 1;grid-row:4 / span 1">
-      <span class="rtText">Keyboard</span>
-    </div>
-    <div class="rgCell" style="grid-column:2 / span 1;grid-row:4 / span 1">
-      <span class="rtNum">129.0</span>
-    </div>
-    <div class="rgCell" style="grid-column:1 / span 1;grid-row:5 / span 1">
-      <span class="rtText">Monitor</span>
-    </div>
-    <div class="rgCell" style="grid-column:2 / span 1;grid-row:5 / span 1">
-      <span class="rtNum">349.0</span>
-    </div>
-    <div class="rgCell" style="grid-column:1 / span 1;grid-row:6 / span 1">
-      <span class="rtText">Stand</span>
-    </div>
-    <div class="rgCell" style="grid-column:2 / span 1;grid-row:6 / span 1">
-      <span class="rtNum">49.0</span>
-    </div>
-    <div class="rgCell" style="grid-column:1 / span 1;grid-row:7 / span 1">
-      <span class="rtText">Headphones</span>
-    </div>
-    <div class="rgCell" style="grid-column:2 / span 1;grid-row:7 / span 1">
-      <span class="rtNum">79.0</span>
     </div>
   </div>
 </div>
