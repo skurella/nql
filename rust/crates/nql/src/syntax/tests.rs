@@ -69,6 +69,10 @@ fn text_escapes() {
         text("\"a\0b\"").unwrap_err(),
         "invalid character in text literal"
     );
+    assert_eq!(
+        text("\"\\\0\"").unwrap_err(),
+        "invalid character in text literal"
+    );
     for bad in [
         r#""\x4""#,
         r#""\xg1""#,

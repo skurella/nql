@@ -429,6 +429,8 @@ pub fn decode_text(raw: &str) -> Result<String, &'static str> {
         };
         match escape {
             '\r' => {}
+            // Python cannot evaluate a source with a NUL, escaped or not.
+            '\0' => return Err("invalid character in text literal"),
             '\\' => out.push('\\'),
             '\'' => out.push('\''),
             '"' => out.push('"'),
