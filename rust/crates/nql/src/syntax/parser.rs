@@ -338,7 +338,14 @@ impl Ctx {
                 Self::span_from(&mut dot.body, start);
             }
             Expression::Bracket(bracket) => Self::span_from(&mut bracket.operand, start),
-            _ => {}
+            // The steps, and the placeholder of a node that was too deep.
+            Expression::FieldAccess(_)
+            | Expression::StructProjection(_)
+            | Expression::ValueProjection(_) => {}
+            Expression::Literal(l) if l.form == LiteralForm::Int && l.value == Scalar::Int(0) => {}
+            other => {
+                unreachable!("a dot's body is made of steps, brackets and dots, not {other:?}")
+            }
         }
     }
 

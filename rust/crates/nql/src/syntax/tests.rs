@@ -1,7 +1,7 @@
 //! Tests of the parser: spans, literals, escapes, keywords, errors and the
 //! depth limit.
 
-use crate::syntax::ast::{Expression, MAX_DEPTH};
+use crate::syntax::ast::{Expression, Field, MAX_DEPTH};
 use crate::syntax::ast_format::format_ast;
 use crate::syntax::error_format::format_error;
 use crate::syntax::parser::{decode_text, parse};
@@ -415,6 +415,80 @@ fn a_value_projection_has_its_own_suffix_span() {
     // The span moves to the outer dot's start; the suffix span stays.
     assert_eq!(projection.span, Span::new(0, 5));
     assert_eq!(projection.suffix_span, Span::new(1, 5));
+}
+
+/// The start and end of a node's span, then of its suffix span.
+type SpanAndSuffix = ((usize, usize), (usize, usize));
+
+/// The spans of each bracket and projection under `node`.
+fn suffix_spans(node: &Expression, found: &mut Vec<SpanAndSuffix>) {
+    let pair = |span: Span, suffix: Span| ((span.start, span.end), (suffix.start, suffix.end));
+    match node {
+        Expression::NameRef(_) | Expression::Literal(_) | Expression::FieldAccess(_) => {}
+        Expression::Dot(dot) => {
+            suffix_spans(&dot.source, found);
+            suffix_spans(&dot.body, found);
+        }
+        Expression::Bracket(bracket) => {
+            found.push(pair(bracket.span, bracket.suffix_span));
+            suffix_spans(&bracket.operand, found);
+            suffix_spans(&bracket.expr, found);
+        }
+        Expression::StructProjection(projection) => {
+            found.push(pair(projection.span, projection.suffix_span));
+            for field in &projection.struct_.fields {
+                if let Field::Named(named) = field {
+                    suffix_spans(&named.expr, found);
+                }
+            }
+        }
+        Expression::ValueProjection(projection) => {
+            found.push(pair(projection.span, projection.suffix_span));
+            suffix_spans(&projection.expr, found);
+        }
+        other => panic!("no case uses {other:?}"),
+    }
+}
+
+/// The expected spans are those `python/nql/planner/parser.py` gives, which
+/// the AST's text does not show.
+#[test]
+fn suffix_spans_of_brackets_and_projections_are_pythons() {
+    type Spans = &'static [SpanAndSuffix];
+    let cases: [(&str, Spans); 10] = [
+        ("xs[a]", &[((0, 5), (2, 5))]),
+        ("xs [ x => a ]", &[((0, 13), (3, 13))]),
+        ("x.a[b].c", &[((0, 6), (3, 6))]),
+        ("x.{a}", &[((0, 5), (1, 5))]),
+        ("y.x.{a}.b", &[((0, 7), (3, 7))]),
+        ("x.( a )", &[((0, 7), (1, 7))]),
+        ("x.(v => v).b", &[((0, 10), (1, 10))]),
+        (
+            "xs[0].{a}[1].(b)",
+            &[
+                ((0, 5), (2, 5)),
+                ((0, 9), (5, 9)),
+                ((0, 12), (9, 12)),
+                ((0, 16), (12, 16)),
+            ],
+        ),
+        (
+            "(x).{a: ys[1]}.c",
+            &[((0, 14), (3, 14)), ((8, 13), (10, 13))],
+        ),
+        (
+            "x.a.{b: c.(d)}[e]",
+            &[((0, 14), (3, 14)), ((0, 17), (14, 17)), ((8, 13), (9, 13))],
+        ),
+    ];
+
+    for (source, expected) in cases {
+        let mut found = Vec::new();
+        suffix_spans(&parse(source).expect(source), &mut found);
+        found.sort();
+
+        assert_eq!(found, expected, "{source}");
+    }
 }
 
 #[test]
