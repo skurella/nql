@@ -347,3 +347,8 @@ field inside a struct is asked then.
   rebase. Language pages never refer to docs/directions/ (check the pages
   the rebuilt commits edit). Update playground snapshots with a recent
   Node 22 (22.24 works; 22.12 fails 45 snapshot tests).
+- #210 (1cdcce2f) landed: `xs->step` applies a step per element and gives
+  one list, joining one level. Add a corpus case and a sort.md example of
+  `sort` over `customers->orders` (no `flatten`). Builder's
+  `_struct_projection`, `_value_projection`, `_projection` take `scope` and
+  `context` without `input_lqp`; `Context.present_input` gives the input.
