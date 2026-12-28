@@ -39,7 +39,7 @@ enum Step {
     NotBuilt,
 }
 
-/// A stage, with the header of the section that reports its panic.
+/// A stage, with a header of its stage, for the section of its panic.
 type Run = (Header, fn(&mut Describing) -> Step);
 
 const STAGES: [Run; 3] = [
@@ -49,7 +49,7 @@ const STAGES: [Run; 3] = [
 ];
 
 /// What the built stages make of `query` on the catalog named `catalog`. A
-/// stage that panics gives a section saying so, which differs from Python's.
+/// stage that panics gives a `panic` section saying so.
 pub fn describe(query: &str, catalog: &str) -> Description {
     run_stages(query, catalog, &STAGES)
 }
@@ -71,6 +71,7 @@ fn run_stages(query: &str, catalog: &str, stages: &[Run]) -> Description {
             Ok(Step::NotBuilt) => break,
             Err(payload) => {
                 let text = format!("panicked: {}", panic_message(payload.as_ref()));
+                let header = Header::Panic(header.stage());
                 sections.push(Section { header, text });
                 break;
             }
@@ -140,6 +141,7 @@ mod tests {
         });
 
         let section = description.section_of(Stage::Plan).unwrap();
+        assert_eq!(section.header.name(), "panic");
         assert_eq!(section.text, "panicked: no stage");
         assert!(description.section_of(Stage::Ast).is_some());
     }

@@ -1,6 +1,6 @@
 //! Compares Rust's descriptions with Python's.
 
-use crate::description::{Description, Stage};
+use crate::description::{Description, Header, Stage};
 use crate::python::FamilyDescriptions;
 use crate::unmatched::Unmatched;
 
@@ -16,18 +16,27 @@ pub fn differing_stages(python: &Description, rust: &Description, built: &[Stage
 
 /// The queries and stages where `describe(query, catalog)` differs from
 /// Python's description, for the stages of `built`. Panics if a description of
-/// Rust's is of another query or has a section of a stage not in `built`.
+/// Rust's is of another query or has a section of a stage not in `built`, and,
+/// naming the queries, if Rust panicked on any: a panic is never listed as a
+/// difference.
 pub fn compare_families(
     families: &[FamilyDescriptions],
     built: &[Stage],
     describe: impl Fn(&str, &str) -> Description,
 ) -> Unmatched {
     let mut unmatched = Unmatched::new();
+    let mut panicked = Vec::new();
     for family in families {
         for python in &family.descriptions {
             let query = python.query();
             let rust = describe(query, &family.catalog);
             check_rust_description(&rust, query, built);
+            // Collected, so that one run names every query that panics.
+            for section in rust.sections() {
+                if let Header::Panic(stage) = section.header {
+                    panicked.push(format!("{}: {query:?} ({})", family.name, stage.name()));
+                }
+            }
             let stages = differing_stages(python, &rust, built);
             if stages.is_empty() {
                 continue;
@@ -39,6 +48,12 @@ pub fn compare_families(
                 .insert(query.to_string(), names.join(" "));
         }
     }
+    assert!(
+        panicked.is_empty(),
+        "Rust panicked on {} queries:\n  {}",
+        panicked.len(),
+        panicked.join("\n  ")
+    );
     unmatched
 }
 
@@ -60,6 +75,7 @@ fn check_rust_description(rust: &Description, query: &str, built: &[Stage]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::description::Section;
 
     fn description(text: &str) -> Description {
         Description::parse(text, "test_x.ambr", 1)
@@ -106,6 +122,26 @@ mod tests {
         let rust = description("query: a");
 
         assert_eq!(differing_stages(&python, &rust, &[Stage::Ast]), []);
+    }
+
+    #[test]
+    #[should_panic(
+        expected = "Rust panicked on 2 queries:\n  values: \"a\" (ast)\n  values: \"b\""
+    )]
+    fn a_query_that_panics_fails_the_comparison_and_is_named() {
+        let families = [FamilyDescriptions {
+            name: "values".to_string(),
+            catalog: "university".to_string(),
+            descriptions: vec![description("query: a"), description("query: b")],
+        }];
+
+        compare_families(&families, &[Stage::Ast], |query, _| {
+            let section = Section {
+                header: Header::Panic(Stage::Ast),
+                text: "panicked: no".to_string(),
+            };
+            Description::new(query.to_string(), vec![section], "a test")
+        });
     }
 
     #[test]

@@ -38,6 +38,9 @@ pub enum Header {
     Unsupported,
     Result,
     ExecutionError,
+    /// Rust panicked in this stage. Python writes no such section, so
+    /// `ALL` leaves it out.
+    Panic(Stage),
 }
 
 impl Header {
@@ -63,6 +66,7 @@ impl Header {
             Header::Unsupported => "unsupported",
             Header::Result => "result",
             Header::ExecutionError => "execution error",
+            Header::Panic(_) => "panic",
         }
     }
 
@@ -75,6 +79,7 @@ impl Header {
             // a type, so it is compared as the plan.
             Header::Plan | Header::AnnotationError | Header::Unsupported => Stage::Plan,
             Header::Result | Header::ExecutionError => Stage::Result,
+            Header::Panic(stage) => stage,
         }
     }
 }
