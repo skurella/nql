@@ -47,8 +47,8 @@ sections after this one describe the first spike.
   `check_signatures(owner, signatures, minimum, maximum)`,
   `choose_signature` among those with as many parameters as arguments.
   - `ScalarOp { name, signatures: Vec<Signature<ScalarKernel>>, takes_null_and_error_elements }`,
-    `ScalarKernel = fn(&[Value]) -> Result<Value, String>`: one element per
-    operand, never a list. A node holds `ScalarSignature { op: Arc<ScalarOp>, index }`.
+    `ScalarKernel = fn(&[&Value]) -> Result<Value, String>`: one element per
+    operand, never a list, borrowed so that no row is cloned. A node holds `ScalarSignature { op: Arc<ScalarOp>, index }`.
   - `trait Aggregate` and `AggregateSignature` as before.
   - `trait Function { name(); signatures_parameters() -> Vec<ParameterList>; build(&self, &mut dyn Call) -> Result<NodeId, NqlError>; as_scalar(&self) -> Option<&Arc<ScalarOp>> }`
     (`as_scalar` is Python's `case ScalarFunction()` in `Builder._operator`).
@@ -65,12 +65,42 @@ sections after this one describe the first spike.
 - **Spans of nodes.** `_CallSpanVisitor` and `_argument_inputs` are gone:
   a function gives each node it builds its span (`set_span`), and its
   result gets the call's.
-- **Comparing with Python.** The harness compares text exactly. Departures
-  are rules in `nql-conformance/src/departures.rs`, applied to Python's
-  description before comparing, each matching on both sides' outcomes
-  (`AGENTS.md`); `unmatched.json` then lists only what no rule explains.
+- **Comparing with Python.** The harness compares text exactly. One rule,
+  in `nql-conformance/src/departures.rs`, rewrites Python's description
+  before comparing: `repr` of a literal and of a scan's key (a type
+  literal, `literal int?`, is written alike by both and passes
+  unchanged). Departures on a few queries, such as an int literal beyond
+  64 bits, stay listed in `unmatched.json`, which is reviewed.
+  `describe` has one file per stage (`describe/{ast,plan,result}.rs`) and
+  runs each query on a 64 MB thread, turning a panic into a section that
+  differs. The coordinator sets `BUILT` and regenerates `unmatched.json`.
 - Repo gates: edition 2024, `clippy -D warnings` with every feature, with
   none and with each alone, `cargo doc -D warnings`, `--locked`.
+
+- **Grammar.** Lark resolves `cast_target "?"` as a shift; `lalrpop`
+  rejects the conflict, so the rules are split by whether an expression
+  ends in a cast target (same trees as Lark, checked on probes):
+
+  ```text
+  Postfix     = PostfixOpen | CastExpr
+  PostfixOpen = Base Body | BaseOpen
+  Base        = BaseOpen | CastExpr
+  BaseOpen    = Postfix "!" | PostfixOpen "?" | Base "[" [Binder] Expr "]" | Atom
+  CastExpr    = Postfix "::" CastTarget | Postfix "::?" CastTarget
+  CastTarget  = Atom | CastTarget "?"
+  ```
+- **Keyword rule** (decision 3), with the new tokens: a keyword is a name
+  before `:` but not before `::` or `::?`; `not` is a name also after `::`
+  and `::?`; `?` can end an expression. `f(a: 1, b::c)` is an error on
+  both sides with another token (Python `':'`, Rust `'::'`).
+- **Homes.** `KEYWORD_OPERATORS` in `syntax/ast.rs`; `call_parameters`
+  replaces `bind_arguments`; a cast gives `casts are not implemented yet`
+  without visiting its children; a scalar function builds its untyped
+  parameter lists once; `ElementKind` values are made owned before a
+  `Call` method that needs `&mut`.
+- **Tests outside `types/`** cannot use its private `test_support`; the
+  plan's own is `plan/test_support.rs`, `pub(crate)`, which `exec` and the
+  others use. A feature's tests that need `stdlib` are gated on it.
 
 ### Chunks
 
@@ -93,7 +123,18 @@ R1 beside R2; R3; R4 beside R5; R6; R7.
 
 ### What #208 made harder, or should change
 
-Filled in as the chunks find it.
+1. `types::test_support` is private to `types`, so every other module's
+   tests need their own copy; `pub(crate)` would share it.
+2. `TypeValue` and `TypeValueKind` do not derive `Hash`, and types are
+   group keys (`group(.., by: {t})` with `t` a type).
+3. `Value` is 32 bytes because `TypeValue` is inline in `Scalar`; behind an
+   `Arc` or `Box` it is 24, for every int in every list.
+4. `conforms` checks a struct's field count, where Python also checks the
+   names in order; a reader that builds positional structs must check names.
+5. `error_among(&[Value])` fits a list's elements, not a row's operands,
+   which live in different lists.
+6. `Kind::Struct` owns its fields and their `String` names, so cloning a
+   type is deep; it happens per node, not per row.
 
 ## Architecture
 
