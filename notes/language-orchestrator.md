@@ -14,6 +14,9 @@ Kept on the `orchestrator-notes` branch so a container reset doesn't lose them. 
 
 - flat paths (session_01K7W2LbFEBXWUjPdJbu65sH): draft PR #207, branch flat-paths.
 - Operators between two lists: held by alignments (branches lift-regroup-mints-alignment, share-repeated-lifts, pointwise-between-lists; plan on elementwise-lists-plan). Waits for the owner on the PR split. flat paths reports (2026-12-28) that the owner wants it next, for `sum(price * quantity)` in group's `into:`. Proposed order: lift fix now, operators after #207.
+  - When #207 merges, tell alignments: `customers->orders->x + customers->orders->y` has two alignments, because each path mints its own joined list; pairing them needs equal nodes to be shared. `price * quantity` in `into:` is not affected.
+  - When #207 merges, tell semi-structured: `.` on a list is an error, while the type catalog and casts direction page has `d.items.v` reading through JSON arrays.
+  - #209 (FlattenNode joins a given number of axes), split off #207, merged as a06247b. flat paths keeps working; don't archive it.
 
 ## Under discussion with the owner
 - Nested lists (2026-12-27): owner leans to keeping them, because valid JSON has them ("we should probably keep support for them"). Expects list gotchas to trip new users, agents included.
