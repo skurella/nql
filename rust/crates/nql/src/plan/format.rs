@@ -7,6 +7,7 @@ use crate::plan::node::{NodeId, NodeKind, Plan};
 use crate::plan::slots::post_order;
 use crate::syntax::literal_text::format_literal;
 use crate::types::type_text::TypeFormatter;
+use crate::types::value::Scalar;
 
 /// The plan below `root` as SSA-style text: one node per line, in
 /// [`post_order`], shared nodes written once and referred to by `%N`
@@ -40,7 +41,10 @@ fn format_expression(
     };
     match plan.kind(id) {
         NodeKind::Literal { value } => format!("literal {}", format_literal(value)),
-        NodeKind::Scan { key } => format!("scan \"{key}\""),
+        NodeKind::Scan { key } => {
+            let key = Scalar::Text(key.as_str().into());
+            format!("scan {}", format_literal(&key))
+        }
         NodeKind::Struct { fields } => {
             let written: Vec<String> = fields
                 .iter()
@@ -119,7 +123,7 @@ mod tests {
     use crate::types::alignment::{Alignment, Minted, Origin};
     use crate::types::cardinality::Axis;
     use crate::types::nql_type::{Kind, NqlType, PrimitiveType};
-    use crate::types::value::{Scalar, TypeValue, TypeValueKind};
+    use crate::types::value::{TypeValue, TypeValueKind};
 
     fn minted(minted: Minted) -> Axis {
         Axis {

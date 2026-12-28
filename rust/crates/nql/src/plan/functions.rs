@@ -176,6 +176,14 @@ pub fn check_signatures<K>(
     }
 }
 
+/// The number of `parameters` a call passes by position.
+pub fn positional_parameter_count<T>(parameters: &[Parameter<T>]) -> usize {
+    let positional = parameters.iter();
+    positional
+        .filter(|parameter| parameter.passed_by == PassedBy::Position)
+        .count()
+}
+
 /// A list function's parameters have unique names, those passed by position
 /// come before those passed by name and have no default, and each passed by
 /// name has one, which a call that leaves it out takes.
@@ -594,97 +602,107 @@ impl Function for ScalarFunction {
         for name in call.parameter_names() {
             arguments.push(call.argument(name)?);
         }
-
-        // The signature for the arguments' element types.
-        let types = if arguments.len() == 1 {
-            "this type"
-        } else {
-            "these types"
-        };
-        let what = format!("function '{}'", self.op.name);
-        let kinds: Vec<ElementKind<'_>> = arguments
-            .iter()
-            .map(|argument| call.plan().output_type(argument.node).element_kind())
-            .collect();
-        let choice = match choose_signature(&self.op.signatures, &kinds, call.type_catalog()) {
-            Ok(choice) => choice,
-            Err(NoSignature::NoneFits) => {
-                let message = format!("{what} not supported for {types}");
-                return Err(annotation_error(message, call.span()));
-            }
-            Err(NoSignature::Tie) => {
-                let message = format!(
-                    "{what} is ambiguous for {types}: \
-                     several signatures need the same number of conversions"
-                );
-                return Err(annotation_error(message, call.span()));
-            }
-        };
-
-        // Each argument the signature converts is cast first, so one that is
-        // lifted below is converted once per row of the context.
-        let converted: Vec<NodeId> = arguments
-            .iter()
-            .zip(&choice.conversions)
-            .map(|(argument, conversion)| match conversion {
-                Some(conversion) => call.cast(argument.node, conversion, argument.span),
-                None => argument.node,
-            })
-            .collect();
-
-        // Every argument starts with the context K; those longer than K are
-        // lists.
-        let context = call.context();
-        for &argument in &converted {
-            let cardinality = call.plan().output_type(argument).cardinality();
-            assert!(
-                cardinality.starts_with(&context),
-                "an argument at {cardinality:?} does not start with the context {context:?}"
-            );
-        }
-        let depth_of = |id: &NodeId| call.plan().output_type(*id).depth();
-        let list_arguments: Vec<NodeId> = converted
-            .iter()
-            .copied()
-            .filter(|id| depth_of(id) > context.len())
-            .collect();
-
-        // The other arguments are one value per row of K: pair each with the
-        // rows of the list argument. With no list argument nothing is lifted.
-        let (lifted, cardinality) = match list_arguments[..] {
-            [] => (converted, context),
-            [donor] => {
-                let lifted = converted
-                    .into_iter()
-                    .zip(&arguments)
-                    .map(|(argument, original)| call.lift(argument, donor, original.span))
-                    .collect();
-                (lifted, call.plan().output_type(donor).cardinality())
-            }
-            // Which elements of two lists pair is not decided by their
-            // cardinalities.
-            _ => {
-                let message = format!(
-                    "{what} cannot be applied between two lists; \
-                     write it inside a value projection, e.g. items.(count * price)"
-                );
-                return Err(annotation_error(message, call.span()));
-            }
-        };
-
-        // A null argument gives null. The lifted arguments share their axes, so
-        // only the element can differ.
-        let element_optional = |id: &NodeId| call.plan().output_type(*id).element().optional;
-        let element = NqlType {
-            kind: Kind::Primitive(self.op.signatures[choice.index].result.clone()),
-            optional: lifted.iter().any(element_optional),
-        };
-        let kind = NodeKind::Function {
-            signature: ScalarSignature::new(self.op.clone(), choice.index),
-            arguments: lifted,
-        };
-        Ok(call.add(kind, element.wrap(&cardinality)))
+        // Typed in another frame: a query nests operators as deep as the
+        // parser allows, and each level holds this one.
+        apply_scalar(&self.op, call, arguments)
     }
+}
+
+/// The node of the scalar function `op` applied to `arguments`.
+fn apply_scalar(
+    op: &Arc<ScalarOp>,
+    call: &mut dyn Call,
+    arguments: Vec<Argument>,
+) -> Result<NodeId, NqlError> {
+    // The signature for the arguments' element types.
+    let types = if arguments.len() == 1 {
+        "this type"
+    } else {
+        "these types"
+    };
+    let what = format!("function '{}'", op.name);
+    let kinds: Vec<ElementKind<'_>> = arguments
+        .iter()
+        .map(|argument| call.plan().output_type(argument.node).element_kind())
+        .collect();
+    let choice = match choose_signature(&op.signatures, &kinds, call.type_catalog()) {
+        Ok(choice) => choice,
+        Err(NoSignature::NoneFits) => {
+            let message = format!("{what} not supported for {types}");
+            return Err(annotation_error(message, call.span()));
+        }
+        Err(NoSignature::Tie) => {
+            let message = format!(
+                "{what} is ambiguous for {types}: \
+                     several signatures need the same number of conversions"
+            );
+            return Err(annotation_error(message, call.span()));
+        }
+    };
+
+    // Each argument the signature converts is cast first, so one that is
+    // lifted below is converted once per row of the context.
+    let converted: Vec<NodeId> = arguments
+        .iter()
+        .zip(&choice.conversions)
+        .map(|(argument, conversion)| match conversion {
+            Some(conversion) => call.cast(argument.node, conversion, argument.span),
+            None => argument.node,
+        })
+        .collect();
+
+    // Every argument starts with the context K; those longer than K are
+    // lists.
+    let context = call.context();
+    for &argument in &converted {
+        let cardinality = call.plan().output_type(argument).cardinality();
+        assert!(
+            cardinality.starts_with(&context),
+            "an argument at {cardinality:?} does not start with the context {context:?}"
+        );
+    }
+    let depth_of = |id: &NodeId| call.plan().output_type(*id).depth();
+    let list_arguments: Vec<NodeId> = converted
+        .iter()
+        .copied()
+        .filter(|id| depth_of(id) > context.len())
+        .collect();
+
+    // The other arguments are one value per row of K: pair each with the
+    // rows of the list argument. With no list argument nothing is lifted.
+    let (lifted, cardinality) = match list_arguments[..] {
+        [] => (converted, context),
+        [donor] => {
+            let lifted = converted
+                .into_iter()
+                .zip(&arguments)
+                .map(|(argument, original)| call.lift(argument, donor, original.span))
+                .collect();
+            (lifted, call.plan().output_type(donor).cardinality())
+        }
+        // Which elements of two lists pair is not decided by their
+        // cardinalities.
+        _ => {
+            let message = format!(
+                "{what} cannot be applied between two lists; \
+                     write it inside a value projection, e.g. items.(count * price)"
+            );
+            return Err(annotation_error(message, call.span()));
+        }
+    };
+
+    // A null argument gives null. The lifted arguments share their axes, so
+    // only the element can differ.
+    let element_optional = |id: &NodeId| call.plan().output_type(*id).element().optional;
+    let element = NqlType {
+        kind: Kind::Primitive(op.signatures[choice.index].result.clone()),
+        optional: lifted.iter().any(element_optional),
+    };
+    let kind = NodeKind::Function {
+        signature: ScalarSignature::new(op.clone(), choice.index),
+        arguments: lifted,
+    };
+    Ok(call.add(kind, element.wrap(&cardinality)))
 }
 
 /// An aggregate called as a list function: it folds the first axis of its
@@ -699,6 +717,7 @@ pub struct AggregateFunction {
 impl AggregateFunction {
     pub fn new(aggregate: Arc<dyn Aggregate>) -> AggregateFunction {
         let parameters = [vec![Parameter::positional("operand", ())]];
+        check_list_function_parameters(&parameters[0]);
         AggregateFunction {
             aggregate,
             parameters,

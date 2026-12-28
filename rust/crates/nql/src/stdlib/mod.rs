@@ -4,6 +4,7 @@
 
 pub mod aggregates;
 pub mod corpus;
+pub mod list_functions;
 pub mod scalar_functions;
 pub mod types;
 
@@ -17,8 +18,11 @@ use std::sync::Arc;
 use crate::plan::functions::{AggregateFunction, Function, FunctionCatalog, ScalarFunction};
 use crate::types::value::{Scalar, TypeValue, Value};
 
-/// The default function catalog: every scalar function, and each aggregate
-/// wrapped in `AggregateFunction`, in one table.
+use list_functions::{FlattenFunction, GroupFunction, HasValueFunction};
+
+/// The default function catalog: every scalar function, each aggregate wrapped
+/// in `AggregateFunction`, and `group`, `flatten` and `has_value`, in one
+/// table.
 pub fn function_catalog() -> FunctionCatalog {
     let scalar_functions = scalar_functions::scalar_functions()
         .into_iter()
@@ -26,8 +30,14 @@ pub fn function_catalog() -> FunctionCatalog {
     let aggregate_functions = aggregates::aggregates()
         .into_iter()
         .map(|aggregate| Arc::new(AggregateFunction::new(aggregate)) as Arc<dyn Function>);
+    let list_functions: [Arc<dyn Function>; 3] = [
+        Arc::new(GroupFunction::new()),
+        Arc::new(FlattenFunction::new()),
+        Arc::new(HasValueFunction::new()),
+    ];
     let functions: HashMap<String, Arc<dyn Function>> = scalar_functions
         .chain(aggregate_functions)
+        .chain(list_functions)
         .map(|function| (function.name().to_string(), function))
         .collect();
     FunctionCatalog::new(functions)
@@ -86,13 +96,39 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_function_catalog_holds_the_scalar_functions_and_aggregates_in_one_table() {
+    fn the_function_catalog_holds_every_function_in_one_table() {
         let catalog = function_catalog();
         let mut names: Vec<&str> = catalog.functions.keys().map(String::as_str).collect();
         names.sort_unstable();
         let mut expected = vec![
-            "+", "-", "*", "/", "//", "%", "=", "!=", "<", "<=", ">", ">=", "and", "or", "not",
-            "?", "list", "count", "single", "sum", "min", "max", "avg", "any", "all",
+            "+",
+            "-",
+            "*",
+            "/",
+            "//",
+            "%",
+            "=",
+            "!=",
+            "<",
+            "<=",
+            ">",
+            ">=",
+            "and",
+            "or",
+            "not",
+            "?",
+            "list",
+            "count",
+            "single",
+            "sum",
+            "min",
+            "max",
+            "avg",
+            "any",
+            "all",
+            "group",
+            "flatten",
+            "has_value",
         ];
         expected.sort_unstable();
 

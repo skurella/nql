@@ -14,7 +14,7 @@ use nql::syntax::ast::Expression;
 use crate::description::{Description, Header, Section, Stage};
 
 /// The stages Rust has built.
-pub const BUILT: &[Stage] = &[Stage::Ast];
+pub const BUILT: &[Stage] = &[Stage::Ast, Stage::Type, Stage::Plan];
 
 /// The stack a description needs: parsing, formatting and dropping an AST
 /// recurse.
@@ -24,7 +24,6 @@ const STACK: usize = 64 << 20;
 /// stages made of the query.
 struct Describing<'a> {
     source: &'a str,
-    #[allow(dead_code)] // read by the stages that are not built
     catalog: &'a str,
     /// The AST, once the `ast` stage has parsed one.
     ast: Option<Expression>,
@@ -37,6 +36,15 @@ enum Step {
     /// Its sections, the last of them an error or the result.
     End(Vec<Section>),
     NotBuilt,
+}
+
+/// A section with `text` less its final line breaks, as Python's `describe`
+/// writes it.
+fn section(header: Header, text: &str) -> Section {
+    Section {
+        header,
+        text: text.trim_end_matches('\n').to_string(),
+    }
 }
 
 /// A stage, with a header of its stage, for the section of its panic.
@@ -111,12 +119,23 @@ mod tests {
     }
 
     #[test]
-    fn a_query_that_parses_has_its_ast() {
+    fn a_query_that_builds_has_its_ast_type_and_plan() {
+        let description = describe("1", "university");
+
+        assert_eq!(
+            description.to_text(),
+            "query: 1\nast:\n  literal 1 @0:1\ntype: int\nplan:\n  %0 = literal 1 : int"
+        );
+    }
+
+    #[test]
+    fn a_query_that_does_not_build_has_its_error() {
         let description = describe("a", "university");
 
         assert_eq!(
             description.to_text(),
-            "query: a\nast:\n  name_ref \"a\" @0:1"
+            "query: a\nast:\n  name_ref \"a\" @0:1\nannotation error:\n  \
+             name 'a' not in scope\n\n  1 | a\n    | ^"
         );
     }
 
