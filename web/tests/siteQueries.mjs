@@ -20,5 +20,5 @@ export const siteQueries = {
     ...landing.playground,
     ...Object.values(landing.snippets).filter((s) => s.runs).map((s) => s.query),
   ],
-  "tourExamples.json": tour.steps.flatMap((step) => step.examples.map((ex) => ex.query)),
+  "tourExamples.json": tour.parts.flatMap((part) => part.steps.flatMap((step) => step.examples.map((ex) => ex.query))),
 };

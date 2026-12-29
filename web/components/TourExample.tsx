@@ -7,32 +7,36 @@ import CodeMirror, { EditorView } from "@uiw/react-codemirror";
 
 import NqlCode from "@/components/NqlCode";
 import ResultGrid from "@/components/ResultGrid";
+import SqlCode from "@/components/SqlCode";
 import { playgroundHref } from "@/lib/playgroundLink";
 import { nql } from "@/lib/nqlLanguage";
 import type { TourExampleData } from "@/lib/tourExamples";
 import { typeHover } from "@/lib/typeHover";
 import { usePrefersDark } from "@/lib/usePrefersDark";
 
-const TABS = [
-  ["query", "Query"],
-  ["result", "Result"],
-] as const;
+type Tab = "query" | "sql" | "result";
 
 /**
  * A query and its recorded result in one pane. From 960px the two sit side by
- * side under column headers; below, they are tabs (CSS decides which, so there
- * is no hydration flip).
+ * side; below, they are tabs (CSS decides which, so there is no hydration
+ * flip). An example with SQL has it behind a tab beside the query's, at every
+ * width.
  */
 export default function TourExample({ example }: { example: TourExampleData }) {
-  const [tab, setTab] = useState<"query" | "result">("query");
+  const [tab, setTab] = useState<Tab>("query");
+  const { sql } = example;
+  const tabs: [Tab, string][] = sql
+    ? [["query", "NQL"], ["sql", "SQL"], ["result", "Result"]]
+    : [["query", "Query"], ["result", "Result"]];
 
   return (
-    <div className="tourPane" data-tab={tab}>
+    <div className={"tourPane" + (sql ? " tourPaneSql" : "")} data-tab={tab}>
       <div className="tourTabs">
-        {TABS.map(([value, label]) => (
+        {tabs.map(([value, label]) => (
           <button
             key={value}
             type="button"
+            data-value={value}
             aria-pressed={tab === value}
             className={"tabBtn" + (tab === value ? " active" : "")}
             onClick={() => setTab(value)}
@@ -44,6 +48,7 @@ export default function TourExample({ example }: { example: TourExampleData }) {
       <div className="tourHead tourHeadQuery">Query</div>
       <div className="tourHead tourHeadResult">Result</div>
       <QueryView example={example} />
+      {sql ? <pre className="tourSql"><SqlCode code={sql} /></pre> : null}
       <div className="tourFoot">
         <Link className="tourTry" href={playgroundHref(example.query)}>
           Try it in the playground &rarr;

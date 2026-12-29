@@ -19,7 +19,7 @@ const outPath = join(webDir, "lib/.generated/tourResults.ts");
 const nql = await loadNql();
 // A query's first step, for the error message.
 const stepOf = new Map();
-for (const step of tour.steps) {
+for (const step of tour.parts.flatMap((part) => part.steps)) {
   for (const { query } of step.examples) if (!stepOf.has(query)) stepOf.set(query, step.id);
 }
 const source = tourResultsModule(nql, [...stepOf.keys()], (query) => {

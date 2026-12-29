@@ -58949,6 +58949,16 @@ hover
 
 exports[`site: tourExamples.json 1`] = `
 
+query "42"
+plan
+  %0 = literal 42 : int
+graph root %0
+  %0 literal "42"  : int  span 0-2  tree int
+result type int
+result 42
+hover
+  0-2 int
+
 query "{price: 79.0, qty: 2, total: price * qty}"
 plan
   %0 = literal 79.0 : float
@@ -58981,54 +58991,27 @@ hover
   29-34 float
   37-40 int
 
-query "{a: 7 / 2, b: 7 // 2, c: 7 % 2}"
+query "[36, 38, 40]"
 plan
-  %0 = literal 7 : int
-  %1 = literal 2 : int
-  %2 = function / (%0, %1) : float
-  %3 = literal 7 : int
-  %4 = literal 2 : int
-  %5 = function // (%3, %4) : int
-  %6 = literal 7 : int
-  %7 = literal 2 : int
-  %8 = function % (%6, %7) : int
-  %9 = struct {a: %2, b: %5, c: %8} : {a: float, b: int, c: int}
-graph root %9
-  %0 literal "7"  : int  span 4-5  tree int
-  %1 literal "2"  : int  span 8-9  tree int
-  %2 function "/"  : float  span 4-9  tree float
-  %3 literal "7"  : int  span 14-15  tree int
-  %4 literal "2"  : int  span 19-20  tree int
-  %5 function "//"  : int  span 14-20  tree int
-  %6 literal "7"  : int  span 25-26  tree int
-  %7 literal "2"  : int  span 29-30  tree int
-  %8 function "%"  : int  span 25-30  tree int
-  %9 struct  : {a: float, b: int, c: int}  span 0-31  tree struct{a: float, b: int, c: int}
-  %0 -> %2 left
-  %1 -> %2 right
-  %3 -> %5 left
-  %4 -> %5 right
-  %6 -> %8 left
-  %7 -> %8 right
-  %2 -> %9 a
-  %5 -> %9 b
-  %8 -> %9 c
-result type struct{a: float, b: int, c: int}
-result {"a":3.5,"b":3,"c":1}
+  %0 = literal 36 : int
+  %1 = literal 38 : int
+  %2 = literal 40 : int
+  %3 = list_literal [%0, %1, %2] depth 0 : int @ (A,)
+graph root %3
+  %0 literal "36"  : int  span 1-3  tree int
+  %1 literal "38"  : int  span 5-7  tree int
+  %2 literal "40"  : int  span 9-11  tree int
+  %3 list_literal  : int @ (A,)  alignments (A)  span 0-12  tree int@(A) other depth=0
+  %0 -> %3 0
+  %1 -> %3 1
+  %2 -> %3 2
+result type int@(A)
+result [36,38,40]
 hover
-  0-31 struct{a: float, b: int, c: int}
-  1-9 float
-  4-9 float
-  4-5 int
-  8-9 int
-  11-20 int
-  14-20 int
-  14-15 int
-  19-20 int
-  22-30 int
-  25-30 int
-  25-26 int
-  29-30 int
+  0-12 int@(A)
+  1-3 int
+  5-7 int
+  9-11 int
 
 query "{sizes: [36, 38, 40], biggest: max(sizes)}"
 plan
@@ -59064,19 +59047,141 @@ hover
   31-41 int?
   35-40 int@(A)
 
-query "customers->name"
+query "customers"
+plan
+  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
+graph root %0
+  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+result type struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+result [{"id":1,"name":"Alice","email":"alice@example.com","country":"NL","phone":"+31 20 555 0101","orders":[{"created":"2024-01-15","status":"shipped","items":[{"name":"Headphones","quantity":1,"price":79,"discount":10},{"name":"Cable","quantity":2,"price":9.5,"discount":null}],"shipments":[{"carrier":"DHL","cost":5}]},{"created":"2024-02-20","status":"pending","items":[{"name":"Keyboard","quantity":1,"price":129,"discount":null}],"shipments":[{"carrier":"DHL","cost":5}]}]},{"id":2,"name":"Bob","email":"bob@example.com","country":"DE","phone":null,"orders":[{"created":"2024-01-28","status":"shipped","items":[{"name":"Monitor","quantity":1,"price":349,"discount":25},{"name":"Stand","quantity":1,"price":49,"discount":null}],"shipments":[{"carrier":"FedEx","cost":12}]}]},{"id":3,"name":"Carol","email":"carol@example.com","country":"NL","phone":null,"orders":[{"created":"2024-03-05","status":"delivered","items":[{"name":"Headphones","quantity":2,"price":79,"discount":null}],"shipments":[{"carrier":"DHL","cost":5},{"carrier":"DHL","cost":3}]}]}]
+hover
+  0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+
+query "customers->{name, country}"
 plan
   %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
-graph root %1
+  %2 = field_access %0 "country" : text @ (A,)
+  %3 = struct {name: %1, country: %2} : {name: text, country: text} @ (A,)
+  %4 = projection %3 over %0 depth 1 : {name: text, country: text} @ (A,)
+graph root %4
   %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "name"  : text @ (A,)  alignments (A)  span 0-15  tree text@(A)
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 12-16  tree text@(A)
+  %2 field_access "country"  : text @ (A,)  alignments (A)  span 18-25  tree text@(A)
+  %3 struct  : {name: text, country: text} @ (A,)  alignments (A)  span 11-26  tree struct@(A){name: text, country: text}
+  %4 projection  : {name: text, country: text} @ (A,)  alignments (A)  span 9-26  tree struct@(A){name: text, country: text} other depth=1
   %0 -> %1 producer
-result type text@(A)
-result ["Alice","Bob","Carol"]
+  %0 -> %2 producer
+  %1 -> %3 name
+  %2 -> %3 country
+  %3 -> %4 value
+  %0 -> %4 input shape=true
+result type struct@(A){name: text, country: text}
+result [{"name":"Alice","country":"NL"},{"name":"Bob","country":"DE"},{"name":"Carol","country":"NL"}]
 hover
-  0-15 text@(A)
+  0-26 struct@(A){name: text, country: text}
   0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  12-16 text@(A)
+  18-25 text@(A)
+
+query "customers[country = \\"NL\\"]->{name, country}"
+plan
+  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "country" : text @ (A,)
+  %2 = literal 'NL' : text
+  %3 = lift %2 to %0 zip_depth 0 depth 1 : text @ (A,)
+  %4 = function = (%1, %3) : bool @ (A,)
+  %5 = filter %0 by %4 : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)
+  %6 = field_access %5 "name" : text @ (E,)
+  %7 = field_access %5 "country" : text @ (E,)
+  %8 = struct {name: %6, country: %7} : {name: text, country: text} @ (E,)
+  %9 = projection %8 over %5 depth 1 : {name: text, country: text} @ (E,)
+graph root %9
+  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %1 field_access "country"  : text @ (A,)  alignments (A)  span 10-17  tree text@(A)
+  %2 literal "\\"NL\\""  : text  span 20-24  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 20-24  tree text@(A) other depth=1
+  %4 function "="  : bool @ (A,)  alignments (A)  span 10-24  tree bool@(A)
+  %5 filter  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)  alignments (E)  span 9-25  tree struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %6 field_access "name"  : text @ (E,)  alignments (E)  span 28-32  tree text@(E)
+  %7 field_access "country"  : text @ (E,)  alignments (E)  span 34-41  tree text@(E)
+  %8 struct  : {name: text, country: text} @ (E,)  alignments (E)  span 27-42  tree struct@(E){name: text, country: text}
+  %9 projection  : {name: text, country: text} @ (E,)  alignments (E)  span 25-42  tree struct@(E){name: text, country: text} other depth=1
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 producer
+  %5 -> %7 producer
+  %6 -> %8 name
+  %7 -> %8 country
+  %8 -> %9 value
+  %5 -> %9 input shape=true
+result type struct@(E){name: text, country: text}
+result [{"name":"Alice","country":"NL"},{"name":"Carol","country":"NL"}]
+hover
+  0-42 struct@(A){name: text, country: text}
+  0-25 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  0-9 struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  10-24 bool@(E)
+  10-17 text@(E)
+  20-24 text@(E)
+  28-32 text@(A)
+  34-41 text@(A)
+
+query "group(customers, by: {country}, into: {n: count(it)})"
+plan
+  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "country" : text @ (A,)
+  %2 = struct {country: %1} : {country: text} @ (A,)
+  %3 = group %0 by %2 : {key: {country: text}, value: {id: int, name: text, email: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (F,)} @ (E,)
+  %4 = field_access %3 "key" : {country: text} @ (E,)
+  %5 = field_access %4 "country" : text @ (E,)
+  %6 = field_access %3 "value" : {id: int, name: text, email: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E, F)
+  %7 = aggregate count %6 : int @ (E,)
+  %8 = struct {n: %7} : {n: int} @ (E,)
+  %9 = field_access %8 "n" : int @ (E,)
+  %10 = struct {country: %5, n: %9} : {country: text, n: int} @ (E,)
+graph root %10
+  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 6-15  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %1 field_access "country"  : text @ (A,)  alignments (A)  span 22-29  tree text@(A)
+  %2 struct  : {country: text} @ (A,)  alignments (A)  span 21-30  tree struct@(A){country: text}
+  %3 group  : {key: {country: text}, value: {id: int, name: text, email: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (F,)} @ (E,)  alignments (E)  span 0-53  tree struct@(E){key: struct{country: text}, value: struct@(F){id: int, name: text, email: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}}
+  %4 field_access "key"  : {country: text} @ (E,)  alignments (E)  span 0-53  tree struct@(E){country: text}
+  %5 field_access "country"  : text @ (E,)  alignments (E)  span 22-29  tree text@(E)
+  %6 field_access "value"  : {id: int, name: text, email: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E, F)  alignments (E, F)  span 48-50  tree struct@(E, F){id: int, name: text, email: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %7 aggregate "count"  : int @ (E,)  alignments (E)  span 42-51  tree int@(E)
+  %8 struct  : {n: int} @ (E,)  alignments (E)  span 38-52  tree struct@(E){n: int}
+  %9 field_access "n"  : int @ (E,)  alignments (E)  span 39-51  tree int@(E)
+  %10 struct  : {country: text, n: int} @ (E,)  alignments (E)  span 0-53  tree struct@(E){country: text, n: int}
+  %0 -> %1 producer
+  %1 -> %2 country
+  %0 -> %3 input
+  %2 -> %3 key
+  %3 -> %4 producer
+  %4 -> %5 producer
+  %3 -> %6 producer
+  %6 -> %7 operand
+  %7 -> %8 n
+  %8 -> %9 producer
+  %5 -> %10 country
+  %9 -> %10 n
+result type struct@(E){country: text, n: int}
+result [{"country":"NL","n":2},{"country":"DE","n":1}]
+hover
+  0-53 struct@(A){country: text, n: int}
+  6-15 struct@(B){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
+  17-30 struct@(B){country: text}
+  21-30 struct@(B){country: text}
+  22-29 text@(B)
+  32-52 struct@(A){n: int}
+  38-52 struct@(A){n: int}
+  39-51 int@(A)
+  42-51 int@(A)
+  48-50 struct@(A, F){id: int, name: text, email: text, phone: text?, orders: struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
 
 query "customers->orders->status"
 plan
@@ -59129,40 +59234,198 @@ hover
   12-26 text@(C, D)
   12-18 struct@(C, D){created: text, status: text, items: struct@(E){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(F){carrier: text, cost: float}}
 
-query "customers[country = \\"NL\\"]->name"
+query "customers->(count(orders))"
 plan
   %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "country" : text @ (A,)
-  %2 = literal 'NL' : text
-  %3 = lift %2 to %0 zip_depth 0 depth 1 : text @ (A,)
-  %4 = function = (%1, %3) : bool @ (A,)
-  %5 = filter %0 by %4 : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)
-  %6 = field_access %5 "name" : text @ (E,)
-graph root %6
+  %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
+  %2 = aggregate count %1 : int @ (A,)
+  %3 = projection %2 over %0 depth 1 : int @ (A,)
+graph root %3
   %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "country"  : text @ (A,)  alignments (A)  span 10-17  tree text@(A)
-  %2 literal "\\"NL\\""  : text  span 20-24  tree text
-  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 20-24  tree text@(A) other depth=1
-  %4 function "="  : bool @ (A,)  alignments (A)  span 10-24  tree bool@(A)
-  %5 filter  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)  alignments (E)  span 9-25  tree struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %6 field_access "name"  : text @ (E,)  alignments (E)  span 0-31  tree text@(E)
+  %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 18-24  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  %2 aggregate "count"  : int @ (A,)  alignments (A)  span 12-25  tree int@(A)
+  %3 projection  : int @ (A,)  alignments (A)  span 9-26  tree int@(A) other depth=1
   %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-  %0 -> %5 input
-  %4 -> %5 predicate
-  %5 -> %6 producer
-result type text@(E)
-result ["Alice","Carol"]
+  %1 -> %2 operand
+  %2 -> %3 value
+  %0 -> %3 input shape=true
+result type int@(A)
+result [2,1,1]
 hover
-  0-31 text@(A)
-  0-25 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  0-9 struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  10-24 bool@(E)
-  10-17 text@(E)
-  20-24 text@(E)
+  0-26 int@(A)
+  0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  12-25 int@(A)
+  18-24 struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+
+query "customers->{name, order_count: count(orders)}"
+plan
+  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
+  %3 = aggregate count %2 : int @ (A,)
+  %4 = struct {name: %1, order_count: %3} : {name: text, order_count: int} @ (A,)
+  %5 = projection %4 over %0 depth 1 : {name: text, order_count: int} @ (A,)
+graph root %5
+  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 12-16  tree text@(A)
+  %2 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 37-43  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  %3 aggregate "count"  : int @ (A,)  alignments (A)  span 31-44  tree int@(A)
+  %4 struct  : {name: text, order_count: int} @ (A,)  alignments (A)  span 11-45  tree struct@(A){name: text, order_count: int}
+  %5 projection  : {name: text, order_count: int} @ (A,)  alignments (A)  span 9-45  tree struct@(A){name: text, order_count: int} other depth=1
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %2 -> %3 operand
+  %1 -> %4 name
+  %3 -> %4 order_count
+  %4 -> %5 value
+  %0 -> %5 input shape=true
+result type struct@(A){name: text, order_count: int}
+result [{"name":"Alice","order_count":2},{"name":"Bob","order_count":1},{"name":"Carol","order_count":1}]
+hover
+  0-45 struct@(A){name: text, order_count: int}
+  0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  12-16 text@(A)
+  18-44 int@(A)
+  31-44 int@(A)
+  37-43 struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+
+query "customers->{\\n  name,\\n  spent: sum(orders->items->(price * quantity))\\n}"
+plan
+  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
+  %3 = field_access %2 "items" : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)
+  %4 = flatten %3 : {name: text, quantity: int, price: float, discount: float?} @ (A, E)
+  %5 = field_access %4 "price" : float @ (A, E)
+  %6 = field_access %4 "quantity" : int @ (A, E)
+  %7 = cast %6 to float : float @ (A, E)
+  %8 = function * (%5, %7) : float @ (A, E)
+  %9 = projection %8 over %4 depth 2 : float @ (A, E)
+  %10 = aggregate sum %9 : float @ (A,)
+  %11 = struct {name: %1, spent: %10} : {name: text, spent: float} @ (A,)
+  %12 = projection %11 over %0 depth 1 : {name: text, spent: float} @ (A,)
+graph root %12
+  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 15-19  tree text@(A)
+  %2 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 34-40  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  %3 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 34-47  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
+  %4 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (A, E)  alignments (A, E)  span 34-47  tree struct@(A, E){name: text, quantity: int, price: float, discount: float?}
+  %5 field_access "price"  : float @ (A, E)  alignments (A, E)  span 50-55  tree float@(A, E)
+  %6 field_access "quantity"  : int @ (A, E)  alignments (A, E)  span 58-66  tree int@(A, E)
+  %7 cast "float"  : float @ (A, E)  alignments (A, E)  span 58-66  tree float@(A, E) other cast_if=false depth=2
+  %8 function "*"  : float @ (A, E)  alignments (A, E)  span 50-66  tree float@(A, E)
+  %9 projection  : float @ (A, E)  alignments (A, E)  span 47-67  tree float@(A, E) other depth=2
+  %10 aggregate "sum"  : float @ (A,)  alignments (A)  span 30-68  tree float@(A)
+  %11 struct  : {name: text, spent: float} @ (A,)  alignments (A)  span 11-70  tree struct@(A){name: text, spent: float}
+  %12 projection  : {name: text, spent: float} @ (A,)  alignments (A)  span 9-70  tree struct@(A){name: text, spent: float} other depth=1
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %2 -> %3 producer
+  %3 -> %4 input
+  %4 -> %5 producer
+  %4 -> %6 producer
+  %6 -> %7 operand
+  %5 -> %8 left
+  %7 -> %8 right
+  %8 -> %9 value
+  %4 -> %9 input shape=true
+  %9 -> %10 operand
+  %1 -> %11 name
+  %10 -> %11 spent
+  %11 -> %12 value
+  %0 -> %12 input shape=true
+result type struct@(A){name: text, spent: float}
+result [{"name":"Alice","spent":227},{"name":"Bob","spent":398},{"name":"Carol","spent":158}]
+hover
+  0-70 struct@(A){name: text, spent: float}
+  0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  15-19 text@(A)
+  23-68 float@(A)
+  30-68 float@(A)
+  34-67 float@(A, E)
+  34-47 struct@(A, E){name: text, quantity: int, price: float, discount: float?}
+  34-40 struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  50-66 float@(A, E)
+  50-55 float@(A, E)
+  58-66 int@(A, E)
+
+query "customers->{\\n  name,\\n  -- Each total follows its own path.\\n  spent:    sum(orders->items->(price * quantity)),\\n  shipping: sum(orders->shipments->cost)\\n}"
+plan
+  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
+  %3 = field_access %2 "items" : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)
+  %4 = flatten %3 : {name: text, quantity: int, price: float, discount: float?} @ (A, E)
+  %5 = field_access %4 "price" : float @ (A, E)
+  %6 = field_access %4 "quantity" : int @ (A, E)
+  %7 = cast %6 to float : float @ (A, E)
+  %8 = function * (%5, %7) : float @ (A, E)
+  %9 = projection %8 over %4 depth 2 : float @ (A, E)
+  %10 = aggregate sum %9 : float @ (A,)
+  %11 = field_access %2 "shipments" : {carrier: text, cost: float} @ (A, B, D)
+  %12 = flatten %11 : {carrier: text, cost: float} @ (A, F)
+  %13 = field_access %12 "cost" : float @ (A, F)
+  %14 = aggregate sum %13 : float @ (A,)
+  %15 = struct {name: %1, spent: %10, shipping: %14} : {name: text, spent: float, shipping: float} @ (A,)
+  %16 = projection %15 over %0 depth 1 : {name: text, spent: float, shipping: float} @ (A,)
+graph root %16
+  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 15-19  tree text@(A)
+  %2 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 75-81  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  %3 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 75-88  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
+  %4 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (A, E)  alignments (A, E)  span 75-88  tree struct@(A, E){name: text, quantity: int, price: float, discount: float?}
+  %5 field_access "price"  : float @ (A, E)  alignments (A, E)  span 91-96  tree float@(A, E)
+  %6 field_access "quantity"  : int @ (A, E)  alignments (A, E)  span 99-107  tree int@(A, E)
+  %7 cast "float"  : float @ (A, E)  alignments (A, E)  span 99-107  tree float@(A, E) other cast_if=false depth=2
+  %8 function "*"  : float @ (A, E)  alignments (A, E)  span 91-107  tree float@(A, E)
+  %9 projection  : float @ (A, E)  alignments (A, E)  span 88-108  tree float@(A, E) other depth=2
+  %10 aggregate "sum"  : float @ (A,)  alignments (A)  span 71-109  tree float@(A)
+  %11 field_access "shipments"  : {carrier: text, cost: float} @ (A, B, D)  alignments (A, B, D)  span 127-144  tree struct@(A, B, D){carrier: text, cost: float}
+  %12 flatten  : {carrier: text, cost: float} @ (A, F)  alignments (A, F)  span 127-144  tree struct@(A, F){carrier: text, cost: float}
+  %13 field_access "cost"  : float @ (A, F)  alignments (A, F)  span 127-150  tree float@(A, F)
+  %14 aggregate "sum"  : float @ (A,)  alignments (A)  span 123-151  tree float@(A)
+  %15 struct  : {name: text, spent: float, shipping: float} @ (A,)  alignments (A)  span 11-153  tree struct@(A){name: text, spent: float, shipping: float}
+  %16 projection  : {name: text, spent: float, shipping: float} @ (A,)  alignments (A)  span 9-153  tree struct@(A){name: text, spent: float, shipping: float} other depth=1
+  %0 -> %1 producer
+  %0 -> %2 producer
+  %2 -> %3 producer
+  %3 -> %4 input
+  %4 -> %5 producer
+  %4 -> %6 producer
+  %6 -> %7 operand
+  %5 -> %8 left
+  %7 -> %8 right
+  %8 -> %9 value
+  %4 -> %9 input shape=true
+  %9 -> %10 operand
+  %2 -> %11 producer
+  %11 -> %12 input
+  %12 -> %13 producer
+  %13 -> %14 operand
+  %1 -> %15 name
+  %10 -> %15 spent
+  %14 -> %15 shipping
+  %15 -> %16 value
+  %0 -> %16 input shape=true
+result type struct@(A){name: text, spent: float, shipping: float}
+result [{"name":"Alice","spent":227,"shipping":10},{"name":"Bob","spent":398,"shipping":12},{"name":"Carol","spent":158,"shipping":8}]
+hover
+  0-153 struct@(A){name: text, spent: float, shipping: float}
+  0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  15-19 text@(A)
+  61-109 float@(A)
+  71-109 float@(A)
+  75-108 float@(A, E)
+  75-88 struct@(A, E){name: text, quantity: int, price: float, discount: float?}
+  75-81 struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  91-107 float@(A, E)
+  91-96 float@(A, E)
+  99-107 int@(A, E)
+  113-151 float@(A)
+  123-151 float@(A)
+  127-150 float@(A, F)
+  127-144 struct@(A, F){carrier: text, cost: float}
+  127-133 struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
 
 query "customers[any(orders->status = \\"pending\\")]->name"
 plan
@@ -59259,724 +59522,103 @@ hover
   25-30 float@(B)
   33-35 int@(B)
 
-query "customers[any([\\"NL\\", \\"DE\\"] = country)]->name"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = literal 'NL' : text
-  %2 = lift %1 to %0 zip_depth 0 depth 1 : text @ (A,)
-  %3 = literal 'DE' : text
-  %4 = lift %3 to %0 zip_depth 0 depth 1 : text @ (A,)
-  %5 = list_literal [%2, %4] depth 1 : text @ (A, E)
-  %6 = field_access %0 "country" : text @ (A,)
-  %7 = lift %6 to %5 zip_depth 1 depth 2 : text @ (A, E)
-  %8 = function = (%5, %7) : bool @ (A, E)
-  %9 = aggregate any %8 : bool @ (A,)
-  %10 = filter %0 by %9 : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (F,)
-  %11 = field_access %10 "name" : text @ (F,)
-graph root %11
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 literal "\\"NL\\""  : text  span 15-19  tree text
-  %2 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 15-19  tree text@(A) other depth=1
-  %3 literal "\\"DE\\""  : text  span 21-25  tree text
-  %4 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 21-25  tree text@(A) other depth=1
-  %5 list_literal  : text @ (A, E)  alignments (A, E)  span 14-26  tree text@(A, E) other depth=1
-  %6 field_access "country"  : text @ (A,)  alignments (A)  span 29-36  tree text@(A)
-  %7 lift  : text @ (A, E)  alignments (A, E)  zip_depth 1  span 29-36  tree text@(A, E) other depth=2
-  %8 function "="  : bool @ (A, E)  alignments (A, E)  span 14-36  tree bool@(A, E)
-  %9 aggregate "any"  : bool @ (A,)  alignments (A)  span 10-37  tree bool@(A)
-  %10 filter  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (F,)  alignments (F)  span 9-38  tree struct@(F){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %11 field_access "name"  : text @ (F,)  alignments (F)  span 0-44  tree text@(F)
-  %1 -> %2 producer
-  %0 -> %2 donor shape=true
-  %3 -> %4 producer
-  %0 -> %4 donor shape=true
-  %2 -> %5 0
-  %4 -> %5 1
-  %0 -> %6 producer
-  %6 -> %7 producer
-  %5 -> %7 donor shape=true
-  %5 -> %8 left
-  %7 -> %8 right
-  %8 -> %9 operand
-  %0 -> %10 input
-  %9 -> %10 predicate
-  %10 -> %11 producer
-result type text@(F)
-result ["Alice","Bob","Carol"]
-hover
-  0-44 text@(A)
-  0-38 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  0-9 struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  10-37 bool@(E)
-  14-36 bool@(E, F)
-  14-26 text@(E, F)
-  15-19 text@(E)
-  21-25 text@(E)
-  29-36 text@(E)
-
-query "customers->{name, country}"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "name" : text @ (A,)
-  %2 = field_access %0 "country" : text @ (A,)
-  %3 = struct {name: %1, country: %2} : {name: text, country: text} @ (A,)
-  %4 = projection %3 over %0 depth 1 : {name: text, country: text} @ (A,)
-graph root %4
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "name"  : text @ (A,)  alignments (A)  span 12-16  tree text@(A)
-  %2 field_access "country"  : text @ (A,)  alignments (A)  span 18-25  tree text@(A)
-  %3 struct  : {name: text, country: text} @ (A,)  alignments (A)  span 11-26  tree struct@(A){name: text, country: text}
-  %4 projection  : {name: text, country: text} @ (A,)  alignments (A)  span 9-26  tree struct@(A){name: text, country: text} other depth=1
-  %0 -> %1 producer
-  %0 -> %2 producer
-  %1 -> %3 name
-  %2 -> %3 country
-  %3 -> %4 value
-  %0 -> %4 input shape=true
-result type struct@(A){name: text, country: text}
-result [{"name":"Alice","country":"NL"},{"name":"Bob","country":"DE"},{"name":"Carol","country":"NL"}]
-hover
-  0-26 struct@(A){name: text, country: text}
-  0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  12-16 text@(A)
-  18-25 text@(A)
-
-query "{x: 2}.{z: x * 3}"
-plan
-  %0 = literal 2 : int
-  %1 = struct {x: %0} : {x: int}
-  %2 = field_access %1 "x" : int
-  %3 = literal 3 : int
-  %4 = function * (%2, %3) : int
-  %5 = struct {z: %4} : {z: int}
-  %6 = projection %5 over %1 depth 0 : {z: int}
-graph root %6
-  %0 literal "2"  : int  span 4-5  tree int
-  %1 struct  : {x: int}  span 0-6  tree struct{x: int}
-  %2 field_access "x"  : int  span 11-12  tree int
-  %3 literal "3"  : int  span 15-16  tree int
-  %4 function "*"  : int  span 11-16  tree int
-  %5 struct  : {z: int}  span 7-17  tree struct{z: int}
-  %6 projection  : {z: int}  span 6-17  tree struct{z: int} other depth=0
-  %0 -> %1 x
-  %1 -> %2 producer
-  %2 -> %4 left
-  %3 -> %4 right
-  %4 -> %5 z
-  %5 -> %6 value
-  %1 -> %6 input shape=true
-result type struct{z: int}
-result {"z":6}
-hover
-  0-17 struct{z: int}
-  0-6 struct{x: int}
-  1-5 int
-  4-5 int
-  8-16 int
-  11-16 int
-  11-12 int
-  15-16 int
-
-query "customers->(count(orders))"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
-  %2 = aggregate count %1 : int @ (A,)
-  %3 = projection %2 over %0 depth 1 : int @ (A,)
-graph root %3
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 18-24  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %2 aggregate "count"  : int @ (A,)  alignments (A)  span 12-25  tree int@(A)
-  %3 projection  : int @ (A,)  alignments (A)  span 9-26  tree int@(A) other depth=1
-  %0 -> %1 producer
-  %1 -> %2 operand
-  %2 -> %3 value
-  %0 -> %3 input shape=true
-result type int@(A)
-result [2,1,1]
-hover
-  0-26 int@(A)
-  0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  12-25 int@(A)
-  18-24 struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-
-query "customers->orders->items->(price * quantity)"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
-  %2 = flatten %1 : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (E,)
-  %3 = field_access %2 "items" : {name: text, quantity: int, price: float, discount: float?} @ (E, C)
-  %4 = flatten %3 : {name: text, quantity: int, price: float, discount: float?} @ (F,)
-  %5 = field_access %4 "price" : float @ (F,)
-  %6 = field_access %4 "quantity" : int @ (F,)
-  %7 = cast %6 to float : float @ (F,)
-  %8 = function * (%5, %7) : float @ (F,)
-  %9 = projection %8 over %4 depth 1 : float @ (F,)
-graph root %9
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 0-17  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %2 flatten  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (E,)  alignments (E)  span 0-17  tree struct@(E){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %3 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (E, C)  alignments (E, C)  span 0-24  tree struct@(E, C){name: text, quantity: int, price: float, discount: float?}
-  %4 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (F,)  alignments (F)  span 0-24  tree struct@(F){name: text, quantity: int, price: float, discount: float?}
-  %5 field_access "price"  : float @ (F,)  alignments (F)  span 27-32  tree float@(F)
-  %6 field_access "quantity"  : int @ (F,)  alignments (F)  span 35-43  tree int@(F)
-  %7 cast "float"  : float @ (F,)  alignments (F)  span 35-43  tree float@(F) other cast_if=false depth=1
-  %8 function "*"  : float @ (F,)  alignments (F)  span 27-43  tree float@(F)
-  %9 projection  : float @ (F,)  alignments (F)  span 24-44  tree float@(F) other depth=1
-  %0 -> %1 producer
-  %1 -> %2 input
-  %2 -> %3 producer
-  %3 -> %4 input
-  %4 -> %5 producer
-  %4 -> %6 producer
-  %6 -> %7 operand
-  %5 -> %8 left
-  %7 -> %8 right
-  %8 -> %9 value
-  %4 -> %9 input shape=true
-result type float@(F)
-result [79,19,129,349,49,158]
-hover
-  0-44 float@(A)
-  0-24 struct@(A){name: text, quantity: int, price: float, discount: float?}
-  0-17 struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  0-9 struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(F){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  27-43 float@(A)
-  27-32 float@(A)
-  35-43 int@(A)
-
-query "customers->{\\n  customer: name,\\n  lines: orders->items->{customer, name, quantity}\\n}"
+query "customers->{c =>\\n  name,\\n  lines: orders->items->{customer: c.name, name, quantity}\\n}"
 plan
   %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
   %1 = field_access %0 "name" : text @ (A,)
   %2 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
   %3 = field_access %2 "items" : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)
   %4 = flatten %3 : {name: text, quantity: int, price: float, discount: float?} @ (A, E)
-  %5 = lift %1 to %4 zip_depth 1 depth 2 : text @ (A, E)
-  %6 = field_access %4 "name" : text @ (A, E)
-  %7 = field_access %4 "quantity" : int @ (A, E)
-  %8 = struct {customer: %5, name: %6, quantity: %7} : {customer: text, name: text, quantity: int} @ (A, E)
-  %9 = projection %8 over %4 depth 2 : {customer: text, name: text, quantity: int} @ (A, E)
-  %10 = struct {customer: %1, lines: %9} : {customer: text, lines: {customer: text, name: text, quantity: int} @ (E,)} @ (A,)
-  %11 = projection %10 over %0 depth 1 : {customer: text, lines: {customer: text, name: text, quantity: int} @ (E,)} @ (A,)
-graph root %11
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "name"  : text @ (A,)  alignments (A)  span 25-29  tree text@(A)
-  %2 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 40-46  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %3 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 40-53  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
-  %4 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (A, E)  alignments (A, E)  span 40-53  tree struct@(A, E){name: text, quantity: int, price: float, discount: float?}
-  %5 lift  : text @ (A, E)  alignments (A, E)  zip_depth 1  span 56-64  tree text@(A, E) other depth=2
-  %6 field_access "name"  : text @ (A, E)  alignments (A, E)  span 66-70  tree text@(A, E)
-  %7 field_access "quantity"  : int @ (A, E)  alignments (A, E)  span 72-80  tree int@(A, E)
-  %8 struct  : {customer: text, name: text, quantity: int} @ (A, E)  alignments (A, E)  span 55-81  tree struct@(A, E){customer: text, name: text, quantity: int}
-  %9 projection  : {customer: text, name: text, quantity: int} @ (A, E)  alignments (A, E)  span 53-81  tree struct@(A, E){customer: text, name: text, quantity: int} other depth=2
-  %10 struct  : {customer: text, lines: {customer: text, name: text, quantity: int} @ (E,)} @ (A,)  alignments (A)  span 11-83  tree struct@(A){customer: text, lines: struct@(E){customer: text, name: text, quantity: int}}
-  %11 projection  : {customer: text, lines: {customer: text, name: text, quantity: int} @ (E,)} @ (A,)  alignments (A)  span 9-83  tree struct@(A){customer: text, lines: struct@(E){customer: text, name: text, quantity: int}} other depth=1
-  %0 -> %1 producer
-  %0 -> %2 producer
-  %2 -> %3 producer
-  %3 -> %4 input
-  %1 -> %5 producer
-  %4 -> %5 donor shape=true
-  %4 -> %6 producer
-  %4 -> %7 producer
-  %5 -> %8 customer
-  %6 -> %8 name
-  %7 -> %8 quantity
-  %8 -> %9 value
-  %4 -> %9 input shape=true
-  %1 -> %10 customer
-  %9 -> %10 lines
-  %10 -> %11 value
-  %0 -> %11 input shape=true
-result type struct@(A){customer: text, lines: struct@(E){customer: text, name: text, quantity: int}}
-result [{"customer":"Alice","lines":[{"customer":"Alice","name":"Headphones","quantity":1},{"customer":"Alice","name":"Cable","quantity":2},{"customer":"Alice","name":"Keyboard","quantity":1}]},{"customer":"Bob","lines":[{"customer":"Bob","name":"Monitor","quantity":1},{"customer":"Bob","name":"Stand","quantity":1}]},{"customer":"Carol","lines":[{"customer":"Carol","name":"Headphones","quantity":2}]}]
-hover
-  0-83 struct@(A){customer: text, lines: struct@(B){customer: text, name: text, quantity: int}}
-  0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
-  15-29 text@(A)
-  25-29 text@(A)
-  33-81 struct@(A, B){customer: text, name: text, quantity: int}
-  40-81 struct@(A, B){customer: text, name: text, quantity: int}
-  40-53 struct@(A, B){name: text, quantity: int, price: float, discount: float?}
-  40-46 struct@(A, C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
-  56-64 text@(A, B)
-  66-70 text@(A, B)
-  72-80 int@(A, B)
-
-query "sum(customers->orders->items->(price * quantity))"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
-  %2 = flatten %1 : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (E,)
-  %3 = field_access %2 "items" : {name: text, quantity: int, price: float, discount: float?} @ (E, C)
-  %4 = flatten %3 : {name: text, quantity: int, price: float, discount: float?} @ (F,)
-  %5 = field_access %4 "price" : float @ (F,)
-  %6 = field_access %4 "quantity" : int @ (F,)
-  %7 = cast %6 to float : float @ (F,)
-  %8 = function * (%5, %7) : float @ (F,)
-  %9 = projection %8 over %4 depth 1 : float @ (F,)
-  %10 = aggregate sum %9 : float
-graph root %10
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 4-13  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 4-21  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %2 flatten  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (E,)  alignments (E)  span 4-21  tree struct@(E){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %3 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (E, C)  alignments (E, C)  span 4-28  tree struct@(E, C){name: text, quantity: int, price: float, discount: float?}
-  %4 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (F,)  alignments (F)  span 4-28  tree struct@(F){name: text, quantity: int, price: float, discount: float?}
-  %5 field_access "price"  : float @ (F,)  alignments (F)  span 31-36  tree float@(F)
-  %6 field_access "quantity"  : int @ (F,)  alignments (F)  span 39-47  tree int@(F)
-  %7 cast "float"  : float @ (F,)  alignments (F)  span 39-47  tree float@(F) other cast_if=false depth=1
-  %8 function "*"  : float @ (F,)  alignments (F)  span 31-47  tree float@(F)
-  %9 projection  : float @ (F,)  alignments (F)  span 28-48  tree float@(F) other depth=1
-  %10 aggregate "sum"  : float  span 0-49  tree float
-  %0 -> %1 producer
-  %1 -> %2 input
-  %2 -> %3 producer
-  %3 -> %4 input
-  %4 -> %5 producer
-  %4 -> %6 producer
-  %6 -> %7 operand
-  %5 -> %8 left
-  %7 -> %8 right
-  %8 -> %9 value
-  %4 -> %9 input shape=true
-  %9 -> %10 operand
-result type float
-result 783
-hover
-  0-49 float
-  4-48 float@(A)
-  4-28 struct@(A){name: text, quantity: int, price: float, discount: float?}
-  4-21 struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  4-13 struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(F){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  31-47 float@(A)
-  31-36 float@(A)
-  39-47 int@(A)
-
-query "customers->{name, spent: sum(orders->items->(price * quantity))}"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "name" : text @ (A,)
-  %2 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
-  %3 = field_access %2 "items" : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)
-  %4 = flatten %3 : {name: text, quantity: int, price: float, discount: float?} @ (A, E)
-  %5 = field_access %4 "price" : float @ (A, E)
-  %6 = field_access %4 "quantity" : int @ (A, E)
-  %7 = cast %6 to float : float @ (A, E)
-  %8 = function * (%5, %7) : float @ (A, E)
-  %9 = projection %8 over %4 depth 2 : float @ (A, E)
-  %10 = aggregate sum %9 : float @ (A,)
-  %11 = struct {name: %1, spent: %10} : {name: text, spent: float} @ (A,)
-  %12 = projection %11 over %0 depth 1 : {name: text, spent: float} @ (A,)
+  %5 = lift %0 to %4 zip_depth 1 depth 2 : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A, E)
+  %6 = field_access %5 "name" : text @ (A, E)
+  %7 = field_access %4 "name" : text @ (A, E)
+  %8 = field_access %4 "quantity" : int @ (A, E)
+  %9 = struct {customer: %6, name: %7, quantity: %8} : {customer: text, name: text, quantity: int} @ (A, E)
+  %10 = projection %9 over %4 depth 2 : {customer: text, name: text, quantity: int} @ (A, E)
+  %11 = struct {name: %1, lines: %10} : {name: text, lines: {customer: text, name: text, quantity: int} @ (E,)} @ (A,)
+  %12 = projection %11 over %0 depth 1 : {name: text, lines: {customer: text, name: text, quantity: int} @ (E,)} @ (A,)
 graph root %12
   %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "name"  : text @ (A,)  alignments (A)  span 12-16  tree text@(A)
-  %2 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 29-35  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %3 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 29-42  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
-  %4 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (A, E)  alignments (A, E)  span 29-42  tree struct@(A, E){name: text, quantity: int, price: float, discount: float?}
-  %5 field_access "price"  : float @ (A, E)  alignments (A, E)  span 45-50  tree float@(A, E)
-  %6 field_access "quantity"  : int @ (A, E)  alignments (A, E)  span 53-61  tree int@(A, E)
-  %7 cast "float"  : float @ (A, E)  alignments (A, E)  span 53-61  tree float@(A, E) other cast_if=false depth=2
-  %8 function "*"  : float @ (A, E)  alignments (A, E)  span 45-61  tree float@(A, E)
-  %9 projection  : float @ (A, E)  alignments (A, E)  span 42-62  tree float@(A, E) other depth=2
-  %10 aggregate "sum"  : float @ (A,)  alignments (A)  span 25-63  tree float@(A)
-  %11 struct  : {name: text, spent: float} @ (A,)  alignments (A)  span 11-64  tree struct@(A){name: text, spent: float}
-  %12 projection  : {name: text, spent: float} @ (A,)  alignments (A)  span 9-64  tree struct@(A){name: text, spent: float} other depth=1
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 19-23  tree text@(A)
+  %2 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 34-40  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  %3 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 34-47  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
+  %4 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (A, E)  alignments (A, E)  span 34-47  tree struct@(A, E){name: text, quantity: int, price: float, discount: float?}
+  %5 lift  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A, E)  alignments (A, E)  zip_depth 1  span 60-61  tree struct@(A, E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}} other depth=2
+  %6 field_access "name"  : text @ (A, E)  alignments (A, E)  span 60-66  tree text@(A, E)
+  %7 field_access "name"  : text @ (A, E)  alignments (A, E)  span 68-72  tree text@(A, E)
+  %8 field_access "quantity"  : int @ (A, E)  alignments (A, E)  span 74-82  tree int@(A, E)
+  %9 struct  : {customer: text, name: text, quantity: int} @ (A, E)  alignments (A, E)  span 49-83  tree struct@(A, E){customer: text, name: text, quantity: int}
+  %10 projection  : {customer: text, name: text, quantity: int} @ (A, E)  alignments (A, E)  span 47-83  tree struct@(A, E){customer: text, name: text, quantity: int} other depth=2
+  %11 struct  : {name: text, lines: {customer: text, name: text, quantity: int} @ (E,)} @ (A,)  alignments (A)  span 11-85  tree struct@(A){name: text, lines: struct@(E){customer: text, name: text, quantity: int}}
+  %12 projection  : {name: text, lines: {customer: text, name: text, quantity: int} @ (E,)} @ (A,)  alignments (A)  span 9-85  tree struct@(A){name: text, lines: struct@(E){customer: text, name: text, quantity: int}} other depth=1
   %0 -> %1 producer
   %0 -> %2 producer
   %2 -> %3 producer
   %3 -> %4 input
-  %4 -> %5 producer
-  %4 -> %6 producer
-  %6 -> %7 operand
-  %5 -> %8 left
-  %7 -> %8 right
-  %8 -> %9 value
-  %4 -> %9 input shape=true
-  %9 -> %10 operand
+  %0 -> %5 producer
+  %4 -> %5 donor shape=true
+  %5 -> %6 producer
+  %4 -> %7 producer
+  %4 -> %8 producer
+  %6 -> %9 customer
+  %7 -> %9 name
+  %8 -> %9 quantity
+  %9 -> %10 value
+  %4 -> %10 input shape=true
   %1 -> %11 name
-  %10 -> %11 spent
+  %10 -> %11 lines
   %11 -> %12 value
   %0 -> %12 input shape=true
-result type struct@(A){name: text, spent: float}
-result [{"name":"Alice","spent":227},{"name":"Bob","spent":398},{"name":"Carol","spent":158}]
+result type struct@(A){name: text, lines: struct@(E){customer: text, name: text, quantity: int}}
+result [{"name":"Alice","lines":[{"customer":"Alice","name":"Headphones","quantity":1},{"customer":"Alice","name":"Cable","quantity":2},{"customer":"Alice","name":"Keyboard","quantity":1}]},{"name":"Bob","lines":[{"customer":"Bob","name":"Monitor","quantity":1},{"customer":"Bob","name":"Stand","quantity":1}]},{"name":"Carol","lines":[{"customer":"Carol","name":"Headphones","quantity":2}]}]
 hover
-  0-64 struct@(A){name: text, spent: float}
-  0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  12-16 text@(A)
-  18-63 float@(A)
-  25-63 float@(A)
-  29-62 float@(A, E)
-  29-42 struct@(A, E){name: text, quantity: int, price: float, discount: float?}
-  29-35 struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  45-61 float@(A, E)
-  45-50 float@(A, E)
-  53-61 int@(A, E)
+  0-85 struct@(A){name: text, lines: struct@(B){customer: text, name: text, quantity: int}}
+  0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
+  12-13 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
+  19-23 text@(A)
+  27-83 struct@(A, B){customer: text, name: text, quantity: int}
+  34-83 struct@(A, B){customer: text, name: text, quantity: int}
+  34-47 struct@(A, B){name: text, quantity: int, price: float, discount: float?}
+  34-40 struct@(A, C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
+  50-66 text@(A, B)
+  60-66 text@(A, B)
+  60-61 struct@(A, B){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
+  68-72 text@(A, B)
+  74-82 int@(A, B)
 
-query "customers->orders->{status, spent: sum(items->(price * quantity))}"
+query "flatten([[36, 38], [40]])"
 plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
-  %2 = flatten %1 : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (E,)
-  %3 = field_access %2 "status" : text @ (E,)
-  %4 = field_access %2 "items" : {name: text, quantity: int, price: float, discount: float?} @ (E, C)
-  %5 = field_access %4 "price" : float @ (E, C)
-  %6 = field_access %4 "quantity" : int @ (E, C)
-  %7 = cast %6 to float : float @ (E, C)
-  %8 = function * (%5, %7) : float @ (E, C)
-  %9 = projection %8 over %4 depth 2 : float @ (E, C)
-  %10 = aggregate sum %9 : float @ (E,)
-  %11 = struct {status: %3, spent: %10} : {status: text, spent: float} @ (E,)
-  %12 = projection %11 over %2 depth 1 : {status: text, spent: float} @ (E,)
-graph root %12
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 0-17  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %2 flatten  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (E,)  alignments (E)  span 0-17  tree struct@(E){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %3 field_access "status"  : text @ (E,)  alignments (E)  span 20-26  tree text@(E)
-  %4 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (E, C)  alignments (E, C)  span 39-44  tree struct@(E, C){name: text, quantity: int, price: float, discount: float?}
-  %5 field_access "price"  : float @ (E, C)  alignments (E, C)  span 47-52  tree float@(E, C)
-  %6 field_access "quantity"  : int @ (E, C)  alignments (E, C)  span 55-63  tree int@(E, C)
-  %7 cast "float"  : float @ (E, C)  alignments (E, C)  span 55-63  tree float@(E, C) other cast_if=false depth=2
-  %8 function "*"  : float @ (E, C)  alignments (E, C)  span 47-63  tree float@(E, C)
-  %9 projection  : float @ (E, C)  alignments (E, C)  span 44-64  tree float@(E, C) other depth=2
-  %10 aggregate "sum"  : float @ (E,)  alignments (E)  span 35-65  tree float@(E)
-  %11 struct  : {status: text, spent: float} @ (E,)  alignments (E)  span 19-66  tree struct@(E){status: text, spent: float}
-  %12 projection  : {status: text, spent: float} @ (E,)  alignments (E)  span 17-66  tree struct@(E){status: text, spent: float} other depth=1
-  %0 -> %1 producer
-  %1 -> %2 input
-  %2 -> %3 producer
-  %2 -> %4 producer
-  %4 -> %5 producer
-  %4 -> %6 producer
-  %6 -> %7 operand
-  %5 -> %8 left
-  %7 -> %8 right
-  %8 -> %9 value
-  %4 -> %9 input shape=true
-  %9 -> %10 operand
-  %3 -> %11 status
-  %10 -> %11 spent
-  %11 -> %12 value
-  %2 -> %12 input shape=true
-result type struct@(E){status: text, spent: float}
-result [{"status":"shipped","spent":98},{"status":"pending","spent":129},{"status":"shipped","spent":398},{"status":"delivered","spent":158}]
+  %0 = literal 36 : int
+  %1 = literal 38 : int
+  %2 = list_literal [%0, %1] depth 0 : int @ (A,)
+  %3 = literal 40 : int
+  %4 = list_literal [%3] depth 0 : int @ (B,)
+  %5 = list_literal [%2, %4] depth 0 : int @ (C, D)
+  %6 = flatten %5 : int @ (E,)
+graph root %6
+  %0 literal "36"  : int  span 10-12  tree int
+  %1 literal "38"  : int  span 14-16  tree int
+  %2 list_literal  : int @ (A,)  alignments (A)  span 9-17  tree int@(A) other depth=0
+  %3 literal "40"  : int  span 20-22  tree int
+  %4 list_literal  : int @ (B,)  alignments (B)  span 19-23  tree int@(B) other depth=0
+  %5 list_literal  : int @ (C, D)  alignments (C, D)  span 8-24  tree int@(C, D) other depth=0
+  %6 flatten  : int @ (E,)  alignments (E)  span 0-25  tree int@(E)
+  %0 -> %2 0
+  %1 -> %2 1
+  %3 -> %4 0
+  %2 -> %5 0
+  %4 -> %5 1
+  %5 -> %6 input
+result type int@(E)
+result [36,38,40]
 hover
-  0-66 struct@(A){status: text, spent: float}
-  0-17 struct@(A){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}
-  0-9 struct@(D){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(E){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}}
-  20-26 text@(A)
-  28-65 float@(A)
-  35-65 float@(A)
-  39-64 float@(A, B)
-  39-44 struct@(A, B){name: text, quantity: int, price: float, discount: float?}
-  47-63 float@(A, B)
-  47-52 float@(A, B)
-  55-63 int@(A, B)
-
-query "single(customers[email = \\"bob@example.com\\"]).orders->status"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "email" : text @ (A,)
-  %2 = literal 'bob@example.com' : text
-  %3 = lift %2 to %0 zip_depth 0 depth 1 : text @ (A,)
-  %4 = function = (%1, %3) : bool @ (A,)
-  %5 = filter %0 by %4 : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)
-  %6 = aggregate single %5 : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F,)}
-  %7 = field_access %6 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F,)
-  %8 = field_access %7 "status" : text @ (F,)
-graph root %8
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 7-16  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "email"  : text @ (A,)  alignments (A)  span 17-22  tree text@(A)
-  %2 literal "\\"bob@example.com\\""  : text  span 25-42  tree text
-  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 25-42  tree text@(A) other depth=1
-  %4 function "="  : bool @ (A,)  alignments (A)  span 17-42  tree bool@(A)
-  %5 filter  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)  alignments (E)  span 16-43  tree struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %6 aggregate "single"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F,)}  span 0-44  tree struct{id: int, name: text, email: text, country: text, phone: text?, orders: struct@(F){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %7 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F,)  alignments (F)  span 0-51  tree struct@(F){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %8 field_access "status"  : text @ (F,)  alignments (F)  span 0-59  tree text@(F)
-  %0 -> %1 producer
-  %2 -> %3 producer
-  %0 -> %3 donor shape=true
-  %1 -> %4 left
-  %3 -> %4 right
-  %0 -> %5 input
-  %4 -> %5 predicate
-  %5 -> %6 operand
-  %6 -> %7 producer
-  %7 -> %8 producer
-result type text@(F)
-result ["shipped"]
-hover
-  0-59 text@(A)
-  0-51 struct@(A){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}
-  0-44 struct{id: int, name: text, email: text, country: text, phone: text?, orders: struct@(A){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}}
-  7-43 struct@(D){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(E){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}}
-  7-16 struct@(F){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(E){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}}
-  17-42 bool@(F)
-  17-22 text@(F)
-  25-42 text@(F)
-
-query "group(customers, by: {country})->{country, n: count(value)}"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "country" : text @ (A,)
-  %2 = struct {country: %1} : {country: text} @ (A,)
-  %3 = group %0 by %2 : {key: {country: text}, value: {id: int, name: text, email: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (F,)} @ (E,)
-  %4 = field_access %3 "key" : {country: text} @ (E,)
-  %5 = field_access %4 "country" : text @ (E,)
-  %6 = field_access %3 "value" : {id: int, name: text, email: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E, F)
-  %7 = struct {country: %5, value: %6} : {country: text, value: {id: int, name: text, email: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (F,)} @ (E,)
-  %8 = field_access %7 "country" : text @ (E,)
-  %9 = field_access %7 "value" : {id: int, name: text, email: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E, F)
-  %10 = aggregate count %9 : int @ (E,)
-  %11 = struct {country: %8, n: %10} : {country: text, n: int} @ (E,)
-  %12 = projection %11 over %7 depth 1 : {country: text, n: int} @ (E,)
-graph root %12
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 6-15  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "country"  : text @ (A,)  alignments (A)  span 22-29  tree text@(A)
-  %2 struct  : {country: text} @ (A,)  alignments (A)  span 21-30  tree struct@(A){country: text}
-  %3 group  : {key: {country: text}, value: {id: int, name: text, email: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (F,)} @ (E,)  alignments (E)  span 0-31  tree struct@(E){key: struct{country: text}, value: struct@(F){id: int, name: text, email: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}}
-  %4 field_access "key"  : {country: text} @ (E,)  alignments (E)  span 0-31  tree struct@(E){country: text}
-  %5 field_access "country"  : text @ (E,)  alignments (E)  span 22-29  tree text@(E)
-  %6 field_access "value"  : {id: int, name: text, email: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E, F)  alignments (E, F)  span 0-31  tree struct@(E, F){id: int, name: text, email: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %7 struct  : {country: text, value: {id: int, name: text, email: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (F,)} @ (E,)  alignments (E)  span 0-31  tree struct@(E){country: text, value: struct@(F){id: int, name: text, email: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}}
-  %8 field_access "country"  : text @ (E,)  alignments (E)  span 34-41  tree text@(E)
-  %9 field_access "value"  : {id: int, name: text, email: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E, F)  alignments (E, F)  span 52-57  tree struct@(E, F){id: int, name: text, email: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %10 aggregate "count"  : int @ (E,)  alignments (E)  span 46-58  tree int@(E)
-  %11 struct  : {country: text, n: int} @ (E,)  alignments (E)  span 33-59  tree struct@(E){country: text, n: int}
-  %12 projection  : {country: text, n: int} @ (E,)  alignments (E)  span 31-59  tree struct@(E){country: text, n: int} other depth=1
-  %0 -> %1 producer
-  %1 -> %2 country
-  %0 -> %3 input
-  %2 -> %3 key
-  %3 -> %4 producer
-  %4 -> %5 producer
-  %3 -> %6 producer
-  %5 -> %7 country
-  %6 -> %7 value
-  %7 -> %8 producer
-  %7 -> %9 producer
-  %9 -> %10 operand
-  %8 -> %11 country
-  %10 -> %11 n
-  %11 -> %12 value
-  %7 -> %12 input shape=true
-result type struct@(E){country: text, n: int}
-result [{"country":"NL","n":2},{"country":"DE","n":1}]
-hover
-  0-59 struct@(A){country: text, n: int}
-  0-31 struct@(A){country: text, value: struct@(B){id: int, name: text, email: text, phone: text?, orders: struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}}
-  6-15 struct@(F){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
-  17-30 struct@(F){country: text}
-  21-30 struct@(F){country: text}
-  22-29 text@(F)
-  34-41 text@(A)
-  43-58 int@(A)
-  46-58 int@(A)
-  52-57 struct@(A, B){id: int, name: text, email: text, phone: text?, orders: struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
-
-query "group(customers, by: {country}, into: {n: count(it), names: name})"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "country" : text @ (A,)
-  %2 = struct {country: %1} : {country: text} @ (A,)
-  %3 = group %0 by %2 : {key: {country: text}, value: {id: int, name: text, email: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (F,)} @ (E,)
-  %4 = field_access %3 "key" : {country: text} @ (E,)
-  %5 = field_access %4 "country" : text @ (E,)
-  %6 = field_access %3 "value" : {id: int, name: text, email: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E, F)
-  %7 = aggregate count %6 : int @ (E,)
-  %8 = field_access %6 "name" : text @ (E, F)
-  %9 = struct {n: %7, names: %8} : {n: int, names: text @ (F,)} @ (E,)
-  %10 = field_access %9 "n" : int @ (E,)
-  %11 = field_access %9 "names" : text @ (E, F)
-  %12 = struct {country: %5, n: %10, names: %11} : {country: text, n: int, names: text @ (F,)} @ (E,)
-graph root %12
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 6-15  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "country"  : text @ (A,)  alignments (A)  span 22-29  tree text@(A)
-  %2 struct  : {country: text} @ (A,)  alignments (A)  span 21-30  tree struct@(A){country: text}
-  %3 group  : {key: {country: text}, value: {id: int, name: text, email: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (F,)} @ (E,)  alignments (E)  span 0-66  tree struct@(E){key: struct{country: text}, value: struct@(F){id: int, name: text, email: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}}
-  %4 field_access "key"  : {country: text} @ (E,)  alignments (E)  span 0-66  tree struct@(E){country: text}
-  %5 field_access "country"  : text @ (E,)  alignments (E)  span 22-29  tree text@(E)
-  %6 field_access "value"  : {id: int, name: text, email: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E, F)  alignments (E, F)  span 48-50  tree struct@(E, F){id: int, name: text, email: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %7 aggregate "count"  : int @ (E,)  alignments (E)  span 42-51  tree int@(E)
-  %8 field_access "name"  : text @ (E, F)  alignments (E, F)  span 60-64  tree text@(E, F)
-  %9 struct  : {n: int, names: text @ (F,)} @ (E,)  alignments (E)  span 38-65  tree struct@(E){n: int, names: text@(F)}
-  %10 field_access "n"  : int @ (E,)  alignments (E)  span 39-51  tree int@(E)
-  %11 field_access "names"  : text @ (E, F)  alignments (E, F)  span 53-64  tree text@(E, F)
-  %12 struct  : {country: text, n: int, names: text @ (F,)} @ (E,)  alignments (E)  span 0-66  tree struct@(E){country: text, n: int, names: text@(F)}
-  %0 -> %1 producer
-  %1 -> %2 country
-  %0 -> %3 input
-  %2 -> %3 key
-  %3 -> %4 producer
-  %4 -> %5 producer
-  %3 -> %6 producer
-  %6 -> %7 operand
-  %6 -> %8 producer
-  %7 -> %9 n
-  %8 -> %9 names
-  %9 -> %10 producer
-  %9 -> %11 producer
-  %5 -> %12 country
-  %10 -> %12 n
-  %11 -> %12 names
-result type struct@(E){country: text, n: int, names: text@(F)}
-result [{"country":"NL","n":2,"names":["Alice","Carol"]},{"country":"DE","n":1,"names":["Bob"]}]
-hover
-  0-66 struct@(A){country: text, n: int, names: text@(B)}
-  6-15 struct@(C){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(D){created: text, status: text, items: struct@(E){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(F){carrier: text, cost: float}}}
-  17-30 struct@(C){country: text}
-  21-30 struct@(C){country: text}
-  22-29 text@(C)
-  32-65 struct@(A){n: int, names: text@(B)}
-  38-65 struct@(A){n: int, names: text@(B)}
-  39-51 int@(A)
-  42-51 int@(A)
-  48-50 struct@(A, B){id: int, name: text, email: text, phone: text?, orders: struct@(D){created: text, status: text, items: struct@(E){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(F){carrier: text, cost: float}}}
-  53-64 text@(A, B)
-  60-64 text@(A, B)
-
-query "group(customers->orders, by: {status}, into: {o =>\\n  n: count(o),\\n  share: o->(\\n    sum(items->(price * quantity))\\n      / sum(o->items->(price * quantity))\\n  )\\n})"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
-  %2 = flatten %1 : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (E,)
-  %3 = field_access %2 "status" : text @ (E,)
-  %4 = struct {status: %3} : {status: text} @ (E,)
-  %5 = group %2 by %4 : {key: {status: text}, value: {created: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (G,)} @ (F,)
-  %6 = field_access %5 "key" : {status: text} @ (F,)
-  %7 = field_access %6 "status" : text @ (F,)
-  %8 = field_access %5 "value" : {created: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F, G)
-  %9 = aggregate count %8 : int @ (F,)
-  %10 = field_access %8 "items" : {name: text, quantity: int, price: float, discount: float?} @ (F, G, C)
-  %11 = field_access %10 "price" : float @ (F, G, C)
-  %12 = field_access %10 "quantity" : int @ (F, G, C)
-  %13 = cast %12 to float : float @ (F, G, C)
-  %14 = function * (%11, %13) : float @ (F, G, C)
-  %15 = projection %14 over %10 depth 3 : float @ (F, G, C)
-  %16 = aggregate sum %15 : float @ (F, G)
-  %17 = lift %8 to %8 zip_depth 1 depth 2 : {created: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F, G, G)
-  %18 = field_access %17 "items" : {name: text, quantity: int, price: float, discount: float?} @ (F, G, G, C)
-  %19 = flatten %18 : {name: text, quantity: int, price: float, discount: float?} @ (F, G, H)
-  %20 = field_access %19 "price" : float @ (F, G, H)
-  %21 = field_access %19 "quantity" : int @ (F, G, H)
-  %22 = cast %21 to float : float @ (F, G, H)
-  %23 = function * (%20, %22) : float @ (F, G, H)
-  %24 = projection %23 over %19 depth 3 : float @ (F, G, H)
-  %25 = aggregate sum %24 : float @ (F, G)
-  %26 = function / (%16, %25) : float @ (F, G)
-  %27 = projection %26 over %8 depth 2 : float @ (F, G)
-  %28 = struct {n: %9, share: %27} : {n: int, share: float @ (G,)} @ (F,)
-  %29 = field_access %28 "n" : int @ (F,)
-  %30 = field_access %28 "share" : float @ (F, G)
-  %31 = struct {status: %7, n: %29, share: %30} : {status: text, n: int, share: float @ (G,)} @ (F,)
-graph root %31
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 6-15  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 6-23  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %2 flatten  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (E,)  alignments (E)  span 6-23  tree struct@(E){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %3 field_access "status"  : text @ (E,)  alignments (E)  span 30-36  tree text@(E)
-  %4 struct  : {status: text} @ (E,)  alignments (E)  span 29-37  tree struct@(E){status: text}
-  %5 group  : {key: {status: text}, value: {created: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (G,)} @ (F,)  alignments (F)  span 0-163  tree struct@(F){key: struct{status: text}, value: struct@(G){created: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %6 field_access "key"  : {status: text} @ (F,)  alignments (F)  span 0-163  tree struct@(F){status: text}
-  %7 field_access "status"  : text @ (F,)  alignments (F)  span 30-36  tree text@(F)
-  %8 field_access "value"  : {created: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F, G)  alignments (F, G)  span 62-63  tree struct@(F, G){created: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %9 aggregate "count"  : int @ (F,)  alignments (F)  span 56-64  tree int@(F)
-  %10 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (F, G, C)  alignments (F, G, C)  span 88-93  tree struct@(F, G, C){name: text, quantity: int, price: float, discount: float?}
-  %11 field_access "price"  : float @ (F, G, C)  alignments (F, G, C)  span 96-101  tree float@(F, G, C)
-  %12 field_access "quantity"  : int @ (F, G, C)  alignments (F, G, C)  span 104-112  tree int@(F, G, C)
-  %13 cast "float"  : float @ (F, G, C)  alignments (F, G, C)  span 104-112  tree float@(F, G, C) other cast_if=false depth=3
-  %14 function "*"  : float @ (F, G, C)  alignments (F, G, C)  span 96-112  tree float@(F, G, C)
-  %15 projection  : float @ (F, G, C)  alignments (F, G, C)  span 93-113  tree float@(F, G, C) other depth=3
-  %16 aggregate "sum"  : float @ (F, G)  alignments (F, G)  span 84-114  tree float@(F, G)
-  %17 lift  : {created: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F, G, G)  alignments (F, G, G)  zip_depth 1  span 127-128  tree struct@(F, G, G){created: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}} other depth=2
-  %18 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (F, G, G, C)  alignments (F, G, G, C)  span 127-135  tree struct@(F, G, G, C){name: text, quantity: int, price: float, discount: float?}
-  %19 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (F, G, H)  alignments (F, G, H)  span 127-135  tree struct@(F, G, H){name: text, quantity: int, price: float, discount: float?}
-  %20 field_access "price"  : float @ (F, G, H)  alignments (F, G, H)  span 138-143  tree float@(F, G, H)
-  %21 field_access "quantity"  : int @ (F, G, H)  alignments (F, G, H)  span 146-154  tree int@(F, G, H)
-  %22 cast "float"  : float @ (F, G, H)  alignments (F, G, H)  span 146-154  tree float@(F, G, H) other cast_if=false depth=3
-  %23 function "*"  : float @ (F, G, H)  alignments (F, G, H)  span 138-154  tree float@(F, G, H)
-  %24 projection  : float @ (F, G, H)  alignments (F, G, H)  span 135-155  tree float@(F, G, H) other depth=3
-  %25 aggregate "sum"  : float @ (F, G)  alignments (F, G)  span 123-156  tree float@(F, G)
-  %26 function "/"  : float @ (F, G)  alignments (F, G)  span 84-156  tree float@(F, G)
-  %27 projection  : float @ (F, G)  alignments (F, G)  span 76-160  tree float@(F, G) other depth=2
-  %28 struct  : {n: int, share: float @ (G,)} @ (F,)  alignments (F)  span 45-162  tree struct@(F){n: int, share: float@(G)}
-  %29 field_access "n"  : int @ (F,)  alignments (F)  span 53-64  tree int@(F)
-  %30 field_access "share"  : float @ (F, G)  alignments (F, G)  span 68-160  tree float@(F, G)
-  %31 struct  : {status: text, n: int, share: float @ (G,)} @ (F,)  alignments (F)  span 0-163  tree struct@(F){status: text, n: int, share: float@(G)}
-  %0 -> %1 producer
-  %1 -> %2 input
-  %2 -> %3 producer
-  %3 -> %4 status
-  %2 -> %5 input
-  %4 -> %5 key
-  %5 -> %6 producer
-  %6 -> %7 producer
-  %5 -> %8 producer
-  %8 -> %9 operand
-  %8 -> %10 producer
-  %10 -> %11 producer
-  %10 -> %12 producer
-  %12 -> %13 operand
-  %11 -> %14 left
-  %13 -> %14 right
-  %14 -> %15 value
-  %10 -> %15 input shape=true
-  %15 -> %16 operand
-  %8 -> %17 producer
-  %8 -> %17 donor shape=true
-  %17 -> %18 producer
-  %18 -> %19 input
-  %19 -> %20 producer
-  %19 -> %21 producer
-  %21 -> %22 operand
-  %20 -> %23 left
-  %22 -> %23 right
-  %23 -> %24 value
-  %19 -> %24 input shape=true
-  %24 -> %25 operand
-  %16 -> %26 left
-  %25 -> %26 right
-  %26 -> %27 value
-  %8 -> %27 input shape=true
-  %9 -> %28 n
-  %27 -> %28 share
-  %28 -> %29 producer
-  %28 -> %30 producer
-  %7 -> %31 status
-  %29 -> %31 n
-  %30 -> %31 share
-result type struct@(F){status: text, n: int, share: float@(G)}
-result [{"status":"shipped","n":2,"share":[0.1975806451612903,0.8024193548387096]},{"status":"pending","n":1,"share":[1]},{"status":"delivered","n":1,"share":[1]}]
-hover
-  0-163 struct@(A){status: text, n: int, share: float@(B)}
-  6-23 struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
-  6-15 struct@(F){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(G){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
-  25-37 struct@(C){status: text}
-  29-37 struct@(C){status: text}
-  30-36 text@(C)
-  39-162 struct@(A){n: int, share: float@(B)}
-  45-162 struct@(A){n: int, share: float@(B)}
-  46-47 struct@(A, B){created: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
-  53-64 int@(A)
-  56-64 int@(A)
-  62-63 struct@(A, B){created: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
-  68-160 float@(A, B)
-  75-160 float@(A, B)
-  75-76 struct@(A, B){created: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
-  84-156 float@(A, B)
-  84-114 float@(A, B)
-  88-113 float@(A, B, D)
-  88-93 struct@(A, B, D){name: text, quantity: int, price: float, discount: float?}
-  96-112 float@(A, B, D)
-  96-101 float@(A, B, D)
-  104-112 int@(A, B, D)
-  123-156 float@(A, B)
-  127-155 float@(A, B, H)
-  127-135 struct@(A, B, H){name: text, quantity: int, price: float, discount: float?}
-  127-128 struct@(A, B, B){created: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
-  138-154 float@(A, B, H)
-  138-143 float@(A, B, H)
-  146-154 int@(A, B, H)
+  0-25 int@(A)
+  8-24 int@(B, C)
+  9-17 int@(D)
+  10-12 int
+  14-16 int
+  19-23 int@(E)
+  20-22 int
 
 query "customers->orders->items[price > 50] | count(it)"
 plan
@@ -60032,89 +59674,144 @@ hover
   39-48 int
   45-47 struct@(A){name: text, quantity: int, price: float, discount: float?}
 
-query "flatten([[36, 38], [40]])"
-plan
-  %0 = literal 36 : int
-  %1 = literal 38 : int
-  %2 = list_literal [%0, %1] depth 0 : int @ (A,)
-  %3 = literal 40 : int
-  %4 = list_literal [%3] depth 0 : int @ (B,)
-  %5 = list_literal [%2, %4] depth 0 : int @ (C, D)
-  %6 = flatten %5 : int @ (E,)
-graph root %6
-  %0 literal "36"  : int  span 10-12  tree int
-  %1 literal "38"  : int  span 14-16  tree int
-  %2 list_literal  : int @ (A,)  alignments (A)  span 9-17  tree int@(A) other depth=0
-  %3 literal "40"  : int  span 20-22  tree int
-  %4 list_literal  : int @ (B,)  alignments (B)  span 19-23  tree int@(B) other depth=0
-  %5 list_literal  : int @ (C, D)  alignments (C, D)  span 8-24  tree int@(C, D) other depth=0
-  %6 flatten  : int @ (E,)  alignments (E)  span 0-25  tree int@(E)
-  %0 -> %2 0
-  %1 -> %2 1
-  %3 -> %4 0
-  %2 -> %5 0
-  %4 -> %5 1
-  %5 -> %6 input
-result type int@(E)
-result [36,38,40]
-hover
-  0-25 int@(A)
-  8-24 int@(B, C)
-  9-17 int@(D)
-  10-12 int
-  14-16 int
-  19-23 int@(E)
-  20-22 int
-
-query "customers->(orders->items->{name, country})"
+query "customers->orders->items[price > 50]\\n  | big => big->{name, share: price / sum(big->price)}"
 plan
   %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
   %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
-  %2 = field_access %1 "items" : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)
-  %3 = flatten %2 : {name: text, quantity: int, price: float, discount: float?} @ (A, E)
-  %4 = field_access %3 "name" : text @ (A, E)
-  %5 = field_access %0 "country" : text @ (A,)
-  %6 = lift %5 to %3 zip_depth 1 depth 2 : text @ (A, E)
-  %7 = struct {name: %4, country: %6} : {name: text, country: text} @ (A, E)
-  %8 = projection %7 over %3 depth 2 : {name: text, country: text} @ (A, E)
-  %9 = projection %8 over %0 depth 1 : {name: text, country: text} @ (A, E)
-  %10 = flatten %9 : {name: text, country: text} @ (F,)
-graph root %10
+  %2 = flatten %1 : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (E,)
+  %3 = field_access %2 "items" : {name: text, quantity: int, price: float, discount: float?} @ (E, C)
+  %4 = flatten %3 : {name: text, quantity: int, price: float, discount: float?} @ (F,)
+  %5 = field_access %4 "price" : float @ (F,)
+  %6 = literal 50 : int
+  %7 = lift %6 to %4 zip_depth 0 depth 1 : int @ (F,)
+  %8 = cast %7 to float : float @ (F,)
+  %9 = function > (%5, %8) : bool @ (F,)
+  %10 = filter %4 by %9 : {name: text, quantity: int, price: float, discount: float?} @ (G,)
+  %11 = field_access %10 "name" : text @ (G,)
+  %12 = field_access %10 "price" : float @ (G,)
+  %13 = lift %10 to %10 zip_depth 0 depth 1 : {name: text, quantity: int, price: float, discount: float?} @ (G, G)
+  %14 = field_access %13 "price" : float @ (G, G)
+  %15 = aggregate sum %14 : float @ (G,)
+  %16 = function / (%12, %15) : float @ (G,)
+  %17 = struct {name: %11, share: %16} : {name: text, share: float} @ (G,)
+  %18 = projection %17 over %10 depth 1 : {name: text, share: float} @ (G,)
+graph root %18
   %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 12-18  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %2 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 12-25  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
-  %3 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (A, E)  alignments (A, E)  span 12-25  tree struct@(A, E){name: text, quantity: int, price: float, discount: float?}
-  %4 field_access "name"  : text @ (A, E)  alignments (A, E)  span 28-32  tree text@(A, E)
-  %5 field_access "country"  : text @ (A,)  alignments (A)  span 34-41  tree text@(A)
-  %6 lift  : text @ (A, E)  alignments (A, E)  zip_depth 1  span 34-41  tree text@(A, E) other depth=2
-  %7 struct  : {name: text, country: text} @ (A, E)  alignments (A, E)  span 27-42  tree struct@(A, E){name: text, country: text}
-  %8 projection  : {name: text, country: text} @ (A, E)  alignments (A, E)  span 25-42  tree struct@(A, E){name: text, country: text} other depth=2
-  %9 projection  : {name: text, country: text} @ (A, E)  alignments (A, E)  span 9-43  tree struct@(A, E){name: text, country: text} other depth=1
-  %10 flatten  : {name: text, country: text} @ (F,)  alignments (F)  span 9-43  tree struct@(F){name: text, country: text}
+  %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 0-17  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  %2 flatten  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (E,)  alignments (E)  span 0-17  tree struct@(E){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
+  %3 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (E, C)  alignments (E, C)  span 0-24  tree struct@(E, C){name: text, quantity: int, price: float, discount: float?}
+  %4 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (F,)  alignments (F)  span 0-24  tree struct@(F){name: text, quantity: int, price: float, discount: float?}
+  %5 field_access "price"  : float @ (F,)  alignments (F)  span 25-30  tree float@(F)
+  %6 literal "50"  : int  span 33-35  tree int
+  %7 lift  : int @ (F,)  alignments (F)  zip_depth 0  span 33-35  tree int@(F) other depth=1
+  %8 cast "float"  : float @ (F,)  alignments (F)  span 33-35  tree float@(F) other cast_if=false depth=1
+  %9 function ">"  : bool @ (F,)  alignments (F)  span 25-35  tree bool@(F)
+  %10 filter  : {name: text, quantity: int, price: float, discount: float?} @ (G,)  alignments (G)  span 24-36  tree struct@(G){name: text, quantity: int, price: float, discount: float?}
+  %11 field_access "name"  : text @ (G,)  alignments (G)  span 54-58  tree text@(G)
+  %12 field_access "price"  : float @ (G,)  alignments (G)  span 67-72  tree float@(G)
+  %13 lift  : {name: text, quantity: int, price: float, discount: float?} @ (G, G)  alignments (G, G)  zip_depth 0  span 79-82  tree struct@(G, G){name: text, quantity: int, price: float, discount: float?} other depth=1
+  %14 field_access "price"  : float @ (G, G)  alignments (G, G)  span 79-89  tree float@(G, G)
+  %15 aggregate "sum"  : float @ (G,)  alignments (G)  span 75-90  tree float@(G)
+  %16 function "/"  : float @ (G,)  alignments (G)  span 67-90  tree float@(G)
+  %17 struct  : {name: text, share: float} @ (G,)  alignments (G)  span 53-91  tree struct@(G){name: text, share: float}
+  %18 projection  : {name: text, share: float} @ (G,)  alignments (G)  span 51-91  tree struct@(G){name: text, share: float} other depth=1
   %0 -> %1 producer
-  %1 -> %2 producer
-  %2 -> %3 input
-  %3 -> %4 producer
-  %0 -> %5 producer
-  %5 -> %6 producer
-  %3 -> %6 donor shape=true
-  %4 -> %7 name
-  %6 -> %7 country
-  %7 -> %8 value
-  %3 -> %8 input shape=true
-  %8 -> %9 value
-  %0 -> %9 input shape=true
-  %9 -> %10 input
-result type struct@(F){name: text, country: text}
-result [{"name":"Headphones","country":"NL"},{"name":"Cable","country":"NL"},{"name":"Keyboard","country":"NL"},{"name":"Monitor","country":"DE"},{"name":"Stand","country":"DE"},{"name":"Headphones","country":"NL"}]
+  %1 -> %2 input
+  %2 -> %3 producer
+  %3 -> %4 input
+  %4 -> %5 producer
+  %6 -> %7 producer
+  %4 -> %7 donor shape=true
+  %7 -> %8 operand
+  %5 -> %9 left
+  %8 -> %9 right
+  %4 -> %10 input
+  %9 -> %10 predicate
+  %10 -> %11 producer
+  %10 -> %12 producer
+  %10 -> %13 producer
+  %10 -> %13 donor shape=true
+  %13 -> %14 producer
+  %14 -> %15 operand
+  %12 -> %16 left
+  %15 -> %16 right
+  %11 -> %17 name
+  %16 -> %17 share
+  %17 -> %18 value
+  %10 -> %18 input shape=true
+result type struct@(G){name: text, share: float}
+result [{"name":"Headphones","share":0.12421383647798742},{"name":"Keyboard","share":0.2028301886792453},{"name":"Monitor","share":0.5487421383647799},{"name":"Headphones","share":0.12421383647798742}]
 hover
-  0-43 struct@(A){name: text, country: text}
-  0-9 struct@(B){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
-  12-42 struct@(B, F){name: text, country: text}
-  12-25 struct@(B, F){name: text, quantity: int, price: float, discount: float?}
-  12-18 struct@(B, C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
-  28-32 text@(B, F)
-  34-41 text@(B, F)
+  0-91 struct@(A){name: text, share: float}
+  0-36 struct@(A){name: text, quantity: int, price: float, discount: float?}
+  0-24 struct@(B){name: text, quantity: int, price: float, discount: float?}
+  0-17 struct@(C){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}
+  0-9 struct@(F){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(G){created: text, status: text, items: struct@(D){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(E){carrier: text, cost: float}}}
+  25-35 bool@(B)
+  25-30 float@(B)
+  33-35 int@(B)
+  41-44 struct@(A){name: text, quantity: int, price: float, discount: float?}
+  48-91 struct@(A){name: text, share: float}
+  48-51 struct@(A){name: text, quantity: int, price: float, discount: float?}
+  54-58 text@(A)
+  60-90 float@(A)
+  67-90 float@(A)
+  67-72 float@(A)
+  75-90 float@(A)
+  79-89 float@(A, A)
+  79-82 struct@(A, A){name: text, quantity: int, price: float, discount: float?}
+
+query "single(customers[email = \\"bob@example.com\\"]).{name, country}"
+plan
+  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
+  %1 = field_access %0 "email" : text @ (A,)
+  %2 = literal 'bob@example.com' : text
+  %3 = lift %2 to %0 zip_depth 0 depth 1 : text @ (A,)
+  %4 = function = (%1, %3) : bool @ (A,)
+  %5 = filter %0 by %4 : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)
+  %6 = aggregate single %5 : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F,)}
+  %7 = field_access %6 "name" : text
+  %8 = field_access %6 "country" : text
+  %9 = struct {name: %7, country: %8} : {name: text, country: text}
+  %10 = projection %9 over %6 depth 0 : {name: text, country: text}
+graph root %10
+  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 7-16  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %1 field_access "email"  : text @ (A,)  alignments (A)  span 17-22  tree text@(A)
+  %2 literal "\\"bob@example.com\\""  : text  span 25-42  tree text
+  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 25-42  tree text@(A) other depth=1
+  %4 function "="  : bool @ (A,)  alignments (A)  span 17-42  tree bool@(A)
+  %5 filter  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)  alignments (E)  span 16-43  tree struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %6 aggregate "single"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (F,)}  span 0-44  tree struct{id: int, name: text, email: text, country: text, phone: text?, orders: struct@(F){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
+  %7 field_access "name"  : text  span 46-50  tree text
+  %8 field_access "country"  : text  span 52-59  tree text
+  %9 struct  : {name: text, country: text}  span 45-60  tree struct{name: text, country: text}
+  %10 projection  : {name: text, country: text}  span 44-60  tree struct{name: text, country: text} other depth=0
+  %0 -> %1 producer
+  %2 -> %3 producer
+  %0 -> %3 donor shape=true
+  %1 -> %4 left
+  %3 -> %4 right
+  %0 -> %5 input
+  %4 -> %5 predicate
+  %5 -> %6 operand
+  %6 -> %7 producer
+  %6 -> %8 producer
+  %7 -> %9 name
+  %8 -> %9 country
+  %9 -> %10 value
+  %6 -> %10 input shape=true
+result type struct{name: text, country: text}
+result {"name":"Bob","country":"DE"}
+hover
+  0-60 struct{name: text, country: text}
+  0-44 struct{id: int, name: text, email: text, country: text, phone: text?, orders: struct@(A){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}}
+  7-43 struct@(D){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(E){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}}
+  7-16 struct@(F){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(E){created: text, status: text, items: struct@(B){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(C){carrier: text, cost: float}}}
+  17-42 bool@(F)
+  17-22 text@(F)
+  25-42 text@(F)
+  46-50 text
+  52-59 text
 
 query "customers->{name, phone}"
 plan
@@ -60143,31 +59840,45 @@ hover
   12-16 text@(A)
   18-23 text?@(A)
 
-query "customers->phone ?? \\"none\\""
+query "customers->{name, phone: phone ?? \\"none\\"}"
 plan
   %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "phone" : text? @ (A,)
-  %2 = literal 'none' : text
-  %3 = lift %2 to %1 zip_depth 0 depth 1 : text @ (A,)
-  %4 = coalesce %1 %3 : text @ (A,)
-graph root %4
+  %1 = field_access %0 "name" : text @ (A,)
+  %2 = field_access %0 "phone" : text? @ (A,)
+  %3 = literal 'none' : text
+  %4 = lift %3 to %0 zip_depth 0 depth 1 : text @ (A,)
+  %5 = coalesce %2 %4 : text @ (A,)
+  %6 = struct {name: %1, phone: %5} : {name: text, phone: text} @ (A,)
+  %7 = projection %6 over %0 depth 1 : {name: text, phone: text} @ (A,)
+graph root %7
   %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "phone"  : text? @ (A,)  alignments (A)  span 0-16  tree text?@(A)
-  %2 literal "\\"none\\""  : text  span 20-26  tree text
-  %3 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 20-26  tree text@(A) other depth=1
-  %4 coalesce  : text @ (A,)  alignments (A)  span 0-26  tree text@(A)
+  %1 field_access "name"  : text @ (A,)  alignments (A)  span 12-16  tree text@(A)
+  %2 field_access "phone"  : text? @ (A,)  alignments (A)  span 25-30  tree text?@(A)
+  %3 literal "\\"none\\""  : text  span 34-40  tree text
+  %4 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 34-40  tree text@(A) other depth=1
+  %5 coalesce  : text @ (A,)  alignments (A)  span 25-40  tree text@(A)
+  %6 struct  : {name: text, phone: text} @ (A,)  alignments (A)  span 11-41  tree struct@(A){name: text, phone: text}
+  %7 projection  : {name: text, phone: text} @ (A,)  alignments (A)  span 9-41  tree struct@(A){name: text, phone: text} other depth=1
   %0 -> %1 producer
-  %2 -> %3 producer
-  %1 -> %3 donor shape=true
-  %1 -> %4 value
-  %3 -> %4 fallback
-result type text@(A)
-result ["+31 20 555 0101","none","none"]
+  %0 -> %2 producer
+  %3 -> %4 producer
+  %0 -> %4 donor shape=true
+  %2 -> %5 value
+  %4 -> %5 fallback
+  %1 -> %6 name
+  %5 -> %6 phone
+  %6 -> %7 value
+  %0 -> %7 input shape=true
+result type struct@(A){name: text, phone: text}
+result [{"name":"Alice","phone":"+31 20 555 0101"},{"name":"Bob","phone":"none"},{"name":"Carol","phone":"none"}]
 hover
-  0-26 text@(A)
-  0-16 text?@(A)
+  0-41 struct@(A){name: text, phone: text}
   0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  20-26 text
+  12-16 text@(A)
+  18-40 text@(A)
+  25-40 text@(A)
+  25-30 text?@(A)
+  34-40 text@(A)
 
 query "customers[has_value(phone)]->{name, phone!}"
 plan
@@ -60212,241 +59923,6 @@ hover
   30-34 text@(A)
   36-42 text@(A)
   36-41 text?@(A)
-
-query "customers[has_value(phone) and phone! != \\"\\"]->name"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "phone" : text? @ (A,)
-  %2 = has_value %1 : bool @ (A,)
-  %3 = cast %1 to text : text @ (A,)
-  %4 = literal '' : text
-  %5 = lift %4 to %0 zip_depth 0 depth 1 : text @ (A,)
-  %6 = function != (%3, %5) : bool @ (A,)
-  %7 = function and (%2, %6) : bool @ (A,)
-  %8 = filter %0 by %7 : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)
-  %9 = field_access %8 "name" : text @ (E,)
-graph root %9
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "phone"  : text? @ (A,)  alignments (A)  span 20-25  tree text?@(A)
-  %2 has_value  : bool @ (A,)  alignments (A)  span 10-26  tree bool@(A)
-  %3 cast "text"  : text @ (A,)  alignments (A)  span 31-37  tree text@(A) other cast_if=false depth=1
-  %4 literal "\\"\\""  : text  span 41-43  tree text
-  %5 lift  : text @ (A,)  alignments (A)  zip_depth 0  span 41-43  tree text@(A) other depth=1
-  %6 function "!="  : bool @ (A,)  alignments (A)  span 31-43  tree bool@(A)
-  %7 function "and"  : bool @ (A,)  alignments (A)  span 10-43  tree bool@(A)
-  %8 filter  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (E,)  alignments (E)  span 9-44  tree struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %9 field_access "name"  : text @ (E,)  alignments (E)  span 0-50  tree text@(E)
-  %0 -> %1 producer
-  %1 -> %2 operand
-  %1 -> %3 operand
-  %4 -> %5 producer
-  %0 -> %5 donor shape=true
-  %3 -> %6 left
-  %5 -> %6 right
-  %2 -> %7 left
-  %6 -> %7 right
-  %0 -> %8 input
-  %7 -> %8 predicate
-  %8 -> %9 producer
-result type text@(E)
-result ["Alice"]
-hover
-  0-50 text@(A)
-  0-44 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  0-9 struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  10-43 bool@(E)
-  10-26 bool@(E)
-  20-25 text?@(E)
-  31-43 bool@(E)
-  31-37 text@(E)
-  31-36 text?@(E)
-  41-43 text@(E)
-
-query "customers->orders->items->{name, net: price - (discount ?? 0.0)}"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
-  %2 = flatten %1 : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (E,)
-  %3 = field_access %2 "items" : {name: text, quantity: int, price: float, discount: float?} @ (E, C)
-  %4 = flatten %3 : {name: text, quantity: int, price: float, discount: float?} @ (F,)
-  %5 = field_access %4 "name" : text @ (F,)
-  %6 = field_access %4 "price" : float @ (F,)
-  %7 = field_access %4 "discount" : float? @ (F,)
-  %8 = literal 0.0 : float
-  %9 = lift %8 to %4 zip_depth 0 depth 1 : float @ (F,)
-  %10 = coalesce %7 %9 : float @ (F,)
-  %11 = function - (%6, %10) : float @ (F,)
-  %12 = struct {name: %5, net: %11} : {name: text, net: float} @ (F,)
-  %13 = projection %12 over %4 depth 1 : {name: text, net: float} @ (F,)
-graph root %13
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 0-17  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %2 flatten  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (E,)  alignments (E)  span 0-17  tree struct@(E){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %3 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (E, C)  alignments (E, C)  span 0-24  tree struct@(E, C){name: text, quantity: int, price: float, discount: float?}
-  %4 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (F,)  alignments (F)  span 0-24  tree struct@(F){name: text, quantity: int, price: float, discount: float?}
-  %5 field_access "name"  : text @ (F,)  alignments (F)  span 27-31  tree text@(F)
-  %6 field_access "price"  : float @ (F,)  alignments (F)  span 38-43  tree float@(F)
-  %7 field_access "discount"  : float? @ (F,)  alignments (F)  span 47-55  tree float?@(F)
-  %8 literal "0.0"  : float  span 59-62  tree float
-  %9 lift  : float @ (F,)  alignments (F)  zip_depth 0  span 59-62  tree float@(F) other depth=1
-  %10 coalesce  : float @ (F,)  alignments (F)  span 47-62  tree float@(F)
-  %11 function "-"  : float @ (F,)  alignments (F)  span 38-63  tree float@(F)
-  %12 struct  : {name: text, net: float} @ (F,)  alignments (F)  span 26-64  tree struct@(F){name: text, net: float}
-  %13 projection  : {name: text, net: float} @ (F,)  alignments (F)  span 24-64  tree struct@(F){name: text, net: float} other depth=1
-  %0 -> %1 producer
-  %1 -> %2 input
-  %2 -> %3 producer
-  %3 -> %4 input
-  %4 -> %5 producer
-  %4 -> %6 producer
-  %4 -> %7 producer
-  %8 -> %9 producer
-  %4 -> %9 donor shape=true
-  %7 -> %10 value
-  %9 -> %10 fallback
-  %6 -> %11 left
-  %10 -> %11 right
-  %5 -> %12 name
-  %11 -> %12 net
-  %12 -> %13 value
-  %4 -> %13 input shape=true
-result type struct@(F){name: text, net: float}
-result [{"name":"Headphones","net":69},{"name":"Cable","net":9.5},{"name":"Keyboard","net":129},{"name":"Monitor","net":324},{"name":"Stand","net":49},{"name":"Headphones","net":79}]
-hover
-  0-64 struct@(A){name: text, net: float}
-  0-24 struct@(A){name: text, quantity: int, price: float, discount: float?}
-  0-17 struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  0-9 struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(F){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  27-31 text@(A)
-  33-63 float@(A)
-  38-63 float@(A)
-  38-43 float@(A)
-  47-62 float@(A)
-  47-55 float?@(A)
-  59-62 float@(A)
-
-query "customers->orders->items->{\\n  name,\\n  off: discount.{amount: it, net: price - it}\\n}"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
-  %2 = flatten %1 : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (E,)
-  %3 = field_access %2 "items" : {name: text, quantity: int, price: float, discount: float?} @ (E, C)
-  %4 = flatten %3 : {name: text, quantity: int, price: float, discount: float?} @ (F,)
-  %5 = field_access %4 "name" : text @ (F,)
-  %6 = field_access %4 "discount" : float? @ (F,)
-  %7 = cast %6 to float : float @ (F,)
-  %8 = field_access %4 "price" : float @ (F,)
-  %9 = function - (%8, %7) : float @ (F,)
-  %10 = struct {amount: %7, net: %9} : {amount: float, net: float} @ (F,)
-  %11 = projection %10 over %6 depth 1 : {amount: float, net: float}? @ (F,)
-  %12 = struct {name: %5, off: %11} : {name: text, off: {amount: float, net: float}?} @ (F,)
-  %13 = projection %12 over %4 depth 1 : {name: text, off: {amount: float, net: float}?} @ (F,)
-graph root %13
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 0-17  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %2 flatten  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (E,)  alignments (E)  span 0-17  tree struct@(E){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %3 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (E, C)  alignments (E, C)  span 0-24  tree struct@(E, C){name: text, quantity: int, price: float, discount: float?}
-  %4 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (F,)  alignments (F)  span 0-24  tree struct@(F){name: text, quantity: int, price: float, discount: float?}
-  %5 field_access "name"  : text @ (F,)  alignments (F)  span 30-34  tree text@(F)
-  %6 field_access "discount"  : float? @ (F,)  alignments (F)  span 43-51  tree float?@(F)
-  %7 cast "float"  : float @ (F,)  alignments (F)  span 51-81  tree float@(F) other cast_if=false depth=1
-  %8 field_access "price"  : float @ (F,)  alignments (F)  span 70-75  tree float@(F)
-  %9 function "-"  : float @ (F,)  alignments (F)  span 70-80  tree float@(F)
-  %10 struct  : {amount: float, net: float} @ (F,)  alignments (F)  span 52-81  tree struct@(F){amount: float, net: float}
-  %11 projection  : {amount: float, net: float}? @ (F,)  alignments (F)  span 51-81  tree struct?@(F){amount: float, net: float} other depth=1
-  %12 struct  : {name: text, off: {amount: float, net: float}?} @ (F,)  alignments (F)  span 26-83  tree struct@(F){name: text, off: struct?{amount: float, net: float}}
-  %13 projection  : {name: text, off: {amount: float, net: float}?} @ (F,)  alignments (F)  span 24-83  tree struct@(F){name: text, off: struct?{amount: float, net: float}} other depth=1
-  %0 -> %1 producer
-  %1 -> %2 input
-  %2 -> %3 producer
-  %3 -> %4 input
-  %4 -> %5 producer
-  %4 -> %6 producer
-  %6 -> %7 operand
-  %4 -> %8 producer
-  %8 -> %9 left
-  %7 -> %9 right
-  %7 -> %10 amount
-  %9 -> %10 net
-  %10 -> %11 value
-  %6 -> %11 input shape=true
-  %5 -> %12 name
-  %11 -> %12 off
-  %12 -> %13 value
-  %4 -> %13 input shape=true
-result type struct@(F){name: text, off: struct?{amount: float, net: float}}
-result [{"name":"Headphones","off":{"amount":10,"net":69}},{"name":"Cable","off":null},{"name":"Keyboard","off":null},{"name":"Monitor","off":{"amount":25,"net":324}},{"name":"Stand","off":null},{"name":"Headphones","off":null}]
-hover
-  0-83 struct@(A){name: text, off: struct?{amount: float, net: float}}
-  0-24 struct@(A){name: text, quantity: int, price: float, discount: float?}
-  0-17 struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  0-9 struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(F){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  30-34 text@(A)
-  38-81 struct?@(A){amount: float, net: float}
-  43-81 struct?@(A){amount: float, net: float}
-  43-51 float?@(A)
-  53-63 float@(A)
-  61-63 float@(A)
-  65-80 float@(A)
-  70-80 float@(A)
-  70-75 float@(A)
-  78-80 float@(A)
-
-query "customers->{\\n  name,\\n  top_discounted: max(\\n    orders->items[has_value(discount)]->price\\n  )\\n}"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "name" : text @ (A,)
-  %2 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
-  %3 = field_access %2 "items" : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)
-  %4 = flatten %3 : {name: text, quantity: int, price: float, discount: float?} @ (A, E)
-  %5 = field_access %4 "discount" : float? @ (A, E)
-  %6 = has_value %5 : bool @ (A, E)
-  %7 = filter %4 by %6 : {name: text, quantity: int, price: float, discount: float?} @ (A, F)
-  %8 = field_access %7 "price" : float @ (A, F)
-  %9 = aggregate max %8 : float? @ (A,)
-  %10 = struct {name: %1, top_discounted: %9} : {name: text, top_discounted: float?} @ (A,)
-  %11 = projection %10 over %0 depth 1 : {name: text, top_discounted: float?} @ (A,)
-graph root %11
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "name"  : text @ (A,)  alignments (A)  span 15-19  tree text@(A)
-  %2 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 48-54  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %3 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 48-61  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
-  %4 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (A, E)  alignments (A, E)  span 48-61  tree struct@(A, E){name: text, quantity: int, price: float, discount: float?}
-  %5 field_access "discount"  : float? @ (A, E)  alignments (A, E)  span 72-80  tree float?@(A, E)
-  %6 has_value  : bool @ (A, E)  alignments (A, E)  span 62-81  tree bool@(A, E)
-  %7 filter  : {name: text, quantity: int, price: float, discount: float?} @ (A, F)  alignments (A, F)  span 61-82  tree struct@(A, F){name: text, quantity: int, price: float, discount: float?}
-  %8 field_access "price"  : float @ (A, F)  alignments (A, F)  span 48-89  tree float@(A, F)
-  %9 aggregate "max"  : float? @ (A,)  alignments (A)  span 39-93  tree float?@(A)
-  %10 struct  : {name: text, top_discounted: float?} @ (A,)  alignments (A)  span 11-95  tree struct@(A){name: text, top_discounted: float?}
-  %11 projection  : {name: text, top_discounted: float?} @ (A,)  alignments (A)  span 9-95  tree struct@(A){name: text, top_discounted: float?} other depth=1
-  %0 -> %1 producer
-  %0 -> %2 producer
-  %2 -> %3 producer
-  %3 -> %4 input
-  %4 -> %5 producer
-  %5 -> %6 operand
-  %4 -> %7 input
-  %6 -> %7 predicate
-  %7 -> %8 producer
-  %8 -> %9 operand
-  %1 -> %10 name
-  %9 -> %10 top_discounted
-  %10 -> %11 value
-  %0 -> %11 input shape=true
-result type struct@(A){name: text, top_discounted: float?}
-result [{"name":"Alice","top_discounted":79},{"name":"Bob","top_discounted":349},{"name":"Carol","top_discounted":null}]
-hover
-  0-95 struct@(A){name: text, top_discounted: float?}
-  0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  15-19 text@(A)
-  23-93 float?@(A)
-  39-93 float?@(A)
-  48-89 float@(A, E)
-  48-82 struct@(A, E){name: text, quantity: int, price: float, discount: float?}
-  48-61 struct@(A, F){name: text, quantity: int, price: float, discount: float?}
-  48-54 struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  62-81 bool@(A, F)
-  72-80 float?@(A, F)
 
 query "customers->orders->items->{name, label: quantity::text}"
 plan
@@ -60577,90 +60053,5 @@ hover
   0-9 struct@(E){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(F){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
   36-46 type
   41-45 type
-
-query "customers->{\\n  name,  -- one row per customer\\n  -- Each total sums its own path.\\n  order_count:    count(orders),\\n  items_total:    sum(\\n    orders->items->(price * quantity)\\n  ),\\n  shipping_total: sum(\\n    orders->shipments->cost\\n  )\\n}"
-plan
-  %0 = scan 'customers' : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)
-  %1 = field_access %0 "name" : text @ (A,)
-  %2 = field_access %0 "orders" : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)
-  %3 = aggregate count %2 : int @ (A,)
-  %4 = field_access %2 "items" : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)
-  %5 = flatten %4 : {name: text, quantity: int, price: float, discount: float?} @ (A, E)
-  %6 = field_access %5 "price" : float @ (A, E)
-  %7 = field_access %5 "quantity" : int @ (A, E)
-  %8 = cast %7 to float : float @ (A, E)
-  %9 = function * (%6, %8) : float @ (A, E)
-  %10 = projection %9 over %5 depth 2 : float @ (A, E)
-  %11 = aggregate sum %10 : float @ (A,)
-  %12 = field_access %2 "shipments" : {carrier: text, cost: float} @ (A, B, D)
-  %13 = flatten %12 : {carrier: text, cost: float} @ (A, F)
-  %14 = field_access %13 "cost" : float @ (A, F)
-  %15 = aggregate sum %14 : float @ (A,)
-  %16 = struct {name: %1, order_count: %3, items_total: %11, shipping_total: %15} : {name: text, order_count: int, items_total: float, shipping_total: float} @ (A,)
-  %17 = projection %16 over %0 depth 1 : {name: text, order_count: int, items_total: float, shipping_total: float} @ (A,)
-graph root %17
-  %0 scan "customers"  : {id: int, name: text, email: text, country: text, phone: text?, orders: {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (B,)} @ (A,)  alignments (A)  span 0-9  tree struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  %1 field_access "name"  : text @ (A,)  alignments (A)  span 15-19  tree text@(A)
-  %2 field_access "orders"  : {created: text, status: text, items: {name: text, quantity: int, price: float, discount: float?} @ (C,), shipments: {carrier: text, cost: float} @ (D,)} @ (A, B)  alignments (A, B)  span 105-111  tree struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  %3 aggregate "count"  : int @ (A,)  alignments (A)  span 99-112  tree int@(A)
-  %4 field_access "items"  : {name: text, quantity: int, price: float, discount: float?} @ (A, B, C)  alignments (A, B, C)  span 141-154  tree struct@(A, B, C){name: text, quantity: int, price: float, discount: float?}
-  %5 flatten  : {name: text, quantity: int, price: float, discount: float?} @ (A, E)  alignments (A, E)  span 141-154  tree struct@(A, E){name: text, quantity: int, price: float, discount: float?}
-  %6 field_access "price"  : float @ (A, E)  alignments (A, E)  span 157-162  tree float@(A, E)
-  %7 field_access "quantity"  : int @ (A, E)  alignments (A, E)  span 165-173  tree int@(A, E)
-  %8 cast "float"  : float @ (A, E)  alignments (A, E)  span 165-173  tree float@(A, E) other cast_if=false depth=2
-  %9 function "*"  : float @ (A, E)  alignments (A, E)  span 157-173  tree float@(A, E)
-  %10 projection  : float @ (A, E)  alignments (A, E)  span 154-174  tree float@(A, E) other depth=2
-  %11 aggregate "sum"  : float @ (A,)  alignments (A)  span 132-178  tree float@(A)
-  %12 field_access "shipments"  : {carrier: text, cost: float} @ (A, B, D)  alignments (A, B, D)  span 207-224  tree struct@(A, B, D){carrier: text, cost: float}
-  %13 flatten  : {carrier: text, cost: float} @ (A, F)  alignments (A, F)  span 207-224  tree struct@(A, F){carrier: text, cost: float}
-  %14 field_access "cost"  : float @ (A, F)  alignments (A, F)  span 207-230  tree float@(A, F)
-  %15 aggregate "sum"  : float @ (A,)  alignments (A)  span 198-234  tree float@(A)
-  %16 struct  : {name: text, order_count: int, items_total: float, shipping_total: float} @ (A,)  alignments (A)  span 11-236  tree struct@(A){name: text, order_count: int, items_total: float, shipping_total: float}
-  %17 projection  : {name: text, order_count: int, items_total: float, shipping_total: float} @ (A,)  alignments (A)  span 9-236  tree struct@(A){name: text, order_count: int, items_total: float, shipping_total: float} other depth=1
-  %0 -> %1 producer
-  %0 -> %2 producer
-  %2 -> %3 operand
-  %2 -> %4 producer
-  %4 -> %5 input
-  %5 -> %6 producer
-  %5 -> %7 producer
-  %7 -> %8 operand
-  %6 -> %9 left
-  %8 -> %9 right
-  %9 -> %10 value
-  %5 -> %10 input shape=true
-  %10 -> %11 operand
-  %2 -> %12 producer
-  %12 -> %13 input
-  %13 -> %14 producer
-  %14 -> %15 operand
-  %1 -> %16 name
-  %3 -> %16 order_count
-  %11 -> %16 items_total
-  %15 -> %16 shipping_total
-  %16 -> %17 value
-  %0 -> %17 input shape=true
-result type struct@(A){name: text, order_count: int, items_total: float, shipping_total: float}
-result [{"name":"Alice","order_count":2,"items_total":227,"shipping_total":10},{"name":"Bob","order_count":1,"items_total":398,"shipping_total":12},{"name":"Carol","order_count":1,"items_total":158,"shipping_total":8}]
-hover
-  0-236 struct@(A){name: text, order_count: int, items_total: float, shipping_total: float}
-  0-9 struct@(A){id: int, name: text, email: text, country: text, phone: text?, orders: struct@(B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}}
-  15-19 text@(A)
-  83-112 int@(A)
-  99-112 int@(A)
-  105-111 struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  116-178 float@(A)
-  132-178 float@(A)
-  141-174 float@(A, E)
-  141-154 struct@(A, E){name: text, quantity: int, price: float, discount: float?}
-  141-147 struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
-  157-173 float@(A, E)
-  157-162 float@(A, E)
-  165-173 int@(A, E)
-  182-234 float@(A)
-  198-234 float@(A)
-  207-230 float@(A, F)
-  207-224 struct@(A, F){carrier: text, cost: float}
-  207-213 struct@(A, B){created: text, status: text, items: struct@(C){name: text, quantity: int, price: float, discount: float?}, shipments: struct@(D){carrier: text, cost: float}}
 
 `;
