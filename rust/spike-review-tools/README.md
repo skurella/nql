@@ -30,3 +30,9 @@ adjusting. Not maintained.
   text, every node's span and every AST node's type and plan node
   (177,000 queries); `stack.py` and `frames.py` measure the stack per
   construct; `blow.py` times types that double at each step.
+  `tooling/`: checks of `rust_diff.py` itself. `fab.py` and `fab2.py` feed
+  it made-up Rust outcomes, which it must not explain away; `kw.py`
+  compares parse errors after renaming keywords; `probe*.py` and `full.py`
+  run it on hand-written queries, optionally with Python's operators
+  computing 64-bit results. `shared-types.patch`: finding 1 in
+  `rust/SPIKE.md`.
