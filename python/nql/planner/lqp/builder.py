@@ -18,6 +18,7 @@ from nql.functions.declarations import (
     Function,
     ScalarFunction,
 )
+from nql.functions.patterns import TypePattern
 from nql.functions.signatures import (
     Default,
     Parameter,
@@ -43,7 +44,7 @@ from nql.types import default_catalog
 from nql.types.cardinality import Alignment, Axis, Cardinality, Minted, same_cardinality
 from nql.types.cast import cast_to
 from nql.types.catalog import Conversion, TypeCatalog
-from nql.types.element import BOOL, TYPE, FieldDef, PrimitiveType, StructType
+from nql.types.element import BOOL, TYPE, FieldDef, StructType
 from nql.types.syntax import type_syntax
 from nql.types.type import (
     NqlType,
@@ -750,7 +751,7 @@ class Builder:
         def type_catalog(self) -> TypeCatalog:
             return self._builder._type_catalog
 
-        def _parameter(self, name: str) -> Parameter[PrimitiveType | None]:
+        def _parameter(self, name: str) -> Parameter[TypePattern | None]:
             """The parameter the call binds that is called `name`."""
             parameter = next((p for p in self._parameters if p.name == name), None)
             assert parameter is not None, f"the call binds no parameter {name!r}"

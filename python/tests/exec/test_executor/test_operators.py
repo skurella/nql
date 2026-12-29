@@ -17,6 +17,7 @@ from nql.types.type import NqlType, wrap
 from nql.values import ErrorValue, Value
 from tests.catalogs import table_alignment
 from tests.exec.test_executor.raw_executor import RawExecutor
+from tests.functions.signature_lookup import call_signature
 
 # Axes whose lists may be null.
 _AXES = tuple(Axis(table_alignment(), optional=True) for _ in range(2))
@@ -44,13 +45,14 @@ def _binary(name: str, depth: int, left: Value, right: Value) -> Value:
     """`left name right`, where the operands have `depth` axes."""
     element = _ELEMENTS[name]
     operator = SCALAR_FUNCTIONS[name]
-    (signature,) = [s for s in operator.signatures if s.parameter_types == (element, element)]
+    operand = NqlType(element, optional=False)
+    signature = call_signature(operator.signatures, operand, operand)
     operand_type = _operand_type(name, depth)
     catalog = SchemaCatalog()
     catalog.register("left", operand_type, left)
     catalog.register("right", operand_type, right)
     node = lqp.FunctionNode(
-        output_type=wrap(NqlType(signature.result, optional=True), _AXES[:depth]),
+        output_type=wrap(NqlType(signature.result.kind, optional=True), _AXES[:depth]),
         signature=signature,
         arguments=(
             lqp.ScanNode(output_type=operand_type, key="left"),
@@ -64,12 +66,12 @@ def _unary(name: str, depth: int, operand: Value) -> Value:
     """`name operand`, where the operand has `depth` axes."""
     element = _ELEMENTS[name]
     operator = SCALAR_FUNCTIONS[name]
-    (signature,) = [s for s in operator.signatures if s.parameter_types == (element,)]
+    signature = call_signature(operator.signatures, NqlType(element, optional=False))
     operand_type = _operand_type(name, depth)
     catalog = SchemaCatalog()
     catalog.register("operand", operand_type, operand)
     node = lqp.FunctionNode(
-        output_type=wrap(NqlType(signature.result, optional=True), _AXES[:depth]),
+        output_type=wrap(NqlType(signature.result.kind, optional=True), _AXES[:depth]),
         signature=signature,
         arguments=(lqp.ScanNode(output_type=operand_type, key="operand"),),
     )

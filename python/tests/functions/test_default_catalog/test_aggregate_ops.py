@@ -1,18 +1,18 @@
 import pytest
 
 from nql.errors import ExecutionError
-from nql.functions.declarations import AggregateFunction, ScalarAggregateFunction
+from nql.functions.declarations import AggregateFunction
 from nql.functions.default_catalog import LIST_FUNCTIONS
-from nql.functions.kernels import AggregateSignature
-from nql.functions.signatures import Signature
+from nql.functions.kernels import Aggregate, AggregateApply
+from nql.functions.patterns import ListPattern, ResultPattern
+from nql.functions.signatures import NoSignature, SignatureChoice, choose_signature
 from nql.types.cardinality import Axis
-from nql.types.catalog import Conversion
-from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP, TYPE_CATALOG, DefaultTypeCatalog
-from nql.types.element import BOOL, ElementType, PrimitiveType, StructType
-from nql.types.type import NqlType, wrap
+from nql.types.default_catalog import FLOAT, INT, TEXT, TIMESTAMP, TYPE_CATALOG
+from nql.types.element import BOOL, ElementType, StructType
+from nql.types.type import NqlType, same_type, wrap
 from nql.values import ErrorValue, Value
 from tests.catalogs import table_alignment
-from tests.functions.signature_lookup import positional
+from tests.functions.signature_lookup import list_of
 
 NON_NUMERIC_ELEMENTS: list[ElementType] = [
     TEXT,
@@ -34,27 +34,36 @@ def _one(element: ElementType, *, optional: bool = False) -> NqlType:
     return NqlType(element, optional=optional)
 
 
-def _result(op_name: str, element: NqlType) -> NqlType | str:
-    """The result type of `op_name`'s signature for `element`, or why
-    there is none."""
-    match _aggregate(op_name).signature_for(element, TYPE_CATALOG):
-        case AggregateSignature(result=result):
-            return result
-        case str(message):
-            return message
+def _choice(
+    op_name: str, element: NqlType
+) -> SignatureChoice[Aggregate, AggregateApply, ListPattern, ResultPattern] | NoSignature:
+    """The signature `op_name`, the default catalog's aggregate, has for a
+    list of `element`."""
+    argument = list_of(element.kind, optional=element.optional)
+    return choose_signature(_aggregate(op_name).signatures, (argument,), TYPE_CATALOG)
+
+
+def _result(op_name: str, element: NqlType) -> NqlType | NoSignature:
+    """The result type of `op_name`'s signature for a list of `element`, or
+    why there is none."""
+    match _choice(op_name, element):
+        case SignatureChoice(signature=signature):
+            return signature.result
+        case NoSignature() as no_signature:
+            return no_signature
 
 
 def _apply(op_name: str, element: ElementType, values: list[Value]) -> Value:
     """`op_name` applied to `values`, through the signature it declares for
-    `element`."""
-    match _aggregate(op_name).signature_for(_one(element), TYPE_CATALOG):
-        case AggregateSignature(apply=apply):
-            return apply(values)
-        case str(message):
-            raise AssertionError(message)
+    a list of `element`."""
+    match _choice(op_name, _one(element)):
+        case SignatureChoice(signature=signature):
+            return signature.apply(values)
+        case NoSignature() as no_signature:
+            raise AssertionError(no_signature)
 
 
-# --- signature_for: count ---------------------------------------------------------
+# --- choose_signature: count ------------------------------------------------------
 
 
 @pytest.mark.parametrize("element", [INT, FLOAT, *NON_NUMERIC_ELEMENTS])
@@ -62,16 +71,10 @@ def test_count_gives_int_for_any_element(element: ElementType) -> None:
     int_type = NqlType(INT, optional=False)
     assert _result("count", _one(element)) == int_type
     assert _result("count", _one(element, optional=True)) == int_type
-    assert (
-        _result(
-            "count",
-            wrap(NqlType(element, optional=False), (Axis(table_alignment(), optional=False),)),
-        )
-        == int_type
-    )
+    assert _result("count", list_of(element)) == int_type
 
 
-# --- signature_for: sum / min / max -----------------------------------------------
+# --- choose_signature: sum / min / max --------------------------------------------
 
 
 def test_sum_preserves_the_numeric_kind() -> None:
@@ -88,10 +91,10 @@ def test_min_max_preserve_the_numeric_kind_and_are_optional(op_name: str) -> Non
 @pytest.mark.parametrize("op_name", ["sum", "min", "max", "avg"])
 @pytest.mark.parametrize("element", NON_NUMERIC_ELEMENTS)
 def test_numeric_aggregates_reject_non_numeric(op_name: str, element: ElementType) -> None:
-    assert _result(op_name, _one(element)) == f"aggregate '{op_name}' not supported for this type"
+    assert _result(op_name, _one(element)) is NoSignature.NONE_MATCHES
 
 
-# --- signature_for: avg -----------------------------------------------------------
+# --- choose_signature: avg --------------------------------------------------------
 
 
 @pytest.mark.parametrize("element", [INT, FLOAT])
@@ -99,87 +102,49 @@ def test_avg_gives_an_optional_float(element: ElementType) -> None:
     assert _result("avg", _one(element)) == NqlType(FLOAT, optional=True)
 
 
-# --- signature_for: implicit casts ---------------------------------------------------
+# --- choose_signature: implicit casts ---------------------------------------------
 
 
 def test_avg_of_ints_takes_them_as_floats() -> None:
-    match _aggregate("avg").signature_for(_one(INT), TYPE_CATALOG):
-        case AggregateSignature(element=element, result=result):
-            assert element == _one(FLOAT)
-            assert result == _one(FLOAT, optional=True)
+    match _choice("avg", _one(INT)):
+        case SignatureChoice(signature=signature, conversions=conversions):
+            (parameter_type,) = signature.parameter_types
+            assert same_type(parameter_type, list_of(FLOAT), alignments=False)
+            assert signature.result == _one(FLOAT, optional=True)
+            assert [None if c is None else c.target for c in conversions] == [FLOAT]
         case other:
             raise AssertionError(other)
 
 
 def test_sum_of_ints_takes_them_as_ints() -> None:
-    match _aggregate("sum").signature_for(_one(INT), TYPE_CATALOG):
-        case AggregateSignature(element=element):
-            assert element == _one(INT)
+    match _choice("sum", _one(INT)):
+        case SignatureChoice(signature=signature, conversions=conversions):
+            (parameter_type,) = signature.parameter_types
+            assert same_type(parameter_type, list_of(INT), alignments=False)
+            assert conversions == (None,)
         case other:
             raise AssertionError(other)
 
 
-def test_count_takes_its_element_as_it_is() -> None:
-    match _aggregate("count").signature_for(_one(INT, optional=True), TYPE_CATALOG):
-        case AggregateSignature(element=element):
-            assert element == _one(INT, optional=True)
+def test_count_takes_its_list_as_it_is() -> None:
+    match _choice("count", _one(INT, optional=True)):
+        case SignatureChoice(signature=signature):
+            (parameter_type,) = signature.parameter_types
+            assert same_type(parameter_type, list_of(INT, optional=True), alignments=False)
         case other:
             raise AssertionError(other)
 
 
-def test_signature_for_keeps_the_element_checks() -> None:
-    a_list = wrap(NqlType(INT, optional=False), (Axis(table_alignment(), optional=False),))
-    assert "takes a list of scalar elements" in str(
-        _aggregate("avg").signature_for(a_list, TYPE_CATALOG)
-    )
-    assert _aggregate("avg").signature_for(_one(INT, optional=True), TYPE_CATALOG) == (
-        "aggregate 'avg' takes a list of elements that are not optional"
-    )
-    assert _aggregate("avg").signature_for(_one(TEXT), TYPE_CATALOG) == (
-        "aggregate 'avg' not supported for this type"
-    )
+def test_count_single_and_sum_match_no_optional_list() -> None:
+    optional_list = wrap(_one(INT), (Axis(table_alignment(), optional=True),))
+    for op_name in ("count", "single", "sum"):
+        assert (
+            choose_signature(_aggregate(op_name).signatures, (optional_list,), TYPE_CATALOG)
+            is NoSignature.NONE_MATCHES
+        )
 
 
-def _identity(value: Value) -> Value:
-    return value
-
-
-def test_a_tie_between_signatures_is_ambiguous() -> None:
-    """With `int -> float` and `int -> decimal` both implicit,
-    `avg` of ints fits the float and the decimal signature alike."""
-    decimal = PrimitiveType("decimal")
-    type_catalog = DefaultTypeCatalog(
-        primitives=(INT, FLOAT, TEXT, decimal),
-        conversions=(
-            Conversion(INT, FLOAT, implicit=True, apply=_identity),
-            Conversion(INT, decimal, implicit=True, apply=_identity),
-        ),
-    )
-    avg = ScalarAggregateFunction(
-        "avg",
-        signatures=(
-            Signature(positional(operand=FLOAT), FLOAT, _identity_fold),
-            Signature(positional(operand=decimal), decimal, _identity_fold),
-        ),
-        optional_result=True,
-        takes_error_elements=False,
-    )
-    assert avg.signature_for(_one(INT), type_catalog) == (
-        "aggregate 'avg' is ambiguous for this type:"
-        " several signatures need the same number of conversions"
-    )
-    match avg.signature_for(_one(decimal), type_catalog):
-        case AggregateSignature(element=element):
-            assert element == _one(decimal)
-        case other:
-            raise AssertionError(other)
-
-
-def _identity_fold(values: list[Value]) -> Value:
-    return None
-
-
-# --- signature_for: any / all -----------------------------------------------------
+# --- choose_signature: any / all --------------------------------------------------
 
 
 @pytest.mark.parametrize("op_name", ["any", "all"])
@@ -190,10 +155,10 @@ def test_any_all_give_bool(op_name: str) -> None:
 @pytest.mark.parametrize("op_name", ["any", "all"])
 @pytest.mark.parametrize("element", [INT, FLOAT, TEXT, TIMESTAMP, StructType(fields=())])
 def test_any_all_reject_non_bool(op_name: str, element: ElementType) -> None:
-    assert _result(op_name, _one(element)) == f"aggregate '{op_name}' not supported for this type"
+    assert _result(op_name, _one(element)) is NoSignature.NONE_MATCHES
 
 
-# --- signature_for: single -----------------------------------------------------------
+# --- choose_signature: single -----------------------------------------------------
 
 
 @pytest.mark.parametrize("element", [INT, FLOAT, *NON_NUMERIC_ELEMENTS])
@@ -207,17 +172,14 @@ def test_single_gives_a_list_element_as_it_is() -> None:
     assert _result("single", lists) == lists
 
 
-# --- signature_for: elements only count and single take ------------------------------
+# --- choose_signature: elements only count and single take ------------------------
 
 
 @pytest.mark.parametrize("op_name", ["sum", "min", "max", "avg", "any", "all"])
 def test_scalar_aggregates_reject_lists_and_optional_elements(op_name: str) -> None:
     element = BOOL if op_name in ("any", "all") else INT
-    a_list = wrap(NqlType(element, optional=False), (Axis(table_alignment(), optional=False),))
-    assert "takes a list of scalar elements" in str(_result(op_name, a_list))
-    assert _result(op_name, _one(element, optional=True)) == (
-        f"aggregate '{op_name}' takes a list of elements that are not optional"
-    )
+    assert _result(op_name, list_of(element)) is NoSignature.NONE_MATCHES
+    assert _result(op_name, _one(element, optional=True)) is NoSignature.NONE_MATCHES
 
 
 # --- apply: count -------------------------------------------------------------

@@ -3,7 +3,7 @@ from typing import assert_never, cast
 
 from nql.catalog import SchemaCatalog
 from nql.errors import ExecutionError
-from nql.functions.kernels import AggregateSignature, attempt
+from nql.functions.kernels import AggregateCallSignature, attempt
 from nql.planner import lqp
 from nql.types.catalog import Conversion
 from nql.types.syntax import type_syntax
@@ -263,7 +263,7 @@ def _cast(
     return _apply_per_row(depth, cast_whole, value)
 
 
-def _aggregate(value: Value, signature: AggregateSignature, context_depth: int) -> Value:
+def _aggregate(value: Value, signature: AggregateCallSignature, context_depth: int) -> Value:
     """Once per row of the aggregate's enclosing context K, the first
     `context_depth` axes, reduces the list there with `signature.apply`: its
     elements are the values on the operand's next axis, lists when the
