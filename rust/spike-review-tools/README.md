@@ -26,3 +26,7 @@ adjusting. Not maintained.
   executor helpers on random values and `diff_tmp.rs` replays them in
   Rust (100,000 cases); `gen_mut.py` breaks the shapes. `syntax/`: token
   and postfix-chain fuzzers around `parse_probe.py`.
+  `builder/`: `run.sh` compares, for a file of queries, error, type, plan
+  text, every node's span and every AST node's type and plan node
+  (177,000 queries); `stack.py` and `frames.py` measure the stack per
+  construct; `blow.py` times types that double at each step.
