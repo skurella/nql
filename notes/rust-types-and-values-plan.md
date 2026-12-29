@@ -192,3 +192,16 @@ The finished spike's smaller findings (`rust/SPIKE.md` on `rust-spike`, 043f4174
   a scalar and `error_among` over references (Catalog interfaces), the test
   helpers and `cardinality()` allocating (LQP nodes).
 - Not taken: `Value` at 32 bytes rather than 24, since speed is not a goal.
+
+The owner agreed (2026-12-29): share nested types and the item of a list type value, in #208.
+
+### Why the plan and the reviews missed it
+
+- The author noticed that a clone is deep when choosing `Vec` and `Box`, and
+  accepted it, reading "without interning" as a reason to own. Interning makes
+  equal types one object; sharing only makes a clone cheap.
+- Plan review round 1 found the same problem in values. It was fixed there and
+  not looked for in types.
+- The briefs asked for correctness and readability, not cost, and listed
+  "without interning" as settled.
+- The random comparison nested types at most 4 levels deep, and nothing was timed.
