@@ -14,6 +14,7 @@ NQL's types and values in the Rust core, in `rust/crates/nql/src/types/`. Nothin
 
 - A present value of a primitive type is a `Scalar`, one case of `Value`, so what holds a literal cannot hold a null or a list.
 - A struct value holds its fields' values in the order of its type, without their names.
+- A clone of a type or a value shares what is nested in it. NQL repeats nested values, so a type can double at each step of a query (`x | {a: it, b: it} | {a: it, b: it}`), and copying it would take exponential time.
 - `bool` and `type` are cases of `PrimitiveType`, beside the primitives a type catalog declares, whose names cannot be the language's.
 - Rust's `==` on values is exact: floats are equal when their bits are. It is not the language's `=`.
 - `types/walk.py` has no counterpart: each traversal is a short recursive `match`.
@@ -22,4 +23,6 @@ The plan page is corrected where `main` has changed types since it was written, 
 
 ## Testing
 
-Beside the unit tests, every function was compared with Python's on 60,000 random types and values, with no difference. Among the inputs were shared and repeated alignments, empty structs and lists, and depths out of range. The comparison is not committed.
+Beside the unit tests, every function was compared with Python's on 60,000 random types and values, with no difference; after nested types became shared, 20,000 were compared again. Among the inputs were shared and repeated alignments, empty structs and lists, and depths out of range. The comparison is not committed.
+
+Cost was measured on types that double at each step, wide structs and long lists, for each function and for whole queries on a spike of the full pipeline. Cloning, reading and wrapping a type stay under 1 µs at 64 doubling steps. Functions that walk or rebuild a whole type, such as `common_type`, are still exponential in such steps, as in Python.

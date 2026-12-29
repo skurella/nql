@@ -179,7 +179,7 @@ previous step's type, one clone kept per step:
 | 22, 2 | 6,794 ms | 0.025 ms |
 | 12, 3 | 4,287 ms | 0.007 ms |
 
-`share-nested-types.patch` is the change: 7 lines, all 47 tests pass. `Arc`'s
+The change was 7 lines, all 47 tests pass. `Arc`'s
 own `==` returns early on the same pointer. `same_apart_from_alignments`, the
 type text and `alignments` still walk a shared type once per use, as Python does.
 
@@ -205,3 +205,21 @@ The owner agreed (2026-12-29): share nested types and the item of a list type va
 - The briefs asked for correctness and readability, not cost, and listed
   "without interning" as settled.
 - The random comparison nested types at most 4 levels deep, and nothing was timed.
+
+### Cost review (Fable, at 5ff476b7): nothing to change in #208
+
+For later PRs, with n the number of `{a: it, b: it}` steps:
+
+- **LQP nodes:** the list literal's check compares each alignment with all the
+  others and recomputes an element's `alignments()` in the loop, so
+  `{a: [1]} | {a: it, b: it}×n | [it, it] | 1` is 4^n: 187 ms at n=10, 2.9 s at
+  n=12. Collect each `alignments()` once into a `HashSet`. The aggregate's check
+  has the same shape.
+- **Syntax:** dropping a value overflows an 8 MB stack at depth 100,000, so the
+  nesting limit has to stay.
+- **Catalog interfaces:** a test that `==` on a deeply shared value is cheap, as
+  the one for types.
+- **Optional:** `common_type` and `with_fresh_first_lists` rebuild a shared type as
+  a full tree (218 ms at n=18, Python 14 s); `share-in-merge-and-freshen.diff` is
+  a tested remedy that buys about four steps. `Scalar::Type(Arc<TypeValue>)` makes a
+  `Value` 24 bytes instead of 32.

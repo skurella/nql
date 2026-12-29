@@ -1,0 +1,114 @@
+--- /tmp/claude-0/s/128858644243/scratchpad/nql_type.orig.rs	2026-12-29 01:58:18.030620093 +0000
++++ /tmp/claude-0/s/128858644243/scratchpad/nql_type.proto.rs	2026-12-29 02:05:31.516805032 +0000
+@@ -302,12 +302,21 @@
+     /// so first lists that shared an alignment share the fresh one, and others
+     /// get different ones. What is inside a first list keeps its alignments.
+     pub fn with_fresh_first_lists(&self, minted: Minted) -> NqlType {
+-        self.freshen(minted, &mut HashMap::new())
++        self.freshen(minted, &mut HashMap::new(), &mut HashMap::new())
+     }
+ 
+     /// [`NqlType::with_fresh_first_lists`], where `fresh` holds the new
+     /// alignment for each old one met so far.
+-    fn freshen(&self, minted: Minted, fresh: &mut HashMap<Alignment, Alignment>) -> NqlType {
++    fn freshen(
++        &self,
++        minted: Minted,
++        fresh: &mut HashMap<Alignment, Alignment>,
++        done: &mut HashMap<*const NqlType, NqlType>,
++    ) -> NqlType {
++        // A type met again, through a shared struct, is not walked again.
++        if let Some(freshened) = done.get(&std::ptr::from_ref(self)) {
++            return freshened.clone();
++        }
+         let kind = match &self.kind {
+             Kind::List(list) => {
+                 let alignment = fresh
+@@ -321,7 +330,7 @@
+             Kind::Struct(struct_type) => {
+                 let fields = struct_type.fields.iter().map(|field| FieldDef {
+                     name: field.name.clone(),
+-                    field_type: field.field_type.freshen(minted, fresh),
++                    field_type: field.field_type.freshen(minted, fresh, done),
+                 });
+                 Kind::Struct(StructType {
+                     fields: fields.collect(),
+@@ -329,10 +338,12 @@
+             }
+             Kind::Primitive(primitive) => Kind::Primitive(primitive.clone()),
+         };
+-        NqlType {
++        let freshened = NqlType {
+             kind,
+             optional: self.optional,
+-        }
++        };
++        done.insert(std::ptr::from_ref(self), freshened.clone());
++        freshened
+     }
+ }
+ 
+@@ -344,19 +355,31 @@
+ pub fn common_type(types: &[&NqlType], minted: Minted) -> Option<NqlType> {
+     let (first, rest) = types.split_first().expect("there is at least one type");
+     let alike = rest.iter().all(|other| first.same_shape(other, false));
+-    alike.then(|| merge(types, minted))
++    alike.then(|| merge(types, minted, &mut HashMap::new()).0)
+ }
+ 
+ /// [`common_type`] of types already known to be alike.
+-fn merge(types: &[&NqlType], minted: Minted) -> NqlType {
++fn merge(
++    types: &[&NqlType],
++    minted: Minted,
++    done: &mut HashMap<Vec<*const NqlType>, NqlType>,
++) -> (NqlType, bool) {
++    // Types met again, through shared structs, have the same common type if
++    // it holds no list, whose alignment would be minted again.
++    let addresses: Vec<*const NqlType> = types.iter().map(|t| std::ptr::from_ref(*t)).collect();
++    if let Some(common) = done.get(&addresses) {
++        return (common.clone(), false);
++    }
++    let mut holds_list = false;
+     let kind = match &types[0].kind {
+         Kind::Primitive(primitive) => Kind::Primitive(primitive.clone()),
+         // A fresh alignment, and the items' common type.
+         Kind::List(_) => {
+             let items: Vec<&NqlType> = types.iter().map(|t| t.strip(1)).collect();
++            holds_list = true;
+             Kind::List(ListType {
+                 alignment: Alignment::new(Origin::Minted(minted)),
+-                item: Arc::new(merge(&items, minted)),
++                item: Arc::new(merge(&items, minted, done).0),
+             })
+         }
+         // Each field's common type.
+@@ -366,9 +389,11 @@
+                     .iter()
+                     .map(|t| &t.struct_element().fields[index].field_type)
+                     .collect();
++                let (field_type, field_holds_list) = merge(&field_types, minted, done);
++                holds_list |= field_holds_list;
+                 FieldDef {
+                     name: field.name.clone(),
+-                    field_type: merge(&field_types, minted),
++                    field_type,
+                 }
+             });
+             Kind::Struct(StructType {
+@@ -376,10 +401,14 @@
+             })
+         }
+     };
+-    NqlType {
++    let common = NqlType {
+         kind,
+         optional: types.iter().any(|t| t.optional),
++    };
++    if !holds_list {
++        done.insert(addresses, common.clone());
+     }
++    (common, holds_list)
+ }
+ 
+ /// The effective type of a field of type `field_type` read from `struct_type`,
