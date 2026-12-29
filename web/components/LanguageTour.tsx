@@ -60,8 +60,8 @@ const PROSE: Record<string, ReactNode> = {
     <p className="prose">
       Aggregating functions reduce the elements of a list to a single value. How many values you
       get depends on where the function is called: one for the entire catalog at the top level,
-      one per customer inside <code>customers-&gt;{"{"}&hellip;{"}"}</code>, and one per order
-      inside <code>orders-&gt;{"{"}&hellip;{"}"}</code>. <code>single</code> gives the one element
+      and one per customer
+      inside <code>customers-&gt;{"{"}&hellip;{"}"}</code>. <code>single</code> gives the one element
       of a list, and fails unless there is exactly one: a lookup by key gives the customer, not
       a list of one customer.
     </p>
