@@ -283,6 +283,7 @@ version = "0.0.0"
 dependencies = [
  "lalrpop",
  "lalrpop-util",
+ "serde",
  "serde_json",
  "unicode-general-category",
 ]

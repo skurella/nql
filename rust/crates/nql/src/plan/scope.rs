@@ -30,6 +30,7 @@ use crate::types::nql_type::{ElementKind, PrimitiveType};
 #[derive(Clone, Copy, Debug)]
 pub struct Context {
     pub input: Option<NodeId>,
+    /// The number of axes of `K`: 0 without an input.
     pub depth: usize,
 }
 
@@ -41,6 +42,7 @@ impl Context {
             Some(input) => {
                 let mut cardinality = plan.output_type(input).cardinality();
                 cardinality.truncate(self.depth);
+                assert_eq!(cardinality.len(), self.depth, "an input has K's axes");
                 cardinality
             }
         }

@@ -437,6 +437,7 @@ TRANSFORMER_CRASH = "VisitError: Error trying to process rule "
 TEXT_LITERAL_CRASH = TRANSFORMER_CRASH + '"text_literal"'
 I64_MAX = 2**63 - 1
 MAX_DEPTH = 256
+MAX_CODE_POINT = 0x10FFFF
 # A comma, then the name that ends the text, with only whitespace and comments
 # between and after.
 SKIPPED = r"(?:\s|--[^\r\n]*[\r\n])*"
@@ -571,7 +572,8 @@ class Renamed:
 
 def with_names_for_keywords(query: str, py: Outcome) -> Renamed | None:
     """`query` with an ordinary name of the same length for each keyword whose
-    `:` Python fails at; or None if there is no such query Python parses."""
+    `:` Python fails at, and Python's parse of it; or None if a keyword cannot
+    be renamed."""
     renamed: dict[str, str] = {}
     while (match := keyword_before_colon(query, py)) is not None:
         keyword = match.group().split()[0].split("--")[0]
@@ -592,8 +594,6 @@ def with_names_for_keywords(query: str, py: Outcome) -> Renamed | None:
         )
         if stuck:
             return None
-    if py["section"] != "ast":
-        return None
     return Renamed(query, renamed, py)
 
 
@@ -602,7 +602,7 @@ def python_with_names_for_keywords(query: str, py: Outcome) -> str | None:
     whose `:` Python fails at, written back as the keyword; or None if Python
     does not parse that query."""
     renamed = with_names_for_keywords(query, py)
-    if renamed is None:
+    if renamed is None or renamed.parse["section"] != "ast":
         return None
     text = literal_rule(renamed.parse["text"])
     for name, keyword in renamed.keywords.items():
@@ -612,20 +612,29 @@ def python_with_names_for_keywords(query: str, py: Outcome) -> str | None:
 
 def keyword_before_colon_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     """Rust reads a keyword as a name before `:`. Python fails at that `:`; Rust
-    parses the AST Python gives with an ordinary name there, or fails later
-    (past Python's `:`, or with a deferred error, which Rust reports only for a
-    query that parsed)."""
-    p = located(py)
-    if p is None or keyword_before_colon(query, py) is None:
+    gives the outcome Python gives with an ordinary name there, AST or error, or
+    one of Rust's own errors for that query."""
+    if keyword_before_colon(query, py) is None:
         return False
     if rs["section"] == "ast":
         return python_with_names_for_keywords(query, py) == rs["text"]
     if rs["section"] != "parse error":
         return False
-    if deferred(rs):
+    renamed = with_names_for_keywords(query, py)
+    if renamed is None:
+        return False
+    if renamed.parse["section"] == "parse error":
+        text = renamed.parse["text"]
+        for name, keyword in renamed.keywords.items():
+            text = text.replace(name, keyword)
+        if text == rs["text"]:
+            return True
+    # The renaming keeps every offset, so Rust's spans are read in `query`.
+    if depth_departure(renamed.parse, rs):
         return True
-    r = located(rs)
-    return r is not None and r.position > p.position
+    if text_decode_departure(query, renamed.parse, rs):
+        return True
+    return big_int_departure(query, renamed.parse, rs)
 
 
 def offset(query: str, line: int, column: int) -> int:
@@ -705,19 +714,66 @@ def keyword_then_colon_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     return before is not None and before.start() == offset(query, r.line, r.column)
 
 
-# What Python's `literal_eval` decodes and Rust rejects: `\N{...}`, a
-# surrogate and `\U` beyond Unicode.
-REJECTED_ESCAPE = re.compile(r"\\(?:N|U|u[dD][89a-fA-F][0-9a-fA-F]{2})")
+# A text literal, or a comment, which hides any quote in it.
+TEXT_OR_COMMENT = re.compile(r""""(?:[^"\\]|\\.)*"|--[^\r\n]*""", re.S)
+# An escape of a text literal: `\N`, `\u` or `\U` with its digits, or any other
+# character, an escaped backslash among them.
+ESCAPE = re.compile(r"\\(?:(N)|u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|.)", re.S)
+
+
+def holds_rejected_escape(literal: str) -> bool:
+    r"""Whether the text literal has an escape Python's `literal_eval` decodes, or
+    fails on, and Rust rejects: `\N`, a surrogate or `\U` beyond Unicode."""
+    for escape in ESCAPE.finditer(literal):
+        if escape.group(1) is not None:
+            return True
+        digits = escape.group(2) or escape.group(3)
+        if digits is None:
+            continue
+        code = int(digits, 16)
+        if 0xD800 <= code <= 0xDFFF:
+            return True
+        if code > MAX_CODE_POINT:
+            return True
+    return False
+
+
+def python_fails_on(literal: str) -> bool:
+    try:
+        ast.literal_eval(literal)
+    except (SyntaxError, ValueError):
+        return True
+    return False
+
+
+def text_literal_at_error(query: str, rs: Outcome) -> str | None:
+    """The text literal of `query` that Rust's error underlines, or None."""
+    for piece in TEXT_OR_COMMENT.finditer(query):
+        if not piece.group().startswith('"'):
+            continue
+        snippet = format_snippet(Span(piece.start(), piece.end()), query)
+        if rs["text"] == f"{message(rs)}\n\n{snippet}".rstrip("\n"):
+            return piece.group()
+    return None
 
 
 def text_decode_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     """A text literal Python accepts (a surrogate, `\\N{NAME}`) or crashes on
-    (`VisitError` in `text_literal`); Rust gives a decode error (decision 4)."""
+    (`VisitError` in `text_literal`); Rust gives a decode error at it
+    (decision 4)."""
     if rs["section"] != "parse error" or message(rs) not in ESCAPE_ERRORS:
         return False
+    literal = text_literal_at_error(query, rs)
+    if literal is None:
+        return False
     if py["section"] == "ast":
-        return REJECTED_ESCAPE.search(query) is not None
-    return py["section"] == "crash" and py["text"].strip().startswith(TEXT_LITERAL_CRASH)
+        return holds_rejected_escape(literal)
+    if py["section"] != "crash" or not py["text"].strip().startswith(TEXT_LITERAL_CRASH):
+        return False
+    # The crash may be at another literal than Rust's.
+    if holds_rejected_escape(literal):
+        return True
+    return python_fails_on(literal)
 
 
 def big_int_departure(query: str, py: Outcome, rs: Outcome) -> bool:

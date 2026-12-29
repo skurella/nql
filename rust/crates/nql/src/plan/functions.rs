@@ -749,56 +749,63 @@ impl Function for AggregateFunction {
     /// - error: `sum(sum(students.cohort))`, the inner sum is already `()`
     /// - `single(courses.lectures)`: `(C, L)` → `(L',)`, L' fresh
     fn build(&self, call: &mut dyn Call) -> Result<NodeId, NqlError> {
-        let name = self.aggregate.name();
         // Fold the operand's first axis past the enclosing context.
         let argument = call.argument("operand")?;
-        let mut operand = argument.node;
-        let operand_type = call.plan().output_type(operand).clone();
-        let context = call.context();
-        if operand_type.depth() <= context.len() {
-            let message = format!(
-                "aggregate '{name}' operand has nothing to fold beneath the enclosing context"
-            );
-            return Err(annotation_error(message, call.span()));
-        }
-
-        // The type of one element of the folded list.
-        let element = operand_type.strip(context.len() + 1);
-
-        // The aggregate's signature for that element folds the operand, cast
-        // where the signature takes the element converted.
-        let signature = match self
-            .aggregate
-            .clone()
-            .signature_for(element, call.type_catalog())
-        {
-            Ok(signature) => signature,
-            Err(message) => return Err(annotation_error(message, call.span())),
-        };
-        if signature.element.element_kind() != element.element_kind() {
-            let conversion = call
-                .type_catalog()
-                .implicit_conversion(element.element_kind(), signature.element.element_kind());
-            let Some(conversion) = conversion else {
-                panic!(
-                    "no implicit conversion from {element:?} to {:?}",
-                    signature.element
-                );
-            };
-            operand = call.cast(operand, &conversion, argument.span);
-        }
-
-        // The result's first lists leave the rows of the folded list they were
-        // in, so they get fresh alignments (docs/implementation/alignments.md);
-        // a result that is a list keeps its axes after K.
-        let mut output_per_row = signature.result.with_fresh_first_lists(Minted::Picked);
-        // Of an optional list, the result is null where the list is.
-        if operand_type.is_optional_at(context.len()) {
-            output_per_row.optional = true;
-        }
-        let output_type = output_per_row.wrap(&context);
-        Ok(call.add(NodeKind::Aggregate { signature, operand }, output_type))
+        apply_aggregate(&self.aggregate, call, argument)
     }
+}
+
+/// The node of `aggregate` folding `argument`.
+fn apply_aggregate(
+    aggregate: &Arc<dyn Aggregate>,
+    call: &mut dyn Call,
+    argument: Argument,
+) -> Result<NodeId, NqlError> {
+    let name = aggregate.name();
+    let mut operand = argument.node;
+    let operand_type = call.plan().output_type(operand).clone();
+    let context = call.context();
+    if operand_type.depth() <= context.len() {
+        let message =
+            format!("aggregate '{name}' operand has nothing to fold beneath the enclosing context");
+        return Err(annotation_error(message, call.span()));
+    }
+
+    // The type of one element of the folded list.
+    let element = operand_type.strip(context.len() + 1);
+
+    // The aggregate's signature for that element folds the operand, cast
+    // where the signature takes the element converted.
+    let signature = match aggregate
+        .clone()
+        .signature_for(element, call.type_catalog())
+    {
+        Ok(signature) => signature,
+        Err(message) => return Err(annotation_error(message, call.span())),
+    };
+    if signature.element.element_kind() != element.element_kind() {
+        let conversion = call
+            .type_catalog()
+            .implicit_conversion(element.element_kind(), signature.element.element_kind());
+        let Some(conversion) = conversion else {
+            panic!(
+                "no implicit conversion from {element:?} to {:?}",
+                signature.element
+            );
+        };
+        operand = call.cast(operand, &conversion, argument.span);
+    }
+
+    // The result's first lists leave the rows of the folded list they were
+    // in, so they get fresh alignments (docs/implementation/alignments.md);
+    // a result that is a list keeps its axes after K.
+    let mut output_per_row = signature.result.with_fresh_first_lists(Minted::Picked);
+    // Of an optional list, the result is null where the list is.
+    if operand_type.is_optional_at(context.len()) {
+        output_per_row.optional = true;
+    }
+    let output_type = output_per_row.wrap(&context);
+    Ok(call.add(NodeKind::Aggregate { signature, operand }, output_type))
 }
 
 fn annotation_error(message: impl Into<String>, span: Span) -> NqlError {

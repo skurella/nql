@@ -4,7 +4,10 @@
 //! The text is one the repository or its tools write, so a text of another
 //! form panics.
 
-use serde_json::Value as Json;
+use std::fmt;
+
+use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};
+use serde_json::{Map, Value as Json};
 
 use crate::plan::catalog::{SchemaCatalog, TypeCatalog};
 use crate::stdlib::types::type_catalog;
@@ -15,10 +18,10 @@ use crate::types::value::{Scalar, Value};
 /// The catalogs of `corpus.json` (the text of the file), each with its name,
 /// in the file's order.
 pub fn load_catalogs(json: &str) -> Vec<(String, SchemaCatalog)> {
-    let corpus: Json = serde_json::from_str(json).expect("corpus.json is JSON");
-    let catalogs = corpus["catalogs"]
-        .as_object()
-        .expect("corpus.json has catalogs");
+    let UniqueKeys(corpus) = serde_json::from_str(json).expect("corpus.json is JSON");
+    // `corpus`, the queries, is not read here.
+    let [catalogs, _] = values_of(&corpus, ["catalogs", "corpus"]);
+    let catalogs = catalogs.as_object().expect("corpus.json has catalogs");
     catalogs
         .iter()
         .map(|(name, catalog)| (name.clone(), read_catalog(catalog)))
@@ -28,8 +31,73 @@ pub fn load_catalogs(json: &str) -> Vec<(String, SchemaCatalog)> {
 /// One catalog, from its JSON text: an object with `alignments` and
 /// `entries`, as each of `corpus.json`'s `catalogs` is.
 pub fn load_catalog(json: &str) -> SchemaCatalog {
-    let catalog: Json = serde_json::from_str(json).expect("a catalog is JSON");
+    let UniqueKeys(catalog) = serde_json::from_str(json).expect("a catalog is JSON");
     read_catalog(&catalog)
+}
+
+/// A JSON value in which no object repeats a key: `serde_json`'s own `Value`
+/// keeps the last of them.
+struct UniqueKeys(Json);
+
+impl<'de> Deserialize<'de> for UniqueKeys {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer
+            .deserialize_any(UniqueKeysVisitor)
+            .map(UniqueKeys)
+    }
+}
+
+struct UniqueKeysVisitor;
+
+impl<'de> Visitor<'de> for UniqueKeysVisitor {
+    type Value = Json;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a JSON value")
+    }
+
+    fn visit_unit<E: Error>(self) -> Result<Json, E> {
+        Ok(Json::Null)
+    }
+
+    fn visit_bool<E: Error>(self, value: bool) -> Result<Json, E> {
+        Ok(value.into())
+    }
+
+    fn visit_i64<E: Error>(self, value: i64) -> Result<Json, E> {
+        Ok(value.into())
+    }
+
+    fn visit_u64<E: Error>(self, value: u64) -> Result<Json, E> {
+        Ok(value.into())
+    }
+
+    fn visit_f64<E: Error>(self, value: f64) -> Result<Json, E> {
+        Ok(value.into())
+    }
+
+    fn visit_str<E: Error>(self, value: &str) -> Result<Json, E> {
+        Ok(value.into())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Json, A::Error> {
+        let mut array = Vec::new();
+        while let Some(UniqueKeys(item)) = items.next_element()? {
+            array.push(item);
+        }
+        Ok(Json::Array(array))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<Json, A::Error> {
+        let mut object = Map::new();
+        while let Some((key, UniqueKeys(value))) = entries.next_entry::<String, UniqueKeys>()? {
+            if object.contains_key(&key) {
+                return Err(A::Error::custom(format!("repeated key '{key}'")));
+            }
+            object.insert(key, value);
+        }
+        Ok(Json::Object(object))
+    }
 }
 
 fn array(json: &Json) -> &[Json] {
@@ -416,5 +484,32 @@ mod tests {
     fn an_entry_name_is_not_repeated() {
         let entry = format!(r#"{{"name": "x", "type": {INT}, "value": 1}}"#);
         load_entries(&format!("{entry}, {entry}"));
+    }
+
+    #[test]
+    #[should_panic(expected = "unknown key 'extra'")]
+    fn the_corpus_has_no_other_keys() {
+        load_catalogs(r#"{"catalogs": {}, "corpus": [], "extra": 1}"#);
+    }
+
+    #[test]
+    #[should_panic(expected = "repeated key 'c'")]
+    fn a_catalog_name_is_not_repeated() {
+        let catalog = r#"{"alignments": [], "entries": []}"#;
+        load_catalogs(&format!(
+            r#"{{"catalogs": {{"c": {catalog}, "c": {catalog}}}, "corpus": []}}"#
+        ));
+    }
+
+    #[test]
+    #[should_panic(expected = "repeated key 'corpus'")]
+    fn a_top_level_key_is_not_repeated() {
+        load_catalogs(r#"{"catalogs": {}, "corpus": [], "corpus": []}"#);
+    }
+
+    #[test]
+    #[should_panic(expected = "repeated key 'a'")]
+    fn a_key_of_a_struct_value_is_not_repeated() {
+        one_entry(INT_FIELDS, r#"{"a": 1, "b": null, "a": 2}"#);
     }
 }

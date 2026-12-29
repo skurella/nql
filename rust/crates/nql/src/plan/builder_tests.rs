@@ -29,7 +29,8 @@ use crate::types::value::Value;
 /// - `rows: {f: int}? @ (R,)`, optional elements;
 /// - `maybe: int @ (M?,)`, an optional list;
 /// - `marks: int? @ (Z,)`;
-/// - `one: {g: int}?`.
+/// - `one: {g: int}?`;
+/// - `deep: {g: {g: … int}}`, `g` nested `MAX_DEPTH` times.
 fn catalog() -> SchemaCatalog {
     let mut catalog = SchemaCatalog::new();
     let mut register = |name: &str, nql_type: NqlType| {
@@ -49,6 +50,8 @@ fn catalog() -> SchemaCatalog {
     );
     register("marks", lists(optional(int_type()), &[&axis("marks")]));
     register("one", optional(struct_of(&[("g", int_type())])));
+    let deep = (0..MAX_DEPTH).fold(int_type(), |inner, _| struct_of(&[("g", inner)]));
+    register("deep", deep);
     catalog
 }
 
@@ -416,8 +419,12 @@ fn a_given_argument_and_a_binder_have_types() {
 
 // --- The depth limit, through the builder ------------------------------------
 
+/// The stack the depth-limit test builds on: half of the 2 MiB a thread gets by
+/// default, which leaves a caller room.
+const BUILD_STACK: usize = 1 << 20;
+
 /// Parses and builds the longest query `make` gives that the parser accepts, on
-/// this (test) thread, whatever its stack, and returns its depth.
+/// this thread, and returns its depth.
 fn build_at_the_limit(make: &dyn Fn(usize) -> String) -> u32 {
     let mut best = None;
     for n in 1..=MAX_DEPTH as usize + 2 {
@@ -447,8 +454,18 @@ fn nested(open: &str, middle: &str, close: &str, n: usize) -> String {
 
 #[test]
 fn a_query_at_the_depth_limit_builds_for_each_recursive_construct() {
-    // Each is what comes before, in and after the nesting.
-    let constructs: [(&str, &str, &str); 18] = [
+    std::thread::Builder::new()
+        .stack_size(BUILD_STACK)
+        .spawn(build_each_construct_at_the_limit)
+        .expect("the thread starts")
+        .join()
+        .expect("every construct builds");
+}
+
+fn build_each_construct_at_the_limit() {
+    // Each is what comes before, in and after the nesting. A cast is not here:
+    // it is refused before its operand is built, so it does not recurse.
+    let constructs: [(&str, &str, &str); 19] = [
         ("{a: ", "1", "}"),
         ("[", "1", "]"),
         ("", "1", " + 1"),
@@ -456,14 +473,15 @@ fn a_query_at_the_depth_limit_builds_for_each_recursive_construct() {
         ("", "1", " | it"),
         ("", "one", " ?? one"),
         ("", "n", "!"),
-        ("", "n", "::int"),
         ("", "xs", ".(it)"),
         ("", "xs", ".{a}"),
         ("", "xs", "[true]"),
-        ("", "one", ".g"),
+        ("", "deep", ".g"),
         ("xs.(", "1", ")"),
         ("flatten(", "xs", ")"),
         ("count(", "xs", ")"),
+        ("has_value(", "one", ")"),
+        ("list(", "int", ")"),
         ("group(", "xs", ")"),
         ("group(xs, by: {a: ", "1", "})"),
         ("group(xs, into: {v: ", "1", "})"),

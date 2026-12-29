@@ -192,35 +192,45 @@ impl<'a> Builder<'a> {
     /// `scope`.
     fn visit(&mut self, node: &Expression, scope: &Scope<'a>) -> Result<NodeId, NqlError> {
         assert!(!self.built.contains_key(&node.id()), "AST node built twice");
-        let result = match node {
-            Expression::Literal(literal) => self.visit_literal(literal, scope),
-            Expression::Struct(struct_) => self.visit_struct_literal(struct_, scope)?,
-            Expression::ListLiteral(list) => self.visit_list_literal(list, scope)?,
-            Expression::Dot(dot) => self.visit_dot(dot, scope)?,
-            Expression::Bracket(bracket) => self.visit_bracket(bracket, scope)?,
+        let result = self.visit_expression(node, scope)?;
+        Ok(self.record(node, result))
+    }
+
+    /// The node of `node`, by its form. Apart from `visit`, so that each form's
+    /// `?` does not add to the stack frame of the recursion.
+    fn visit_expression(
+        &mut self,
+        node: &Expression,
+        scope: &Scope<'a>,
+    ) -> Result<NodeId, NqlError> {
+        match node {
+            Expression::Literal(literal) => Ok(self.visit_literal(literal, scope)),
+            Expression::Struct(struct_) => self.visit_struct_literal(struct_, scope),
+            Expression::ListLiteral(list) => self.visit_list_literal(list, scope),
+            Expression::Dot(dot) => self.visit_dot(dot, scope),
+            Expression::Bracket(bracket) => self.visit_bracket(bracket, scope),
             Expression::FieldAccess(access) => {
-                self.visit_field_access(access, Self::dot_source(scope))?
+                self.visit_field_access(access, Self::dot_source(scope))
             }
             Expression::StructProjection(projection) => {
-                self.struct_projection(projection, Self::dot_source(scope), scope)?
+                self.struct_projection(projection, Self::dot_source(scope), scope)
             }
             Expression::ValueProjection(projection) => {
-                self.value_projection(projection, Self::dot_source(scope), scope)?
+                self.value_projection(projection, Self::dot_source(scope), scope)
             }
-            Expression::BinaryExpr(binary) => self.visit_binary_expr(binary, scope)?,
-            Expression::UnaryExpr(unary) => self.visit_unary_expr(unary, scope)?,
-            Expression::Call(call) => self.visit_call(call, scope)?,
-            Expression::NameRef(name_ref) => self.visit_name_ref(name_ref, scope)?,
-            Expression::Pipe(pipe) => self.visit_pipe(pipe, scope)?,
-            Expression::Coalesce(coalesce) => self.visit_coalesce(coalesce, scope)?,
+            Expression::BinaryExpr(binary) => self.visit_binary_expr(binary, scope),
+            Expression::UnaryExpr(unary) => self.visit_unary_expr(unary, scope),
+            Expression::Call(call) => self.visit_call(call, scope),
+            Expression::NameRef(name_ref) => self.visit_name_ref(name_ref, scope),
+            Expression::Pipe(pipe) => self.visit_pipe(pipe, scope),
+            Expression::Coalesce(coalesce) => self.visit_coalesce(coalesce, scope),
             Expression::AssertPresent(assert_present) => {
-                self.visit_assert_present(assert_present, scope)?
+                self.visit_assert_present(assert_present, scope)
             }
             Expression::Cast(cast) => {
-                return Err(annotation_error("casts are not implemented yet", cast.span));
+                Err(annotation_error("casts are not implemented yet", cast.span))
             }
-        };
-        Ok(self.record(node, result))
+        }
     }
 
     /// Record `result` as the node of `node`. First span wins: a node shared
@@ -265,7 +275,7 @@ impl<'a> Builder<'a> {
     /// names of the element it is applied to.
     fn visit_dot(&mut self, node: &ast::Dot, scope: &Scope<'a>) -> Result<NodeId, NqlError> {
         let source = self.visit(&node.source, scope)?;
-        let context_depth = scope.context().cardinality(&self.plan).len();
+        let context_depth = scope.context().depth;
         let is_list = self.depth_of(source) > context_depth;
         // The body's rows: the source's elements, its first axis past `K`
         // when it is a list there; when they are lists too, so are their
@@ -292,7 +302,7 @@ impl<'a> Builder<'a> {
         scope: &Scope<'a>,
     ) -> Result<NodeId, NqlError> {
         let operand = self.visit(&node.operand, scope)?;
-        let context_depth = scope.context().cardinality(&self.plan).len();
+        let context_depth = scope.context().depth;
 
         // The operand must be a list in each row of `K`.
         if self.depth_of(operand) <= context_depth {
@@ -456,7 +466,7 @@ impl<'a> Builder<'a> {
     ) -> Result<(NodeId, NodeId), NqlError> {
         let value_type = self.output_type(value).clone();
         let fallback_type = self.output_type(fallback).clone();
-        let depth = scope.context().cardinality(&self.plan).len();
+        let depth = scope.context().depth;
 
         // The level resolved: the outermost optional one from `K` inward.
         let Some(resolved_depth) = value_type.outermost_optional_depth(depth) else {
@@ -533,7 +543,7 @@ impl<'a> Builder<'a> {
         scope: &Scope<'a>,
     ) -> Result<NodeId, NqlError> {
         let operand = self.visit(&node.operand, scope)?;
-        let context_depth = scope.context().cardinality(&self.plan).len();
+        let context_depth = scope.context().depth;
         let operand_type = self.output_type(operand);
         let Some(depth) = operand_type.outermost_optional_depth(context_depth) else {
             return Err(annotation_error(
@@ -633,8 +643,8 @@ impl<'a> Builder<'a> {
             Resolution::Table(key) => self.scan(key),
             Resolution::TypeName(primitive) => self.type_literal(primitive),
         };
-        let zip_depth = resolution_context.cardinality(&self.plan).len();
-        assert!(zip_depth <= scope.context().cardinality(&self.plan).len());
+        let zip_depth = resolution_context.depth;
+        assert!(zip_depth <= scope.context().depth);
         assert!(zip_depth <= self.depth_of(stored));
         self.set_default_span(stored, node.span);
         Ok(self.lift_to_context(stored, zip_depth, scope.context(), node.span))
@@ -672,7 +682,7 @@ impl<'a> Builder<'a> {
         context: Context,
         span: Span,
     ) -> NodeId {
-        if zip_depth == context.cardinality(&self.plan).len() {
+        if zip_depth == context.depth {
             return stored;
         }
         let donor = context
@@ -801,7 +811,7 @@ impl<'a> Builder<'a> {
         scope: &Scope<'a>,
         context: Context,
     ) -> Result<NodeId, NqlError> {
-        let depth = context.cardinality(&self.plan).len();
+        let depth = context.depth;
 
         self.record_binder(node.binder.as_ref(), input);
         let predicate_scope = self.element_scope(input, scope, context, node.binder.as_ref());

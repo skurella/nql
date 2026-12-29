@@ -39,6 +39,29 @@ TOO_DEEP = f"expression nested too deeply\n\n1 | {DEEP}\n  | {'^' * len(DEEP)}"
 BIG = "1 + 99999999999999999999"
 
 
+def rust_error(message: str, query: str, marked: str, under: str) -> Outcome:
+    """Rust's parse error at the text `under` of `query`, its snippet as written."""
+    lines = f"1 | {query}\n  | {' ' * query.index(under)}{marked}"
+    return error(f"{message}\n\n{lines}")
+
+
+def escape_error(query: str, literal: str) -> Outcome:
+    """Rust's decode error for the text literal `literal` of `query`."""
+    message = "unsupported escape \\N{...}"
+    if "\\N{" not in literal:
+        message = "invalid escape in text literal"
+    return rust_error(message, query, "^" * len(literal), literal)
+
+
+NAMED = '"\\N{EM DASH}"'
+SURROGATE = '{not: "\\ud800"}'
+NOT_OPEN = "{not: 1} + ("
+NOT_OPEN_ERROR = (
+    "unexpected end of input at line 1, column 13\n\n"
+    "1 | {not: 1} + (\n  |             ^ (empty span)"
+)
+
+
 @pytest.mark.parametrize(
     ("query", "rust", "category"),
     [
@@ -89,10 +112,36 @@ BIG = "1 + 99999999999999999999"
         ),
         pytest.param(DEEP, error(TOO_DEEP), "depth limit 256 (decision 5)", id="depth"),
         pytest.param(
-            '"\\N{EM DASH}"',
-            error("unsupported escape \\N{...}"),
+            NAMED, escape_error(NAMED, NAMED), "text escapes (decision 4)", id="text escape"
+        ),
+        pytest.param(
+            '"\\x4"',
+            escape_error('"\\x4"', '"\\x4"'),
             "text escapes (decision 4)",
-            id="text escape",
+            id="escape Python crashes on",
+        ),
+        pytest.param(
+            NOT_OPEN,
+            error(NOT_OPEN_ERROR),
+            "keyword before ':' (decision 3)",
+            id="keyword name, then an error of both",
+        ),
+        pytest.param(
+            "{not: 1} + 99999999999999999999",
+            rust_error(
+                "integer literal out of range",
+                "{not: 1} + 99999999999999999999",
+                "^" * 20,
+                "9" * 20,
+            ),
+            "keyword before ':' (decision 3)",
+            id="keyword name, then a big int",
+        ),
+        pytest.param(
+            SURROGATE,
+            escape_error(SURROGATE, '"\\ud800"'),
+            "keyword before ':' (decision 3)",
+            id="keyword name, then a surrogate",
         ),
         pytest.param(
             BIG,
@@ -125,7 +174,28 @@ def test_a_recorded_departure_has_its_category(query: str, rust: Outcome, catego
             error("unexpected token 'not' at line 1, column 4"),
             id="keyword where more than a name fits",
         ),
-        pytest.param('"\\x41"', error("invalid escape in text literal"), id="plain escape"),
+        pytest.param(NOT_OPEN, error("unexpected token '+'"), id="keyword name, another error"),
+        pytest.param(
+            NOT_OPEN,
+            error(NOT_OPEN_ERROR.replace("column 13", "column 40")),
+            id="keyword name, a later error",
+        ),
+        pytest.param(
+            "{not: 1}",
+            error("integer literal out of range"),
+            id="keyword name, no big int",
+        ),
+        pytest.param("{not: 1}", error("expression nested too deeply"), id="keyword name, shallow"),
+        *(
+            pytest.param(query, escape_error(query, literal), id=name)
+            for name, query, literal in [
+                ("plain escape", '"\\x41"', '"\\x41"'),
+                ("escaped backslash before N", '"\\\\N"', '"\\\\N"'),
+                ("code point in Unicode", '"\\U0001F600"', '"\\U0001F600"'),
+                ("error at another literal", '["\\N{EM DASH}", "ok"]', '"ok"'),
+                ("error at another literal of a crash", '["\\N{DASH}", "ok"]', '"ok"'),
+            ]
+        ),
         pytest.param("x.a.b", error("expression nested too deeply"), id="shallow"),
         pytest.param(
             BIG,
