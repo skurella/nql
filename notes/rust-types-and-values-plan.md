@@ -182,3 +182,13 @@ previous step's type, one clone kept per step:
 `share-nested-types.patch` is the change: 7 lines, all 47 tests pass. `Arc`'s
 own `==` returns early on the same pointer. `same_apart_from_alignments`, the
 type text and `alignments` still walk a shared type once per use, as Python does.
+
+The finished spike's smaller findings (`rust/SPIKE.md` on `rust-spike`, 043f4174), as judged:
+
+- With the change above, if the owner agrees: `TypeValueKind::List` holds an
+  `Arc` too; `conforms` says it checks the number of a struct's values, which
+  have no names; `ElementKind` says its `==` includes alignments.
+- To the row that needs it: `Hash` on type values (Executor, `group`), readers of
+  a scalar and `error_among` over references (Catalog interfaces), the test
+  helpers and `cardinality()` allocating (LQP nodes).
+- Not taken: `Value` at 32 bytes rather than 24, since speed is not a goal.
