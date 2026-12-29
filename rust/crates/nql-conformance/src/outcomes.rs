@@ -14,9 +14,10 @@
 //! running is a `["timeout"]`), and records a worker that dies on its own as a
 //! `["crash", ...]` of the query it was running. Each chunk's rows are written
 //! to `OUT.json.parts/` as soon as the chunk is done, together with the chunk's
-//! queries and the worker executable's identity, and a rerun skips the chunks
-//! already written for the same queries and executable. The parts directory
-//! goes once `OUT.json` is written.
+//! queries and the identities of the worker executable and of `corpus.json`,
+//! whose catalogs the queries run on. A rerun skips the chunks already written
+//! for the same queries and identities, but for those with a timeout, which a
+//! busy machine may give. The parts directory goes once `OUT.json` is written.
 
 use std::any::Any;
 use std::fmt::Write as _;
@@ -43,6 +44,7 @@ use nql::types::value::{Scalar, TypeValue, TypeValueKind, Value};
 use serde_json::{Value as Json, json};
 
 use crate::describe::{catalogs, with_big_stack};
+use crate::repository_root;
 
 /// The hidden subcommand a worker process is started with.
 pub const WORKER_COMMAND: &str = "outcomes-worker";
@@ -65,7 +67,8 @@ pub fn run(queries: &Path, out: &Path) {
     let parts = PathBuf::from(parts);
     fs::create_dir_all(&parts).expect("create the parts directory");
     let executable = std::env::current_exe().expect("the current executable");
-    let identity = identity_of(&executable);
+    let corpus = repository_root().join("rust/corpus/corpus.json");
+    let identity = format!("{} {}", identity_of(&executable), identity_of(&corpus));
 
     // Each chunk's outcomes, from an earlier run's part or from workers.
     let mut rows: Vec<Json> = Vec::with_capacity(pairs.len());
@@ -85,41 +88,40 @@ pub fn run(queries: &Path, out: &Path) {
     fs::remove_dir_all(&parts).expect("remove the parts directory");
 }
 
-/// Which executable a part's outcomes came from: path, mtime and size.
-fn identity_of(executable: &Path) -> String {
-    let metadata = fs::metadata(executable).expect("stat the executable");
-    let modified = metadata.modified().expect("the executable's mtime");
+/// Which version of the file at `path` a part's outcomes came from: path, mtime
+/// and size.
+fn identity_of(path: &Path) -> String {
+    let metadata = fs::metadata(path).expect("stat a file the outcomes come from");
+    let modified = metadata.modified().expect("the file's mtime");
     let since = modified
         .duration_since(std::time::UNIX_EPOCH)
         .expect("an mtime after 1970");
-    format!(
-        "{}:{}:{}",
-        executable.display(),
-        since.as_nanos(),
-        metadata.len()
-    )
+    format!("{}:{}:{}", path.display(), since.as_nanos(), metadata.len())
 }
 
 /// Writes a chunk's part, complete or not at all.
 fn write_part(path: &Path, chunk: &[Query], identity: &str, outcomes: &[Json]) {
-    let part = json!({"executable": identity, "queries": chunk, "outcomes": outcomes});
+    let part = json!({"identity": identity, "queries": chunk, "outcomes": outcomes});
     let temporary = path.with_extension("tmp");
     fs::write(&temporary, part.to_string()).expect("write a part");
     fs::rename(&temporary, path).expect("rename a part");
 }
 
 /// The outcomes of a chunk written earlier, if the file holds this chunk's
-/// queries, run by the same worker executable.
+/// queries, run from the same files, and no timeout.
 fn read_part(path: &Path, chunk: &[Query], identity: &str) -> Option<Vec<Json>> {
     let text = fs::read_to_string(path).ok()?;
     let part: Json = serde_json::from_str(&text).ok()?;
-    if part["executable"] != identity {
+    if part["identity"] != identity {
         return None;
     }
     if part["queries"] != json!(chunk) {
         return None;
     }
     let outcomes = part["outcomes"].as_array()?;
+    if outcomes.contains(&json!(["timeout"])) {
+        return None;
+    }
     (outcomes.len() == chunk.len()).then(|| outcomes.clone())
 }
 
@@ -554,7 +556,7 @@ mod tests {
     }
 
     #[test]
-    fn a_part_is_reused_only_for_the_same_queries_and_executable() {
+    fn a_part_is_reused_only_for_the_same_queries_and_identity() {
         let path = std::env::temp_dir().join(format!("nql-part-{}.json", std::process::id()));
         let chunk = queries(2);
         let outcomes = vec![json!(["ok"]), json!(["ok"])];
@@ -565,6 +567,9 @@ mod tests {
         assert_eq!(read_part(&path, &chunk, "a"), Some(outcomes));
         assert_eq!(read_part(&path, &chunk, "b"), None);
         assert_eq!(read_part(&path, &other, "a"), None);
+
+        write_part(&path, &chunk, "a", &[json!(["ok"]), json!(["timeout"])]);
+        assert_eq!(read_part(&path, &chunk, "a"), None);
 
         fs::remove_file(&path).expect("remove the part");
     }
