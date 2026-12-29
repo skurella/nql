@@ -11,10 +11,10 @@ Every page of the language spec follows these rules; the
 [syntax summary](syntax-summary.md) lists the constructs. The plan and
 the executor have [their own](../implementation/invariants.md).
 
-1. **Values nest, and only a `->` step and `flatten` join lists.** Steps,
-   aggregates and `group` act on the immediate elements of their input. A
-   `->` step joins the lists it gives, one level, and `flatten` every
-   level; nothing else changes a list of lists. A scalar operator is
+1. **Values nest, and only a `->` step and `flatten` join lists.** A `->`
+   step, an aggregate and `group` act on the immediate elements of their
+   input. A `->` step joins the lists it gives, one level, and `flatten`
+   every level; nothing else changes a list of lists. A scalar operator is
    pointwise through every list level and changes none.
    [Data model](data-model.md),
    [immediate elements](enclosing-context.md#immediate-elements),

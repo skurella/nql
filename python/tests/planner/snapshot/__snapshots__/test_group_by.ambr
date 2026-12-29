@@ -7142,12 +7142,12 @@
         struct @20:46
           named_field "cohort" @21:45
             dot @29:45
-              name_ref "it" @29:31
-              dot @29:45
+              dot @29:36
+                name_ref "it" @29:31
                 value_projection @29:36
                   name_ref "it" @33:35
-                value_projection @29:45
-                  name_ref "cohort" @38:44
+              value_projection @29:45
+                name_ref "cohort" @38:44
   type: {cohort: int, value: {name: text} @ (C,)} @ (B,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -7194,11 +7194,11 @@
         struct @20:44
           named_field "cohort" @21:43
             dot @29:43
-              name_ref "it" @29:31
-              dot @29:43
+              dot @29:36
+                name_ref "it" @29:31
                 value_projection @29:36
                   name_ref "it" @33:35
-                field_access "cohort" @29:43
+              field_access "cohort" @29:43
   type: {cohort: int, value: {name: text} @ (C,)} @ (B,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)
@@ -7244,12 +7244,12 @@
         struct @20:48
           named_field "cohort" @21:47
             dot @29:47
-              name_ref "it" @29:31
-              dot @29:47
+              dot @29:40
+                name_ref "it" @29:31
                 value_projection @29:40
                   binder "x" @33:34
                   name_ref "x" @38:39
-                field_access "cohort" @29:47
+              field_access "cohort" @29:47
   type: {cohort: int, value: {name: text} @ (C,)} @ (B,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)

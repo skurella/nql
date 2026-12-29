@@ -5897,8 +5897,8 @@
   query: r5.{a: 1 // 0, b: 2}.(b)
   ast:
     dot @0:24
-      name_ref "r5" @0:2
-      dot @0:24
+      dot @0:20
+        name_ref "r5" @0:2
         struct_projection @0:20
           struct @3:20
             named_field "a" @4:13
@@ -5907,8 +5907,8 @@
                 literal 0 @12:13
             named_field "b" @15:19
               literal 2 @18:19
-        value_projection @0:24
-          name_ref "b" @22:23
+      value_projection @0:24
+        name_ref "b" @22:23
   type: int?
   plan:
     %0 = literal 1 : int
@@ -5930,8 +5930,8 @@
   query: r5.{a: 1 // 0, b: 2}.{b}
   ast:
     dot @0:24
-      name_ref "r5" @0:2
-      dot @0:24
+      dot @0:20
+        name_ref "r5" @0:2
         struct_projection @0:20
           struct @3:20
             named_field "a" @4:13
@@ -5940,10 +5940,10 @@
                 literal 0 @12:13
             named_field "b" @15:19
               literal 2 @18:19
-        struct_projection @0:24
-          struct @21:24
-            named_field "b" @22:23
-              name_ref "b" @22:23
+      struct_projection @0:24
+        struct @21:24
+          named_field "b" @22:23
+            name_ref "b" @22:23
   type: {b: int}?
   plan:
     %0 = literal 1 : int

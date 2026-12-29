@@ -47,23 +47,6 @@ from nql.planner.ast import (
 from nql.span import Span
 
 
-def _span_from(node: Expression, start: int) -> None:
-    """Move the start of `node`'s span to `start`, and that of each dot,
-    bracket and step of the body under it, but not of what a step or a
-    bracket's expression contains."""
-    node.span = Span(start, node.span.end)
-    match node:
-        case Dot(source=source, body=body):
-            _span_from(source, start)
-            _span_from(body, start)
-        case Bracket(operand=operand):
-            _span_from(operand, start)
-        case FieldAccess() | StructProjection() | ValueProjection():
-            pass
-        case _:
-            raise AssertionError(f"a dot's body is made of steps, brackets and dots, not {node!r}")
-
-
 class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     @staticmethod
     def _to_span(tok: Token) -> Span:
@@ -229,40 +212,35 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
         operand = cast(Expression, children[1])
         return UnaryExpr(span=self._meta_span(meta), op="not", operand=operand)
 
+    @staticmethod
+    def _place_step(step: Step, path: Span, separator: Token) -> None:
+        """Set the spans of `step`, which follows the `.` or `->` `separator`:
+        the whole `path` up to its end and, for a projection, its own text
+        from the separator on. Its rule matches only what is after the
+        separator."""
+        step.span = path
+        match step:
+            case StructProjection() | ValueProjection():
+                assert separator.start_pos is not None
+                step.suffix_span = Span(separator.start_pos, path.end)
+            case FieldAccess():
+                pass
+
     @v_args(meta=True)
     def dot(self, meta: Meta, children: list[object]) -> Dot:
+        path = self._meta_span(meta)
         source = cast(Expression, children[0])
-        body = cast(Expression, children[1])
-        # Both grammar rules that build a dot come here. Every node of the
-        # body spans from the dot's start, which includes a parenthesized
-        # source's `(`.
-        _span_from(body, meta.start_pos)
-        return Dot(span=self._meta_span(meta), source=source, body=body)
+        step = cast(Step, children[2])
+        self._place_step(step, path, cast(Token, children[1]))
+        return Dot(span=path, source=source, step=step)
 
     @v_args(meta=True)
     def each(self, meta: Meta, children: list[object]) -> Each:
         path = self._meta_span(meta)
         source = cast(Expression, children[0])
-        arrow = cast(Token, children[1])
         step = cast(Step, children[2])
-
-        # The step spans the whole path, as the last step of a dot does, and a
-        # projection's own text starts at the `->`.
-        step.span = path
-        match step:
-            case StructProjection() | ValueProjection():
-                step.suffix_span = Span(self._to_span(arrow).start, path.end)
-            case FieldAccess():
-                pass
+        self._place_step(step, path, cast(Token, children[1]))
         return Each(span=path, source=source, step=step)
-
-    @v_args(meta=True)
-    def list_step(self, meta: Meta, children: list[object]) -> ValueProjection:
-        own = self._meta_span(meta)
-        binder = cast(Binder | None, children[1])
-        elements = cast("list[Expression] | None", children[2])
-        expr = ListLiteral(span=own, elements=elements or [])
-        return ValueProjection(span=own, expr=expr, suffix_span=own, binder=binder)
 
     @v_args(meta=True)
     def struct_projection(self, meta: Meta, children: list[Struct]) -> StructProjection:
@@ -272,6 +250,14 @@ class _Transformer(Transformer):  # pyright: ignore[reportMissingTypeArgument]
     @v_args(meta=True)
     def field_access(self, meta: Meta, children: list[Token]) -> FieldAccess:
         return FieldAccess(span=self._meta_span(meta), name=str(children[0]))
+
+    @v_args(meta=True)
+    def list_step(self, meta: Meta, children: list[object]) -> ValueProjection:
+        own = self._meta_span(meta)
+        binder = cast(Binder | None, children[1])
+        elements = cast("list[Expression] | None", children[2])
+        expr = ListLiteral(span=own, elements=elements or [])
+        return ValueProjection(span=own, expr=expr, suffix_span=own, binder=binder)
 
     def name_ref(self, children: list[Token]) -> NameRef:
         tok = children[0]

@@ -10,13 +10,13 @@ status: partial
 | Construct | Form | Notes |
 |-----------|------|-------|
 | [Scan](names.md) | `Table` | bare name |
-| [Struct projection](struct-projection.md) | `x.{ fields }` | `.{*}` for all |
+| [Struct projection](struct-projection.md) | `x.{ fields }`, `T->{ fields }` | `.{*}` for all |
 | [Computed field](structs.md#fields) | `name: expr` inside `.{}` | |
-| [Field path](field-access.md) | `a.b.c` | navigate nested structs |
-| [Projection](projection.md) | `x.(expr)` | the value of `expr` per element |
-| [Filter](filter.md) | `T[condition]` | chainable |
-| [Step into one list](steps.md#--puts-the-results-into-one-list) | `T->f`, `T->{ fields }`, `T->(expr)` | the step's value per element, lists joined into one |
+| [Path](steps.md) | `x.step`, `T->step` | `.` applies a step to one value; `->` to each element of a list, joining the results into one list |
+| [Field access](field-access.md) | `a.b.c`, `T->f` | navigate nested structs; read a field of each element |
+| [Projection](projection.md) | `x.(expr)`, `T->(expr)` | the value of `expr` for `x`, or per element |
 | [List per element](steps.md#--puts-the-results-into-one-list) | `T->[expr]` | the value of `expr` per element, a list kept whole |
+| [Filter](filter.md) | `T[condition]` | filters the whole path on its left; chainable |
 | [List literal](lists.md#list-literals) | `[e1, e2, …]` | in the written order; a `[` after an expression is a filter, and after `->` a step |
 | [Pipe](pipe.md) | `x \| expr` | `it` is the whole of `x` |
 | [Binder](it-and-binders.md) | `T->{t => fields}`, `T->(t => expr)`, `T->[t => expr]`, `T[t => cond]`, `x \| xs => expr`, `group(T, by: {t => …}, into: {g => …})`; a struct literal takes none | names the element (the pipe's left side, or what a function applies its argument to) instead of `it`; a nested step reaches it as `t` |

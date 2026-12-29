@@ -8,8 +8,7 @@ status: implemented
 # The enclosing context
 
 An expression is evaluated once per row of its **enclosing context**,
-written `K`: the rows of the nearest [step](steps.md) (a dot's body,
-projection or filter) or function's struct argument
+written `K`: the rows of the nearest [step](steps.md), filter or function's struct argument
 that encloses it in the query. When none does, the expression is
 evaluated once.
 

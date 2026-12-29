@@ -150,10 +150,10 @@
   ast:
     coalesce @0:31
       dot @0:21
-        name_ref "customer" @0:8
-        dot @0:21
+        dot @0:16
+          name_ref "customer" @0:8
           field_access "address" @0:16
-          field_access "city" @0:21
+        field_access "city" @0:21
       literal 'none' @25:31
   type: text
   plan:
@@ -171,10 +171,10 @@
   query: customer.address.city
   ast:
     dot @0:21
-      name_ref "customer" @0:8
-      dot @0:21
+      dot @0:16
+        name_ref "customer" @0:8
         field_access "address" @0:16
-        field_access "city" @0:21
+      field_access "city" @0:21
   type: text?
   plan:
     %0 = scan 'customer' : {address: {city: text}?}?
@@ -2871,16 +2871,16 @@
   query: transcript.{a: count(marks), *}.(marks)
   ast:
     dot @0:39
-      name_ref "transcript" @0:10
-      dot @0:39
+      dot @0:31
+        name_ref "transcript" @0:10
         struct_projection @0:31
           struct @11:31
             named_field "a" @12:27
               call "count" @15:27
                 name_ref "marks" @21:26
             star @29:30
-        value_projection @0:39
-          name_ref "marks" @33:38
+      value_projection @0:39
+        name_ref "marks" @33:38
   type: int? @ (A?,)
   plan:
     %0 = scan 'transcript' : {marks: int? @ (A,)}?

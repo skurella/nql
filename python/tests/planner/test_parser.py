@@ -16,7 +16,7 @@ PARSE_ERROR_QUERIES = [
     "1 < 2 = 3",
     "sum(",
     "sum(x,",
-    # A projection requires a leading `.` or `->`: `students.{name}`.
+    # A projection requires a leading `.` or `->`: `students->{name}`.
     "students{name}",
     "{x: 1}{x}",
     "students[cohort >= 2024]{name}",
@@ -49,7 +49,7 @@ PARSE_ERROR_QUERIES = [
     "t.{a->b}",
     "t.{a[x]->y}",
     "t.{a[x]->[y]}",
-    # After `->` a step is a field, a struct, a parenthesized expression or a list.
+    # After `.` a step is a field, a struct or a parenthesized expression.
     "x.[a]",
     "xs->",
     "xs->1",
@@ -186,8 +186,7 @@ def test_parse_list_literals(ast_matches_snapshot: Callable[[str], bool], source
         "{x: 1}.x",
         "{a: {b: 2}}.a.b",
         "{x: 1}.x",
-        # `.` associates to the right, and a bracket belongs to the step
-        # before it.
+        # Steps and brackets apply from left to right.
         "x.a[p].b",
         "x.a.b[p]",
         "(x.a)[p]",
@@ -196,8 +195,7 @@ def test_parse_list_literals(ast_matches_snapshot: Callable[[str], bool], source
         "x.{a}.{b}",
         "-x.a.b",
         "x.a[l => l > 1]",
-        # `->` applies a step to each element of the whole path before it, and
-        # a bracket after it filters the whole path too.
+        # `->` applies a step to each element, and groups like `.`.
         "xs->a",
         "xs->a->b",
         "(xs->a)->b",
@@ -208,6 +206,7 @@ def test_parse_list_literals(ast_matches_snapshot: Callable[[str], bool], source
         "x.a.b->c",
         "xs[p]->a[q]->b",
         "x.a[p]->b[q]",
+        "xs[p][q]",
         "xs->{a}->(b)",
         "xs->[a]",
         "xs->[a, b->c]->d",
@@ -418,7 +417,7 @@ def test_parse_casts(ast_matches_snapshot: Callable[[str], bool], source: str) -
         'students[cohort >= 2024][name = "Ada"]',
         "students[cohort >= 2024].name",
         "students[cohort >= 2024].{name}",
-        "courses.lectures[week > 1]",
+        "courses->lectures[week > 1]",
         "students[true] + 1",
     ],
 )

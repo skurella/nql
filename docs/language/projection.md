@@ -1,24 +1,24 @@
 ---
 type: language
 title: "Projection"
-summary: "`x.(e)` gives the value of `e` per element of `x`; `x.{…}` is the projection of a struct."
+summary: "`x.(e)` gives the value of `e` for `x`, and `xs->(e)` that for each element of a list; `{…}` in place of `(e)` projects to a struct."
 status: implemented
 ---
 
 # Projection
 
-A projection `x.(e)` evaluates `e` once per
-[immediate element](enclosing-context.md#immediate-elements) of `x`,
-or once when `x` is not a list; a missing value or element gives null
-without evaluating `e` ([optional values](optional-values.md#steps-on-an-optional-value)).
+A projection `x.(e)` evaluates `e` once, for the value `x`, and
+`xs->(e)` once per
+[immediate element](enclosing-context.md#immediate-elements) of the list
+`xs`; a missing value or element gives null,
+or adds nothing when `e` is a list after `->`, without evaluating `e` ([optional values](optional-values.md#steps-on-an-optional-value)).
 `e` sees the bound name, the fields of the element, and the names visible
 where the projection is written ([names](names.md#resolution)).
 
-The result is `e`'s value per element of `x`: a value that does not
-depend on the element is repeated, and a
-list stays nested, so `courses.(lectures)` is a list of lists. The
-result has the list levels of `x` down to its immediate elements,
-followed by the list levels of `e`'s value.
+`x.(e)` is `e`'s value, and `xs->(e)` one list of `e`'s values: the values
+themselves, or their elements when `e` is a list
+([steps](steps.md#--puts-the-results-into-one-list)). A value that does not depend on the
+element is repeated.
 
 A [struct projection](struct-projection.md) `x.{…}` is a projection
 to a struct, `x.({…})`.

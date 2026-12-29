@@ -38,24 +38,28 @@
 ?factor: "-" factor -> neg
        | postfix
 
-// `x.body`: the body is applied to each element of `x`, and dots group to
-// the right: `x.a.b` is `x.(a.b)`. A body is a step, with any brackets on
-// it, followed by the rest of the body; a step is a field name, a
-// projection's struct `{...}` or a value projection `(...)`.
-?postfix: base body -> dot
-        | base
-// Outside a body, `xs->step` applies the step to each element of the list
-// before it, `x[p]` filters the whole expression before it, `x!` asserts it
-// is present, and `t?` is the optional type of the type `t`.
-// `!` and `?` take everything before them, so `r.f!.g` is `(r.f)!.g`. The
-// lexer takes the longest match, so `x!=0` is `x != 0` and `t??` is `t ??`.
-?base: postfix "!" -> assert_present
-     | postfix "?" -> optional_type
-     | postfix "::" cast_target -> cast
-     | postfix "::?" cast_target -> cast_if
-     | postfix EACH (each_step | list_step) -> each
-     | base LSQB [binder] expression "]" -> bracket
-     | atom
+// Postfix forms apply from left to right, each to everything before it.
+// `x.step` applies a step to one value, and `xs->step` to each element of a
+// list. `xs[p]` filters a list, `x!` asserts `x` is present, and `t?` is the
+// optional type of the type `t`. The lexer takes the longest match, so `x!=0`
+// is `x != 0`, `t??` is `t ??` and `x::t` is a cast.
+?postfix: postfix DOT step -> dot
+        | postfix EACH (step | list_step) -> each
+        | postfix LSQB [binder] expression "]" -> bracket
+        | postfix "!" -> assert_present
+        | postfix "?" -> optional_type
+        | postfix "::" cast_target -> cast
+        | postfix "::?" cast_target -> cast_if
+        | atom
+// A step is a field name, a projection's struct `{...}` or a value
+// projection `(...)`. After `->` it may also be a list literal: `xs->[e]` is
+// `xs->([e])`. As in a list literal, there may be no elements: the LQP builder
+// rejects `xs->[]` as it does `[]`, which has no element type.
+?step: IDENT -> field_access
+     | struct -> struct_projection
+     | "(" [binder] expression ")" -> value_projection
+list_step: LSQB [binder] [elements] "]"
+
 // `x::T` and `x::?T` cast `x` to the type `T`, which is an atom followed by
 // any number of `?`: `x::int?` is `x::(int?)`. Both take everything before
 // them, as `!` does. The `?`
@@ -63,25 +67,6 @@
 // shift, so it belongs to the target.
 ?cast_target: atom
             | cast_target "?" -> optional_type
-
-?body: bracketed_step body -> dot
-     | bracketed_step
-// Inside a body, `[p]` applies to the step on its left: `x.a[p]` is
-// `x.(a[p])`.
-?bracketed_step: bracketed_step LSQB [binder] expression "]" -> bracket
-               | step
-?step: "." IDENT -> field_access
-     | "." struct -> struct_projection
-     | "." "(" [binder] expression ")" -> value_projection
-
-// A step after `->` is a field name, a projection's struct `{...}`, a value
-// projection `(...)` or a list literal: `xs->[e]` is `xs->([e])`. As in a list
-// literal, there may be no elements: the LQP builder rejects `xs->[]` as it
-// does `[]`, which has no element type.
-?each_step: IDENT -> field_access
-          | struct -> struct_projection
-          | "(" [binder] expression ")" -> value_projection
-list_step: LSQB [binder] [elements] "]"
 
 ?atom: FLOAT          -> float_literal
      | INT            -> int_literal
@@ -123,6 +108,7 @@ star: "*"
 binder: IDENT ARROW
 
 // Named, so the parser sees where a step's or bracket's own text starts.
+DOT: "."
 EACH: "->"
 LSQB: "["
 TRUE:  "true"

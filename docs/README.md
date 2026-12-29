@@ -37,10 +37,10 @@ rather than repeat it. Start with the two lists of invariants,
 
 | Page | What it says | Status |
 | --- | --- | --- |
-| [Steps and paths](language/steps.md) | A step follows an expression: `.name`, `.{…}`, `.(…)` or `[p]`. Steps group from the right, and each is applied to the immediate elements of what it follows. `xs->step` applies a step to each element of a list and puts the results into one list. | implemented |
-| [Field access](language/field-access.md) | `x.f` reads field `f` of a struct, or of each element of a list of structs; `a.b.c` is a path of such steps. | implemented |
-| [Projection](language/projection.md) | `x.(e)` gives the value of `e` per element of `x`; `x.{…}` is the projection of a struct. | implemented |
-| [Struct projection](language/struct-projection.md) | `x.{…}` is the projection `x.({…})`: one struct per element of `x`, which selects, renames and computes fields of the current element. | implemented |
+| [Steps and paths](language/steps.md) | `x.step` applies a step to one value and `xs->step` to each element of a list, whose results go into one list; steps and filters apply from left to right. | implemented |
+| [Field access](language/field-access.md) | `x.f` reads field `f` of a struct, and `xs->f` that of each element of a list of structs. | implemented |
+| [Projection](language/projection.md) | `x.(e)` gives the value of `e` for `x`, and `xs->(e)` that for each element of a list; `{…}` in place of `(e)` projects to a struct. | implemented |
+| [Struct projection](language/struct-projection.md) | `x.{…}` gives one struct for `x`, and `xs->{…}` one per element of a list, which selects, renames and computes fields of the current element. | implemented |
 | [Filter](language/filter.md) | `xs[p]` keeps the elements of a list for which the predicate `p` is true. | implemented |
 | [Pipe](language/pipe.md) | `x \| e` evaluates `e` with the whole of `x` bound to `it`. | partial |
 
