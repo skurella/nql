@@ -1,0 +1,71 @@
+diff --git a/rust/crates/nql/src/types/nql_type.rs b/rust/crates/nql/src/types/nql_type.rs
+index 27872968..260ae594 100644
+--- a/rust/crates/nql/src/types/nql_type.rs
++++ b/rust/crates/nql/src/types/nql_type.rs
+@@ -72,7 +72,7 @@ pub struct FieldDef {
+ #[derive(Clone, Debug, PartialEq, Eq)]
+ pub struct StructType {
+     /// The fields, in the order a struct value holds their values.
+-    pub fields: Vec<FieldDef>,
++    pub fields: Arc<[FieldDef]>,
+ }
+ 
+ impl StructType {
+@@ -92,7 +92,7 @@ impl StructType {
+ #[derive(Clone, Debug, PartialEq, Eq)]
+ pub struct ListType {
+     pub alignment: Alignment,
+-    pub item: Box<NqlType>,
++    pub item: Arc<NqlType>,
+ }
+ 
+ /// What a type is, apart from whether it may be null.
+@@ -203,7 +203,7 @@ impl NqlType {
+         cardinality.iter().rev().fold(self, |item, axis| NqlType {
+             kind: Kind::List(ListType {
+                 alignment: axis.alignment.clone(),
+-                item: Box::new(item),
++                item: Arc::new(item),
+             }),
+             optional: axis.optional,
+         })
+@@ -227,7 +227,7 @@ impl NqlType {
+             (Kind::List(a), Kind::List(b)) => a.item.same_shape(&b.item, compare_optional),
+             (Kind::Struct(a), Kind::Struct(b)) => {
+                 a.fields.len() == b.fields.len()
+-                    && a.fields.iter().zip(&b.fields).all(|(x, y)| {
++                    && a.fields.iter().zip(b.fields.iter()).all(|(x, y)| {
+                         x.name == y.name && x.field_type.same_shape(&y.field_type, compare_optional)
+                     })
+             }
+@@ -269,7 +269,7 @@ impl NqlType {
+         let axes = self.cardinality().into_iter();
+         let mut alignments: Vec<Alignment> = axes.map(|axis| axis.alignment).collect();
+         if let ElementKind::Struct(struct_type) = self.element_kind() {
+-            for field in &struct_type.fields {
++            for field in struct_type.fields.iter() {
+                 alignments.extend(field.field_type.alignments());
+             }
+         }
+@@ -350,7 +350,7 @@ fn merge(types: &[&NqlType], minted: Minted) -> NqlType {
+             let items: Vec<&NqlType> = types.iter().map(|t| t.strip(1)).collect();
+             Kind::List(ListType {
+                 alignment: Alignment::new(Origin::Minted(minted)),
+-                item: Box::new(merge(&items, minted)),
++                item: Arc::new(merge(&items, minted)),
+             })
+         }
+         // Each field's common type.
+diff --git a/rust/crates/nql/src/types/value.rs b/rust/crates/nql/src/types/value.rs
+index 01973918..fb430d30 100644
+--- a/rust/crates/nql/src/types/value.rs
++++ b/rust/crates/nql/src/types/value.rs
+@@ -187,7 +187,7 @@ pub fn conforms(
+             }
+             values
+                 .iter()
+-                .zip(&struct_type.fields)
++                .zip(struct_type.fields.iter())
+                 .try_for_each(|(value, field)| {
+                     conforms(value, &field.field_type, representation)
+                         .map_err(|problem| format!("{}: {problem}", field.name))

@@ -165,3 +165,20 @@ Adds no stage: the type of a query needs the builder.
 The diff was reviewed in two rounds (Fable), clean at fef06615. For the Catalog
 interfaces PR: may a catalog primitive be held as a `Representation::Type` or
 `Bool`? The plan page now reads as if it may.
+
+## Sharing nested types (waiting for the owner; not in #208)
+
+The orchestrator reported from the spike that cloning a type is deep.
+Measured at fef06615 (release build), a struct type whose fields all have the
+previous step's type, one clone kept per step:
+
+| Steps, fields | `Vec` and `Box`: build | `Arc`: build |
+| --- | --- | --- |
+| 16, 2 | 63 ms | 0.006 ms |
+| 20, 2 | 1,295 ms | 0.005 ms |
+| 22, 2 | 6,794 ms | 0.025 ms |
+| 12, 3 | 4,287 ms | 0.007 ms |
+
+`share-nested-types.patch` is the change: 7 lines, all 47 tests pass. `Arc`'s
+own `==` returns early on the same pointer. `same_apart_from_alignments`, the
+type text and `alignments` still walk a shared type once per use, as Python does.
