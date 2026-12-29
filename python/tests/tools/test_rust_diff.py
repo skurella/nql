@@ -15,7 +15,6 @@ from tools.parse_probe import outcome as python_parse
 from tools.rust_diff import (
     BIG_INT,
     IDENTICAL,
-    OVERFLOW,
     UNEXPLAINED,
     Outcome,
     bucket,
@@ -26,6 +25,7 @@ from tools.rust_diff import (
 
 MAX = "9223372036854775807"
 BIG = "9223372036854775808"
+OVERFLOW = "run-time error: integer overflow"
 
 
 def on_university(query: str) -> Outcome:
@@ -86,49 +86,34 @@ def test_a_rust_crash_is_never_explained(rs: Outcome) -> None:
     query = f"{MAX} + 1"
     py = on_university(query)
 
-    assert bucket(query, py, ["arithmetic", "literal"], rs, None, on_university) == (
+    assert bucket(query, py, ["overflow", "literal"], rs, None, on_university) == (
         f"{UNEXPLAINED}rust {rs[0]}"
     )
 
 
-@pytest.mark.parametrize(
-    ("query", "category"),
-    [
-        pytest.param(f"{MAX} + 1", "64-bit: integer overflow (explained)", id="overflow"),
-        pytest.param(
-            f"[{MAX} + 1, 1 // 0]",
-            "64-bit: another error in Python, overflow in Rust (explained)",
-            id="another error",
-        ),
-    ],
-)
-def test_arithmetic_beyond_64_bits_may_only_overflow(query: str, category: str) -> None:
-    py = on_university(query)
-
-    assert judged(query, py, like(py, value=OVERFLOW), ["arithmetic"]) == category
+def with_oracle(query: str) -> Outcome:
+    """Python's outcome as the run records it, from a worker process, so this
+    process's kernels stay as they are."""
+    [(_, _, py, _)] = run_python([("casts", query)])
+    return py
 
 
 @pytest.mark.parametrize(
-    ("rs_changes", "flags"),
+    ("query", "value", "fabricated"),
     [
-        pytest.param({"value": "-9223372036854775808"}, ["arithmetic"], id="wrapped around"),
-        pytest.param({"value": OVERFLOW, "type": "float"}, ["arithmetic"], id="another type"),
-        pytest.param({"value": OVERFLOW, "plan": "%0"}, ["arithmetic"], id="another plan"),
-        pytest.param({"value": OVERFLOW}, [], id="not flagged"),
+        pytest.param(f"({MAX} + 1) - 1", OVERFLOW, MAX, id="wrapped back"),
+        pytest.param(f"true or ({MAX} + 1 > 0)", "True", OVERFLOW, id="error not reached"),
+        pytest.param(f"count([{MAX} + 1])", "1", OVERFLOW, id="error counted"),
+        pytest.param(f"{{a: {MAX} + 1, b: 1}}.b", "1", OVERFLOW, id="error left behind"),
+        pytest.param(f"{MAX} + 1", OVERFLOW, "-9223372036854775808", id="wrapped around"),
     ],
 )
-def test_a_fabricated_overflow_is_unexplained(rs_changes: dict[str, str], flags: list[str]) -> None:
-    query = f"{MAX} + 1"
-    py = on_university(query)
+def test_the_oracle_gives_the_value_of_64_bit_ints(query: str, value: str, fabricated: str) -> None:
+    py = with_oracle(query)
 
-    assert judged(query, py, like(py, **rs_changes), flags).startswith(UNEXPLAINED)
-
-
-def test_arithmetic_that_rust_rejects_is_unexplained() -> None:
-    query = f"{MAX} + 1"
-    py = on_university(query)
-
-    assert judged(query, py, ["error", "no"], ["arithmetic"]).startswith(UNEXPLAINED)
+    assert py[-1] == value
+    assert judged(query, py, like(py), ["overflow"]) == IDENTICAL
+    assert judged(query, py, like(py, value=fabricated), ["overflow"]).startswith(UNEXPLAINED)
 
 
 # --- Parse differences --------------------------------------------------------
@@ -159,6 +144,19 @@ def test_a_recorded_parse_departure_is_explained() -> None:
 
     assert judged_parse("a => b", rs, rs_parse, []) == (
         "parse: => one token (decision 3) (explained)"
+    )
+
+
+def test_a_keyword_name_is_renamed_after_a_dot_too() -> None:
+    renamed = on_university("{zz0: 1}.zz0")
+    rs: Outcome = json.loads(json.dumps(expected(renamed)).replace("zz0", "not"))
+    py = on_university("{not: 1}.not")
+    rs_parse = python_parse(querydiff.parser(), "{zz0: 1}.zz0")
+    rs_parse = parsed("ast", rs_parse["text"].replace("zz0", "not"))
+    parses = (python_parse(querydiff.parser(), "{not: 1}.not"), rs_parse)
+
+    assert bucket("{not: 1}.not", py, [], rs, parses, on_university) == (
+        "parse: keyword before ':' (decision 3) (explained)"
     )
 
 
@@ -219,9 +217,9 @@ def test_a_keyword_name_gives_the_outcome_of_an_ordinary_name() -> None:
     ("query", "flags"),
     [
         pytest.param("1 + 1", [], id="in range"),
-        pytest.param(f"{MAX} + 1", ["arithmetic"], id="result"),
-        pytest.param(f"-(-{MAX} - 1)", ["arithmetic"], id="negation"),
-        pytest.param(f"sum([{MAX}, 1])", ["arithmetic"], id="sum"),
+        pytest.param(f"{MAX} + 1", ["overflow"], id="result"),
+        pytest.param(f"-(-{MAX} - 1)", ["overflow"], id="negation"),
+        pytest.param(f"sum([{MAX}, 1])", ["overflow"], id="sum"),
         pytest.param(f"sum([{MAX}, 1, -1])", [], id="sum back in range"),
         pytest.param(BIG, ["literal"], id="literal"),
     ],

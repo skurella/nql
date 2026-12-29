@@ -16,16 +16,17 @@ Each query falls in a bucket: identical (after the literal rule on Python's
 plan text), a departure of `rust/SPIKE.md`, or unexplained. A departure is
 accepted only if both sides' outcomes are what it produces:
 
-- **The 64-bit oracle.** Python runs with its scalar kernels and aggregates'
-  folds wrapped, and with the parser's int literal wrapped, so a query that
-  touches an int outside the signed 64-bit range is flagged. A query with such
-  a literal must be Rust's parse error for it. A query with such arithmetic
-  must have the same type, plan, hovers and graph, and Rust's value must be
-  `integer overflow`.
+- **The 64-bit oracle.** Python runs with Rust's 64-bit ints emulated: a
+  scalar kernel or an aggregate's fold whose result is outside the signed
+  64-bit range raises `integer overflow` there, so arithmetic has no departure
+  and outcomes are compared exactly. The report counts the queries that
+  overflow. The parser's int literal is wrapped too: a query with a literal
+  beyond the range must be Rust's parse error for it.
 - **Parse differences.** Both parsers' sections are asked for and judged by
   `parse_diff.py`'s two-sided rules; each side's outcome must be that section.
   Where Rust reads a keyword as a name and goes on, its whole outcome must be
-  Python's for the query with an ordinary name there.
+  Python's, run under the same oracle and timeout, for the query with an
+  ordinary name there.
 
 A Rust crash or timeout is never a departure. The report is written to
 `rust/target/querydiff/`, and the exit status is 1 if anything is unexplained.
@@ -65,14 +66,11 @@ type Outcome = list[Any]
 IDENTICAL = "identical"
 UNEXPLAINED = "unexplained: "
 
-OVERFLOW = "run-time error: integer overflow"
-# Python's message where an int is too large to convert to a float.
-TOO_LARGE = "run-time error: operand or result too large for a float"
 BIG_INT = "int literal beyond 64 bits (decision 7)"
 
 # --- The 64-bit oracle --------------------------------------------------------
 
-# What the oracle saw in the current query: "literal" and/or "arithmetic".
+# What the oracle saw in the current query: "literal" and/or "overflow".
 FLAGS: set[str] = set()
 
 
@@ -87,15 +85,16 @@ def out_of_range(value: Any) -> bool:
     return False
 
 
-def _flagging(apply: Callable[..., Any]) -> Callable[..., Any]:
-    """`apply`, flagging a call with an operand or a result beyond 64 bits."""
+def _checking(apply: Callable[..., Any]) -> Callable[..., Any]:
+    """`apply`, raising Rust's `integer overflow` where its result is beyond 64
+    bits."""
+    from nql.errors import ExecutionError
 
     def wrapped(*operands: Any) -> Any:
-        if any(out_of_range(operand) for operand in operands):
-            FLAGS.add("arithmetic")
         result = apply(*operands)
         if out_of_range(result):
-            FLAGS.add("arithmetic")
+            FLAGS.add("overflow")
+            raise ExecutionError("integer overflow")
         return result
 
     return wrapped
@@ -109,7 +108,7 @@ def install_oracle() -> None:
     from nql.planner import parser as parser_module
 
     # Operators, and aggregates declared by signatures: a fold takes the whole
-    # list and its result is checked, so `sum` is flagged by its result, as
+    # list and its result is checked, so `sum` overflows by its result, as
     # Rust checks only the final sum (decision 16).
     signatures: list[Any] = []
     for function in default_catalog.SCALAR_FUNCTIONS.values():
@@ -118,7 +117,7 @@ def install_oracle() -> None:
         if isinstance(function, ScalarAggregateFunction):
             signatures.extend(function.signatures)
     for signature in signatures:
-        object.__setattr__(signature, "apply", _flagging(signature.apply))
+        object.__setattr__(signature, "apply", _checking(signature.apply))
 
     transformer: Any = parser_module._Transformer
     original = transformer.int_literal
@@ -252,23 +251,6 @@ def parse_bucket(
     return f"parse: {category} (explained)"
 
 
-def overflow_bucket(py: Outcome, rs: Outcome) -> str:
-    """The bucket of a difference on a query with arithmetic beyond 64 bits."""
-    if py[0] != "ok" or rs[0] != "ok":
-        return f"{UNEXPLAINED}64-bit arithmetic, {py[0]} -> {rs[0]}"
-    wanted = expected(py)
-    if wanted[:-1] != rs[:-1]:
-        return f"{UNEXPLAINED}64-bit arithmetic, ok differing {differing(wanted, rs)}"
-    value = py[-1]
-    if rs[-1] != OVERFLOW:
-        return f"{UNEXPLAINED}64-bit arithmetic, rust's value is no overflow"
-    # Python's ints do not overflow, so another run-time error is the only one
-    # it has; which of two errors is raised is the implementation's choice.
-    if value != TOO_LARGE and value.startswith("run-time error: "):
-        return "64-bit: another error in Python, overflow in Rust (explained)"
-    return "64-bit: integer overflow (explained)"
-
-
 def bucket(
     query: str,
     py: Outcome,
@@ -284,15 +266,14 @@ def bucket(
         return f"{UNEXPLAINED}rust {rs[0]}"
     if py[0] == "timeout":
         return f"{UNEXPLAINED}python timeout"
-    if "literal" in flags and rs[0] != "parse":
+    big_literal_ran = "literal" in flags and rs[0] != "parse"
+    if big_literal_ran:
         return f"{UNEXPLAINED}a literal beyond 64 bits, rust {rs[0]}"
     wanted = expected(py)
     if wanted == rs:
         return IDENTICAL
     if parses is not None:
         return parse_bucket(query, py, flags, rs, parses, run_python)
-    if "arithmetic" in flags:
-        return overflow_bucket(py, rs)
     if py[0] == rs[0] == "ok":
         return f"{UNEXPLAINED}ok differing {differing(wanted, rs)}"
     return f"{UNEXPLAINED}{py[0]} -> {rs[0]}"
@@ -335,22 +316,25 @@ def compare(rows: list[Row], rust: list[Any]) -> dict[str, list[dict[str, Any]]]
     parses = parse_sections(list(dict.fromkeys(to_parse)))
 
     buckets: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for (catalog, query, py, flags), rs in zip(rows, results, strict=True):
+    # A renamed query runs as every other does: in a worker, with the oracle and
+    # the timeout.
+    with ProcessPoolExecutor(1, initializer=_worker_start) as renamed:
+        for (catalog, query, py, flags), rs in zip(rows, results, strict=True):
 
-        def on_this_catalog(other: str, catalog: querydiff.Catalog = catalog) -> Outcome:
-            return querydiff.outcome(catalog, other)
+            def on_this_catalog(other: str, catalog: querydiff.Catalog = catalog) -> Outcome:
+                return renamed.submit(guarded, (catalog, other)).result()[2]
 
-        key = bucket(
-            query,
-            py,
-            flags,
-            rs,
-            parses[query] if needs_parses(py, rs) else None,
-            on_this_catalog,
-        )
-        buckets[key].append(
-            {"catalog": catalog, "query": query, "python": py, "rust": rs, "flags": flags}
-        )
+            key = bucket(
+                query,
+                py,
+                flags,
+                rs,
+                parses[query] if needs_parses(py, rs) else None,
+                on_this_catalog,
+            )
+            buckets[key].append(
+                {"catalog": catalog, "query": query, "python": py, "rust": rs, "flags": flags}
+            )
     return dict(sorted(buckets.items()))
 
 
@@ -359,6 +343,8 @@ def print_report(buckets: dict[str, list[dict[str, Any]]], label: str) -> None:
     print(f"\n=== {label}: {total} queries ===")
     for key, items in buckets.items():
         print(f"{len(items):7d}  {key}")
+    overflowed = sum("overflow" in item["flags"] for items in buckets.values() for item in items)
+    print(f"{overflowed} queries overflow 64-bit arithmetic")
     for key, items in buckets.items():
         if not key.startswith(UNEXPLAINED):
             continue
