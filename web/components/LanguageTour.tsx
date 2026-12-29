@@ -48,17 +48,16 @@ const PROSE: Record<string, ReactNode> = {
   ),
   tables: (
     <p className="prose">
-      A table is a list of structs, and its name is already a query. Every example from here on
-      reads this catalog: customers, their orders, and each order&rsquo;s items and
+      A table is a list of structs, and its name is already a query. Most examples from here on read this catalog: customers, their orders, and each order&rsquo;s items and
       shipments. <code>[]</code> marks a list. The SQL examples read the same data from four flat
       tables, joined by id.
     </p>
   ),
   fields: (
     <p className="prose">
-      <code>x.{"{"}&hellip;{"}"}</code> makes a struct from each element of <code>x</code>. The
-      element&rsquo;s fields are in scope inside the braces, and a bare <code>name</code> is short
-      for <code>name: name</code>.
+      <code>xs-&gt;{"{"}&hellip;{"}"}</code> makes a struct from each element of the
+      list <code>xs</code>. The element&rsquo;s fields are in scope inside the braces, and a
+      bare <code>name</code> is short for <code>name: name</code>.
     </p>
   ),
   filters: (
@@ -78,27 +77,24 @@ const PROSE: Record<string, ReactNode> = {
   ),
   paths: (
     <p className="prose">
-      <code>.status</code> reads a field of every element. A path through nested
-      lists keeps the nesting: one list of statuses per customer, not one long list.
+      <code>x.name</code> reads a field of one struct, and <code>xs-&gt;name</code> reads it from
+      every struct in a list. If the field is itself a list, those lists are
+      concatenated: <code>customers-&gt;orders</code> is one list of all
+      orders. <code>xs-&gt;[&hellip;]</code> keeps each element&rsquo;s list whole:
+      here, <code>customers-&gt;[orders-&gt;status]</code> gives one list of statuses per customer.
     </p>
   ),
   "per-element": (
     <p className="prose">
-      <code>x.(&hellip;)</code> replaces each element with the value of any expression.
+      <code>xs-&gt;(&hellip;)</code> evaluates any expression for each element.
       Inside, <code>orders</code> are the current customer&rsquo;s, so <code>count</code> gives one
       number per customer. A struct&rsquo;s fields work the same way.
     </p>
   ),
-  flatten: (
-    <p className="prose">
-      Items sit in orders, which sit in customers. <code>flatten</code> turns a nested list into
-      one flat list, however deep the nesting.
-    </p>
-  ),
   totals: (
     <p className="prose">
-      Now all of it together. For each customer, flatten the items, multiply each
-      item&rsquo;s price by its quantity, and add up.
+      Now a path inside a struct. For each customer, take the items of all their orders, multiply
+      each item&rsquo;s price by its quantity, and add up.
     </p>
   ),
   together: (
@@ -110,8 +106,8 @@ const PROSE: Record<string, ReactNode> = {
   "nested-filters": (
     <p className="prose">
       A condition can look into a nested list: <code>any</code> and <code>all</code> reduce a list
-      of booleans, here one per order. A filter at the end of a path applies to each inner list and
-      keeps the nesting: here, each order&rsquo;s items.
+      of booleans, here one per order. A filter after a path applies to the whole list the path
+      gives: here, the items of all orders.
     </p>
   ),
   "outer-names": (
@@ -120,6 +116,12 @@ const PROSE: Record<string, ReactNode> = {
       shadows an outer one. Items have their own <code>name</code>, so <code>name</code> inside
       them is the item&rsquo;s. <code>c =&gt;</code> names the customer itself,
       and <code>c.name</code> reaches its name from inside the items.
+    </p>
+  ),
+  flatten: (
+    <p className="prose">
+      <code>flatten</code> turns a list of lists into one flat list, however deep the nesting.
+      Paths rarely need it, since each <code>-&gt;</code> already concatenates one level of lists.
     </p>
   ),
   pipe: (
@@ -133,13 +135,14 @@ const PROSE: Record<string, ReactNode> = {
   single: (
     <p className="prose">
       A filter always gives a list, even when only one element can match. <code>single</code> gives
-      that element, and fails unless there is exactly one.
+      that element, and fails unless there is exactly one. The result is one struct, not a list, so
+      its step starts with a dot.
     </p>
   ),
   optional: (
     <p className="prose">
       A type ending in <code>?</code> is optional: <code>phone</code> is <code>text?</code>, so a
-      customer may have no phone. <code>x ?? y</code> gives <code>y</code> where <code>x</code> has
+      customer may have no phone, shown as <code>null</code>. <code>x ?? y</code> gives <code>y</code> where <code>x</code> has
       no value, <code>has_value(x)</code> tests whether it has one, and <code>x!</code> asserts that
       it does. Most operators give no value where an operand has none, and <code>min</code>,{" "}
       <code>max</code> and <code>avg</code> of an empty list give none either.

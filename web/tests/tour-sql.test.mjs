@@ -72,7 +72,7 @@ async function createFlatTables(customers) {
 
 const isStruct = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
-/** The rows SQL gives for an NQL result: `customers.orders` is a table of its own there. */
+/** The rows SQL gives for an NQL result: orders are a table of their own there. */
 function rowsOf(result) {
   const elements = Array.isArray(result) ? result : [result];
   return elements.map((element) => {
