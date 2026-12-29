@@ -59,17 +59,17 @@
     42
   '''
 # ---
-# name: test_values[courses.{x: {*}}]
+# name: test_values[courses->{x: {*}}]
   '''
-  query: courses.{x: {*}}
+  query: courses->{x: {*}}
   ast:
-    dot @0:16
+    each @0:17
       name_ref "courses" @0:7
-      struct_projection @0:16
-        struct @8:16
-          named_field "x" @9:15
-            struct @12:15
-              star @13:14
+      struct_projection @0:17
+        struct @9:17
+          named_field "x" @10:16
+            struct @13:16
+              star @14:15
   type: {x: {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)}} @ (A,)
   plan:
     %0 = scan 'courses' : {title: text, staff_name: text, lectures: {week: int, title: text} @ (B,), labs: {week: int, room: text} @ (C,)} @ (A,)
@@ -394,15 +394,15 @@
     }
   '''
 # ---
-# name: test_values[results.({*})]
+# name: test_values[results->({*})]
   '''
-  query: results.({*})
+  query: results->({*})
   ast:
-    dot @0:13
+    each @0:14
       name_ref "results" @0:7
-      value_projection @0:13
-        struct @9:12
-          star @10:11
+      value_projection @0:14
+        struct @10:13
+          star @11:12
   type: {student_name: text, course_title: text, grade: int} @ (A,)
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)

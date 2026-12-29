@@ -1029,15 +1029,15 @@
     false
   '''
 # ---
-# name: test_scalar_expressions[results.grade > 90]
+# name: test_scalar_expressions[results->grade > 90]
   '''
-  query: results.grade > 90
+  query: results->grade > 90
   ast:
-    binary_expr > @0:18
-      dot @0:13
+    binary_expr > @0:19
+      each @0:14
         name_ref "results" @0:7
-        field_access "grade" @0:13
-      literal 90 @16:18
+        field_access "grade" @0:14
+      literal 90 @17:19
   type: bool @ (A,)
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
@@ -1054,18 +1054,18 @@
     ]
   '''
 # ---
-# name: test_scalar_expressions[results.{adjusted: grade + 5}]
+# name: test_scalar_expressions[results->{adjusted: grade + 5}]
   '''
-  query: results.{adjusted: grade + 5}
+  query: results->{adjusted: grade + 5}
   ast:
-    dot @0:29
+    each @0:30
       name_ref "results" @0:7
-      struct_projection @0:29
-        struct @8:29
-          named_field "adjusted" @9:28
-            binary_expr + @19:28
-              name_ref "grade" @19:24
-              literal 5 @27:28
+      struct_projection @0:30
+        struct @9:30
+          named_field "adjusted" @10:29
+            binary_expr + @20:29
+              name_ref "grade" @20:25
+              literal 5 @28:29
   type: {adjusted: int} @ (A,)
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
@@ -1092,20 +1092,20 @@
     ]
   '''
 # ---
-# name: test_scalar_expressions[results.{grade, q: grade // 10}]
+# name: test_scalar_expressions[results->{grade, q: grade // 10}]
   '''
-  query: results.{grade, q: grade // 10}
+  query: results->{grade, q: grade // 10}
   ast:
-    dot @0:31
+    each @0:32
       name_ref "results" @0:7
-      struct_projection @0:31
-        struct @8:31
-          named_field "grade" @9:14
-            name_ref "grade" @9:14
-          named_field "q" @16:30
-            binary_expr // @19:30
-              name_ref "grade" @19:24
-              literal 10 @28:30
+      struct_projection @0:32
+        struct @9:32
+          named_field "grade" @10:15
+            name_ref "grade" @10:15
+          named_field "q" @17:31
+            binary_expr // @20:31
+              name_ref "grade" @20:25
+              literal 10 @29:31
   type: {grade: int, q: int} @ (A,)
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
@@ -1136,20 +1136,20 @@
     ]
   '''
 # ---
-# name: test_scalar_expressions[results.{grade, r: grade % 10}]
+# name: test_scalar_expressions[results->{grade, r: grade % 10}]
   '''
-  query: results.{grade, r: grade % 10}
+  query: results->{grade, r: grade % 10}
   ast:
-    dot @0:30
+    each @0:31
       name_ref "results" @0:7
-      struct_projection @0:30
-        struct @8:30
-          named_field "grade" @9:14
-            name_ref "grade" @9:14
-          named_field "r" @16:29
-            binary_expr % @19:29
-              name_ref "grade" @19:24
-              literal 10 @27:29
+      struct_projection @0:31
+        struct @9:31
+          named_field "grade" @10:15
+            name_ref "grade" @10:15
+          named_field "r" @17:30
+            binary_expr % @20:30
+              name_ref "grade" @20:25
+              literal 10 @28:30
   type: {grade: int, r: int} @ (A,)
   plan:
     %0 = scan 'results' : {student_name: text, course_title: text, grade: int} @ (A,)
@@ -1180,15 +1180,15 @@
     ]
   '''
 # ---
-# name: test_scalar_expressions[students.cohort >= 2024]
+# name: test_scalar_expressions[students->cohort >= 2024]
   '''
-  query: students.cohort >= 2024
+  query: students->cohort >= 2024
   ast:
-    binary_expr >= @0:23
-      dot @0:15
+    binary_expr >= @0:24
+      each @0:16
         name_ref "students" @0:8
-        field_access "cohort" @0:15
-      literal 2024 @19:23
+        field_access "cohort" @0:16
+      literal 2024 @20:24
   type: bool @ (A,)
   plan:
     %0 = scan 'students' : {name: text, cohort: int} @ (A,)

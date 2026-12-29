@@ -24,7 +24,7 @@ price!                     -- float? → float, error if null
 
 **`has_value(x)`** — test for a value; a filter on it does not change the field's type:
 ```
-product[has_value(price)].{name, price}    -- price is still float?
+product[has_value(price)]->{name, price}    -- price is still float?
 ```
 
 ## Types

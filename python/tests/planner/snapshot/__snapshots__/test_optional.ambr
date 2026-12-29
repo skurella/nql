@@ -1,4 +1,33 @@
 # serializer version: 1
+# name: test_optional[([transcript.marks, s_null.marks]!) ?? 0]
+  '''
+  query: ([transcript.marks, s_null.marks]!) ?? 0
+  ast:
+    coalesce @0:40
+      assert_present @1:34
+        list_literal @1:33
+          dot @2:18
+            name_ref "transcript" @2:12
+            field_access "marks" @2:18
+          dot @20:32
+            name_ref "s_null" @20:26
+            field_access "marks" @20:32
+      literal 0 @39:40
+  type: int @ (C, D)
+  plan:
+    %0 = scan 'transcript' : {marks: int? @ (A,)}?
+    %1 = field_access %0 "marks" : int? @ (A?,)
+    %2 = scan 's_null' : {g: int?, marks: int @ (B,)}?
+    %3 = field_access %2 "marks" : int @ (B?,)
+    %4 = list_literal [%1, %3] depth 0 : int? @ (C, D?)
+    %5 = cast %4 to list(int?) : int? @ (C, D)
+    %6 = literal 0 : int
+    %7 = lift %6 to %5 zip_depth 0 depth 2 : int @ (C, D)
+    %8 = coalesce %5 %7 : int @ (C, D)
+  execution error:
+    'list(int?)' is not optional, but found null
+  '''
+# ---
 # name: test_optional[(mark + 1 // 0) ?? 3]
   '''
   query: (mark + 1 // 0) ?? 3
@@ -72,17 +101,17 @@
     2
   '''
 # ---
-# name: test_optional[(rows ?? {f: 0}).f]
+# name: test_optional[(rows ?? {f: 0})->f]
   '''
-  query: (rows ?? {f: 0}).f
+  query: (rows ?? {f: 0})->f
   ast:
-    dot @0:18
+    each @0:19
       coalesce @1:15
         name_ref "rows" @1:5
         struct @9:15
           named_field "f" @10:14
             literal 0 @13:14
-      field_access "f" @0:18
+      field_access "f" @0:19
   type: int @ (A,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
@@ -99,42 +128,20 @@
     ]
   '''
 # ---
-# name: test_optional[(transcripts.marks!) ?? 0]
+# name: test_optional[(xs->(1 // (it - 2)))[false]]
   '''
-  query: (transcripts.marks!) ?? 0
+  query: (xs->(1 // (it - 2)))[false]
   ast:
-    coalesce @0:25
-      assert_present @1:19
-        dot @1:18
-          name_ref "transcripts" @1:12
-          field_access "marks" @1:18
-      literal 0 @24:25
-  type: int @ (A, B)
-  plan:
-    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
-    %1 = field_access %0 "marks" : int? @ (A, B?)
-    %2 = cast %1 to list(int?) : int? @ (A, B)
-    %3 = literal 0 : int
-    %4 = lift %3 to %2 zip_depth 0 depth 2 : int @ (A, B)
-    %5 = coalesce %2 %4 : int @ (A, B)
-  execution error:
-    'list(int?)' is not optional, but found null
-  '''
-# ---
-# name: test_optional[(xs.(1 // (it - 2)))[false]]
-  '''
-  query: (xs.(1 // (it - 2)))[false]
-  ast:
-    bracket @0:27
-      dot @1:19
+    bracket @0:28
+      each @1:20
         name_ref "xs" @1:3
-        value_projection @1:19
-          binary_expr // @5:18
-            literal 1 @5:6
-            binary_expr - @11:17
-              name_ref "it" @11:13
-              literal 2 @16:17
-      literal False @21:26
+        value_projection @1:20
+          binary_expr // @6:19
+            literal 1 @6:7
+            binary_expr - @12:18
+              name_ref "it" @12:14
+              literal 2 @17:18
+      literal False @22:27
   type: int @ (B,)
   plan:
     %0 = literal 1 : int
@@ -152,22 +159,22 @@
     []
   '''
 # ---
-# name: test_optional[(xs.(1 // (it - 2)))[it > 0]]
+# name: test_optional[(xs->(1 // (it - 2)))[it > 0]]
   '''
-  query: (xs.(1 // (it - 2)))[it > 0]
+  query: (xs->(1 // (it - 2)))[it > 0]
   ast:
-    bracket @0:28
-      dot @1:19
+    bracket @0:29
+      each @1:20
         name_ref "xs" @1:3
-        value_projection @1:19
-          binary_expr // @5:18
-            literal 1 @5:6
-            binary_expr - @11:17
-              name_ref "it" @11:13
-              literal 2 @16:17
-      binary_expr > @21:27
-        name_ref "it" @21:23
-        literal 0 @26:27
+        value_projection @1:20
+          binary_expr // @6:19
+            literal 1 @6:7
+            binary_expr - @12:18
+              name_ref "it" @12:14
+              literal 2 @17:18
+      binary_expr > @22:28
+        name_ref "it" @22:24
+        literal 0 @27:28
   type: int @ (B,)
   plan:
     %0 = literal 1 : int
@@ -186,22 +193,22 @@
     division by zero
   '''
 # ---
-# name: test_optional[(zs.(1 // (it - 1)))!.(5)]
+# name: test_optional[(zs->(1 // (it - 1)))!->(5)]
   '''
-  query: (zs.(1 // (it - 1)))!.(5)
+  query: (zs->(1 // (it - 1)))!->(5)
   ast:
-    dot @0:25
-      assert_present @0:21
-        dot @1:19
+    each @0:27
+      assert_present @0:22
+        each @1:20
           name_ref "zs" @1:3
-          value_projection @1:19
-            binary_expr // @5:18
-              literal 1 @5:6
-              binary_expr - @11:17
-                name_ref "it" @11:13
-                literal 1 @16:17
-      value_projection @0:25
-        literal 5 @23:24
+          value_projection @1:20
+            binary_expr // @6:19
+              literal 1 @6:7
+              binary_expr - @12:18
+                name_ref "it" @12:14
+                literal 1 @17:18
+      value_projection @0:27
+        literal 5 @25:26
   type: int @ (A,)
   plan:
     %0 = literal 5 : int
@@ -223,21 +230,21 @@
     ]
   '''
 # ---
-# name: test_optional[(zs.(1 // (it - 1)))![false]]
+# name: test_optional[(zs->(1 // (it - 1)))![false]]
   '''
-  query: (zs.(1 // (it - 1)))![false]
+  query: (zs->(1 // (it - 1)))![false]
   ast:
-    bracket @0:28
-      assert_present @0:21
-        dot @1:19
+    bracket @0:29
+      assert_present @0:22
+        each @1:20
           name_ref "zs" @1:3
-          value_projection @1:19
-            binary_expr // @5:18
-              literal 1 @5:6
-              binary_expr - @11:17
-                name_ref "it" @11:13
-                literal 1 @16:17
-      literal False @22:27
+          value_projection @1:20
+            binary_expr // @6:19
+              literal 1 @6:7
+              binary_expr - @12:18
+                name_ref "it" @12:14
+                literal 1 @17:18
+      literal False @23:28
   type: int @ (B,)
   plan:
     %0 = literal 1 : int
@@ -534,21 +541,71 @@
     ]
   '''
 # ---
-# name: test_optional[all(xs.(1 // (it - 2) > 5))]
+# name: test_optional[[transcript.marks, s_null.marks]!!]
   '''
-  query: all(xs.(1 // (it - 2) > 5))
+  query: [transcript.marks, s_null.marks]!!
   ast:
-    call "all" @0:27
-      dot @4:26
+    assert_present @0:34
+      assert_present @0:33
+        list_literal @0:32
+          dot @1:17
+            name_ref "transcript" @1:11
+            field_access "marks" @1:17
+          dot @19:31
+            name_ref "s_null" @19:25
+            field_access "marks" @19:31
+  type: int @ (C, D)
+  plan:
+    %0 = scan 'transcript' : {marks: int? @ (A,)}?
+    %1 = field_access %0 "marks" : int? @ (A?,)
+    %2 = scan 's_null' : {g: int?, marks: int @ (B,)}?
+    %3 = field_access %2 "marks" : int @ (B?,)
+    %4 = list_literal [%1, %3] depth 0 : int? @ (C, D?)
+    %5 = cast %4 to list(int?) : int? @ (C, D)
+    %6 = cast %5 to int : int @ (C, D)
+  execution error:
+    'list(int?)' is not optional, but found null
+  '''
+# ---
+# name: test_optional[[transcript.marks, s_null.marks]!]
+  '''
+  query: [transcript.marks, s_null.marks]!
+  ast:
+    assert_present @0:33
+      list_literal @0:32
+        dot @1:17
+          name_ref "transcript" @1:11
+          field_access "marks" @1:17
+        dot @19:31
+          name_ref "s_null" @19:25
+          field_access "marks" @19:31
+  type: int? @ (C, D)
+  plan:
+    %0 = scan 'transcript' : {marks: int? @ (A,)}?
+    %1 = field_access %0 "marks" : int? @ (A?,)
+    %2 = scan 's_null' : {g: int?, marks: int @ (B,)}?
+    %3 = field_access %2 "marks" : int @ (B?,)
+    %4 = list_literal [%1, %3] depth 0 : int? @ (C, D?)
+    %5 = cast %4 to list(int?) : int? @ (C, D)
+  execution error:
+    'list(int?)' is not optional, but found null
+  '''
+# ---
+# name: test_optional[all(xs->(1 // (it - 2) > 5))]
+  '''
+  query: all(xs->(1 // (it - 2) > 5))
+  ast:
+    call "all" @0:28
+      each @4:27
         name_ref "xs" @4:6
-        value_projection @4:26
-          binary_expr > @8:25
-            binary_expr // @8:21
-              literal 1 @8:9
-              binary_expr - @14:20
-                name_ref "it" @14:16
-                literal 2 @19:20
-            literal 5 @24:25
+        value_projection @4:27
+          binary_expr > @9:26
+            binary_expr // @9:22
+              literal 1 @9:10
+              binary_expr - @15:21
+                name_ref "it" @15:17
+                literal 2 @20:21
+            literal 5 @25:26
   type: bool
   plan:
     %0 = literal 1 : int
@@ -567,40 +624,40 @@
     false
   '''
 # ---
-# name: test_optional[any(marks.(it > 0))]
+# name: test_optional[any(marks->(it > 0))]
   '''
-  query: any(marks.(it > 0))
+  query: any(marks->(it > 0))
   ast:
-    call "any" @0:19
-      dot @4:18
+    call "any" @0:20
+      each @4:19
         name_ref "marks" @4:9
-        value_projection @4:18
-          binary_expr > @11:17
-            name_ref "it" @11:13
-            literal 0 @16:17
+        value_projection @4:19
+          binary_expr > @12:18
+            name_ref "it" @12:14
+            literal 0 @17:18
   annotation error:
     aggregate 'any' takes a list of elements that are not optional
   
-    1 | any(marks.(it > 0))
-      | ^^^^^^^^^^^^^^^^^^^
+    1 | any(marks->(it > 0))
+      | ^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_optional[any(xs.(1 // (it - 2) > -5))]
+# name: test_optional[any(xs->(1 // (it - 2) > -5))]
   '''
-  query: any(xs.(1 // (it - 2) > -5))
+  query: any(xs->(1 // (it - 2) > -5))
   ast:
-    call "any" @0:28
-      dot @4:27
+    call "any" @0:29
+      each @4:28
         name_ref "xs" @4:6
-        value_projection @4:27
-          binary_expr > @8:26
-            binary_expr // @8:21
-              literal 1 @8:9
-              binary_expr - @14:20
-                name_ref "it" @14:16
-                literal 2 @19:20
-            unary_expr - @24:26
-              literal 5 @25:26
+        value_projection @4:28
+          binary_expr > @9:27
+            binary_expr // @9:22
+              literal 1 @9:10
+              binary_expr - @15:21
+                name_ref "it" @15:17
+                literal 2 @20:21
+            unary_expr - @25:27
+              literal 5 @26:27
   type: bool
   plan:
     %0 = literal 1 : int
@@ -620,21 +677,21 @@
     true
   '''
 # ---
-# name: test_optional[any(xs.(1 // (it - 2) > 5))]
+# name: test_optional[any(xs->(1 // (it - 2) > 5))]
   '''
-  query: any(xs.(1 // (it - 2) > 5))
+  query: any(xs->(1 // (it - 2) > 5))
   ast:
-    call "any" @0:27
-      dot @4:26
+    call "any" @0:28
+      each @4:27
         name_ref "xs" @4:6
-        value_projection @4:26
-          binary_expr > @8:25
-            binary_expr // @8:21
-              literal 1 @8:9
-              binary_expr - @14:20
-                name_ref "it" @14:16
-                literal 2 @19:20
-            literal 5 @24:25
+        value_projection @4:27
+          binary_expr > @9:26
+            binary_expr // @9:22
+              literal 1 @9:10
+              binary_expr - @15:21
+                name_ref "it" @15:17
+                literal 2 @20:21
+            literal 5 @25:26
   type: bool
   plan:
     %0 = literal 1 : int
@@ -653,21 +710,21 @@
     division by zero
   '''
 # ---
-# name: test_optional[any(xs.(10 // (it - 1) > 0))]
+# name: test_optional[any(xs->(10 // (it - 1) > 0))]
   '''
-  query: any(xs.(10 // (it - 1) > 0))
+  query: any(xs->(10 // (it - 1) > 0))
   ast:
-    call "any" @0:28
-      dot @4:27
+    call "any" @0:29
+      each @4:28
         name_ref "xs" @4:6
-        value_projection @4:27
-          binary_expr > @8:26
-            binary_expr // @8:22
-              literal 10 @8:10
-              binary_expr - @15:21
-                name_ref "it" @15:17
-                literal 1 @20:21
-            literal 0 @25:26
+        value_projection @4:28
+          binary_expr > @9:27
+            binary_expr // @9:23
+              literal 10 @9:11
+              binary_expr - @16:22
+                name_ref "it" @16:18
+                literal 1 @21:22
+            literal 0 @26:27
   type: bool
   plan:
     %0 = literal 10 : int
@@ -699,17 +756,17 @@
       | ^^^^^^^
   '''
 # ---
-# name: test_optional[any(zs.(it > 1))]
+# name: test_optional[any(zs->(it > 1))]
   '''
-  query: any(zs.(it > 1))
+  query: any(zs->(it > 1))
   ast:
-    call "any" @0:16
-      dot @4:15
+    call "any" @0:17
+      each @4:16
         name_ref "zs" @4:6
-        value_projection @4:15
-          binary_expr > @8:14
-            name_ref "it" @8:10
-            literal 1 @13:14
+        value_projection @4:16
+          binary_expr > @9:15
+            name_ref "it" @9:11
+            literal 1 @14:15
   type: bool?
   plan:
     %0 = scan 'zs' : int @ (A?,)
@@ -722,19 +779,19 @@
     true
   '''
 # ---
-# name: test_optional[avg(xs.(1 // (it - 2)))]
+# name: test_optional[avg(xs->(1 // (it - 2)))]
   '''
-  query: avg(xs.(1 // (it - 2)))
+  query: avg(xs->(1 // (it - 2)))
   ast:
-    call "avg" @0:23
-      dot @4:22
+    call "avg" @0:24
+      each @4:23
         name_ref "xs" @4:6
-        value_projection @4:22
-          binary_expr // @8:21
-            literal 1 @8:9
-            binary_expr - @14:20
-              name_ref "it" @14:16
-              literal 2 @19:20
+        value_projection @4:23
+          binary_expr // @9:22
+            literal 1 @9:10
+            binary_expr - @15:21
+              name_ref "it" @15:17
+              literal 2 @20:21
   type: float?
   plan:
     %0 = literal 1 : int
@@ -766,20 +823,20 @@
     null
   '''
 # ---
-# name: test_optional[count((zs.(1 // (it - 1)))!)]
+# name: test_optional[count((zs->(1 // (it - 1)))!)]
   '''
-  query: count((zs.(1 // (it - 1)))!)
+  query: count((zs->(1 // (it - 1)))!)
   ast:
-    call "count" @0:28
-      assert_present @6:27
-        dot @7:25
+    call "count" @0:29
+      assert_present @6:28
+        each @7:26
           name_ref "zs" @7:9
-          value_projection @7:25
-            binary_expr // @11:24
-              literal 1 @11:12
-              binary_expr - @17:23
-                name_ref "it" @17:19
-                literal 1 @22:23
+          value_projection @7:26
+            binary_expr // @12:25
+              literal 1 @12:13
+              binary_expr - @18:24
+                name_ref "it" @18:20
+                literal 1 @23:24
   type: int
   plan:
     %0 = literal 1 : int
@@ -824,26 +881,26 @@
     2
   '''
 # ---
-# name: test_optional[count(group(xs.{a: it}, by: {k: 1 // (a - 2)}))]
+# name: test_optional[count(group(xs->{a: it}, by: {k: 1 // (a - 2)}))]
   '''
-  query: count(group(xs.{a: it}, by: {k: 1 // (a - 2)}))
+  query: count(group(xs->{a: it}, by: {k: 1 // (a - 2)}))
   ast:
-    call "count" @0:47
-      call "group" @6:46
-        dot @12:22
+    call "count" @0:48
+      call "group" @6:47
+        each @12:23
           name_ref "xs" @12:14
-          struct_projection @12:22
-            struct @15:22
-              named_field "a" @16:21
-                name_ref "it" @19:21
-        named_arg "by" @24:45
-          struct @28:45
-            named_field "k" @29:44
-              binary_expr // @32:44
-                literal 1 @32:33
-                binary_expr - @38:43
-                  name_ref "a" @38:39
-                  literal 2 @42:43
+          struct_projection @12:23
+            struct @16:23
+              named_field "a" @17:22
+                name_ref "it" @20:22
+        named_arg "by" @25:46
+          struct @29:46
+            named_field "k" @30:45
+              binary_expr // @33:45
+                literal 1 @33:34
+                binary_expr - @39:44
+                  name_ref "a" @39:40
+                  literal 2 @43:44
   type: int
   plan:
     %0 = scan 'xs' : int @ (A,)
@@ -867,28 +924,28 @@
     division by zero
   '''
 # ---
-# name: test_optional[count(group(xs[it > 5].{a: it}, by: {k: 1 // 0}))]
+# name: test_optional[count(group(xs[it > 5]->{a: it}, by: {k: 1 // 0}))]
   '''
-  query: count(group(xs[it > 5].{a: it}, by: {k: 1 // 0}))
+  query: count(group(xs[it > 5]->{a: it}, by: {k: 1 // 0}))
   ast:
-    call "count" @0:49
-      call "group" @6:48
-        dot @12:30
+    call "count" @0:50
+      call "group" @6:49
+        each @12:31
           bracket @12:22
             name_ref "xs" @12:14
             binary_expr > @15:21
               name_ref "it" @15:17
               literal 5 @20:21
-          struct_projection @12:30
-            struct @23:30
-              named_field "a" @24:29
-                name_ref "it" @27:29
-        named_arg "by" @32:47
-          struct @36:47
-            named_field "k" @37:46
-              binary_expr // @40:46
-                literal 1 @40:41
-                literal 0 @45:46
+          struct_projection @12:31
+            struct @24:31
+              named_field "a" @25:30
+                name_ref "it" @28:30
+        named_arg "by" @33:48
+          struct @37:48
+            named_field "k" @38:47
+              binary_expr // @41:47
+                literal 1 @41:42
+                literal 0 @46:47
   type: int
   plan:
     %0 = scan 'xs' : int @ (A,)
@@ -944,16 +1001,16 @@
     3
   '''
 # ---
-# name: test_optional[count(people.(age!))]
+# name: test_optional[count(people->(age!))]
   '''
-  query: count(people.(age!))
+  query: count(people->(age!))
   ast:
-    call "count" @0:20
-      dot @6:19
+    call "count" @0:21
+      each @6:20
         name_ref "people" @6:12
-        value_projection @6:19
-          assert_present @14:18
-            name_ref "age" @14:17
+        value_projection @6:20
+          assert_present @15:19
+            name_ref "age" @15:18
   type: int
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -965,19 +1022,24 @@
     3
   '''
 # ---
-# name: test_optional[count(people.scores)]
+# name: test_optional[count(people->[scores])]
   '''
-  query: count(people.scores)
+  query: count(people->[scores])
   ast:
-    call "count" @0:20
-      dot @6:19
+    call "count" @0:23
+      each @6:22
         name_ref "people" @6:12
-        field_access "scores" @6:19
+        value_projection @6:22
+          list_literal @14:22
+            name_ref "scores" @15:21
   type: int
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "scores" : int @ (A, B?)
-    %2 = aggregate count %1 : int
+    %2 = list_literal [%1] depth 1 : int @ (A, C, D?)
+    %3 = projection %2 over %0 depth 1 : int @ (A, C, D?)
+    %4 = flatten %3 : int @ (E, D?)
+    %5 = aggregate count %4 : int
   result:
     3
   '''
@@ -999,19 +1061,19 @@
     null
   '''
 # ---
-# name: test_optional[count(xs.(1 // (it - 2)))]
+# name: test_optional[count(xs->(1 // (it - 2)))]
   '''
-  query: count(xs.(1 // (it - 2)))
+  query: count(xs->(1 // (it - 2)))
   ast:
-    call "count" @0:25
-      dot @6:24
+    call "count" @0:26
+      each @6:25
         name_ref "xs" @6:8
-        value_projection @6:24
-          binary_expr // @10:23
-            literal 1 @10:11
-            binary_expr - @16:22
-              name_ref "it" @16:18
-              literal 2 @21:22
+        value_projection @6:25
+          binary_expr // @11:24
+            literal 1 @11:12
+            binary_expr - @17:23
+              name_ref "it" @17:19
+              literal 2 @22:23
   type: int
   plan:
     %0 = literal 1 : int
@@ -1027,22 +1089,23 @@
     3
   '''
 # ---
-# name: test_optional[count(xs.(xs.(1 // (it - 2))))]
+# name: test_optional[count(xs->[xs->(1 // (it - 2))])]
   '''
-  query: count(xs.(xs.(1 // (it - 2))))
+  query: count(xs->[xs->(1 // (it - 2))])
   ast:
-    call "count" @0:30
-      dot @6:29
+    call "count" @0:32
+      each @6:31
         name_ref "xs" @6:8
-        value_projection @6:29
-          dot @10:28
-            name_ref "xs" @10:12
-            value_projection @10:28
-              binary_expr // @14:27
-                literal 1 @14:15
-                binary_expr - @20:26
-                  name_ref "it" @20:22
-                  literal 2 @25:26
+        value_projection @6:31
+          list_literal @10:31
+            each @11:30
+              name_ref "xs" @11:13
+              value_projection @11:30
+                binary_expr // @16:29
+                  literal 1 @16:17
+                  binary_expr - @22:28
+                    name_ref "it" @22:24
+                    literal 2 @27:28
   type: int
   plan:
     %0 = literal 1 : int
@@ -1055,8 +1118,10 @@
     %7 = function - (%3, %6) : int @ (A, A)
     %8 = function // (%4, %7) : int @ (A, A)
     %9 = projection %8 over %3 depth 2 : int @ (A, A)
-    %10 = projection %9 over %2 depth 1 : int @ (A, A)
-    %11 = aggregate count %10 : int
+    %10 = list_literal [%9] depth 1 : int @ (A, B, C)
+    %11 = projection %10 over %2 depth 1 : int @ (A, B, C)
+    %12 = flatten %11 : int @ (D, C)
+    %13 = aggregate count %12 : int
   result:
     3
   '''
@@ -1646,18 +1711,18 @@
     true
   '''
 # ---
-# name: test_optional[flag or xs.(it > 1)]
+# name: test_optional[flag or xs->(it > 1)]
   '''
-  query: flag or xs.(it > 1)
+  query: flag or xs->(it > 1)
   ast:
-    binary_expr or @0:19
+    binary_expr or @0:20
       name_ref "flag" @0:4
-      dot @8:19
+      each @8:20
         name_ref "xs" @8:10
-        value_projection @8:19
-          binary_expr > @12:18
-            name_ref "it" @12:14
-            literal 1 @17:18
+        value_projection @8:20
+          binary_expr > @13:19
+            name_ref "it" @13:15
+            literal 1 @18:19
   type: bool? @ (A,)
   plan:
     %0 = scan 'flag' : bool?
@@ -1749,40 +1814,49 @@
     ]
   '''
 # ---
-# name: test_optional[flatten(people.(scores!))]
+# name: test_optional[flatten(people->[scores!])]
   '''
-  query: flatten(people.(scores!))
+  query: flatten(people->[scores!])
   ast:
-    call "flatten" @0:25
-      dot @8:24
+    call "flatten" @0:26
+      each @8:25
         name_ref "people" @8:14
-        value_projection @8:24
-          assert_present @16:23
-            name_ref "scores" @16:22
-  type: int @ (C,)
+        value_projection @8:25
+          list_literal @16:25
+            assert_present @17:24
+              name_ref "scores" @17:23
+  type: int @ (F,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "scores" : int @ (A, B?)
     %2 = cast %1 to list(int) : int @ (A, B)
-    %3 = projection %2 over %0 depth 1 : int @ (A, B)
-    %4 = flatten %3 : int @ (C,)
+    %3 = list_literal [%2] depth 1 : int @ (A, C, D)
+    %4 = projection %3 over %0 depth 1 : int @ (A, C, D)
+    %5 = flatten %4 : int @ (E, D)
+    %6 = flatten %5 : int @ (F,)
   execution error:
     'list(int)' is not optional, but found null
   '''
 # ---
-# name: test_optional[flatten(transcripts.marks)]
+# name: test_optional[flatten(transcripts->[marks])]
   '''
-  query: flatten(transcripts.marks)
+  query: flatten(transcripts->[marks])
   ast:
-    call "flatten" @0:26
-      dot @8:25
+    call "flatten" @0:29
+      each @8:28
         name_ref "transcripts" @8:19
-        field_access "marks" @8:25
-  type: int? @ (C,)
+        value_projection @8:28
+          list_literal @21:28
+            name_ref "marks" @22:27
+  type: int? @ (F,)
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
-    %1 = field_access %0 "marks" : int? @ (A, B?)
-    %2 = flatten %1 : int? @ (C,)
+    %1 = cast %0 to struct(marks: list(int?)) : {marks: int? @ (B,)} @ (A,)
+    %2 = field_access %1 "marks" : int? @ (A, B)
+    %3 = list_literal [%2] depth 1 : int? @ (A, C, D)
+    %4 = projection %3 over %0 depth 1 : int? @ (A, C?, D)
+    %5 = flatten %4 : int? @ (E, D)
+    %6 = flatten %5 : int? @ (F,)
   result:
     [
       null,
@@ -1790,22 +1864,25 @@
     ]
   '''
 # ---
-# name: test_optional[flatten(xs.(marks))]
+# name: test_optional[flatten(xs->[marks])]
   '''
-  query: flatten(xs.(marks))
+  query: flatten(xs->[marks])
   ast:
-    call "flatten" @0:19
-      dot @8:18
+    call "flatten" @0:20
+      each @8:19
         name_ref "xs" @8:10
-        value_projection @8:18
-          name_ref "marks" @12:17
-  type: int? @ (C,)
+        value_projection @8:19
+          list_literal @12:19
+            name_ref "marks" @13:18
+  type: int? @ (F,)
   plan:
     %0 = scan 'marks' : int? @ (A,)
     %1 = scan 'xs' : int @ (B,)
     %2 = lift %0 to %1 zip_depth 0 depth 1 : int? @ (B, A)
-    %3 = projection %2 over %1 depth 1 : int? @ (B, A)
-    %4 = flatten %3 : int? @ (C,)
+    %3 = list_literal [%2] depth 1 : int? @ (B, C, D)
+    %4 = projection %3 over %1 depth 1 : int? @ (B, C, D)
+    %5 = flatten %4 : int? @ (E, D)
+    %6 = flatten %5 : int? @ (F,)
   result:
     [
       6,
@@ -1820,20 +1897,21 @@
     ]
   '''
 # ---
-# name: test_optional[flatten(xs[it < 3].(marks))]
+# name: test_optional[flatten(xs[it < 3]->[marks])]
   '''
-  query: flatten(xs[it < 3].(marks))
+  query: flatten(xs[it < 3]->[marks])
   ast:
-    call "flatten" @0:27
-      dot @8:26
+    call "flatten" @0:28
+      each @8:27
         bracket @8:18
           name_ref "xs" @8:10
           binary_expr < @11:17
             name_ref "it" @11:13
             literal 3 @16:17
-        value_projection @8:26
-          name_ref "marks" @20:25
-  type: int? @ (D,)
+        value_projection @8:27
+          list_literal @20:27
+            name_ref "marks" @21:26
+  type: int? @ (G,)
   plan:
     %0 = scan 'marks' : int? @ (A,)
     %1 = scan 'xs' : int @ (B,)
@@ -1842,8 +1920,10 @@
     %4 = function < (%1, %3) : bool @ (B,)
     %5 = filter %1 by %4 : int @ (C,)
     %6 = lift %0 to %5 zip_depth 0 depth 1 : int? @ (C, A)
-    %7 = projection %6 over %5 depth 1 : int? @ (C, A)
-    %8 = flatten %7 : int? @ (D,)
+    %7 = list_literal [%6] depth 1 : int? @ (C, D, E)
+    %8 = projection %7 over %5 depth 1 : int? @ (C, D, E)
+    %9 = flatten %8 : int? @ (F, E)
+    %10 = flatten %9 : int? @ (G,)
   result:
     [
       6,
@@ -1855,42 +1935,48 @@
     ]
   '''
 # ---
-# name: test_optional[flatten(ys.(nested))]
+# name: test_optional[flatten(ys->[nested])]
   '''
-  query: flatten(ys.(nested))
+  query: flatten(ys->[nested])
   ast:
-    call "flatten" @0:20
-      dot @8:19
+    call "flatten" @0:21
+      each @8:20
         name_ref "ys" @8:10
-        value_projection @8:19
-          name_ref "nested" @12:18
-  type: int @ (D?,)
+        value_projection @8:20
+          list_literal @12:20
+            name_ref "nested" @13:19
+  type: int @ (H?,)
   plan:
     %0 = scan 'nested' : int @ (A, B?)
     %1 = scan 'ys' : int @ (C?,)
     %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (C?, A, B?)
-    %3 = projection %2 over %1 depth 1 : int @ (C?, A, B?)
-    %4 = flatten %3 : int @ (D?,)
+    %3 = list_literal [%2] depth 1 : int @ (C?, D, E, F?)
+    %4 = projection %3 over %1 depth 1 : int @ (C?, D, E, F?)
+    %5 = flatten %4 : int @ (G?, E, F?)
+    %6 = flatten %5 : int @ (H?,)
   result:
     null
   '''
 # ---
-# name: test_optional[flatten(zs.(nested))]
+# name: test_optional[flatten(zs->[nested])]
   '''
-  query: flatten(zs.(nested))
+  query: flatten(zs->[nested])
   ast:
-    call "flatten" @0:20
-      dot @8:19
+    call "flatten" @0:21
+      each @8:20
         name_ref "zs" @8:10
-        value_projection @8:19
-          name_ref "nested" @12:18
-  type: int @ (D?,)
+        value_projection @8:20
+          list_literal @12:20
+            name_ref "nested" @13:19
+  type: int @ (H?,)
   plan:
     %0 = scan 'nested' : int @ (A, B?)
     %1 = scan 'zs' : int @ (C?,)
     %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (C?, A, B?)
-    %3 = projection %2 over %1 depth 1 : int @ (C?, A, B?)
-    %4 = flatten %3 : int @ (D?,)
+    %3 = list_literal [%2] depth 1 : int @ (C?, D, E, F?)
+    %4 = projection %3 over %1 depth 1 : int @ (C?, D, E, F?)
+    %5 = flatten %4 : int @ (G?, E, F?)
+    %6 = flatten %5 : int @ (H?,)
   result:
     [
       1,
@@ -1922,50 +2008,53 @@
     ]
   '''
 # ---
-# name: test_optional[group(flatten(xs.(people)).{a: age}, by: {a}, into: {n: count(it)})]
+# name: test_optional[group(flatten(xs->[people])->{a: age}, by: {a}, into: {n: count(it)})]
   '''
-  query: group(flatten(xs.(people)).{a: age}, by: {a}, into: {n: count(it)})
+  query: group(flatten(xs->[people])->{a: age}, by: {a}, into: {n: count(it)})
   ast:
-    call "group" @0:67
-      dot @6:35
-        call "flatten" @6:26
-          dot @14:25
+    call "group" @0:69
+      each @6:37
+        call "flatten" @6:27
+          each @14:26
             name_ref "xs" @14:16
-            value_projection @14:25
-              name_ref "people" @18:24
-        struct_projection @6:35
-          struct @27:35
-            named_field "a" @28:34
-              name_ref "age" @31:34
-      named_arg "by" @37:44
-        struct @41:44
-          named_field "a" @42:43
-            name_ref "a" @42:43
-      named_arg "into" @46:66
-        struct @52:66
-          named_field "n" @53:65
-            call "count" @56:65
-              name_ref "it" @62:64
-  type: {a: int?, n: int} @ (E,)
+            value_projection @14:26
+              list_literal @18:26
+                name_ref "people" @19:25
+        struct_projection @6:37
+          struct @29:37
+            named_field "a" @30:36
+              name_ref "age" @33:36
+      named_arg "by" @39:46
+        struct @43:46
+          named_field "a" @44:45
+            name_ref "a" @44:45
+      named_arg "into" @48:68
+        struct @54:68
+          named_field "n" @55:67
+            call "count" @58:67
+              name_ref "it" @64:66
+  type: {a: int?, n: int} @ (I,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = scan 'xs' : int @ (C,)
     %2 = lift %0 to %1 zip_depth 0 depth 1 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, A)
-    %3 = projection %2 over %1 depth 1 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C, A)
-    %4 = flatten %3 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (D,)
-    %5 = field_access %4 "age" : int? @ (D,)
-    %6 = struct {a: %5} : {a: int?} @ (D,)
-    %7 = projection %6 over %4 depth 1 : {a: int?} @ (D,)
-    %8 = field_access %7 "a" : int? @ (D,)
-    %9 = struct {a: %8} : {a: int?} @ (D,)
-    %10 = group %7 by %9 : {key: {a: int?}, value: {} @ (F,)} @ (E,)
-    %11 = field_access %10 "key" : {a: int?} @ (E,)
-    %12 = field_access %11 "a" : int? @ (E,)
-    %13 = field_access %10 "value" : {} @ (E, F)
-    %14 = aggregate count %13 : int @ (E,)
-    %15 = struct {n: %14} : {n: int} @ (E,)
-    %16 = field_access %15 "n" : int @ (E,)
-    %17 = struct {a: %12, n: %16} : {a: int?, n: int} @ (E,)
+    %3 = list_literal [%2] depth 1 : {name: text, age: int?, address: {city: text}?, scores: int @ (F?,)} @ (C, D, E)
+    %4 = projection %3 over %1 depth 1 : {name: text, age: int?, address: {city: text}?, scores: int @ (F?,)} @ (C, D, E)
+    %5 = flatten %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (F?,)} @ (G, E)
+    %6 = flatten %5 : {name: text, age: int?, address: {city: text}?, scores: int @ (F?,)} @ (H,)
+    %7 = field_access %6 "age" : int? @ (H,)
+    %8 = struct {a: %7} : {a: int?} @ (H,)
+    %9 = projection %8 over %6 depth 1 : {a: int?} @ (H,)
+    %10 = field_access %9 "a" : int? @ (H,)
+    %11 = struct {a: %10} : {a: int?} @ (H,)
+    %12 = group %9 by %11 : {key: {a: int?}, value: {} @ (J,)} @ (I,)
+    %13 = field_access %12 "key" : {a: int?} @ (I,)
+    %14 = field_access %13 "a" : int? @ (I,)
+    %15 = field_access %12 "value" : {} @ (I, J)
+    %16 = aggregate count %15 : int @ (I,)
+    %17 = struct {n: %16} : {n: int} @ (I,)
+    %18 = field_access %17 "n" : int @ (I,)
+    %19 = struct {a: %14, n: %18} : {a: int?, n: int} @ (I,)
   result:
     [
       {
@@ -2202,11 +2291,11 @@
     ]
   '''
 # ---
-# name: test_optional[group(people, by: {a: {b: age}}, into: {n: count(it)}).a]
+# name: test_optional[group(people, by: {a: {b: age}}, into: {n: count(it)})->a]
   '''
-  query: group(people, by: {a: {b: age}}, into: {n: count(it)}).a
+  query: group(people, by: {a: {b: age}}, into: {n: count(it)})->a
   ast:
-    dot @0:56
+    each @0:57
       call "group" @0:54
         name_ref "people" @6:12
         named_arg "by" @14:31
@@ -2220,7 +2309,7 @@
             named_field "n" @40:52
               call "count" @43:52
                 name_ref "it" @49:51
-      field_access "a" @0:56
+      field_access "a" @0:57
   type: {b: int?} @ (C,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -2250,11 +2339,11 @@
     ]
   '''
 # ---
-# name: test_optional[group(people, by: {address}, into: {n: count(it)}).address]
+# name: test_optional[group(people, by: {address}, into: {n: count(it)})->address]
   '''
-  query: group(people, by: {address}, into: {n: count(it)}).address
+  query: group(people, by: {address}, into: {n: count(it)})->address
   ast:
-    dot @0:58
+    each @0:59
       call "group" @0:50
         name_ref "people" @6:12
         named_arg "by" @14:27
@@ -2266,7 +2355,7 @@
             named_field "n" @36:48
               call "count" @39:48
                 name_ref "it" @45:47
-      field_access "address" @0:58
+      field_access "address" @0:59
   type: {city: text}? @ (C,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -2338,11 +2427,11 @@
     ]
   '''
 # ---
-# name: test_optional[group(people, by: {name}, into: {c: count(age)}).c]
+# name: test_optional[group(people, by: {name}, into: {c: count(age)})->c]
   '''
-  query: group(people, by: {name}, into: {c: count(age)}).c
+  query: group(people, by: {name}, into: {c: count(age)})->c
   ast:
-    dot @0:50
+    each @0:51
       call "group" @0:48
         name_ref "people" @6:12
         named_arg "by" @14:24
@@ -2354,7 +2443,7 @@
             named_field "c" @33:46
               call "count" @36:46
                 name_ref "age" @42:45
-      field_access "c" @0:50
+      field_access "c" @0:51
   type: int @ (C,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -2378,11 +2467,11 @@
     ]
   '''
 # ---
-# name: test_optional[group(people, by: {name}, into: {n: count(it)}).n]
+# name: test_optional[group(people, by: {name}, into: {n: count(it)})->n]
   '''
-  query: group(people, by: {name}, into: {n: count(it)}).n
+  query: group(people, by: {name}, into: {n: count(it)})->n
   ast:
-    dot @0:49
+    each @0:50
       call "group" @0:47
         name_ref "people" @6:12
         named_arg "by" @14:24
@@ -2394,7 +2483,7 @@
             named_field "n" @33:45
               call "count" @36:45
                 name_ref "it" @42:44
-      field_access "n" @0:49
+      field_access "n" @0:50
   type: int @ (C,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -2624,52 +2713,52 @@
     ]
   '''
 # ---
-# name: test_optional[group(people.{a: address}.a)]
+# name: test_optional[group(people->{a: address}->a)]
   '''
-  query: group(people.{a: address}.a)
+  query: group(people->{a: address}->a)
   ast:
-    call "group" @0:28
-      dot @6:27
-        name_ref "people" @6:12
-        dot @6:27
-          struct_projection @6:25
-            struct @13:25
-              named_field "a" @14:24
-                name_ref "address" @17:24
-          field_access "a" @6:27
+    call "group" @0:30
+      each @6:29
+        each @6:26
+          name_ref "people" @6:12
+          struct_projection @6:26
+            struct @14:26
+              named_field "a" @15:25
+                name_ref "address" @18:25
+        field_access "a" @6:29
   unsupported:
     group of a list with optional elements is not supported yet
   
-    1 | group(people.{a: address}.a)
-      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    1 | group(people->{a: address}->a)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_optional[group(people.{a: age}, by: {k: has_value(a) and a! > 30}, into: {n: count(it)})]
+# name: test_optional[group(people->{a: age}, by: {k: has_value(a) and a! > 30}, into: {n: count(it)})]
   '''
-  query: group(people.{a: age}, by: {k: has_value(a) and a! > 30}, into: {n: count(it)})
+  query: group(people->{a: age}, by: {k: has_value(a) and a! > 30}, into: {n: count(it)})
   ast:
-    call "group" @0:79
-      dot @6:21
+    call "group" @0:80
+      each @6:22
         name_ref "people" @6:12
-        struct_projection @6:21
-          struct @13:21
-            named_field "a" @14:20
-              name_ref "age" @17:20
-      named_arg "by" @23:56
-        struct @27:56
-          named_field "k" @28:55
-            binary_expr and @31:55
-              call "has_value" @31:43
-                name_ref "a" @41:42
-              binary_expr > @48:55
-                assert_present @48:50
-                  name_ref "a" @48:49
-                literal 30 @53:55
-      named_arg "into" @58:78
-        struct @64:78
-          named_field "n" @65:77
-            call "count" @68:77
-              name_ref "it" @74:76
+        struct_projection @6:22
+          struct @14:22
+            named_field "a" @15:21
+              name_ref "age" @18:21
+      named_arg "by" @24:57
+        struct @28:57
+          named_field "k" @29:56
+            binary_expr and @32:56
+              call "has_value" @32:44
+                name_ref "a" @42:43
+              binary_expr > @49:56
+                assert_present @49:51
+                  name_ref "a" @49:50
+                literal 30 @54:56
+      named_arg "into" @59:79
+        struct @65:79
+          named_field "n" @66:78
+            call "count" @69:78
+              name_ref "it" @75:77
   type: {k: bool, n: int} @ (C,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -2745,34 +2834,34 @@
       | ^^^^^^^^^^^
   '''
 # ---
-# name: test_optional[group(xs.{a: it, b: 1 // (it - 2), c: it}, by: {a}, into: {s: sum(c)})]
+# name: test_optional[group(xs->{a: it, b: 1 // (it - 2), c: it}, by: {a}, into: {s: sum(c)})]
   '''
-  query: group(xs.{a: it, b: 1 // (it - 2), c: it}, by: {a}, into: {s: sum(c)})
+  query: group(xs->{a: it, b: 1 // (it - 2), c: it}, by: {a}, into: {s: sum(c)})
   ast:
-    call "group" @0:70
-      dot @6:41
+    call "group" @0:71
+      each @6:42
         name_ref "xs" @6:8
-        struct_projection @6:41
-          struct @9:41
-            named_field "a" @10:15
-              name_ref "it" @13:15
-            named_field "b" @17:33
-              binary_expr // @20:33
-                literal 1 @20:21
-                binary_expr - @26:32
-                  name_ref "it" @26:28
-                  literal 2 @31:32
-            named_field "c" @35:40
-              name_ref "it" @38:40
-      named_arg "by" @43:50
-        struct @47:50
-          named_field "a" @48:49
-            name_ref "a" @48:49
-      named_arg "into" @52:69
-        struct @58:69
-          named_field "s" @59:68
-            call "sum" @62:68
-              name_ref "c" @66:67
+        struct_projection @6:42
+          struct @10:42
+            named_field "a" @11:16
+              name_ref "it" @14:16
+            named_field "b" @18:34
+              binary_expr // @21:34
+                literal 1 @21:22
+                binary_expr - @27:33
+                  name_ref "it" @27:29
+                  literal 2 @32:33
+            named_field "c" @36:41
+              name_ref "it" @39:41
+      named_arg "by" @44:51
+        struct @48:51
+          named_field "a" @49:50
+            name_ref "a" @49:50
+      named_arg "into" @53:70
+        struct @59:70
+          named_field "s" @60:69
+            call "sum" @63:69
+              name_ref "c" @67:68
   type: {a: int, s: int} @ (B,)
   plan:
     %0 = scan 'xs' : int @ (A,)
@@ -2812,26 +2901,26 @@
     ]
   '''
 # ---
-# name: test_optional[group(xs.{k: mark}, by: {k}, into: {n: count(it)})]
+# name: test_optional[group(xs->{k: mark}, by: {k}, into: {n: count(it)})]
   '''
-  query: group(xs.{k: mark}, by: {k}, into: {n: count(it)})
+  query: group(xs->{k: mark}, by: {k}, into: {n: count(it)})
   ast:
-    call "group" @0:50
-      dot @6:18
+    call "group" @0:51
+      each @6:19
         name_ref "xs" @6:8
-        struct_projection @6:18
-          struct @9:18
-            named_field "k" @10:17
-              name_ref "mark" @13:17
-      named_arg "by" @20:27
-        struct @24:27
-          named_field "k" @25:26
-            name_ref "k" @25:26
-      named_arg "into" @29:49
-        struct @35:49
-          named_field "n" @36:48
-            call "count" @39:48
-              name_ref "it" @45:47
+        struct_projection @6:19
+          struct @10:19
+            named_field "k" @11:18
+              name_ref "mark" @14:18
+      named_arg "by" @21:28
+        struct @25:28
+          named_field "k" @26:27
+            name_ref "k" @26:27
+      named_arg "into" @30:50
+        struct @36:50
+          named_field "n" @37:49
+            call "count" @40:49
+              name_ref "it" @46:48
   type: {k: int?, n: int} @ (B,)
   plan:
     %0 = scan 'mark' : int?
@@ -2858,21 +2947,21 @@
     ]
   '''
 # ---
-# name: test_optional[group(ys.{v: it}, by: {v})]
+# name: test_optional[group(ys->{v: it}, by: {v})]
   '''
-  query: group(ys.{v: it}, by: {v})
+  query: group(ys->{v: it}, by: {v})
   ast:
-    call "group" @0:26
-      dot @6:16
+    call "group" @0:27
+      each @6:17
         name_ref "ys" @6:8
-        struct_projection @6:16
-          struct @9:16
-            named_field "v" @10:15
-              name_ref "it" @13:15
-      named_arg "by" @18:25
-        struct @22:25
-          named_field "v" @23:24
-            name_ref "v" @23:24
+        struct_projection @6:17
+          struct @10:17
+            named_field "v" @11:16
+              name_ref "it" @14:16
+      named_arg "by" @19:26
+        struct @23:26
+          named_field "v" @24:25
+            name_ref "v" @24:25
   type: {v: int, value: {} @ (C,)} @ (B?,)
   plan:
     %0 = scan 'ys' : int @ (A?,)
@@ -2889,23 +2978,23 @@
     null
   '''
 # ---
-# name: test_optional[group(ys.{v: it}, by: {w: 1 // 0})]
+# name: test_optional[group(ys->{v: it}, by: {w: 1 // 0})]
   '''
-  query: group(ys.{v: it}, by: {w: 1 // 0})
+  query: group(ys->{v: it}, by: {w: 1 // 0})
   ast:
-    call "group" @0:34
-      dot @6:16
+    call "group" @0:35
+      each @6:17
         name_ref "ys" @6:8
-        struct_projection @6:16
-          struct @9:16
-            named_field "v" @10:15
-              name_ref "it" @13:15
-      named_arg "by" @18:33
-        struct @22:33
-          named_field "w" @23:32
-            binary_expr // @26:32
-              literal 1 @26:27
-              literal 0 @31:32
+        struct_projection @6:17
+          struct @10:17
+            named_field "v" @11:16
+              name_ref "it" @14:16
+      named_arg "by" @19:34
+        struct @23:34
+          named_field "w" @24:33
+            binary_expr // @27:33
+              literal 1 @27:28
+              literal 0 @32:33
   type: {w: int, value: {v: int} @ (C,)} @ (B?,)
   plan:
     %0 = scan 'ys' : int @ (A?,)
@@ -2926,31 +3015,31 @@
     null
   '''
 # ---
-# name: test_optional[group(ys.{v: it}, by: {w: v * 2}, into: {n: count(it), t: sum(v)})]
+# name: test_optional[group(ys->{v: it}, by: {w: v * 2}, into: {n: count(it), t: sum(v)})]
   '''
-  query: group(ys.{v: it}, by: {w: v * 2}, into: {n: count(it), t: sum(v)})
+  query: group(ys->{v: it}, by: {w: v * 2}, into: {n: count(it), t: sum(v)})
   ast:
-    call "group" @0:66
-      dot @6:16
+    call "group" @0:67
+      each @6:17
         name_ref "ys" @6:8
-        struct_projection @6:16
-          struct @9:16
-            named_field "v" @10:15
-              name_ref "it" @13:15
-      named_arg "by" @18:32
-        struct @22:32
-          named_field "w" @23:31
-            binary_expr * @26:31
-              name_ref "v" @26:27
-              literal 2 @30:31
-      named_arg "into" @34:65
-        struct @40:65
-          named_field "n" @41:53
-            call "count" @44:53
-              name_ref "it" @50:52
-          named_field "t" @55:64
-            call "sum" @58:64
-              name_ref "v" @62:63
+        struct_projection @6:17
+          struct @10:17
+            named_field "v" @11:16
+              name_ref "it" @14:16
+      named_arg "by" @19:33
+        struct @23:33
+          named_field "w" @24:32
+            binary_expr * @27:32
+              name_ref "v" @27:28
+              literal 2 @31:32
+      named_arg "into" @35:66
+        struct @41:66
+          named_field "n" @42:54
+            call "count" @45:54
+              name_ref "it" @51:53
+          named_field "t" @56:65
+            call "sum" @59:65
+              name_ref "v" @63:64
   type: {w: int, n: int, t: int} @ (B?,)
   plan:
     %0 = scan 'ys' : int @ (A?,)
@@ -2976,28 +3065,28 @@
     null
   '''
 # ---
-# name: test_optional[group(zs.{v: it}, by: {v}, into: {n: count(it)}).n]
+# name: test_optional[group(zs->{v: it}, by: {v}, into: {n: count(it)})->n]
   '''
-  query: group(zs.{v: it}, by: {v}, into: {n: count(it)}).n
+  query: group(zs->{v: it}, by: {v}, into: {n: count(it)})->n
   ast:
-    dot @0:50
-      call "group" @0:48
-        dot @6:16
+    each @0:52
+      call "group" @0:49
+        each @6:17
           name_ref "zs" @6:8
-          struct_projection @6:16
-            struct @9:16
-              named_field "v" @10:15
-                name_ref "it" @13:15
-        named_arg "by" @18:25
-          struct @22:25
-            named_field "v" @23:24
-              name_ref "v" @23:24
-        named_arg "into" @27:47
-          struct @33:47
-            named_field "n" @34:46
-              call "count" @37:46
-                name_ref "it" @43:45
-      field_access "n" @0:50
+          struct_projection @6:17
+            struct @10:17
+              named_field "v" @11:16
+                name_ref "it" @14:16
+        named_arg "by" @19:26
+          struct @23:26
+            named_field "v" @24:25
+              name_ref "v" @24:25
+        named_arg "into" @28:48
+          struct @34:48
+            named_field "n" @35:47
+              call "count" @38:47
+                name_ref "it" @44:46
+      field_access "n" @0:52
   type: int @ (B?,)
   plan:
     %0 = scan 'zs' : int @ (A?,)
@@ -3021,23 +3110,23 @@
     ]
   '''
 # ---
-# name: test_optional[group(zs.{v: it}, by: {w: 1 // 0})]
+# name: test_optional[group(zs->{v: it}, by: {w: 1 // 0})]
   '''
-  query: group(zs.{v: it}, by: {w: 1 // 0})
+  query: group(zs->{v: it}, by: {w: 1 // 0})
   ast:
-    call "group" @0:34
-      dot @6:16
+    call "group" @0:35
+      each @6:17
         name_ref "zs" @6:8
-        struct_projection @6:16
-          struct @9:16
-            named_field "v" @10:15
-              name_ref "it" @13:15
-      named_arg "by" @18:33
-        struct @22:33
-          named_field "w" @23:32
-            binary_expr // @26:32
-              literal 1 @26:27
-              literal 0 @31:32
+        struct_projection @6:17
+          struct @10:17
+            named_field "v" @11:16
+              name_ref "it" @14:16
+      named_arg "by" @19:34
+        struct @23:34
+          named_field "w" @24:33
+            binary_expr // @27:33
+              literal 1 @27:28
+              literal 0 @32:33
   type: {w: int, value: {v: int} @ (C,)} @ (B?,)
   plan:
     %0 = scan 'zs' : int @ (A?,)
@@ -3069,6 +3158,32 @@
   
     1 | has_value(1)
       | ^^^^^^^^^^^^
+  '''
+# ---
+# name: test_optional[has_value([transcript.marks, s_null.marks]!)]
+  '''
+  query: has_value([transcript.marks, s_null.marks]!)
+  ast:
+    call "has_value" @0:44
+      assert_present @10:43
+        list_literal @10:42
+          dot @11:27
+            name_ref "transcript" @11:21
+            field_access "marks" @11:27
+          dot @29:41
+            name_ref "s_null" @29:35
+            field_access "marks" @29:41
+  type: bool @ (C, D)
+  plan:
+    %0 = scan 'transcript' : {marks: int? @ (A,)}?
+    %1 = field_access %0 "marks" : int? @ (A?,)
+    %2 = scan 's_null' : {g: int?, marks: int @ (B,)}?
+    %3 = field_access %2 "marks" : int @ (B?,)
+    %4 = list_literal [%1, %3] depth 0 : int? @ (C, D?)
+    %5 = cast %4 to list(int?) : int? @ (C, D)
+    %6 = has_value %5 : bool @ (C, D)
+  execution error:
+    'list(int?)' is not optional, but found null
   '''
 # ---
 # name: test_optional[has_value([ys])]
@@ -3270,19 +3385,24 @@
     ]
   '''
 # ---
-# name: test_optional[has_value(people.scores)]
+# name: test_optional[has_value(people->[scores])]
   '''
-  query: has_value(people.scores)
+  query: has_value(people->[scores])
   ast:
-    call "has_value" @0:24
-      dot @10:23
+    call "has_value" @0:27
+      each @10:26
         name_ref "people" @10:16
-        field_access "scores" @10:23
-  type: bool @ (A,)
+        value_projection @10:26
+          list_literal @18:26
+            name_ref "scores" @19:25
+  type: bool @ (E,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "scores" : int @ (A, B?)
-    %2 = has_value %1 : bool @ (A,)
+    %2 = list_literal [%1] depth 1 : int @ (A, C, D?)
+    %3 = projection %2 over %0 depth 1 : int @ (A, C, D?)
+    %4 = flatten %3 : int @ (E, D?)
+    %5 = has_value %4 : bool @ (E,)
   result:
     [
       true,
@@ -3332,19 +3452,21 @@
     false
   '''
 # ---
-# name: test_optional[has_value(single(people[name = "Bo"].scores))]
+# name: test_optional[has_value(single(people[name = "Bo"]->[scores]))]
   '''
-  query: has_value(single(people[name = "Bo"].scores))
+  query: has_value(single(people[name = "Bo"]->[scores]))
   ast:
-    call "has_value" @0:45
-      call "single" @10:44
-        dot @17:43
+    call "has_value" @0:48
+      call "single" @10:47
+        each @17:46
           bracket @17:36
             name_ref "people" @17:23
             binary_expr = @24:35
               name_ref "name" @24:28
               literal 'Bo' @31:35
-          field_access "scores" @17:43
+          value_projection @17:46
+            list_literal @38:46
+              name_ref "scores" @39:45
   type: bool
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -3354,66 +3476,58 @@
     %4 = function = (%1, %3) : bool @ (A,)
     %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
     %6 = field_access %5 "scores" : int @ (C, B?)
-    %7 = aggregate single %6 : int @ (D?,)
-    %8 = has_value %7 : bool
+    %7 = list_literal [%6] depth 1 : int @ (C, D, E?)
+    %8 = projection %7 over %5 depth 1 : int @ (C, D, E?)
+    %9 = flatten %8 : int @ (F, E?)
+    %10 = aggregate single %9 : int @ (G?,)
+    %11 = has_value %10 : bool
   result:
     false
   '''
 # ---
-# name: test_optional[has_value(transcripts.marks!)]
+# name: test_optional[has_value(transcripts->[marks])]
   '''
-  query: has_value(transcripts.marks!)
+  query: has_value(transcripts->[marks])
   ast:
-    call "has_value" @0:29
-      assert_present @10:28
-        dot @10:27
-          name_ref "transcripts" @10:21
-          field_access "marks" @10:27
-  type: bool @ (A, B)
-  plan:
-    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
-    %1 = field_access %0 "marks" : int? @ (A, B?)
-    %2 = cast %1 to list(int?) : int? @ (A, B)
-    %3 = has_value %2 : bool @ (A, B)
-  execution error:
-    'list(int?)' is not optional, but found null
-  '''
-# ---
-# name: test_optional[has_value(transcripts.marks)]
-  '''
-  query: has_value(transcripts.marks)
-  ast:
-    call "has_value" @0:28
-      dot @10:27
+    call "has_value" @0:31
+      each @10:30
         name_ref "transcripts" @10:21
-        field_access "marks" @10:27
-  type: bool @ (A,)
+        value_projection @10:30
+          list_literal @23:30
+            name_ref "marks" @24:29
+  type: bool @ (E, D)
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
-    %1 = field_access %0 "marks" : int? @ (A, B?)
-    %2 = has_value %1 : bool @ (A,)
+    %1 = cast %0 to struct(marks: list(int?)) : {marks: int? @ (B,)} @ (A,)
+    %2 = field_access %1 "marks" : int? @ (A, B)
+    %3 = list_literal [%2] depth 1 : int? @ (A, C, D)
+    %4 = projection %3 over %0 depth 1 : int? @ (A, C?, D)
+    %5 = flatten %4 : int? @ (E, D)
+    %6 = has_value %5 : bool @ (E, D)
   result:
     [
-      false,
-      true,
-      true
+      [],
+      [
+        false,
+        true
+      ]
     ]
   '''
 # ---
-# name: test_optional[has_value(ys) and ys!.(it > 0)]
+# name: test_optional[has_value(ys) and ys!->(it > 0)]
   '''
-  query: has_value(ys) and ys!.(it > 0)
+  query: has_value(ys) and ys!->(it > 0)
   ast:
-    binary_expr and @0:30
+    binary_expr and @0:31
       call "has_value" @0:13
         name_ref "ys" @10:12
-      dot @18:30
+      each @18:31
         assert_present @18:21
           name_ref "ys" @18:20
-        value_projection @18:30
-          binary_expr > @23:29
-            name_ref "it" @23:25
-            literal 0 @28:29
+        value_projection @18:31
+          binary_expr > @24:30
+            name_ref "it" @24:26
+            literal 0 @29:30
   type: bool @ (A,)
   plan:
     %0 = scan 'ys' : int @ (A?,)
@@ -3444,20 +3558,20 @@
     false
   '''
 # ---
-# name: test_optional[has_value(zs) and zs!.(it > 0)]
+# name: test_optional[has_value(zs) and zs!->(it > 0)]
   '''
-  query: has_value(zs) and zs!.(it > 0)
+  query: has_value(zs) and zs!->(it > 0)
   ast:
-    binary_expr and @0:30
+    binary_expr and @0:31
       call "has_value" @0:13
         name_ref "zs" @10:12
-      dot @18:30
+      each @18:31
         assert_present @18:21
           name_ref "zs" @18:20
-        value_projection @18:30
-          binary_expr > @23:29
-            name_ref "it" @23:25
-            literal 0 @28:29
+        value_projection @18:31
+          binary_expr > @24:30
+            name_ref "it" @24:26
+            literal 0 @29:30
   type: bool @ (A,)
   plan:
     %0 = scan 'zs' : int @ (A?,)
@@ -4022,17 +4136,18 @@
     'int' is not optional, but found null
   '''
 # ---
-# name: test_optional[marks.(marks ?? it)]
+# name: test_optional[marks->[marks ?? it]]
   '''
-  query: marks.(marks ?? it)
+  query: marks->[marks ?? it]
   ast:
-    dot @0:19
+    each @0:20
       name_ref "marks" @0:5
-      value_projection @0:19
-        coalesce @7:18
-          name_ref "marks" @7:12
-          name_ref "it" @16:18
-  type: int @ (A, A?)
+      value_projection @0:20
+        list_literal @7:20
+          coalesce @8:19
+            name_ref "marks" @8:13
+            name_ref "it" @17:19
+  type: int @ (D, C)
   plan:
     %0 = scan 'marks' : int? @ (A,)
     %1 = scan 'marks' : int? @ (A,)
@@ -4040,7 +4155,9 @@
     %3 = cast %1 to int : int @ (A,)
     %4 = lift %3 to %2 zip_depth 1 depth 2 : int @ (A, A)
     %5 = coalesce %2 %4 : int @ (A, A)
-    %6 = projection %5 over %1 depth 1 : int @ (A, A?)
+    %6 = list_literal [%5] depth 1 : int @ (A, B, C)
+    %7 = projection %6 over %1 depth 1 : int @ (A, B?, C)
+    %8 = flatten %7 : int @ (D, C)
   result:
     [
       [
@@ -4048,7 +4165,6 @@
         6,
         8
       ],
-      null,
       [
         6,
         8,
@@ -4167,19 +4283,19 @@
     ]
   '''
 # ---
-# name: test_optional[max(xs.(1 // (it - 2)))]
+# name: test_optional[max(xs->(1 // (it - 2)))]
   '''
-  query: max(xs.(1 // (it - 2)))
+  query: max(xs->(1 // (it - 2)))
   ast:
-    call "max" @0:23
-      dot @4:22
+    call "max" @0:24
+      each @4:23
         name_ref "xs" @4:6
-        value_projection @4:22
-          binary_expr // @8:21
-            literal 1 @8:9
-            binary_expr - @14:20
-              name_ref "it" @14:16
-              literal 2 @19:20
+        value_projection @4:23
+          binary_expr // @9:22
+            literal 1 @9:10
+            binary_expr - @15:21
+              name_ref "it" @15:17
+              literal 2 @20:21
   type: int?
   plan:
     %0 = literal 1 : int
@@ -4308,19 +4424,19 @@
       | ^^^^^^^^^^
   '''
 # ---
-# name: test_optional[min(xs.(1 // (it - 2)))]
+# name: test_optional[min(xs->(1 // (it - 2)))]
   '''
-  query: min(xs.(1 // (it - 2)))
+  query: min(xs->(1 // (it - 2)))
   ast:
-    call "min" @0:23
-      dot @4:22
+    call "min" @0:24
+      each @4:23
         name_ref "xs" @4:6
-        value_projection @4:22
-          binary_expr // @8:21
-            literal 1 @8:9
-            binary_expr - @14:20
-              name_ref "it" @14:16
-              literal 2 @19:20
+        value_projection @4:23
+          binary_expr // @9:22
+            literal 1 @9:10
+            binary_expr - @15:21
+              name_ref "it" @15:17
+              literal 2 @20:21
   type: int?
   plan:
     %0 = literal 1 : int
@@ -4424,24 +4540,24 @@
     null
   '''
 # ---
-# name: test_optional[people.(age * 0 + (age ?? 0) // (age ?? 0))]
+# name: test_optional[people->(age * 0 + (age ?? 0) // (age ?? 0))]
   '''
-  query: people.(age * 0 + (age ?? 0) // (age ?? 0))
+  query: people->(age * 0 + (age ?? 0) // (age ?? 0))
   ast:
-    dot @0:43
+    each @0:44
       name_ref "people" @0:6
-      value_projection @0:43
-        binary_expr + @8:42
-          binary_expr * @8:15
-            name_ref "age" @8:11
-            literal 0 @14:15
-          binary_expr // @18:42
-            coalesce @19:27
-              name_ref "age" @19:22
-              literal 0 @26:27
-            coalesce @33:41
-              name_ref "age" @33:36
-              literal 0 @40:41
+      value_projection @0:44
+        binary_expr + @9:43
+          binary_expr * @9:16
+            name_ref "age" @9:12
+            literal 0 @15:16
+          binary_expr // @19:43
+            coalesce @20:28
+              name_ref "age" @20:23
+              literal 0 @27:28
+            coalesce @34:42
+              name_ref "age" @34:37
+              literal 0 @41:42
   type: int? @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -4462,19 +4578,19 @@
     division by zero
   '''
 # ---
-# name: test_optional[people.(age * 0 + age!)]
+# name: test_optional[people->(age * 0 + age!)]
   '''
-  query: people.(age * 0 + age!)
+  query: people->(age * 0 + age!)
   ast:
-    dot @0:23
+    each @0:24
       name_ref "people" @0:6
-      value_projection @0:23
-        binary_expr + @8:22
-          binary_expr * @8:15
-            name_ref "age" @8:11
-            literal 0 @14:15
-          assert_present @18:22
-            name_ref "age" @18:21
+      value_projection @0:24
+        binary_expr + @9:23
+          binary_expr * @9:16
+            name_ref "age" @9:12
+            literal 0 @15:16
+          assert_present @19:23
+            name_ref "age" @19:22
   type: int? @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -4489,24 +4605,24 @@
     'int' is not optional, but found null
   '''
 # ---
-# name: test_optional[people.(age ?? 0 = 0 or age ?? 0 > 30)]
+# name: test_optional[people->(age ?? 0 = 0 or age ?? 0 > 30)]
   '''
-  query: people.(age ?? 0 = 0 or age ?? 0 > 30)
+  query: people->(age ?? 0 = 0 or age ?? 0 > 30)
   ast:
-    dot @0:38
+    each @0:39
       name_ref "people" @0:6
-      value_projection @0:38
-        binary_expr or @8:37
-          binary_expr = @8:20
-            coalesce @8:16
-              name_ref "age" @8:11
-              literal 0 @15:16
-            literal 0 @19:20
-          binary_expr > @24:37
-            coalesce @24:32
-              name_ref "age" @24:27
-              literal 0 @31:32
-            literal 30 @35:37
+      value_projection @0:39
+        binary_expr or @9:38
+          binary_expr = @9:21
+            coalesce @9:17
+              name_ref "age" @9:12
+              literal 0 @16:17
+            literal 0 @20:21
+          binary_expr > @25:38
+            coalesce @25:33
+              name_ref "age" @25:28
+              literal 0 @32:33
+            literal 30 @36:38
   type: bool @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -4533,16 +4649,16 @@
     ]
   '''
 # ---
-# name: test_optional[people.(age ?? 0)]
+# name: test_optional[people->(age ?? 0)]
   '''
-  query: people.(age ?? 0)
+  query: people->(age ?? 0)
   ast:
-    dot @0:17
+    each @0:18
       name_ref "people" @0:6
-      value_projection @0:17
-        coalesce @8:16
-          name_ref "age" @8:11
-          literal 0 @15:16
+      value_projection @0:18
+        coalesce @9:17
+          name_ref "age" @9:12
+          literal 0 @16:17
   type: int @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -4559,18 +4675,18 @@
     ]
   '''
 # ---
-# name: test_optional[people.(age ?? 1 // 0)]
+# name: test_optional[people->(age ?? 1 // 0)]
   '''
-  query: people.(age ?? 1 // 0)
+  query: people->(age ?? 1 // 0)
   ast:
-    dot @0:22
+    each @0:23
       name_ref "people" @0:6
-      value_projection @0:22
-        coalesce @8:21
-          name_ref "age" @8:11
-          binary_expr // @15:21
-            literal 1 @15:16
-            literal 0 @20:21
+      value_projection @0:23
+        coalesce @9:22
+          name_ref "age" @9:12
+          binary_expr // @16:22
+            literal 1 @16:17
+            literal 0 @21:22
   type: int @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -4586,15 +4702,15 @@
     division by zero
   '''
 # ---
-# name: test_optional[people.(age!)]
+# name: test_optional[people->(age!)]
   '''
-  query: people.(age!)
+  query: people->(age!)
   ast:
-    dot @0:13
+    each @0:14
       name_ref "people" @0:6
-      value_projection @0:13
-        assert_present @8:12
-          name_ref "age" @8:11
+      value_projection @0:14
+        assert_present @9:13
+          name_ref "age" @9:12
   type: int @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -4605,16 +4721,16 @@
     'int' is not optional, but found null
   '''
 # ---
-# name: test_optional[people.(count(scores!))]
+# name: test_optional[people->(count(scores!))]
   '''
-  query: people.(count(scores!))
+  query: people->(count(scores!))
   ast:
-    dot @0:23
+    each @0:24
       name_ref "people" @0:6
-      value_projection @0:23
-        call "count" @8:22
-          assert_present @14:21
-            name_ref "scores" @14:20
+      value_projection @0:24
+        call "count" @9:23
+          assert_present @15:22
+            name_ref "scores" @15:21
   type: int @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -4626,15 +4742,15 @@
     'list(int)' is not optional, but found null
   '''
 # ---
-# name: test_optional[people.(count(scores))]
+# name: test_optional[people->(count(scores))]
   '''
-  query: people.(count(scores))
+  query: people->(count(scores))
   ast:
-    dot @0:22
+    each @0:23
       name_ref "people" @0:6
-      value_projection @0:22
-        call "count" @8:21
-          name_ref "scores" @14:20
+      value_projection @0:23
+        call "count" @9:22
+          name_ref "scores" @15:21
   type: int? @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -4649,113 +4765,20 @@
     ]
   '''
 # ---
-# name: test_optional[people.(flatten(scores.(xs)))]
+# name: test_optional[people->(has_value(age) and age! > 30)]
   '''
-  query: people.(flatten(scores.(xs)))
+  query: people->(has_value(age) and age! > 30)
   ast:
-    dot @0:29
+    each @0:38
       name_ref "people" @0:6
-      value_projection @0:29
-        call "flatten" @8:28
-          dot @16:27
-            name_ref "scores" @16:22
-            value_projection @16:27
-              name_ref "xs" @24:26
-  type: int @ (B, D?)
-  plan:
-    %0 = scan 'xs' : int @ (A,)
-    %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (C?,)} @ (B,)
-    %2 = field_access %1 "scores" : int @ (B, C?)
-    %3 = lift %0 to %2 zip_depth 0 depth 2 : int @ (B, C?, A)
-    %4 = projection %3 over %2 depth 2 : int @ (B, C?, A)
-    %5 = flatten %4 : int @ (B, D?)
-    %6 = projection %5 over %1 depth 1 : int @ (B, D?)
-  result:
-    [
-      [
-        1,
-        2,
-        3,
-        1,
-        2,
-        3
-      ],
-      null,
-      []
-    ]
-  '''
-# ---
-# name: test_optional[people.(group(scores.{v: it}, by: {v}, into: {n: count(it)}))]
-  '''
-  query: people.(group(scores.{v: it}, by: {v}, into: {n: count(it)}))
-  ast:
-    dot @0:61
-      name_ref "people" @0:6
-      value_projection @0:61
-        call "group" @8:60
-          dot @14:28
-            name_ref "scores" @14:20
-            struct_projection @14:28
-              struct @21:28
-                named_field "v" @22:27
-                  name_ref "it" @25:27
-          named_arg "by" @30:37
-            struct @34:37
-              named_field "v" @35:36
-                name_ref "v" @35:36
-          named_arg "into" @39:59
-            struct @45:59
-              named_field "n" @46:58
-                call "count" @49:58
-                  name_ref "it" @55:57
-  type: {v: int, n: int} @ (A, C?)
-  plan:
-    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
-    %1 = field_access %0 "scores" : int @ (A, B?)
-    %2 = struct {v: %1} : {v: int} @ (A, B?)
-    %3 = projection %2 over %1 depth 2 : {v: int} @ (A, B?)
-    %4 = field_access %3 "v" : int @ (A, B?)
-    %5 = struct {v: %4} : {v: int} @ (A, B?)
-    %6 = group %3 by %5 : {key: {v: int}, value: {} @ (D,)} @ (A, C?)
-    %7 = field_access %6 "key" : {v: int} @ (A, C?)
-    %8 = field_access %7 "v" : int @ (A, C?)
-    %9 = field_access %6 "value" : {} @ (A, C?, D)
-    %10 = aggregate count %9 : int @ (A, C?)
-    %11 = struct {n: %10} : {n: int} @ (A, C?)
-    %12 = field_access %11 "n" : int @ (A, C?)
-    %13 = struct {v: %8, n: %12} : {v: int, n: int} @ (A, C?)
-    %14 = projection %13 over %0 depth 1 : {v: int, n: int} @ (A, C?)
-  result:
-    [
-      [
-        {
-          "n": 1,
-          "v": 3
-        },
-        {
-          "n": 1,
-          "v": 4
-        }
-      ],
-      null,
-      []
-    ]
-  '''
-# ---
-# name: test_optional[people.(has_value(age) and age! > 30)]
-  '''
-  query: people.(has_value(age) and age! > 30)
-  ast:
-    dot @0:37
-      name_ref "people" @0:6
-      value_projection @0:37
-        binary_expr and @8:36
-          call "has_value" @8:22
-            name_ref "age" @18:21
-          binary_expr > @27:36
-            assert_present @27:31
-              name_ref "age" @27:30
-            literal 30 @34:36
+      value_projection @0:38
+        binary_expr and @9:37
+          call "has_value" @9:23
+            name_ref "age" @19:22
+          binary_expr > @28:37
+            assert_present @28:32
+              name_ref "age" @28:31
+            literal 30 @35:37
   type: bool @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -4775,25 +4798,25 @@
     ]
   '''
 # ---
-# name: test_optional[people.(has_value(age) and count(xs[it < age!]) > 0)]
+# name: test_optional[people->(has_value(age) and count(xs[it < age!]) > 0)]
   '''
-  query: people.(has_value(age) and count(xs[it < age!]) > 0)
+  query: people->(has_value(age) and count(xs[it < age!]) > 0)
   ast:
-    dot @0:52
+    each @0:53
       name_ref "people" @0:6
-      value_projection @0:52
-        binary_expr and @8:51
-          call "has_value" @8:22
-            name_ref "age" @18:21
-          binary_expr > @27:51
-            call "count" @27:47
-              bracket @33:46
-                name_ref "xs" @33:35
-                binary_expr < @36:45
-                  name_ref "it" @36:38
-                  assert_present @41:45
-                    name_ref "age" @41:44
-            literal 0 @50:51
+      value_projection @0:53
+        binary_expr and @9:52
+          call "has_value" @9:23
+            name_ref "age" @19:22
+          binary_expr > @28:52
+            call "count" @28:48
+              bracket @34:47
+                name_ref "xs" @34:36
+                binary_expr < @37:46
+                  name_ref "it" @37:39
+                  assert_present @42:46
+                    name_ref "age" @42:45
+            literal 0 @51:52
   type: bool @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -4819,114 +4842,24 @@
     ]
   '''
 # ---
-# name: test_optional[people.(has_value(age) and xs.(it < age!))]
+# name: test_optional[people->(has_value(scores) and any(scores!->(it > 3)))]
   '''
-  query: people.(has_value(age) and xs.(it < age!))
+  query: people->(has_value(scores) and any(scores!->(it > 3)))
   ast:
-    dot @0:42
+    each @0:54
       name_ref "people" @0:6
-      value_projection @0:42
-        binary_expr and @8:41
-          call "has_value" @8:22
-            name_ref "age" @18:21
-          dot @27:41
-            name_ref "xs" @27:29
-            value_projection @27:41
-              binary_expr < @31:40
-                name_ref "it" @31:33
-                assert_present @36:40
-                  name_ref "age" @36:39
-  type: bool @ (A, C)
-  plan:
-    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
-    %1 = field_access %0 "age" : int? @ (A,)
-    %2 = has_value %1 : bool @ (A,)
-    %3 = scan 'xs' : int @ (C,)
-    %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A, C)
-    %5 = lift %1 to %4 zip_depth 1 depth 2 : int? @ (A, C)
-    %6 = cast %5 to int : int @ (A, C)
-    %7 = function < (%4, %6) : bool @ (A, C)
-    %8 = projection %7 over %4 depth 2 : bool @ (A, C)
-    %9 = lift %2 to %8 zip_depth 1 depth 2 : bool @ (A, C)
-    %10 = function and (%9, %8) : bool @ (A, C)
-    %11 = projection %10 over %0 depth 1 : bool @ (A, C)
-  result:
-    [
-      [
-        true,
-        true,
-        true
-      ],
-      [
-        false,
-        false,
-        false
-      ],
-      [
-        true,
-        true,
-        true
-      ]
-    ]
-  '''
-# ---
-# name: test_optional[people.(has_value(people.age))]
-  '''
-  query: people.(has_value(people.age))
-  ast:
-    dot @0:30
-      name_ref "people" @0:6
-      value_projection @0:30
-        call "has_value" @8:29
-          dot @18:28
-            name_ref "people" @18:24
-            field_access "age" @18:28
-  type: bool @ (A, A)
-  plan:
-    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
-    %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
-    %2 = lift %0 to %1 zip_depth 0 depth 1 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A, A)
-    %3 = field_access %2 "age" : int? @ (A, A)
-    %4 = has_value %3 : bool @ (A, A)
-    %5 = projection %4 over %1 depth 1 : bool @ (A, A)
-  result:
-    [
-      [
-        true,
-        false,
-        true
-      ],
-      [
-        true,
-        false,
-        true
-      ],
-      [
-        true,
-        false,
-        true
-      ]
-    ]
-  '''
-# ---
-# name: test_optional[people.(has_value(scores) and any(scores!.(it > 3)))]
-  '''
-  query: people.(has_value(scores) and any(scores!.(it > 3)))
-  ast:
-    dot @0:52
-      name_ref "people" @0:6
-      value_projection @0:52
-        binary_expr and @8:51
-          call "has_value" @8:25
-            name_ref "scores" @18:24
-          call "any" @30:51
-            dot @34:50
-              assert_present @34:41
-                name_ref "scores" @34:40
-              value_projection @34:50
-                binary_expr > @43:49
-                  name_ref "it" @43:45
-                  literal 3 @48:49
+      value_projection @0:54
+        binary_expr and @9:53
+          call "has_value" @9:26
+            name_ref "scores" @19:25
+          call "any" @31:53
+            each @35:52
+              assert_present @35:42
+                name_ref "scores" @35:41
+              value_projection @35:52
+                binary_expr > @45:51
+                  name_ref "it" @45:47
+                  literal 3 @50:51
   type: bool @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -4948,21 +4881,21 @@
     ]
   '''
 # ---
-# name: test_optional[people.(has_value(scores) and count(scores!) > 1)]
+# name: test_optional[people->(has_value(scores) and count(scores!) > 1)]
   '''
-  query: people.(has_value(scores) and count(scores!) > 1)
+  query: people->(has_value(scores) and count(scores!) > 1)
   ast:
-    dot @0:49
+    each @0:50
       name_ref "people" @0:6
-      value_projection @0:49
-        binary_expr and @8:48
-          call "has_value" @8:25
-            name_ref "scores" @18:24
-          binary_expr > @30:48
-            call "count" @30:44
-              assert_present @36:43
-                name_ref "scores" @36:42
-            literal 1 @47:48
+      value_projection @0:50
+        binary_expr and @9:49
+          call "has_value" @9:26
+            name_ref "scores" @19:25
+          binary_expr > @31:49
+            call "count" @31:45
+              assert_present @37:44
+                name_ref "scores" @37:43
+            literal 1 @48:49
   type: bool @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -4983,49 +4916,15 @@
     ]
   '''
 # ---
-# name: test_optional[people.(has_value(scores) and scores!.(it > 0))]
+# name: test_optional[people->(has_value(scores))]
   '''
-  query: people.(has_value(scores) and scores!.(it > 0))
+  query: people->(has_value(scores))
   ast:
-    dot @0:47
+    each @0:27
       name_ref "people" @0:6
-      value_projection @0:47
-        binary_expr and @8:46
-          call "has_value" @8:25
-            name_ref "scores" @18:24
-          dot @30:46
-            assert_present @30:37
-              name_ref "scores" @30:36
-            value_projection @30:46
-              binary_expr > @39:45
-                name_ref "it" @39:41
-                literal 0 @44:45
-  type: bool @ (A, B)
-  plan:
-    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
-    %1 = field_access %0 "scores" : int @ (A, B?)
-    %2 = has_value %1 : bool @ (A,)
-    %3 = cast %1 to list(int) : int @ (A, B)
-    %4 = literal 0 : int
-    %5 = lift %4 to %3 zip_depth 0 depth 2 : int @ (A, B)
-    %6 = function > (%3, %5) : bool @ (A, B)
-    %7 = projection %6 over %3 depth 2 : bool @ (A, B)
-    %8 = lift %2 to %7 zip_depth 1 depth 2 : bool @ (A, B)
-    %9 = function and (%8, %7) : bool @ (A, B)
-    %10 = projection %9 over %0 depth 1 : bool @ (A, B)
-  execution error:
-    'list(int)' is not optional, but found null
-  '''
-# ---
-# name: test_optional[people.(has_value(scores))]
-  '''
-  query: people.(has_value(scores))
-  ast:
-    dot @0:26
-      name_ref "people" @0:6
-      value_projection @0:26
-        call "has_value" @8:25
-          name_ref "scores" @18:24
+      value_projection @0:27
+        call "has_value" @9:26
+          name_ref "scores" @19:25
   type: bool @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -5040,18 +4939,375 @@
     ]
   '''
 # ---
-# name: test_optional[people.(marks ?? age!)]
+# name: test_optional[people->(max(scores))]
   '''
-  query: people.(marks ?? age!)
+  query: people->(max(scores))
   ast:
-    dot @0:22
+    each @0:21
       name_ref "people" @0:6
-      value_projection @0:22
-        coalesce @8:21
-          name_ref "marks" @8:13
-          assert_present @17:21
-            name_ref "age" @17:20
-  type: int @ (B, A)
+      value_projection @0:21
+        call "max" @9:20
+          name_ref "scores" @13:19
+  type: int? @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = aggregate max %1 : int? @ (A,)
+    %3 = projection %2 over %0 depth 1 : int? @ (A,)
+  result:
+    [
+      4,
+      null,
+      null
+    ]
+  '''
+# ---
+# name: test_optional[people->(min(scores))]
+  '''
+  query: people->(min(scores))
+  ast:
+    each @0:21
+      name_ref "people" @0:6
+      value_projection @0:21
+        call "min" @9:20
+          name_ref "scores" @13:19
+  type: int? @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = aggregate min %1 : int? @ (A,)
+    %3 = projection %2 over %0 depth 1 : int? @ (A,)
+  result:
+    [
+      3,
+      null,
+      null
+    ]
+  '''
+# ---
+# name: test_optional[people->(single(scores))]
+  '''
+  query: people->(single(scores))
+  ast:
+    each @0:24
+      name_ref "people" @0:6
+      value_projection @0:24
+        call "single" @9:23
+          name_ref "scores" @16:22
+  type: int? @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = aggregate single %1 : int? @ (A,)
+    %3 = projection %2 over %0 depth 1 : int? @ (A,)
+  execution error:
+    single needs exactly one element, got 2 elements
+  '''
+# ---
+# name: test_optional[people->(sum(scores) ?? 0)]
+  '''
+  query: people->(sum(scores) ?? 0)
+  ast:
+    each @0:26
+      name_ref "people" @0:6
+      value_projection @0:26
+        coalesce @9:25
+          call "sum" @9:20
+            name_ref "scores" @13:19
+          literal 0 @24:25
+  type: int @ (A,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = aggregate sum %1 : int? @ (A,)
+    %3 = literal 0 : int
+    %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
+    %5 = coalesce %2 %4 : int @ (A,)
+    %6 = projection %5 over %0 depth 1 : int @ (A,)
+  result:
+    [
+      7,
+      0,
+      0
+    ]
+  '''
+# ---
+# name: test_optional[people->[(scores!)->(5)]]
+  '''
+  query: people->[(scores!)->(5)]
+  ast:
+    each @0:24
+      name_ref "people" @0:6
+      value_projection @0:24
+        list_literal @8:24
+          each @9:23
+            assert_present @10:17
+              name_ref "scores" @10:16
+            value_projection @9:23
+              literal 5 @21:22
+  type: int @ (E, D)
+  plan:
+    %0 = literal 5 : int
+    %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %2 = field_access %1 "scores" : int @ (A, B?)
+    %3 = cast %2 to list(int) : int @ (A, B)
+    %4 = lift %0 to %3 zip_depth 0 depth 2 : int @ (A, B)
+    %5 = projection %4 over %3 depth 2 : int @ (A, B)
+    %6 = list_literal [%5] depth 1 : int @ (A, C, D)
+    %7 = projection %6 over %1 depth 1 : int @ (A, C, D)
+    %8 = flatten %7 : int @ (E, D)
+  execution error:
+    'list(int)' is not optional, but found null
+  '''
+# ---
+# name: test_optional[people->[flatten(scores->[xs])]]
+  '''
+  query: people->[flatten(scores->[xs])]
+  ast:
+    each @0:31
+      name_ref "people" @0:6
+      value_projection @0:31
+        list_literal @8:31
+          call "flatten" @9:30
+            each @17:29
+              name_ref "scores" @17:23
+              value_projection @17:29
+                list_literal @25:29
+                  name_ref "xs" @26:28
+  type: int @ (J, I?)
+  plan:
+    %0 = scan 'xs' : int @ (A,)
+    %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (C?,)} @ (B,)
+    %2 = field_access %1 "scores" : int @ (B, C?)
+    %3 = lift %0 to %2 zip_depth 0 depth 2 : int @ (B, C?, A)
+    %4 = list_literal [%3] depth 2 : int @ (B, C?, D, E)
+    %5 = projection %4 over %2 depth 2 : int @ (B, C?, D, E)
+    %6 = flatten %5 : int @ (B, F?, E)
+    %7 = flatten %6 : int @ (B, G?)
+    %8 = list_literal [%7] depth 1 : int @ (B, H, I?)
+    %9 = projection %8 over %1 depth 1 : int @ (B, H, I?)
+    %10 = flatten %9 : int @ (J, I?)
+  result:
+    [
+      [
+        1,
+        2,
+        3,
+        1,
+        2,
+        3
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional[people->[group(scores->{v: it}, by: {v}, into: {n: count(it)})]]
+  '''
+  query: people->[group(scores->{v: it}, by: {v}, into: {n: count(it)})]
+  ast:
+    each @0:63
+      name_ref "people" @0:6
+      value_projection @0:63
+        list_literal @8:63
+          call "group" @9:62
+            each @15:30
+              name_ref "scores" @15:21
+              struct_projection @15:30
+                struct @23:30
+                  named_field "v" @24:29
+                    name_ref "it" @27:29
+            named_arg "by" @32:39
+              struct @36:39
+                named_field "v" @37:38
+                  name_ref "v" @37:38
+            named_arg "into" @41:61
+              struct @47:61
+                named_field "n" @48:60
+                  call "count" @51:60
+                    name_ref "it" @57:59
+  type: {v: int, n: int} @ (G, F?)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = struct {v: %1} : {v: int} @ (A, B?)
+    %3 = projection %2 over %1 depth 2 : {v: int} @ (A, B?)
+    %4 = field_access %3 "v" : int @ (A, B?)
+    %5 = struct {v: %4} : {v: int} @ (A, B?)
+    %6 = group %3 by %5 : {key: {v: int}, value: {} @ (D,)} @ (A, C?)
+    %7 = field_access %6 "key" : {v: int} @ (A, C?)
+    %8 = field_access %7 "v" : int @ (A, C?)
+    %9 = field_access %6 "value" : {} @ (A, C?, D)
+    %10 = aggregate count %9 : int @ (A, C?)
+    %11 = struct {n: %10} : {n: int} @ (A, C?)
+    %12 = field_access %11 "n" : int @ (A, C?)
+    %13 = struct {v: %8, n: %12} : {v: int, n: int} @ (A, C?)
+    %14 = list_literal [%13] depth 1 : {v: int, n: int} @ (A, E, F?)
+    %15 = projection %14 over %0 depth 1 : {v: int, n: int} @ (A, E, F?)
+    %16 = flatten %15 : {v: int, n: int} @ (G, F?)
+  result:
+    [
+      [
+        {
+          "n": 1,
+          "v": 3
+        },
+        {
+          "n": 1,
+          "v": 4
+        }
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional[people->[has_value(age) and xs->(it < age!)]]
+  '''
+  query: people->[has_value(age) and xs->(it < age!)]
+  ast:
+    each @0:44
+      name_ref "people" @0:6
+      value_projection @0:44
+        list_literal @8:44
+          binary_expr and @9:43
+            call "has_value" @9:23
+              name_ref "age" @19:22
+            each @28:43
+              name_ref "xs" @28:30
+              value_projection @28:43
+                binary_expr < @33:42
+                  name_ref "it" @33:35
+                  assert_present @38:42
+                    name_ref "age" @38:41
+  type: bool @ (F, E)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "age" : int? @ (A,)
+    %2 = has_value %1 : bool @ (A,)
+    %3 = scan 'xs' : int @ (C,)
+    %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A, C)
+    %5 = lift %1 to %4 zip_depth 1 depth 2 : int? @ (A, C)
+    %6 = cast %5 to int : int @ (A, C)
+    %7 = function < (%4, %6) : bool @ (A, C)
+    %8 = projection %7 over %4 depth 2 : bool @ (A, C)
+    %9 = lift %2 to %8 zip_depth 1 depth 2 : bool @ (A, C)
+    %10 = function and (%9, %8) : bool @ (A, C)
+    %11 = list_literal [%10] depth 1 : bool @ (A, D, E)
+    %12 = projection %11 over %0 depth 1 : bool @ (A, D, E)
+    %13 = flatten %12 : bool @ (F, E)
+  result:
+    [
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        false,
+        false
+      ],
+      [
+        true,
+        true,
+        true
+      ]
+    ]
+  '''
+# ---
+# name: test_optional[people->[has_value(people->age)]]
+  '''
+  query: people->[has_value(people->age)]
+  ast:
+    each @0:32
+      name_ref "people" @0:6
+      value_projection @0:32
+        list_literal @8:32
+          call "has_value" @9:31
+            each @19:30
+              name_ref "people" @19:25
+              field_access "age" @19:30
+  type: bool @ (E, D)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A, A)
+    %3 = field_access %2 "age" : int? @ (A, A)
+    %4 = has_value %3 : bool @ (A, A)
+    %5 = list_literal [%4] depth 1 : bool @ (A, C, D)
+    %6 = projection %5 over %1 depth 1 : bool @ (A, C, D)
+    %7 = flatten %6 : bool @ (E, D)
+  result:
+    [
+      [
+        true,
+        false,
+        true
+      ],
+      [
+        true,
+        false,
+        true
+      ],
+      [
+        true,
+        false,
+        true
+      ]
+    ]
+  '''
+# ---
+# name: test_optional[people->[has_value(scores) and scores!->(it > 0)]]
+  '''
+  query: people->[has_value(scores) and scores!->(it > 0)]
+  ast:
+    each @0:49
+      name_ref "people" @0:6
+      value_projection @0:49
+        list_literal @8:49
+          binary_expr and @9:48
+            call "has_value" @9:26
+              name_ref "scores" @19:25
+            each @31:48
+              assert_present @31:38
+                name_ref "scores" @31:37
+              value_projection @31:48
+                binary_expr > @41:47
+                  name_ref "it" @41:43
+                  literal 0 @46:47
+  type: bool @ (E, D)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = has_value %1 : bool @ (A,)
+    %3 = cast %1 to list(int) : int @ (A, B)
+    %4 = literal 0 : int
+    %5 = lift %4 to %3 zip_depth 0 depth 2 : int @ (A, B)
+    %6 = function > (%3, %5) : bool @ (A, B)
+    %7 = projection %6 over %3 depth 2 : bool @ (A, B)
+    %8 = lift %2 to %7 zip_depth 1 depth 2 : bool @ (A, B)
+    %9 = function and (%8, %7) : bool @ (A, B)
+    %10 = list_literal [%9] depth 1 : bool @ (A, C, D)
+    %11 = projection %10 over %0 depth 1 : bool @ (A, C, D)
+    %12 = flatten %11 : bool @ (E, D)
+  execution error:
+    'list(int)' is not optional, but found null
+  '''
+# ---
+# name: test_optional[people->[marks ?? age!]]
+  '''
+  query: people->[marks ?? age!]
+  ast:
+    each @0:23
+      name_ref "people" @0:6
+      value_projection @0:23
+        list_literal @8:23
+          coalesce @9:22
+            name_ref "marks" @9:14
+            assert_present @18:22
+              name_ref "age" @18:21
+  type: int @ (F, E)
   plan:
     %0 = scan 'marks' : int? @ (A,)
     %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (C?,)} @ (B,)
@@ -5060,22 +5316,25 @@
     %4 = cast %3 to int : int @ (B,)
     %5 = lift %4 to %2 zip_depth 1 depth 2 : int @ (B, A)
     %6 = coalesce %2 %5 : int @ (B, A)
-    %7 = projection %6 over %1 depth 1 : int @ (B, A)
+    %7 = list_literal [%6] depth 1 : int @ (B, D, E)
+    %8 = projection %7 over %1 depth 1 : int @ (B, D, E)
+    %9 = flatten %8 : int @ (F, E)
   execution error:
     'int' is not optional, but found null
   '''
 # ---
-# name: test_optional[people.(marks ?? age)]
+# name: test_optional[people->[marks ?? age]]
   '''
-  query: people.(marks ?? age)
+  query: people->[marks ?? age]
   ast:
-    dot @0:21
+    each @0:22
       name_ref "people" @0:6
-      value_projection @0:21
-        coalesce @8:20
-          name_ref "marks" @8:13
-          name_ref "age" @17:20
-  type: int? @ (B, A)
+      value_projection @0:22
+        list_literal @8:22
+          coalesce @9:21
+            name_ref "marks" @9:14
+            name_ref "age" @18:21
+  type: int? @ (F, E)
   plan:
     %0 = scan 'marks' : int? @ (A,)
     %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (C?,)} @ (B,)
@@ -5083,7 +5342,9 @@
     %3 = field_access %1 "age" : int? @ (B,)
     %4 = lift %3 to %2 zip_depth 1 depth 2 : int? @ (B, A)
     %5 = coalesce %2 %4 : int? @ (B, A)
-    %6 = projection %5 over %1 depth 1 : int? @ (B, A)
+    %6 = list_literal [%5] depth 1 : int? @ (B, D, E)
+    %7 = projection %6 over %1 depth 1 : int? @ (B, D, E)
+    %8 = flatten %7 : int? @ (F, E)
   result:
     [
       [
@@ -5104,64 +5365,19 @@
     ]
   '''
 # ---
-# name: test_optional[people.(max(scores))]
+# name: test_optional[people->[scores + age!]]
   '''
-  query: people.(max(scores))
+  query: people->[scores + age!]
   ast:
-    dot @0:20
+    each @0:23
       name_ref "people" @0:6
-      value_projection @0:20
-        call "max" @8:19
-          name_ref "scores" @12:18
-  type: int? @ (A,)
-  plan:
-    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
-    %1 = field_access %0 "scores" : int @ (A, B?)
-    %2 = aggregate max %1 : int? @ (A,)
-    %3 = projection %2 over %0 depth 1 : int? @ (A,)
-  result:
-    [
-      4,
-      null,
-      null
-    ]
-  '''
-# ---
-# name: test_optional[people.(min(scores))]
-  '''
-  query: people.(min(scores))
-  ast:
-    dot @0:20
-      name_ref "people" @0:6
-      value_projection @0:20
-        call "min" @8:19
-          name_ref "scores" @12:18
-  type: int? @ (A,)
-  plan:
-    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
-    %1 = field_access %0 "scores" : int @ (A, B?)
-    %2 = aggregate min %1 : int? @ (A,)
-    %3 = projection %2 over %0 depth 1 : int? @ (A,)
-  result:
-    [
-      3,
-      null,
-      null
-    ]
-  '''
-# ---
-# name: test_optional[people.(scores + age!)]
-  '''
-  query: people.(scores + age!)
-  ast:
-    dot @0:22
-      name_ref "people" @0:6
-      value_projection @0:22
-        binary_expr + @8:21
-          name_ref "scores" @8:14
-          assert_present @17:21
-            name_ref "age" @17:20
-  type: int @ (A, B?)
+      value_projection @0:23
+        list_literal @8:23
+          binary_expr + @9:22
+            name_ref "scores" @9:15
+            assert_present @18:22
+              name_ref "age" @18:21
+  type: int @ (E, D?)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "scores" : int @ (A, B?)
@@ -5169,7 +5385,9 @@
     %3 = cast %2 to int : int @ (A,)
     %4 = lift %3 to %1 zip_depth 1 depth 2 : int @ (A, B?)
     %5 = function + (%1, %4) : int @ (A, B?)
-    %6 = projection %5 over %0 depth 1 : int @ (A, B?)
+    %6 = list_literal [%5] depth 1 : int @ (A, C, D?)
+    %7 = projection %6 over %0 depth 1 : int @ (A, C, D?)
+    %8 = flatten %7 : int @ (E, D?)
   result:
     [
       [
@@ -5181,47 +5399,102 @@
     ]
   '''
 # ---
-# name: test_optional[people.(scores!).(5)]
+# name: test_optional[people->[scores] + five]
   '''
-  query: people.(scores!).(5)
+  query: people->[scores] + five
   ast:
-    dot @0:20
-      name_ref "people" @0:6
-      dot @0:20
+    binary_expr + @0:23
+      each @0:16
+        name_ref "people" @0:6
         value_projection @0:16
-          assert_present @8:15
-            name_ref "scores" @8:14
-        value_projection @0:20
-          literal 5 @18:19
-  type: int @ (A, B)
+          list_literal @8:16
+            name_ref "scores" @9:15
+      name_ref "five" @19:23
+  type: int? @ (E, D?)
   plan:
-    %0 = literal 5 : int
-    %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
-    %2 = field_access %1 "scores" : int @ (A, B?)
-    %3 = cast %2 to list(int) : int @ (A, B)
-    %4 = projection %3 over %1 depth 1 : int @ (A, B)
-    %5 = lift %0 to %4 zip_depth 0 depth 2 : int @ (A, B)
-    %6 = projection %5 over %4 depth 2 : int @ (A, B)
-  execution error:
-    'list(int)' is not optional, but found null
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = list_literal [%1] depth 1 : int @ (A, C, D?)
+    %3 = projection %2 over %0 depth 1 : int @ (A, C, D?)
+    %4 = flatten %3 : int @ (E, D?)
+    %5 = scan 'five' : int?
+    %6 = lift %5 to %4 zip_depth 0 depth 2 : int? @ (E, D?)
+    %7 = function + (%4, %6) : int? @ (E, D?)
+  result:
+    [
+      [
+        8,
+        9
+      ],
+      null,
+      []
+    ]
   '''
 # ---
-# name: test_optional[people.(single(people[name = "Bo"].scores))]
+# name: test_optional[people->[scores] ?? 0]
   '''
-  query: people.(single(people[name = "Bo"].scores))
+  query: people->[scores] ?? 0
   ast:
-    dot @0:43
+    coalesce @0:21
+      each @0:16
+        name_ref "people" @0:6
+        value_projection @0:16
+          list_literal @8:16
+            name_ref "scores" @9:15
+      literal 0 @20:21
+  annotation error:
+    '??' fallback must have the type of the optional value on its left
+  
+    1 | people->[scores] ?? 0
+      |                     ^
+  '''
+# ---
+# name: test_optional[people->[scores]]
+  '''
+  query: people->[scores]
+  ast:
+    each @0:16
       name_ref "people" @0:6
-      value_projection @0:43
-        call "single" @8:42
-          dot @15:41
-            bracket @15:34
-              name_ref "people" @15:21
-              binary_expr = @22:33
-                name_ref "name" @22:26
-                literal 'Bo' @29:33
-            field_access "scores" @15:41
-  type: int @ (A, D?)
+      value_projection @0:16
+        list_literal @8:16
+          name_ref "scores" @9:15
+  type: int @ (E, D?)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "scores" : int @ (A, B?)
+    %2 = list_literal [%1] depth 1 : int @ (A, C, D?)
+    %3 = projection %2 over %0 depth 1 : int @ (A, C, D?)
+    %4 = flatten %3 : int @ (E, D?)
+  result:
+    [
+      [
+        3,
+        4
+      ],
+      null,
+      []
+    ]
+  '''
+# ---
+# name: test_optional[people->[single(people[name = "Bo"]->[scores])]]
+  '''
+  query: people->[single(people[name = "Bo"]->[scores])]
+  ast:
+    each @0:47
+      name_ref "people" @0:6
+      value_projection @0:47
+        list_literal @8:47
+          call "single" @9:46
+            each @16:45
+              bracket @16:35
+                name_ref "people" @16:22
+                binary_expr = @23:34
+                  name_ref "name" @23:27
+                  literal 'Bo' @30:34
+              value_projection @16:45
+                list_literal @37:45
+                  name_ref "scores" @38:44
+  type: int @ (J, I?)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -5232,8 +5505,13 @@
     %6 = function = (%3, %5) : bool @ (A, A)
     %7 = filter %2 by %6 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A, C)
     %8 = field_access %7 "scores" : int @ (A, C, B?)
-    %9 = aggregate single %8 : int @ (A, D?)
-    %10 = projection %9 over %1 depth 1 : int @ (A, D?)
+    %9 = list_literal [%8] depth 2 : int @ (A, C, D, E?)
+    %10 = projection %9 over %7 depth 2 : int @ (A, C, D, E?)
+    %11 = flatten %10 : int @ (A, F, E?)
+    %12 = aggregate single %11 : int @ (A, G?)
+    %13 = list_literal [%12] depth 1 : int @ (A, H, I?)
+    %14 = projection %13 over %1 depth 1 : int @ (A, H, I?)
+    %15 = flatten %14 : int @ (J, I?)
   result:
     [
       null,
@@ -5242,62 +5520,15 @@
     ]
   '''
 # ---
-# name: test_optional[people.(single(scores))]
+# name: test_optional[people->age ?? 0]
   '''
-  query: people.(single(scores))
+  query: people->age ?? 0
   ast:
-    dot @0:23
-      name_ref "people" @0:6
-      value_projection @0:23
-        call "single" @8:22
-          name_ref "scores" @15:21
-  type: int? @ (A,)
-  plan:
-    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
-    %1 = field_access %0 "scores" : int @ (A, B?)
-    %2 = aggregate single %1 : int? @ (A,)
-    %3 = projection %2 over %0 depth 1 : int? @ (A,)
-  execution error:
-    single needs exactly one element, got 2 elements
-  '''
-# ---
-# name: test_optional[people.(sum(scores) ?? 0)]
-  '''
-  query: people.(sum(scores) ?? 0)
-  ast:
-    dot @0:25
-      name_ref "people" @0:6
-      value_projection @0:25
-        coalesce @8:24
-          call "sum" @8:19
-            name_ref "scores" @12:18
-          literal 0 @23:24
-  type: int @ (A,)
-  plan:
-    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
-    %1 = field_access %0 "scores" : int @ (A, B?)
-    %2 = aggregate sum %1 : int? @ (A,)
-    %3 = literal 0 : int
-    %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
-    %5 = coalesce %2 %4 : int @ (A,)
-    %6 = projection %5 over %0 depth 1 : int @ (A,)
-  result:
-    [
-      7,
-      0,
-      0
-    ]
-  '''
-# ---
-# name: test_optional[people.age ?? 0]
-  '''
-  query: people.age ?? 0
-  ast:
-    coalesce @0:15
-      dot @0:10
+    coalesce @0:16
+      each @0:11
         name_ref "people" @0:6
-        field_access "age" @0:10
-      literal 0 @14:15
+        field_access "age" @0:11
+      literal 0 @15:16
   type: int @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -5313,15 +5544,15 @@
     ]
   '''
 # ---
-# name: test_optional[people.age ?? mark]
+# name: test_optional[people->age ?? mark]
   '''
-  query: people.age ?? mark
+  query: people->age ?? mark
   ast:
-    coalesce @0:18
-      dot @0:10
+    coalesce @0:19
+      each @0:11
         name_ref "people" @0:6
-        field_access "age" @0:10
-      name_ref "mark" @14:18
+        field_access "age" @0:11
+      name_ref "mark" @15:19
   type: int? @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -5337,85 +5568,20 @@
     ]
   '''
 # ---
-# name: test_optional[people.scores + five]
+# name: test_optional[people->{name, n: age + 1}]
   '''
-  query: people.scores + five
+  query: people->{name, n: age + 1}
   ast:
-    binary_expr + @0:20
-      dot @0:13
-        name_ref "people" @0:6
-        field_access "scores" @0:13
-      name_ref "five" @16:20
-  type: int? @ (A, B?)
-  plan:
-    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
-    %1 = field_access %0 "scores" : int @ (A, B?)
-    %2 = scan 'five' : int?
-    %3 = lift %2 to %1 zip_depth 0 depth 2 : int? @ (A, B?)
-    %4 = function + (%1, %3) : int? @ (A, B?)
-  result:
-    [
-      [
-        8,
-        9
-      ],
-      null,
-      []
-    ]
-  '''
-# ---
-# name: test_optional[people.scores ?? 0]
-  '''
-  query: people.scores ?? 0
-  ast:
-    coalesce @0:18
-      dot @0:13
-        name_ref "people" @0:6
-        field_access "scores" @0:13
-      literal 0 @17:18
-  annotation error:
-    '??' fallback must have the type of the optional value on its left
-  
-    1 | people.scores ?? 0
-      |                  ^
-  '''
-# ---
-# name: test_optional[people.scores]
-  '''
-  query: people.scores
-  ast:
-    dot @0:13
+    each @0:26
       name_ref "people" @0:6
-      field_access "scores" @0:13
-  type: int @ (A, B?)
-  plan:
-    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
-    %1 = field_access %0 "scores" : int @ (A, B?)
-  result:
-    [
-      [
-        3,
-        4
-      ],
-      null,
-      []
-    ]
-  '''
-# ---
-# name: test_optional[people.{name, n: age + 1}]
-  '''
-  query: people.{name, n: age + 1}
-  ast:
-    dot @0:25
-      name_ref "people" @0:6
-      struct_projection @0:25
-        struct @7:25
-          named_field "name" @8:12
-            name_ref "name" @8:12
-          named_field "n" @14:24
-            binary_expr + @17:24
-              name_ref "age" @17:20
-              literal 1 @23:24
+      struct_projection @0:26
+        struct @8:26
+          named_field "name" @9:13
+            name_ref "name" @9:13
+          named_field "n" @15:25
+            binary_expr + @18:25
+              name_ref "age" @18:21
+              literal 1 @24:25
   type: {name: text, n: int?} @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -5443,21 +5609,21 @@
     ]
   '''
 # ---
-# name: test_optional[people.{name, s: scores!}.name]
+# name: test_optional[people->{name, s: scores!}->name]
   '''
-  query: people.{name, s: scores!}.name
+  query: people->{name, s: scores!}->name
   ast:
-    dot @0:30
-      name_ref "people" @0:6
-      dot @0:30
-        struct_projection @0:25
-          struct @7:25
-            named_field "name" @8:12
-              name_ref "name" @8:12
-            named_field "s" @14:24
-              assert_present @17:24
-                name_ref "scores" @17:23
-        field_access "name" @0:30
+    each @0:32
+      each @0:26
+        name_ref "people" @0:6
+        struct_projection @0:26
+          struct @8:26
+            named_field "name" @9:13
+              name_ref "name" @9:13
+            named_field "s" @15:25
+              assert_present @18:25
+                name_ref "scores" @18:24
+      field_access "name" @0:32
   type: text @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -5475,19 +5641,19 @@
     ]
   '''
 # ---
-# name: test_optional[people.{name, total: sum(scores)}]
+# name: test_optional[people->{name, total: sum(scores)}]
   '''
-  query: people.{name, total: sum(scores)}
+  query: people->{name, total: sum(scores)}
   ast:
-    dot @0:33
+    each @0:34
       name_ref "people" @0:6
-      struct_projection @0:33
-        struct @7:33
-          named_field "name" @8:12
-            name_ref "name" @8:12
-          named_field "total" @14:32
-            call "sum" @21:32
-              name_ref "scores" @25:31
+      struct_projection @0:34
+        struct @8:34
+          named_field "name" @9:13
+            name_ref "name" @9:13
+          named_field "total" @15:33
+            call "sum" @22:33
+              name_ref "scores" @26:32
   type: {name: text, total: int?} @ (A,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -5513,29 +5679,29 @@
     ]
   '''
 # ---
-# name: test_optional[people.{s: any(scores)}]
+# name: test_optional[people->{s: any(scores)}]
   '''
-  query: people.{s: any(scores)}
+  query: people->{s: any(scores)}
   ast:
-    dot @0:23
+    each @0:24
       name_ref "people" @0:6
-      struct_projection @0:23
-        struct @7:23
-          named_field "s" @8:22
-            call "any" @11:22
-              name_ref "scores" @15:21
+      struct_projection @0:24
+        struct @8:24
+          named_field "s" @9:23
+            call "any" @12:23
+              name_ref "scores" @16:22
   annotation error:
     aggregate 'any' not supported for this type
   
-    1 | people.{s: any(scores)}
-      |            ^^^^^^^^^^^
+    1 | people->{s: any(scores)}
+      |             ^^^^^^^^^^^
   '''
 # ---
-# name: test_optional[people[has_value(age) and age! > 30].name]
+# name: test_optional[people[has_value(age) and age! > 30]->name]
   '''
-  query: people[has_value(age) and age! > 30].name
+  query: people[has_value(age) and age! > 30]->name
   ast:
-    dot @0:41
+    each @0:42
       bracket @0:36
         name_ref "people" @0:6
         binary_expr and @7:35
@@ -5545,7 +5711,7 @@
             assert_present @26:30
               name_ref "age" @26:29
             literal 30 @33:35
-      field_access "name" @0:41
+      field_access "name" @0:42
   type: text @ (C,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -5564,17 +5730,17 @@
     ]
   '''
 # ---
-# name: test_optional[people[has_value(age)].age!]
+# name: test_optional[people[has_value(age)]->age!]
   '''
-  query: people[has_value(age)].age!
+  query: people[has_value(age)]->age!
   ast:
-    assert_present @0:27
-      dot @0:26
+    assert_present @0:28
+      each @0:27
         bracket @0:22
           name_ref "people" @0:6
           call "has_value" @7:21
             name_ref "age" @17:20
-        field_access "age" @0:26
+        field_access "age" @0:27
   type: int @ (C,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -5590,19 +5756,20 @@
     ]
   '''
 # ---
-# name: test_optional[people[has_value(scores)].(scores!)]
+# name: test_optional[people[has_value(scores)]->[scores!]]
   '''
-  query: people[has_value(scores)].(scores!)
+  query: people[has_value(scores)]->[scores!]
   ast:
-    dot @0:35
+    each @0:36
       bracket @0:25
         name_ref "people" @0:6
         call "has_value" @7:24
           name_ref "scores" @17:23
-      value_projection @0:35
-        assert_present @27:34
-          name_ref "scores" @27:33
-  type: int @ (C, B)
+      value_projection @0:36
+        list_literal @27:36
+          assert_present @28:35
+            name_ref "scores" @28:34
+  type: int @ (F, E)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "scores" : int @ (A, B?)
@@ -5610,7 +5777,9 @@
     %3 = filter %0 by %2 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
     %4 = field_access %3 "scores" : int @ (C, B?)
     %5 = cast %4 to list(int) : int @ (C, B)
-    %6 = projection %5 over %3 depth 1 : int @ (C, B)
+    %6 = list_literal [%5] depth 1 : int @ (C, D, E)
+    %7 = projection %6 over %3 depth 1 : int @ (C, D, E)
+    %8 = flatten %7 : int @ (F, E)
   result:
     [
       [
@@ -5846,14 +6015,14 @@
     ]
   '''
 # ---
-# name: test_optional[rows!.f]
+# name: test_optional[rows!->f]
   '''
-  query: rows!.f
+  query: rows!->f
   ast:
-    dot @0:7
+    each @0:8
       assert_present @0:5
         name_ref "rows" @0:4
-      field_access "f" @0:7
+      field_access "f" @0:8
   type: int @ (A,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
@@ -5863,14 +6032,14 @@
     'struct(f: int)' is not optional, but found null
   '''
 # ---
-# name: test_optional[rows.(1)]
+# name: test_optional[rows->(1)]
   '''
-  query: rows.(1)
+  query: rows->(1)
   ast:
-    dot @0:8
+    each @0:9
       name_ref "rows" @0:4
-      value_projection @0:8
-        literal 1 @6:7
+      value_projection @0:9
+        literal 1 @7:8
   type: int? @ (A,)
   plan:
     %0 = literal 1 : int
@@ -5885,31 +6054,31 @@
     ]
   '''
 # ---
-# name: test_optional[rows.(f ?? 0)]
+# name: test_optional[rows->(f ?? 0)]
   '''
-  query: rows.(f ?? 0)
+  query: rows->(f ?? 0)
   ast:
-    dot @0:13
+    each @0:14
       name_ref "rows" @0:4
-      value_projection @0:13
-        coalesce @6:12
-          name_ref "f" @6:7
-          literal 0 @11:12
+      value_projection @0:14
+        coalesce @7:13
+          name_ref "f" @7:8
+          literal 0 @12:13
   annotation error:
     '??' needs an optional value on its left
   
-    1 | rows.(f ?? 0)
-      |       ^
+    1 | rows->(f ?? 0)
+      |        ^
   '''
 # ---
-# name: test_optional[rows.(f)]
+# name: test_optional[rows->(f)]
   '''
-  query: rows.(f)
+  query: rows->(f)
   ast:
-    dot @0:8
+    each @0:9
       name_ref "rows" @0:4
-      value_projection @0:8
-        name_ref "f" @6:7
+      value_projection @0:9
+        name_ref "f" @7:8
   type: int? @ (A,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
@@ -5924,15 +6093,15 @@
     ]
   '''
 # ---
-# name: test_optional[rows.f ?? 0]
+# name: test_optional[rows->f ?? 0]
   '''
-  query: rows.f ?? 0
+  query: rows->f ?? 0
   ast:
-    coalesce @0:11
-      dot @0:6
+    coalesce @0:12
+      each @0:7
         name_ref "rows" @0:4
-        field_access "f" @0:6
-      literal 0 @10:11
+        field_access "f" @0:7
+      literal 0 @11:12
   type: int @ (A,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
@@ -5948,13 +6117,13 @@
     ]
   '''
 # ---
-# name: test_optional[rows.f]
+# name: test_optional[rows->f]
   '''
-  query: rows.f
+  query: rows->f
   ast:
-    dot @0:6
+    each @0:7
       name_ref "rows" @0:4
-      field_access "f" @0:6
+      field_access "f" @0:7
   type: int? @ (A,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
@@ -5967,15 +6136,15 @@
     ]
   '''
 # ---
-# name: test_optional[rows.{*}]
+# name: test_optional[rows->{*}]
   '''
-  query: rows.{*}
+  query: rows->{*}
   ast:
-    dot @0:8
+    each @0:9
       name_ref "rows" @0:4
-      struct_projection @0:8
-        struct @5:8
-          star @6:7
+      struct_projection @0:9
+        struct @6:9
+          star @7:8
   type: {f: int}? @ (A,)
   plan:
     %0 = scan 'rows' : {f: int}? @ (A,)
@@ -5995,25 +6164,25 @@
     ]
   '''
 # ---
-# name: test_optional[rows.{a: 1 // 0, b: 2}.{b}]
+# name: test_optional[rows->{a: 1 // 0, b: 2}->{b}]
   '''
-  query: rows.{a: 1 // 0, b: 2}.{b}
+  query: rows->{a: 1 // 0, b: 2}->{b}
   ast:
-    dot @0:26
-      name_ref "rows" @0:4
-      dot @0:26
-        struct_projection @0:22
-          struct @5:22
-            named_field "a" @6:15
-              binary_expr // @9:15
-                literal 1 @9:10
-                literal 0 @14:15
-            named_field "b" @17:21
-              literal 2 @20:21
-        struct_projection @0:26
-          struct @23:26
-            named_field "b" @24:25
-              name_ref "b" @24:25
+    each @0:28
+      each @0:23
+        name_ref "rows" @0:4
+        struct_projection @0:23
+          struct @6:23
+            named_field "a" @7:16
+              binary_expr // @10:16
+                literal 1 @10:11
+                literal 0 @15:16
+            named_field "b" @18:22
+              literal 2 @21:22
+      struct_projection @0:28
+        struct @25:28
+          named_field "b" @26:27
+            name_ref "b" @26:27
   type: {b: int}? @ (A,)
   plan:
     %0 = literal 1 : int
@@ -6042,16 +6211,16 @@
     ]
   '''
 # ---
-# name: test_optional[rows.{a: mark}]
+# name: test_optional[rows->{a: mark}]
   '''
-  query: rows.{a: mark}
+  query: rows->{a: mark}
   ast:
-    dot @0:14
+    each @0:15
       name_ref "rows" @0:4
-      struct_projection @0:14
-        struct @5:14
-          named_field "a" @6:13
-            name_ref "mark" @9:13
+      struct_projection @0:15
+        struct @6:15
+          named_field "a" @7:14
+            name_ref "mark" @10:14
   type: {a: int?}? @ (A,)
   plan:
     %0 = scan 'mark' : int?
@@ -6347,18 +6516,54 @@
     single needs exactly one element, got 3 elements
   '''
 # ---
-# name: test_optional[single(people[name = "Ada"].address)]
+# name: test_optional[single(people[name = "Ada"]->[scores])!]
   '''
-  query: single(people[name = "Ada"].address)
+  query: single(people[name = "Ada"]->[scores])!
   ast:
-    call "single" @0:36
-      dot @7:35
+    assert_present @0:39
+      call "single" @0:38
+        each @7:37
+          bracket @7:27
+            name_ref "people" @7:13
+            binary_expr = @14:26
+              name_ref "name" @14:18
+              literal 'Ada' @21:26
+          value_projection @7:37
+            list_literal @29:37
+              name_ref "scores" @30:36
+  type: int @ (G,)
+  plan:
+    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
+    %1 = field_access %0 "name" : text @ (A,)
+    %2 = literal 'Ada' : text
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : text @ (A,)
+    %4 = function = (%1, %3) : bool @ (A,)
+    %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
+    %6 = field_access %5 "scores" : int @ (C, B?)
+    %7 = list_literal [%6] depth 1 : int @ (C, D, E?)
+    %8 = projection %7 over %5 depth 1 : int @ (C, D, E?)
+    %9 = flatten %8 : int @ (F, E?)
+    %10 = aggregate single %9 : int @ (G?,)
+    %11 = cast %10 to list(int) : int @ (G,)
+  result:
+    [
+      3,
+      4
+    ]
+  '''
+# ---
+# name: test_optional[single(people[name = "Ada"]->address)]
+  '''
+  query: single(people[name = "Ada"]->address)
+  ast:
+    call "single" @0:37
+      each @7:36
         bracket @7:27
           name_ref "people" @7:13
           binary_expr = @14:26
             name_ref "name" @14:18
             literal 'Ada' @21:26
-        field_access "address" @7:35
+        field_access "address" @7:36
   type: {city: text}?
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
@@ -6373,37 +6578,6 @@
     {
       "city": "London"
     }
-  '''
-# ---
-# name: test_optional[single(people[name = "Ada"].scores)!]
-  '''
-  query: single(people[name = "Ada"].scores)!
-  ast:
-    assert_present @0:36
-      call "single" @0:35
-        dot @7:34
-          bracket @7:27
-            name_ref "people" @7:13
-            binary_expr = @14:26
-              name_ref "name" @14:18
-              literal 'Ada' @21:26
-          field_access "scores" @7:34
-  type: int @ (D,)
-  plan:
-    %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
-    %1 = field_access %0 "name" : text @ (A,)
-    %2 = literal 'Ada' : text
-    %3 = lift %2 to %0 zip_depth 0 depth 1 : text @ (A,)
-    %4 = function = (%1, %3) : bool @ (A,)
-    %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
-    %6 = field_access %5 "scores" : int @ (C, B?)
-    %7 = aggregate single %6 : int @ (D?,)
-    %8 = cast %7 to list(int) : int @ (D,)
-  result:
-    [
-      3,
-      4
-    ]
   '''
 # ---
 # name: test_optional[single(people[name = "Bo"]).scores]
@@ -6432,19 +6606,21 @@
     null
   '''
 # ---
-# name: test_optional[single(people[name = "Bo"].scores)]
+# name: test_optional[single(people[name = "Bo"]->[scores])]
   '''
-  query: single(people[name = "Bo"].scores)
+  query: single(people[name = "Bo"]->[scores])
   ast:
-    call "single" @0:34
-      dot @7:33
+    call "single" @0:37
+      each @7:36
         bracket @7:26
           name_ref "people" @7:13
           binary_expr = @14:25
             name_ref "name" @14:18
             literal 'Bo' @21:25
-        field_access "scores" @7:33
-  type: int @ (D?,)
+        value_projection @7:36
+          list_literal @28:36
+            name_ref "scores" @29:35
+  type: int @ (G?,)
   plan:
     %0 = scan 'people' : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (A,)
     %1 = field_access %0 "name" : text @ (A,)
@@ -6453,7 +6629,10 @@
     %4 = function = (%1, %3) : bool @ (A,)
     %5 = filter %0 by %4 : {name: text, age: int?, address: {city: text}?, scores: int @ (B?,)} @ (C,)
     %6 = field_access %5 "scores" : int @ (C, B?)
-    %7 = aggregate single %6 : int @ (D?,)
+    %7 = list_literal [%6] depth 1 : int @ (C, D, E?)
+    %8 = projection %7 over %5 depth 1 : int @ (C, D, E?)
+    %9 = flatten %8 : int @ (F, E?)
+    %10 = aggregate single %9 : int @ (G?,)
   result:
     null
   '''
@@ -6614,34 +6793,34 @@
       | ^^^^^^^^^^^^^
   '''
 # ---
-# name: test_optional[sum(people.age)]
+# name: test_optional[sum(people->age)]
   '''
-  query: sum(people.age)
+  query: sum(people->age)
   ast:
-    call "sum" @0:15
-      dot @4:14
+    call "sum" @0:16
+      each @4:15
         name_ref "people" @4:10
-        field_access "age" @4:14
+        field_access "age" @4:15
   annotation error:
     aggregate 'sum' takes a list of elements that are not optional
   
-    1 | sum(people.age)
-      | ^^^^^^^^^^^^^^^
+    1 | sum(people->age)
+      | ^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_optional[sum(xs.(1 // (it - 2)))]
+# name: test_optional[sum(xs->(1 // (it - 2)))]
   '''
-  query: sum(xs.(1 // (it - 2)))
+  query: sum(xs->(1 // (it - 2)))
   ast:
-    call "sum" @0:23
-      dot @4:22
+    call "sum" @0:24
+      each @4:23
         name_ref "xs" @4:6
-        value_projection @4:22
-          binary_expr // @8:21
-            literal 1 @8:9
-            binary_expr - @14:20
-              name_ref "it" @14:16
-              literal 2 @19:20
+        value_projection @4:23
+          binary_expr // @9:22
+            literal 1 @9:10
+            binary_expr - @15:21
+              name_ref "it" @15:17
+              literal 2 @20:21
   type: int
   plan:
     %0 = literal 1 : int
@@ -6657,22 +6836,22 @@
     division by zero
   '''
 # ---
-# name: test_optional[sum(xs.(max(xs[it > 5]) ?? 0))]
+# name: test_optional[sum(xs->(max(xs[it > 5]) ?? 0))]
   '''
-  query: sum(xs.(max(xs[it > 5]) ?? 0))
+  query: sum(xs->(max(xs[it > 5]) ?? 0))
   ast:
-    call "sum" @0:30
-      dot @4:29
+    call "sum" @0:31
+      each @4:30
         name_ref "xs" @4:6
-        value_projection @4:29
-          coalesce @8:28
-            call "max" @8:23
-              bracket @12:22
-                name_ref "xs" @12:14
-                binary_expr > @15:21
-                  name_ref "it" @15:17
-                  literal 5 @20:21
-            literal 0 @27:28
+        value_projection @4:30
+          coalesce @9:29
+            call "max" @9:24
+              bracket @13:23
+                name_ref "xs" @13:15
+                binary_expr > @16:22
+                  name_ref "it" @16:18
+                  literal 5 @21:22
+            literal 0 @28:29
   type: int
   plan:
     %0 = scan 'xs' : int @ (A,)
@@ -6692,25 +6871,25 @@
     0
   '''
 # ---
-# name: test_optional[sum(xs.(max(xs[it > 5])))]
+# name: test_optional[sum(xs->(max(xs[it > 5])))]
   '''
-  query: sum(xs.(max(xs[it > 5])))
+  query: sum(xs->(max(xs[it > 5])))
   ast:
-    call "sum" @0:25
-      dot @4:24
+    call "sum" @0:26
+      each @4:25
         name_ref "xs" @4:6
-        value_projection @4:24
-          call "max" @8:23
-            bracket @12:22
-              name_ref "xs" @12:14
-              binary_expr > @15:21
-                name_ref "it" @15:17
-                literal 5 @20:21
+        value_projection @4:25
+          call "max" @9:24
+            bracket @13:23
+              name_ref "xs" @13:15
+              binary_expr > @16:22
+                name_ref "it" @16:18
+                literal 5 @21:22
   annotation error:
     aggregate 'sum' takes a list of elements that are not optional
   
-    1 | sum(xs.(max(xs[it > 5])))
-      | ^^^^^^^^^^^^^^^^^^^^^^^^^
+    1 | sum(xs->(max(xs[it > 5])))
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_optional[sum(ys)]
@@ -6741,39 +6920,45 @@
     3
   '''
 # ---
-# name: test_optional[transcripts!.marks ?? 0]
+# name: test_optional[transcripts!->[marks] ?? 0]
   '''
-  query: transcripts!.marks ?? 0
+  query: transcripts!->[marks] ?? 0
   ast:
-    coalesce @0:23
-      dot @0:18
+    coalesce @0:26
+      each @0:21
         assert_present @0:12
           name_ref "transcripts" @0:11
-        field_access "marks" @0:18
-      literal 0 @22:23
-  type: int @ (A, B)
+        value_projection @0:21
+          list_literal @14:21
+            name_ref "marks" @15:20
+      literal 0 @25:26
+  type: int @ (E, D)
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
     %1 = cast %0 to struct(marks: list(int?)) : {marks: int? @ (B,)} @ (A,)
     %2 = field_access %1 "marks" : int? @ (A, B)
-    %3 = literal 0 : int
-    %4 = lift %3 to %2 zip_depth 0 depth 2 : int @ (A, B)
-    %5 = coalesce %2 %4 : int @ (A, B)
+    %3 = list_literal [%2] depth 1 : int? @ (A, C, D)
+    %4 = projection %3 over %1 depth 1 : int? @ (A, C, D)
+    %5 = flatten %4 : int? @ (E, D)
+    %6 = literal 0 : int
+    %7 = lift %6 to %5 zip_depth 0 depth 2 : int @ (E, D)
+    %8 = coalesce %5 %7 : int @ (E, D)
   execution error:
     'struct(marks: list(int?))' is not optional, but found null
   '''
 # ---
-# name: test_optional[transcripts.(marks ?? 0)]
+# name: test_optional[transcripts->[marks ?? 0]]
   '''
-  query: transcripts.(marks ?? 0)
+  query: transcripts->[marks ?? 0]
   ast:
-    dot @0:24
+    each @0:25
       name_ref "transcripts" @0:11
-      value_projection @0:24
-        coalesce @13:23
-          name_ref "marks" @13:18
-          literal 0 @22:23
-  type: int @ (A, B?)
+      value_projection @0:25
+        list_literal @13:25
+          coalesce @14:24
+            name_ref "marks" @14:19
+            literal 0 @23:24
+  type: int @ (E, D)
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
     %1 = cast %0 to struct(marks: list(int?)) : {marks: int? @ (B,)} @ (A,)
@@ -6782,10 +6967,11 @@
     %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
     %5 = lift %4 to %2 zip_depth 1 depth 2 : int @ (A, B)
     %6 = coalesce %2 %5 : int @ (A, B)
-    %7 = projection %6 over %0 depth 1 : int @ (A, B?)
+    %7 = list_literal [%6] depth 1 : int @ (A, C, D)
+    %8 = projection %7 over %0 depth 1 : int @ (A, C?, D)
+    %9 = flatten %8 : int @ (E, D)
   result:
     [
-      null,
       [],
       [
         0,
@@ -6794,18 +6980,19 @@
     ]
   '''
 # ---
-# name: test_optional[transcripts.(marks ?? count(marks))]
+# name: test_optional[transcripts->[marks ?? count(marks)]]
   '''
-  query: transcripts.(marks ?? count(marks))
+  query: transcripts->[marks ?? count(marks)]
   ast:
-    dot @0:35
+    each @0:36
       name_ref "transcripts" @0:11
-      value_projection @0:35
-        coalesce @13:34
-          name_ref "marks" @13:18
-          call "count" @22:34
-            name_ref "marks" @28:33
-  type: int @ (A, B?)
+      value_projection @0:36
+        list_literal @13:36
+          coalesce @14:35
+            name_ref "marks" @14:19
+            call "count" @23:35
+              name_ref "marks" @29:34
+  type: int @ (E, D)
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
     %1 = cast %0 to struct(marks: list(int?)) : {marks: int? @ (B,)} @ (A,)
@@ -6813,10 +7000,11 @@
     %3 = aggregate count %2 : int @ (A,)
     %4 = lift %3 to %2 zip_depth 1 depth 2 : int @ (A, B)
     %5 = coalesce %2 %4 : int @ (A, B)
-    %6 = projection %5 over %0 depth 1 : int @ (A, B?)
+    %6 = list_literal [%5] depth 1 : int @ (A, C, D)
+    %7 = projection %6 over %0 depth 1 : int @ (A, C?, D)
+    %8 = flatten %7 : int @ (E, D)
   result:
     [
-      null,
       [],
       [
         2,
@@ -6825,72 +7013,57 @@
     ]
   '''
 # ---
-# name: test_optional[transcripts.marks ?? 0]
+# name: test_optional[transcripts->[marks] ?? 0]
   '''
-  query: transcripts.marks ?? 0
+  query: transcripts->[marks] ?? 0
   ast:
-    coalesce @0:22
-      dot @0:17
+    coalesce @0:25
+      each @0:20
         name_ref "transcripts" @0:11
-        field_access "marks" @0:17
-      literal 0 @21:22
-  annotation error:
-    '??' fallback must have the type of the optional value on its left
-  
-    1 | transcripts.marks ?? 0
-      |                      ^
-  '''
-# ---
-# name: test_optional[transcripts.marks!!]
-  '''
-  query: transcripts.marks!!
-  ast:
-    assert_present @0:19
-      assert_present @0:18
-        dot @0:17
-          name_ref "transcripts" @0:11
-          field_access "marks" @0:17
-  type: int @ (A, B)
+        value_projection @0:20
+          list_literal @13:20
+            name_ref "marks" @14:19
+      literal 0 @24:25
+  type: int @ (E, D)
   plan:
     %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
-    %1 = field_access %0 "marks" : int? @ (A, B?)
-    %2 = cast %1 to list(int?) : int? @ (A, B)
-    %3 = cast %2 to int : int @ (A, B)
-  execution error:
-    'list(int?)' is not optional, but found null
-  '''
-# ---
-# name: test_optional[transcripts.marks!]
-  '''
-  query: transcripts.marks!
-  ast:
-    assert_present @0:18
-      dot @0:17
-        name_ref "transcripts" @0:11
-        field_access "marks" @0:17
-  type: int? @ (A, B)
-  plan:
-    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
-    %1 = field_access %0 "marks" : int? @ (A, B?)
-    %2 = cast %1 to list(int?) : int? @ (A, B)
-  execution error:
-    'list(int?)' is not optional, but found null
-  '''
-# ---
-# name: test_optional[transcripts.marks]
-  '''
-  query: transcripts.marks
-  ast:
-    dot @0:17
-      name_ref "transcripts" @0:11
-      field_access "marks" @0:17
-  type: int? @ (A, B?)
-  plan:
-    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
-    %1 = field_access %0 "marks" : int? @ (A, B?)
+    %1 = cast %0 to struct(marks: list(int?)) : {marks: int? @ (B,)} @ (A,)
+    %2 = field_access %1 "marks" : int? @ (A, B)
+    %3 = list_literal [%2] depth 1 : int? @ (A, C, D)
+    %4 = projection %3 over %0 depth 1 : int? @ (A, C?, D)
+    %5 = flatten %4 : int? @ (E, D)
+    %6 = literal 0 : int
+    %7 = lift %6 to %5 zip_depth 0 depth 2 : int @ (E, D)
+    %8 = coalesce %5 %7 : int @ (E, D)
   result:
     [
-      null,
+      [],
+      [
+        0,
+        8
+      ]
+    ]
+  '''
+# ---
+# name: test_optional[transcripts->[marks]]
+  '''
+  query: transcripts->[marks]
+  ast:
+    each @0:20
+      name_ref "transcripts" @0:11
+      value_projection @0:20
+        list_literal @13:20
+          name_ref "marks" @14:19
+  type: int? @ (E, D)
+  plan:
+    %0 = scan 'transcripts' : {marks: int? @ (B,)}? @ (A,)
+    %1 = cast %0 to struct(marks: list(int?)) : {marks: int? @ (B,)} @ (A,)
+    %2 = field_access %1 "marks" : int? @ (A, B)
+    %3 = list_literal [%2] depth 1 : int? @ (A, C, D)
+    %4 = projection %3 over %0 depth 1 : int? @ (A, C?, D)
+    %5 = flatten %4 : int? @ (E, D)
+  result:
+    [
       [],
       [
         null,
@@ -6983,22 +7156,22 @@
     true
   '''
 # ---
-# name: test_optional[true or xs.(1 // (it - 2) > 0)]
+# name: test_optional[true or xs->(1 // (it - 2) > 0)]
   '''
-  query: true or xs.(1 // (it - 2) > 0)
+  query: true or xs->(1 // (it - 2) > 0)
   ast:
-    binary_expr or @0:30
+    binary_expr or @0:31
       literal True @0:4
-      dot @8:30
+      each @8:31
         name_ref "xs" @8:10
-        value_projection @8:30
-          binary_expr > @12:29
-            binary_expr // @12:25
-              literal 1 @12:13
-              binary_expr - @18:24
-                name_ref "it" @18:20
-                literal 2 @23:24
-            literal 0 @28:29
+        value_projection @8:31
+          binary_expr > @13:30
+            binary_expr // @13:26
+              literal 1 @13:14
+              binary_expr - @19:25
+                name_ref "it" @19:21
+                literal 2 @24:25
+            literal 0 @29:30
   type: bool @ (A,)
   plan:
     %0 = literal True : bool
@@ -7031,7 +7204,7 @@
       name_ref "xs" @0:2
       name_ref "marks" @5:10
   annotation error:
-    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items.(count * price)
+    function '+' cannot be applied between two lists; write it inside a value projection, e.g. items->(count * price)
   
     1 | xs + marks
       | ^^^^^^^^^^
@@ -7064,21 +7237,21 @@
       | ^^
   '''
 # ---
-# name: test_optional[xs.(1 // (it - 2)).(5)]
+# name: test_optional[xs->(1 // (it - 2))->(5)]
   '''
-  query: xs.(1 // (it - 2)).(5)
+  query: xs->(1 // (it - 2))->(5)
   ast:
-    dot @0:22
-      name_ref "xs" @0:2
-      dot @0:22
-        value_projection @0:18
-          binary_expr // @4:17
-            literal 1 @4:5
-            binary_expr - @10:16
-              name_ref "it" @10:12
-              literal 2 @15:16
-        value_projection @0:22
-          literal 5 @20:21
+    each @0:24
+      each @0:19
+        name_ref "xs" @0:2
+        value_projection @0:19
+          binary_expr // @5:18
+            literal 1 @5:6
+            binary_expr - @11:17
+              name_ref "it" @11:13
+              literal 2 @16:17
+      value_projection @0:24
+        literal 5 @22:23
   type: int @ (A,)
   plan:
     %0 = literal 5 : int
@@ -7100,15 +7273,15 @@
     ]
   '''
 # ---
-# name: test_optional[xs.(count(marks))]
+# name: test_optional[xs->(count(marks))]
   '''
-  query: xs.(count(marks))
+  query: xs->(count(marks))
   ast:
-    dot @0:17
+    each @0:18
       name_ref "xs" @0:2
-      value_projection @0:17
-        call "count" @4:16
-          name_ref "marks" @10:15
+      value_projection @0:18
+        call "count" @5:17
+          name_ref "marks" @11:16
   type: int @ (B,)
   plan:
     %0 = scan 'marks' : int? @ (A,)
@@ -7124,15 +7297,15 @@
     ]
   '''
 # ---
-# name: test_optional[xs.(five!)]
+# name: test_optional[xs->(five!)]
   '''
-  query: xs.(five!)
+  query: xs->(five!)
   ast:
-    dot @0:10
+    each @0:11
       name_ref "xs" @0:2
-      value_projection @0:10
-        assert_present @4:9
-          name_ref "five" @4:8
+      value_projection @0:11
+        assert_present @5:10
+          name_ref "five" @5:9
   type: int @ (A,)
   plan:
     %0 = scan 'five' : int?
@@ -7148,84 +7321,15 @@
     ]
   '''
 # ---
-# name: test_optional[xs.(flatten(grid))]
+# name: test_optional[xs->(has_value(ys))]
   '''
-  query: xs.(flatten(grid))
+  query: xs->(has_value(ys))
   ast:
-    dot @0:18
+    each @0:19
       name_ref "xs" @0:2
-      value_projection @0:18
-        call "flatten" @4:17
-          name_ref "grid" @12:16
-  type: int @ (C, D?)
-  plan:
-    %0 = scan 'grid' : int @ (A?, B)
-    %1 = scan 'xs' : int @ (C,)
-    %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (C, A?, B)
-    %3 = flatten %2 : int @ (C, D?)
-    %4 = projection %3 over %1 depth 1 : int @ (C, D?)
-  result:
-    [
-      [
-        1,
-        2,
-        3
-      ],
-      [
-        1,
-        2,
-        3
-      ],
-      [
-        1,
-        2,
-        3
-      ]
-    ]
-  '''
-# ---
-# name: test_optional[xs.(flatten(nested))]
-  '''
-  query: xs.(flatten(nested))
-  ast:
-    dot @0:20
-      name_ref "xs" @0:2
-      value_projection @0:20
-        call "flatten" @4:19
-          name_ref "nested" @12:18
-  type: int @ (C, D)
-  plan:
-    %0 = scan 'nested' : int @ (A, B?)
-    %1 = scan 'xs' : int @ (C,)
-    %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (C, A, B?)
-    %3 = flatten %2 : int @ (C, D)
-    %4 = projection %3 over %1 depth 1 : int @ (C, D)
-  result:
-    [
-      [
-        1,
-        2
-      ],
-      [
-        1,
-        2
-      ],
-      [
-        1,
-        2
-      ]
-    ]
-  '''
-# ---
-# name: test_optional[xs.(has_value(ys))]
-  '''
-  query: xs.(has_value(ys))
-  ast:
-    dot @0:18
-      name_ref "xs" @0:2
-      value_projection @0:18
-        call "has_value" @4:17
-          name_ref "ys" @14:16
+      value_projection @0:19
+        call "has_value" @5:18
+          name_ref "ys" @15:17
   type: bool @ (B,)
   plan:
     %0 = scan 'ys' : int @ (A?,)
@@ -7241,24 +7345,24 @@
     ]
   '''
 # ---
-# name: test_optional[xs.(it != 2 and 10 // (it - 2) > 0)]
+# name: test_optional[xs->(it != 2 and 10 // (it - 2) > 0)]
   '''
-  query: xs.(it != 2 and 10 // (it - 2) > 0)
+  query: xs->(it != 2 and 10 // (it - 2) > 0)
   ast:
-    dot @0:35
+    each @0:36
       name_ref "xs" @0:2
-      value_projection @0:35
-        binary_expr and @4:34
-          binary_expr != @4:11
-            name_ref "it" @4:6
-            literal 2 @10:11
-          binary_expr > @16:34
-            binary_expr // @16:30
-              literal 10 @16:18
-              binary_expr - @23:29
-                name_ref "it" @23:25
-                literal 2 @28:29
-            literal 0 @33:34
+      value_projection @0:36
+        binary_expr and @5:35
+          binary_expr != @5:12
+            name_ref "it" @5:7
+            literal 2 @11:12
+          binary_expr > @17:35
+            binary_expr // @17:31
+              literal 10 @17:19
+              binary_expr - @24:30
+                name_ref "it" @24:26
+                literal 2 @29:30
+            literal 0 @34:35
   type: bool @ (A,)
   plan:
     %0 = scan 'xs' : int @ (A,)
@@ -7284,19 +7388,19 @@
     ]
   '''
 # ---
-# name: test_optional[xs.(it + max(xs[false]))]
+# name: test_optional[xs->(it + max(xs[false]))]
   '''
-  query: xs.(it + max(xs[false]))
+  query: xs->(it + max(xs[false]))
   ast:
-    dot @0:24
+    each @0:25
       name_ref "xs" @0:2
-      value_projection @0:24
-        binary_expr + @4:23
-          name_ref "it" @4:6
-          call "max" @9:23
-            bracket @13:22
-              name_ref "xs" @13:15
-              literal False @16:21
+      value_projection @0:25
+        binary_expr + @5:24
+          name_ref "it" @5:7
+          call "max" @10:24
+            bracket @14:23
+              name_ref "xs" @14:16
+              literal False @17:22
   type: int? @ (A,)
   plan:
     %0 = scan 'xs' : int @ (A,)
@@ -7316,24 +7420,24 @@
     ]
   '''
 # ---
-# name: test_optional[xs.(it = 2 or 10 // (it - 2) > 0)]
+# name: test_optional[xs->(it = 2 or 10 // (it - 2) > 0)]
   '''
-  query: xs.(it = 2 or 10 // (it - 2) > 0)
+  query: xs->(it = 2 or 10 // (it - 2) > 0)
   ast:
-    dot @0:33
+    each @0:34
       name_ref "xs" @0:2
-      value_projection @0:33
-        binary_expr or @4:32
-          binary_expr = @4:10
-            name_ref "it" @4:6
-            literal 2 @9:10
-          binary_expr > @14:32
-            binary_expr // @14:28
-              literal 10 @14:16
-              binary_expr - @21:27
-                name_ref "it" @21:23
-                literal 2 @26:27
-            literal 0 @31:32
+      value_projection @0:34
+        binary_expr or @5:33
+          binary_expr = @5:11
+            name_ref "it" @5:7
+            literal 2 @10:11
+          binary_expr > @15:33
+            binary_expr // @15:29
+              literal 10 @15:17
+              binary_expr - @22:28
+                name_ref "it" @22:24
+                literal 2 @27:28
+            literal 0 @32:33
   type: bool @ (A,)
   plan:
     %0 = scan 'xs' : int @ (A,)
@@ -7359,24 +7463,24 @@
     ]
   '''
 # ---
-# name: test_optional[xs.(it > 1 and (it | it > 2))]
+# name: test_optional[xs->(it > 1 and (it | it > 2))]
   '''
-  query: xs.(it > 1 and (it | it > 2))
+  query: xs->(it > 1 and (it | it > 2))
   ast:
-    dot @0:29
+    each @0:30
       name_ref "xs" @0:2
-      value_projection @0:29
-        binary_expr and @4:28
-          binary_expr > @4:10
-            name_ref "it" @4:6
-            literal 1 @9:10
-          pipe @16:27
+      value_projection @0:30
+        binary_expr and @5:29
+          binary_expr > @5:11
+            name_ref "it" @5:7
+            literal 1 @10:11
+          pipe @17:28
             input:
-              name_ref "it" @16:18
+              name_ref "it" @17:19
             body:
-              binary_expr > @21:27
-                name_ref "it" @21:23
-                literal 2 @26:27
+              binary_expr > @22:28
+                name_ref "it" @22:24
+                literal 2 @27:28
   type: bool @ (A,)
   plan:
     %0 = scan 'xs' : int @ (A,)
@@ -7396,22 +7500,22 @@
     ]
   '''
 # ---
-# name: test_optional[xs.(it > 5) and 1 // 0 = 1]
+# name: test_optional[xs->(it > 5) and 1 // 0 = 1]
   '''
-  query: xs.(it > 5) and 1 // 0 = 1
+  query: xs->(it > 5) and 1 // 0 = 1
   ast:
-    binary_expr and @0:26
-      dot @0:11
+    binary_expr and @0:27
+      each @0:12
         name_ref "xs" @0:2
-        value_projection @0:11
-          binary_expr > @4:10
-            name_ref "it" @4:6
-            literal 5 @9:10
-      binary_expr = @16:26
-        binary_expr // @16:22
-          literal 1 @16:17
-          literal 0 @21:22
-        literal 1 @25:26
+        value_projection @0:12
+          binary_expr > @5:11
+            name_ref "it" @5:7
+            literal 5 @10:11
+      binary_expr = @17:27
+        binary_expr // @17:23
+          literal 1 @17:18
+          literal 0 @22:23
+        literal 1 @26:27
   type: bool @ (A,)
   plan:
     %0 = scan 'xs' : int @ (A,)
@@ -7434,23 +7538,23 @@
     ]
   '''
 # ---
-# name: test_optional[xs.(it > max(xs[it > 5]) ?? 0)]
+# name: test_optional[xs->(it > max(xs[it > 5]) ?? 0)]
   '''
-  query: xs.(it > max(xs[it > 5]) ?? 0)
+  query: xs->(it > max(xs[it > 5]) ?? 0)
   ast:
-    dot @0:30
+    each @0:31
       name_ref "xs" @0:2
-      value_projection @0:30
-        binary_expr > @4:29
-          name_ref "it" @4:6
-          coalesce @9:29
-            call "max" @9:24
-              bracket @13:23
-                name_ref "xs" @13:15
-                binary_expr > @16:22
-                  name_ref "it" @16:18
-                  literal 5 @21:22
-            literal 0 @28:29
+      value_projection @0:31
+        binary_expr > @5:30
+          name_ref "it" @5:7
+          coalesce @10:30
+            call "max" @10:25
+              bracket @14:24
+                name_ref "xs" @14:16
+                binary_expr > @17:23
+                  name_ref "it" @17:19
+                  literal 5 @22:23
+            literal 0 @29:30
   type: bool @ (A,)
   plan:
     %0 = scan 'xs' : int @ (A,)
@@ -7474,16 +7578,16 @@
     ]
   '''
 # ---
-# name: test_optional[xs.(mark ?? it)]
+# name: test_optional[xs->(mark ?? it)]
   '''
-  query: xs.(mark ?? it)
+  query: xs->(mark ?? it)
   ast:
-    dot @0:15
+    each @0:16
       name_ref "xs" @0:2
-      value_projection @0:15
-        coalesce @4:14
-          name_ref "mark" @4:8
-          name_ref "it" @12:14
+      value_projection @0:16
+        coalesce @5:15
+          name_ref "mark" @5:9
+          name_ref "it" @13:15
   type: int @ (A,)
   plan:
     %0 = scan 'mark' : int?
@@ -7499,14 +7603,14 @@
     ]
   '''
 # ---
-# name: test_optional[xs.(mark)]
+# name: test_optional[xs->(mark)]
   '''
-  query: xs.(mark)
+  query: xs->(mark)
   ast:
-    dot @0:9
+    each @0:10
       name_ref "xs" @0:2
-      value_projection @0:9
-        name_ref "mark" @4:8
+      value_projection @0:10
+        name_ref "mark" @5:9
   type: int? @ (A,)
   plan:
     %0 = scan 'mark' : int?
@@ -7521,24 +7625,102 @@
     ]
   '''
 # ---
-# name: test_optional[xs.(marks ?? it)]
+# name: test_optional[xs->[flatten(grid)]]
   '''
-  query: xs.(marks ?? it)
+  query: xs->[flatten(grid)]
   ast:
-    dot @0:16
+    each @0:19
       name_ref "xs" @0:2
-      value_projection @0:16
-        coalesce @4:15
-          name_ref "marks" @4:9
-          name_ref "it" @13:15
-  type: int @ (B, A)
+      value_projection @0:19
+        list_literal @4:19
+          call "flatten" @5:18
+            name_ref "grid" @13:17
+  type: int @ (G, F?)
+  plan:
+    %0 = scan 'grid' : int @ (A?, B)
+    %1 = scan 'xs' : int @ (C,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (C, A?, B)
+    %3 = flatten %2 : int @ (C, D?)
+    %4 = list_literal [%3] depth 1 : int @ (C, E, F?)
+    %5 = projection %4 over %1 depth 1 : int @ (C, E, F?)
+    %6 = flatten %5 : int @ (G, F?)
+  result:
+    [
+      [
+        1,
+        2,
+        3
+      ],
+      [
+        1,
+        2,
+        3
+      ],
+      [
+        1,
+        2,
+        3
+      ]
+    ]
+  '''
+# ---
+# name: test_optional[xs->[flatten(nested)]]
+  '''
+  query: xs->[flatten(nested)]
+  ast:
+    each @0:21
+      name_ref "xs" @0:2
+      value_projection @0:21
+        list_literal @4:21
+          call "flatten" @5:20
+            name_ref "nested" @13:19
+  type: int @ (G, F)
+  plan:
+    %0 = scan 'nested' : int @ (A, B?)
+    %1 = scan 'xs' : int @ (C,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (C, A, B?)
+    %3 = flatten %2 : int @ (C, D)
+    %4 = list_literal [%3] depth 1 : int @ (C, E, F)
+    %5 = projection %4 over %1 depth 1 : int @ (C, E, F)
+    %6 = flatten %5 : int @ (G, F)
+  result:
+    [
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        2
+      ]
+    ]
+  '''
+# ---
+# name: test_optional[xs->[marks ?? it]]
+  '''
+  query: xs->[marks ?? it]
+  ast:
+    each @0:17
+      name_ref "xs" @0:2
+      value_projection @0:17
+        list_literal @4:17
+          coalesce @5:16
+            name_ref "marks" @5:10
+            name_ref "it" @14:16
+  type: int @ (E, D)
   plan:
     %0 = scan 'marks' : int? @ (A,)
     %1 = scan 'xs' : int @ (B,)
     %2 = lift %0 to %1 zip_depth 0 depth 1 : int? @ (B, A)
     %3 = lift %1 to %2 zip_depth 1 depth 2 : int @ (B, A)
     %4 = coalesce %2 %3 : int @ (B, A)
-    %5 = projection %4 over %1 depth 1 : int @ (B, A)
+    %5 = list_literal [%4] depth 1 : int @ (B, C, D)
+    %6 = projection %5 over %1 depth 1 : int @ (B, C, D)
+    %7 = flatten %6 : int @ (E, D)
   result:
     [
       [
@@ -7559,20 +7741,23 @@
     ]
   '''
 # ---
-# name: test_optional[xs.(zs)]
+# name: test_optional[xs->[zs]]
   '''
-  query: xs.(zs)
+  query: xs->[zs]
   ast:
-    dot @0:7
+    each @0:8
       name_ref "xs" @0:2
-      value_projection @0:7
-        name_ref "zs" @4:6
-  type: int @ (B, A?)
+      value_projection @0:8
+        list_literal @4:8
+          name_ref "zs" @5:7
+  type: int @ (E, D?)
   plan:
     %0 = scan 'zs' : int @ (A?,)
     %1 = scan 'xs' : int @ (B,)
     %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (B, A?)
-    %3 = projection %2 over %1 depth 1 : int @ (B, A?)
+    %3 = list_literal [%2] depth 1 : int @ (B, C, D?)
+    %4 = projection %3 over %1 depth 1 : int @ (B, C, D?)
+    %5 = flatten %4 : int @ (E, D?)
   result:
     [
       [
@@ -7590,23 +7775,23 @@
     ]
   '''
 # ---
-# name: test_optional[xs.{a: 1 // 0}.{b: 1}]
+# name: test_optional[xs->{a: 1 // 0}->{b: 1}]
   '''
-  query: xs.{a: 1 // 0}.{b: 1}
+  query: xs->{a: 1 // 0}->{b: 1}
   ast:
-    dot @0:21
-      name_ref "xs" @0:2
-      dot @0:21
-        struct_projection @0:14
-          struct @3:14
-            named_field "a" @4:13
-              binary_expr // @7:13
-                literal 1 @7:8
-                literal 0 @12:13
-        struct_projection @0:21
-          struct @15:21
-            named_field "b" @16:20
-              literal 1 @19:20
+    each @0:23
+      each @0:15
+        name_ref "xs" @0:2
+        struct_projection @0:15
+          struct @4:15
+            named_field "a" @5:14
+              binary_expr // @8:14
+                literal 1 @8:9
+                literal 0 @13:14
+      struct_projection @0:23
+        struct @17:23
+          named_field "b" @18:22
+            literal 1 @21:22
   type: {b: int} @ (A,)
   plan:
     %0 = literal 1 : int
@@ -7635,28 +7820,28 @@
     ]
   '''
 # ---
-# name: test_optional[xs.{a: it != 2, b: a and 10 // (it - 2) > 0}]
+# name: test_optional[xs->{a: it != 2, b: a and 10 // (it - 2) > 0}]
   '''
-  query: xs.{a: it != 2, b: a and 10 // (it - 2) > 0}
+  query: xs->{a: it != 2, b: a and 10 // (it - 2) > 0}
   ast:
-    dot @0:44
+    each @0:45
       name_ref "xs" @0:2
-      struct_projection @0:44
-        struct @3:44
-          named_field "a" @4:14
-            binary_expr != @7:14
-              name_ref "it" @7:9
-              literal 2 @13:14
-          named_field "b" @16:43
-            binary_expr and @19:43
-              name_ref "a" @19:20
-              binary_expr > @25:43
-                binary_expr // @25:39
-                  literal 10 @25:27
-                  binary_expr - @32:38
-                    name_ref "it" @32:34
-                    literal 2 @37:38
-                literal 0 @42:43
+      struct_projection @0:45
+        struct @4:45
+          named_field "a" @5:15
+            binary_expr != @8:15
+              name_ref "it" @8:10
+              literal 2 @14:15
+          named_field "b" @17:44
+            binary_expr and @20:44
+              name_ref "a" @20:21
+              binary_expr > @26:44
+                binary_expr // @26:40
+                  literal 10 @26:28
+                  binary_expr - @33:39
+                    name_ref "it" @33:35
+                    literal 2 @38:39
+                literal 0 @43:44
   type: {a: bool, b: bool} @ (A,)
   plan:
     %0 = scan 'xs' : int @ (A,)
@@ -7718,24 +7903,24 @@
     []
   '''
 # ---
-# name: test_optional[xs[false].(it > 1) and 1 // 0 = 1]
+# name: test_optional[xs[false]->(it > 1) and 1 // 0 = 1]
   '''
-  query: xs[false].(it > 1) and 1 // 0 = 1
+  query: xs[false]->(it > 1) and 1 // 0 = 1
   ast:
-    binary_expr and @0:33
-      dot @0:18
+    binary_expr and @0:34
+      each @0:19
         bracket @0:9
           name_ref "xs" @0:2
           literal False @3:8
-        value_projection @0:18
-          binary_expr > @11:17
-            name_ref "it" @11:13
-            literal 1 @16:17
-      binary_expr = @23:33
-        binary_expr // @23:29
-          literal 1 @23:24
-          literal 0 @28:29
-        literal 1 @32:33
+        value_projection @0:19
+          binary_expr > @12:18
+            name_ref "it" @12:14
+            literal 1 @17:18
+      binary_expr = @24:34
+        binary_expr // @24:30
+          literal 1 @24:25
+          literal 0 @29:30
+        literal 1 @33:34
   type: bool @ (B,)
   plan:
     %0 = scan 'xs' : int @ (A,)
@@ -7858,19 +8043,19 @@
       | ^^^^^^^^
   '''
 # ---
-# name: test_optional[ys!.(it > 0) and false]
+# name: test_optional[ys!->(it > 0) and false]
   '''
-  query: ys!.(it > 0) and false
+  query: ys!->(it > 0) and false
   ast:
-    binary_expr and @0:22
-      dot @0:12
+    binary_expr and @0:23
+      each @0:13
         assert_present @0:3
           name_ref "ys" @0:2
-        value_projection @0:12
-          binary_expr > @5:11
-            name_ref "it" @5:7
-            literal 0 @10:11
-      literal False @17:22
+        value_projection @0:13
+          binary_expr > @6:12
+            name_ref "it" @6:8
+            literal 0 @11:12
+      literal False @18:23
   type: bool @ (A,)
   plan:
     %0 = scan 'ys' : int @ (A?,)
@@ -8032,24 +8217,24 @@
     ]
   '''
 # ---
-# name: test_optional[zs.(1 // (it - 1)) | count(it!)]
+# name: test_optional[zs->(1 // (it - 1)) | count(it!)]
   '''
-  query: zs.(1 // (it - 1)) | count(it!)
+  query: zs->(1 // (it - 1)) | count(it!)
   ast:
-    pipe @0:31
+    pipe @0:32
       input:
-        dot @0:18
+        each @0:19
           name_ref "zs" @0:2
-          value_projection @0:18
-            binary_expr // @4:17
-              literal 1 @4:5
-              binary_expr - @10:16
-                name_ref "it" @10:12
-                literal 1 @15:16
+          value_projection @0:19
+            binary_expr // @5:18
+              literal 1 @5:6
+              binary_expr - @11:17
+                name_ref "it" @11:13
+                literal 1 @16:17
       body:
-        call "count" @21:31
-          assert_present @27:30
-            name_ref "it" @27:29
+        call "count" @22:32
+          assert_present @28:31
+            name_ref "it" @28:30
   type: int
   plan:
     %0 = literal 1 : int
@@ -8066,15 +8251,15 @@
     2
   '''
 # ---
-# name: test_optional[zs.(count(ys))]
+# name: test_optional[zs->(count(ys))]
   '''
-  query: zs.(count(ys))
+  query: zs->(count(ys))
   ast:
-    dot @0:14
+    each @0:15
       name_ref "zs" @0:2
-      value_projection @0:14
-        call "count" @4:13
-          name_ref "ys" @10:12
+      value_projection @0:15
+        call "count" @5:14
+          name_ref "ys" @11:13
   type: int? @ (B?,)
   plan:
     %0 = scan 'ys' : int @ (A?,)
@@ -8202,23 +8387,23 @@
     }
   '''
 # ---
-# name: test_optional[{n: count(xs), s: xs.(1 // (it - 2))}]
+# name: test_optional[{n: count(xs), s: xs->(1 // (it - 2))}]
   '''
-  query: {n: count(xs), s: xs.(1 // (it - 2))}
+  query: {n: count(xs), s: xs->(1 // (it - 2))}
   ast:
-    struct @0:37
+    struct @0:38
       named_field "n" @1:13
         call "count" @4:13
           name_ref "xs" @10:12
-      named_field "s" @15:36
-        dot @18:36
+      named_field "s" @15:37
+        each @18:37
           name_ref "xs" @18:20
-          value_projection @18:36
-            binary_expr // @22:35
-              literal 1 @22:23
-              binary_expr - @28:34
-                name_ref "it" @28:30
-                literal 2 @33:34
+          value_projection @18:37
+            binary_expr // @23:36
+              literal 1 @23:24
+              binary_expr - @29:35
+                name_ref "it" @29:31
+                literal 2 @34:35
   type: {n: int, s: int @ (A,)}
   plan:
     %0 = scan 'xs' : int @ (A,)

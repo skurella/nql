@@ -65,22 +65,22 @@
     null
   '''
 # ---
-# name: test_explicit_casts[(rows.(1 // (mark - 7)));;list(int)?]
+# name: test_explicit_casts[(rows->(1 // (mark - 7)));;list(int)?]
   '''
-  query: (rows.(1 // (mark - 7)))::list(int)?
+  query: (rows->(1 // (mark - 7)))::list(int)?
   ast:
-    cast @0:36
-      dot @1:23
+    cast @0:37
+      each @1:24
         name_ref "rows" @1:5
-        value_projection @1:23
-          binary_expr // @7:22
-            literal 1 @7:8
-            binary_expr - @13:21
-              name_ref "mark" @13:17
-              literal 7 @20:21
-      unary_expr ? @26:36
-        call "list" @26:35
-          name_ref "int" @31:34
+        value_projection @1:24
+          binary_expr // @8:23
+            literal 1 @8:9
+            binary_expr - @14:22
+              name_ref "mark" @14:18
+              literal 7 @21:22
+      unary_expr ? @27:37
+        call "list" @27:36
+          name_ref "int" @32:35
   type: int @ (A?,)
   plan:
     %0 = literal 1 : int
@@ -97,19 +97,19 @@
     division by zero
   '''
 # ---
-# name: test_explicit_casts[(rows.(weight * mark));;?list(int)]
+# name: test_explicit_casts[(rows->(weight * mark));;?list(int)]
   '''
-  query: (rows.(weight * mark))::?list(int)
+  query: (rows->(weight * mark))::?list(int)
   ast:
-    cast_if @0:34
-      dot @1:21
+    cast_if @0:35
+      each @1:22
         name_ref "rows" @1:5
-        value_projection @1:21
-          binary_expr * @7:20
-            name_ref "weight" @7:13
-            name_ref "mark" @16:20
-      call "list" @25:34
-        name_ref "int" @30:33
+        value_projection @1:22
+          binary_expr * @8:21
+            name_ref "weight" @8:14
+            name_ref "mark" @17:21
+      call "list" @26:35
+        name_ref "int" @31:34
   type: int @ (A?,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -203,62 +203,18 @@
     2
   '''
 # ---
-# name: test_explicit_casts[[1, 2].(float | t => rows.(mark;;t))]
+# name: test_explicit_casts[[1, 2]->(it;;float)]
   '''
-  query: [1, 2].(float | t => rows.(mark::t))
+  query: [1, 2]->(it::float)
   ast:
-    dot @0:36
+    each @0:19
       list_literal @0:6
         literal 1 @1:2
         literal 2 @4:5
-      value_projection @0:36
-        pipe @8:35
-          binder "t" @16:17
-          input:
-            name_ref "float" @8:13
-          body:
-            dot @21:35
-              name_ref "rows" @21:25
-              value_projection @21:35
-                cast @27:34
-                  name_ref "mark" @27:31
-                  name_ref "t" @33:34
-  type: float @ (B, A)
-  plan:
-    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-    %1 = literal 1 : int
-    %2 = literal 2 : int
-    %3 = list_literal [%1, %2] depth 0 : int @ (B,)
-    %4 = lift %0 to %3 zip_depth 0 depth 1 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, A)
-    %5 = field_access %4 "mark" : int @ (B, A)
-    %6 = cast %5 to float : float @ (B, A)
-    %7 = projection %6 over %4 depth 2 : float @ (B, A)
-    %8 = projection %7 over %3 depth 1 : float @ (B, A)
-  result:
-    [
-      [
-        7.0,
-        8.0
-      ],
-      [
-        7.0,
-        8.0
-      ]
-    ]
-  '''
-# ---
-# name: test_explicit_casts[[1, 2].(it;;float)]
-  '''
-  query: [1, 2].(it::float)
-  ast:
-    dot @0:18
-      list_literal @0:6
-        literal 1 @1:2
-        literal 2 @4:5
-      value_projection @0:18
-        cast @8:17
-          name_ref "it" @8:10
-          name_ref "float" @12:17
+      value_projection @0:19
+        cast @9:18
+          name_ref "it" @9:11
+          name_ref "float" @13:18
   type: float @ (A,)
   plan:
     %0 = literal 1 : int
@@ -270,6 +226,53 @@
     [
       1.0,
       2.0
+    ]
+  '''
+# ---
+# name: test_explicit_casts[[1, 2]->[float | t => rows->(mark;;t)]]
+  '''
+  query: [1, 2]->[float | t => rows->(mark::t)]
+  ast:
+    each @0:38
+      list_literal @0:6
+        literal 1 @1:2
+        literal 2 @4:5
+      value_projection @0:38
+        list_literal @8:38
+          pipe @9:37
+            binder "t" @17:18
+            input:
+              name_ref "float" @9:14
+            body:
+              each @22:37
+                name_ref "rows" @22:26
+                value_projection @22:37
+                  cast @29:36
+                    name_ref "mark" @29:33
+                    name_ref "t" @35:36
+  type: float @ (E, D)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = literal 1 : int
+    %2 = literal 2 : int
+    %3 = list_literal [%1, %2] depth 0 : int @ (B,)
+    %4 = lift %0 to %3 zip_depth 0 depth 1 : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B, A)
+    %5 = field_access %4 "mark" : int @ (B, A)
+    %6 = cast %5 to float : float @ (B, A)
+    %7 = projection %6 over %4 depth 2 : float @ (B, A)
+    %8 = list_literal [%7] depth 1 : float @ (B, C, D)
+    %9 = projection %8 over %3 depth 1 : float @ (B, C, D)
+    %10 = flatten %9 : float @ (E, D)
+  result:
+    [
+      [
+        7.0,
+        8.0
+      ],
+      [
+        7.0,
+        8.0
+      ]
     ]
   '''
 # ---
@@ -297,11 +300,11 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[[[0.5], [1.0][false], [2.0]].(it;;?list(int))]
+# name: test_explicit_casts[[[0.5], [1.0][false], [2.0]]->[it;;?list(int)]]
   '''
-  query: [[0.5], [1.0][false], [2.0]].(it::?list(int))
+  query: [[0.5], [1.0][false], [2.0]]->[it::?list(int)]
   ast:
-    dot @0:45
+    each @0:46
       list_literal @0:28
         list_literal @1:6
           literal 0.5 @2:5
@@ -311,12 +314,13 @@
           literal False @14:19
         list_literal @22:27
           literal 2.0 @23:26
-      value_projection @0:45
-        cast_if @30:44
-          name_ref "it" @30:32
-          call "list" @35:44
-            name_ref "int" @40:43
-  type: int @ (E, F?)
+      value_projection @0:46
+        list_literal @30:46
+          cast_if @31:45
+            name_ref "it" @31:33
+            call "list" @36:45
+              name_ref "int" @41:44
+  type: int @ (I, H?)
   plan:
     %0 = literal 0.5 : float
     %1 = list_literal [%0] depth 0 : float @ (A,)
@@ -329,7 +333,9 @@
     %8 = list_literal [%7] depth 0 : float @ (D,)
     %9 = list_literal [%1, %6, %8] depth 0 : float @ (E, F)
     %10 = cast? %9 to list(int)? : int @ (E, F?)
-    %11 = projection %10 over %9 depth 1 : int @ (E, F?)
+    %11 = list_literal [%10] depth 1 : int @ (E, G, H?)
+    %12 = projection %11 over %9 depth 1 : int @ (E, G, H?)
+    %13 = flatten %12 : int @ (I, H?)
   result:
     [
       null,
@@ -389,57 +395,57 @@
       | ^^
   '''
 # ---
-# name: test_explicit_casts[[int, float].(1;;it)]
+# name: test_explicit_casts[[int, float]->(1;;it)]
   '''
-  query: [int, float].(1::it)
+  query: [int, float]->(1::it)
   ast:
-    dot @0:20
+    each @0:21
       list_literal @0:12
         name_ref "int" @1:4
         name_ref "float" @6:11
-      value_projection @0:20
-        cast @14:19
-          literal 1 @14:15
-          name_ref "it" @17:19
+      value_projection @0:21
+        cast @15:20
+          literal 1 @15:16
+          name_ref "it" @18:20
   annotation error:
     the cast's target depends on its row
   
-    1 | [int, float].(1::it)
-      |                  ^^
+    1 | [int, float]->(1::it)
+      |                   ^^
   '''
 # ---
-# name: test_explicit_casts[[int].(1;;it)]
+# name: test_explicit_casts[[int]->(1;;it)]
   '''
-  query: [int].(1::it)
+  query: [int]->(1::it)
   ast:
-    dot @0:13
+    each @0:14
       list_literal @0:5
         name_ref "int" @1:4
-      value_projection @0:13
-        cast @7:12
-          literal 1 @7:8
-          name_ref "it" @10:12
+      value_projection @0:14
+        cast @8:13
+          literal 1 @8:9
+          name_ref "it" @11:13
   annotation error:
     the cast's target depends on its row
   
-    1 | [int].(1::it)
-      |           ^^
+    1 | [int]->(1::it)
+      |            ^^
   '''
 # ---
-# name: test_explicit_casts[count((zs.(1 // (it - 1)))!)]
+# name: test_explicit_casts[count((zs->(1 // (it - 1)))!)]
   '''
-  query: count((zs.(1 // (it - 1)))!)
+  query: count((zs->(1 // (it - 1)))!)
   ast:
-    call "count" @0:28
-      assert_present @6:27
-        dot @7:25
+    call "count" @0:29
+      assert_present @6:28
+        each @7:26
           name_ref "zs" @7:9
-          value_projection @7:25
-            binary_expr // @11:24
-              literal 1 @11:12
-              binary_expr - @17:23
-                name_ref "it" @17:19
-                literal 1 @22:23
+          value_projection @7:26
+            binary_expr // @12:25
+              literal 1 @12:13
+              binary_expr - @18:24
+                name_ref "it" @18:20
+                literal 1 @23:24
   type: int
   plan:
     %0 = literal 1 : int
@@ -457,22 +463,22 @@
     2
   '''
 # ---
-# name: test_explicit_casts[count(rows.(1 // (mark - 7));;?list(float))]
+# name: test_explicit_casts[count(rows->(1 // (mark - 7));;?list(float))]
   '''
-  query: count(rows.(1 // (mark - 7))::?list(float))
+  query: count(rows->(1 // (mark - 7))::?list(float))
   ast:
-    call "count" @0:43
-      cast_if @6:42
-        dot @6:28
+    call "count" @0:44
+      cast_if @6:43
+        each @6:29
           name_ref "rows" @6:10
-          value_projection @6:28
-            binary_expr // @12:27
-              literal 1 @12:13
-              binary_expr - @18:26
-                name_ref "mark" @18:22
-                literal 7 @25:26
-        call "list" @31:42
-          name_ref "float" @36:41
+          value_projection @6:29
+            binary_expr // @13:28
+              literal 1 @13:14
+              binary_expr - @19:27
+                name_ref "mark" @19:23
+                literal 7 @26:27
+        call "list" @32:43
+          name_ref "float" @37:42
   type: int?
   plan:
     %0 = literal 1 : int
@@ -490,22 +496,22 @@
     division by zero
   '''
 # ---
-# name: test_explicit_casts[count(rows.(1 // (mark - 7));;list(float))]
+# name: test_explicit_casts[count(rows->(1 // (mark - 7));;list(float))]
   '''
-  query: count(rows.(1 // (mark - 7))::list(float))
+  query: count(rows->(1 // (mark - 7))::list(float))
   ast:
-    call "count" @0:42
-      cast @6:41
-        dot @6:28
+    call "count" @0:43
+      cast @6:42
+        each @6:29
           name_ref "rows" @6:10
-          value_projection @6:28
-            binary_expr // @12:27
-              literal 1 @12:13
-              binary_expr - @18:26
-                name_ref "mark" @18:22
-                literal 7 @25:26
-        call "list" @30:41
-          name_ref "float" @35:40
+          value_projection @6:29
+            binary_expr // @13:28
+              literal 1 @13:14
+              binary_expr - @19:27
+                name_ref "mark" @19:23
+                literal 7 @26:27
+        call "list" @31:42
+          name_ref "float" @36:41
   type: int
   plan:
     %0 = literal 1 : int
@@ -523,22 +529,22 @@
     division by zero
   '''
 # ---
-# name: test_explicit_casts[count(rows.(1 // (mark - 7));;list(int))]
+# name: test_explicit_casts[count(rows->(1 // (mark - 7));;list(int))]
   '''
-  query: count(rows.(1 // (mark - 7))::list(int))
+  query: count(rows->(1 // (mark - 7))::list(int))
   ast:
-    call "count" @0:40
-      cast @6:39
-        dot @6:28
+    call "count" @0:41
+      cast @6:40
+        each @6:29
           name_ref "rows" @6:10
-          value_projection @6:28
-            binary_expr // @12:27
-              literal 1 @12:13
-              binary_expr - @18:26
-                name_ref "mark" @18:22
-                literal 7 @25:26
-        call "list" @30:39
-          name_ref "int" @35:38
+          value_projection @6:29
+            binary_expr // @13:28
+              literal 1 @13:14
+              binary_expr - @19:27
+                name_ref "mark" @19:23
+                literal 7 @26:27
+        call "list" @31:40
+          name_ref "int" @36:39
   type: int
   plan:
     %0 = literal 1 : int
@@ -556,17 +562,17 @@
     2
   '''
 # ---
-# name: test_explicit_casts[count(rows.(bonus;;?float))]
+# name: test_explicit_casts[count(rows->(bonus;;?float))]
   '''
-  query: count(rows.(bonus::?float))
+  query: count(rows->(bonus::?float))
   ast:
-    call "count" @0:27
-      dot @6:26
+    call "count" @0:28
+      each @6:27
         name_ref "rows" @6:10
-        value_projection @6:26
-          cast_if @12:25
-            name_ref "bonus" @12:17
-            name_ref "float" @20:25
+        value_projection @6:27
+          cast_if @13:26
+            name_ref "bonus" @13:18
+            name_ref "float" @21:26
   type: int
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -578,17 +584,17 @@
     2
   '''
 # ---
-# name: test_explicit_casts[count(rows.(weight;;int))]
+# name: test_explicit_casts[count(rows->(weight;;int))]
   '''
-  query: count(rows.(weight::int))
+  query: count(rows->(weight::int))
   ast:
-    call "count" @0:25
-      dot @6:24
+    call "count" @0:26
+      each @6:25
         name_ref "rows" @6:10
-        value_projection @6:24
-          cast @12:23
-            name_ref "weight" @12:18
-            name_ref "int" @20:23
+        value_projection @6:25
+          cast @13:24
+            name_ref "weight" @13:19
+            name_ref "int" @21:24
   type: int
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -600,17 +606,17 @@
     2
   '''
 # ---
-# name: test_explicit_casts[count(rows.weight;;list(int))]
+# name: test_explicit_casts[count(rows->weight;;list(int))]
   '''
-  query: count(rows.weight::list(int))
+  query: count(rows->weight::list(int))
   ast:
-    call "count" @0:29
-      cast @6:28
-        dot @6:17
+    call "count" @0:30
+      cast @6:29
+        each @6:18
           name_ref "rows" @6:10
-          field_access "weight" @6:17
-        call "list" @19:28
-          name_ref "int" @24:27
+          field_access "weight" @6:18
+        call "list" @20:29
+          name_ref "int" @25:28
   type: int
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -621,27 +627,28 @@
     cannot cast 0.5 to int
   '''
 # ---
-# name: test_explicit_casts[count(xss.(it[1 // (it - 3) > 0]);;list(list(float)))]
+# name: test_explicit_casts[count(xss->[it[1 // (it - 3) > 0]];;list(list(float)))]
   '''
-  query: count(xss.(it[1 // (it - 3) > 0])::list(list(float)))
+  query: count(xss->[it[1 // (it - 3) > 0]]::list(list(float)))
   ast:
-    call "count" @0:53
-      cast @6:52
-        dot @6:33
+    call "count" @0:54
+      cast @6:53
+        each @6:34
           name_ref "xss" @6:9
-          value_projection @6:33
-            bracket @11:32
-              name_ref "it" @11:13
-              binary_expr > @14:31
-                binary_expr // @14:27
-                  literal 1 @14:15
-                  binary_expr - @20:26
-                    name_ref "it" @20:22
-                    literal 3 @25:26
-                literal 0 @30:31
-        call "list" @35:52
-          call "list" @40:51
-            name_ref "float" @45:50
+          value_projection @6:34
+            list_literal @11:34
+              bracket @12:33
+                name_ref "it" @12:14
+                binary_expr > @15:32
+                  binary_expr // @15:28
+                    literal 1 @15:16
+                    binary_expr - @21:27
+                      name_ref "it" @21:23
+                      literal 3 @26:27
+                  literal 0 @31:32
+        call "list" @36:53
+          call "list" @41:52
+            name_ref "float" @46:51
   type: int
   plan:
     %0 = scan 'xss' : int @ (A, B)
@@ -655,34 +662,37 @@
     %8 = lift %7 to %0 zip_depth 0 depth 2 : int @ (A, B)
     %9 = function > (%6, %8) : bool @ (A, B)
     %10 = filter %0 by %9 : int @ (A, C)
-    %11 = projection %10 over %0 depth 1 : int @ (A, C)
-    %12 = cast %11 to list(list(float)) : float @ (A, C)
-    %13 = aggregate count %12 : int
+    %11 = list_literal [%10] depth 1 : int @ (A, D, E)
+    %12 = projection %11 over %0 depth 1 : int @ (A, D, E)
+    %13 = flatten %12 : int @ (F, E)
+    %14 = cast %13 to list(list(float)) : float @ (F, E)
+    %15 = aggregate count %14 : int
   execution error:
     division by zero
   '''
 # ---
-# name: test_explicit_casts[count(xss.(it[1 // (it - 3) > 0]);;list(list(int)))]
+# name: test_explicit_casts[count(xss->[it[1 // (it - 3) > 0]];;list(list(int)))]
   '''
-  query: count(xss.(it[1 // (it - 3) > 0])::list(list(int)))
+  query: count(xss->[it[1 // (it - 3) > 0]]::list(list(int)))
   ast:
-    call "count" @0:51
-      cast @6:50
-        dot @6:33
+    call "count" @0:52
+      cast @6:51
+        each @6:34
           name_ref "xss" @6:9
-          value_projection @6:33
-            bracket @11:32
-              name_ref "it" @11:13
-              binary_expr > @14:31
-                binary_expr // @14:27
-                  literal 1 @14:15
-                  binary_expr - @20:26
-                    name_ref "it" @20:22
-                    literal 3 @25:26
-                literal 0 @30:31
-        call "list" @35:50
-          call "list" @40:49
-            name_ref "int" @45:48
+          value_projection @6:34
+            list_literal @11:34
+              bracket @12:33
+                name_ref "it" @12:14
+                binary_expr > @15:32
+                  binary_expr // @15:28
+                    literal 1 @15:16
+                    binary_expr - @21:27
+                      name_ref "it" @21:23
+                      literal 3 @26:27
+                  literal 0 @31:32
+        call "list" @36:51
+          call "list" @41:50
+            name_ref "int" @46:49
   type: int
   plan:
     %0 = scan 'xss' : int @ (A, B)
@@ -696,30 +706,32 @@
     %8 = lift %7 to %0 zip_depth 0 depth 2 : int @ (A, B)
     %9 = function > (%6, %8) : bool @ (A, B)
     %10 = filter %0 by %9 : int @ (A, C)
-    %11 = projection %10 over %0 depth 1 : int @ (A, C)
-    %12 = cast %11 to list(list(int)) : int @ (A, C)
-    %13 = aggregate count %12 : int
+    %11 = list_literal [%10] depth 1 : int @ (A, D, E)
+    %12 = projection %11 over %0 depth 1 : int @ (A, D, E)
+    %13 = flatten %12 : int @ (F, E)
+    %14 = cast %13 to list(list(int)) : int @ (F, E)
+    %15 = aggregate count %14 : int
   result:
     2
   '''
 # ---
-# name: test_explicit_casts[count(zs.(1 // (it - 1));;list(int?))]
+# name: test_explicit_casts[count(zs->(1 // (it - 1));;list(int?))]
   '''
-  query: count(zs.(1 // (it - 1))::list(int?))
+  query: count(zs->(1 // (it - 1))::list(int?))
   ast:
-    call "count" @0:37
-      cast @6:36
-        dot @6:24
+    call "count" @0:38
+      cast @6:37
+        each @6:25
           name_ref "zs" @6:8
-          value_projection @6:24
-            binary_expr // @10:23
-              literal 1 @10:11
-              binary_expr - @16:22
-                name_ref "it" @16:18
-                literal 1 @21:22
-        call "list" @26:36
-          unary_expr ? @31:35
-            name_ref "int" @31:34
+          value_projection @6:25
+            binary_expr // @11:24
+              literal 1 @11:12
+              binary_expr - @17:23
+                name_ref "it" @17:19
+                literal 1 @22:23
+        call "list" @27:37
+          unary_expr ? @32:36
+            name_ref "int" @32:35
   type: int
   plan:
     %0 = literal 1 : int
@@ -808,11 +820,11 @@
       |                                                               ^^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {g => v: 1;;single(g.t)})]
+# name: test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {g => v: 1;;single(g->t)})]
   '''
-  query: group([{t: float, n: 1}], by: {n}, into: {g => v: 1::single(g.t)})
+  query: group([{t: float, n: 1}], by: {n}, into: {g => v: 1::single(g->t)})
   ast:
-    call "group" @0:66
+    call "group" @0:67
       list_literal @6:24
         struct @7:23
           named_field "t" @8:16
@@ -823,28 +835,28 @@
         struct @30:33
           named_field "n" @31:32
             name_ref "n" @31:32
-      named_arg "into" @35:65
-        struct @41:65
+      named_arg "into" @35:66
+        struct @41:66
           binder "g" @42:43
-          named_field "v" @47:64
-            cast @50:64
+          named_field "v" @47:65
+            cast @50:65
               literal 1 @50:51
-              call "single" @53:64
-                dot @60:63
+              call "single" @53:65
+                each @60:64
                   name_ref "g" @60:61
-                  field_access "t" @60:63
+                  field_access "t" @60:64
   annotation error:
     the cast's target depends on its row
   
-    1 | group([{t: float, n: 1}], by: {n}, into: {g => v: 1::single(g.t)})
-      |                                                      ^^^^^^^^^^^
+    1 | group([{t: float, n: 1}], by: {n}, into: {g => v: 1::single(g->t)})
+      |                                                      ^^^^^^^^^^^^
   '''
 # ---
-# name: test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {v: 1;;single(it.(float))})]
+# name: test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {v: 1;;single(it->(float))})]
   '''
-  query: group([{t: float, n: 1}], by: {n}, into: {v: 1::single(it.(float))})
+  query: group([{t: float, n: 1}], by: {n}, into: {v: 1::single(it->(float))})
   ast:
-    call "group" @0:68
+    call "group" @0:69
       list_literal @6:24
         struct @7:23
           named_field "t" @8:16
@@ -855,21 +867,21 @@
         struct @30:33
           named_field "n" @31:32
             name_ref "n" @31:32
-      named_arg "into" @35:67
-        struct @41:67
-          named_field "v" @42:66
-            cast @45:66
+      named_arg "into" @35:68
+        struct @41:68
+          named_field "v" @42:67
+            cast @45:67
               literal 1 @45:46
-              call "single" @48:66
-                dot @55:65
+              call "single" @48:67
+                each @55:66
                   name_ref "it" @55:57
-                  value_projection @55:65
-                    name_ref "float" @59:64
+                  value_projection @55:66
+                    name_ref "float" @60:65
   annotation error:
     the cast's target depends on its row
   
-    1 | group([{t: float, n: 1}], by: {n}, into: {v: 1::single(it.(float))})
-      |                                                 ^^^^^^^^^^^^^^^^^^
+    1 | group([{t: float, n: 1}], by: {n}, into: {v: 1::single(it->(float))})
+      |                                                 ^^^^^^^^^^^^^^^^^^^
   '''
 # ---
 # name: test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {v: 1;;single(t)})]
@@ -901,11 +913,11 @@
       |                                                 ^^^^^^^^^
   '''
 # ---
-# name: test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {v: [1, 2].(1;;single(t))})]
+# name: test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {v: [1, 2]->(1;;single(t))})]
   '''
-  query: group([{t: float, n: 1}], by: {n}, into: {v: [1, 2].(1::single(t))})
+  query: group([{t: float, n: 1}], by: {n}, into: {v: [1, 2]->(1::single(t))})
   ast:
-    call "group" @0:68
+    call "group" @0:69
       list_literal @6:24
         struct @7:23
           named_field "t" @8:16
@@ -916,23 +928,23 @@
         struct @30:33
           named_field "n" @31:32
             name_ref "n" @31:32
-      named_arg "into" @35:67
-        struct @41:67
-          named_field "v" @42:66
-            dot @45:66
+      named_arg "into" @35:68
+        struct @41:68
+          named_field "v" @42:67
+            each @45:67
               list_literal @45:51
                 literal 1 @46:47
                 literal 2 @49:50
-              value_projection @45:66
-                cast @53:65
-                  literal 1 @53:54
-                  call "single" @56:65
-                    name_ref "t" @63:64
+              value_projection @45:67
+                cast @54:66
+                  literal 1 @54:55
+                  call "single" @57:66
+                    name_ref "t" @64:65
   annotation error:
     the cast's target depends on its row
   
-    1 | group([{t: float, n: 1}], by: {n}, into: {v: [1, 2].(1::single(t))})
-      |                                                         ^^^^^^^^^
+    1 | group([{t: float, n: 1}], by: {n}, into: {v: [1, 2]->(1::single(t))})
+      |                                                          ^^^^^^^^^
   '''
 # ---
 # name: test_explicit_casts[group([{t: float, n: 1}], by: {n}, into: {v: t | f => 1.0;;single(f)})]
@@ -1156,26 +1168,26 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[has_value(rows[mark = 7].(bonus // (mark - 7));;?list(float))]
+# name: test_explicit_casts[has_value(rows[mark = 7]->(bonus // (mark - 7));;?list(float))]
   '''
-  query: has_value(rows[mark = 7].(bonus // (mark - 7))::?list(float))
+  query: has_value(rows[mark = 7]->(bonus // (mark - 7))::?list(float))
   ast:
-    call "has_value" @0:61
-      cast_if @10:60
-        dot @10:46
+    call "has_value" @0:62
+      cast_if @10:61
+        each @10:47
           bracket @10:24
             name_ref "rows" @10:14
             binary_expr = @15:23
               name_ref "mark" @15:19
               literal 7 @22:23
-          value_projection @10:46
-            binary_expr // @26:45
-              name_ref "bonus" @26:31
-              binary_expr - @36:44
-                name_ref "mark" @36:40
-                literal 7 @43:44
-        call "list" @49:60
-          name_ref "float" @54:59
+          value_projection @10:47
+            binary_expr // @27:46
+              name_ref "bonus" @27:32
+              binary_expr - @37:45
+                name_ref "mark" @37:41
+                literal 7 @44:45
+        call "list" @50:61
+          name_ref "float" @55:60
   type: bool
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1197,26 +1209,26 @@
     division by zero
   '''
 # ---
-# name: test_explicit_casts[has_value(rows[mark = 7].(bonus // (mark - 7));;?list(int))]
+# name: test_explicit_casts[has_value(rows[mark = 7]->(bonus // (mark - 7));;?list(int))]
   '''
-  query: has_value(rows[mark = 7].(bonus // (mark - 7))::?list(int))
+  query: has_value(rows[mark = 7]->(bonus // (mark - 7))::?list(int))
   ast:
-    call "has_value" @0:59
-      cast_if @10:58
-        dot @10:46
+    call "has_value" @0:60
+      cast_if @10:59
+        each @10:47
           bracket @10:24
             name_ref "rows" @10:14
             binary_expr = @15:23
               name_ref "mark" @15:19
               literal 7 @22:23
-          value_projection @10:46
-            binary_expr // @26:45
-              name_ref "bonus" @26:31
-              binary_expr - @36:44
-                name_ref "mark" @36:40
-                literal 7 @43:44
-        call "list" @49:58
-          name_ref "int" @54:57
+          value_projection @10:47
+            binary_expr // @27:46
+              name_ref "bonus" @27:32
+              binary_expr - @37:45
+                name_ref "mark" @37:41
+                literal 7 @44:45
+        call "list" @50:59
+          name_ref "int" @55:58
   type: bool
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1252,26 +1264,29 @@
       | ^^^^^^^^^
   '''
 # ---
-# name: test_explicit_casts[posts.(tags.(it;;text))]
+# name: test_explicit_casts[posts->[tags->(it;;text)]]
   '''
-  query: posts.(tags.(it::text))
+  query: posts->[tags->(it::text)]
   ast:
-    dot @0:23
+    each @0:25
       name_ref "posts" @0:5
-      value_projection @0:23
-        dot @7:22
-          name_ref "tags" @7:11
-          value_projection @7:22
-            cast @13:21
-              name_ref "it" @13:15
-              name_ref "text" @17:21
-  type: text @ (A, B)
+      value_projection @0:25
+        list_literal @7:25
+          each @8:24
+            name_ref "tags" @8:12
+            value_projection @8:24
+              cast @15:23
+                name_ref "it" @15:17
+                name_ref "text" @19:23
+  type: text @ (E, D)
   plan:
     %0 = scan 'posts' : {title: text, tags: text @ (B,)} @ (A,)
     %1 = field_access %0 "tags" : text @ (A, B)
     %2 = cast %1 to text : text @ (A, B)
     %3 = projection %2 over %1 depth 2 : text @ (A, B)
-    %4 = projection %3 over %0 depth 1 : text @ (A, B)
+    %4 = list_literal [%3] depth 1 : text @ (A, C, D)
+    %5 = projection %4 over %0 depth 1 : text @ (A, C, D)
+    %6 = flatten %5 : text @ (E, D)
   result:
     [
       [
@@ -1284,18 +1299,18 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.((weight * 2);;int)]
+# name: test_explicit_casts[rows->((weight * 2);;int)]
   '''
-  query: rows.((weight * 2)::int)
+  query: rows->((weight * 2)::int)
   ast:
-    dot @0:24
+    each @0:25
       name_ref "rows" @0:4
-      value_projection @0:24
-        cast @6:23
-          binary_expr * @7:17
-            name_ref "weight" @7:13
-            literal 2 @16:17
-          name_ref "int" @20:23
+      value_projection @0:25
+        cast @7:24
+          binary_expr * @8:18
+            name_ref "weight" @8:14
+            literal 2 @17:18
+          name_ref "int" @21:24
   type: int @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1313,18 +1328,18 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.((weight * mark);;?int)]
+# name: test_explicit_casts[rows->((weight * mark);;?int)]
   '''
-  query: rows.((weight * mark)::?int)
+  query: rows->((weight * mark)::?int)
   ast:
-    dot @0:28
+    each @0:29
       name_ref "rows" @0:4
-      value_projection @0:28
-        cast_if @6:27
-          binary_expr * @7:20
-            name_ref "weight" @7:13
-            name_ref "mark" @16:20
-          name_ref "int" @24:27
+      value_projection @0:29
+        cast_if @7:28
+          binary_expr * @8:21
+            name_ref "weight" @8:14
+            name_ref "mark" @17:21
+          name_ref "int" @25:28
   type: int? @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1341,38 +1356,38 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(1;;(mark.(float)))]
+# name: test_explicit_casts[rows->(1;;(mark.(float)))]
   '''
-  query: rows.(1::(mark.(float)))
+  query: rows->(1::(mark.(float)))
   ast:
-    dot @0:24
+    each @0:25
       name_ref "rows" @0:4
-      value_projection @0:24
-        cast @6:23
-          literal 1 @6:7
-          dot @10:22
-            name_ref "mark" @10:14
-            value_projection @10:22
-              name_ref "float" @16:21
+      value_projection @0:25
+        cast @7:24
+          literal 1 @7:8
+          dot @11:23
+            name_ref "mark" @11:15
+            value_projection @11:23
+              name_ref "float" @17:22
   annotation error:
     the cast's target depends on its row
   
-    1 | rows.(1::(mark.(float)))
-      |           ^^^^^^^^^^^^
+    1 | rows->(1::(mark.(float)))
+      |            ^^^^^^^^^^^^
   '''
 # ---
-# name: test_explicit_casts[rows.(1;;single([float]))]
+# name: test_explicit_casts[rows->(1;;single([float]))]
   '''
-  query: rows.(1::single([float]))
+  query: rows->(1::single([float]))
   ast:
-    dot @0:25
+    each @0:26
       name_ref "rows" @0:4
-      value_projection @0:25
-        cast @6:24
-          literal 1 @6:7
-          call "single" @9:24
-            list_literal @16:23
-              name_ref "float" @17:22
+      value_projection @0:26
+        cast @7:25
+          literal 1 @7:8
+          call "single" @10:25
+            list_literal @17:24
+              name_ref "float" @18:23
   type: float @ (A,)
   plan:
     %0 = literal 1 : int
@@ -1387,300 +1402,52 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(1;;single([float][count([1, 2].(float)) > 1]))]
+# name: test_explicit_casts[rows->(1;;single([float][count([1, 2]->(float)) > 1]))]
   '''
-  query: rows.(1::single([float][count([1, 2].(float)) > 1]))
+  query: rows->(1::single([float][count([1, 2]->(float)) > 1]))
   ast:
-    dot @0:52
-      name_ref "rows" @0:4
-      value_projection @0:52
-        cast @6:51
-          literal 1 @6:7
-          call "single" @9:51
-            bracket @16:50
-              list_literal @16:23
-                name_ref "float" @17:22
-              binary_expr > @24:49
-                call "count" @24:45
-                  dot @30:44
-                    list_literal @30:36
-                      literal 1 @31:32
-                      literal 2 @34:35
-                    value_projection @30:44
-                      name_ref "float" @38:43
-                literal 1 @48:49
-  type: float @ (A,)
-  plan:
-    %0 = literal 1 : int
-    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-    %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A,)
-    %3 = cast %2 to float : float @ (A,)
-    %4 = projection %3 over %1 depth 1 : float @ (A,)
-  result:
-    [
-      1.0,
-      1.0
-    ]
-  '''
-# ---
-# name: test_explicit_casts[rows.([mark, bonus];;?list(int))]
-  '''
-  query: rows.([mark, bonus]::?list(int))
-  ast:
-    dot @0:32
-      name_ref "rows" @0:4
-      value_projection @0:32
-        cast_if @6:31
-          list_literal @6:19
-            name_ref "mark" @7:11
-            name_ref "bonus" @13:18
-          call "list" @22:31
-            name_ref "int" @27:30
-  type: int @ (A, B?)
-  plan:
-    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-    %1 = field_access %0 "mark" : int @ (A,)
-    %2 = field_access %0 "bonus" : int? @ (A,)
-    %3 = list_literal [%1, %2] depth 1 : int? @ (A, B)
-    %4 = cast? %3 to list(int)? : int @ (A, B?)
-    %5 = projection %4 over %0 depth 1 : int @ (A, B?)
-  result:
-    [
-      [
-        7,
-        2
-      ],
-      null
-    ]
-  '''
-# ---
-# name: test_explicit_casts[rows.([weight * (mark - 6), bonus * 1.0];;?list(int?))]
-  '''
-  query: rows.([weight * (mark - 6), bonus * 1.0]::?list(int?))
-  ast:
-    dot @0:54
+    each @0:54
       name_ref "rows" @0:4
       value_projection @0:54
-        cast_if @6:53
-          list_literal @6:40
-            binary_expr * @7:26
-              name_ref "weight" @7:13
-              binary_expr - @17:25
-                name_ref "mark" @17:21
-                literal 6 @24:25
-            binary_expr * @28:39
-              name_ref "bonus" @28:33
-              literal 1.0 @36:39
-          call "list" @43:53
-            unary_expr ? @48:52
-              name_ref "int" @48:51
-  type: int? @ (A, B?)
+        cast @7:53
+          literal 1 @7:8
+          call "single" @10:53
+            bracket @17:52
+              list_literal @17:24
+                name_ref "float" @18:23
+              binary_expr > @25:51
+                call "count" @25:47
+                  each @31:46
+                    list_literal @31:37
+                      literal 1 @32:33
+                      literal 2 @35:36
+                    value_projection @31:46
+                      name_ref "float" @40:45
+                literal 1 @50:51
+  type: float @ (A,)
   plan:
-    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-    %1 = field_access %0 "weight" : float @ (A,)
-    %2 = field_access %0 "mark" : int @ (A,)
-    %3 = literal 6 : int
-    %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
-    %5 = function - (%2, %4) : int @ (A,)
-    %6 = cast %5 to float : float @ (A,)
-    %7 = function * (%1, %6) : float @ (A,)
-    %8 = field_access %0 "bonus" : int? @ (A,)
-    %9 = cast %8 to float? : float? @ (A,)
-    %10 = literal 1.0 : float
-    %11 = lift %10 to %0 zip_depth 0 depth 1 : float @ (A,)
-    %12 = function * (%9, %11) : float? @ (A,)
-    %13 = list_literal [%7, %12] depth 1 : float? @ (A, B)
-    %14 = cast? %13 to list(int?)? : int? @ (A, B?)
-    %15 = projection %14 over %0 depth 1 : int? @ (A, B?)
+    %0 = literal 1 : int
+    %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (A,)
+    %3 = cast %2 to float : float @ (A,)
+    %4 = projection %3 over %1 depth 1 : float @ (A,)
   result:
     [
-      null,
-      [
-        3,
-        null
-      ]
+      1.0,
+      1.0
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.([weight * (mark - 6), bonus * 1.0];;list(int?))]
+# name: test_explicit_casts[rows->(big;;float)]
   '''
-  query: rows.([weight * (mark - 6), bonus * 1.0]::list(int?))
+  query: rows->(big::float)
   ast:
-    dot @0:53
+    each @0:18
       name_ref "rows" @0:4
-      value_projection @0:53
-        cast @6:52
-          list_literal @6:40
-            binary_expr * @7:26
-              name_ref "weight" @7:13
-              binary_expr - @17:25
-                name_ref "mark" @17:21
-                literal 6 @24:25
-            binary_expr * @28:39
-              name_ref "bonus" @28:33
-              literal 1.0 @36:39
-          call "list" @42:52
-            unary_expr ? @47:51
-              name_ref "int" @47:50
-  type: int? @ (A, B)
-  plan:
-    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-    %1 = field_access %0 "weight" : float @ (A,)
-    %2 = field_access %0 "mark" : int @ (A,)
-    %3 = literal 6 : int
-    %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
-    %5 = function - (%2, %4) : int @ (A,)
-    %6 = cast %5 to float : float @ (A,)
-    %7 = function * (%1, %6) : float @ (A,)
-    %8 = field_access %0 "bonus" : int? @ (A,)
-    %9 = cast %8 to float? : float? @ (A,)
-    %10 = literal 1.0 : float
-    %11 = lift %10 to %0 zip_depth 0 depth 1 : float @ (A,)
-    %12 = function * (%9, %11) : float? @ (A,)
-    %13 = list_literal [%7, %12] depth 1 : float? @ (A, B)
-    %14 = cast %13 to list(int?) : int? @ (A, B)
-    %15 = projection %14 over %0 depth 1 : int? @ (A, B)
-  execution error:
-    cannot cast 0.5 to int
-  '''
-# ---
-# name: test_explicit_casts[rows.([weight * 2, bonus * 1.0];;?list(int))]
-  '''
-  query: rows.([weight * 2, bonus * 1.0]::?list(int))
-  ast:
-    dot @0:44
-      name_ref "rows" @0:4
-      value_projection @0:44
-        cast_if @6:43
-          list_literal @6:31
-            binary_expr * @7:17
-              name_ref "weight" @7:13
-              literal 2 @16:17
-            binary_expr * @19:30
-              name_ref "bonus" @19:24
-              literal 1.0 @27:30
-          call "list" @34:43
-            name_ref "int" @39:42
-  type: int @ (A, B?)
-  plan:
-    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-    %1 = field_access %0 "weight" : float @ (A,)
-    %2 = literal 2 : int
-    %3 = lift %2 to %0 zip_depth 0 depth 1 : int @ (A,)
-    %4 = cast %3 to float : float @ (A,)
-    %5 = function * (%1, %4) : float @ (A,)
-    %6 = field_access %0 "bonus" : int? @ (A,)
-    %7 = cast %6 to float? : float? @ (A,)
-    %8 = literal 1.0 : float
-    %9 = lift %8 to %0 zip_depth 0 depth 1 : float @ (A,)
-    %10 = function * (%7, %9) : float? @ (A,)
-    %11 = list_literal [%5, %10] depth 1 : float? @ (A, B)
-    %12 = cast? %11 to list(int)? : int @ (A, B?)
-    %13 = projection %12 over %0 depth 1 : int @ (A, B?)
-  result:
-    [
-      [
-        1,
-        2
-      ],
-      null
-    ]
-  '''
-# ---
-# name: test_explicit_casts[rows.([weight * 2, bonus * 1.0];;list(int))]
-  '''
-  query: rows.([weight * 2, bonus * 1.0]::list(int))
-  ast:
-    dot @0:43
-      name_ref "rows" @0:4
-      value_projection @0:43
-        cast @6:42
-          list_literal @6:31
-            binary_expr * @7:17
-              name_ref "weight" @7:13
-              literal 2 @16:17
-            binary_expr * @19:30
-              name_ref "bonus" @19:24
-              literal 1.0 @27:30
-          call "list" @33:42
-            name_ref "int" @38:41
-  type: int @ (A, B)
-  plan:
-    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-    %1 = field_access %0 "weight" : float @ (A,)
-    %2 = literal 2 : int
-    %3 = lift %2 to %0 zip_depth 0 depth 1 : int @ (A,)
-    %4 = cast %3 to float : float @ (A,)
-    %5 = function * (%1, %4) : float @ (A,)
-    %6 = field_access %0 "bonus" : int? @ (A,)
-    %7 = cast %6 to float? : float? @ (A,)
-    %8 = literal 1.0 : float
-    %9 = lift %8 to %0 zip_depth 0 depth 1 : float @ (A,)
-    %10 = function * (%7, %9) : float? @ (A,)
-    %11 = list_literal [%5, %10] depth 1 : float? @ (A, B)
-    %12 = cast %11 to list(int) : int @ (A, B)
-    %13 = projection %12 over %0 depth 1 : int @ (A, B)
-  execution error:
-    'int' is not optional, but found null
-  '''
-# ---
-# name: test_explicit_casts[rows.([weight * 2, bonus * 1.0];;list(int?))]
-  '''
-  query: rows.([weight * 2, bonus * 1.0]::list(int?))
-  ast:
-    dot @0:44
-      name_ref "rows" @0:4
-      value_projection @0:44
-        cast @6:43
-          list_literal @6:31
-            binary_expr * @7:17
-              name_ref "weight" @7:13
-              literal 2 @16:17
-            binary_expr * @19:30
-              name_ref "bonus" @19:24
-              literal 1.0 @27:30
-          call "list" @33:43
-            unary_expr ? @38:42
-              name_ref "int" @38:41
-  type: int? @ (A, B)
-  plan:
-    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-    %1 = field_access %0 "weight" : float @ (A,)
-    %2 = literal 2 : int
-    %3 = lift %2 to %0 zip_depth 0 depth 1 : int @ (A,)
-    %4 = cast %3 to float : float @ (A,)
-    %5 = function * (%1, %4) : float @ (A,)
-    %6 = field_access %0 "bonus" : int? @ (A,)
-    %7 = cast %6 to float? : float? @ (A,)
-    %8 = literal 1.0 : float
-    %9 = lift %8 to %0 zip_depth 0 depth 1 : float @ (A,)
-    %10 = function * (%7, %9) : float? @ (A,)
-    %11 = list_literal [%5, %10] depth 1 : float? @ (A, B)
-    %12 = cast %11 to list(int?) : int? @ (A, B)
-    %13 = projection %12 over %0 depth 1 : int? @ (A, B)
-  result:
-    [
-      [
-        1,
-        2
-      ],
-      [
-        3,
-        null
-      ]
-    ]
-  '''
-# ---
-# name: test_explicit_casts[rows.(big;;float)]
-  '''
-  query: rows.(big::float)
-  ast:
-    dot @0:17
-      name_ref "rows" @0:4
-      value_projection @0:17
-        cast @6:16
-          name_ref "big" @6:9
-          name_ref "float" @11:16
+      value_projection @0:18
+        cast @7:17
+          name_ref "big" @7:10
+          name_ref "float" @12:17
   type: float @ (A,)
   plan:
     %0 = scan 'big' : int
@@ -1695,21 +1462,21 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(bonus // (mark - 7));;?list(float)]
+# name: test_explicit_casts[rows->(bonus // (mark - 7));;?list(float)]
   '''
-  query: rows.(bonus // (mark - 7))::?list(float)
+  query: rows->(bonus // (mark - 7))::?list(float)
   ast:
-    cast_if @0:40
-      dot @0:26
+    cast_if @0:41
+      each @0:27
         name_ref "rows" @0:4
-        value_projection @0:26
-          binary_expr // @6:25
-            name_ref "bonus" @6:11
-            binary_expr - @16:24
-              name_ref "mark" @16:20
-              literal 7 @23:24
-      call "list" @29:40
-        name_ref "float" @34:39
+        value_projection @0:27
+          binary_expr // @7:26
+            name_ref "bonus" @7:12
+            binary_expr - @17:25
+              name_ref "mark" @17:21
+              literal 7 @24:25
+      call "list" @30:41
+        name_ref "float" @35:40
   type: float @ (A?,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1725,21 +1492,21 @@
     division by zero
   '''
 # ---
-# name: test_explicit_casts[rows.(bonus // (mark - 7));;?list(int)]
+# name: test_explicit_casts[rows->(bonus // (mark - 7));;?list(int)]
   '''
-  query: rows.(bonus // (mark - 7))::?list(int)
+  query: rows->(bonus // (mark - 7))::?list(int)
   ast:
-    cast_if @0:38
-      dot @0:26
+    cast_if @0:39
+      each @0:27
         name_ref "rows" @0:4
-        value_projection @0:26
-          binary_expr // @6:25
-            name_ref "bonus" @6:11
-            binary_expr - @16:24
-              name_ref "mark" @16:20
-              literal 7 @23:24
-      call "list" @29:38
-        name_ref "int" @34:37
+        value_projection @0:27
+          binary_expr // @7:26
+            name_ref "bonus" @7:12
+            binary_expr - @17:25
+              name_ref "mark" @17:21
+              literal 7 @24:25
+      call "list" @30:39
+        name_ref "int" @35:38
   type: int @ (A?,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1755,17 +1522,17 @@
     division by zero
   '''
 # ---
-# name: test_explicit_casts[rows.(bonus!;;float)]
+# name: test_explicit_casts[rows->(bonus!;;float)]
   '''
-  query: rows.(bonus!::float)
+  query: rows->(bonus!::float)
   ast:
-    dot @0:20
+    each @0:21
       name_ref "rows" @0:4
-      value_projection @0:20
-        cast @6:19
-          assert_present @6:12
-            name_ref "bonus" @6:11
-          name_ref "float" @14:19
+      value_projection @0:21
+        cast @7:20
+          assert_present @7:13
+            name_ref "bonus" @7:12
+          name_ref "float" @15:20
   type: float @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1777,19 +1544,19 @@
     'int' is not optional, but found null
   '''
 # ---
-# name: test_explicit_casts[rows.(bonus.(it;;float))]
+# name: test_explicit_casts[rows->(bonus.(it;;float))]
   '''
-  query: rows.(bonus.(it::float))
+  query: rows->(bonus.(it::float))
   ast:
-    dot @0:24
+    each @0:25
       name_ref "rows" @0:4
-      value_projection @0:24
-        dot @6:23
-          name_ref "bonus" @6:11
-          value_projection @6:23
-            cast @13:22
-              name_ref "it" @13:15
-              name_ref "float" @17:22
+      value_projection @0:25
+        dot @7:24
+          name_ref "bonus" @7:12
+          value_projection @7:24
+            cast @14:23
+              name_ref "it" @14:16
+              name_ref "float" @18:23
   type: float? @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1805,40 +1572,16 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(bonus;;?float)]
+# name: test_explicit_casts[rows->(bonus;;?float)]
   '''
-  query: rows.(bonus::?float)
+  query: rows->(bonus::?float)
   ast:
-    dot @0:20
-      name_ref "rows" @0:4
-      value_projection @0:20
-        cast_if @6:19
-          name_ref "bonus" @6:11
-          name_ref "float" @14:19
-  type: float? @ (A,)
-  plan:
-    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-    %1 = field_access %0 "bonus" : int? @ (A,)
-    %2 = cast? %1 to float? : float? @ (A,)
-    %3 = projection %2 over %0 depth 1 : float? @ (A,)
-  result:
-    [
-      2.0,
-      null
-    ]
-  '''
-# ---
-# name: test_explicit_casts[rows.(bonus;;?float?)]
-  '''
-  query: rows.(bonus::?float?)
-  ast:
-    dot @0:21
+    each @0:21
       name_ref "rows" @0:4
       value_projection @0:21
-        cast_if @6:20
-          name_ref "bonus" @6:11
-          unary_expr ? @14:20
-            name_ref "float" @14:19
+        cast_if @7:20
+          name_ref "bonus" @7:12
+          name_ref "float" @15:20
   type: float? @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1852,16 +1595,40 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(bonus;;?int)]
+# name: test_explicit_casts[rows->(bonus;;?float?)]
   '''
-  query: rows.(bonus::?int)
+  query: rows->(bonus::?float?)
   ast:
-    dot @0:18
+    each @0:22
       name_ref "rows" @0:4
-      value_projection @0:18
-        cast_if @6:17
-          name_ref "bonus" @6:11
-          name_ref "int" @14:17
+      value_projection @0:22
+        cast_if @7:21
+          name_ref "bonus" @7:12
+          unary_expr ? @15:21
+            name_ref "float" @15:20
+  type: float? @ (A,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "bonus" : int? @ (A,)
+    %2 = cast? %1 to float? : float? @ (A,)
+    %3 = projection %2 over %0 depth 1 : float? @ (A,)
+  result:
+    [
+      2.0,
+      null
+    ]
+  '''
+# ---
+# name: test_explicit_casts[rows->(bonus;;?int)]
+  '''
+  query: rows->(bonus::?int)
+  ast:
+    each @0:19
+      name_ref "rows" @0:4
+      value_projection @0:19
+        cast_if @7:18
+          name_ref "bonus" @7:12
+          name_ref "int" @15:18
   type: int? @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1875,35 +1642,35 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(bonus;;float ?? 0.5)]
+# name: test_explicit_casts[rows->(bonus;;float ?? 0.5)]
   '''
-  query: rows.(bonus::float ?? 0.5)
+  query: rows->(bonus::float ?? 0.5)
   ast:
-    dot @0:26
+    each @0:27
       name_ref "rows" @0:4
-      value_projection @0:26
-        coalesce @6:25
-          cast @6:18
-            name_ref "bonus" @6:11
-            name_ref "float" @13:18
-          literal 0.5 @22:25
+      value_projection @0:27
+        coalesce @7:26
+          cast @7:19
+            name_ref "bonus" @7:12
+            name_ref "float" @14:19
+          literal 0.5 @23:26
   annotation error:
     '??' needs an optional value on its left
   
-    1 | rows.(bonus::float ?? 0.5)
-      |       ^^^^^^^^^^^^
+    1 | rows->(bonus::float ?? 0.5)
+      |        ^^^^^^^^^^^^
   '''
 # ---
-# name: test_explicit_casts[rows.(bonus;;float)]
+# name: test_explicit_casts[rows->(bonus;;float)]
   '''
-  query: rows.(bonus::float)
+  query: rows->(bonus::float)
   ast:
-    dot @0:19
+    each @0:20
       name_ref "rows" @0:4
-      value_projection @0:19
-        cast @6:18
-          name_ref "bonus" @6:11
-          name_ref "float" @13:18
+      value_projection @0:20
+        cast @7:19
+          name_ref "bonus" @7:12
+          name_ref "float" @14:19
   type: float @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1914,17 +1681,17 @@
     'float' is not optional, but found null
   '''
 # ---
-# name: test_explicit_casts[rows.(bonus;;float?)]
+# name: test_explicit_casts[rows->(bonus;;float?)]
   '''
-  query: rows.(bonus::float?)
+  query: rows->(bonus::float?)
   ast:
-    dot @0:20
+    each @0:21
       name_ref "rows" @0:4
-      value_projection @0:20
-        cast @6:19
-          name_ref "bonus" @6:11
-          unary_expr ? @13:19
-            name_ref "float" @13:18
+      value_projection @0:21
+        cast @7:20
+          name_ref "bonus" @7:12
+          unary_expr ? @14:20
+            name_ref "float" @14:19
   type: float? @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1938,34 +1705,34 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(code;;?int)]
+# name: test_explicit_casts[rows->(code;;?int)]
   '''
-  query: rows.(code::?int)
+  query: rows->(code::?int)
   ast:
-    dot @0:17
+    each @0:18
       name_ref "rows" @0:4
-      value_projection @0:17
-        cast_if @6:16
-          name_ref "code" @6:10
-          name_ref "int" @13:16
+      value_projection @0:18
+        cast_if @7:17
+          name_ref "code" @7:11
+          name_ref "int" @14:17
   annotation error:
     no conversion from text to int
   
-    1 | rows.(code::?int)
-      |       ^^^^^^^^^^
+    1 | rows->(code::?int)
+      |        ^^^^^^^^^^
   '''
 # ---
-# name: test_explicit_casts[rows.(mark;;?int!)]
+# name: test_explicit_casts[rows->(mark;;?int!)]
   '''
-  query: rows.(mark::?int!)
+  query: rows->(mark::?int!)
   ast:
-    dot @0:18
+    each @0:19
       name_ref "rows" @0:4
-      value_projection @0:18
-        assert_present @6:17
-          cast_if @6:16
-            name_ref "mark" @6:10
-            name_ref "int" @13:16
+      value_projection @0:19
+        assert_present @7:18
+          cast_if @7:17
+            name_ref "mark" @7:11
+            name_ref "int" @14:17
   type: int @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -1980,18 +1747,18 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(mark;;float + 1)]
+# name: test_explicit_casts[rows->(mark;;float + 1)]
   '''
-  query: rows.(mark::float + 1)
+  query: rows->(mark::float + 1)
   ast:
-    dot @0:22
+    each @0:23
       name_ref "rows" @0:4
-      value_projection @0:22
-        binary_expr + @6:21
-          cast @6:17
-            name_ref "mark" @6:10
-            name_ref "float" @12:17
-          literal 1 @20:21
+      value_projection @0:23
+        binary_expr + @7:22
+          cast @7:18
+            name_ref "mark" @7:11
+            name_ref "float" @13:18
+          literal 1 @21:22
   type: float @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2009,16 +1776,16 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(mark;;float)]
+# name: test_explicit_casts[rows->(mark;;float)]
   '''
-  query: rows.(mark::float)
+  query: rows->(mark::float)
   ast:
-    dot @0:18
+    each @0:19
       name_ref "rows" @0:4
-      value_projection @0:18
-        cast @6:17
-          name_ref "mark" @6:10
-          name_ref "float" @12:17
+      value_projection @0:19
+        cast @7:18
+          name_ref "mark" @7:11
+          name_ref "float" @13:18
   type: float @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2032,20 +1799,20 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(mark;;float;;int;;text)]
+# name: test_explicit_casts[rows->(mark;;float;;int;;text)]
   '''
-  query: rows.(mark::float::int::text)
+  query: rows->(mark::float::int::text)
   ast:
-    dot @0:29
+    each @0:30
       name_ref "rows" @0:4
-      value_projection @0:29
-        cast @6:28
-          cast @6:22
-            cast @6:17
-              name_ref "mark" @6:10
-              name_ref "float" @12:17
-            name_ref "int" @19:22
-          name_ref "text" @24:28
+      value_projection @0:30
+        cast @7:29
+          cast @7:23
+            cast @7:18
+              name_ref "mark" @7:11
+              name_ref "float" @13:18
+            name_ref "int" @20:23
+          name_ref "text" @25:29
   type: text @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2061,17 +1828,17 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(mark;;float?)]
+# name: test_explicit_casts[rows->(mark;;float?)]
   '''
-  query: rows.(mark::float?)
+  query: rows->(mark::float?)
   ast:
-    dot @0:19
+    each @0:20
       name_ref "rows" @0:4
-      value_projection @0:19
-        cast @6:18
-          name_ref "mark" @6:10
-          unary_expr ? @12:18
-            name_ref "float" @12:17
+      value_projection @0:20
+        cast @7:19
+          name_ref "mark" @7:11
+          unary_expr ? @13:19
+            name_ref "float" @13:18
   type: float? @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2085,16 +1852,16 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(mark;;int)]
+# name: test_explicit_casts[rows->(mark;;int)]
   '''
-  query: rows.(mark::int)
+  query: rows->(mark::int)
   ast:
-    dot @0:16
+    each @0:17
       name_ref "rows" @0:4
-      value_projection @0:16
-        cast @6:15
-          name_ref "mark" @6:10
-          name_ref "int" @12:15
+      value_projection @0:17
+        cast @7:16
+          name_ref "mark" @7:11
+          name_ref "int" @13:16
   type: int @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2108,64 +1875,64 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(mark;;int??)]
+# name: test_explicit_casts[rows->(mark;;int??)]
   '''
-  query: rows.(mark::int??)
+  query: rows->(mark::int??)
   parse error:
-    unexpected token ')' at line 1, column 18
+    unexpected token ')' at line 1, column 19
   
-    1 | rows.(mark::int??)
-      |                  ^
+    1 | rows->(mark::int??)
+      |                   ^
   '''
 # ---
-# name: test_explicit_casts[rows.(mark;;mark)]
+# name: test_explicit_casts[rows->(mark;;mark)]
   '''
-  query: rows.(mark::mark)
+  query: rows->(mark::mark)
   ast:
-    dot @0:17
+    each @0:18
       name_ref "rows" @0:4
-      value_projection @0:17
-        cast @6:16
-          name_ref "mark" @6:10
-          name_ref "mark" @12:16
+      value_projection @0:18
+        cast @7:17
+          name_ref "mark" @7:11
+          name_ref "mark" @13:17
   annotation error:
     the cast's target is not a type
   
-    1 | rows.(mark::mark)
-      |             ^^^^
+    1 | rows->(mark::mark)
+      |              ^^^^
   '''
 # ---
-# name: test_explicit_casts[rows.(mark;;single(rows.(float)))]
+# name: test_explicit_casts[rows->(mark;;single(rows->(float)))]
   '''
-  query: rows.(mark::single(rows.(float)))
+  query: rows->(mark::single(rows->(float)))
   ast:
-    dot @0:33
+    each @0:35
       name_ref "rows" @0:4
-      value_projection @0:33
-        cast @6:32
-          name_ref "mark" @6:10
-          call "single" @12:32
-            dot @19:31
-              name_ref "rows" @19:23
-              value_projection @19:31
-                name_ref "float" @25:30
+      value_projection @0:35
+        cast @7:34
+          name_ref "mark" @7:11
+          call "single" @13:34
+            each @20:33
+              name_ref "rows" @20:24
+              value_projection @20:33
+                name_ref "float" @27:32
   annotation error:
     the cast's target reads data
   
-    1 | rows.(mark::single(rows.(float)))
-      |             ^^^^^^^^^^^^^^^^^^^^
+    1 | rows->(mark::single(rows->(float)))
+      |              ^^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_explicit_casts[rows.(mark;;text)]
+# name: test_explicit_casts[rows->(mark;;text)]
   '''
-  query: rows.(mark::text)
+  query: rows->(mark::text)
   ast:
-    dot @0:17
+    each @0:18
       name_ref "rows" @0:4
-      value_projection @0:17
-        cast @6:16
-          name_ref "mark" @6:10
-          name_ref "text" @12:16
+      value_projection @0:18
+        cast @7:17
+          name_ref "mark" @7:11
+          name_ref "text" @13:17
   type: text @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2179,18 +1946,18 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(weight;;?int ?? 0)]
+# name: test_explicit_casts[rows->(weight;;?int ?? 0)]
   '''
-  query: rows.(weight::?int ?? 0)
+  query: rows->(weight::?int ?? 0)
   ast:
-    dot @0:24
+    each @0:25
       name_ref "rows" @0:4
-      value_projection @0:24
-        coalesce @6:23
-          cast_if @6:18
-            name_ref "weight" @6:12
-            name_ref "int" @15:18
-          literal 0 @22:23
+      value_projection @0:25
+        coalesce @7:24
+          cast_if @7:19
+            name_ref "weight" @7:13
+            name_ref "int" @16:19
+          literal 0 @23:24
   type: int @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2207,16 +1974,16 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(weight;;?int)]
+# name: test_explicit_casts[rows->(weight;;?int)]
   '''
-  query: rows.(weight::?int)
+  query: rows->(weight::?int)
   ast:
-    dot @0:19
+    each @0:20
       name_ref "rows" @0:4
-      value_projection @0:19
-        cast_if @6:18
-          name_ref "weight" @6:12
-          name_ref "int" @15:18
+      value_projection @0:20
+        cast_if @7:19
+          name_ref "weight" @7:13
+          name_ref "int" @16:19
   type: int? @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2230,16 +1997,16 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(weight;;int)]
+# name: test_explicit_casts[rows->(weight;;int)]
   '''
-  query: rows.(weight::int)
+  query: rows->(weight::int)
   ast:
-    dot @0:18
+    each @0:19
       name_ref "rows" @0:4
-      value_projection @0:18
-        cast @6:17
-          name_ref "weight" @6:12
-          name_ref "int" @14:17
+      value_projection @0:19
+        cast @7:18
+          name_ref "weight" @7:13
+          name_ref "int" @15:18
   type: int @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2250,25 +2017,326 @@
     cannot cast 0.5 to int
   '''
 # ---
-# name: test_explicit_casts[rows.(xss;;list(list(float)))]
+# name: test_explicit_casts[rows->({t: float}.(mark;;t))]
   '''
-  query: rows.(xss::list(list(float)))
+  query: rows->({t: float}.(mark::t))
   ast:
-    dot @0:29
+    each @0:28
       name_ref "rows" @0:4
-      value_projection @0:29
-        cast @6:28
-          name_ref "xss" @6:9
-          call "list" @11:28
-            call "list" @16:27
-              name_ref "float" @21:26
-  type: float @ (C, A, B)
+      value_projection @0:28
+        dot @7:27
+          struct @7:17
+            named_field "t" @8:16
+              name_ref "float" @11:16
+          value_projection @7:27
+            cast @19:26
+              name_ref "mark" @19:23
+              name_ref "t" @25:26
+  type: float @ (A,)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = cast %1 to float : float @ (A,)
+    %3 = literal float : type
+    %4 = lift %3 to %0 zip_depth 0 depth 1 : type @ (A,)
+    %5 = struct {t: %4} : {t: type} @ (A,)
+    %6 = projection %2 over %5 depth 1 : float @ (A,)
+    %7 = projection %6 over %0 depth 1 : float @ (A,)
+  result:
+    [
+      7.0,
+      8.0
+    ]
+  '''
+# ---
+# name: test_explicit_casts[rows->[[mark, bonus];;?list(int)]]
+  '''
+  query: rows->[[mark, bonus]::?list(int)]
+  ast:
+    each @0:33
+      name_ref "rows" @0:4
+      value_projection @0:33
+        list_literal @6:33
+          cast_if @7:32
+            list_literal @7:20
+              name_ref "mark" @8:12
+              name_ref "bonus" @14:19
+            call "list" @23:32
+              name_ref "int" @28:31
+  type: int @ (E, D?)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "mark" : int @ (A,)
+    %2 = field_access %0 "bonus" : int? @ (A,)
+    %3 = list_literal [%1, %2] depth 1 : int? @ (A, B)
+    %4 = cast? %3 to list(int)? : int @ (A, B?)
+    %5 = list_literal [%4] depth 1 : int @ (A, C, D?)
+    %6 = projection %5 over %0 depth 1 : int @ (A, C, D?)
+    %7 = flatten %6 : int @ (E, D?)
+  result:
+    [
+      [
+        7,
+        2
+      ],
+      null
+    ]
+  '''
+# ---
+# name: test_explicit_casts[rows->[[weight * (mark - 6), bonus * 1.0];;?list(int?)]]
+  '''
+  query: rows->[[weight * (mark - 6), bonus * 1.0]::?list(int?)]
+  ast:
+    each @0:55
+      name_ref "rows" @0:4
+      value_projection @0:55
+        list_literal @6:55
+          cast_if @7:54
+            list_literal @7:41
+              binary_expr * @8:27
+                name_ref "weight" @8:14
+                binary_expr - @18:26
+                  name_ref "mark" @18:22
+                  literal 6 @25:26
+              binary_expr * @29:40
+                name_ref "bonus" @29:34
+                literal 1.0 @37:40
+            call "list" @44:54
+              unary_expr ? @49:53
+                name_ref "int" @49:52
+  type: int? @ (E, D?)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "weight" : float @ (A,)
+    %2 = field_access %0 "mark" : int @ (A,)
+    %3 = literal 6 : int
+    %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
+    %5 = function - (%2, %4) : int @ (A,)
+    %6 = cast %5 to float : float @ (A,)
+    %7 = function * (%1, %6) : float @ (A,)
+    %8 = field_access %0 "bonus" : int? @ (A,)
+    %9 = cast %8 to float? : float? @ (A,)
+    %10 = literal 1.0 : float
+    %11 = lift %10 to %0 zip_depth 0 depth 1 : float @ (A,)
+    %12 = function * (%9, %11) : float? @ (A,)
+    %13 = list_literal [%7, %12] depth 1 : float? @ (A, B)
+    %14 = cast? %13 to list(int?)? : int? @ (A, B?)
+    %15 = list_literal [%14] depth 1 : int? @ (A, C, D?)
+    %16 = projection %15 over %0 depth 1 : int? @ (A, C, D?)
+    %17 = flatten %16 : int? @ (E, D?)
+  result:
+    [
+      null,
+      [
+        3,
+        null
+      ]
+    ]
+  '''
+# ---
+# name: test_explicit_casts[rows->[[weight * (mark - 6), bonus * 1.0];;list(int?)]]
+  '''
+  query: rows->[[weight * (mark - 6), bonus * 1.0]::list(int?)]
+  ast:
+    each @0:54
+      name_ref "rows" @0:4
+      value_projection @0:54
+        list_literal @6:54
+          cast @7:53
+            list_literal @7:41
+              binary_expr * @8:27
+                name_ref "weight" @8:14
+                binary_expr - @18:26
+                  name_ref "mark" @18:22
+                  literal 6 @25:26
+              binary_expr * @29:40
+                name_ref "bonus" @29:34
+                literal 1.0 @37:40
+            call "list" @43:53
+              unary_expr ? @48:52
+                name_ref "int" @48:51
+  type: int? @ (E, D)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "weight" : float @ (A,)
+    %2 = field_access %0 "mark" : int @ (A,)
+    %3 = literal 6 : int
+    %4 = lift %3 to %0 zip_depth 0 depth 1 : int @ (A,)
+    %5 = function - (%2, %4) : int @ (A,)
+    %6 = cast %5 to float : float @ (A,)
+    %7 = function * (%1, %6) : float @ (A,)
+    %8 = field_access %0 "bonus" : int? @ (A,)
+    %9 = cast %8 to float? : float? @ (A,)
+    %10 = literal 1.0 : float
+    %11 = lift %10 to %0 zip_depth 0 depth 1 : float @ (A,)
+    %12 = function * (%9, %11) : float? @ (A,)
+    %13 = list_literal [%7, %12] depth 1 : float? @ (A, B)
+    %14 = cast %13 to list(int?) : int? @ (A, B)
+    %15 = list_literal [%14] depth 1 : int? @ (A, C, D)
+    %16 = projection %15 over %0 depth 1 : int? @ (A, C, D)
+    %17 = flatten %16 : int? @ (E, D)
+  execution error:
+    cannot cast 0.5 to int
+  '''
+# ---
+# name: test_explicit_casts[rows->[[weight * 2, bonus * 1.0];;?list(int)]]
+  '''
+  query: rows->[[weight * 2, bonus * 1.0]::?list(int)]
+  ast:
+    each @0:45
+      name_ref "rows" @0:4
+      value_projection @0:45
+        list_literal @6:45
+          cast_if @7:44
+            list_literal @7:32
+              binary_expr * @8:18
+                name_ref "weight" @8:14
+                literal 2 @17:18
+              binary_expr * @20:31
+                name_ref "bonus" @20:25
+                literal 1.0 @28:31
+            call "list" @35:44
+              name_ref "int" @40:43
+  type: int @ (E, D?)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "weight" : float @ (A,)
+    %2 = literal 2 : int
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : int @ (A,)
+    %4 = cast %3 to float : float @ (A,)
+    %5 = function * (%1, %4) : float @ (A,)
+    %6 = field_access %0 "bonus" : int? @ (A,)
+    %7 = cast %6 to float? : float? @ (A,)
+    %8 = literal 1.0 : float
+    %9 = lift %8 to %0 zip_depth 0 depth 1 : float @ (A,)
+    %10 = function * (%7, %9) : float? @ (A,)
+    %11 = list_literal [%5, %10] depth 1 : float? @ (A, B)
+    %12 = cast? %11 to list(int)? : int @ (A, B?)
+    %13 = list_literal [%12] depth 1 : int @ (A, C, D?)
+    %14 = projection %13 over %0 depth 1 : int @ (A, C, D?)
+    %15 = flatten %14 : int @ (E, D?)
+  result:
+    [
+      [
+        1,
+        2
+      ],
+      null
+    ]
+  '''
+# ---
+# name: test_explicit_casts[rows->[[weight * 2, bonus * 1.0];;list(int)]]
+  '''
+  query: rows->[[weight * 2, bonus * 1.0]::list(int)]
+  ast:
+    each @0:44
+      name_ref "rows" @0:4
+      value_projection @0:44
+        list_literal @6:44
+          cast @7:43
+            list_literal @7:32
+              binary_expr * @8:18
+                name_ref "weight" @8:14
+                literal 2 @17:18
+              binary_expr * @20:31
+                name_ref "bonus" @20:25
+                literal 1.0 @28:31
+            call "list" @34:43
+              name_ref "int" @39:42
+  type: int @ (E, D)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "weight" : float @ (A,)
+    %2 = literal 2 : int
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : int @ (A,)
+    %4 = cast %3 to float : float @ (A,)
+    %5 = function * (%1, %4) : float @ (A,)
+    %6 = field_access %0 "bonus" : int? @ (A,)
+    %7 = cast %6 to float? : float? @ (A,)
+    %8 = literal 1.0 : float
+    %9 = lift %8 to %0 zip_depth 0 depth 1 : float @ (A,)
+    %10 = function * (%7, %9) : float? @ (A,)
+    %11 = list_literal [%5, %10] depth 1 : float? @ (A, B)
+    %12 = cast %11 to list(int) : int @ (A, B)
+    %13 = list_literal [%12] depth 1 : int @ (A, C, D)
+    %14 = projection %13 over %0 depth 1 : int @ (A, C, D)
+    %15 = flatten %14 : int @ (E, D)
+  execution error:
+    'int' is not optional, but found null
+  '''
+# ---
+# name: test_explicit_casts[rows->[[weight * 2, bonus * 1.0];;list(int?)]]
+  '''
+  query: rows->[[weight * 2, bonus * 1.0]::list(int?)]
+  ast:
+    each @0:45
+      name_ref "rows" @0:4
+      value_projection @0:45
+        list_literal @6:45
+          cast @7:44
+            list_literal @7:32
+              binary_expr * @8:18
+                name_ref "weight" @8:14
+                literal 2 @17:18
+              binary_expr * @20:31
+                name_ref "bonus" @20:25
+                literal 1.0 @28:31
+            call "list" @34:44
+              unary_expr ? @39:43
+                name_ref "int" @39:42
+  type: int? @ (E, D)
+  plan:
+    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
+    %1 = field_access %0 "weight" : float @ (A,)
+    %2 = literal 2 : int
+    %3 = lift %2 to %0 zip_depth 0 depth 1 : int @ (A,)
+    %4 = cast %3 to float : float @ (A,)
+    %5 = function * (%1, %4) : float @ (A,)
+    %6 = field_access %0 "bonus" : int? @ (A,)
+    %7 = cast %6 to float? : float? @ (A,)
+    %8 = literal 1.0 : float
+    %9 = lift %8 to %0 zip_depth 0 depth 1 : float @ (A,)
+    %10 = function * (%7, %9) : float? @ (A,)
+    %11 = list_literal [%5, %10] depth 1 : float? @ (A, B)
+    %12 = cast %11 to list(int?) : int? @ (A, B)
+    %13 = list_literal [%12] depth 1 : int? @ (A, C, D)
+    %14 = projection %13 over %0 depth 1 : int? @ (A, C, D)
+    %15 = flatten %14 : int? @ (E, D)
+  result:
+    [
+      [
+        1,
+        2
+      ],
+      [
+        3,
+        null
+      ]
+    ]
+  '''
+# ---
+# name: test_explicit_casts[rows->[xss;;list(list(float))]]
+  '''
+  query: rows->[xss::list(list(float))]
+  ast:
+    each @0:30
+      name_ref "rows" @0:4
+      value_projection @0:30
+        list_literal @6:30
+          cast @7:29
+            name_ref "xss" @7:10
+            call "list" @12:29
+              call "list" @17:28
+                name_ref "float" @22:27
+  type: float @ (G, E, F)
   plan:
     %0 = scan 'xss' : int @ (A, B)
     %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (C,)
     %2 = lift %0 to %1 zip_depth 0 depth 1 : int @ (C, A, B)
     %3 = cast %2 to list(list(float)) : float @ (C, A, B)
-    %4 = projection %3 over %1 depth 1 : float @ (C, A, B)
+    %4 = list_literal [%3] depth 1 : float @ (C, D, E, F)
+    %5 = projection %4 over %1 depth 1 : float @ (C, D, E, F)
+    %6 = flatten %5 : float @ (G, E, F)
   result:
     [
       [
@@ -2292,71 +2360,42 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.(zs;;list(int))]
+# name: test_explicit_casts[rows->[zs;;list(int)]]
   '''
-  query: rows.(zs::list(int))
+  query: rows->[zs::list(int)]
   ast:
-    dot @0:20
+    each @0:21
       name_ref "rows" @0:4
-      value_projection @0:20
-        cast @6:19
-          name_ref "zs" @6:8
-          call "list" @10:19
-            name_ref "int" @15:18
-  type: int @ (B, A)
+      value_projection @0:21
+        list_literal @6:21
+          cast @7:20
+            name_ref "zs" @7:9
+            call "list" @11:20
+              name_ref "int" @16:19
+  type: int @ (E, D)
   plan:
     %0 = scan 'zs' : int? @ (A?,)
     %1 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (B,)
     %2 = lift %0 to %1 zip_depth 0 depth 1 : int? @ (B, A?)
     %3 = cast %2 to list(int) : int @ (B, A)
-    %4 = projection %3 over %1 depth 1 : int @ (B, A)
+    %4 = list_literal [%3] depth 1 : int @ (B, C, D)
+    %5 = projection %4 over %1 depth 1 : int @ (B, C, D)
+    %6 = flatten %5 : int @ (E, D)
   execution error:
     'int' is not optional, but found null
   '''
 # ---
-# name: test_explicit_casts[rows.({t: float}.(mark;;t))]
+# name: test_explicit_casts[rows->bonus!;;list(float)]
   '''
-  query: rows.({t: float}.(mark::t))
+  query: rows->bonus!::list(float)
   ast:
-    dot @0:27
-      name_ref "rows" @0:4
-      value_projection @0:27
-        dot @6:26
-          struct @6:16
-            named_field "t" @7:15
-              name_ref "float" @10:15
-          value_projection @6:26
-            cast @18:25
-              name_ref "mark" @18:22
-              name_ref "t" @24:25
-  type: float @ (A,)
-  plan:
-    %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
-    %1 = field_access %0 "mark" : int @ (A,)
-    %2 = cast %1 to float : float @ (A,)
-    %3 = literal float : type
-    %4 = lift %3 to %0 zip_depth 0 depth 1 : type @ (A,)
-    %5 = struct {t: %4} : {t: type} @ (A,)
-    %6 = projection %2 over %5 depth 1 : float @ (A,)
-    %7 = projection %6 over %0 depth 1 : float @ (A,)
-  result:
-    [
-      7.0,
-      8.0
-    ]
-  '''
-# ---
-# name: test_explicit_casts[rows.bonus!;;list(float)]
-  '''
-  query: rows.bonus!::list(float)
-  ast:
-    cast @0:24
-      assert_present @0:11
-        dot @0:10
+    cast @0:25
+      assert_present @0:12
+        each @0:11
           name_ref "rows" @0:4
-          field_access "bonus" @0:10
-      call "list" @13:24
-        name_ref "float" @18:23
+          field_access "bonus" @0:11
+      call "list" @14:25
+        name_ref "float" @19:24
   type: float @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2367,16 +2406,16 @@
     'int' is not optional, but found null
   '''
 # ---
-# name: test_explicit_casts[rows.bonus;;?list(int)]
+# name: test_explicit_casts[rows->bonus;;?list(int)]
   '''
-  query: rows.bonus::?list(int)
+  query: rows->bonus::?list(int)
   ast:
-    cast_if @0:22
-      dot @0:10
+    cast_if @0:23
+      each @0:11
         name_ref "rows" @0:4
-        field_access "bonus" @0:10
-      call "list" @13:22
-        name_ref "int" @18:21
+        field_access "bonus" @0:11
+      call "list" @14:23
+        name_ref "int" @19:22
   type: int @ (A?,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2386,17 +2425,17 @@
     null
   '''
 # ---
-# name: test_explicit_casts[rows.bonus;;list(float)?]
+# name: test_explicit_casts[rows->bonus;;list(float)?]
   '''
-  query: rows.bonus::list(float)?
+  query: rows->bonus::list(float)?
   ast:
-    cast @0:24
-      dot @0:10
+    cast @0:25
+      each @0:11
         name_ref "rows" @0:4
-        field_access "bonus" @0:10
-      unary_expr ? @12:24
-        call "list" @12:23
-          name_ref "float" @17:22
+        field_access "bonus" @0:11
+      unary_expr ? @13:25
+        call "list" @13:24
+          name_ref "float" @18:23
   type: float @ (A?,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2406,16 +2445,16 @@
     'float' is not optional, but found null
   '''
 # ---
-# name: test_explicit_casts[rows.bonus;;list(int)]
+# name: test_explicit_casts[rows->bonus;;list(int)]
   '''
-  query: rows.bonus::list(int)
+  query: rows->bonus::list(int)
   ast:
-    cast @0:21
-      dot @0:10
+    cast @0:22
+      each @0:11
         name_ref "rows" @0:4
-        field_access "bonus" @0:10
-      call "list" @12:21
-        name_ref "int" @17:20
+        field_access "bonus" @0:11
+      call "list" @13:22
+        name_ref "int" @18:21
   type: int @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2425,36 +2464,36 @@
     'int' is not optional, but found null
   '''
 # ---
-# name: test_explicit_casts[rows.code;;?int]
+# name: test_explicit_casts[rows->code;;?int]
   '''
-  query: rows.code::?int
+  query: rows->code::?int
   ast:
-    cast_if @0:15
-      dot @0:9
+    cast_if @0:16
+      each @0:10
         name_ref "rows" @0:4
-        field_access "code" @0:9
-      name_ref "int" @12:15
+        field_access "code" @0:10
+      name_ref "int" @13:16
   annotation error:
     no conversion from list(text) to int
   
-    1 | rows.code::?int
-      | ^^^^^^^^^^^^^^^
+    1 | rows->code::?int
+      | ^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_explicit_casts[rows.mark | it;;list(float)]
+# name: test_explicit_casts[rows->mark | it;;list(float)]
   '''
-  query: rows.mark | it::list(float)
+  query: rows->mark | it::list(float)
   ast:
-    pipe @0:27
+    pipe @0:28
       input:
-        dot @0:9
+        each @0:10
           name_ref "rows" @0:4
-          field_access "mark" @0:9
+          field_access "mark" @0:10
       body:
-        cast @12:27
-          name_ref "it" @12:14
-          call "list" @16:27
-            name_ref "float" @21:26
+        cast @13:28
+          name_ref "it" @13:15
+          call "list" @17:28
+            name_ref "float" @22:27
   type: float @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2467,17 +2506,17 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.mark;;list(float)?]
+# name: test_explicit_casts[rows->mark;;list(float)?]
   '''
-  query: rows.mark::list(float)?
+  query: rows->mark::list(float)?
   ast:
-    cast @0:23
-      dot @0:9
+    cast @0:24
+      each @0:10
         name_ref "rows" @0:4
-        field_access "mark" @0:9
-      unary_expr ? @11:23
-        call "list" @11:22
-          name_ref "float" @16:21
+        field_access "mark" @0:10
+      unary_expr ? @12:24
+        call "list" @12:23
+          name_ref "float" @17:22
   type: float @ (A?,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2490,16 +2529,16 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.mark;;list(float)]
+# name: test_explicit_casts[rows->mark;;list(float)]
   '''
-  query: rows.mark::list(float)
+  query: rows->mark::list(float)
   ast:
-    cast @0:22
-      dot @0:9
+    cast @0:23
+      each @0:10
         name_ref "rows" @0:4
-        field_access "mark" @0:9
-      call "list" @11:22
-        name_ref "float" @16:21
+        field_access "mark" @0:10
+      call "list" @12:23
+        name_ref "float" @17:22
   type: float @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2512,17 +2551,17 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.mark;;list(float?)]
+# name: test_explicit_casts[rows->mark;;list(float?)]
   '''
-  query: rows.mark::list(float?)
+  query: rows->mark::list(float?)
   ast:
-    cast @0:23
-      dot @0:9
+    cast @0:24
+      each @0:10
         name_ref "rows" @0:4
-        field_access "mark" @0:9
-      call "list" @11:23
-        unary_expr ? @16:22
-          name_ref "float" @16:21
+        field_access "mark" @0:10
+      call "list" @12:24
+        unary_expr ? @17:23
+          name_ref "float" @17:22
   type: float? @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2535,17 +2574,17 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.mark;;list(int)?]
+# name: test_explicit_casts[rows->mark;;list(int)?]
   '''
-  query: rows.mark::list(int)?
+  query: rows->mark::list(int)?
   ast:
-    cast @0:21
-      dot @0:9
+    cast @0:22
+      each @0:10
         name_ref "rows" @0:4
-        field_access "mark" @0:9
-      unary_expr ? @11:21
-        call "list" @11:20
-          name_ref "int" @16:19
+        field_access "mark" @0:10
+      unary_expr ? @12:22
+        call "list" @12:21
+          name_ref "int" @17:20
   type: int @ (A?,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2558,16 +2597,16 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[rows.weight;;?list(int)]
+# name: test_explicit_casts[rows->weight;;?list(int)]
   '''
-  query: rows.weight::?list(int)
+  query: rows->weight::?list(int)
   ast:
-    cast_if @0:23
-      dot @0:11
+    cast_if @0:24
+      each @0:12
         name_ref "rows" @0:4
-        field_access "weight" @0:11
-      call "list" @14:23
-        name_ref "int" @19:22
+        field_access "weight" @0:12
+      call "list" @15:24
+        name_ref "int" @20:23
   type: int @ (A?,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2577,16 +2616,16 @@
     null
   '''
 # ---
-# name: test_explicit_casts[rows.weight;;list(int)]
+# name: test_explicit_casts[rows->weight;;list(int)]
   '''
-  query: rows.weight::list(int)
+  query: rows->weight::list(int)
   ast:
-    cast @0:22
-      dot @0:11
+    cast @0:23
+      each @0:12
         name_ref "rows" @0:4
-        field_access "weight" @0:11
-      call "list" @13:22
-        name_ref "int" @18:21
+        field_access "weight" @0:12
+      call "list" @14:23
+        name_ref "int" @19:22
   type: int @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2596,18 +2635,18 @@
     cannot cast 0.5 to int
   '''
 # ---
-# name: test_explicit_casts[rows.{mark;;text}]
+# name: test_explicit_casts[rows->{mark;;text}]
   '''
-  query: rows.{mark::text}
+  query: rows->{mark::text}
   ast:
-    dot @0:17
+    each @0:18
       name_ref "rows" @0:4
-      struct_projection @0:17
-        struct @5:17
-          named_field "mark" @6:16
-            cast @6:16
-              name_ref "mark" @6:10
-              name_ref "text" @12:16
+      struct_projection @0:18
+        struct @6:18
+          named_field "mark" @7:17
+            cast @7:17
+              name_ref "mark" @7:11
+              name_ref "text" @13:17
   type: {mark: text} @ (A,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2641,18 +2680,18 @@
       | ^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_explicit_casts[rows[false].(mark;;float)]
+# name: test_explicit_casts[rows[false]->(mark;;float)]
   '''
-  query: rows[false].(mark::float)
+  query: rows[false]->(mark::float)
   ast:
-    dot @0:25
+    each @0:26
       bracket @0:11
         name_ref "rows" @0:4
         literal False @5:10
-      value_projection @0:25
-        cast @13:24
-          name_ref "mark" @13:17
-          name_ref "float" @19:24
+      value_projection @0:26
+        cast @14:25
+          name_ref "mark" @14:18
+          name_ref "float" @20:25
   type: float @ (B,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2666,18 +2705,18 @@
     []
   '''
 # ---
-# name: test_explicit_casts[rows[false].(weight;;int)]
+# name: test_explicit_casts[rows[false]->(weight;;int)]
   '''
-  query: rows[false].(weight::int)
+  query: rows[false]->(weight::int)
   ast:
-    dot @0:25
+    each @0:26
       bracket @0:11
         name_ref "rows" @0:4
         literal False @5:10
-      value_projection @0:25
-        cast @13:24
-          name_ref "weight" @13:19
-          name_ref "int" @21:24
+      value_projection @0:26
+        cast @14:25
+          name_ref "weight" @14:20
+          name_ref "int" @22:25
   type: int @ (B,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2691,11 +2730,11 @@
     []
   '''
 # ---
-# name: test_explicit_casts[rows[mark;;float > 7.5].name]
+# name: test_explicit_casts[rows[mark;;float > 7.5]->name]
   '''
-  query: rows[mark::float > 7.5].name
+  query: rows[mark::float > 7.5]->name
   ast:
-    dot @0:28
+    each @0:29
       bracket @0:23
         name_ref "rows" @0:4
         binary_expr > @5:22
@@ -2703,7 +2742,7 @@
             name_ref "mark" @5:9
             name_ref "float" @11:16
           literal 7.5 @19:22
-      field_access "name" @0:28
+      field_access "name" @0:29
   type: text @ (B,)
   plan:
     %0 = scan 'rows' : {name: text, mark: int, weight: float, bonus: int?, code: text} @ (A,)
@@ -2781,42 +2820,45 @@
     "true"
   '''
 # ---
-# name: test_explicit_casts[visits.a;;list(int)]
+# name: test_explicit_casts[visits->a;;list(int)]
   '''
-  query: visits.a::list(int)
+  query: visits->a::list(int)
   ast:
-    cast @0:19
-      dot @0:8
+    cast @0:20
+      each @0:9
         name_ref "visits" @0:6
-        field_access "a" @0:8
-      call "list" @10:19
-        name_ref "int" @15:18
+        field_access "a" @0:9
+      call "list" @11:20
+        name_ref "int" @16:19
   annotation error:
     no conversion from list(struct(b: struct(c: float?)?)?) to list(int)
   
-    1 | visits.a::list(int)
-      | ^^^^^^^^^^^^^^^^^^^
+    1 | visits->a::list(int)
+      | ^^^^^^^^^^^^^^^^^^^^
   '''
 # ---
-# name: test_explicit_casts[xss.(it.(it;;float))]
+# name: test_explicit_casts[xss->[it->(it;;float)]]
   '''
-  query: xss.(it.(it::float))
+  query: xss->[it->(it::float)]
   ast:
-    dot @0:20
+    each @0:22
       name_ref "xss" @0:3
-      value_projection @0:20
-        dot @5:19
-          name_ref "it" @5:7
-          value_projection @5:19
-            cast @9:18
-              name_ref "it" @9:11
-              name_ref "float" @13:18
-  type: float @ (A, B)
+      value_projection @0:22
+        list_literal @5:22
+          each @6:21
+            name_ref "it" @6:8
+            value_projection @6:21
+              cast @11:20
+                name_ref "it" @11:13
+                name_ref "float" @15:20
+  type: float @ (E, D)
   plan:
     %0 = scan 'xss' : int @ (A, B)
     %1 = cast %0 to float : float @ (A, B)
     %2 = projection %1 over %0 depth 2 : float @ (A, B)
-    %3 = projection %2 over %0 depth 1 : float @ (A, B)
+    %3 = list_literal [%2] depth 1 : float @ (A, C, D)
+    %4 = projection %3 over %0 depth 1 : float @ (A, C, D)
+    %5 = flatten %4 : float @ (E, D)
   result:
     [
       [
@@ -2829,22 +2871,25 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[xss.(it;;list(float))]
+# name: test_explicit_casts[xss->[it;;list(float)]]
   '''
-  query: xss.(it::list(float))
+  query: xss->[it::list(float)]
   ast:
-    dot @0:21
+    each @0:22
       name_ref "xss" @0:3
-      value_projection @0:21
-        cast @5:20
-          name_ref "it" @5:7
-          call "list" @9:20
-            name_ref "float" @14:19
-  type: float @ (A, B)
+      value_projection @0:22
+        list_literal @5:22
+          cast @6:21
+            name_ref "it" @6:8
+            call "list" @10:21
+              name_ref "float" @15:20
+  type: float @ (E, D)
   plan:
     %0 = scan 'xss' : int @ (A, B)
     %1 = cast %0 to list(float) : float @ (A, B)
-    %2 = projection %1 over %0 depth 1 : float @ (A, B)
+    %2 = list_literal [%1] depth 1 : float @ (A, C, D)
+    %3 = projection %2 over %0 depth 1 : float @ (A, C, D)
+    %4 = flatten %3 : float @ (E, D)
   result:
     [
       [
@@ -3069,17 +3114,17 @@
     ]
   '''
 # ---
-# name: test_explicit_casts[zn.(it;;float?)]
+# name: test_explicit_casts[zn->(it;;float?)]
   '''
-  query: zn.(it::float?)
+  query: zn->(it::float?)
   ast:
-    dot @0:15
+    each @0:16
       name_ref "zn" @0:2
-      value_projection @0:15
-        cast @4:14
-          name_ref "it" @4:6
-          unary_expr ? @8:14
-            name_ref "float" @8:13
+      value_projection @0:16
+        cast @5:15
+          name_ref "it" @5:7
+          unary_expr ? @9:15
+            name_ref "float" @9:14
   type: float? @ (A?,)
   plan:
     %0 = scan 'zn' : int? @ (A?,)
@@ -3174,17 +3219,17 @@
     'list(float?)' is not optional, but found null
   '''
 # ---
-# name: test_explicit_casts[zs.(it;;float?)]
+# name: test_explicit_casts[zs->(it;;float?)]
   '''
-  query: zs.(it::float?)
+  query: zs->(it::float?)
   ast:
-    dot @0:15
+    each @0:16
       name_ref "zs" @0:2
-      value_projection @0:15
-        cast @4:14
-          name_ref "it" @4:6
-          unary_expr ? @8:14
-            name_ref "float" @8:13
+      value_projection @0:16
+        cast @5:15
+          name_ref "it" @5:7
+          unary_expr ? @9:15
+            name_ref "float" @9:14
   type: float? @ (A?,)
   plan:
     %0 = scan 'zs' : int? @ (A?,)

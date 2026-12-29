@@ -16,29 +16,36 @@ const PROSE: Record<string, ReactNode> = {
   ),
   paths: (
     <p className="prose">
-      A table is a list of structs. <code>.name</code> reaches into every element. A path through
-      nested lists keeps the nesting: one list of statuses per customer, not one long list.
+      A table is a list of structs. <code>x.name</code> reads a field of one struct,
+      and <code>xs-&gt;name</code> reads it from every struct in a list. If the field is itself a
+      list, those lists are concatenated: <code>customers-&gt;orders</code> is one list of all
+      orders. Brackets keep a separate list for each
+      customer: <code>customers-&gt;[orders-&gt;status]</code>.
     </p>
   ),
   inside: (
     <p className="prose">
-      <code>x.{"{"}&hellip;{"}"}</code> replaces each element of <code>x</code> with a struct
-      defined in the braces. The struct can access the element it replaces as well as fields of
+      <code>xs-&gt;{"{"}&hellip;{"}"}</code> replaces each element of a list with the struct
+      defined in the braces. <code>x.{"{"}&hellip;{"}"}</code> does the same for a single
+      value. The struct can access the value it replaces as well as fields of
       all structs it&rsquo;s nested in. Some field names can be inferred: a bare
       name <code>{"{"}status{"}"}</code> is short for <code>{"{"}status: status{"}"}</code>.
     </p>
   ),
   "value-projection": (
     <p className="prose">
-      <code>x.(&hellip;)</code> does the same with any expression instead of a struct.
+      <code>xs-&gt;(&hellip;)</code> and <code>x.(&hellip;)</code> do the same with any expression
+      instead of a struct. As with a field, <code>-&gt;</code> concatenates the results if they are
+      lists.
     </p>
   ),
   filters: (
     <p className="prose">
       <code>x[condition]</code> keeps the elements for which the condition holds. <code>any</code>{" "}
-      and <code>all</code> reduce a list of booleans, here one per order. Like any step, a filter
-      applies to what the step on its left gives for each element: here, each order&rsquo;s
-      items. <code>any</code> of a list literal compared with a value tests membership.
+      and <code>all</code> reduce a list of booleans, here one per order. A filter after a path
+      applies to the whole list the path
+      gives: <code>customers-&gt;orders-&gt;items[price &gt; 50]</code> filters the items of all
+      orders. <code>any</code> of a list literal compared with a value tests membership.
     </p>
   ),
   "outer-names": (
@@ -51,13 +58,10 @@ const PROSE: Record<string, ReactNode> = {
   ),
   aggregates: (
     <p className="prose">
-      Aggregating functions reduce the elements of a list to a single value. On a nested list
-      those elements are lists: <code>count</code> counts them, and other aggregates
-      need <code>flatten</code> first to reach the values inside. The resulting granularity
-      depends on where the function is invoked: a single
-      value for the entire catalog when called at the top level, a value per customer
-      inside <code>customers.{"{"}&hellip;{"}"}</code>, and per order
-      inside <code>orders.{"{"}&hellip;{"}"}</code>. <code>single</code> gives the one element
+      Aggregating functions reduce the elements of a list to a single value. How many values you
+      get depends on where the function is called: one for the entire catalog at the top level,
+      and one per customer
+      inside <code>customers-&gt;{"{"}&hellip;{"}"}</code>. <code>single</code> gives the one element
       of a list, and fails unless there is exactly one: a lookup by key gives the customer, not
       a list of one customer.
     </p>
@@ -80,8 +84,10 @@ const PROSE: Record<string, ReactNode> = {
   flatten: (
     <p className="prose">
       <code>flatten(x)</code> turns a nested list into one flat list, however deep the nesting.
-      To keep a field of an outer row, such as each customer&rsquo;s <code>country</code>, pick
-      it up in the inner rows before flattening.
+      Paths rarely need it, since each <code>-&gt;</code> already concatenates one level of lists. To
+      give each item its customer&rsquo;s <code>country</code>, put the rest of the path in
+      parentheses: inside <code>customers-&gt;(&hellip;)</code>, the customer&rsquo;s fields stay
+      visible.
     </p>
   ),
   pipe: (

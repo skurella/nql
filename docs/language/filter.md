@@ -49,15 +49,15 @@ The examples query the [example data](example-data.md).
 Filter with `[condition]` before the struct projection:
 
 ```
-customer[name = "Seb"].{name}
-product[price < 10].{name, price}
+customer[name = "Seb"]->{name}
+product[price < 10]->{name, price}
 ```
 
 **Multiple conditions:**
 
 ```
-product[price < 10 and name = "eraser"].{name}
-product[price < 10][name = "eraser"].{name}    -- chained: consecutive filter operations
+product[price < 10 and name = "eraser"]->{name}
+product[price < 10][name = "eraser"]->{name}    -- chained: consecutive filter operations
 ```
 
 **Filter without projection** — returns all fields:
@@ -69,7 +69,7 @@ product[price < 10]
 **Filtering on a computed value:**
 
 ```
-product[price * 0.9 < 10].{name, price}
+product[price * 0.9 < 10]->{name, price}
 ```
 
 A filter after a step applies to what that step gives for each element, so to filter a projection's rows, put the projection in parentheses. The filter then sees the projected fields:

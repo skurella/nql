@@ -164,7 +164,7 @@ fields, and has no input edge, whether it is a struct literal, the
 struct of a struct projection or a function argument's struct: every
 field already starts with the struct's cardinality, since a name or
 literal is lifted where it is read ([lifts](lifts.md)). For
-`customers.{report: {name: name}}`, the inner `report` struct is one
+`customers->{report: {name: name}}`, the inner `report` struct is one
 `StructNode` at `customers`' cardinality, and the outer struct holds
 it as a field. A struct without fields has nothing to give its rows:
 like a literal, it is one `{}`, lifted to the context. No node carries

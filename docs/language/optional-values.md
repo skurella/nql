@@ -70,19 +70,20 @@ gives null. In a chain, `customer.address.city` is `text?` when `customer` or
 optional once.
 
 A projection skips a list's missing elements the same way: on a list that
-is not optional, `.{…}` and `.(e)` apply to each present element, inside
+is not optional, `->{…}` and `->(e)` apply to each present element, inside
 them `it` (or the binder) is present, and a missing element gives null. A
 filter `[p]` sees every element as it is, null included, so in a predicate
 `it` may be optional; a bare field name `f` there stands for `it.f`, which
-is null for a missing element, and so is field access `xs.f` per element.
-For `rows = [{f: 5}, null, {f: -1}]`:
+is null for a missing element, and so is field access `xs->f` per element.
+When the step gives a list, a missing element adds nothing to the result,
+and neither does a null list. For `rows = [{f: 5}, null, {f: -1}]`:
 
 | Query | Result |
 | --- | --- |
-| `rows.f` | `[5, null, -1]` of type `list(int?)` |
-| `rows.(f * 2)` | `[10, null, -2]` of type `list(int?)` |
-| `rows.(f ?? 0)` | annotation error: inside the projection `f` is `int` |
-| `rows.f ?? 0` | `[5, 0, -1]` of type `list(int)` |
+| `rows->f` | `[5, null, -1]` of type `list(int?)` |
+| `rows->(f * 2)` | `[10, null, -2]` of type `list(int?)` |
+| `rows->(f ?? 0)` | annotation error: inside the projection `f` is `int` |
+| `rows->f ?? 0` | `[5, 0, -1]` of type `list(int)` |
 | `rows[f > 0]` | annotation error: the predicate is `bool?` |
 | `rows[(f ?? 0) > 0]` | `[{f: 5}]` |
 | `rows[has_value(it)]` | `[{f: 5}, {f: -1}]`, with the type of `rows` |
@@ -92,16 +93,12 @@ them: for `r: struct{f: int}?`, `r.(f ?? 0)` is an annotation error too.
 Resolve the value before the step or after it, as in `r.f ?? 0` or
 `marks ?? 0` for `marks = [6, null, 8]`
 ([resolving optional values](resolving-optional-values.md)). For a list
-`transcripts` of the transcripts above, `transcripts.marks` is
-`[null, [], [null, 8]]` of type `list(list(int?)?)`.
-
-After `->`, a missing element gives null when the step gives one value, as
-after a dot. When the step gives a list, a missing element adds nothing to
-the result, and neither does a null list: `transcripts->marks` is `[null, 8]`
-of type `list(int?)`, and `transcripts->[marks]` is `[[], [null, 8]]`.
+`transcripts` of the transcripts above, `transcripts->marks` is `[null, 8]`
+of type `list(int?)`, and `transcripts->[marks]` is `[[], [null, 8]]`: the
+null transcript has no list.
 
 An optional list skips null first and then applies the step to the present
-list: for `ys: list(int)?`, `ys.(it + 1)` has type `list(int)?`. An optional
+list: for `ys: list(int)?`, `ys->(it + 1)` has type `list(int)?`. An optional
 list is one element, not a further list level: in `list(list(T)?)`, a
 projection on the outer list skips the missing inner lists and binds `it`
 to each present one.

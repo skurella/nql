@@ -10,14 +10,14 @@ import { test } from "node:test";
 
 import { typeAt, utf16ToCodePoint } from "../lib/typeSpans.ts";
 
-// `students.{n: cohort + 1}`, in the compiler's pre-order.
-const query = "students.{n: cohort + 1}";
+// `students->{n: cohort + 1}`, in the compiler's pre-order.
+const query = "students->{n: cohort + 1}";
 const spans = [
-  { start: 0, end: 24, name: "projection" },
+  { start: 0, end: 25, name: "projection" },
   { start: 0, end: 8, name: "students" },
-  { start: 13, end: 23, name: "cohort + 1" },
-  { start: 13, end: 19, name: "cohort" },
-  { start: 22, end: 23, name: "1" },
+  { start: 14, end: 24, name: "cohort + 1" },
+  { start: 14, end: 20, name: "cohort" },
+  { start: 23, end: 24, name: "1" },
 ];
 
 function at(index) {
@@ -27,17 +27,17 @@ function at(index) {
 
 test("a leaf is innermost over its own text", () => {
   assert.deepEqual(at(2), { name: "students", text: "students" });
-  assert.deepEqual(at(13), { name: "cohort", text: "cohort" });
+  assert.deepEqual(at(14), { name: "cohort", text: "cohort" });
 });
 
 test("a parent is innermost only between its children", () => {
-  assert.deepEqual(at(20), { name: "cohort + 1", text: " + " });
-  assert.deepEqual(at(8), { name: "projection", text: ".{n: " });
-  assert.deepEqual(at(23), { name: "projection", text: "}" });
+  assert.deepEqual(at(21), { name: "cohort + 1", text: " + " });
+  assert.deepEqual(at(8), { name: "projection", text: "->{n: " });
+  assert.deepEqual(at(24), { name: "projection", text: "}" });
 });
 
 test("a position outside every span has no type", () => {
-  assert.equal(typeAt(spans, 24), null);
+  assert.equal(typeAt(spans, 25), null);
   assert.equal(typeAt([], 0), null);
 });
 

@@ -19,7 +19,7 @@ A `table` with a defined and stable row order. For example, a prefix needs a def
 Operations fall into three categories with respect to ordering:
 
 - **Introduces ordering**: `sort()`, `recurse()` — always produce `ordered_table`
-- **Preserves ordering**: filter `[]`, project `.{}`, slice `[:]`, prefixes and suffixes — `ordered_table` in, `ordered_table` out
+- **Preserves ordering**: filter `[]`, project `->{}`, slice `[:]`, prefixes and suffixes — `ordered_table` in, `ordered_table` out
 - **Does not produce ordering**: scan (storage has no guaranteed order), `group()` (output sequence is undefined) — always produce plain `table`
 
 An `ordered_table` is accepted anywhere a `table` is expected (it is a subtype).
@@ -28,7 +28,7 @@ An `ordered_table` is accepted anywhere a `table` is expected (it is a subtype).
 
 | Operation | Order |
 | --- | --- |
-| [Struct projection](struct-projection.md) `.{ }` | `table` → `table` (preserves unordered); `ordered_table` → `ordered_table` (preserves order) |
+| [Struct projection](struct-projection.md) `->{ }` | `table` → `table` (preserves unordered); `ordered_table` → `ordered_table` (preserves order) |
 | [Filter](filter.md) `[ ]` | `table` → `table`; `ordered_table` → `ordered_table` (preserves order) |
 | [`group`](group.md) | Destroys ordering — output is always a plain `table`. |
 | [`flatten`](flatten.md) | Always produces an unordered `table` — both outer and inner orderings are discarded. |
@@ -37,4 +37,4 @@ An `ordered_table` is accepted anywhere a `table` is expected (it is a subtype).
 | [`union`](union.md) | Always produces a plain `table` (ordering is discarded). |
 | [`recurse`](recurse.md) | Always produces an `ordered_table`. |
 
-`flatten(group(T, by: {k}).(value.{k, *}))` groups rows and immediately ungroups them, returning the original rows as a plain unordered `table`. This can be useful deliberately — for example, to strip ordering from an `ordered_table`.
+`group(T, by: {k})->(value->{k, *})` groups rows and immediately ungroups them, returning the original rows as a plain unordered `table`. This can be useful deliberately — for example, to strip ordering from an `ordered_table`.

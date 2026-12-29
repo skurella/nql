@@ -11,11 +11,11 @@ status: partial
 
 | Query | Result |
 |---|---|
-| `group(flatten(customers.orders), by: {status})` | One group per status across all customers. |
-| `customers.(group(orders, by: {status}))` | One list of status groups per customer. |
+| `group(customers->orders, by: {status})` | One group per status across all customers. |
+| `customers->[group(orders, by: {status})]` | One list of status groups per customer. |
 
-The elements must be structs. Over a list of lists, flatten first:
-`group(courses.lectures, by: {week})` is an annotation error.
+The elements must be structs: `group(courses->[lectures], by: {week})`, over
+a list of lists, is an annotation error.
 
 Partition a table by zero or more key fields. Produces a `table` of structs where each row contains the group key fields plus a `value` field — a nested `table` of the rows belonging to that group, without the fields the key already carries. A row field is left out of `value` when the `by:` struct has a field of the same name; such a key field must be that row field (`k`, `k: k`, `k: it.k`, or a sibling key that is it, as in `{g: k, k: g}`), otherwise give the key another name.
 
@@ -29,7 +29,7 @@ The `by:` struct is evaluated for each row like the struct of a struct projectio
 A struct projection can be applied on the result to perform aggregation. Inside its struct, `value` is the nested rows table and aggregate functions can be called on it:
 
 ```
-group(T, by: {key}).{ key, count: count(value) }
+group(T, by: {key})->{ key, count: count(value) }
 ```
 
 `into:` builds each group's fields directly. It is evaluated once per group, with the key fields in scope, `it` the group's rows, and the rows' fields in scope as lists, which `*` expands; its fields follow the key fields. Leaving it out is `into: {value: it}`:
@@ -37,7 +37,7 @@ group(T, by: {key}).{ key, count: count(value) }
 ```
 group(T, by: {key}, into: { count: count(it), total: sum(amount) })
 group(T, by: {key}, into: {*})   -- each group as a struct of lists
-group(T, by: {key}, into: { g => above_avg: g[amount > avg(g.amount)!] })   -- `g` names the group's rows; a group is never empty
+group(T, by: {key}, into: { g => above_avg: g[amount > avg(g->amount)!] })   -- `g` names the group's rows; a group is never empty
 ```
 
 Either struct may start with a [binder](it-and-binders.md). A step
@@ -59,8 +59,8 @@ give each row a value computed from its group.
 `group` produces a table where each row has the key fields plus a `value` field containing the group's non-key fields:
 
 ```
-order.{
-    products: group(items.{name, price, cheap: price < 10}, by: {cheap})
+order->{
+    products: group(items->{name, price, cheap: price < 10}, by: {cheap})
 }
 -- result: { products: [ { cheap: true,  value: [...] },
 --                       { cheap: false, value: [...] } ] }
@@ -69,11 +69,11 @@ order.{
 A struct projection on the result performs aggregation using `value`:
 
 ```
-order.{
-    products: group(items.{name, price, quantity, cheap: price < 10}, by: {cheap}).{
+order->{
+    products: group(items->{name, price, quantity, cheap: price < 10}, by: {cheap})->{
         cheap,
         count: count(value),
-        total: sum(value.(price * quantity))
+        total: sum(value->(price * quantity))
     }
 }
 -- result: { products: [ { cheap: true, count: 3, total: 8.50 },

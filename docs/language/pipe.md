@@ -10,7 +10,7 @@ status: partial
 A pipe `x | e` evaluates `e` with the entire value of `x` bound to
 `it`. Pass that value explicitly wherever the expression needs it.
 For example,
-in `customers.(orders | count(it))`, `it` is the customer's list of orders.
+in `customers->(orders | count(it))`, `it` is the customer's list of orders.
 
 `e` is evaluated once per row of the
 [enclosing context](enclosing-context.md) the pipe is written in, and
@@ -18,7 +18,7 @@ the bound name, `it` or `xs` in `x | xs => e`, is `x` as a whole: all
 its list levels, not an element. A pipe binder's body ends at the next `|`. The
 pipe introduces no other name and no rows, so every other name means
 what it would without the pipe and an aggregate folds the same list:
-`courses.{n: lectures | count(it)}` is `courses.{n: count(lectures)}`.
+`courses->{n: lectures | count(it)}` is `courses->{n: count(lectures)}`.
 The pipe's result, and its type, are `e`'s.
 
 The pipe does not skip null: `it` has the type of `x`, optional or

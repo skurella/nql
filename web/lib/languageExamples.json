@@ -4,7 +4,7 @@
       "name": "Ordering and slicing",
       "examples": [
         { "query": "sort(customers, by: name)", "comment": "customers in alphabetical order" },
-        { "query": "customers.(sort(orders, by: desc(created))[:3])", "comment": "3 most recent orders of each customer" }
+        { "query": "customers->[sort(orders, by: desc(created))[:3]]", "comment": "3 most recent orders of each customer" }
       ]
     },
     {
@@ -31,7 +31,7 @@
           "comment": "BFS from a starting node"
         },
         {
-          "query": "recurse(\n  categories[name = \"Electronics\"].{*, depth: 0},\n  c => c.subcategories.{*, depth: c.depth + 1},\n  distinct: {name}\n)",
+          "query": "recurse(\n  categories[name = \"Electronics\"]->{*, depth: 0},\n  c => c.subcategories->{*, depth: c.depth + 1},\n  distinct: {name}\n)",
           "comment": "depth-annotated traversal with cycle detection"
         }
       ]
@@ -40,7 +40,7 @@
       "name": "Naming values",
       "examples": [
         {
-          "query": "union(orders_2024, orders_2025) | combined =>\n    combined.items.{\n        *,\n        vs_max: price - max(flatten(combined.items.price))\n    }",
+          "query": "union(orders_2024, orders_2025) | combined =>\n    combined->items->{\n        *,\n        vs_max: price - max(combined->items->price)\n    }",
           "comment": "the whole list, by name, inside its own rows"
         }
       ]

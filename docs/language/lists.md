@@ -26,7 +26,7 @@ one list per row.
 
 ```
 [1, 2, 3][it > 1]                         -- [2, 3]
-rows.([mark, bonus ?? 0])                 -- [[7, 2], [8, 0]], for rows = [{mark: 7, bonus: 2}, {mark: 8, bonus: null}]
+rows->[[mark, bonus ?? 0]]                 -- [[7, 2], [8, 0]], for rows = [{mark: 7, bonus: 2}, {mark: 8, bonus: null}]
 customers[any(["NL", "DE"] = country)]    -- customers in either country
 flatten([[1, 2], [3]])                    -- [1, 2, 3]
 ```

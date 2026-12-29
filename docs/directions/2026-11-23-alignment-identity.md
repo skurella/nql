@@ -39,9 +39,9 @@ This guarantee is what lets:
 ## Where the guarantee fails today
 
 An axis's lists are normally owned by the axis just before it. In
-`degrees.years`, at `(A, B)`, there is one years list per degree row. The
-**owning axis** of an axis is the earlier axis whose rows its lists
-belong to. The guarantee fails in two ways.
+`degrees->{y: years->year}`, `years->year` is at `(A, B)`, and there is one
+list per degree row. The **owning axis** of an axis is the earlier axis
+whose rows its lists belong to. The guarantee fails in two ways.
 
 **A lift that regroups.** This is a lift with
 `0 < zip_depth < len(donor)` whose producer has an axis at position
@@ -49,7 +49,7 @@ belong to. The guarantee fails in two ways.
 axis just before it in the output. With the university catalog (python/tests/catalogs.py):
 
 ```
-degrees.{y: years, w: degrees.{o: y.year, i: years.year}}
+degrees->{y: years, w: degrees->{o: y->year, i: years->year}}
 type: {…, w: {o: int @ (B,), i: int @ (B,)} @ (A,)} @ (A,)
 ```
 
@@ -61,7 +61,7 @@ For the outer MSc row and an inner MEng row, `o = []` while `i = [1, 2]`.
 
 **Dropping an axis while keeping the element's nested lists.** This is
 what row access `xs[i]` does (not implemented). Without fresh alignments,
-`(degrees)[0].years` and `(degrees)[1].years` would both be at `(B,)`. Each
+`degrees[0].years` and `degrees[1].years` would both be at `(B,)`. Each
 nested list field's first axis loses its owning axis, and which row it
 came from is decided at runtime.
 
@@ -120,14 +120,15 @@ a language rule. What it then accepts depends on the sharing above:
 
 | Query (`xs` a nested list, `+` pointwise between two lists) | Without sharing | With sharing |
 |---|---|---|
-| `t.a[0].xs + t.a[0].xs` | rejected: each `[0]` mints | accepted |
-| `t.a[x > 0].x + t.a[x > 0].y` | rejected: two filters | accepted |
-| `t.a[0].xs + t.a[1].xs` | rejected | rejected (correct) |
-| `degrees.{y: years, w: degrees.{o: y.year, i: years.year}}`, `o + i` | rejected | rejected (correct) |
+| `t->(a[0].xs + a[0].xs)` | rejected: each `[0]` mints | accepted |
+| `t->(a[x > 0]->x + a[x > 0]->y)` | rejected: two filters | accepted |
+| `customers->orders->x + customers->orders->y` | rejected: each path joins the orders into a list of its own | accepted |
+| `t->(a[0].xs + a[1].xs)` | rejected | rejected (correct) |
+| `degrees->{y: years, w: degrees->{o: y->year, i: years->year}}`, `o + i` | rejected | rejected (correct) |
 
-Lists read from one source need no sharing:
-`points.x * points.x + points.y * points.y` is at `points`' alignment on
-both sides, and `t.a[0] + t.b[0]` over lists of scalars lands both sides at
+Fields read from one list need no sharing:
+`points->x * points->x + points->y * points->y` is at `points`' alignment on
+both sides, and `t->(a[0]) + t->(b[0])` over lists of scalars lands both sides at
 the same cardinality. Two lists from different sources can't be proved to
 have the same length; pairing them needs a construct that checks their
 lengths when the query runs.
@@ -173,7 +174,7 @@ is formatted after rewriting, not during it.
 
 ```
 group(results, by: {course_title})[course_title = "Information Theory"]
-  .{course_title, n: count(value)}
+  ->{course_title, n: count(value)}
 ```
 
 Result: `[{course_title: "Information Theory", n: 2}]`. The plan

@@ -36,18 +36,19 @@ In the table, `mark: int?`, `ys: list(int)?`, `r: struct{f: int}?`,
 
 | Query | Result |
 | --- | --- |
-| `xs[false].(1 / 0)` | `[]` |
+| `xs[false]->(1 / 0)` | `[]` |
 | `r.(1 / 0)` for a null `r` | null |
-| `rows[has_value(mark)].(mark!)` | never raises |
+| `rows[has_value(mark)]->(mark!)` | never raises |
 | `rows[has_value(mark) and mark! > 0]` | never raises |
 | `mark ?? 1 // 0` for a present `mark` | `mark` |
 | `1 // 0 = 1 and false` | `false` |
 | `{a: 1 // 0, b: 2}.b` | `2` |
-| `(xs.(1 // (it - 2)))[false]` for `xs = [1, 2, 3]` | `[]` |
+| `(xs->(1 // (it - 2)))[false]` for `xs = [1, 2, 3]` | `[]` |
 | `mark + 1 // 0` for a null `mark` | raises |
+| `xs->(xs[1 // (it - 2) > 0])` for `xs = [1, 2, 3]` | raises: a list the step gives fails as a whole |
 | `ys + 1 // 0` for a null `ys` | null |
-| `has_value(ys) and ys!.(it > 0)` for a null `ys` | raises |
-| `people.(address.(age!))`, for `people: list(struct{age: int?, address: struct{city: text}?})` | raises only for a person with an address and a null age |
+| `has_value(ys) and ys!->(it > 0)` for a null `ys` | raises |
+| `people->(address.(age!))`, for `people: list(struct{age: int?, address: struct{city: text}?})` | raises only for a person with an address and a null age |
 
 When several errors reach the result, which one is raised is the
 implementation's choice.

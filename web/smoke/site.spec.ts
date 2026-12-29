@@ -60,13 +60,13 @@ test("every page's footer shows the commit the site runs", async ({ page, reques
 
 test("playground runs queries", async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto(playgroundHref('customers.{name: "Zoë"}'));
+  await page.goto(playgroundHref('customers->{name: "Zoë"}'));
   // The query editor is the page's first CodeMirror instance.
   const editor = page.locator(".cm-content").first();
 
   await test.step("a shared link opens the playground with its query", async () => {
     // The editor chunk mounts while Pyodide starts on the main thread.
-    await expect(editor).toHaveText('customers.{name: "Zoë"}', { timeout: 30_000 });
+    await expect(editor).toHaveText('customers->{name: "Zoë"}', { timeout: 30_000 });
     await expect(page).toHaveURL(/\/playground$/);
     // Feedback is about a run, so it waits for one.
     await expect(page.locator("#feedback")).toBeDisabled();
@@ -75,7 +75,7 @@ test("playground runs queries", async ({ page }) => {
   await test.step("valid query via Ctrl/Cmd+Enter shows its result", async () => {
     // `carol@example.com` is a data value, not query text, so it shows only
     // once the query has run, however the result is rendered.
-    await replaceText(editor, "customers.{email}");
+    await replaceText(editor, "customers->{email}");
     const run = page.getByTestId("run-button");
     // With a non-empty query, Run is enabled once the Pyodide runtime is ready.
     await expect(run).toBeEnabled({ timeout: 90_000 });
@@ -132,7 +132,7 @@ test("playground runs queries", async ({ page }) => {
   });
 
   await test.step("result columns fold and hide", async () => {
-    await replaceText(editor, "customers.{name, orders.{created}}");
+    await replaceText(editor, "customers->{name, orders->{created}}");
     await page.getByTestId("run-button").click();
     await expect(page.getByText("2024-02-20")).toBeVisible();
     // Folding a list column leaves one count per row.
@@ -145,7 +145,7 @@ test("playground runs queries", async ({ page }) => {
   });
 
   await test.step("invalid query via the Run button shows an error", async () => {
-    await replaceText(editor, "customers.{");
+    await replaceText(editor, "customers->{");
     await page.getByTestId("run-button").click();
     await expect(page.locator(".pgErrorBadge")).toHaveText("parse");
   });
@@ -153,9 +153,9 @@ test("playground runs queries", async ({ page }) => {
   await test.step("the check while typing marks an error once the caret leaves it", async () => {
     const marked = editor.locator(".cm-lintRange-error");
     await editor.press("ControlOrMeta+a");
-    // Typed key by key, so the editor auto-closes the brace: `customers.{n: }`
+    // Typed key by key, so the editor auto-closes the brace: `customers->{n: }`
     // with the caret before `}`, where the parse error is.
-    await page.keyboard.type("customers.{n: ");
+    await page.keyboard.type("customers->{n: ");
     // Past the typing pause after which the check runs.
     await page.waitForTimeout(2_500);
     await expect(marked).toHaveCount(0);
@@ -164,9 +164,9 @@ test("playground runs queries", async ({ page }) => {
   });
 
   await test.step("edits survive a reload", async () => {
-    await replaceText(editor, "customers.{name}");
+    await replaceText(editor, "customers->{name}");
     await page.reload();
-    await expect(editor).toHaveText("customers.{name}", { timeout: 30_000 });
+    await expect(editor).toHaveText("customers->{name}", { timeout: 30_000 });
   });
 
   await test.step("a shared link loads on a fresh page and leaves the URL", async () => {

@@ -42,10 +42,10 @@ levels. For a binary operator, at least one operand must be one value
 per row of the [enclosing context](enclosing-context.md) `K`; it is
 **lifted** to the other: the same value is used with each of the other
 operand's elements. Two operands that are both lists in each row are an
-annotation error: `students.cohort + 1` is valid and
-`students.cohort + students.cohort` is not. Write the operator inside a
-projection instead: `items.(count * price)`, not
-`items.count * items.price`, and `students.(cohort + cohort)`.
+annotation error: `students->cohort + 1` is valid and
+`students->cohort + students->cohort` is not. Write the operator inside a
+projection instead: `items->(count * price)`, not
+`items->count * items->price`, and `students->(cohort + cohort)`.
 
 The error cases are deliberate. NQL's table model is nesting-shaped, not
 Cartesian-shaped. Combining unrelated tables requires an explicit

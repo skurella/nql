@@ -32,7 +32,7 @@ element `single` picked). Each minted alignment
 is minted by exactly one node, found by walking the plan.
 
 A reference mints nothing, so an alignment may repeat in a cardinality:
-in `courses.{nested: courses}`, `nested` is at `(A, A)`. Alignments are
+in `courses->{nested: courses}`, `nested` is at `(A, A)`. Alignments are
 never compared to decide which rows two values pair by; the scope
 decides that ([lifts](lifts.md#pairing-by-position)).
 

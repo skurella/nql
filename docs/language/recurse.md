@@ -17,7 +17,7 @@ The structure of each output row depends on what the step yields:
 | `table`         | `ordered_table` where each row has `value: table(...)`        |
 | `ordered_table` | `ordered_table` where each row has `value: ordered_table(...)`|
 
-Use `flatten(R.value)` on the result `R` of the second and third forms to produce a flat `table` of all nodes.
+Use `R->value` on the result `R` of the second and third forms to produce a flat `table` of all nodes.
 
 **Arguments:**
 
@@ -38,7 +38,7 @@ recurse(categories[name = "Electronics"], c => c.subcategories)
 ```
 
 The step produces a table, so each output row has a `value` field holding
-a list of categories. Applying `flatten` to that field collects all visited
+a list of categories. Reading that field with `->value` collects all visited
 categories in one table.
 
 To record depth, give the starting rows a depth of zero and add one at
@@ -47,8 +47,8 @@ it has already visited even when it reaches it at a different depth.
 
 ```
 recurse(
-    categories[name = "Electronics"].{*, depth: 0},
-    c => c.subcategories.{*, depth: c.depth + 1},
+    categories[name = "Electronics"]->{*, depth: 0},
+    c => c.subcategories->{*, depth: c.depth + 1},
     distinct: {name}
 )
 ```

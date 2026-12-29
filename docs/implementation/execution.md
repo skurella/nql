@@ -28,10 +28,10 @@ exact inputs make safe ([invariants](invariants.md)).
 Under row-major execution:
 
 - `customer` evaluates to `[{"name": "Alice", "age": 30}, ...]`.
-- `customer.name` evaluates to `["Alice", ...]` (column extraction
+- `customer->name` evaluates to `["Alice", ...]` (column extraction
   by the same `FieldAccessNode` that handles struct field reads —
   dispatch on producer cardinality).
-- `customer.{}` evaluates to `[{}, {}, ...]`; the row list carries the
+- `customer->{}` evaluates to `[{}, {}, ...]`; the row list carries the
   length even with no fields. The length comes from the struct `{}`
   lifted to `customer`
   ([LQP](lqp.md#a-projection-holds-its-input-and-one-value)).

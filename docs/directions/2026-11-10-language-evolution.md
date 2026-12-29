@@ -30,17 +30,17 @@ Extend brackets to accept an integer index. Check the index expression
 in the same scope as a filter predicate. Its value must be independent
 of the element being indexed, so `nums[it]` is a type error. It may
 depend on an enclosing row. For example, in
-`customers.(orders[count(orders) - 1])`, each customer's order count
+`customers->(orders[count(orders) - 1])`, each customer's order count
 determines the index into that customer's orders.
 
-With the same orders for Ann and Bob, the position of `[0]` determines
-which list it indexes.
+A bracket indexes the whole path on its left. With orders `[o1, o2]` for
+Ann and `[o3, o4]` for Bob, its position determines which list it indexes.
 
 | Query | Intended result |
 |---|---|
-| `customers.orders[0]` or `(customers.orders[0])` | `[o1, o3]` — the first order of each customer |
-| `(customers.orders)[0]` | `[o1, o2]` — the first customer's list of orders |
-| `customers.orders \| it[0]` | `[o1, o2]` — the first customer's list of orders |
+| `customers->(orders[0])` | `[o1, o3]` — the first order of each customer |
+| `customers->orders[0]` or `customers->orders \| it[0]` | `o1` — the first of all orders |
+| `customers->[orders][0]` | `[o1, o2]` — the first customer's list of orders |
 
 ## Functions
 
@@ -50,8 +50,8 @@ A scalar function may lift at most one argument, applying the function
 to each element through every list level.
 
 Allow a binary operator on two lists once the type checker can establish
-which elements pair. For example, `items.count * items.price` should
-mean `items.(count * price)` because each count pairs with the price
+which elements pair. For example, `items->count * items->price` should
+mean `items->(count * price)` because each count pairs with the price
 of the same item. Comparing cardinalities alone can give a false match.
 Ann and Bob can each have two orders from the same `orders` field.
 That alone gives no reason to pair Ann's first order with Bob's first order.
@@ -63,7 +63,7 @@ A window function takes the list as its first argument.
 pipe form is `some_list | prefix(it, …)`.
 
 A rank by descending grade can also be expressed by counting the rows
-with a higher grade: `results.{r: it, rank: count(results[grade > r.grade]) + 1}`.
+with a higher grade: `results->{r: it, rank: count(results[grade > r.grade]) + 1}`.
 
 ### Ordering via value wrappers (Agreed)
 
@@ -73,7 +73,7 @@ reducers compose with them:
 
 ```
 sort(sales, by: desc(date))
-max(collate(customers.name, "de"))
+max(collate(customers->name, "de"))
 ```
 
 ## Punted

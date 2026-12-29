@@ -20,22 +20,22 @@ sort(sales, by: desc(date))
 
 `desc(date)` returns a key whose order is reversed, so the latest date comes first.
 `collate(name, "de")` returns a text key ordered using German collation.
-Other functions use that same ordering. For example, `max(collate(customers.name, "de"))` finds the last name in German collation order.
+Other functions use that same ordering. For example, `max(collate(customers->name, "de"))` finds the last name in German collation order.
 
 The examples query the [example data](example-data.md).
 
 ```
-sort(product.{name, price}, by: price)
-sort(product.{name, price}, by: desc(price))
+sort(product->{name, price}, by: price)
+sort(product->{name, price}, by: desc(price))
 ```
 
-Each customer's orders can be sorted separately. In `sort(customer.orders, by: created)`,
-each element is a list of orders, so `created` cannot serve as the key there.
-Calling `sort` inside the customer projection gives it one customer's orders:
+`sort(customer->orders, by: created)` sorts all customers' orders together.
+Calling `sort` inside the customer projection sorts each customer's orders
+separately:
 
 ```
-customer.{
+customer->{
     name,
-    orders: sort(orders.{number, created}, by: desc(created))
+    orders: sort(orders->{number, created}, by: desc(created))
 }
 ```

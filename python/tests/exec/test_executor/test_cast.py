@@ -136,10 +136,10 @@ def test_an_int_beyond_a_float_s_range_gives_an_error_value() -> None:
 @pytest.mark.parametrize(
     ("source", "raises"),
     [
-        (f"rows.({10**400} < weight)", True),
-        (f"rows[false].({10**400} < weight)", False),
-        (f"rows.((bonus * 1.0) ?? {10**400})", True),
-        (f"rows[has_value(bonus)].((bonus * 1.0) ?? {10**400})", False),
+        (f"rows->({10**400} < weight)", True),
+        (f"rows[false]->({10**400} < weight)", False),
+        (f"rows->((bonus * 1.0) ?? {10**400})", True),
+        (f"rows[has_value(bonus)]->((bonus * 1.0) ?? {10**400})", False),
     ],
 )
 def test_a_failing_cast_raises_only_where_the_result_needs_it(
@@ -168,7 +168,7 @@ def test_a_cast_runs_the_conversion_the_builders_type_catalog_declares(parser: P
         conversions=(Conversion(INT, FLOAT, implicit=True, apply=_halve),),
     )
     catalog = build_casts_catalog()
-    plan = Builder(catalog, type_catalog=type_catalog).build(parser.parse("rows.(mark + 0.5)"))
+    plan = Builder(catalog, type_catalog=type_catalog).build(parser.parse("rows->(mark + 0.5)"))
     assert Executor(catalog).execute(plan) == [4.0, 4.5]
 
 

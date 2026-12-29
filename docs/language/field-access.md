@@ -24,10 +24,11 @@ address.country.code     -- arbitrary depth
 `nested_field.{ }` and `a.b` are complementary: use `.{ }` when projecting multiple sub-fields; use path syntax when referencing a single field in an expression or filter:
 
 ```
-customer.{ address.{ street, city } }           -- project two sub-fields
-customer[address.city = "NYC"].{ name }        -- path in filter condition
-customer.{ city: address.city }                -- path in computed field
-customer.{ coords: address.location.coords }   -- arbitrary depth
+customer->{ address.{ street, city } }           -- project two sub-fields
+customer[address.city = "NYC"]->{ name }        -- path in filter condition
+customer->{ city: address.city }                -- path in computed field
+customer->{ coords: address.location.coords }   -- arbitrary depth
+customer->address->city                          -- each customer's city
 ```
 
 A bare field name `f` in a step is `it.f` ([steps](steps.md)).

@@ -31,22 +31,21 @@ def _compile(parser: Parser, catalog: SchemaCatalog, source: str) -> tuple[str, 
         ("{term.{name, weeks}.{weeks}}", "{term: term.{name, weeks}.{weeks}}"),
         ("{a: {x: 1, y: 2}}.{a.{x, y}}", "{a: {x: 1, y: 2}}.{a: a.{x, y}}"),
         ("{a: {b: 1}}.{a.{b}, c: a.b + 1}", "{a: {b: 1}}.{a: a.{b}, c: a.b + 1}"),
-        ("students.{term.{name}}", "students.{term: term.{name}}"),
+        ("students->{term.{name}}", "students->{term: term.{name}}"),
         ("{a: {x: 1}}.{(a).{x}}", "{a: {x: 1}}.{a: a.{x}}"),
-        ("courses.{title, lectures.{week}}", "courses.{title, lectures: lectures.{week}}"),
-        (
-            "degrees.{name, years.{modules.{credits}}}",
-            "degrees.{name, years: years.{modules: modules.{credits}}}",
-        ),
         (
             "courses->{title, lectures->{week}}",
             "courses->{title, lectures: lectures->{week}}",
         ),
-        ("courses.{title, lectures[week > 1]}", "courses.{title, lectures: lectures[week > 1]}"),
+        (
+            "degrees->{name, years->{modules->{credits}}}",
+            "degrees->{name, years: years->{modules: modules->{credits}}}",
+        ),
+        ("courses->{title, lectures[week > 1]}", "courses->{title, lectures: lectures[week > 1]}"),
         ("{students[cohort >= 2024]}", "{students: students[cohort >= 2024]}"),
         (
-            "courses.{title, lectures[week > 1].{title}}",
-            "courses.{title, lectures: lectures[week > 1].{title}}",
+            "courses->{title, lectures[week > 1]->{title}}",
+            "courses->{title, lectures: lectures[week > 1]->{title}}",
         ),
     ],
 )
@@ -62,7 +61,7 @@ def test_keyless_field_matches_named_field(
     [
         ("{five!}", "{five: five!}"),
         ("{r5!.{f}}", "{r5: r5!.{f}}"),
-        ("xs.{x: it, five!}", "xs.{x: it, five: five!}"),
+        ("xs->{x: it, five!}", "xs->{x: it, five: five!}"),
     ],
 )
 def test_keyless_assert_present_matches_named_field(

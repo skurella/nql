@@ -68,7 +68,7 @@ This is the biggest single asymmetry between the designs.
 Comparable in difficulty; B's rewrite is more rote-bookkeeping, A's
 is more "the graph already says it."
 
-## Projection elimination (drop a passthrough `.{*}`)
+## Projection elimination (drop a passthrough `->{*}`)
 
 - **A:** remove the struct projection's projection and struct, which only
   name other nodes as their outputs; every consumer that was reading
@@ -87,7 +87,7 @@ is more "the graph already says it."
 Take a query where `total` happens to be redundant arithmetic:
 
 ```nql
-users.{*, total: price + 0}.{adults: total > 18}
+users->{*, total: price + 0}->{adults: total > 18}
 ```
 
 And two rewrite rules we want to fire:
@@ -155,7 +155,7 @@ expressions to re-evaluate per row vs. evaluate once?
 Suppose `users` is a table with columns `name`, `age`. Query:
 
 ```nql
-users.{name, doubled_age: age * 2}
+users->{name, doubled_age: age * 2}
 ```
 
 `age * 2` must evaluate *once per row*. How does the executor know?
@@ -185,12 +185,12 @@ users.{name, doubled_age: age * 2}
   No global "row context" inference, no LCA walk over the
   operator DAG. The same `BinaryExpr` node kind handles both
   `{x: 5}.{a: x + 1}` (scalar+scalar → one-shot) and
-  `users.{a: age + 1}` (column+scalar → per-row, after the
+  `users->{a: age + 1}` (column+scalar → per-row, after the
   builder's lift insertion). The builder has already pinned
   the operand types, so executor dispatch is a local lookup at
   the node.
 
-  Multi-column cases (`users.{name, total: price * qty}` where
+  Multi-column cases (`users->{name, total: price * qty}` where
   `price` and `qty` are both columns of `users`) are column+column
   under the same dispatch — both columns come from the same
   table, so the iteration is unambiguous.
@@ -204,13 +204,13 @@ users.{name, doubled_age: age * 2}
   an `orders` list and an `items` list on each order:
 
   ```nql
-  customer.{
+  customer->{
     name,
-    lifetime_spend: sum(flatten(orders.items).(price * quantity))
+    lifetime_spend: sum(orders->items->(price * quantity))
   }
   ```
 
-  `flatten` concatenates the order and order_item levels into one
+  The path joins the order and order_item levels into one
   list of items, and the projection evaluates
   `price * quantity` once per item, so both operands are fields of
   the same item: columns at the same cardinality. The
@@ -218,7 +218,7 @@ users.{name, doubled_age: age * 2}
   column+column dispatch, unambiguous iteration. `sum(...)` is
   itself a reducing operator that folds the list of items into a
   scalar per outer customer row; the surrounding
-  `customer.{...}` struct projection sees `lifetime_spend` as a scalar.
+  `customer->{...}` struct projection sees `lifetime_spend` as a scalar.
   At no point is a single BinaryExpr asked "of these two table
   inputs, which iteration are you in?" — NQL's correlation
   primitives always route a multi-table computation through an
