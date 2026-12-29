@@ -93,7 +93,8 @@ impl From<Scalar> for Value {
 /// `list(int)`: its kind and whether a value of it may be null, as in
 /// [`NqlType`], but without alignments, since a type written in a query
 /// belongs to no list. Its text is the type as a query writes it: `int`,
-/// `int?`, `list(int?)?`.
+/// `int?`, `list(int?)?`. A clone shares what is nested, a list's type of
+/// element.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TypeValue {
     /// What the type is.
@@ -108,7 +109,7 @@ pub enum TypeValueKind {
     /// A primitive.
     Primitive(PrimitiveType),
     /// A list, of this type of element.
-    List(Box<TypeValue>),
+    List(Arc<TypeValue>),
 }
 
 impl fmt::Display for TypeValue {
@@ -154,8 +155,9 @@ pub fn error_among(values: &[Value]) -> Option<&ErrorValue> {
 
 /// Checks that `value` has type `nql_type`; the error says why it does not.
 /// Null may appear only where the type is optional; an error value may appear
-/// anywhere. `representation` says how the values of a catalog's primitive
-/// are held.
+/// anywhere. A struct value has no field names, so only the number of its
+/// values is checked against the fields. `representation` says how the values
+/// of a catalog's primitive are held.
 pub fn conforms(
     value: &Value,
     nql_type: &NqlType,
@@ -187,7 +189,7 @@ pub fn conforms(
             }
             values
                 .iter()
-                .zip(&struct_type.fields)
+                .zip(struct_type.fields.iter())
                 .try_for_each(|(value, field)| {
                     conforms(value, &field.field_type, representation)
                         .map_err(|problem| format!("{}: {problem}", field.name))
@@ -225,7 +227,7 @@ mod tests {
 
     fn list_of(item: TypeValue, optional: bool) -> TypeValue {
         TypeValue {
-            kind: TypeValueKind::List(Box::new(item)),
+            kind: TypeValueKind::List(Arc::new(item)),
             optional,
         }
     }
@@ -257,6 +259,19 @@ mod tests {
         assert_eq!(type_value("bool", true).to_string(), "bool?");
         assert_eq!(ints.to_string(), "list(int?)?");
         assert_eq!(texts.to_string(), "list(list(text))");
+    }
+
+    #[test]
+    fn a_clone_of_a_list_type_value_shares_its_item() {
+        let ints = list_of(type_value("int", false), false);
+
+        let clone = ints.clone();
+
+        let (TypeValueKind::List(item), TypeValueKind::List(cloned_item)) = (ints.kind, clone.kind)
+        else {
+            panic!("both are list types");
+        };
+        assert!(Arc::ptr_eq(&item, &cloned_item));
     }
 
     #[test]

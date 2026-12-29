@@ -72,7 +72,7 @@ pub struct FieldDef {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StructType {
     /// The fields, in the order a struct value holds their values.
-    pub fields: Vec<FieldDef>,
+    pub fields: Arc<[FieldDef]>,
 }
 
 impl StructType {
@@ -92,7 +92,7 @@ impl StructType {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListType {
     pub alignment: Alignment,
-    pub item: Box<NqlType>,
+    pub item: Arc<NqlType>,
 }
 
 /// What a type is, apart from whether it may be null.
@@ -104,7 +104,7 @@ pub enum Kind {
 }
 
 /// What is under all of a type's outer list levels: its element's kind, which
-/// is never a list.
+/// is never a list. `==` includes the alignments of lists in struct fields.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ElementKind<'a> {
     Primitive(&'a PrimitiveType),
@@ -124,7 +124,8 @@ impl ElementKind<'_> {
 /// A type: a primitive, a struct or a list, and whether a value of it may be
 /// null. List types nest as struct types do: `list(int?)` is a list whose
 /// item is optional, and `list(int)?` an optional list. `==` compares
-/// alignments and whether each level is optional, at every depth.
+/// alignments and whether each level is optional, at every depth. A clone
+/// shares what is nested, its fields' types and its item type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NqlType {
     /// What the type is.
@@ -203,7 +204,7 @@ impl NqlType {
         cardinality.iter().rev().fold(self, |item, axis| NqlType {
             kind: Kind::List(ListType {
                 alignment: axis.alignment.clone(),
-                item: Box::new(item),
+                item: Arc::new(item),
             }),
             optional: axis.optional,
         })
@@ -218,6 +219,11 @@ impl NqlType {
     /// Whether `self` and `other` are alike apart from alignments, and, unless
     /// `compare_optional`, apart from which levels are optional.
     fn same_shape(&self, other: &NqlType, compare_optional: bool) -> bool {
+        // A type is like itself: what two types share is not walked.
+        if std::ptr::eq(self, other) {
+            return true;
+        }
+
         let optional_differs = compare_optional && self.optional != other.optional;
         if optional_differs {
             return false;
@@ -227,7 +233,7 @@ impl NqlType {
             (Kind::List(a), Kind::List(b)) => a.item.same_shape(&b.item, compare_optional),
             (Kind::Struct(a), Kind::Struct(b)) => {
                 a.fields.len() == b.fields.len()
-                    && a.fields.iter().zip(&b.fields).all(|(x, y)| {
+                    && a.fields.iter().zip(b.fields.iter()).all(|(x, y)| {
                         x.name == y.name && x.field_type.same_shape(&y.field_type, compare_optional)
                     })
             }
@@ -269,7 +275,7 @@ impl NqlType {
         let axes = self.cardinality().into_iter();
         let mut alignments: Vec<Alignment> = axes.map(|axis| axis.alignment).collect();
         if let ElementKind::Struct(struct_type) = self.element_kind() {
-            for field in &struct_type.fields {
+            for field in struct_type.fields.iter() {
                 alignments.extend(field.field_type.alignments());
             }
         }
@@ -350,7 +356,7 @@ fn merge(types: &[&NqlType], minted: Minted) -> NqlType {
             let items: Vec<&NqlType> = types.iter().map(|t| t.strip(1)).collect();
             Kind::List(ListType {
                 alignment: Alignment::new(Origin::Minted(minted)),
-                item: Box::new(merge(&items, minted)),
+                item: Arc::new(merge(&items, minted)),
             })
         }
         // Each field's common type.
@@ -719,6 +725,30 @@ mod tests {
     #[should_panic(expected = "the element is 'int', not a struct")]
     fn a_primitive_element_is_not_a_struct() {
         int().wrap(&[axis()]).struct_element();
+    }
+
+    #[test]
+    fn a_deeply_shared_type_is_cheap_to_clone_compare_and_read() {
+        // Both fields have the type of the step before, so a copy of the last
+        // step would hold 2^64 ints. `assert!` rather than `assert_eq!`, which
+        // would write the type out on failure.
+        let mut steps = vec![int()];
+        for step in 0..64 {
+            let fields = [("a", steps[step].clone()), ("b", steps[step].clone())];
+            steps.push(struct_of(&fields));
+        }
+        let deep = steps[64].clone();
+        let a = axis();
+        let listed = deep.clone().wrap(std::slice::from_ref(&a));
+
+        assert!(deep == steps[64]);
+        assert!(deep.same_apart_from_alignments(&steps[64]));
+        assert!(listed.strip(1) == &deep);
+        assert!(listed.element_kind() == deep.element_kind());
+        let read = effective_field_type(&deep, &listed);
+        assert!(read == listed);
+        assert!(relative_field_type(&read, &[a]) == deep);
+        assert!(listed.optional_at(1).present_at(1) == listed);
     }
 
     #[test]
