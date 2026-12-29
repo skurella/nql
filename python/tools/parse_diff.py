@@ -32,6 +32,7 @@ import random
 import re
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -556,10 +557,21 @@ def unused_name(query: str, length: int) -> str | None:
     return next((name for name in names if name not in query), None)
 
 
-def python_with_names_for_keywords(query: str, py: Outcome) -> str | None:
-    """Python's AST text for `query` with an ordinary name of the same length
-    for each keyword whose `:` Python fails at, written back as the keyword; or
-    None if Python does not parse that query."""
+@dataclass(frozen=True)
+class Renamed:
+    """A query with an ordinary name for each keyword whose `:` Python fails
+    at."""
+
+    query: str
+    # From each name to the keyword it stands for.
+    keywords: dict[str, str]
+    # Python's parse of `query`.
+    parse: Outcome
+
+
+def with_names_for_keywords(query: str, py: Outcome) -> Renamed | None:
+    """`query` with an ordinary name of the same length for each keyword whose
+    `:` Python fails at; or None if there is no such query Python parses."""
     renamed: dict[str, str] = {}
     while (match := keyword_before_colon(query, py)) is not None:
         keyword = match.group().split()[0].split("--")[0]
@@ -582,8 +594,18 @@ def python_with_names_for_keywords(query: str, py: Outcome) -> str | None:
             return None
     if py["section"] != "ast":
         return None
-    text = literal_rule(py["text"])
-    for name, keyword in renamed.items():
+    return Renamed(query, renamed, py)
+
+
+def python_with_names_for_keywords(query: str, py: Outcome) -> str | None:
+    """Python's AST text for `query` with an ordinary name for each keyword
+    whose `:` Python fails at, written back as the keyword; or None if Python
+    does not parse that query."""
+    renamed = with_names_for_keywords(query, py)
+    if renamed is None:
+        return None
+    text = literal_rule(renamed.parse["text"])
+    for name, keyword in renamed.keywords.items():
         text = text.replace(f'"{name}"', f'"{keyword}"')
     return text
 

@@ -1,19 +1,22 @@
-//! The command line: writes `unmatched.json`, describes a query and probes the
-//! parser.
+//! The command line: writes `unmatched.json`, describes a query, probes the
+//! parser and gives the outcomes of generated queries.
 
 mod probe;
 
 use std::env;
 use std::fs;
+use std::path::Path;
 use std::process::ExitCode;
 
 use nql_conformance::describe::{describe, with_big_stack};
+use nql_conformance::outcomes;
 use nql_conformance::unmatched::to_text;
 use nql_conformance::{UPDATE_COMMAND, find_unmatched, unmatched_path};
 
 const USAGE: &str = "also:
   describe [--catalog NAME] QUERY
-  parse-probe   (queries on stdin, one JSON string per line)";
+  parse-probe   (queries on stdin, one JSON string per line)
+  outcomes QUERIES.json OUT.json";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = env::args().skip(1).collect();
@@ -32,6 +35,14 @@ fn main() -> ExitCode {
         ["describe", "--catalog", catalog, query] => print_description(query, catalog),
         ["parse-probe"] => {
             with_big_stack(probe::run).unwrap_or_else(|error| panic!("parse-probe: {error}"));
+            ExitCode::SUCCESS
+        }
+        ["outcomes", queries, out] => {
+            outcomes::run(Path::new(queries), Path::new(out));
+            ExitCode::SUCCESS
+        }
+        [outcomes::WORKER_COMMAND] => {
+            outcomes::work();
             ExitCode::SUCCESS
         }
         _ => {

@@ -6,6 +6,8 @@ mod ast;
 mod plan;
 mod result;
 
+pub(crate) use plan::catalogs;
+
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 

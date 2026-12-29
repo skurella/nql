@@ -20,10 +20,21 @@ use crate::description::{Header, Section};
 use crate::{read_file, repository_root};
 
 /// What every query is built with.
-pub(super) struct Catalogs {
+pub(crate) struct Catalogs {
     schemas: Vec<(String, SchemaCatalog)>,
-    functions: FunctionCatalog,
-    pub(super) types: DefaultTypeCatalog,
+    pub(crate) functions: FunctionCatalog,
+    pub(crate) types: DefaultTypeCatalog,
+}
+
+impl Catalogs {
+    /// The corpus' schema catalog named `name`.
+    pub(crate) fn schema(&self, name: &str) -> &SchemaCatalog {
+        let mut schemas = self.schemas.iter();
+        let (_, schema) = schemas
+            .find(|(named, _)| named == name)
+            .unwrap_or_else(|| panic!("no catalog '{name}'"));
+        schema
+    }
 }
 
 /// A built query and the schema catalog it was built on.
@@ -34,7 +45,7 @@ pub(super) struct Planned {
 
 /// The corpus' schema catalogs and the default function and type catalogs,
 /// made once.
-pub(super) fn catalogs() -> &'static Catalogs {
+pub(crate) fn catalogs() -> &'static Catalogs {
     static CATALOGS: OnceLock<Catalogs> = OnceLock::new();
     CATALOGS.get_or_init(|| {
         let corpus = read_file(&repository_root().join("rust/corpus/corpus.json"));
@@ -49,10 +60,7 @@ pub(super) fn catalogs() -> &'static Catalogs {
 pub(super) fn run(describing: &mut Describing) -> Step {
     let ast = describing.ast.as_ref().expect("the ast stage ran first");
     let catalogs = catalogs();
-    let mut schemas = catalogs.schemas.iter();
-    let (_, schema) = schemas
-        .find(|(name, _)| name == describing.catalog)
-        .unwrap_or_else(|| panic!("no catalog '{}'", describing.catalog));
+    let schema = catalogs.schema(describing.catalog);
     let builder = Builder::new(schema, &catalogs.functions, &catalogs.types);
     let built = match builder.build(ast) {
         Ok(built) => built,

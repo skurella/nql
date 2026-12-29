@@ -11,6 +11,7 @@ pub mod corpus;
 pub mod departures;
 pub mod describe;
 pub mod description;
+pub mod outcomes;
 pub mod python;
 pub mod snapshot;
 pub mod unmatched;
