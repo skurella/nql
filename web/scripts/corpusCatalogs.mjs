@@ -10,6 +10,11 @@ export function rawMembers(text) {
   let depth = 0;
   let key = null;
   let valueStart = -1;
+  // `JSON.parse` keeps the last of a repeated key; here it is an error.
+  const add = (value) => {
+    if (members.has(key)) throw new Error(`repeated key '${key}'`);
+    members.set(key, value);
+  };
   for (let at = 0; at < text.length; at++) {
     const c = text[at];
     if (c === '"') {
@@ -28,17 +33,17 @@ export function rawMembers(text) {
     } else if (c === "}" || c === "]") {
       depth--;
       if (depth === 1 && key !== null) {
-        members.set(key, text.slice(valueStart, at + 1));
+        add(text.slice(valueStart, at + 1));
         key = null;
       } else if (depth === 0 && key !== null) {
         // The object's last member, a string, number, true, false or null, ends here.
-        members.set(key, text.slice(valueStart, at).trim());
+        add(text.slice(valueStart, at).trim());
       }
     } else if (depth === 1 && key !== null && valueStart === -1 && !" \n\r\t:,".includes(c)) {
       // A number, true, false or null.
       valueStart = at;
     } else if (depth === 1 && key !== null && valueStart !== -1 && c === ",") {
-      members.set(key, text.slice(valueStart, at).trim());
+      add(text.slice(valueStart, at).trim());
       key = null;
     }
   }
@@ -56,5 +61,6 @@ function stringEnd(text, start) {
 /** The text of each catalog of `corpusText` (the text of corpus.json), by name. */
 export function catalogTexts(corpusText) {
   const catalogs = rawMembers(corpusText).get("catalogs");
+  if (catalogs === undefined) throw new Error("corpus.json has no 'catalogs'");
   return Object.fromEntries(rawMembers(catalogs));
 }
