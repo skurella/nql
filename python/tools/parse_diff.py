@@ -783,7 +783,8 @@ def keyword_for_name_departure(query: str, py: Outcome, rs: Outcome) -> bool:
 
 def keyword_then_colon_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     """Rust fails at a keyword that does not fit, though a `:` follows; Python
-    reads it as a name and fails at that `:`."""
+    reads it as a name and fails at that `:`, and no later with an ordinary name
+    there."""
     p, r = located(py), keyword_at_both(query, py, rs)
     if p is None:
         return False
@@ -794,7 +795,13 @@ def keyword_then_colon_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     before = keyword_before_colon(query, py)
     if before is None:
         return False
-    return before.start() == offset(query, r.line, r.column)
+    if before.start() != offset(query, r.line, r.column):
+        return False
+    name = unused_name(query, len(r.token))
+    if name is None:
+        return False
+    renamed = query[: before.start()] + name + query[before.start() + len(r.token) :]
+    return not error_moves_forward(py, outcome(python_parser(), renamed))
 
 
 # A text literal, or a comment, which hides any quote in it.

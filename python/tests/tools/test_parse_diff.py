@@ -201,6 +201,7 @@ def test_a_recorded_departure_has_its_category(query: str, rust: Outcome, catego
             token_error("x::not ]", "not"),
             id="keyword where more than a name fits",
         ),
+        pytest.param("{not: 1}", token_error("{not: 1}", "not"), id="keyword that fits before ':'"),
         pytest.param(NOT_OPEN, error("unexpected token '+'"), id="keyword name, another error"),
         *(
             pytest.param("{true: 1, 2 +}", error(text), id=f"keyword name, {name}")
