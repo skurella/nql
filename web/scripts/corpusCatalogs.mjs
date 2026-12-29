@@ -30,6 +30,9 @@ export function rawMembers(text) {
       if (depth === 1 && key !== null) {
         members.set(key, text.slice(valueStart, at + 1));
         key = null;
+      } else if (depth === 0 && key !== null) {
+        // The object's last member, a string, number, true, false or null, ends here.
+        members.set(key, text.slice(valueStart, at).trim());
       }
     } else if (depth === 1 && key !== null && valueStart === -1 && !" \n\r\t:,".includes(c)) {
       // A number, true, false or null.

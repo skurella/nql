@@ -12,7 +12,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 /** The entries of a test file's snapshot file, by name (`<full test name> 1`). */
-export function committedSnapshot(testFileUrl) {
+function committedSnapshot(testFileUrl) {
   // The file is a script that assigns each entry to `exports`, as node:test reads it.
   const stored = {};
   new Function("exports", readFileSync(`${fileURLToPath(testFileUrl)}.snapshot`, "utf8"))(stored);

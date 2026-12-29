@@ -16,6 +16,8 @@
 # origin) and a fallback for `crypto.randomUUID()` in Playground.tsx (undefined on plain http).
 # Secrets come from the main checkout's web/.dev.vars; if it is missing it is copied from
 # web/.dev.vars.example. Set $PREVIEW_HOST to override the LAN IP.
+# Building a preview needs a Rust toolchain with the wasm32-unknown-unknown target and
+# `wasm-bindgen-cli` at the version rust/Cargo.lock pins (see web/README.md); no Python.
 # Only PRs whose branch lives on `origin` work; PRs from forks do not.
 set -euo pipefail
 
@@ -68,7 +70,6 @@ prepare() { # pr branch
     echo "$lock" >"$stamp"
     DEPS_CHANGED=1
   fi
-  (cd "$d/python" && uv sync --extra dev -q) || return 1
   (cd "$d/web" && npm run -s stage-assets >/dev/null &&
     npx wrangler d1 execute nql-playground --local --file=schema.sql >/dev/null 2>&1) || return 1
 }

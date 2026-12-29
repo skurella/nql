@@ -9,10 +9,11 @@
  *
  * The snapshot file is Python's: the Pyodide tests below keep it with
  * `t.assert.snapshot`. The playground runs the Rust compiler, so the tests of
- * the "wasm" suite compare what it shows with each committed block, after the
- * rule for the one text that differs by design (a literal and a scan key in
- * the text plan: Python writes `'a'` and `True`, Rust `"a"` and `true`). A
- * query whose block still differs is in tests/wasm-divergent-queries.json with
+ * the "wasm" suite compare what it shows with each block Python gives in the
+ * same process (so they hold in a run that rewrites the snapshot too), after
+ * the rule for the one text that differs by design (a literal and a scan key
+ * in the text plan's lines: Python writes `'a'` and `True`, Rust `"a"` and
+ * `true`). A query whose block still differs is in tests/wasm-divergent-queries.json with
  * the kind of outcome Rust gives it; a listed query that matches fails the test,
  * so the list cannot go stale.
  *
@@ -20,7 +21,7 @@
  * infinity (written `null`), a bigint against a number, `-0` or key order. So
  * the raw `run`, `check` and `schema` values of Pyodide and the Rust compiler
  * are also compared strictly (tests/support/strictCompare.mjs), apart from the
- * listed queries: a Python None is `undefined`, which counts as `null` where
+ * listed queries, and `schema` for every catalog of the corpus: a Python None is `undefined`, which counts as `null` where
  * rust/SPIKE.md's contract says null, and the plan's literals are rewritten,
  * as above; nothing else is.
  *
@@ -40,9 +41,9 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { siteQueries } from "./siteQueries.mjs";
-import { committedSnapshot, snapshotEntries } from "./snapshotEntries.mjs";
-import { corpusEntries } from "./support/corpus.mjs";
-import { describeQuery, describeSchema } from "./support/describeQuery.mjs";
+import { snapshotEntries } from "./snapshotEntries.mjs";
+import { corpus, corpusEntries } from "./support/corpus.mjs";
+import { describeSchema, renderQuery, showQuery } from "./support/describeQuery.mjs";
 import { loadPyodideBridge } from "./support/pyodideBridge.mjs";
 import { pyodideCheck, pyodideRun, strictDifference } from "./support/strictCompare.mjs";
 import { loadWasmBridge } from "./support/wasmBridge.mjs";
@@ -73,10 +74,19 @@ const siteEntries = [
 const familyEntries = corpusEntries;
 const schemaCatalogs = ["sample", "university"];
 
+// What Python shows for each query, run once: the snapshot tests and the wasm suite both read it,
+// whichever of them `--test-name-pattern` picks.
+const pythonShown = new Map();
+function showPython(catalog, query) {
+  const key = `${catalog}\n${query}`;
+  if (!pythonShown.has(key)) pythonShown.set(key, showQuery(pyodide, catalog, query));
+  return pythonShown.get(key);
+}
+
 // The Python implementation: its own snapshot.
 const declareQueries = ({ name, catalog, queries }) =>
   snapshots.test(name, (t) => {
-    snapshot(t, queries.map((query) => describeQuery(pyodide, catalog, query)));
+    snapshot(t, queries.map((query) => renderQuery(query, showPython(catalog, query))));
   });
 siteEntries.forEach(declareQueries);
 snapshots.describe(QUERIES_SUITE, () => familyEntries.forEach(declareQueries));
@@ -94,29 +104,31 @@ function snapshot(t, blocks) {
   t.assert.snapshot(`\n${blocks.join("\n\n")}\n`, { serializers: [(value) => value] });
 }
 
-// The Rust compiler, against the committed snapshot.
+// The Rust compiler, against what Python shows.
 describe("wasm", () => {
-  const committed = committedSnapshot(import.meta.url);
   const divergent = JSON.parse(readFileSync(join(testDir, "wasm-divergent-queries.json"), "utf8"));
   const counts = { matched: 0, divergentListed: 0, failing: 0, strictCompared: 0, strictSchemas: 0 };
   const listedUsed = new Set();
 
+  // Python's run and check of a query as the Rust compiler should give them.
+  const expectedShown = (catalog, query) => {
+    const { run, check } = showPython(catalog, query);
+    return { run: pyodideRun(run, wasm.glue.rust_literals_of_python_plan), check: pyodideCheck(check) };
+  };
+
   const allEntries = [...siteEntries, ...familyEntries.map((entry) => ({ ...entry, name: `${QUERIES_SUITE} > ${entry.name}` }))];
   for (const { name, catalog, queries } of allEntries) {
     test(name, () => {
-      const entry = committed[`${name} 1`];
-      assert.notEqual(entry, undefined, `no committed snapshot for ${name}`);
-      const blocks = entry.slice(2, -2).split("\n\n");
-      assert.equal(blocks.length, queries.length, `${name}: the committed snapshot has ${blocks.length} blocks`);
       const listed = new Map((divergent[name] ?? []).map(({ query, rust }) => [query, rust]));
       const problems = [];
-      queries.forEach((query, index) => {
-        const expected = wasm.glue.rust_literals_of_python_plan(blocks[index]);
-        const actual = describeQuery(wasm, catalog, query);
+      for (const query of queries) {
+        const python = expectedShown(catalog, query);
+        const rust = showQuery(wasm, catalog, query);
+        const expected = renderQuery(query, python);
+        const actual = renderQuery(query, rust);
         if (listed.has(query)) {
           listedUsed.add(`${name}\n${query}`);
-          const run = wasm.run(catalog, query);
-          const kind = run.ok ? "ok" : run.error.kind;
+          const kind = rust.run.ok ? "ok" : rust.run.error.kind;
           if (actual === expected) {
             counts.failing++;
             problems.push(`${JSON.stringify(query)} is listed as divergent but matches`);
@@ -129,8 +141,6 @@ describe("wasm", () => {
         } else if (actual === expected) {
           counts.matched++;
           // The same values, not only the same text.
-          const python = { run: pyodideRun(pyodide.run(catalog, query), wasm.glue.rust_literals_of_python_plan), check: pyodideCheck(pyodide.check(catalog, query)) };
-          const rust = { run: wasm.run(catalog, query), check: wasm.check(catalog, query) };
           const difference = strictDifference(python, rust);
           counts.strictCompared++;
           if (difference !== null) {
@@ -141,7 +151,7 @@ describe("wasm", () => {
           counts.failing++;
           problems.push(`${JSON.stringify(query)} differs from Python's:\n--- python (after the rule)\n${expected}\n--- rust\n${actual}`);
         }
-      });
+      }
       assert.deepEqual(problems, [], `${name}`);
     });
   }
@@ -155,9 +165,7 @@ describe("wasm", () => {
     test(`strict raw comparison: ${catalog}`, () => {
       const problems = [];
       for (const query of queries) {
-        const python = { run: pyodideRun(pyodide.run(catalog, query), wasm.glue.rust_literals_of_python_plan), check: pyodideCheck(pyodide.check(catalog, query)) };
-        const rust = { run: wasm.run(catalog, query), check: wasm.check(catalog, query) };
-        const difference = strictDifference(python, rust);
+        const difference = strictDifference(expectedShown(catalog, query), showQuery(wasm, catalog, query));
         counts.strictCompared++;
         if (difference !== null) problems.push(`${JSON.stringify(query)}: the raw values differ at ${difference}`);
       }
@@ -165,10 +173,10 @@ describe("wasm", () => {
     });
   }
 
-  for (const name of schemaCatalogs) {
+  // The schema panel of every catalog of the corpus; the text too for those with a snapshot.
+  for (const name of Object.keys(corpus.catalogs)) {
     test(`schema panel: ${name} catalog`, () => {
-      const entry = committed[`schema panel: ${name} catalog 1`];
-      assert.equal(`\n\n${describeSchema(wasm, name)}\n\n`, entry);
+      if (schemaCatalogs.includes(name)) assert.equal(describeSchema(wasm, name), describeSchema(pyodide, name));
       assert.equal(strictDifference(pyodide.schema(name), wasm.schema(name)), null);
       counts.strictSchemas++;
     });
@@ -184,6 +192,6 @@ describe("wasm", () => {
 
   after(() => {
     assert.ok(counts.strictCompared > 0);
-    console.log(`wasm vs the committed snapshot: ${counts.matched} matched, ${counts.divergentListed} divergent (listed), ${counts.failing} failing; raw values compared strictly: ${counts.strictCompared} queries, ${counts.strictSchemas} schemas`);
+    console.log(`wasm vs Python: ${counts.matched} matched, ${counts.divergentListed} divergent (listed), ${counts.failing} failing; raw values compared strictly: ${counts.strictCompared} queries, ${counts.strictSchemas} schemas`);
   });
 });

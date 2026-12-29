@@ -13,12 +13,16 @@ Server-rendered Next.js shell with a browser-side NQL compiler, the Rust impleme
 From the repo root:
 
 ```sh
-cd python
-uv sync          # installs nql and lark; add --extra dev for pytest/pyright/ruff
-
-cd ../web
+cd web
 npm install
 npm run dev
+```
+
+The tests also need the Python implementation installed; before `npm test`:
+
+```sh
+cd python
+uv sync          # installs nql and lark; add --extra dev for pytest/pyright/ruff
 ```
 
 The app runs on `http://localhost:3000`. Create `.dev.vars` from the example, which holds Cloudflare's Turnstile test keys for the feedback form; both `npm run dev` and `npm run preview` read it. Without the keys the feedback form is hidden, so copy it again if your `.dev.vars` predates them:

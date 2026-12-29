@@ -27,6 +27,8 @@ const webDirectory = path.resolve(scriptDirectory, "..");
 const rustDirectory = path.resolve(webDirectory, "..", "rust");
 const builtWasm = path.join(rustDirectory, "target", "wasm32-unknown-unknown", "wasm", "nql_wasm.wasm");
 const publicDirectory = path.join(webDirectory, "public", "nql");
+// Where the site's Pyodide runtime was staged while it ran the Python implementation.
+const pyodideDirectory = path.join(webDirectory, "public", "pyodide");
 const generatedModule = path.join(webDirectory, "lib", ".generated", "nqlWasm.ts");
 
 function run(command, args, options = {}) {
@@ -65,6 +67,8 @@ const hashed = async (file, name, extension) => {
   return { url: `/nql/${staged}`, bytes: bytes.length };
 };
 
+// A checkout staged before the switch to Rust still has it, and a build would ship it.
+await rm(pyodideDirectory, { recursive: true, force: true });
 await rm(publicDirectory, { recursive: true, force: true });
 await mkdir(publicDirectory, { recursive: true });
 const glue = await hashed("nql_wasm.js", "nql_wasm", "js");
@@ -73,6 +77,7 @@ await rm(bindgenOutput, { recursive: true, force: true });
 
 // The sample catalog the playground runs on, as corpus.json writes a catalog.
 const sampleCatalogJson = catalogTexts(await readFile(path.join(rustDirectory, "corpus", "corpus.json"), "utf8")).sample;
+if (sampleCatalogJson === undefined) throw new Error("rust/corpus/corpus.json has no `sample` catalog");
 
 await mkdir(path.dirname(generatedModule), { recursive: true });
 await writeFile(

@@ -1,7 +1,7 @@
 /**
  * What the playground shows for a query, as the text a snapshot holds: the
  * text plan, the plan graph with its source spans, the result type and result,
- * the hover types and errors, from a bridge (`{run, check, schema}`).
+ * the hover types and errors, from what a bridge (`{run, check, schema}`) gives.
  *
  * The bridges differ in how they hand over an absent value: Pyodide gives
  * `undefined` for a Python None, the Rust compiler `null` and leaves out an
@@ -14,10 +14,13 @@ import assert from "node:assert/strict";
 import { fitsType } from "../../lib/resultLayout.ts";
 import { resultJson } from "../../lib/resultJson.ts";
 
-/** What the Run button and the check while typing show for a query. */
-export function describeQuery(bridge, catalog, query) {
-  const run = bridge.run(catalog, query);
-  const check = bridge.check(catalog, query);
+/** What a bridge hands the Run button and the check while typing for a query: `{run, check}`. */
+export function showQuery(bridge, catalog, query) {
+  return { run: bridge.run(catalog, query), check: bridge.check(catalog, query) };
+}
+
+/** A query's `showQuery` as text. */
+export function renderQuery(query, { run, check }) {
   const lines = [`query ${JSON.stringify(query)}`];
 
   // The run: its plan, graph, result type and result, or its error.

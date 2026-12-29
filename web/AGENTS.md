@@ -53,7 +53,8 @@ workflow too.
 
 The playground snapshot test (`tests/playground-snapshots.test.mjs`) keeps Python's committed
 snapshot with `t.assert.snapshot`, and compares the Rust compiler's output for each query with
-it after one rule (literals and scan keys in the text plan are written as NQL writes them). A
+Python's from the same run, after one rule (literals and scan keys in the text plan's lines are
+written as NQL writes them). A
 query that differs by design is in `tests/wasm-divergent-queries.json` with the kind of outcome
 Rust gives it (a 64-bit departure, `rust/SPIKE.md`); the test fails when a listed query matches.
 
