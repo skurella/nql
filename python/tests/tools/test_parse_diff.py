@@ -25,6 +25,15 @@ def panic() -> Outcome:
     return {"section": "panic", "text": "panicked: index out of bounds"}
 
 
+def token_error(query: str, token: str) -> Outcome:
+    """Rust's `unexpected token` error at the last `token` of the one-line
+    `query`."""
+    column = query.rindex(token)
+    first = f"unexpected token '{token}' at line 1, column {column + 1}"
+    line = f"1 | {query}".rstrip()
+    return error(f"{first}\n\n{line}\n  | {' ' * column}{'^' * len(token)}")
+
+
 def classified(query: str, rust: Outcome) -> str | None:
     return classify(query, outcome(PARSER, query), rust)
 
@@ -67,19 +76,19 @@ NOT_OPEN_ERROR = (
     [
         pytest.param(
             "f(a: 1, b::c)",
-            error("unexpected token '::' at line 1, column 10"),
+            token_error("f(a: 1, b::c)", "::"),
             "`f(a: 1, b::c)`: another unexpected token",
             id="named argument cast",
         ),
         pytest.param(
             "a => b",
-            error("unexpected token '=>' at line 1, column 3"),
+            token_error("a => b", "=>"),
             "=> one token (decision 3)",
             id="arrow",
         ),
         pytest.param(
             "x.1",
-            error("unexpected token '.1' at line 1, column 2"),
+            token_error("x.1", ".1"),
             "x.1 token split (decision 3)",
             id="number split",
         ),
@@ -94,19 +103,19 @@ NOT_OPEN_ERROR = (
         ),
         pytest.param(
             "1 ordery",
-            error("unexpected token 'ordery' at line 1, column 3"),
+            token_error("1 ordery", "ordery"),
             "keyword prefix of a name: `1 andy` (decision 3)",
             id="keyword prefix",
         ),
         pytest.param(
             "f(a: 0, true)",
-            error("unexpected token 'true' at line 1, column 9"),
+            token_error("f(a: 0, true)", "true"),
             "keyword where only a name fits (decision 3)",
             id="keyword for name",
         ),
         pytest.param(
             "ab1 and : not ",
-            error("unexpected token 'and' at line 1, column 5"),
+            token_error("ab1 and : not ", "and"),
             "keyword that does not fit before ':' (decision 3)",
             id="keyword then colon",
         ),
@@ -134,13 +143,31 @@ NOT_OPEN_ERROR = (
                 "^" * 20,
                 "9" * 20,
             ),
-            "keyword before ':' (decision 3)",
+            "keyword before ':' + int literal beyond 64 bits (decision 7)",
             id="keyword name, then a big int",
+        ),
+        pytest.param(
+            "{not: 1, true: 2, +}",
+            token_error("{not: 1, true: 2, +}", "+"),
+            "keyword before ':' (decision 3)",
+            id="keyword names of two lengths, then an error",
+        ),
+        pytest.param(
+            "f(false: not: 1)",
+            token_error("f(false: not: 1)", ":"),
+            "keyword before ':' (decision 3)",
+            id="keyword name, then a keyword that is none",
+        ),
+        pytest.param(
+            "{not: 1, a => b}",
+            token_error("{not: 1, a => b}", "=>"),
+            "keyword before ':' + => one token (decision 3)",
+            id="keyword name, then an arrow",
         ),
         pytest.param(
             SURROGATE,
             escape_error(SURROGATE, '"\\ud800"'),
-            "keyword before ':' (decision 3)",
+            "keyword before ':' + text escapes (decision 4)",
             id="keyword name, then a surrogate",
         ),
         pytest.param(
@@ -166,15 +193,38 @@ def test_a_recorded_departure_has_its_category(query: str, rust: Outcome, catego
         pytest.param("{true: 1}", panic(), id="panic"),
         pytest.param(
             "x + order",
-            error("unexpected token 'order' at line 1, column 5"),
+            token_error("x + order", "order"),
             id="Python did not split the name",
         ),
         pytest.param(
             "x::not ]",
-            error("unexpected token 'not' at line 1, column 4"),
+            token_error("x::not ]", "not"),
             id="keyword where more than a name fits",
         ),
         pytest.param(NOT_OPEN, error("unexpected token '+'"), id="keyword name, another error"),
+        *(
+            pytest.param("{true: 1, 2 +}", error(text), id=f"keyword name, {name}")
+            for name, text in [
+                ("another token", "unexpected token '+' at line 1, column 13"),
+                ("another position", "unexpected end of input at line 7, column 1"),
+                ("unlocated text", "garbage"),
+            ]
+        ),
+        *(
+            pytest.param(query, error(f"{first}\n\nWRONG SNIPPET"), id=f"wrong snippet of {query}")
+            for query, first in [
+                ("1 andy", "unexpected token 'andy' at line 1, column 3"),
+                ("a => b", "unexpected token '=>' at line 1, column 3"),
+            ]
+        ),
+        *(
+            pytest.param('"\\ud800" + 1', error(text), id=f"escape error: {name}")
+            for name, text in [
+                ("another message", "invalid character in text literal"),
+                ("wrong snippet", "unsupported escape \\N{...}\n\n1 | zzz"),
+                ("no snippet", "invalid escape in text literal"),
+            ]
+        ),
         pytest.param(
             NOT_OPEN,
             error(NOT_OPEN_ERROR.replace("column 13", "column 40")),
@@ -194,6 +244,8 @@ def test_a_recorded_departure_has_its_category(query: str, rust: Outcome, catego
                 ("code point in Unicode", '"\\U0001F600"', '"\\U0001F600"'),
                 ("error at another literal", '["\\N{EM DASH}", "ok"]', '"ok"'),
                 ("error at another literal of a crash", '["\\N{DASH}", "ok"]', '"ok"'),
+                ("second faulty literal", '["\\ud800", "\\N{EM DASH}"]', '"\\N{EM DASH}"'),
+                ("second faulty after a crash", '["\\x4", "\\N{EM DASH}"]', '"\\N{EM DASH}"'),
             ]
         ),
         pytest.param("x.a.b", error("expression nested too deeply"), id="shallow"),

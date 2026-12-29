@@ -426,17 +426,16 @@ KEYWORD_WORDS = ("and", "or", "not", "true", "false")
 KEYWORD_PREFIXED = re.compile(r"(?:and|or|not|true|false)\w+")
 # A keyword, then only whitespace and comments (Lark's `%ignore`d terminals).
 KEYWORD_THEN_SKIPPED = re.compile(r"(?<![\w.])(?:and|or|not|true|false)(?:\s+|--[^\r\n]*)*\Z")
-ESCAPE_ERRORS = (
-    "invalid escape in text literal",
-    "unsupported escape \\N{...}",
-    "invalid character in text literal",
-)
+INVALID_ESCAPE = "invalid escape in text literal"
+UNSUPPORTED_NAME = "unsupported escape \\N{...}"
+INVALID_CHARACTER = "invalid character in text literal"
 DEPTH_ERROR = "expression nested too deeply"
 BIG_INT_ERROR = "integer literal out of range"
 TRANSFORMER_CRASH = "VisitError: Error trying to process rule "
 TEXT_LITERAL_CRASH = TRANSFORMER_CRASH + '"text_literal"'
 I64_MAX = 2**63 - 1
 MAX_DEPTH = 256
+KEYWORD_NAME = "keyword before ':' (decision 3)"
 MAX_CODE_POINT = 0x10FFFF
 # A comma, then the name that ends the text, with only whitespace and comments
 # between and after.
@@ -508,30 +507,36 @@ def source_before(query: str, line: int, column: int) -> str:
 
 def arrow_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     """`=>` is one token in Rust; Python reads `=` then `>`."""
-    p, r = located(py), located(rs)
-    if p is None or r is None or r.token != "=>":
+    p, r = located(py), token_error(query, rs)
+    if p is None:
         return False
-    if not source_at(query, r.line, r.column).startswith("=>"):
+    if r is None:
+        return False
+    if r.token != "=>":
         return False
     # Python reads `=>=` as `=` then `>=`.
     if p.token in (">", ">="):
         if not source_at(query, p.line, p.column).startswith(p.token):
             return False
-        return p.line == r.line and p.column == r.column + 1
+        return p.position == (r.line, r.column + 1)
     if p.token == "=":
-        return p.line == r.line and p.column == r.column
+        return p.position == r.position
     return False
 
 
 def number_split_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     """Rust lexes `.1` as one number; Python lexes `.` then `1`."""
-    p, r = located(py), located(rs)
-    if p is None or r is None:
+    p, r = located(py), token_error(query, rs)
+    if p is None:
         return False
-    if len(r.token) < 2 or r.token[0] != "." or not r.token[1].isdigit():
+    if r is None:
+        return False
+    if re.match(r"\.\d", r.token) is None:
         return False
     # Python's token is Rust's without the dot (or that and more: `5.` for `.5`).
-    if not p.token.startswith(r.token[1:]) or p.line != r.line or p.column != r.column + 1:
+    if not p.token.startswith(r.token[1:]):
+        return False
+    if p.position != (r.line, r.column + 1):
         return False
     return source_at(query, p.line, p.column).startswith(p.token)
 
@@ -544,17 +549,23 @@ def python_parser() -> Parser:
 def keyword_before_colon(query: str, py: Outcome) -> re.Match[str] | None:
     """The keyword, as a match in `query`, whose `:` Python fails at."""
     p = located(py)
-    if p is None or p.token != ":":
+    if p is None:
+        return None
+    if p.token != ":":
         return None
     after = source_at(query, p.line, p.column)
-    if not after.startswith(":") or after.startswith("::"):
+    if not after.startswith(":"):
+        return None
+    if after.startswith("::"):
         return None
     return KEYWORD_THEN_SKIPPED.search(source_before(query, p.line, p.column))
 
 
 def unused_name(query: str, length: int) -> str | None:
-    """A name of `length` characters that is no keyword and not in `query`."""
-    names = ("z" * (length - 1) + str(digit) for digit in range(10))
+    """A name of `length` characters that is no keyword and not in `query`. No
+    such name is part of one of another length."""
+    letter = "wxyz"[length - 2]
+    names = (letter * (length - 1) + str(digit) for digit in range(10))
     return next((name for name in names if name not in query), None)
 
 
@@ -570,31 +581,68 @@ class Renamed:
     parse: Outcome
 
 
+def error_moves_forward(before: Outcome, after: Outcome) -> bool:
+    """Whether `after` is no error at or before the place of `before`'s."""
+    previous, current = located(before), located(after)
+    if previous is None:
+        return True
+    if current is None:
+        return True
+    return current.position > previous.position
+
+
+def with_names_after_dots(query: str, names: dict[str, str]) -> str:
+    """`query` with each keyword of `names` that stands after a `.`, where it is
+    a field's name, written as its name."""
+    previous = ""
+    for piece in PIECE.finditer(query):
+        text = piece.group()
+        if text.startswith("--"):
+            continue
+        name = names.get(text) if previous == "." else None
+        if name is not None:
+            # The same length, so the pieces after it keep their places.
+            query = query[: piece.start()] + name + query[piece.end() :]
+        previous = text
+    return query
+
+
 def with_names_for_keywords(query: str, py: Outcome) -> Renamed | None:
     """`query` with an ordinary name of the same length for each keyword whose
-    `:` Python fails at, and Python's parse of it; or None if a keyword cannot
-    be renamed."""
-    renamed: dict[str, str] = {}
+    `:` Python fails at, there and after a `.`, and Python's parse of it,
+    whatever that gives; or None if there is no such keyword to rename. It stops
+    at a keyword whose renaming does not move Python's error forward: that one
+    is no name there."""
+    names: dict[str, str] = {}
     while (match := keyword_before_colon(query, py)) is not None:
         keyword = match.group().split()[0].split("--")[0]
-        name = unused_name(query, len(keyword))
+        name = names.get(keyword) or unused_name(query, len(keyword))
         if name is None:
             return None
         # A keyword inside a comment is not the token before the `:`.
         if query[match.start() : match.start() + len(keyword)] != keyword:
             return None
-        query = query[: match.start()] + name + query[match.start() + len(keyword) :]
-        renamed[name] = keyword
-        previous = located(py)
+        renamed = query[: match.start()] + name + query[match.start() + len(keyword) :]
+        parse = outcome(python_parser(), renamed)
+        if not error_moves_forward(py, parse):
+            break
+        query, py = renamed, parse
+        names[keyword] = name
+    if not names:
+        return None
+    after_dots = with_names_after_dots(query, names)
+    if after_dots != query:
+        query = after_dots
         py = outcome(python_parser(), query)
-        # Each renaming must move Python's error forward.
-        current = located(py)
-        stuck = (
-            previous is not None and current is not None and current.position <= previous.position
-        )
-        if stuck:
-            return None
-    return Renamed(query, renamed, py)
+    return Renamed(query, {name: keyword for keyword, name in names.items()}, py)
+
+
+def written_back(parse: Outcome, keywords: dict[str, str]) -> Outcome:
+    """`parse` with each name of `keywords` written as its keyword."""
+    text = parse["text"]
+    for name, keyword in keywords.items():
+        text = text.replace(name, keyword)
+    return {"section": parse["section"], "text": text}
 
 
 def python_with_names_for_keywords(query: str, py: Outcome) -> str | None:
@@ -602,7 +650,9 @@ def python_with_names_for_keywords(query: str, py: Outcome) -> str | None:
     whose `:` Python fails at, written back as the keyword; or None if Python
     does not parse that query."""
     renamed = with_names_for_keywords(query, py)
-    if renamed is None or renamed.parse["section"] != "ast":
+    if renamed is None:
+        return None
+    if renamed.parse["section"] != "ast":
         return None
     text = literal_rule(renamed.parse["text"])
     for name, keyword in renamed.keywords.items():
@@ -610,55 +660,72 @@ def python_with_names_for_keywords(query: str, py: Outcome) -> str | None:
     return text
 
 
-def keyword_before_colon_departure(query: str, py: Outcome, rs: Outcome) -> bool:
+def keyword_before_colon_departure(query: str, py: Outcome, rs: Outcome) -> str | None:
     """Rust reads a keyword as a name before `:`. Python fails at that `:`; Rust
-    gives the outcome Python gives with an ordinary name there, AST or error, or
-    one of Rust's own errors for that query."""
+    gives the outcome Python gives with an ordinary name there, AST or error,
+    or differs from that outcome by another departure, which the category then
+    names too."""
     if keyword_before_colon(query, py) is None:
-        return False
+        return None
     if rs["section"] == "ast":
-        return python_with_names_for_keywords(query, py) == rs["text"]
+        if python_with_names_for_keywords(query, py) != rs["text"]:
+            return None
+        return KEYWORD_NAME
     if rs["section"] != "parse error":
-        return False
+        return None
     renamed = with_names_for_keywords(query, py)
     if renamed is None:
-        return False
-    if renamed.parse["section"] == "parse error":
-        text = renamed.parse["text"]
-        for name, keyword in renamed.keywords.items():
-            text = text.replace(name, keyword)
-        if text == rs["text"]:
-            return True
-    # The renaming keeps every offset, so Rust's spans are read in `query`.
-    if depth_departure(renamed.parse, rs):
-        return True
-    if text_decode_departure(query, renamed.parse, rs):
-        return True
-    return big_int_departure(query, renamed.parse, rs)
+        return None
+    # The renaming keeps every offset, so this outcome is one of `query`.
+    wanted = written_back(renamed.parse, renamed.keywords)
+    if wanted == rs:
+        return KEYWORD_NAME
+    other = other_departure(query, wanted, rs)
+    if other is None:
+        return None
+    return f"keyword before ':' + {other}"
 
 
 def offset(query: str, line: int, column: int) -> int:
     return len(source_before(query, line, column))
 
 
+def token_error(query: str, rs: Outcome) -> Located | None:
+    """The token of Rust's `unexpected token` error, where the whole text is
+    that error's for the token at that place of `query`."""
+    r = located(rs)
+    if r is None:
+        return None
+    start = offset(query, r.line, r.column)
+    span = Span(start, start + len(r.token))
+    if query[span.start : span.end] != r.token:
+        return None
+    first = f"unexpected token {r.token!r} at line {r.line}, column {r.column}"
+    if rs["text"] != f"{first}\n\n{format_snippet(span, query)}".rstrip("\n"):
+        return None
+    return r
+
+
 def keyword_prefix_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     """Python lexes `1 andy` as `1 and y`; Rust lexes the name `andy`. Rust fails
     at that name; Python parses, with no node of that name there, or fails
     later."""
-    r = located(rs)
-    if r is None or KEYWORD_PREFIXED.fullmatch(r.token) is None:
+    r = token_error(query, rs)
+    if r is None:
         return False
-    if not source_at(query, r.line, r.column).startswith(r.token):
+    if KEYWORD_PREFIXED.fullmatch(r.token) is None:
         return False
     if py["section"] == "ast":
         start = offset(query, r.line, r.column)
         return f'"{r.token}" @{start}:' not in py["text"]
     if deferred(py):
         return True
-    if py["section"] == "crash" and py["text"].strip().startswith(TEXT_LITERAL_CRASH):
-        return True
+    if py["section"] == "crash":
+        return py["text"].strip().startswith(TEXT_LITERAL_CRASH)
     p = located(py)
-    return p is not None and p.position > r.position
+    if p is None:
+        return False
+    return p.position > r.position
 
 
 # A string, a comment, or a single character that is not whitespace.
@@ -669,7 +736,9 @@ def in_name_only_position(before: str) -> bool:
     """Whether what follows `before` is where only a name fits in a call: after
     a `,` of its arguments, past a named argument."""
     pieces = [piece for piece in PIECE.findall(before) if not piece.startswith("--")]
-    if not pieces or pieces[-1] != ",":
+    if not pieces:
+        return False
+    if pieces[-1] != ",":
         return False
     # For each open bracket: whether it is a call's `(`, and has a named argument.
     stack: list[list[bool]] = []
@@ -681,18 +750,24 @@ def in_name_only_position(before: str) -> bool:
         elif piece in (")", "]", "}"):
             if stack:
                 stack.pop()
-        elif piece == ":" and stack:
-            stack[-1][1] = True
+        elif piece == ":":
+            in_brackets = bool(stack)
+            if in_brackets:
+                stack[-1][1] = True
         previous = piece
-    return bool(stack) and all(stack[-1])
+    if not stack:
+        return False
+    return all(stack[-1])
 
 
 def keyword_at_both(query: str, py: Outcome, rs: Outcome) -> Located | None:
     """Rust's error, where it is at a keyword and Python's is later."""
-    p, r = located(py), located(rs)
-    if p is None or r is None or r.token not in KEYWORD_WORDS:
+    p, r = located(py), token_error(query, rs)
+    if p is None:
         return None
-    if not source_at(query, r.line, r.column).startswith(r.token):
+    if r is None:
+        return None
+    if r.token not in KEYWORD_WORDS:
         return None
     return r if p.position > r.position else None
 
@@ -701,85 +776,99 @@ def keyword_for_name_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     """Where only a name fits (`f(a: 0, true)`), Python reads a keyword as a name
     and fails later; Rust fails at the keyword (decision 3)."""
     r = keyword_at_both(query, py, rs)
-    return r is not None and in_name_only_position(source_before(query, r.line, r.column))
+    if r is None:
+        return False
+    return in_name_only_position(source_before(query, r.line, r.column))
 
 
 def keyword_then_colon_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     """Rust fails at a keyword that does not fit, though a `:` follows; Python
     reads it as a name and fails at that `:`."""
     p, r = located(py), keyword_at_both(query, py, rs)
-    if p is None or r is None or p.token != ":":
+    if p is None:
+        return False
+    if r is None:
+        return False
+    if p.token != ":":
         return False
     before = keyword_before_colon(query, py)
-    return before is not None and before.start() == offset(query, r.line, r.column)
+    if before is None:
+        return False
+    return before.start() == offset(query, r.line, r.column)
 
 
 # A text literal, or a comment, which hides any quote in it.
 TEXT_OR_COMMENT = re.compile(r""""(?:[^"\\]|\\.)*"|--[^\r\n]*""", re.S)
-# An escape of a text literal: `\N`, `\u` or `\U` with its digits, or any other
-# character, an escaped backslash among them.
-ESCAPE = re.compile(r"\\(?:(N)|u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|.)", re.S)
+# What a text literal is made of: `\x`, `\u` or `\U` with its digits, any other
+# escape, or a character.
+TEXT_PART = re.compile(
+    r"\\x([0-9a-fA-F]{2})|\\u([0-9a-fA-F]{4})|\\U([0-9a-fA-F]{8})|\\(.)|(.)", re.S
+)
 
 
-def holds_rejected_escape(literal: str) -> bool:
-    r"""Whether the text literal has an escape Python's `literal_eval` decodes, or
-    fails on, and Rust rejects: `\N`, a surrogate or `\U` beyond Unicode."""
-    for escape in ESCAPE.finditer(literal):
-        if escape.group(1) is not None:
-            return True
-        digits = escape.group(2) or escape.group(3)
-        if digits is None:
+def rust_decode_error(literal: str) -> str | None:
+    """The message Rust's `decode_text` gives for the text literal, quotes
+    included: its first fault's, or None if it has none."""
+    for part in TEXT_PART.finditer(literal[1:-1]):
+        digits = part.group(1) or part.group(2) or part.group(3)
+        if digits is not None:
+            code = int(digits, 16)
+            if 0xD800 <= code <= 0xDFFF:
+                return INVALID_ESCAPE
+            if code > MAX_CODE_POINT:
+                return INVALID_ESCAPE
             continue
-        code = int(digits, 16)
-        if 0xD800 <= code <= 0xDFFF:
-            return True
-        if code > MAX_CODE_POINT:
-            return True
-    return False
+        match part.group(4), part.group(5):
+            case ("\0", _) | (_, "\0" | "\r"):
+                return INVALID_CHARACTER
+            # Without its digits.
+            case ("x" | "u" | "U", _):
+                return INVALID_ESCAPE
+            case ("N", _):
+                return UNSUPPORTED_NAME
+            case _:
+                pass
+    return None
 
 
-def python_fails_on(literal: str) -> bool:
-    try:
-        ast.literal_eval(literal)
-    except (SyntaxError, ValueError):
-        return True
-    return False
-
-
-def text_literal_at_error(query: str, rs: Outcome) -> str | None:
-    """The text literal of `query` that Rust's error underlines, or None."""
+def first_decode_error(query: str, rs: Outcome) -> str | None:
+    """Rust's message, where its whole text is the decode error of the first
+    text literal of `query` that has one."""
     for piece in TEXT_OR_COMMENT.finditer(query):
         if not piece.group().startswith('"'):
             continue
+        error = rust_decode_error(piece.group())
+        if error is None:
+            continue
         snippet = format_snippet(Span(piece.start(), piece.end()), query)
-        if rs["text"] == f"{message(rs)}\n\n{snippet}".rstrip("\n"):
-            return piece.group()
+        if rs["text"] != f"{error}\n\n{snippet}".rstrip("\n"):
+            return None
+        return error
     return None
 
 
 def text_decode_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     """A text literal Python accepts (a surrogate, `\\N{NAME}`) or crashes on
-    (`VisitError` in `text_literal`); Rust gives a decode error at it
-    (decision 4)."""
-    if rs["section"] != "parse error" or message(rs) not in ESCAPE_ERRORS:
+    (`VisitError` in `text_literal`); Rust gives the decode error of the first
+    faulty one (decision 4)."""
+    if rs["section"] != "parse error":
         return False
-    literal = text_literal_at_error(query, rs)
-    if literal is None:
+    error = first_decode_error(query, rs)
+    if error is None:
         return False
     if py["section"] == "ast":
-        return holds_rejected_escape(literal)
-    if py["section"] != "crash" or not py["text"].strip().startswith(TEXT_LITERAL_CRASH):
+        return error != INVALID_CHARACTER
+    if py["section"] != "crash":
         return False
-    # The crash may be at another literal than Rust's.
-    if holds_rejected_escape(literal):
-        return True
-    return python_fails_on(literal)
+    return py["text"].strip().startswith(TEXT_LITERAL_CRASH)
 
 
 def big_int_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     """Python accepts an int beyond 64 bits (decision 7); Rust's error is at the
     first such literal."""
-    if rs["section"] != "parse error" or message(rs) != BIG_INT_ERROR:
+    if rs["section"] != "parse error":
+        return False
+    if message(rs) != BIG_INT_ERROR:
         return False
     if py["section"] != "ast":
         return False
@@ -793,7 +882,9 @@ def big_int_departure(query: str, py: Outcome, rs: Outcome) -> bool:
 def depth_departure(py: Outcome, rs: Outcome) -> bool:
     """Rust's depth limit of 256 (decision 5); Python parses an AST deeper than
     that, or hits RecursionError."""
-    if rs["section"] != "parse error" or message(rs) != DEPTH_ERROR:
+    if rs["section"] != "parse error":
+        return False
+    if message(rs) != DEPTH_ERROR:
         return False
     if py["section"] == "ast":
         # Each level of the AST's text is indented by 2.
@@ -814,14 +905,18 @@ def named_argument_cast_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     """After a named argument, `b::c` where only `b:` fits: Python reads the
     first `:` as the argument's and fails just after it; Rust reads `::` or
     `::?` and fails at it."""
-    p, r = located(py), located(rs)
-    if p is None or r is None or r.token not in ("::", "::?"):
+    p, r = located(py), token_error(query, rs)
+    if p is None:
         return False
-    if p.line != r.line or p.column != r.column + 1:
+    if r is None:
         return False
-    if not source_at(query, r.line, r.column).startswith(r.token):
+    if r.token not in ("::", "::?"):
         return False
-    if not p.token.startswith(":") or not source_at(query, p.line, p.column).startswith(p.token):
+    if p.position != (r.line, r.column + 1):
+        return False
+    if not p.token.startswith(":"):
+        return False
+    if not source_at(query, p.line, p.column).startswith(p.token):
         return False
     before = source_before(query, r.line, r.column)
     if ":" not in before:
@@ -829,19 +924,15 @@ def named_argument_cast_departure(query: str, py: Outcome, rs: Outcome) -> bool:
     return ARGUMENT_NAME.search(before) is not None
 
 
-def classify(query: str, py: Outcome, rs: Outcome) -> str | None:
-    """The recorded category of a difference, or None. Each rule checks both
-    sides' texts."""
-    if rs["section"] == "panic":
-        return None
+def other_departure(query: str, py: Outcome, rs: Outcome) -> str | None:
+    """The recorded category of a difference, but for a keyword before `:`, or
+    None."""
     if named_argument_cast_departure(query, py, rs):
         return "`f(a: 1, b::c)`: another unexpected token"
     if arrow_departure(query, py, rs):
         return "=> one token (decision 3)"
     if number_split_departure(query, py, rs):
         return "x.1 token split (decision 3)"
-    if keyword_before_colon_departure(query, py, rs):
-        return "keyword before ':' (decision 3)"
     if keyword_prefix_departure(query, py, rs):
         return "keyword prefix of a name: `1 andy` (decision 3)"
     if keyword_for_name_departure(query, py, rs):
@@ -855,6 +946,16 @@ def classify(query: str, py: Outcome, rs: Outcome) -> str | None:
     if big_int_departure(query, py, rs):
         return "int literal beyond 64 bits (decision 7)"
     return None
+
+
+def classify(query: str, py: Outcome, rs: Outcome) -> str | None:
+    """The recorded category of a difference, or None. Each rule checks both
+    sides' texts."""
+    if rs["section"] == "panic":
+        return None
+    if (category := keyword_before_colon_departure(query, py, rs)) is not None:
+        return category
+    return other_departure(query, py, rs)
 
 
 def check_binary() -> None:
@@ -900,10 +1001,10 @@ def main() -> None:
     categories: dict[str, list[Entry]] = collections.defaultdict(list)
     unclassified: list[tuple[str, Entry]] = []
     for query, p, r in zip(queries, py, rs, strict=True):
-        if p["section"] == "ast" and r["section"] == "ast":
+        if p["section"] == r["section"] == "ast":
             both_ok += 1
         text = literal_rule(p["text"]) if p["section"] == "ast" else p["text"]
-        if p["section"] == r["section"] and text == r["text"]:
+        if (p["section"], text) == (r["section"], r["text"]):
             same += 1
             continue
         category = classify(query, p, r)
