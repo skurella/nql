@@ -11,6 +11,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+/** The entries of a test file's snapshot file, by name (`<full test name> 1`). */
+export function committedSnapshot(testFileUrl) {
+  // The file is a script that assigns each entry to `exports`, as node:test reads it.
+  const stored = {};
+  new Function("exports", readFileSync(`${fileURLToPath(testFileUrl)}.snapshot`, "utf8"))(stored);
+  return stored;
+}
+
 /** `testFileUrl` is the test file's `import.meta.url`; each test takes one snapshot. */
 export function snapshotEntries(testFileUrl) {
   const snapshotPath = `${fileURLToPath(testFileUrl)}.snapshot`;
@@ -39,9 +47,7 @@ export function snapshotEntries(testFileUrl) {
       const updating = process.execArgv.includes("--test-update-snapshots");
       test("no stale snapshot entries", { skip: updating && "updating snapshots" }, () => {
         if (!existsSync(snapshotPath)) return;
-        // The file is a script that assigns each entry to `exports`, as node:test reads it.
-        const stored = {};
-        new Function("exports", readFileSync(snapshotPath, "utf8"))(stored);
+        const stored = committedSnapshot(testFileUrl);
         const stale = Object.keys(stored).filter((key) => !declared.has(key));
         assert.deepEqual(stale, [], `${snapshotPath} holds entries no test produces; rerun \`npm run test:update-snapshots\``);
       });

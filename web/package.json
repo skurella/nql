@@ -16,9 +16,9 @@
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "pretest": "npm run stage-assets",
+    "pretest": "npm run stage-assets && node scripts/stage-test-assets.mjs",
     "test": "node --test --test-reporter=spec \"tests/*.test.mjs\"",
-    "test:update-snapshots": "npm run stage-assets && node --test --test-update-snapshots tests/dom-snapshots.test.mjs tests/playground-snapshots.test.mjs",
+    "test:update-snapshots": "npm run stage-assets && node scripts/stage-test-assets.mjs && node --test --test-update-snapshots tests/dom-snapshots.test.mjs tests/playground-snapshots.test.mjs",
     "test:smoke": "npm run cf-build && playwright test"
   },
   "dependencies": {
@@ -29,7 +29,6 @@
     "@opennextjs/cloudflare": "^1.20.18",
     "@uiw/react-codemirror": "^4.25.12",
     "next": "^16.4.6",
-    "pyodide": "^314.0.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -39,6 +38,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
+    "pyodide": "^314.0.8",
     "typescript": "^7.0.2",
     "wrangler": "^4.166.0"
   }
