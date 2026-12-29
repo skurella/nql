@@ -34,5 +34,5 @@ adjusting. Not maintained.
   it made-up Rust outcomes, which it must not explain away; `kw.py`
   compares parse errors after renaming keywords; `probe*.py` and `full.py`
   run it on hand-written queries, optionally with Python's operators
-  computing 64-bit results. `shared-types.patch`: finding 1 in
+  computing 64-bit results; `plant*.py` plant parser bugs. `shared-types.patch`: finding 1 in
   `rust/SPIKE.md`.

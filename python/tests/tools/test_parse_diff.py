@@ -108,6 +108,12 @@ NOT_OPEN_ERROR = (
             id="keyword prefix",
         ),
         pytest.param(
+            "{not: 1 ordery}",
+            token_error("{not: 1 ordery}", "ordery"),
+            "keyword before ':' + keyword prefix of a name: `1 andy` (decision 3)",
+            id="keyword prefix after a keyword name",
+        ),
+        pytest.param(
             "f(a: 0, true)",
             token_error("f(a: 0, true)", "true"),
             "keyword where only a name fits (decision 3)",
@@ -185,6 +191,8 @@ def test_a_recorded_departure_has_its_category(query: str, rust: Outcome, catego
 @pytest.mark.parametrize(
     ("query", "rust"),
     [
+        pytest.param("x.andy", token_error("x.andy", "andy"), id="a name after a dot"),
+        pytest.param("order +", token_error("order +", "order"), id="a name before the error"),
         pytest.param(
             "{true: 1}",
             ast(TRUE_FIELD.replace("literal 1", "literal 2")),

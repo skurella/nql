@@ -564,7 +564,10 @@ def keyword_before_colon(query: str, py: Outcome) -> re.Match[str] | None:
 def unused_name(query: str, length: int) -> str | None:
     """A name of `length` characters that is no keyword and not in `query`. No
     such name is part of one of another length."""
-    letter = "wxyz"[length - 2]
+    letters = "wxyzabcdefghijklmnopqrstuv"
+    if length - 2 >= len(letters):
+        return None
+    letter = letters[length - 2]
     names = (letter * (length - 1) + str(digit) for digit in range(10))
     return next((name for name in names if name not in query), None)
 
@@ -706,26 +709,25 @@ def token_error(query: str, rs: Outcome) -> Located | None:
     return r
 
 
-def keyword_prefix_departure(query: str, py: Outcome, rs: Outcome) -> bool:
-    """Python lexes `1 andy` as `1 and y`; Rust lexes the name `andy`. Rust fails
-    at that name; Python parses, with no node of that name there, or fails
-    later."""
+def keyword_prefix_departure(query: str, rs: Outcome) -> bool:
+    """Python lexes `1 andy` as `1 and y`; Rust lexes the name `andy` and fails
+    at it. Python fails there too, with the same text, with an ordinary name in
+    its place; where Python reads the word as a name, it does not."""
     r = token_error(query, rs)
     if r is None:
         return False
     if KEYWORD_PREFIXED.fullmatch(r.token) is None:
         return False
-    if py["section"] == "ast":
-        start = offset(query, r.line, r.column)
-        return f'"{r.token}" @{start}:' not in py["text"]
-    if deferred(py):
-        return True
-    if py["section"] == "crash":
-        return py["text"].strip().startswith(TEXT_LITERAL_CRASH)
-    p = located(py)
-    if p is None:
+    name = unused_name(query, len(r.token))
+    if name is None:
         return False
-    return p.position > r.position
+    start = offset(query, r.line, r.column)
+    with_name = query[:start] + name + query[start + len(r.token) :]
+    parse = outcome(python_parser(), with_name)
+    # A keyword before `:` ahead of the word is a name to Rust.
+    if (renamed := with_names_for_keywords(with_name, parse)) is not None:
+        parse = written_back(renamed.parse, renamed.keywords)
+    return written_back(parse, {name: r.token}) == rs
 
 
 # A string, a comment, or a single character that is not whitespace.
@@ -940,7 +942,7 @@ def other_departure(query: str, py: Outcome, rs: Outcome) -> str | None:
         return "=> one token (decision 3)"
     if number_split_departure(query, py, rs):
         return "x.1 token split (decision 3)"
-    if keyword_prefix_departure(query, py, rs):
+    if keyword_prefix_departure(query, rs):
         return "keyword prefix of a name: `1 andy` (decision 3)"
     if keyword_for_name_departure(query, py, rs):
         return "keyword where only a name fits (decision 3)"
