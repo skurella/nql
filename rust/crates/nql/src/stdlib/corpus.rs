@@ -165,16 +165,18 @@ fn read_type(json: &Json, alignments: &[Alignment]) -> NqlType {
     let kind = match key.as_str() {
         "primitive" => Kind::Primitive(read_primitive(text(content))),
         "struct" => {
-            let fields = array(content).iter().map(|field| {
+            let mut fields: Vec<FieldDef> = Vec::new();
+            for field in array(content) {
                 let [name, field_type] = values_of(field, ["name", "type"]);
-                FieldDef {
-                    name: text(name).to_string(),
+                let name = text(name);
+                let repeated = fields.iter().any(|field| field.name == name);
+                assert!(!repeated, "two fields are named '{name}'");
+                fields.push(FieldDef {
+                    name: name.to_string(),
                     field_type: read_type(field_type, alignments),
-                }
-            });
-            Kind::Struct(StructType {
-                fields: fields.collect(),
-            })
+                });
+            }
+            Kind::Struct(StructType { fields })
         }
         "list" => {
             let [index, item] = values_of(content, ["alignment", "item"]);
@@ -462,6 +464,14 @@ mod tests {
     fn a_field_has_no_other_keys() {
         let field = format!(r#"{{"name": "a", "type": {INT}, "extra": 1}}"#);
         one_entry(&format!(r#"{{"struct": [{field}]}}"#), r#"{"a": 1}"#);
+    }
+
+    #[test]
+    #[should_panic(expected = "two fields are named 'a'")]
+    fn a_field_name_is_not_repeated() {
+        let field = format!(r#"{{"name": "a", "type": {INT}}}"#);
+        let kind = format!(r#"{{"struct": [{field}, {field}]}}"#);
+        one_entry(&kind, r#"{"a": 1}"#);
     }
 
     #[test]
