@@ -73,10 +73,11 @@ when the data happens to hold the offending row.
   key can recover it.
 - **On a number, a text or a bool, `.f` gives null (Decided)**, as for a
   missing field: `events->(it.id.value)` is `[null, null, null, null]`.
-- **On a list (Open).** `.` applies to one value, and on a typed list it is
-  an annotation error. Recommended: an execution error on a dynamic value
-  that holds a list, rather than null, so that a `.` written for a `->` is
-  not silent.
+- **On a list, `.f` is an execution error (Decided)**, since `.` applies to
+  one value; on a typed list it is an annotation error. So a `.` written
+  for a `->` is not silent: `doc.id` is an error, and `doc->id` is
+  `[1, 2, 3, 4]`. A field that holds an object in some rows and a list of
+  objects in others is read with `->`, as in `events->user->name`.
 
 ## `->` flattens the lists it meets (Decided)
 
