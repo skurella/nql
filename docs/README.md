@@ -124,7 +124,7 @@ rather than repeat it. Start with the two lists of invariants,
 | --- | --- | --- |
 | 2026-11-10 | [Language evolution](directions/2026-11-10-language-evolution.md) | Designs still to land: integer indexing, pointwise operations between two lists and ordering via value wrappers (agreed), and window functions (not yet agreed); and what is punted. |
 | 2026-11-23 | [Alignment identity](directions/2026-11-23-alignment-identity.md) | Make equal cardinalities mean the same rows in the same order, so that rewrites and pointwise operations between lists can rely on alignments. |
-| 2026-11-28 | [Semi-structured data](directions/2026-11-28-semi-structured.md) | Query data without a declared schema, such as JSON: a `dynamic` type that steps can navigate and casts turn into typed values. |
+| 2026-11-28 | [Semi-structured data](directions/2026-11-28-semi-structured.md) | Query data without a declared schema, such as JSON: steps navigate a `dynamic` value, `->` flattens the lists it meets when the query runs, and casts give typed values. |
 | 2026-12-05 | [Type catalog and casts](directions/2026-12-05-type-catalog-and-casts.md) | Conversions from `text`, and from `float` and `timestamp` to `text`; a list literal's common element type and a typed empty list; a list's order as a property of `list`; what the semi-structured work adds to casts. |
 
 ## Checking the collection
