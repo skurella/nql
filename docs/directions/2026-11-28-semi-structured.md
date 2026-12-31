@@ -113,9 +113,13 @@ Consequences to document in the language pages:
 - **A missing list adds a null**, since nothing says that it is a list. A
   step cast to a list type adds nothing for a null, as on typed data.
 
-**`->` and `[p]` on a dynamic value (Open).** `doc->id` steps into a value
-that must turn out to be a list. What they give when it holds something
-else: an execution error, null, or the value as a list of one.
+**`->` and `[p]` on a dynamic value need it to hold a list (Decided).** On
+any other value they are an execution error, as they are an annotation
+error on a typed value that is not a list. A null is skipped, as for an
+optional list. So `doc->id` works because `doc` holds a list, while
+`events->(it.tags->(it::text))` is an error at row 2, whose `tags` is one
+text. `events->tags->(it::text)` reads both shapes, since its first `->`
+flattens by value: `["new", "vip", "vip", null]`.
 
 ## Names (Decided)
 
